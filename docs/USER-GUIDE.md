@@ -147,8 +147,20 @@ needs attention, whatever its grace period, since nothing can be restored yet.
 
 The **Last backup** line keeps to when and what: a run's duration, and the time
 it waited for its turn, are on its hover, for a failed or skipped run too.
-**View logs** sits under the line when a log explains it (a run with warnings,
-a failed run, a failed check), as a button outlined in the tile's colour.
+When a log explains the tile (a run with warnings, a failed run, a failed
+check), **Retry** and **View logs** sit under its line, in the tile's colour.
+Retry under Last backup runs the backup again, as **Run now**; under Backup
+health it runs the check that failed again, at once (a check the backup no
+longer has runs once).
+
+The **Backup health** hover starts with what the tile says: the check, its
+result, when, and how long it took. Then what it found, then what to do (for a
+failure: Retry, or View logs), then the latest result of each of the backup's
+checks. A failed check stays red until a later check that passes covers at
+least as much: the same check again, or a deeper one of its family (a data
+check reads the structure too; a restore check of all files covers a sample).
+A check whose background worker stopped before it could report did not
+finish: it is orange ("incomplete"), not a failure of the backup.
 
 Backspace registers no Windows scheduled task. Between runs it only waits for
 the next due time, so it uses no CPU while idle. The backup engine runs only

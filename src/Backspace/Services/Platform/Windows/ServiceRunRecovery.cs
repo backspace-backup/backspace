@@ -113,7 +113,7 @@ internal sealed class ServiceRunRecovery(string directory, LogStore logs, Servic
         {
             Id = context.HostRunId, BackupId = context.BackupId, BackupName = context.BackupName,
             StartedUtc = context.StartedUtc, EndedUtc = context.InterruptedUtc, Kind = context.Kind,
-            TriggeredAutomatically = context.Automatic,
+            TriggeredAutomatically = context.Automatic, Interrupted = !context.StopRequested && reason is null,
             Status = context.StopRequested || resumes ? BackupRunStatus.Skipped : BackupRunStatus.Failed,
             Summary = context.StopRequested ? "Stopped before the background worker could save its final result."
                 : reason ?? "The background worker stopped unexpectedly. Completion was not confirmed.",

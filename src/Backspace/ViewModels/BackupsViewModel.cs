@@ -982,6 +982,20 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         StartChecks(card, backup, checks, decision);
     }
 
+    /// <summary>Retry under a failed check (U281): that check again, at once,
+    /// with no window to choose from; its conditions are asked as for Verify.</summary>
+    [RelayCommand]
+    private async Task RetryCheck(BackupCardViewModel card)
+    {
+        if (card?.FailedCheck is not { } failed || !card.CanRetryCheck) return;
+        if (!await VaultGate.EnsureReadableAsync("Backspace needs your saved passwords to read this backup.")) return;
+        var backup = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == card.Id);
+        if (backup is null || ServiceLocator.Orchestrator.IsRunning(backup.Id) || _verifications.ContainsKey(backup.Id)) return;
+        IReadOnlyList<BackupCheck> checks = [BackupCheckHistory.RetryFor(backup, failed)];
+        if (await ConditionsChoiceAsync(card, checks) is not { } decision) return;
+        StartChecks(card, backup, checks, decision);
+    }
+
     /// <summary>Checks you started, their conditions decided (U226).</summary>
     internal void StartChecks(BackupCardViewModel card, Backup backup, IReadOnlyList<BackupCheck> checks, ManualRunConditions.Decision decision)
     {

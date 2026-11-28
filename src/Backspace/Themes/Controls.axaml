@@ -2571,50 +2571,106 @@
     <Setter Property="Opacity" Value="0.45"/>
   </Style>
 
-  <!-- A button on a warning or failure tile of a backup card (View logs,
-       U265, owner 28 November 2026: "Are these View logs button respecting
-       UX standards? The coloring seems poor. In dark mode there is not even
-       any outline."). The tinted row actions had the tile's own colour, and
-       no outline in the dark theme, so the button vanished into the tile.
-       An outlined secondary button: the card's surface, an outline in the
-       tile's tone at 3:1 or more against the tile, text in the tone at 7:1
-       or more on the surface; the tone's wash on hover. -->
-  <Style Selector="Button.band-action">
-    <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandWarnFg}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.BandWarnBorder}"/>
-    <Setter Property="BorderThickness" Value="1"/>
+  <!-- The actions on a warning or failure tile of a backup card: Retry and
+       View logs (U265, U281). Owner, 28 November 2026, on the outlined View
+       logs of 1.1.65: "This is not good design, please do much better (colors
+       look off, spacing not great, button too big likely...). Also there
+       should always be an easy Retry button when View logs show up."
+       One small solid button and one text link, in the tile's own hue, so
+       the tile reads as one piece: Retry is filled with the tile's tone
+       and lettered in the tile's colour (5:1 or more in both themes);
+       View logs is a link in the tile's text colour, underlined on hover.
+       26 px high, 12.5 px type: smaller than the card's own buttons, which
+       act on the whole backup. -->
+  <Style Selector="Button.band-retry">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.BandWarnAction}"/>
+    <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandWarnBg}"/>
+    <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="CornerRadius" Value="6"/>
-    <Setter Property="Padding" Value="12,5"/>
+    <Setter Property="Padding" Value="9,0,11,0"/>
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="FontFamily" Value="{DynamicResource BS.Font.Body}"/>
-    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontSize" Value="12.5"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Cursor" Value="Hand"/>
   </Style>
-  <Style Selector="Button.band-action /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource BS.Brush.BgSurface}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.BandWarnBorder}"/>
-    <Setter Property="BorderThickness" Value="1"/>
+  <Style Selector="Button.band-retry /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.BandWarnAction}"/>
+    <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="CornerRadius" Value="6"/>
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.14" Easing="QuadraticEaseOut"/>
+        <BrushTransition Property="Background" Duration="0:0:0.12" Easing="QuadraticEaseOut"/>
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="Button.band-action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource BS.Brush.WarnLightBgHover}"/>
+  <Style Selector="Button.band-retry:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.BandWarnActionHover}"/>
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource BS.Brush.BandWarnBg}"/>
+  </Style>
+  <Style Selector="Button.band-retry:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.BandWarnActionHover}"/>
+  </Style>
+  <Style Selector="Button.band-retry.fail">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.BandFailAction}"/>
+    <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandFailBg}"/>
+  </Style>
+  <Style Selector="Button.band-retry.fail /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.BandFailAction}"/>
+  </Style>
+  <Style Selector="Button.band-retry.fail:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.BandFailActionHover}"/>
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource BS.Brush.BandFailBg}"/>
+  </Style>
+  <Style Selector="Button.band-retry.fail:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.BandFailActionHover}"/>
+  </Style>
+  <Style Selector="Button.band-retry:disabled">
+    <Setter Property="Opacity" Value="0.5"/>
+  </Style>
+  <Style Selector="Button.band-retry:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.BandWarnAction}"/>
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource BS.Brush.BandWarnBg}"/>
+  </Style>
+  <Style Selector="Button.band-retry.fail:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.BandFailAction}"/>
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource BS.Brush.BandFailBg}"/>
+  </Style>
+
+  <Style Selector="Button.band-link">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandWarnFg}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Padding" Value="6,0"/>
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="FontFamily" Value="{DynamicResource BS.Font.Body}"/>
+    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Cursor" Value="Hand"/>
+  </Style>
+  <Style Selector="Button.band-link /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style Selector="Button.band-link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
     <Setter Property="TextElement.Foreground" Value="{DynamicResource BS.Brush.BandWarnFg}"/>
   </Style>
-  <Style Selector="Button.band-action.fail">
+  <Style Selector="Button.band-link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <Style Selector="Button.band-link.fail">
     <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandFailFg}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.BandFailBorder}"/>
   </Style>
-  <Style Selector="Button.band-action.fail /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.BandFailBorder}"/>
-  </Style>
-  <Style Selector="Button.band-action.fail:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource BS.Brush.DangerLightBgHover}"/>
+  <Style Selector="Button.band-link.fail:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource BS.Brush.BandFailFg}"/>
+  </Style>
+  <Style Selector="Button.band-link:pointerover TextBlock">
+    <Setter Property="TextDecorations" Value="Underline"/>
   </Style>
 
   <!-- Inline text link — used for the engine attribution in the

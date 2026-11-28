@@ -419,6 +419,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(CanRunNow));
         OnPropertyChanged(nameof(RunNowTooltip));
+        OnPropertyChanged(nameof(RetryRunTooltip));
     }
 
     /// <summary>A running backup blocks starting a separate check, but
@@ -457,7 +458,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         if (!value) _serviceError = null; // the next run starts with no stale "not responding"
         OnPropertyChanged(nameof(CanEditWhileIdle));
         OnPropertyChanged(nameof(MissedSchedule));
-        OnPropertyChanged(nameof(ShowRunWarnLogs));
+        OnPropertyChanged(nameof(ShowRunWarnLogs)); OnPropertyChanged(nameof(ShowRunActions));
         OnPropertyChanged(nameof(MoreActionsTooltip));
         OnPropertyChanged(nameof(CanUseSnapshots));
         OnPropertyChanged(nameof(RunningActionTooltip));
@@ -466,6 +467,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(DeleteTooltip));
         OnPropertyChanged(nameof(TestRestoreEnabled));
         OnPropertyChanged(nameof(TestRestoreTooltip));
+        OnPropertyChanged(nameof(CanRetryCheck));
+        OnPropertyChanged(nameof(RetryCheckTooltip));
         OnPropertyChanged(nameof(CanRunNow));
         OnPropertyChanged(nameof(IsIdle));
         OnPropertyChanged(nameof(IsActuallyRunning));
@@ -560,6 +563,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     }
     partial void OnIsVerifyingChanged(bool value)
     {
+        OnPropertyChanged(nameof(CanRetryCheck));
+        OnPropertyChanged(nameof(RetryCheckTooltip));
         OnPropertyChanged(nameof(TestRestoreEnabled));
         OnPropertyChanged(nameof(TestRestoreActionLabel));
         OnPropertyChanged(nameof(TestRestoreTooltip));
@@ -929,7 +934,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         _neverBackedUp = NeverBackedUp(saved, status, _displayedRunStoredSomething, now);
         if (_neverBackedUp) StatusClass = "warn";
         OnPropertyChanged(nameof(MissedSchedule));
-        OnPropertyChanged(nameof(ShowRunWarnLogs));
+        OnPropertyChanged(nameof(ShowRunWarnLogs)); OnPropertyChanged(nameof(ShowRunActions));
         LastCompletedClass = stopped is null ? "" : StatusClass;
         OnPropertyChanged(nameof(RunIconClass));
         StatusLabel = stopped is not null ? RunRecord.StoppedByYouReason
@@ -1066,6 +1071,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             CheckScopeLabel = ""; CheckCompletedLabel = ""; VerifyDetails = "Checking the saved results before showing the backup's health.";
             return;
         }
+        FailedCheck = state.Tone == "fail" ? state.Failed : null;
         VerifyLabel = state.Label; VerifyClass = state.Tone;
         VerifyIconClass = state.StoppedByYou ? "stopped" : state.Tone;
         CheckScopeLabel = state.Scope; VerifyDetails = state.Details;
@@ -1439,7 +1445,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     partial void OnStatusClassChanged(string value)
     {
         OnPropertyChanged(nameof(HasAttentionStatus));
-        OnPropertyChanged(nameof(ShowRunWarnLogs));
+        OnPropertyChanged(nameof(ShowRunWarnLogs)); OnPropertyChanged(nameof(ShowRunActions));
         OnPropertyChanged(nameof(ShowRunFailLogs));
     }
 
@@ -1454,18 +1460,48 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     public bool ShowRunWarnLogs => StatusClass == "warn" && DisplayedRunStatus == BackupRunStatus.Warning;
     /// <summary>The last run failed: its log says why.</summary>
     public bool ShowRunFailLogs => StatusClass == "fail";
+    /// <summary>Retry and View logs under Last backup (U281).</summary>
+    public bool ShowRunActions => ShowRunWarnLogs || ShowRunFailLogs;
     /// <summary>A check failed: its own log says why.</summary>
     public bool ShowCheckLogs => VerifyClass == "fail";
 
     partial void OnVerifyClassChanged(string value) => OnPropertyChanged(nameof(ShowCheckLogs));
+
+    /// <summary>The failed check the Backup health tile shows (U281): Retry
+    /// runs it again, View logs opens its run.</summary>
+    public BackupCheckEntry? FailedCheck
+    {
+        get => _failedCheck;
+        private set
+        {
+            if (!SetProperty(ref _failedCheck, value)) return;
+            OnPropertyChanged(nameof(CanRetryCheck));
+            OnPropertyChanged(nameof(RetryCheckTooltip));
+        }
+    }
+    private BackupCheckEntry? _failedCheck;
+
+    // Retry beside each View logs (U281, owner 28 November 2026: "there should
+    // always be an easy Retry button when View logs show up so people know
+    // what to do").
+
+    /// <summary>Retry under Last backup runs the backup again: as Run now.</summary>
+    public string RetryRunTooltip => string.IsNullOrEmpty(RunBlockedReason) ? "Run this backup again now." : RunBlockedReason;
+    /// <summary>Retry under Backup health runs the failed check again; not
+    /// while the backup or one of its checks runs.</summary>
+    public bool CanRetryCheck => !IsVerifying && !IsRunning && FailedCheck is not null;
+    public string RetryCheckTooltip => IsVerifying || IsRunning
+        ? "Available once this backup is no longer running."
+        : FailedCheck is { } failed ? $"Run the {BackupCheckHistory.DepthName(failed.Depth).ToLowerInvariant()} again now." : "";
 
     /// <summary>The failed check's own run in Activity &amp; logs, not the
     /// backup's latest run; the backup's logs when that run isn't known.</summary>
     [RelayCommand]
     private void ViewCheckLogs()
     {
-        var failed = _checkEntries.Where(e => e.Status == BackupRunStatus.Failed && !string.IsNullOrEmpty(e.RunId))
-            .OrderByDescending(e => e.When).FirstOrDefault();
+        var failed = FailedCheck is { RunId.Length: > 0 } shown ? shown
+            : _checkEntries.Where(e => e.Status == BackupRunStatus.Failed && !string.IsNullOrEmpty(e.RunId))
+                .OrderByDescending(e => e.When).FirstOrDefault();
         if (failed is not null) AppNavigator.OpenRun(Id, failed.RunId);
         else ViewLogs();
     }

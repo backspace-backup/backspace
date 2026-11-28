@@ -24,6 +24,9 @@ public sealed record BackupCheckState(string Label, string Tone, string Scope, s
     public string CompletedTone { get; init; } = "";
     /// <summary>The newest check was stopped by you: its line shows the stop icon.</summary>
     public bool StoppedByYou { get; init; }
+    /// <summary>The failed check the tile shows (U281): what Retry runs again
+    /// and whose log View logs opens. Null unless the tone is "fail".</summary>
+    public BackupCheckEntry? Failed { get; init; }
 }
 
 /// <summary>Uses saved observations, never infers old check depth from current settings.</summary>
@@ -98,8 +101,10 @@ public static class BackupCheckHistory
             }
             else if (run.Kind is RunKind.Check or RunKind.TestRestore)
             {
-                // Old restore records did not preserve sample/full scope.
-                entries.Add(new(run.Id, run.EndedUtc!.Value, run.Status,
+                // Old restore records did not preserve sample/full scope. A
+                // worker that stopped before it could report says nothing
+                // about the backup: the check did not finish (U282).
+                entries.Add(new(run.Id, run.EndedUtc!.Value, run.Interrupted && run.Status == BackupRunStatus.Failed ? BackupRunStatus.Warning : run.Status,
                     run.Kind == RunKind.TestRestore ? CheckDepth.RestoreUnspecified : CheckDepth.Unknown,
                     run.Summary + (run.Kind == RunKind.TestRestore ? "\nHistorical record: the sample/full setting was not saved." : ""), TookOf(run)));
             }
@@ -194,18 +199,23 @@ public static class BackupCheckHistory
                     Hover("This backup has not stored anything yet, so there is nothing to check. Its checks start after its first backup that succeeds.", kinds)) { Kinds = kinds }
                 : new("No checks recorded", "never", "", Hover("The first check will appear here.", kinds)) { Kinds = kinds };
         var latest = entries[0];
-        // A shallower success does not erase a deeper failure. A full restore
-        // can supersede a sample restore, but neither checks every old pack.
-        var unresolved = entries.Where(e => e.Status is BackupRunStatus.Success or BackupRunStatus.Failed)
-            .GroupBy(e => e.Depth).Select(g => g.First())
-            .FirstOrDefault(e => e.Status == BackupRunStatus.Failed
-                && !(e.Depth is CheckDepth.RestoreSample or CheckDepth.RestoreUnspecified && entries.Any(x => x.Depth == CheckDepth.RestoreAllFiles && x.Status == BackupRunStatus.Success && x.When > e.When)));
+        // A failure stays until a later check that passes covers at least as
+        // much (U282): the same check, or a deeper one of its family. A data
+        // check reads the structure too; a shallower success never clears a
+        // deeper failure, and a data check never clears a restore check.
+        var unresolved = entries.FirstOrDefault(e => e.Status == BackupRunStatus.Failed
+            && !entries.Any(x => x.Status == BackupRunStatus.Success && x.When > e.When && Clears(x.Depth, e.Depth)));
         var ago = Ago(nowUtc, latest.When);
+        // The hover (U282, owner 28 November 2026: "The hover on Backup health
+        // is also not very clear, maybe even inconsistent"): what the tile
+        // says first, in the same words, then why, then what to do, then each
+        // check's latest result.
         if (unresolved is not null)
             return new($"{DepthName(unresolved.Depth)} failed · {Ago(nowUtc, unresolved.When)}", "fail", unresolved.Scope,
-                Hover($"Unresolved failed check: {unresolved.Scope}\n{unresolved.Summary}\n\nLatest check: {latest.Summary}", kinds)) { Kinds = kinds };
+                Hover(Explain(unresolved, "failed", nowUtc) + "\n\nRetry runs it again; View logs shows what it found.", kinds)) { Kinds = kinds, Failed = unresolved };
         if (latest.Status != BackupRunStatus.Success)
-            return new($"{DepthName(latest.Depth)} incomplete · {ago}", "stale", latest.Scope, Hover(latest.Summary, kinds)) { Kinds = kinds };
+            return new($"{DepthName(latest.Depth)} incomplete · {ago}", "stale", latest.Scope,
+                Hover(Explain(latest, "did not finish", nowUtc), kinds)) { Kinds = kinds };
         {
             var overdue = BackupCheck.InRunOrder(backup.Checks)
                 .FirstOrDefault(c => Overdue(backup, c, entries.FirstOrDefault(e => Answers(c.Kind, e.Depth)), nowUtc));
@@ -213,9 +223,46 @@ public static class BackupCheckHistory
             // falling due meanwhile is not flagged either until the quiet period ends.
             if (overdue is not null && !quietSkip && !backup.IsQuietSkip(backup.LastRunStatus, false, nowUtc))
                 return new($"{BackupCheck.Name(overdue.Kind)} overdue · {ago}", "stale", latest.Scope,
-                    Hover(latest.Summary + $"\nThe {BackupCheck.Name(overdue.Kind).ToLowerInvariant()} is due. Another kind of check does not replace it.", kinds)) { Kinds = kinds };
+                    Hover($"The {BackupCheck.Name(overdue.Kind).ToLowerInvariant()} is due: another kind of check does not replace it.\n\nLatest check: "
+                        + Explain(latest, "passed", nowUtc), kinds)) { Kinds = kinds };
         }
-        return new($"{DepthName(latest.Depth)} passed · {ago}", "ok", latest.Scope, Hover(latest.Scope + "\n" + latest.Summary, kinds)) { Kinds = kinds };
+        return new($"{DepthName(latest.Depth)} passed · {ago}", "ok", latest.Scope, Hover(Explain(latest, "passed", nowUtc), kinds)) { Kinds = kinds };
+    }
+
+    /// <summary>Whether a check that passed clears an earlier failure (U282):
+    /// same family, at least as deep. Structure (or an old check of unknown
+    /// depth), then a data sample, then all data; a restore sample, then all
+    /// files.</summary>
+    internal static bool Clears(CheckDepth passed, CheckDepth failed)
+    {
+        static (int Family, int Level) Rank(CheckDepth d) => d switch
+        {
+            CheckDepth.RepositoryStructure or CheckDepth.Unknown => (0, 0),
+            CheckDepth.SavedDataSample => (0, 1),
+            CheckDepth.AllData => (0, 2),
+            CheckDepth.RestoreAllFiles => (1, 1),
+            _ => (1, 0),
+        };
+        var (p, f) = (Rank(passed), Rank(failed));
+        return p.Family == f.Family && p.Level >= f.Level;
+    }
+
+    /// <summary>One result in plain lines: "Restore check (1% of files) failed
+    /// 4h ago, took 3m 2s.", then what it found. A summary whose first line
+    /// names the check gives that name, with its extent.</summary>
+    internal static string Explain(BackupCheckEntry entry, string verdict, DateTime nowUtc)
+    {
+        var lines = entry.Summary.Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        var name = DepthName(entry.Depth);
+        if (lines.Count > 0 && lines[0].Length <= 60 && !lines[0].Contains(':')
+            && (lines[0].StartsWith("Structure check", StringComparison.Ordinal) || lines[0].StartsWith("Data check", StringComparison.Ordinal)
+                || lines[0].StartsWith("Restore check", StringComparison.Ordinal)))
+        {
+            name = lines[0];
+            lines.RemoveAt(0);
+        }
+        var head = $"{name} {verdict} {Ago(nowUtc, entry.When)}" + (entry.Took is { } took ? ", took " + HumanFormat.Duration(took) : "") + ".";
+        return lines.Count == 0 ? head : head + "\n" + string.Join("\n", lines);
     }
 
     /// <summary>The newest check was stopped by you (U242): the card says so
@@ -254,7 +301,28 @@ public static class BackupCheckHistory
         _ => "Check",
     };
 
+    /// <summary>The check a Retry runs for a failed result (U281): the
+    /// backup's own check that covers it, the cheapest first; otherwise one
+    /// run once of the kind the result recorded.</summary>
+    public static BackupCheck RetryFor(Backup backup, BackupCheckEntry failed)
+    {
+        var own = BackupCheck.InRunOrder(backup.Checks).FirstOrDefault(c => Clears(DepthOf(c.Kind), failed.Depth));
+        if (own is not null) return own;
+        return new BackupCheck
+        {
+            Kind = failed.Depth switch
+            {
+                CheckDepth.SavedDataSample => CheckKind.DataSample,
+                CheckDepth.AllData => CheckKind.FullDataRead,
+                CheckDepth.RestoreSample or CheckDepth.RestoreUnspecified or CheckDepth.RestoreAllFiles => CheckKind.TestRestore,
+                _ => CheckKind.Structure,
+            },
+            SamplePercent = failed.Depth == CheckDepth.RestoreAllFiles ? 100 : 1,
+            MaximumBytes = failed.Depth == CheckDepth.RestoreAllFiles ? 0 : BackupCheck.OneGiB,
+        };
+    }
+
     /// <summary>The card's hover: the result, then each check's latest result.</summary>
-    private static string Hover(string text, IReadOnlyList<string> kinds)
-        => kinds.Count == 0 ? text : text + "\n\nEach check:\n" + string.Join("\n", kinds);
+    internal static string Hover(string text, IReadOnlyList<string> kinds)
+        => kinds.Count == 0 ? text : text + "\n\nLatest result of each check:\n" + string.Join("\n", kinds);
 }

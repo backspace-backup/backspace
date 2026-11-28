@@ -213,9 +213,75 @@ public sealed class BackupChecksTests
         // One line on the card in the Checks list's names; a failure wins over a later pass; each check in the hover.
         var state = BackupCheckHistory.State(backup, entries, now);
         Assert.Equal("Restore check failed · 3h ago", state.Label);
-        Assert.EndsWith("Each check:\n" + string.Join("\n", lines), state.Details);
+        Assert.EndsWith("Latest result of each check:\n" + string.Join("\n", lines), state.Details);
         backup.Checks.RemoveAll(c => c.Kind == CheckKind.TestRestore);
         var ok = BackupCheckHistory.State(backup, new[] { entries[0] }, now);
         Assert.Equal(("Data check passed · 1h ago", "ok"), (ok.Label, ok.Tone));
+    }
+
+    /// <summary>U282 (owner, 28 November 2026, with a screenshot: "Check
+    /// failed · 11d ago" over "Data check · passed 1d ago" and "Restore check
+    /// · passed 13h ago"): "The hover on Backup health is also not very clear,
+    /// maybe even inconsistent". A failed check of unrecorded depth, the
+    /// background worker having stopped, stayed red under later data checks
+    /// that read the structure too.</summary>
+    [Fact]
+    public void A_later_check_that_covers_a_failure_clears_it_and_the_hover_says_what_the_tile_says()
+    {
+        var now = new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc);
+        var backup = new Backup { Id = "b", Enabled = true, CreatedUtc = now.AddDays(-60) };
+        backup.Checks.Add(new BackupCheck { Kind = CheckKind.DataSample });
+        backup.Checks.Add(new BackupCheck { Kind = CheckKind.TestRestore });
+        const string stopped = "The background worker stopped unexpectedly. Completion was not confirmed.";
+        var owner = new[]
+        {
+            new BackupCheckEntry("r", now.AddHours(-13), BackupRunStatus.Success, CheckDepth.RestoreSample,
+                "Restore check (1% of files)\n«Google Drive»: rev 26 · 6708 files recovered successfully.", TimeSpan.FromSeconds(2098)),
+            new BackupCheckEntry("d", now.AddDays(-1), BackupRunStatus.Success, CheckDepth.SavedDataSample, "«Google Drive»: no errors were found", TimeSpan.FromSeconds(612)),
+            new BackupCheckEntry("x", now.AddDays(-11), BackupRunStatus.Failed, CheckDepth.Unknown, stopped),
+        };
+        var state = BackupCheckHistory.State(backup, owner, now);
+        Assert.Equal(("Restore check passed · 13h ago", "ok"), (state.Label, state.Tone));
+        Assert.Equal("Restore check (1% of files) passed 13h ago, took 34m 58s.\n«Google Drive»: rev 26 · 6708 files recovered successfully.\n\n"
+            + "Latest result of each check:\nData check · passed 1d ago, took 10m 12s\nRestore check · passed 13h ago, took 34m 58s", state.Details);
+        Assert.DoesNotContain("Unresolved", state.Details);
+
+        // The negative cases: a shallower check, or one of the other family,
+        // does not clear a failure; the same check or a deeper one does.
+        Assert.True(BackupCheckHistory.Clears(CheckDepth.SavedDataSample, CheckDepth.RepositoryStructure));
+        Assert.True(BackupCheckHistory.Clears(CheckDepth.AllData, CheckDepth.SavedDataSample));
+        Assert.True(BackupCheckHistory.Clears(CheckDepth.RestoreAllFiles, CheckDepth.RestoreSample));
+        Assert.False(BackupCheckHistory.Clears(CheckDepth.RepositoryStructure, CheckDepth.SavedDataSample));
+        Assert.False(BackupCheckHistory.Clears(CheckDepth.SavedDataSample, CheckDepth.AllData));
+        Assert.False(BackupCheckHistory.Clears(CheckDepth.AllData, CheckDepth.RestoreSample));
+        Assert.False(BackupCheckHistory.Clears(CheckDepth.RestoreAllFiles, CheckDepth.RepositoryStructure));
+        var dataFailed = new[]
+        {
+            new BackupCheckEntry("r", now.AddHours(-13), BackupRunStatus.Success, CheckDepth.RestoreSample, ""),
+            new BackupCheckEntry("d", now.AddDays(-2), BackupRunStatus.Failed, CheckDepth.SavedDataSample, "«Google Drive»: pack 3f2a… is damaged"),
+        };
+        var failed = BackupCheckHistory.State(backup, dataFailed, now);
+        Assert.Equal(("Data check failed · 2d ago", "fail"), (failed.Label, failed.Tone));
+        Assert.StartsWith("Data check failed 2d ago.\n«Google Drive»: pack 3f2a… is damaged\n\nRetry runs it again; View logs shows what it found.\n\nLatest result of each check:\n", failed.Details);
+        Assert.Equal("d", failed.Failed?.RunId);
+        Assert.Equal(CheckKind.DataSample, BackupCheckHistory.RetryFor(backup, failed.Failed!).Kind);
+
+        // A failure no check of the backup covers: Retry runs one once of its kind.
+        var orphan = new BackupCheckEntry("x", now.AddDays(-11), BackupRunStatus.Failed, CheckDepth.AllData, "");
+        var once = BackupCheckHistory.RetryFor(backup, orphan);
+        Assert.Equal(CheckKind.FullDataRead, once.Kind);
+        Assert.DoesNotContain(once, backup.Checks);
+
+        // A worker that stopped before it could report: the check did not
+        // finish, which is not a failure of the backup.
+        var interrupted = new RunRecord { Id = "i", BackupId = "b", Kind = RunKind.Check, Status = BackupRunStatus.Failed, Interrupted = true,
+            StartedUtc = now.AddHours(-2), EndedUtc = now.AddHours(-1), Summary = stopped };
+        var entry = Assert.Single(BackupCheckHistory.Entries(backup, [interrupted]));
+        Assert.Equal(BackupRunStatus.Warning, entry.Status);
+        var shown = BackupCheckHistory.State(backup, [entry], now);
+        Assert.Equal(("Check incomplete · 1h ago", "stale"), (shown.Label, shown.Tone));
+        Assert.StartsWith("Check did not finish 1h ago, took 1h.\n" + stopped, shown.Details);
+        interrupted.Interrupted = false;
+        Assert.Equal(BackupRunStatus.Failed, Assert.Single(BackupCheckHistory.Entries(backup, [interrupted])).Status);
     }
 }

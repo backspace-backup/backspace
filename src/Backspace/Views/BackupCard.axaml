@@ -157,12 +157,24 @@
                 <TextBlock Grid.Column="2" Text="{Binding LastCompletedLabel}" Classes="meta-value" FontSize="14" FontWeight="SemiBold"
                            TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
               </Grid>
-              <WrapPanel>
-                <Button Classes="band-action" Name="RunWarnLogs" IsVisible="{Binding ShowRunWarnLogs}"
-                        Command="{Binding ViewLogsCommand}" Content="View logs" ToolTip.Tip="Open this backup's run log."/>
-                <Button Classes="band-action fail" Name="RunFailLogs" IsVisible="{Binding ShowRunFailLogs}"
-                        Command="{Binding ViewLogsCommand}" Content="View logs" ToolTip.Tip="Open this backup's run log."/>
-              </WrapPanel>
+              <!-- Retry and View logs where the log explains the tile (U265,
+                   U281), under the line they explain, in line with its text. -->
+              <StackPanel Name="RunActions" Orientation="Horizontal" Spacing="4" Margin="24,5,0,0"
+                          IsVisible="{Binding ShowRunActions}">
+                <Button Name="RunRetry" Classes="band-retry" Classes.fail="{Binding ShowRunFailLogs}"
+                        IsEnabled="{Binding CanRunNow}" ToolTip.Tip="{Binding RetryRunTooltip}" ToolTip.ShowOnDisabled="True"
+                        Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).RunNowCommand}"
+                        CommandParameter="{Binding}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.Retry}" Width="12" Height="12"/>
+                    <TextBlock Text="Retry" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button Name="RunLogs" Classes="band-link" Classes.fail="{Binding ShowRunFailLogs}"
+                        Command="{Binding ViewLogsCommand}" ToolTip.Tip="Open this backup's run log.">
+                  <TextBlock Text="View logs" VerticalAlignment="Center"/>
+                </Button>
+              </StackPanel>
             </StackPanel>
 
           </Border>
@@ -209,10 +221,28 @@
                         Classes.never="{Binding CheckCompletedClass, Converter={x:Static vm:Eq.To}, ConverterParameter=never}"/>
               <TextBlock Grid.Column="2" Text="{Binding CheckCompletedLabel}" Classes="meta-value" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
             </Grid>
-            <WrapPanel IsVisible="{Binding !ShowsHealthActivity}">
-              <Button Classes="band-action fail" Name="CheckFailLogs" IsVisible="{Binding ShowCheckLogs}"
-                      Command="{Binding ViewCheckLogsCommand}" Content="View logs" ToolTip.Tip="Open the failed check's log."/>
-            </WrapPanel>
+            <!-- Retry runs the failed check again; View logs opens its run (U281). -->
+            <StackPanel Name="CheckActions" Orientation="Horizontal" Spacing="4" Margin="24,5,0,0">
+              <StackPanel.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="!ShowsHealthActivity"/>
+                  <Binding Path="ShowCheckLogs"/>
+                </MultiBinding>
+              </StackPanel.IsVisible>
+              <Button Name="CheckRetry" Classes="band-retry fail"
+                      IsEnabled="{Binding CanRetryCheck}" ToolTip.Tip="{Binding RetryCheckTooltip}" ToolTip.ShowOnDisabled="True"
+                      Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).RetryCheckCommand}"
+                      CommandParameter="{Binding}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.Retry}" Width="12" Height="12"/>
+                  <TextBlock Text="Retry" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+              <Button Name="CheckLogs" Classes="band-link fail"
+                      Command="{Binding ViewCheckLogsCommand}" ToolTip.Tip="Open the failed check's log.">
+                <TextBlock Text="View logs" VerticalAlignment="Center"/>
+              </Button>
+            </StackPanel>
 
             </StackPanel>
           </Border>
