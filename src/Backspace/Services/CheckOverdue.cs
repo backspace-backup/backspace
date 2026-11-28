@@ -82,7 +82,8 @@ public static class CheckOverdue
     /// <summary>What the card shows: the waiting check, unless an unresolved
     /// failure needs attention first.</summary>
     public static BackupCheckState Shown(BackupCheckState state, Backup backup, IReadOnlyList<Waiting> waiting)
-        => waiting.Count == 0 || state.Tone == "fail" ? state : State(backup, waiting) with { Kinds = state.Kinds };
+        => waiting.Count == 0 || state.Tone == "fail" ? state
+            : State(backup, waiting) is var shown ? shown with { Kinds = state.Kinds, Details = BackupCheckHistory.Hover(shown.Details, state.Kinds) } : state;
 
     /// <summary>The card's check line while a check waits: calm, not an alarm.</summary>
     public static BackupCheckState State(Backup backup, IReadOnlyList<Waiting> waiting)
