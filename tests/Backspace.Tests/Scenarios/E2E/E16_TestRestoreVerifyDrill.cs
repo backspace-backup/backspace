@@ -137,7 +137,9 @@ public sealed class E16_TestRestoreVerifyDrill : BackupE2EBase
         Assert.True(verified.LastVerifyPass, verified.LastVerifySummary);
         Assert.Contains($"{expectedFiles} files restored; {expectedFiles} matched today's originals", verified.LastVerifySummary);
         Assert.DoesNotContain("size-matched only", verified.LastVerifySummary);
-        Assert.Contains(verified.LastVerifySummary!, card.VerifyDetails);
+        // Each line of the result is in the hover (U282 puts its first line, the
+        // check's name, at the head of "… passed 2m ago.").
+        foreach (var line in verified.LastVerifySummary!.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)) Assert.Contains(line, card.VerifyDetails);
         // Leave the result's real tooltip visible in the proof so the file count can be read.
         async Task HoverResult()
         {
@@ -161,7 +163,7 @@ public sealed class E16_TestRestoreVerifyDrill : BackupE2EBase
         Assert.Equal(backup.Id, Assert.Single(vm.AffectedBackups).Id);
         Assert.Contains("Files recovered successfully", failed.LastVerifySummary);
         Assert.Contains("differ from today's originals", failed.LastVerifySummary);
-        Assert.Contains(failed.LastVerifySummary!, card.VerifyDetails);
+        foreach (var line in failed.LastVerifySummary!.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)) Assert.Contains(line, card.VerifyDetails);
         var runs = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Where(r => r.Kind == RunKind.TestRestore).ToList();
         Assert.Equal(2, runs.Count);
         Assert.Contains(runs, r => r.Status == BackupRunStatus.Success);

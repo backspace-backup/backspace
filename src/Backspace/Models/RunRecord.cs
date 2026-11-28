@@ -77,6 +77,11 @@ public sealed class RunRecord
     [System.Text.Json.Serialization.JsonIgnore]
     public bool NotRecorded { get; set; }
 
+    /// <summary>The worker stopped before it could report (recovered by the
+    /// service, U282): the run did not finish, which says nothing about the
+    /// backup's health.</summary>
+    public bool Interrupted { get; set; }
+
     /// <summary>Short human-readable summary ("1,234 new, 56 MB uploaded in 2m 11s").</summary>
     public string Summary { get; set; } = "";
 
