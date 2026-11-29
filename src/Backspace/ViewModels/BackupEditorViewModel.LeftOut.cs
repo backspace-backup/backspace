@@ -199,7 +199,7 @@ public sealed partial class BackupEditorViewModel
     /// time to go to Rules for this)"; "Maybe 'Delete' is clearer"). Save
     /// keeps it; the row says so. Run again to see what is left out then.</summary>
     [RelayCommand]
-    private void DeleteRule(LeftOutRuleRow? row)
+    private void DeleteRule(LeftOutDeletableRule? row)
     {
         if (row is null || !row.CanDelete || RuleLine(row.Rule) is not (>= 0 and var line)) return;
         var lines = (FiltersText ?? "").Split('\n').ToList();
@@ -294,7 +294,8 @@ public sealed partial class BackupEditorViewModel
         {
             LeftOutRows.Add(new LeftOutHeading("Rules that match nothing here",
                 "They leave nothing out of this backup's folders today."));
-            foreach (var u in own) LeftOutRows.Add(new LeftOutUnusedRow(u));
+            // Delete here too (U286, owner 29 November 2026: "It should also show for Rules that match nothing here!").
+            foreach (var u in own) LeftOutRows.Add(new LeftOutUnusedRow(u, RuleLine(new(u.Rule, u.Line)) >= 0) { Deleted = _deletedRules.Contains(u.Rule) });
             if (recommended > 0 && q.Length == 0)
                 LeftOutRows.Add(new LeftOutHeading(null, recommended == 1
                     ? "1 recommended rule matches nothing here today; it stays in case such files appear."
@@ -540,17 +541,23 @@ public sealed partial class LeftOutGroupRow : ObservableObject
     }
 }
 
-/// <summary>One rule with everything it leaves out.</summary>
-/// <param name="canDelete">The rule is a line of the backup's own rules.</param>
-public sealed partial class LeftOutRuleRow(RuleTotal total, bool canDelete = false) : ObservableObject
+/// <summary>A row of Left out with a rule Delete can remove (U286): by rule,
+/// and the rules that match nothing.</summary>
+public abstract partial class LeftOutDeletableRule(LeftOutRuleRef rule, bool canDelete) : ObservableObject
 {
-    public LeftOutRuleRef Rule { get; } = new(total.Rule, total.Line);
-    /// <summary>Delete is offered (U286): the rule is one of the backup's own lines.</summary>
+    public LeftOutRuleRef Rule { get; } = rule;
+    /// <summary>Delete is offered: the rule is one of the backup's own lines.</summary>
     public bool CanDelete => canDelete && !Deleted;
     /// <summary>Deleted from the rules; Save keeps it.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanDelete))]
     private bool _deleted;
+}
+
+/// <summary>One rule with everything it leaves out.</summary>
+/// <param name="canDelete">The rule is a line of the backup's own rules.</param>
+public sealed class LeftOutRuleRow(RuleTotal total, bool canDelete = false) : LeftOutDeletableRule(new(total.Rule, total.Line), canDelete)
+{
     public string Size => BackupEditorViewModel.Size(total.Bytes);
     public string Detail => (total.Items == 1 ? "1 item" : $"{total.Items:N0} items")
         + " · " + (total.Files == 1 ? "1 file" : $"{total.Files:N0} files");
@@ -567,9 +574,8 @@ public sealed class LeftOutBackInRow(BackInItem item, string shown)
 }
 
 /// <summary>A rule of the person's that matched nothing.</summary>
-public sealed class LeftOutUnusedRow(UnusedRule rule)
+public sealed class LeftOutUnusedRow(UnusedRule rule, bool canDelete = false) : LeftOutDeletableRule(new(rule.Rule, rule.Line), canDelete)
 {
-    public LeftOutRuleRef Rule { get; } = new(rule.Rule, rule.Line);
     public string Why => rule.Rooted
         ? "Matches nothing on Windows: a Windows path starts with its drive, so restic never matches a rule starting with /. Write ?:/ for the top of any drive, or C:/ for one drive."
         : "Matches nothing in this backup's folders.";
