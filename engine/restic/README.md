@@ -50,7 +50,9 @@ them); `--exclude-cloud-files` came from
 https://github.com/restic/restic/pull/4990 (for
 https://github.com/restic/restic/issues/4155) and checks RECALL_ON_DATA_ACCESS
 only. No upstream issue or pull request about OFFLINE placeholders was found
-on 9 November 2026; this change is not proposed upstream yet.
+on 9 November 2026. Proposed upstream on 29 November 2026 as
+https://github.com/restic/restic/pull/22231 (the backspace.6 rule, rebased on
+master, with a line of the manual and a changelog entry).
 
 `0004-fs-restore-without-saved-security-descriptors-when-asked.patch` lets a
 restore leave out the saved Windows security descriptors when
