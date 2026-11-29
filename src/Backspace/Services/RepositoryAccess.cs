@@ -32,13 +32,18 @@ namespace Backspace.Services;
 /// (<see cref="GiveWayToBackups"/>): it is stopped, waits, and runs again
 /// after the backup. A cleanup already running is not interrupted.</para>
 ///
-/// <para>But only once (U283, owner 28 November 2026: "If backup is daily but
+/// <para>But never forever (U283, owner 28 November 2026: "If backup is daily but
 /// backup somehow takes more than 24h to complete, we need to ensure it
-/// doesn't forever prevents checks from running"; "1-3 OK"). A cleanup or
-/// check lets the backups waiting when it arrives go first; after them it
-/// holds the destination's "check first" gate, and backups that come later
-/// wait for it. A check that already gave way once (<c>gaveWayOnce</c>) lets
-/// only the backups still waiting go first.</para>
+/// doesn't forever prevents checks from running"; 29 November: "Make sure
+/// there is no risk of forever delaying the checks with this edge case",
+/// several backups at once overlapping). A cleanup or check holds the
+/// destination's "check first" gate from the moment it asks for the
+/// destination: the backups already running or waiting there go first, and
+/// any backup that comes after it waits for it, unseen by it, whatever "per
+/// destination" allows. Those are finitely many, so it always gets its turn.
+/// Once it holds the destination it lets the gate go; a backup arriving then
+/// can make a running check give way once (the orchestrator does not let it
+/// give way a second time).</para>
 ///
 /// <para>No deadlock: a part waits only while holding nothing (a waiting gate
 /// aside, which nothing waits for), or holding its destination slot while
@@ -75,8 +80,6 @@ internal sealed class RepositoryAccess : IDisposable
     /// <summary>Cleanup and checks give way to backups waiting here; a backup
     /// alone on the destination (an elevated helper's) does not.</summary>
     private bool _yieldsToBackups;
-    /// <summary>A check that already gave way once (U283).</summary>
-    private bool _gaveWayOnce;
 
     private RepositoryAccess(string gate, string holder, string destination, BackupLimits limits, Action<string> queued)
     {
@@ -117,12 +120,10 @@ internal sealed class RepositoryAccess : IDisposable
 
     /// <summary>Waits for the destination (and, for a backup, a total slot).
     /// <paramref name="queued"/> hears the reason while it waits, then "".</summary>
-    /// <param name="gaveWayOnce">A check that already gave way once (U283):
-    /// only the backups waiting now go first, then backups wait for it.</param>
     internal static async Task<RepositoryAccess> AcquireAsync(Kind kind, string gate, string holder, string destination,
-        BackupLimits limits, Action<string> queued, CancellationToken ct, bool gaveWayOnce = false)
+        BackupLimits limits, Action<string> queued, CancellationToken ct)
     {
-        var access = new RepositoryAccess(gate, holder, destination, limits, queued) { _yieldsToBackups = kind == Kind.Exclusive, _gaveWayOnce = gaveWayOnce };
+        var access = new RepositoryAccess(gate, holder, destination, limits, queued) { _yieldsToBackups = kind == Kind.Exclusive };
         try
         {
             if (kind == Kind.Backup) await access.TakeSharedAsync(ct).ConfigureAwait(false);
@@ -130,7 +131,12 @@ internal sealed class RepositoryAccess : IDisposable
             {
                 // A backup alone on the destination is still a backup: cleanup
                 // and checks let it go first.
-                if (kind == Kind.ExclusiveBackup) access.MarkWaiting();
+                if (kind == Kind.ExclusiveBackup)
+                {
+                    // Behind a check that asked first, as any backup (U283).
+                    await access.WaitBehindCheckAsync(ct).ConfigureAwait(false);
+                    access.MarkWaiting();
+                }
                 try { await access.TakeExclusiveAsync(cleanup: kind == Kind.Exclusive, ct).ConfigureAwait(false); }
                 finally { access.UnmarkWaiting(); }
             }
@@ -215,9 +221,19 @@ internal sealed class RepositoryAccess : IDisposable
     private async Task TakeSharedAsync(CancellationToken ct)
     {
         var limit = _limits.PerDestinationClamped;
+        // A cleanup or check asked for this destination before this backup
+        // came: it waits for it, without being seen as waiting, so the check
+        // does not let it go first (U283). Once the check holds the
+        // destination, this backup waits as any other.
+        var behindCheck = CheckFirst() is not null;
         bool TryShared()
         {
-            if (CheckFirst() is not null) return false;
+            if (behindCheck)
+            {
+                if (CheckFirst() is not null) return false;
+                behindCheck = false;
+                MarkWaiting();
+            }
             for (var slot = 0; slot < limit; slot++)
             {
                 var gate = new CrossProcessGate(SlotName(_gate, slot), _holder);
@@ -228,10 +244,10 @@ internal sealed class RepositoryAccess : IDisposable
         if (TryShared()) return;
         // Backups first (U267): while this one waits, no cleanup or check
         // starts here, and a running check gives way.
-        MarkWaiting();
+        if (!behindCheck) MarkWaiting();
         try
         {
-            await WaitAsync(TryShared, () => CheckFirst() is { } check
+            await WaitAsync(TryShared, () => behindCheck && CheckFirst() is { } check
                 ? $"waiting for {check}'s check to finish first (same destination)"
                 : Holders(includeExclusive: false, cleanup: false), ct).ConfigureAwait(false);
         }
@@ -251,18 +267,14 @@ internal sealed class RepositoryAccess : IDisposable
             catch { intent.Dispose(); throw; }
             _intent = intent;
         }
+        // Backups that come from now on wait for it (U283): only those
+        // already running or waiting here go first, so its turn comes.
+        if (cleanup) MarkCheckFirst();
         // Every slot at once, or none: holding some while waiting for the
         // rest would hold back the backups that go first (U267).
-        // Backups that come later wait for it: at once when it does not
-        // yield, otherwise once the backups waiting have gone first (U283).
-        var yielded = _gaveWayOnce;
         await WaitAsync(() =>
         {
-            if (_yieldsToBackups)
-            {
-                if (WaitingBackup() is not null) { yielded = true; return false; }
-                if (yielded) { _yieldsToBackups = false; MarkCheckFirst(); }
-            }
+            if (_yieldsToBackups && WaitingBackup() is not null) return false;
             var taken = new List<(int Slot, CrossProcessGate Gate)>();
             for (var slot = 0; slot < BackupLimits.Maximum; slot++)
             {
@@ -280,6 +292,15 @@ internal sealed class RepositoryAccess : IDisposable
         _exclusive = true;
         // Every slot is held: no backup can start here anyway.
         UnmarkCheckFirst();
+    }
+
+    /// <summary>A backup arriving after a cleanup or check asked for this
+    /// destination waits for it to hold the destination first (U283).</summary>
+    private async Task WaitBehindCheckAsync(CancellationToken ct)
+    {
+        if (CheckFirst() is null) return;
+        await WaitAsync(() => CheckFirst() is null, () => CheckFirst() is { } check
+            ? $"waiting for {check}'s check to finish first (same destination)" : "", ct).ConfigureAwait(false);
     }
 
     /// <summary>Backups that come from now on wait for this cleanup or check (U283).</summary>

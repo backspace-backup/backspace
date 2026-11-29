@@ -778,7 +778,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         {
             var d = ServiceLocator.Config.Current.Destinations.FirstOrDefault(x => x.Id == t.DestinationId);
             if (d is not null)
-                desiredPills.Add(new DestinationPill(d.Id, d.Name, d.Kind, BuildDestinationTooltip(d), d.PathOrSubpath));
+                // An external drive as Windows names it (U284): "\Backup\x (My Passport)".
+                desiredPills.Add(new DestinationPill(d.Id, d.Name, d.Kind, BuildDestinationTooltip(d), d.ShownLocation));
             else
                 desiredPills.Add(new DestinationPill(
                     "", "(missing)", DestinationKind.LocalFolder,
@@ -940,10 +941,19 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         StatusLabel = stopped is not null ? RunRecord.StoppedByYouReason
             : status == BackupRunStatus.Success ? "OK" : status == BackupRunStatus.NeverRun ? "Idle" : status.ToString();
         _lastRun = end is DateTime when ? (NormaliseSuccessSummary(summary, status), when, status) : null;
+        // Activity & logs' backup picker says the same (U285).
+        if (!string.IsNullOrEmpty(Id)) Shown[Id] = end is DateTime shownEnd ? (status, shownEnd) : null;
         LastRunLabel = _lastRunAgeLabel = LastRunText();
         DisplayedRunEndUtc = end;
         DisplayedRunStatus = status;
     }
+
+    /// <summary>The last run each card shows, by backup ID (U285, owner 29
+    /// November 2026: "In Activity &amp; Logs, it still says local_c Not backed
+    /// up yet. Big issue."). The window's saved settings do not hold run
+    /// results when the background service runs the backups: the cards read
+    /// them from the run history, and the picker reads them here.</summary>
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (BackupRunStatus Status, DateTime EndUtc)?> Shown = new();
 
     // The last run shown and its label, so the minute timer can redo "3h ago" (U136).
     private (string Summary, DateTime When, BackupRunStatus Status)? _lastRun;
@@ -1666,7 +1676,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         }
         else
         {
-            location = string.IsNullOrWhiteSpace(d.PathOrSubpath) ? "(no location set)" : d.PathOrSubpath;
+            location = string.IsNullOrWhiteSpace(d.PathOrSubpath) ? "(no location set)" : d.ShownLocation;
         }
         return $"{d.Name}\n{kind} · {location}\nClick to edit this destination.";
     }

@@ -399,7 +399,7 @@ public sealed partial class BackupOrchestrator
                             while (true)
                             {
                                 using var access = await AcquireRepositoryAsync(backup, aggregate, dest, target.StorageName,
-                                    RepositoryAccess.Kind.Exclusive, linked.Token, gaveWayOnce: gaveWay);
+                                    RepositoryAccess.Kind.Exclusive, linked.Token);
                                 if (kind == RunKind.Prune)
                                 {
                                     cell = await _engine.RunPruneOnlyAsync(engineBackup, src, dest, target.StorageName, linked.Token, Say);
@@ -678,8 +678,7 @@ public sealed partial class BackupOrchestrator
             {
                 // Always in the same order, so two checks never hold one each.
                 foreach (var (target, dest) in reachable.OrderBy(r => r.Destination.Id, StringComparer.Ordinal).ThenBy(r => r.Target.StorageName, StringComparer.OrdinalIgnoreCase))
-                    leases.Add(await AcquireRepositoryAsync(backup, aggregate, dest, target.StorageName, RepositoryAccess.Kind.Exclusive, linked.Token,
-                        gaveWayOnce: gaveWay).ConfigureAwait(false));
+                    leases.Add(await AcquireRepositoryAsync(backup, aggregate, dest, target.StorageName, RepositoryAccess.Kind.Exclusive, linked.Token).ConfigureAwait(false));
                 using var giveWay = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
                 var watchers = gaveWay ? new List<IDisposable>() : leases.OfType<RepositoryAccess>().Select(a => a.GiveWayToBackups(giveWay)).ToList();
                 using var watching = new CancellationTokenSource();

@@ -137,8 +137,13 @@ public sealed record BackupPickerRow(string Name, string Last, bool IsOk, bool I
             return new BackupPickerRow("Removed destinations", "Erasing a destination's data", false, false, false, true);
         var backup = System.Linq.Enumerable.FirstOrDefault(backups, b => b.Name == name);
         if (backup is null) return new BackupPickerRow(name, "", false, false, false, true);
-        var status = backup.LastRunStatus;
-        var last = backup.LastRunEndUtc is { } at && status != BackupRunStatus.NeverRun
+        // The last run its card shows, from the run history (U285): the
+        // window's settings hold no run results when the background service
+        // runs the backups, and said "Not backed up yet" for every backup.
+        var (status, end) = BackupCardViewModel.Shown.TryGetValue(backup.Id, out var shown)
+            ? shown is { } s ? (s.Status, (DateTime?)s.EndUtc) : (BackupRunStatus.NeverRun, null)
+            : (backup.LastRunStatus, backup.LastRunEndUtc);
+        var last = end is { } at && status != BackupRunStatus.NeverRun
             ? "Last backup " + RunPickerRow.WhenLabel(at.ToLocalTime(), now).Replace("Today", "today").Replace("Yesterday", "yesterday") + " · " + status switch
             {
                 BackupRunStatus.Success => "completed",

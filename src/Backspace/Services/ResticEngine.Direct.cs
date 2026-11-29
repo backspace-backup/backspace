@@ -178,6 +178,7 @@ public sealed partial class ResticEngine
         // restic reports its progress twice a second.
         var movedAt = DateTime.UtcNow.Ticks;
         var running = 0;
+        var filesNamed = 0L;
         EngineStalledException? stall = null;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var watchEnd = new CancellationTokenSource();
@@ -212,6 +213,11 @@ public sealed partial class ResticEngine
                         Announce(liveProgress.Preparation is null ? progressLine : BackupPreparation.Rescale(progressLine), lineSink);
                 }
                 else if (line.MessageType == "summary") summary = BackupLiveProgress.FromResticSummary(line.Json);
+                // Each new or changed file as it is backed up, shown with
+                // Verbose (U285, owner 29 November 2026: "Verbose doesn't show
+                // which files are being backed up. Is it at the end only?").
+                else if (line.MessageType == "verbose_status" && BackedUpFileLine(line.Json, ref filesNamed) is { } fileLine)
+                    Announce(fileLine, lineSink);
             }, onStarted: pid =>
             {
                 Interlocked.Exchange(ref movedAt, DateTime.UtcNow.Ticks);
@@ -250,7 +256,32 @@ public sealed partial class ResticEngine
         };
     }
 
-    internal static IReadOnlyList<string> BackupArguments(string sourcePath) => ["backup", "--json", sourcePath];
+    /// <summary>restic's verbose level 2 reports each file as it is done
+    /// (U285): the run's log names the new and changed ones.</summary>
+    internal static IReadOnlyList<string> BackupArguments(string sourcePath) => ["backup", "--json", "--verbose=2", sourcePath];
+
+    /// <summary>At most this many backed-up files are named in a run's log; the
+    /// count after it says how many more there were.</summary>
+    internal const long MaxNamedBackedUpFiles = 100_000;
+
+    /// <summary>"[file] New · C:\Users\me\a.docx · 1.2 MB" for a file restic
+    /// has just backed up, new or changed (restic's verbose_status, level 2);
+    /// null for an unchanged file, a folder, or past the first
+    /// <see cref="MaxNamedBackedUpFiles"/>, after a last line that says so.</summary>
+    internal static string? BackedUpFileLine(System.Text.Json.JsonElement status, ref long named)
+    {
+        if (status.ValueKind != System.Text.Json.JsonValueKind.Object
+            || !status.TryGetProperty("action", out var a) || a.GetString() is not ("new" or "modified") || !status.TryGetProperty("item", out var i)
+            || i.GetString() is not { Length: > 0 } item || item[^1] is '/' or '\\')
+            return null;
+        if (++named > MaxNamedBackedUpFiles)
+            return named == MaxNamedBackedUpFiles + 1 ? $"[file] … more new or changed files are backed up; the first {MaxNamedBackedUpFiles:N0} are named above." : null;
+        // restic names a Windows path /C/Users/…: shown as Windows does.
+        if (item.Length >= 3 && item[0] == '/' && char.IsAsciiLetter(item[1]) && item[2] == '/')
+            item = char.ToUpperInvariant(item[1]) + ":\\" + item[3..].Replace('/', '\\');
+        var size = status.TryGetProperty("data_size", out var d) && d.TryGetInt64(out var bytes) ? " · " + HumanFormat.Size(bytes) : "";
+        return $"[file] {(a.GetString() == "new" ? "New" : "Changed")} · {item}{size}";
+    }
 
     /// <summary>The options after the repository's: the plan's labels and
     /// parent, then the backup's own options and its exclude file (U151).</summary>

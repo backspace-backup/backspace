@@ -29,7 +29,9 @@ public sealed class S114_NotBackedUpYet : ScenarioBase
     protected override async Task RunAsync(ScenarioContext ctx)
     {
         var now = DateTime.UtcNow;
-        var drive = new Destination { Name = "My Passport", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("passport") };
+        // As on the owner's laptop (U284): an external drive found by its name, its folder saved with the letter it had.
+        var drive = new Destination { Name = @"External - \Backup\Backspace\local_dropbox (My Passport)", Kind = DestinationKind.ExternalDrive,
+            PathOrSubpath = @"M:\Backup\Backspace\local_dropbox", ExpectedVolumeLabel = "My Passport" };
         Backup Make(string name, TimeSpan age, bool skipped)
         {
             var b = new Backup { Name = name, SourcePaths = { ctx.MakeSource(name, targetBytes: 4096) }, Schedule = TestSchedules.DueInAnHour(),
@@ -62,6 +64,8 @@ public sealed class S114_NotBackedUpYet : ScenarioBase
         Assert.StartsWith("Not backed up yet: this backup was made", forgottenCard.LastRunDetail);
         Assert.False(forgottenCard.ShowRunWarnLogs);
         Assert.Equal("1 backup needs attention", vm.HealthHeadline);
+        // U284: the destination as Windows names it, not the letter it had when picked.
+        Assert.Equal(@"\Backup\Backspace\local_dropbox (My Passport)", Assert.Single(forgottenCard.Destinations).DisplayLabel);
         ctx.Snapshot(host, "not-backed-up-yet",
             $"new_backup (made 2 hours ago, never run): neutral. local_dropbox (made 3 days ago, its drive never plugged in, 180-day grace period): orange \"Not backed up yet\", no View logs; the banner says \"1 backup needs attention\" and names it. Hover: \"{forgottenCard.LastRunDetail?.Replace("\n", " / ")}\".");
     }

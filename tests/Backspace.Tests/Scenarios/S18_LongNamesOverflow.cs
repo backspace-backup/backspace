@@ -67,7 +67,7 @@ public sealed class S18_LongNamesOverflow : ScenarioBase
         var pathLabels = view.GetVisualDescendants().OfType<TextBlock>()
             .Where(t => ReferenceEquals(t.TextTrimming, BackupCard.SourcePathTrimming)).ToArray();
         Assert.Equal(5, pathLabels.Length);
-        var destinationLabel = Assert.Single(pathLabels, t => t.Text == dest.PathOrSubpath);
+        var destinationLabel = Assert.Single(pathLabels, t => t.Text == dest.ShownLocation); // an external drive by its name (U284)
         Assert.Contains(destinationLabel.TextLayout.TextLines, l => l.HasCollapsed);
         Assert.True(destinationLabel.Bounds.Width < host.Bounds.Width / 2);
         Assert.Contains(pathLabels, t => t.Text == @"D:\Personal\Documents");

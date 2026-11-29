@@ -61,7 +61,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
     /// and the plan's options split like a shell.</summary>
     private static List<string> ExpectedBackupArguments(Backup backup, Destination destination, string source, string planId, string? parent)
     {
-        var arguments = new List<string> { "backup", "--json", source };
+        var arguments = new List<string> { "backup", "--json", "--verbose=2", source };
         foreach (var flag in ResticEngine.BuildRepoFlagsForBackup(backup, destination)) arguments.AddRange(ShellSplit(flag));
         arguments.AddRange(["-o", "sftp.args=-oBatchMode=yes", "--exclude-caches", "--tag", "plan:" + planId, "--tag", "created-by:backspace"]);
         if (parent is not null) arguments.AddRange(["--parent", parent]);
@@ -109,7 +109,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         var destination = new Destination { Id = "d2", Kind = DestinationKind.GoogleDrive, Encrypted = true, StoragePasswordRef = "ref" };
         var planId = ResticEngine.MakePlanId(backup, @"D:\", destination, "target-5e1f2a3b");
         var parent = new string('6', 64);
-        var expected = $"backup --json D:\\ -o sftp.args=-oBatchMode=yes --exclude-caches --tag plan:{planId} --tag created-by:backspace --parent {parent} " +
+        var expected = $"backup --json --verbose=2 D:\\ -o sftp.args=-oBatchMode=yes --exclude-caches --tag plan:{planId} --tag created-by:backspace --parent {parent} " +
             $"--no-scan --use-fs-snapshot -o vss.timeout=30m --exclude-cloud-files --iexclude-file {ResticEngine.ExcludeFilePath(planId)}";
         Assert.Equal(expected, string.Join(' ', DirectBackupArguments(backup, destination, @"D:\", planId, parent)));
     }
@@ -637,5 +637,27 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32FirstW(IntPtr snapshot, ref Entry entry);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32NextW(IntPtr snapshot, ref Entry entry);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    }
+    /// <summary>U285 (owner, 29 November 2026: "Verbose doesn't show which
+    /// files are being backed up. Is it at the end only?"). Each new or
+    /// changed file, as restic finishes it, is a line shown with Verbose.</summary>
+    [Fact]
+    public void Each_new_or_changed_file_is_named_as_it_is_backed_up()
+    {
+        System.Text.Json.JsonElement Status(string action, string item, long size) => System.Text.Json.JsonSerializer.SerializeToElement(
+            new { message_type = "verbose_status", action, item, data_size = size });
+        long named = 0;
+        Assert.Equal(@"[file] New · C:\Users\alex\Preceptor-work\cache\model.gguf · " + HumanFormat.Size(6_580_000_000),
+            ResticEngine.BackedUpFileLine(Status("new", "/C/Users/alex/Preceptor-work/cache/model.gguf", 6_580_000_000), ref named));
+        Assert.StartsWith(@"[file] Changed · C:\Users\alex\mail.sqlite", ResticEngine.BackedUpFileLine(Status("modified", @"C:\Users\alex\mail.sqlite", 10), ref named));
+        Assert.True(VerboseLogFilter.IsDetailLine(@"[file] New · C:\a.txt · 1 KB"));
+        // Not named: unchanged files and folders.
+        Assert.Null(ResticEngine.BackedUpFileLine(Status("unchanged", "/C/Users/alex/a.txt", 10), ref named));
+        Assert.Null(ResticEngine.BackedUpFileLine(Status("new", "/C/Users/alex/", 0), ref named));
+        Assert.Equal(2, named);
+        // Past the cap: one line says so, then nothing.
+        named = ResticEngine.MaxNamedBackedUpFiles;
+        Assert.StartsWith("[file] … more new or changed files", ResticEngine.BackedUpFileLine(Status("new", "/C/b.txt", 1), ref named));
+        Assert.Null(ResticEngine.BackedUpFileLine(Status("new", "/C/c.txt", 1), ref named));
     }
 }

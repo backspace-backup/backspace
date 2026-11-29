@@ -59,7 +59,7 @@ public sealed class S86_ProgressOfTheChanges : ScenarioBase
         progress.RegisterRunCells(backup.Id, [drive], [dest.Name]);
         progress.ReportCellStarted(backup.Id, drive, dest.Name);
         long sent = 0;
-        var live = new BackupLiveProgress(() => 190_000_000_000, () => sent, () => plan, () => null);
+        var live = new BackupLiveProgress(() => 190_000_000_000, () => sent, () => plan, () => null) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 5, 10, 34, 0, DateTimeKind.Utc);
         // U155: the card's "Running · 6m" follows the simulated clock.
         var clock = start;

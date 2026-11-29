@@ -121,6 +121,25 @@ public sealed class S97_WhatTheRulesLeaveOut : ScenarioBase
         Assert.Equal("2 items · 2 files", byRule[3].Detail);
         ctx.Snapshot(win, "left-out-by-rule",
             "By rule: Videos/raw/ 4.8 MB, node_modules/, scratch/ (10 files), *.tmp (2 items · 2 files), largest first; each rule clickable.");
+
+        // U286 (owner, 29 November 2026): "a button to remove the rule (so we
+        // don't need each time to go to Rules for this)"; "Maybe 'Delete' is
+        // clearer". Delete, beside the size, deletes that line of the rules.
+        var rulesBefore = vm.FiltersText;
+        var nodeRow = byRule[1];
+        Assert.True(nodeRow.CanDelete);
+        var delete = win.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "DeleteRule" && ReferenceEquals(b.DataContext, nodeRow));
+        Assert.Contains("Delete this rule", ToolTip.GetTip(delete) as string);
+        ClickControl(ctx, win, delete);
+        Assert.True(nodeRow.Deleted);
+        Assert.DoesNotContain(vm.FiltersText.Split('\n'), l => l.Trim() == "node_modules/");
+        Assert.Contains(vm.FiltersText.Split('\n'), l => l.Trim() == "scratch/"); // only that line
+        Assert.Equal(rulesBefore.Split('\n').Length - 1, vm.FiltersText.Split('\n').Length);
+        Assert.False(delete.IsEffectivelyVisible);
+        Assert.True(vm.FiltersUnsaved);
+        ctx.Snapshot(win, "left-out-rule-deleted",
+            "By rule: each rule has a red Delete link beside its size; Delete on node_modules/ removed that line from the rules, and its row now says 'Deleted; Save keeps it'.");
+        vm.FiltersText = rulesBefore;
         ClickControl(ctx, win, win.FindControl<Button>("LeftOutByItemButton")!);
 
         // A click on a row's rule selects that rule on the Rules tab.
