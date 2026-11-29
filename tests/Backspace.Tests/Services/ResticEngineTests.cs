@@ -90,7 +90,7 @@ public class ResticEngineTests
 
     [Fact]
     public void The_backup_command_holds_the_one_source_path()
-        => Assert.Equal(new[] { "backup", "--json", "/data/photos" }, ResticEngine.BackupArguments("/data/photos"));
+        => Assert.Equal(new[] { "backup", "--json", "--verbose=2", "/data/photos" }, ResticEngine.BackupArguments("/data/photos"));
 
     [Fact]
     public void The_filters_text_reaches_restic_as_an_exclude_file()

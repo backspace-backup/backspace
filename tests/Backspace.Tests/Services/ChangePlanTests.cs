@@ -117,7 +117,7 @@ public sealed class ChangePlanTests
         var plan = new ChangePlan(@"C:\", files, before);
         Assert.Equal(9_000_000_000, plan.ChangedBytes);
         var total = plan.TotalBytes;
-        var live = new BackupLiveProgress(() => 0, null, () => plan, () => null);
+        var live = new BackupLiveProgress(() => 0, null, () => plan, () => null) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 5, 10, 34, 0, DateTimeKind.Utc);
         string? atCheckEnd = null, sending = null, sendingLater = null; var trace = "";
         long filesDone = 0, bytesDone = 0;
@@ -157,7 +157,7 @@ public sealed class ChangePlanTests
     [Fact]
     public void Without_a_plan_the_line_is_as_before()
     {
-        var live = new BackupLiveProgress(() => 0, null, () => null, () => null);
+        var live = new BackupLiveProgress(() => 0, null, () => null, () => null) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var line = live.NextStatus(Status(5_000_000_000, 50_000_000_000, 1_000, 10_000, null), new DateTime(2026, 11, 5, 0, 0, 0, DateTimeKind.Utc));
         Assert.Equal("[progress] 0.0% · Backing up · 1,000 of 10,000+ files checked (4.7 GB)", line);
     }
@@ -177,7 +177,7 @@ public sealed class ChangePlanTests
         files.Add(new("zz-changed.bin", 2_000_000_000, 2));
         var plan = new ChangePlan(@"C:\", files, before);
         long sent = 52_428_800;
-        var live = new BackupLiveProgress(() => 0, () => sent, () => plan, () => null);
+        var live = new BackupLiveProgress(() => 0, () => sent, () => plan, () => null) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var line = live.NextStatus(Status(1_500_000_000, 0, 500, 0, @"C:\f0500"), new DateTime(2026, 11, 7, 0, 0, 0, DateTimeKind.Utc))!;
         // No totals from restic (--no-scan): the plan's, marked "~".
         Assert.Matches(@"^\[progress\] [0-9.]+% · Backing up · 500 of ~1,001 files checked \(~2\.8 GB\) · [0-9.]+ [KMG]?B of ~1\.9 GB changed files backed up · 50 MB of new data uploaded$", line);
@@ -187,7 +187,7 @@ public sealed class ChangePlanTests
 
         // Nothing changed since the last backup: said so, not "0 of ~0 B".
         var same = new ChangePlan(@"C:\", files.Take(1_000).ToList(), before);
-        var quiet = new BackupLiveProgress(() => 0, () => null, () => same, () => null);
+        var quiet = new BackupLiveProgress(() => 0, () => null, () => same, () => null) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var unchanged = quiet.NextStatus(Status(500_000_000, 0, 500, 0, @"C:\f0500"), new DateTime(2026, 11, 7, 0, 0, 0, DateTimeKind.Utc))!;
         Assert.Equal("[progress] 50.0% · Backing up · 500 of ~1,000 files checked (~954 MB) · no changed files", unchanged);
     }

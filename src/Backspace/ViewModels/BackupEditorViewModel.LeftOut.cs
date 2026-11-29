@@ -131,6 +131,7 @@ public sealed partial class BackupEditorViewModel
         LeftOutMessage = null;
         LeftOutResult = null;
         _keptRows.Clear();
+        _deletedRules.Clear();
         LeftOutRunning = true;
         LeftOutProgress = "Reading this backup's folders…";
         var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -175,14 +176,37 @@ public sealed partial class BackupEditorViewModel
     [RelayCommand]
     private void HighlightRule(LeftOutRuleRef? rule)
     {
-        if (rule is null) return;
-        var lines = (FiltersText ?? "").Split('\n');
-        var line = rule.Line >= 0 && rule.Line < lines.Length && lines[rule.Line].Trim() == rule.Rule
-            ? rule.Line
-            : Array.FindIndex(lines, l => l.Trim() == rule.Rule);
-        if (line < 0) return;
+        if (rule is null || RuleLine(rule) is not (>= 0 and var line)) return;
         HighlightedRuleLine = line;
         RuleHighlightRequested?.Invoke(line);
+    }
+
+    /// <summary>The rule's line in the current rules, found again in case
+    /// they were edited since; -1 when it is not one of them.</summary>
+    private int RuleLine(LeftOutRuleRef rule)
+    {
+        var lines = (FiltersText ?? "").Split('\n');
+        return rule.Line >= 0 && rule.Line < lines.Length && lines[rule.Line].Trim() == rule.Rule
+            ? rule.Line
+            : Array.FindIndex(lines, l => l.Trim() == rule.Rule);
+    }
+
+    /// <summary>Rules deleted from Left out › By rule since the last run.</summary>
+    private readonly HashSet<string> _deletedRules = new(StringComparer.Ordinal);
+
+    /// <summary>Deletes the rule from the backup's rules (U286, owner 29
+    /// November 2026: "a button to remove the rule (so we don't need each
+    /// time to go to Rules for this)"; "Maybe 'Delete' is clearer"). Save
+    /// keeps it; the row says so. Run again to see what is left out then.</summary>
+    [RelayCommand]
+    private void DeleteRule(LeftOutRuleRow? row)
+    {
+        if (row is null || !row.CanDelete || RuleLine(row.Rule) is not (>= 0 and var line)) return;
+        var lines = (FiltersText ?? "").Split('\n').ToList();
+        lines.RemoveAt(line);
+        FiltersText = string.Join("\n", lines);
+        _deletedRules.Add(row.Rule.Rule);
+        row.Deleted = true;
     }
 
     /// <summary>Adds a <c>!</c> exception for the row at the very end of the
@@ -223,7 +247,7 @@ public sealed partial class BackupEditorViewModel
         if (LeftOutByRule)
         {
             foreach (var t in r.ByRule.Where(t => Hit(t.Rule)))
-                LeftOutRows.Add(new LeftOutRuleRow(t));
+                LeftOutRows.Add(new LeftOutRuleRow(t, RuleLine(new(t.Rule, t.Line)) >= 0) { Deleted = _deletedRules.Contains(t.Rule) });
         }
         else
         {
@@ -517,9 +541,16 @@ public sealed partial class LeftOutGroupRow : ObservableObject
 }
 
 /// <summary>One rule with everything it leaves out.</summary>
-public sealed class LeftOutRuleRow(RuleTotal total)
+/// <param name="canDelete">The rule is a line of the backup's own rules.</param>
+public sealed partial class LeftOutRuleRow(RuleTotal total, bool canDelete = false) : ObservableObject
 {
     public LeftOutRuleRef Rule { get; } = new(total.Rule, total.Line);
+    /// <summary>Delete is offered (U286): the rule is one of the backup's own lines.</summary>
+    public bool CanDelete => canDelete && !Deleted;
+    /// <summary>Deleted from the rules; Save keeps it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanDelete))]
+    private bool _deleted;
     public string Size => BackupEditorViewModel.Size(total.Bytes);
     public string Detail => (total.Items == 1 ? "1 item" : $"{total.Items:N0} items")
         + " · " + (total.Files == 1 ? "1 file" : $"{total.Files:N0} files");

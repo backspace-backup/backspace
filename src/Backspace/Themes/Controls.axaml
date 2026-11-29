@@ -95,7 +95,15 @@
        card label cut its hover after two lines with "…"), so they are reset
        here, the tooltip may be wider, and a text of " · " segments shows the
        first two on its first line and each further one on a line of its own. -->
+  <!-- A hover appears at once (U262, owner 29 November 2026: "the hover text
+       is blurred for like 0.5s ... fix it so it looks snappy"). Fluent fades
+       it in over 0.15 s; while partly transparent its text is drawn through a
+       layer without ClearType, so it read as blurred until fully opaque, for
+       longer on a slower PC. -->
   <Style Selector="ToolTip">
+    <Setter Property="Transitions">
+      <Transitions/>
+    </Setter>
     <Setter Property="MaxWidth" Value="520"/>
     <Setter Property="TextBlock.MaxLines" Value="0"/>
     <Setter Property="TextBlock.TextTrimming" Value="None"/>
@@ -2670,7 +2678,13 @@
     <Setter Property="TextElement.Foreground" Value="{DynamicResource BS.Brush.BandFailFg}"/>
   </Style>
   <Style Selector="Button.band-link:pointerover TextBlock">
-    <Setter Property="TextDecorations" Value="Underline"/>
+    <!-- An inline collection, as for link-text: the shared static one
+         belongs to the first UI dispatcher that touched it. -->
+    <Setter Property="TextDecorations">
+      <TextDecorationCollection>
+        <TextDecoration Location="Underline"/>
+      </TextDecorationCollection>
+    </Setter>
   </Style>
 
   <!-- Inline text link — used for the engine attribution in the

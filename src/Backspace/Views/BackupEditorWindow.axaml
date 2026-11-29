@@ -1322,7 +1322,19 @@
                               </Button>
                               <TextBlock FontSize="12" Foreground="{DynamicResource BS.Brush.FgSecondary}" Text="{Binding Detail}"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Text="{Binding Size}"/>
+                            <!-- Delete, beside the size, in its type but as a link
+                                 (U286, owner 29 November 2026). -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                              <Button Classes="link-text" Name="DeleteRule" IsVisible="{Binding CanDelete}" VerticalAlignment="Center"
+                                      ToolTip.Tip="Delete this rule from the backup's rules. Save keeps the change; Run again shows what is left out then."
+                                      Command="{Binding $parent[ListBox].((vm:BackupEditorViewModel)DataContext).DeleteRuleCommand}"
+                                      CommandParameter="{Binding}">
+                                <TextBlock FontSize="13" FontWeight="SemiBold" Text="Delete" Foreground="{DynamicResource BS.Brush.Danger}"/>
+                              </Button>
+                              <TextBlock IsVisible="{Binding Deleted}" VerticalAlignment="Center" FontSize="12"
+                                         Foreground="{DynamicResource BS.Brush.FgSecondary}" Text="Deleted; Save keeps it"/>
+                              <TextBlock VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Text="{Binding Size}"/>
+                            </StackPanel>
                           </Grid>
                         </DataTemplate>
                         <DataTemplate DataType="vm:LeftOutBackInRow">
