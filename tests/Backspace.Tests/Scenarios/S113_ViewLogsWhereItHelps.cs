@@ -89,7 +89,8 @@ public sealed class S113_ViewLogsWhereItHelps : ScenarioBase
         Assert.Equal(CheckKind.TestRestore, BackupCheckHistory.RetryFor(checkFailed, checkCard.FailedCheck!).Kind);
         Assert.Equal("Run the restore check again now.", checkCard.RetryCheckTooltip);
         // The hover says what the tile says, why, and what to do (U282).
-        Assert.StartsWith("Restore check (1% of files) failed 4h ago.\n«Disk»: rev 25 · 4 files could not be recovered correctly.\n\nRetry runs it again; View logs shows what it found.",
+        Assert.DoesNotContain("Retry runs it again", checkCard.VerifyDetails);
+        Assert.StartsWith("Restore check (1% of files) failed 4h ago.\n«Disk»: rev 25 · 4 files could not be recovered correctly.",
             checkCard.VerifyDetails);
         ctx.Snapshot(host, "view-logs-where-it-helps",
             "local_c: Backup health 'Restore check failed' with Retry and View logs under it; local_d: missed schedule (9d ago), orange, no actions; music: failed run with Retry and View logs; photos: run with warnings with Retry and View logs.");

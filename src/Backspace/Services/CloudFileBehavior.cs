@@ -26,17 +26,23 @@ public static class CloudFileBehavior
     /// <summary>
     /// True for an online-only file: its data is not on this computer. The
     /// same rule as patch 0003's IsCloudPlaceholder: RECALL_ON_DATA_ACCESS
-    /// for anything; OFFLINE or RECALL_ON_OPEN for a file, not a folder.
-    /// Most processes see Cloud Files placeholders disguised: a Dropbox
-    /// online-only file reads ARCHIVE | SPARSE_FILE | REPARSE_POINT | OFFLINE
-    /// (0x1620). A reparse tag alone does not count: a downloaded placeholder
-    /// keeps its tag and its data is local.
+    /// for anything; for a file, not a folder, RECALL_ON_OPEN, or OFFLINE on a
+    /// reparse point. Most processes see Cloud Files placeholders disguised: a
+    /// Dropbox online-only file reads ARCHIVE | SPARSE_FILE | REPARSE_POINT |
+    /// OFFLINE (0x1620). OFFLINE alone does not count (U279, owner 29 November
+    /// 2026: "ensure it gets backed up if it is local and not really online
+    /// only"): any program can set it on an ordinary file, whose data is here,
+    /// and a placeholder is always a reparse point. A reparse tag alone does
+    /// not count either: a downloaded placeholder keeps its tag and its data
+    /// is local.
     /// </summary>
     public static bool IsCloudOnly(FileAttributes attributes)
     {
         if ((attributes & RecallOnDataAccess) != 0) return true;
         if ((attributes & FileAttributes.Directory) != 0) return false;
-        return (attributes & (FileAttributes.Offline | RecallOnOpen)) != 0;
+        if ((attributes & RecallOnOpen) != 0) return true;
+        const FileAttributes offlinePlaceholder = FileAttributes.Offline | FileAttributes.ReparsePoint;
+        return (attributes & offlinePlaceholder) == offlinePlaceholder;
     }
 
     /// <summary>True when the file at <paramref name="path"/> is online-only.

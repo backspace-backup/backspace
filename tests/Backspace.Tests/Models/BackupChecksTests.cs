@@ -213,7 +213,9 @@ public sealed class BackupChecksTests
         // One line on the card in the Checks list's names; a failure wins over a later pass; each check in the hover.
         var state = BackupCheckHistory.State(backup, entries, now);
         Assert.Equal("Restore check failed · 3h ago", state.Label);
-        Assert.EndsWith("Latest result of each check:\n" + string.Join("\n", lines), state.Details);
+        // The other checks only: the failed one is said above (U282, "so we don't include redundant info").
+        Assert.EndsWith("Latest result of other checks:\nStructure check · passed 1h ago\nData check · passed 1h ago", state.Details);
+        Assert.DoesNotContain("Restore check · failed", state.Details);
         backup.Checks.RemoveAll(c => c.Kind == CheckKind.TestRestore);
         var ok = BackupCheckHistory.State(backup, new[] { entries[0] }, now);
         Assert.Equal(("Data check passed · 1h ago", "ok"), (ok.Label, ok.Tone));
@@ -243,7 +245,7 @@ public sealed class BackupChecksTests
         var state = BackupCheckHistory.State(backup, owner, now);
         Assert.Equal(("Restore check passed · 13h ago", "ok"), (state.Label, state.Tone));
         Assert.Equal("Restore check (1% of files) passed 13h ago, took 34m 58s.\n«Google Drive»: rev 26 · 6708 files recovered successfully.\n\n"
-            + "Latest result of each check:\nData check · passed 1d ago, took 10m 12s\nRestore check · passed 13h ago, took 34m 58s", state.Details);
+            + "Latest result of other checks:\nData check · passed 1d ago, took 10m 12s", state.Details);
         Assert.DoesNotContain("Unresolved", state.Details);
 
         // The negative cases: a shallower check, or one of the other family,
@@ -262,7 +264,7 @@ public sealed class BackupChecksTests
         };
         var failed = BackupCheckHistory.State(backup, dataFailed, now);
         Assert.Equal(("Data check failed · 2d ago", "fail"), (failed.Label, failed.Tone));
-        Assert.StartsWith("Data check failed 2d ago.\n«Google Drive»: pack 3f2a… is damaged\n\nRetry runs it again; View logs shows what it found.\n\nLatest result of each check:\n", failed.Details);
+        Assert.Equal("Data check failed 2d ago.\n«Google Drive»: pack 3f2a… is damaged\n\nLatest result of other checks:\nRestore check · passed 13h ago", failed.Details);
         Assert.Equal("d", failed.Failed?.RunId);
         Assert.Equal(CheckKind.DataSample, BackupCheckHistory.RetryFor(backup, failed.Failed!).Kind);
 
@@ -304,7 +306,9 @@ public sealed class BackupChecksTests
         Assert.Equal(("Restore check not run yet", "never"), (soon.Label, soon.Tone));
         Assert.True(soon.Pending);
         Assert.StartsWith("Restore check not run yet.\nEach check runs once right after the first backup; the tile turns green once every check has passed.\n\nLatest check: Data check passed 8h ago, took 39s.", soon.Details);
-        Assert.Contains("Restore check · not run yet", soon.Details);
+        // Named once: no "Restore check · not run yet" or data check line repeating it (U282).
+        Assert.DoesNotContain("Restore check · not run yet", soon.Details);
+        Assert.DoesNotContain("Latest result of other checks", soon.Details);
         // A day after the first backup: orange, and the banner says why.
         var late = BackupCheckHistory.State(backup, data, firstBackup.AddHours(25), firstBackupUtc: firstBackup);
         Assert.Equal(("Restore check not run yet", "stale"), (late.Label, late.Tone));
