@@ -493,7 +493,8 @@ progress line; **Stop** ends it. The result:
   and rules. There is no cap: folders are collapsed, so even a whole drive
   gives a short list.
 - **By rule** groups the same result per rule, with what each leaves out.
-  **Delete**, beside a rule's size, deletes that rule from the backup's rules;
+  **Delete**, beside a rule's size (and beside each rule that matches nothing),
+  deletes that rule from the backup's rules;
   Save keeps it, and **Run** again shows what is left out then.
 - **Keep this** adds an exception (`!` and the item's full path) at the end of
   the rules, so the backup keeps it whatever rule left it out. Like any edit,
