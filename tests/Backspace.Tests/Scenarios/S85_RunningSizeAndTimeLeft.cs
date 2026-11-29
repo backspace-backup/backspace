@@ -51,7 +51,7 @@ public sealed class S85_RunningSizeAndTimeLeft : ScenarioBase
         progress.ReportCellStarted(backup.Id, drive, dest.Name);
         card.SetRunning();
         long sent = 0;
-        var live = new BackupLiveProgress(expectedBytes: 179_000_000_000, sentBytes: () => sent);
+        var live = new BackupLiveProgress(expectedBytes: 179_000_000_000, sentBytes: () => sent) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 5, 10, 34, 0, DateTimeKind.Utc);
         const long total = 204_000_000_000; // 190 GB as Windows counts them
         string? line = null;

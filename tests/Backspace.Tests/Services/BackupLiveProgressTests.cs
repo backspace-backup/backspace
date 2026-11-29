@@ -24,7 +24,7 @@ public sealed class BackupLiveProgressTests
     [Fact]
     public void Once_the_count_is_done_a_backup_reports_percent_bytes_files_and_time_left()
     {
-        var live = new BackupLiveProgress();
+        var live = new BackupLiveProgress() { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 3, 7, 30, 0, DateTimeKind.Utc);
         // Totals just found: restic may still be counting, so no percentage yet.
         Assert.Equal("[progress] 0.0% · Backing up · 1,000 of 10,000+ files checked (4.7 GB)",
@@ -40,7 +40,7 @@ public sealed class BackupLiveProgressTests
     [Fact]
     public void Before_anything_is_done_it_says_scanning_and_unchanged_progress_is_not_repeated()
     {
-        var live = new BackupLiveProgress();
+        var live = new BackupLiveProgress() { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = DateTime.UtcNow;
         Assert.Equal("[progress] 0.0% · Scanning · 0 of 18,000+ files checked (0 B)",
             live.NextStatus(Operation(0, 0, 12_000_000_000, 0, 18_000), start));
@@ -56,7 +56,7 @@ public sealed class BackupLiveProgressTests
     [Fact]
     public void While_restic_is_still_counting_the_percentage_is_never_of_what_was_found_so_far()
     {
-        var live = new BackupLiveProgress();
+        var live = new BackupLiveProgress() { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 4, 8, 9, 50, DateTimeKind.Utc);
         // Restic said 90.7% of the first 97 MB it had found.
         var first = live.NextStatus(Operation(0.907, 88_000_000, 97_000_000, 614, 683), start)!;
@@ -79,11 +79,11 @@ public sealed class BackupLiveProgressTests
     public void While_counting_the_percentage_is_of_the_size_expected_when_one_is_known()
     {
         // The last backup read 150 GB (or the estimate says so).
-        var live = new BackupLiveProgress(expectedBytes: 150_000_000_000);
+        var live = new BackupLiveProgress(expectedBytes: 150_000_000_000) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var line = live.NextStatus(Operation(0.678, 19_000_000_000, 28_000_000_000, 37_113, 62_564), DateTime.UtcNow)!;
         Assert.Equal("[progress] 12.7% · Backing up · 37,113 of 62,564+ files checked (18 of ~140 GB)", line);
         // Found more than expected: the share of what was found, never more.
-        var bigger = new BackupLiveProgress(expectedBytes: 20_000_000_000);
+        var bigger = new BackupLiveProgress(expectedBytes: 20_000_000_000) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         Assert.StartsWith("[progress] 67.9% · Backing up · 37,113 of 62,564+ files checked (18 of ~26 GB)", bigger.NextStatus(Operation(0.678, 19_000_000_000, 28_000_000_000, 37_113, 62_564), DateTime.UtcNow));
     }
 
@@ -92,7 +92,7 @@ public sealed class BackupLiveProgressTests
     {
         // U129: the background service counts the source itself at the start.
         long expected = 0;
-        var live = new BackupLiveProgress(() => expected, null);
+        var live = new BackupLiveProgress(() => expected, null) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 4, 12, 0, 0, DateTimeKind.Utc);
         Assert.StartsWith("[progress] 0.0% · Backing up · 37,113 of 62,564+ files checked (18 GB)", live.NextStatus(Operation(0.9, 19_000_000_000, 21_000_000_000, 37_113, 62_564), start));
         expected = 190_800_000_000; // 177.7 GB, as the card shows
@@ -104,14 +104,14 @@ public sealed class BackupLiveProgressTests
     public void The_speed_is_of_the_data_sent_to_the_storage()
     {
         long sent = 0;
-        var live = new BackupLiveProgress(sentBytes: () => sent);
+        var live = new BackupLiveProgress(sentBytes: () => sent) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc);
         Assert.EndsWith(" · 0 B of new data uploaded", live.NextStatus(Operation(0.1, 5_000_000_000, 50_000_000_000, 1_000, 10_000), start));
         // 3 GB read in 5 s, mostly unchanged files; 60 million bytes actually sent: 11 MB/s.
         sent = 60_000_000;
         Assert.EndsWith(" · 57 MB of new data uploaded, 11 MB/s", live.NextStatus(Operation(0.16, 8_000_000_000, 50_000_000_000, 4_000, 10_000), start.AddSeconds(5)));
         // When Windows can't tell (two backups at once), no speed rather than a wrong one.
-        var unknown = new BackupLiveProgress(sentBytes: () => null);
+        var unknown = new BackupLiveProgress(sentBytes: () => null) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         Assert.DoesNotContain("uploaded", unknown.NextStatus(Operation(0.1, 5_000_000_000, 50_000_000_000, 1_000, 10_000), start));
     }
 
@@ -123,7 +123,7 @@ public sealed class BackupLiveProgressTests
     public void The_line_is_compact_and_its_speed_steady()
     {
         long sent = 900_000;
-        var live = new BackupLiveProgress(() => 190_800_000_000, () => sent);
+        var live = new BackupLiveProgress(() => 190_800_000_000, () => sent) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 4, 21, 20, 0, DateTimeKind.Utc);
         Assert.Equal("[progress] 16.9% · Backing up · 88,211 of 109,320+ files checked (30 of ~178 GB) · 879 KB of new data uploaded",
             live.NextStatus(Operation(0.25, 32_200_000_000, 120_000_000_000, 88_211, 109_320), start));
@@ -150,7 +150,7 @@ public sealed class BackupLiveProgressTests
     {
         var start = new DateTime(2026, 11, 4, 21, 20, 0, DateTimeKind.Utc);
         long sent = 0;
-        var live = new BackupLiveProgress(() => 190_800_000_000, () => sent);
+        var live = new BackupLiveProgress(() => 190_800_000_000, () => sent) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var t = 0;
         string Step(long added)
         {
@@ -217,7 +217,7 @@ public sealed class BackupLiveProgressTests
     public void Without_restics_totals_the_listing_of_the_source_gives_them()
     {
         (long Files, long Bytes)? listed = null;
-        var live = new BackupLiveProgress(() => 40_000_000_000, null, null, null, () => listed);
+        var live = new BackupLiveProgress(() => 40_000_000_000, null, null, null, () => listed) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 5, 21, 0, 0, DateTimeKind.Utc);
         // Before the listing is done: the size expected, the files done, never "/ 0".
         var first = live.NextStatus(Operation(0, 4_000_000_000, 0, 1_000, 0), start)!;
@@ -246,7 +246,7 @@ public sealed class BackupLiveProgressTests
     [Fact]
     public void Restics_own_totals_still_win_when_it_reports_them()
     {
-        var live = new BackupLiveProgress(() => 0, null, null, null, () => (1, 1));
+        var live = new BackupLiveProgress(() => 0, null, null, null, () => (1, 1)) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 5, 21, 0, 0, DateTimeKind.Utc);
         Assert.Equal("[progress] 0.0% · Backing up · 1,000 of 10,000+ files checked (4.7 GB)",
             live.NextStatus(Operation(0.1, 5_000_000_000, 50_000_000_000, 1_000, 10_000), start));
@@ -301,7 +301,7 @@ public sealed class BackupLiveProgressTests
     [Fact]
     public void Time_left_appears_once_data_has_moved_for_a_while()
     {
-        var live = new BackupLiveProgress();
+        var live = new BackupLiveProgress() { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 4, 7, 0, 0, DateTimeKind.Utc);
         Assert.DoesNotContain("left", live.NextStatus(Operation(0.1, 5_000_000_000, 50_000_000_000, 1_000, 10_000), start));
         // 40 s later, totals unchanged, 1.2 GB more: 30 MB/s on average, 43.8 GB to go, about 25 min.
@@ -317,7 +317,7 @@ public sealed class BackupLiveProgressTests
         // local_c, 4 November 2026: the first 88 GB were already stored and
         // went by at hundreds of MB/s; then new data went at about 4.5 MB/s.
         // The average since the start said "about 23m left".
-        var live = new BackupLiveProgress();
+        var live = new BackupLiveProgress() { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 4, 12, 40, 0, DateTimeKind.Utc);
         const long total = 190_000_000_000;
         string? line = null;
@@ -336,7 +336,7 @@ public sealed class BackupLiveProgressTests
     [Fact]
     public void A_slowdown_lengthens_the_time_left_at_once_and_a_steady_pace_is_unchanged()
     {
-        var live = new BackupLiveProgress();
+        var live = new BackupLiveProgress() { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = new DateTime(2026, 11, 5, 10, 34, 0, DateTimeKind.Utc);
         const long total = 190_000_000_000;
         string? fast = null, slow = null;
@@ -357,7 +357,7 @@ public sealed class BackupLiveProgressTests
     [Fact]
     public void While_nothing_has_moved_no_time_left_is_guessed()
     {
-        var live = new BackupLiveProgress();
+        var live = new BackupLiveProgress() { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var start = DateTime.UtcNow;
         live.NextStatus(Operation(0, 0, 12_000_000_000, 0, 18_000), start);
         Assert.DoesNotContain("left", live.NextStatus(Operation(0, 0, 13_000_000_000, 0, 19_000), start.AddMinutes(5)));
@@ -434,5 +434,37 @@ public sealed class BackupLiveProgressTests
         Assert.Equal("295 GB", BackupLiveProgress.CountedTotal(first)); // 317,000,000,000 bytes
         var later = BackupLiveProgress.Format(sample with { TotalFiles = 472_084, TotalBytes = 317_000_000_000 }, false, 0, null, null);
         Assert.True(later.Contains("120,000 of 472,084 files checked (", StringComparison.Ordinal), later);
+    }
+    /// <summary>U285 (owner, 29 November 2026: "it shows a line every 5s, this
+    /// is too much, 10s should be sufficient. And the time left varies way too
+    /// much"). local_c's run swung from 6 hours to 1 day 18 hours and back
+    /// within minutes while it uploaded at a steady 3 to 4 MB/s.</summary>
+    [Fact]
+    public void A_line_every_10_seconds_and_a_time_left_that_eases_instead_of_jumping()
+    {
+        var start = new DateTime(2026, 11, 29, 8, 0, 0, DateTimeKind.Utc);
+        var live = new BackupLiveProgress();
+        Assert.Equal(TimeSpan.FromSeconds(10), live.EmitEvery);
+        Assert.NotNull(live.NextStatus(Operation(0.10, 10_000_000_000, 100_000_000_000, 1_000, 10_000), start));
+        Assert.Null(live.NextStatus(Operation(0.11, 11_000_000_000, 100_000_000_000, 1_100, 10_000), start.AddSeconds(5)));
+        Assert.NotNull(live.NextStatus(Operation(0.12, 12_000_000_000, 100_000_000_000, 1_200, 10_000), start.AddSeconds(10)));
+
+        // The estimates of local_c's log, 10 s apart: 15h, 11h, 6h, 1d 18h, 16h.
+        var smooth = new BackupLiveProgress();
+        var shown = new System.Collections.Generic.List<double>();
+        var estimates = new[] { 15.0, 11.1, 6.4, 42.0, 16.2, 14.9, 6.5, 17.5 };
+        for (var i = 0; i < estimates.Length; i++)
+            shown.Add(smooth.Smoothed(TimeSpan.FromHours(estimates[i]), start.AddSeconds(10 * i))!.Value.TotalHours);
+        Assert.Equal(15.0, shown[0], 1);
+        // Each step moves it by a small share of the jump: never below 13 h nor above 17 h.
+        Assert.All(shown, h => Assert.InRange(h, 13, 17));
+        // A lasting change still shows within minutes: 20 h for 10 minutes.
+        double last = 0;
+        for (var i = 8; i < 68; i++) last = smooth.Smoothed(TimeSpan.FromHours(20), start.AddSeconds(10 * i))!.Value.TotalHours;
+        Assert.InRange(last, 19, 20);
+        // The negative case: without smoothing, the swing shows as it comes.
+        var raw = new BackupLiveProgress { Smoothing = TimeSpan.Zero };
+        raw.Smoothed(TimeSpan.FromHours(15), start);
+        Assert.Equal(42.0, raw.Smoothed(TimeSpan.FromHours(42), start.AddSeconds(10))!.Value.TotalHours, 1);
     }
 }

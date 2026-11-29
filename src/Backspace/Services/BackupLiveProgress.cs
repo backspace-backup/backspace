@@ -28,7 +28,40 @@ internal sealed class BackupLiveProgress
     /// <summary>The backup's start before restic reports (U252); restic's
     /// first status ends it.</summary>
     internal BackupPreparation? Preparation { get; set; }
-    internal static TimeSpan Interval = TimeSpan.FromSeconds(5);
+    /// <summary>A progress line at most this often, on the card and in the
+    /// log (owner, 29 November 2026: "it shows a line every 5s, this is too
+    /// much, 10s should be sufficient").</summary>
+    internal static TimeSpan Interval = TimeSpan.FromSeconds(10);
+
+    /// <summary>How fast the time left follows a new estimate (U285, owner
+    /// 29 November 2026: "the time left varies way too much, doesn't make
+    /// sense even though speed doesn't vary too much"). Each estimate moves it
+    /// by the share of this time that has passed, so a burst of small files or
+    /// one large file read for a minute no longer swings it from 6 hours to 2
+    /// days and back; a lasting change still shows within a few minutes.</summary>
+    internal static TimeSpan LeftSmoothing = TimeSpan.FromMinutes(2);
+    private (DateTime At, double Seconds)? _shownLeft;
+
+    /// <summary>This run's <see cref="Interval"/> and <see cref="LeftSmoothing"/>; tests set their own.</summary>
+    internal TimeSpan EmitEvery { get; init; } = Interval;
+    internal TimeSpan Smoothing { get; init; } = LeftSmoothing;
+
+    /// <summary>The time left to show: <paramref name="estimate"/> eased in
+    /// from the one shown before (exponential smoothing by time).</summary>
+    internal TimeSpan? Smoothed(TimeSpan? estimate, DateTime nowUtc)
+    {
+        if (estimate is not { } e) return null;
+        var seconds = e.TotalSeconds;
+        if (_shownLeft is { } shown && nowUtc > shown.At)
+        {
+            // What the earlier one says now that time has passed.
+            var before = Math.Max(0, shown.Seconds - (nowUtc - shown.At).TotalSeconds);
+            var weight = Smoothing <= TimeSpan.Zero ? 1 : 1 - Math.Exp(-(nowUtc - shown.At).TotalSeconds / Smoothing.TotalSeconds);
+            seconds = before + weight * (seconds - before);
+        }
+        _shownLeft = (nowUtc, seconds);
+        return TimeSpan.FromSeconds(seconds);
+    }
 
     /// <summary>How long restic's totals must stay unchanged before they
     /// count as final. Its progress is recorded every second or so.</summary>
@@ -174,7 +207,7 @@ internal sealed class BackupLiveProgress
                 (_totals, _totalsSince) = ((sample.TotalFiles, sample.TotalBytes), nowUtc);
             counting = nowUtc - _totalsSince < CountSettles;
         }
-        if (_last == sample || nowUtc - _lastEmitted < Interval) return null;
+        if (_last == sample || nowUtc - _lastEmitted < EmitEvery) return null;
         _lastEmitted = nowUtc;
         _last = sample;
 
@@ -219,7 +252,7 @@ internal sealed class BackupLiveProgress
         long expected = 0;
         try { expected = _expectedBytes(); } catch (Exception) { }
         if (PlanLine(sample, counting || ownTotals, nowUtc, sent, rate) is { } planned) return Finishing(planned);
-        return Finishing(Format(sample, counting, expected, sent, rate, left, ownTotals, FirstBackup));
+        return Finishing(Format(sample, counting, expected, sent, rate, Smoothed(left, nowUtc), ownTotals, FirstBackup));
     }
 
     /// <summary>Everything is read but restic still sends the last data and
@@ -256,9 +289,9 @@ internal sealed class BackupLiveProgress
         MeasurePace(nowUtc, unchanged, changed);
         var total = p.UnchangedFiles * _bytesPerFile + changedTotal;
         var percent = total <= 0 ? 100 : 100 * (unchanged * _bytesPerFile + changed) / total;
-        TimeSpan? left = nowUtc - _planSince >= TimeSpan.FromSeconds(20)
+        TimeSpan? left = Smoothed(nowUtc - _planSince >= TimeSpan.FromSeconds(20)
             ? TimeSpan.FromSeconds((p.UnchangedFiles - unchanged) / _filesPerSecond + (changedTotal - changed) / _bytesPerSecond)
-            : null;
+            : null, nowUtc);
         static string Count(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
         // Said as the actions, in the order the work happens (U155, 7 November
         // 2026): "changes 1.0 / ~15 GB … 50 MB sent" left the owner asking why

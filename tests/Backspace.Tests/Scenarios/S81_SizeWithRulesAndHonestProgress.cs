@@ -68,7 +68,7 @@ public sealed class S81_SizeWithRulesAndHonestProgress : ScenarioBase
         progress.RegisterRunCells(withRules.Id, [drive], [dest.Name]);
         progress.ReportCellStarted(withRules.Id, drive, dest.Name);
         ruled.SetRunning();
-        var live = new BackupLiveProgress();
+        var live = new BackupLiveProgress() { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         var t = new DateTime(2026, 11, 4, 8, 9, 50, DateTimeKind.Utc);
         string? line = null;
         // Restic said 90.7% of the first 97 MB, then 67.8% of 28 GB found so far.
@@ -89,7 +89,7 @@ public sealed class S81_SizeWithRulesAndHonestProgress : ScenarioBase
         progress.RegisterRunCells(withRules.Id, [drive], [dest.Name]);
         progress.ReportCellStarted(withRules.Id, drive, dest.Name);
         long sent = 0;
-        var expected = new BackupLiveProgress(expectedBytes: 190_800_000_000, sentBytes: () => sent);
+        var expected = new BackupLiveProgress(expectedBytes: 190_800_000_000, sentBytes: () => sent) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
         progress.ReportLine(withRules.Id, drive, dest.Name, expected.NextStatus(Status(0.678, 19_000_000_000, 28_000_000_000, 37_113, 62_564), t)!);
         sent = 55_000_000;
         progress.ReportLine(withRules.Id, drive, dest.Name, expected.NextStatus(Status(0.70, 19_300_000_000, 28_500_000_000, 37_900, 63_000), t.AddSeconds(5))!);

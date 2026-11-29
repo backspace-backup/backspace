@@ -724,12 +724,15 @@ only those files has no vault, and the first save asks for a password.
    check (`GiveWayToBackups`, polled every 2 s) is cancelled: the orchestrator
    lets go of the destination, waits again and reruns it from the start; a
    check that passed as the backup came is kept. A running cleanup is not
-   interrupted. Only once (U283): a cleanup or check lets the backups waiting
-   when it arrives go first, then holds the destination's `#check-first` gate,
-   which backups arriving later wait for (`RepositoryAccess.CheckFirst`); it
-   lets the gate go once it holds every slot. A check that gave way reruns with
-   `gaveWayOnce`: it lets only the backups still waiting go first and is not
-   interrupted again. Scheduled checks that never ran, did not finish, failed
+   interrupted. Never forever (U283): a cleanup or check takes the
+   destination's `#check-first` gate as soon as it holds the destination's
+   intent gate. Backups running or already waiting go first; a backup that
+   arrives after it (an elevated helper's part too) waits for the gate without
+   taking a waiting gate, so the check doesn't yield to it, whatever "per
+   destination" allows (`RepositoryAccess.CheckFirst`). Only finitely many go
+   first, so the check always gets its turn; it lets the gate go once it holds
+   every slot. A check that gave way runs again without `GiveWayToBackups`, so
+   it is interrupted at most once. Scheduled checks that never ran, did not finish, failed
    or are overdue run in the backup's own turn (`RunChecksAfterBackupAsync`
    with `CheckTiming.FollowUp`), so a backup running back to back can't starve
    them; `ScheduleLoop` drops its own follow-up when the turn already ran it.

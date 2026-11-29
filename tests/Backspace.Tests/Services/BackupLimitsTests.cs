@@ -25,8 +25,8 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
     private static string Gate() => BackupOrchestrator.MutexNameForDestination(Guid.NewGuid().ToString("N"), "default");
 
     private static Task<RepositoryAccess> Take(RepositoryAccess.Kind kind, string gate, string who, BackupLimits limits,
-        ConcurrentQueue<string>? reasons = null, CancellationToken ct = default, bool prepared = true, bool gaveWayOnce = false)
-        => Prepared(RepositoryAccess.AcquireAsync(kind, gate, who, "Google Drive", limits, r => reasons?.Enqueue(who + ": " + r), ct, gaveWayOnce), prepared);
+        ConcurrentQueue<string>? reasons = null, CancellationToken ct = default, bool prepared = true)
+        => Prepared(RepositoryAccess.AcquireAsync(kind, gate, who, "Google Drive", limits, r => reasons?.Enqueue(who + ": " + r), ct), prepared);
 
     // Like the engine once the repository exists: the next backup may prepare.
     private static async Task<RepositoryAccess> Prepared(Task<RepositoryAccess> taking, bool prepared)
@@ -133,7 +133,7 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
     /// arriving while a cleanup waits takes a free slot; with none free it
     /// waits, and the cleanup lets it go first.</summary>
     [Fact]
-    public async Task Backups_go_first_a_cleanup_waits_for_the_backups_running_or_waiting_on_its_destination()
+    public async Task A_cleanup_waits_for_the_backups_running_and_a_backup_arriving_after_it_waits_for_the_cleanup()
     {
         var gate = Gate(); var limits = new BackupLimits { PerDestination = 2, Total = 8 }; var reasons = new ConcurrentQueue<string>();
         var running = await Take(RepositoryAccess.Kind.Backup, gate, "local_d", limits, reasons).WaitAsync(Patience);
@@ -141,24 +141,29 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
         await Settle();
         Assert.False(cleanup.IsCompleted);
         Assert.Contains("local_c: waiting for local_d (same destination) before cleanup and checks", reasons);
-        // A backup arriving now takes the free slot: the cleanup does not hold it back.
-        var late = await Take(RepositoryAccess.Kind.Backup, gate, "local_e", limits, reasons).WaitAsync(Patience);
+        // A backup arriving now waits for the cleanup, although a slot is
+        // free (U283): otherwise overlapping backups could hold it back forever.
+        var late = Take(RepositoryAccess.Kind.Backup, gate, "local_e", limits, reasons);
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        Assert.False(late.IsCompleted);
+        Assert.Contains("local_e: waiting for local_c's check to finish first (same destination)", reasons);
         running.Dispose();
+        var alone = await cleanup.WaitAsync(Patience);
         await Settle();
-        Assert.False(cleanup.IsCompleted);
-        late.Dispose();
-        using var alone = await cleanup.WaitAsync(Patience);
+        Assert.False(late.IsCompleted);
+        alone.Dispose();
+        using var after = await late.WaitAsync(Patience);
     }
 
     [Fact]
-    public async Task With_one_per_destination_a_waiting_backup_goes_before_a_waiting_cleanup()
+    public async Task With_one_per_destination_a_backup_already_waiting_goes_before_a_cleanup()
     {
         var gate = Gate(); var limits = new BackupLimits { PerDestination = 1, Total = 8 }; var reasons = new ConcurrentQueue<string>();
         var first = await Take(RepositoryAccess.Kind.Backup, gate, "local_c", limits, reasons).WaitAsync(Patience);
-        // The cleanup asks first, then a backup: the backup still goes first.
-        var cleanup = Take(RepositoryAccess.Kind.Exclusive, gate, "cleanup", limits, reasons);
-        await Settle();
+        // A backup waits, then the cleanup asks: the backup goes first.
         var second = Take(RepositoryAccess.Kind.Backup, gate, "local_d", limits, reasons);
+        await Settle();
+        var cleanup = Take(RepositoryAccess.Kind.Exclusive, gate, "cleanup", limits, reasons);
         // Long enough for the cleanup's reason to be told again.
         await Task.Delay(TimeSpan.FromSeconds(2.5));
         Assert.False(second.IsCompleted);
@@ -456,23 +461,24 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
     // forever prevents checks from running"; "1-3 OK"): backups first, once.
 
     [Fact]
-    public async Task A_cleanup_lets_the_backups_waiting_go_first_once_then_later_backups_wait_for_it()
+    public async Task A_cleanup_lets_the_backups_waiting_go_first_then_later_backups_wait_for_it()
     {
         var gate = Gate(); var limits = new BackupLimits { PerDestination = 1, Total = 8 }; var reasons = new ConcurrentQueue<string>();
         var first = await Take(RepositoryAccess.Kind.Backup, gate, "local_c", limits, reasons).WaitAsync(Patience);
-        var cleanup = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits, reasons);
-        await Settle();
         // A backup waiting when the check arrives goes first.
         var second = Take(RepositoryAccess.Kind.Backup, gate, "local_d", limits, reasons);
         await Settle();
-        first.Dispose();
-        var backingUp = await second.WaitAsync(Patience);
+        var cleanup = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits, reasons);
         await Settle();
-        Assert.False(cleanup.IsCompleted);
         // One that comes after it waits for the check: the check is not pushed back again.
         var third = Take(RepositoryAccess.Kind.Backup, gate, "local_e", limits, reasons);
         await Task.Delay(TimeSpan.FromSeconds(2.5));
         Assert.Contains("local_e: waiting for local_c's check to finish first (same destination)", reasons);
+        first.Dispose();
+        var backingUp = await second.WaitAsync(Patience);
+        await Settle();
+        Assert.False(cleanup.IsCompleted);
+        Assert.False(third.IsCompleted);
         backingUp.Dispose();
         var checking = await cleanup.WaitAsync(Patience);
         await Settle();
@@ -481,33 +487,36 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
         using var last = await third.WaitAsync(Patience);
     }
 
+    /// <summary>Owner, 29 November 2026: "Make sure there is no risk of
+    /// forever delaying the checks with this edge case. It is important."
+    /// Three backups at once per destination, each starting while another
+    /// runs: none that starts after the check asked goes before it.</summary>
     [Fact]
-    public async Task A_check_that_already_gave_way_goes_before_a_backup_that_waits()
+    public async Task Overlapping_backups_never_hold_a_check_back_forever()
     {
-        var gate = Gate(); var limits = new BackupLimits { PerDestination = 1, Total = 8 }; var reasons = new ConcurrentQueue<string>();
-        var running = await Take(RepositoryAccess.Kind.Backup, gate, "local_d", limits, reasons).WaitAsync(Patience);
-        var again = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits, reasons, gaveWayOnce: true);
+        var gate = Gate(); var limits = new BackupLimits { PerDestination = 3, Total = 8 }; var reasons = new ConcurrentQueue<string>();
+        var a = await Take(RepositoryAccess.Kind.Backup, gate, "A", limits, reasons).WaitAsync(Patience);
+        var b = await Take(RepositoryAccess.Kind.Backup, gate, "B", limits, reasons).WaitAsync(Patience);
+        var check = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits, reasons);
         await Settle();
-        var waiting = Take(RepositoryAccess.Kind.Backup, gate, "local_e", limits, reasons);
+        // Backups keep coming, each while another still runs, with free slots.
+        var later = new List<Task<RepositoryAccess>>();
+        foreach (var who in new[] { "C", "D", "E" })
+        {
+            later.Add(Take(RepositoryAccess.Kind.Backup, gate, who, limits, reasons));
+            await Settle();
+        }
+        Assert.All(later, t => Assert.False(t.IsCompleted));
+        a.Dispose();
         await Settle();
-        running.Dispose();
-        var checking = await again.WaitAsync(Patience);
+        Assert.False(check.IsCompleted);
+        Assert.All(later, t => Assert.False(t.IsCompleted));
+        b.Dispose();
+        var checking = await check.WaitAsync(Patience);
         await Settle();
-        Assert.False(waiting.IsCompleted);
+        Assert.All(later, t => Assert.False(t.IsCompleted));
         checking.Dispose();
-        using var backingUp = await waiting.WaitAsync(Patience);
-        // The negative case: a check that has not given way lets the backup go first.
-        backingUp.Dispose();
-        var next = await Take(RepositoryAccess.Kind.Backup, gate, "local_d", limits, reasons).WaitAsync(Patience);
-        var fresh = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits, reasons);
-        await Settle();
-        var behind = Take(RepositoryAccess.Kind.Backup, gate, "local_e", limits, reasons);
-        await Settle();
-        next.Dispose();
-        using var backupFirst = await behind.WaitAsync(Patience);
-        Assert.False(fresh.IsCompleted);
-        backupFirst.Dispose();
-        using var thenCheck = await fresh.WaitAsync(Patience);
+        foreach (var t in later) (await t.WaitAsync(Patience)).Dispose();
     }
 
     [Fact]

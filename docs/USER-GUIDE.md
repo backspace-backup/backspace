@@ -303,8 +303,9 @@ first"), and runs again from the start right after the backup; it is not
 recorded as failed or stopped. Backups go first only once, so a backup that
 runs back to back, or a daily backup with a check longer than a day, can't
 push a check back forever: a cleanup or check lets the backups already
-waiting go first, then holds its place, and a backup arriving after that
-waits for it ("Queued: waiting for local_c's check to finish first"). A
+running or waiting go first, then holds its place, and a backup arriving after
+it waits for it ("Queued: waiting for local_c's check to finish first"), even
+when **Simultaneous backups** would let it start. A
 check that has given way once is not interrupted again. A cleanup already running is not interrupted,
 since stopping one halfway would waste its slowest part. Two checks of one
 destination never run at the same time either: each waits for the other.
@@ -492,6 +493,8 @@ progress line; **Stop** ends it. The result:
   and rules. There is no cap: folders are collapsed, so even a whole drive
   gives a short list.
 - **By rule** groups the same result per rule, with what each leaves out.
+  **Delete**, beside a rule's size, deletes that rule from the backup's rules;
+  Save keeps it, and **Run** again shows what is left out then.
 - **Keep this** adds an exception (`!` and the item's full path) at the end of
   the rules, so the backup keeps it whatever rule left it out. Like any edit,
   Save keeps it.
@@ -631,8 +634,10 @@ happens when a backup starts again after an interruption, or has no earlier
 backup to compare with: the engine reads every file to find what the storage
 already holds. The time left follows the pace of the last five minutes, or of
 the last minute when that is slower: the engine can't tell which of the
-remaining files are new, so a large changed file lengthens the estimate at
-once, and it shortens again when the pace picks up. Once the source is listed,
+remaining files are new, so a large changed file lengthens the estimate, and
+it shortens again when the pace picks up. The time shown eases towards each new
+estimate over about two minutes, so a burst of small files or one large file
+no longer swings it from hours to days and back. Once the source is listed,
 its size next to the folder is the size counted by this run.
 
 **After a first backup, the progress follows the changes.** Once a backup has
@@ -675,8 +680,10 @@ without their UTC time; the line's local time is in the **Timestamps** column.
 **Activity & logs** shows each run as phases. A backup opens with what it
 starts from: the previous backup to that destination (date and snapshot), the
 number of exclusion rules, and whether a shadow copy is used. Progress follows
-every few seconds (percent, bytes and files done, data sent and its speed,
-and an estimate of the time left once the files are counted), then a closing recap: files checked, new, changed and
+every 10 seconds (percent, bytes and files done, data sent and its speed,
+and an estimate of the time left once the files are counted); with **Verbose**,
+each new or changed file is named as it is backed up ("New · C:\Users\…\model.gguf ·
+6.1 GB"), the first 100,000 of a run. Then a closing recap: files checked, new, changed and
 unchanged, data added to the storage, duration and the snapshot made.
 Lines are coloured by what they are: setup lines dim, progress lines muted
 with their percentage bright, warnings and retries amber, errors red, and the recap and

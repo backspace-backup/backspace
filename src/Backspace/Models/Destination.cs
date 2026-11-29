@@ -136,4 +136,25 @@ public sealed class Destination
     public bool IsLocalLike => Kind is DestinationKind.LocalFolder
         or DestinationKind.ExternalDrive
         or DestinationKind.NetworkShare;
+
+    /// <summary>Where an external drive's backup is, as Windows shows a path on
+    /// a named drive (U276, U284): "\Backup\Backspace\local_dropbox (My
+    /// Passport)" when any letter will do, "M:\Backup\… (My Passport)" with a
+    /// letter set. The saved path keeps the letter the drive had when it was
+    /// picked; it is not shown unless the destination asks for that letter.
+    /// Other destinations: their path.</summary>
+    [JsonIgnore]
+    public string ShownLocation
+    {
+        get
+        {
+            var path = PathOrSubpath ?? "";
+            if (Kind != DestinationKind.ExternalDrive) return path;
+            var letter = (ExpectedDriveLetter ?? "").Trim().TrimEnd('\\', '/').TrimEnd(':');
+            var root = letter.Length == 1 && char.IsAsciiLetter(letter[0]) ? char.ToUpperInvariant(letter[0]) + ":\\" : "\\";
+            var folder = path.Length >= 2 && path[1] == ':' ? path[2..] : path;
+            var shown = root + folder.Trim().Trim('\\', '/');
+            return string.IsNullOrWhiteSpace(ExpectedVolumeLabel) ? shown : $"{shown} ({ExpectedVolumeLabel.Trim()})";
+        }
+    }
 }
