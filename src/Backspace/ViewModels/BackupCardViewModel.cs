@@ -1015,7 +1015,16 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     internal bool MissedSchedule => _missed && !IsRunning;
 
     /// <summary>What the Backups tab's banner reads from this card (U258).</summary>
-    internal CardHealth Health => new(VerifyClass, DisplayedRunStatus, DisplayedRunEndUtc ?? Snapshot.LastRunEndUtc, MissedSchedule, NotBackedUpYet);
+    internal CardHealth Health => new(VerifyClass, DisplayedRunStatus, DisplayedRunEndUtc ?? Snapshot.LastRunEndUtc, MissedSchedule, NotBackedUpYet, _checksPending);
+
+    /// <summary>A check has not passed yet (U283).</summary>
+    private bool _checksPending;
+
+    /// <summary>When the first backup that stored something ended (U283):
+    /// the day every check should have passed by counts from it.</summary>
+    private DateTime? FirstBackupUtc() => _checkRuns
+        .Where(r => r.Kind == RunKind.Backup && r.EndedUtc is not null && !r.NotRecorded && r.Status is BackupRunStatus.Success or BackupRunStatus.Warning)
+        .Select(r => r.EndedUtc).Min();
 
     /// <summary>Under "Stopped by you": the last completed run (U242).</summary>
     [ObservableProperty] private string _lastCompletedLabel = "";
@@ -1058,7 +1067,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     {
         if (_checkHistoryReadFailed) return;
         var state = BackupCheckHistory.State(Snapshot, _checkEntries, DateTime.UtcNow, nothingStored: !HasRestorableRun,
-            quietSkip: _quiet is { Skipped: true });
+            quietSkip: _quiet is { Skipped: true }, firstBackupUtc: FirstBackupUtc());
         // A check that waits for its drive says so calmly (U174).
         if (ServiceLocator.Config?.Current is { } config)
             state = CheckOverdue.Shown(state, Snapshot, CheckOverdue.For(Snapshot, _checkRuns, config.Destinations));
@@ -1072,6 +1081,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             return;
         }
         FailedCheck = state.Tone == "fail" ? state.Failed : null;
+        _checksPending = state.Pending;
         VerifyLabel = state.Label; VerifyClass = state.Tone;
         VerifyIconClass = state.StoppedByYou ? "stopped" : state.Tone;
         CheckScopeLabel = state.Scope; VerifyDetails = state.Details;

@@ -284,4 +284,48 @@ public sealed class BackupChecksTests
         interrupted.Interrupted = false;
         Assert.Equal(BackupRunStatus.Failed, Assert.Single(BackupCheckHistory.Entries(backup, [interrupted])).Status);
     }
+
+    /// <summary>U283 (owner, 28 November 2026: "For local_dropbox, Backup
+    /// health is green but the restore check hasn't run yet. Isn't it
+    /// misleading? ... Neutral until all checks passed once? And warning if
+    /// not passed after 24h (after the very first backup completed)?"; "1-3
+    /// OK"). Green only once every check has passed at least once.</summary>
+    [Fact]
+    public void Backup_health_is_green_only_once_every_check_has_passed_once()
+    {
+        var now = new DateTime(2026, 11, 28, 22, 0, 0, DateTimeKind.Utc);
+        var backup = new Backup { Id = "b", Name = "local_dropbox", Enabled = true, CreatedUtc = now.AddDays(-25), Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Weekly } };
+        backup.Checks.Add(new BackupCheck { Kind = CheckKind.DataSample, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Weekly } });
+        backup.Checks.Add(new BackupCheck { Kind = CheckKind.TestRestore, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Monthly } });
+        var firstBackup = now.AddHours(-8.5);
+        // local_dropbox today: its data check passed right after its first backup; the restore check has not run.
+        var data = new[] { new BackupCheckEntry("d", firstBackup.AddMinutes(1), BackupRunStatus.Success, CheckDepth.SavedDataSample, "«My Passport»: no errors were found", TimeSpan.FromSeconds(39)) };
+        var soon = BackupCheckHistory.State(backup, data, now, firstBackupUtc: firstBackup);
+        Assert.Equal(("Restore check not run yet", "never"), (soon.Label, soon.Tone));
+        Assert.True(soon.Pending);
+        Assert.StartsWith("Restore check not run yet.\nEach check runs once right after the first backup; the tile turns green once every check has passed.\n\nLatest check: Data check passed 8h ago, took 39s.", soon.Details);
+        Assert.Contains("Restore check · not run yet", soon.Details);
+        // A day after the first backup: orange, and the banner says why.
+        var late = BackupCheckHistory.State(backup, data, firstBackup.AddHours(25), firstBackupUtc: firstBackup);
+        Assert.Equal(("Restore check not run yet", "stale"), (late.Label, late.Tone));
+        Assert.Contains("This one was due within a day of the first backup.", late.Details);
+        var banner = Backspace.ViewModels.BackupHealthSummary.Compute([backup],
+            _ => new Backspace.ViewModels.CardHealth(late.Tone, BackupRunStatus.Success, firstBackup, false, false, late.Pending), firstBackup.AddHours(25));
+        Assert.Equal("Not every check has passed yet", Assert.Single(banner.Affected).Reason);
+        // Calm while its drive is away within the quiet period, or with automatic backups off.
+        Assert.Equal("never", BackupCheckHistory.State(backup, data, firstBackup.AddHours(25), quietSkip: true, firstBackupUtc: firstBackup).Tone);
+        backup.Enabled = false;
+        Assert.Equal("never", BackupCheckHistory.State(backup, data, firstBackup.AddHours(25), firstBackupUtc: firstBackup).Tone);
+        backup.Enabled = true;
+        // Nothing checked yet after the first backup: both named as a count.
+        Assert.Equal(("2 checks not run yet", "never"), (BackupCheckHistory.State(backup, [], now, firstBackupUtc: firstBackup) is var none ? (none.Label, none.Tone) : default));
+        // Once the restore check has passed too: green.
+        var both = data.Append(new BackupCheckEntry("r", now.AddHours(-1), BackupRunStatus.Success, CheckDepth.RestoreSample, "Restore check (1% of files)\n«My Passport»: 5 files recovered successfully.")).OrderByDescending(e => e.When).ToList();
+        var green = BackupCheckHistory.State(backup, both, now, firstBackupUtc: firstBackup);
+        Assert.Equal(("Restore check passed · 1h ago", "ok"), (green.Label, green.Tone));
+        Assert.False(green.Pending);
+        // A failure still comes first: red, not "not run yet".
+        var failed = new[] { new BackupCheckEntry("d", now.AddHours(-2), BackupRunStatus.Failed, CheckDepth.SavedDataSample, "«My Passport»: pack damaged") };
+        Assert.Equal("fail", BackupCheckHistory.State(backup, failed, now, firstBackupUtc: firstBackup).Tone);
+    }
 }

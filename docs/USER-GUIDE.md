@@ -300,7 +300,12 @@ checks"). Backups go first: while a backup waits for a destination, no cleanup
 or check starts there, and a running check gives way. It stops, says "paused
 for local_d's backup", waits its turn ("Queued: waiting for local_d to back up
 first"), and runs again from the start right after the backup; it is not
-recorded as failed or stopped. A cleanup already running is not interrupted,
+recorded as failed or stopped. Backups go first only once, so a backup that
+runs back to back, or a daily backup with a check longer than a day, can't
+push a check back forever: a cleanup or check lets the backups already
+waiting go first, then holds its place, and a backup arriving after that
+waits for it ("Queued: waiting for local_c's check to finish first"). A
+check that has given way once is not interrupted again. A cleanup already running is not interrupted,
 since stopping one halfway would waste its slowest part. Two checks of one
 destination never run at the same time either: each waits for the other.
 Restore checks are checks too, scheduled or started with **Verify**: they also
@@ -855,8 +860,16 @@ monthly restore check (1% of files, at most 1 GiB), at 3 AM (Sunday for the
 weekly ones, the 1st for the monthly one). Easy mode shows this as one
 sentence and no settings.
 
-A scheduled check also runs right after its backup's next successful run,
-instead of waiting for its next time, when its last run didn't finish
+Every check runs once right after the backup's first successful run, in the
+backup's own turn, cheapest first, whatever its schedule; a check you add later
+runs after the next backup. **Backup health** is green only once every check
+has passed at least once: until then it says which hasn't ("Restore check not
+run yet"), in grey, then in orange if it still hasn't passed a day after the
+first backup (calmly while the backup's drive is away within its grace period,
+and never for a backup with automatic backups off).
+
+A scheduled check also runs right after its backup's next successful run, in
+the backup's own turn, instead of waiting for its next time, when its last run didn't finish
 (stopped, skipped, cut short), didn't pass, or it is overdue: once per backup,
 whatever it finds, so a check that keeps failing doesn't run in a loop. Its
 scheduled time stays as it is. And a check that passed less than half its
@@ -865,6 +878,13 @@ that scheduled run unnecessary: it is passed over (3½ days for a weekly
 check, about two weeks for a monthly one). A check that was stopped, skipped
 or failed doesn't count. A deeper check counts for a lighter one (a full data
 read for a data sample), not the other way round.
+
+**Settings › Longest run** (3 days unless you change it, up to 365) stops a
+scheduled backup or check still running after that many days. A backup's next
+run reuses most of what it already sent. A check stopped this way shows as
+incomplete and runs again at its next scheduled time, not after the next
+backup, so a check too long for the limit is never cut again and again. Runs
+you start yourself are not limited.
 
 ### Verify
 

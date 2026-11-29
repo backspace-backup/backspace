@@ -142,8 +142,14 @@ internal static class CheckTiming
     /// failed, or is overdue runs once after its backup's next successful run,
     /// instead of waiting for its next scheduled time. Once per backup: a try
     /// after that backup, whatever its result, waits for the next one. The
-    /// reason, and the backup it follows, or null.</summary>
-    internal static (string Why, DateTime BackupUtc)? FollowUp(Backup backup, BackupCheck check, IReadOnlyList<RunRecord> history, DateTime nowUtc)
+    /// reason, and the backup it follows, or null.
+    /// <para>A check that has never run runs after the first backup (U283,
+    /// owner 28 November 2026: "always make all the scheduled checks after
+    /// the first successful backup"). One stopped by the longest run
+    /// (<paramref name="longestRun"/>, Settings) waits for its next
+    /// scheduled time instead, so it is never cut again and again.</para></summary>
+    internal static (string Why, DateTime BackupUtc)? FollowUp(Backup backup, BackupCheck check, IReadOnlyList<RunRecord> history, DateTime nowUtc,
+        TimeSpan? longestRun = null)
     {
         if (check.Schedule is not { } schedule) return null;
         var backedUp = history.Where(r => r.BackupId == backup.Id && r.Kind == RunKind.Backup && !r.StoppedByYou && r.EndedUtc is not null
@@ -154,6 +160,9 @@ internal static class CheckTiming
                 && (r.CheckId == check.Id || r.CheckId is null && r.CheckKind == check.Kind))
             .OrderByDescending(r => r.EndedUtc).FirstOrDefault();
         if (latest?.When >= after || attempt?.EndedUtc >= after) return null;
+        if (longestRun is { } cap && attempt is { EndedUtc: { } ended } && attempt.Status != BackupRunStatus.Success
+            && ended - attempt.StartedUtc >= cap - TimeSpan.FromMinutes(1)) return null;
+        if (latest is null && attempt is null) return ("it has not run yet", after);
         if (attempt is { } tried && (tried.StoppedByYou || tried.Status == BackupRunStatus.Skipped)) return ("its last run did not finish", after);
         if (attempt?.Status == BackupRunStatus.Failed || latest is { Status: not BackupRunStatus.Success }) return ("its last run did not pass", after);
         if (schedule.ComputeNextFire((latest?.When ?? backup.CreatedUtc).ToLocalTime())?.ToUniversalTime() is { } due && nowUtc > due)
@@ -260,7 +269,10 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         // True while the connection is metered; null where it can't be told.
         Func<bool>? Metered = null,
         // A backup's run history, for its checks (U266, U268); none when not given.
-        Func<Backup, IReadOnlyList<RunRecord>>? History = null);
+        Func<Backup, IReadOnlyList<RunRecord>>? History = null,
+        // How long a scheduled run may last (Settings, U283); each schedule's
+        // own limit when not given.
+        Func<TimeSpan>? LongestRun = null);
 
     private readonly SemaphoreSlim _wake = new(0, 1);
     private TaskCompletionSource _signal = NewSignal();
@@ -459,10 +471,39 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         {
             if (plan is not { Kind: ScheduledTaskKind.Check, Check: { } check } || _running.ContainsKey(plan.Key) || due.Any(p => p.Key == plan.Key)
                 || !plan.Backup.Enabled || plan.Backup.Schedule.PausedUntilUtc > now || plan.Schedule.PausedUntilUtc > now) continue;
-            if (HistoryOf(plan.Backup) is not { } runs || CheckTiming.FollowUp(plan.Backup, check, runs, now) is not { } follow) continue;
+            if (HistoryOf(plan.Backup) is not { } runs || CheckTiming.FollowUp(plan.Backup, check, runs, now, options.LongestRun?.Invoke()) is not { } follow) continue;
             if (_followed.GetValueOrDefault(plan.Key) == follow.BackupUtc) continue;
             due.Add(plan with { FollowUp = follow.Why, FollowsUtc = follow.BackupUtc });
         }
+    }
+
+    /// <summary>Cancels <paramref name="run"/> once <paramref name="limit"/>
+    /// has passed, however long: Settings allows up to a year (U283), and a
+    /// single timer stops at about 24 days. Until disposed.</summary>
+    internal static IDisposable StopAfter(CancellationTokenSource run, TimeSpan limit)
+    {
+        var watch = new CancellationTokenSource();
+        var deadline = DateTime.UtcNow + limit;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    var left = deadline - DateTime.UtcNow;
+                    if (left <= TimeSpan.Zero) { try { run.Cancel(); } catch (ObjectDisposedException) { } return; }
+                    await Task.Delay(left < TimeSpan.FromDays(1) ? left : TimeSpan.FromDays(1), watch.Token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+        });
+        return new Watch(watch);
+    }
+
+    private sealed class Watch(CancellationTokenSource watch) : IDisposable
+    {
+        public void Dispose() { watch.Cancel(); watch.Dispose(); }
     }
 
     private void NotAdmitted(SchedulePlan plan, bool paused)
@@ -519,11 +560,23 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
                 state.Save();
             }
         }
+        // A check after its backup that ran meanwhile, in the backup's own
+        // turn (U283): nothing left to do.
+        if (plan is { FollowUp: not null, Check: { } followed } && options.History is { } read)
+        {
+            IReadOnlyList<RunRecord>? runs = null;
+            try { runs = read(plan.Backup); } catch (Exception ex) { Log.Warning(ex, "Could not read {Name}'s history for its checks", plan.Backup.Name); }
+            if (runs is not null && CheckTiming.FollowUp(plan.Backup, followed, runs, Now(), options.LongestRun?.Invoke()) is null)
+            {
+                lock (_sync) _followed[plan.Key] = plan.FollowsUtc;
+                return true;
+            }
+        }
         var ran = true;
         var outcome = new StrongBox();
         using var run = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        var limit = plan.Schedule.ExecutionTimeLimit;
-        if (limit > TimeSpan.Zero && limit < TimeSpan.FromDays(20)) run.CancelAfter(limit);
+        var limit = options.LongestRun?.Invoke() ?? plan.Schedule.ExecutionTimeLimit;
+        using var limited = limit > TimeSpan.Zero ? StopAfter(run, limit) : null;
         using var watching = new CancellationTokenSource();
         var power = StopsOnBattery(plan) ? WatchPowerAsync(plan, run, watching.Token) : Task.CompletedTask;
         try

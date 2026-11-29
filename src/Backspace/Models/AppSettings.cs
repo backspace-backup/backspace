@@ -96,6 +96,19 @@ public sealed class BackupLimits
     /// <summary>Backups at once, all destinations together (1 to 8).</summary>
     public int Total { get; set; } = 2;
 
+    /// <summary>How long a scheduled backup or check may run, in days (U283,
+    /// owner 28 November 2026: "make the 72 hours configurable in settings
+    /// (configurable in days, not hours)"). Past it, the run is stopped: a
+    /// backup goes on from what it already stored at its next run, a check
+    /// runs again at its next scheduled time.</summary>
+    public int LongestRunDays { get; set; } = DefaultLongestRunDays;
+
+    public const int DefaultLongestRunDays = 3;
+    public const int MaximumLongestRunDays = 365;
+
+    [System.Text.Json.Serialization.JsonIgnore] public int LongestRunDaysClamped => Math.Clamp(LongestRunDays, 1, MaximumLongestRunDays);
+    [System.Text.Json.Serialization.JsonIgnore] public TimeSpan LongestRun => TimeSpan.FromDays(LongestRunDaysClamped);
+
     public int PerDestinationClamped => Math.Clamp(PerDestination, 1, Maximum);
     public int TotalClamped => Math.Clamp(Total, 1, Maximum);
 }

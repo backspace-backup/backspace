@@ -9,7 +9,8 @@ namespace Backspace.ViewModels;
 /// Backup health tone, its last run as shown, and whether a scheduled run was
 /// missed.</summary>
 /// <param name="NeverBackedUp">Nothing stored a day after the backup was made (U257).</param>
-internal sealed record CardHealth(string? CheckTone, BackupRunStatus RunStatus, DateTime? RunEndUtc, bool Missed, bool NeverBackedUp = false);
+/// <param name="ChecksPending">A check has not passed yet (U283).</param>
+internal sealed record CardHealth(string? CheckTone, BackupRunStatus RunStatus, DateTime? RunEndUtc, bool Missed, bool NeverBackedUp = false, bool ChecksPending = false);
 
 /// <summary>A backup the banner names, with its pill's tone and why.</summary>
 internal sealed record HealthAffected(Backup Backup, string Tone, string Reason, bool Check = false);
@@ -74,7 +75,7 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
                 warned.Add(b);
                 incompleteChecks++;
                 checks.Add(b.Id);
-                reasons[b.Id] = "A check is incomplete, overdue, or unavailable";
+                reasons[b.Id] = facts.ChecksPending ? "Not every check has passed yet" : "A check is incomplete, overdue, or unavailable";
             }
             else switch (runStatus)
             {

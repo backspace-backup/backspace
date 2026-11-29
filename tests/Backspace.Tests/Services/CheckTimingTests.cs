@@ -176,4 +176,52 @@ public sealed class CheckTimingTests : IDisposable
         await loop.TickAsync(default);
         Assert.Contains(_runs, r => r.Plan.Kind == ScheduledTaskKind.Check && r.Plan.FollowUp is null);
     }
+
+    /// <summary>U283 (owner, 28 November 2026: "Shouldn't we always make all
+    /// the scheduled checks after the first successful backup"; "1-3 OK"):
+    /// a check that has never run follows the first backup, once; one cut by
+    /// the longest run waits for its next scheduled time.</summary>
+    [Fact]
+    public void A_check_that_never_ran_follows_the_first_backup_and_one_cut_by_the_longest_run_waits()
+    {
+        var (b, c) = Setup();
+        var history = new List<RunRecord>();
+        // Nothing backed up yet: nothing to follow.
+        Assert.Null(CheckTiming.FollowUp(b, c, history, Local(25, 20, 30)));
+        history.Add(BackupRun(b, Local(25, 20, 10)));
+        Assert.Equal("it has not run yet", CheckTiming.FollowUp(b, c, history, Local(25, 20, 30))?.Why);
+        // Tried after it: not again until the next backup.
+        history.Add(CheckRun(b, c, Local(25, 20, 20), BackupRunStatus.Skipped));
+        Assert.Null(CheckTiming.FollowUp(b, c, history, Local(25, 21)));
+
+        // Cut by the longest run (3 days): not after the next backup either.
+        var cut = new List<RunRecord> { CheckRun(b, c, Local(22, 21, 30)), BackupRun(b, Local(23, 20)) };
+        cut.Add(new RunRecord { BackupId = b.Id, Kind = RunKind.Check, CheckId = c.Id, CheckKind = c.Kind, StartedUtc = Local(22, 21, 0).AddMinutes(-1),
+            EndedUtc = Local(22, 21, 0).AddMinutes(-1) + TimeSpan.FromDays(3), Status = BackupRunStatus.Skipped });
+        cut.Add(BackupRun(b, Local(26, 20, 10)));
+        Assert.Null(CheckTiming.FollowUp(b, c, cut, Local(26, 20, 30), TimeSpan.FromDays(3)));
+        // The negative case: with a longer limit it was not cut by it, so it follows.
+        Assert.Equal("its last run did not finish", CheckTiming.FollowUp(b, c, cut, Local(26, 20, 30), TimeSpan.FromDays(30))?.Why);
+    }
+
+    [Fact]
+    public async Task The_longest_run_stops_a_run_after_its_time_and_a_month_is_accepted()
+    {
+        using (var run = new System.Threading.CancellationTokenSource())
+        using (ScheduleLoop.StopAfter(run, TimeSpan.FromMilliseconds(200)))
+        {
+            await Task.Delay(1500);
+            Assert.True(run.IsCancellationRequested);
+        }
+        // 30 days: longer than one timer allows; not stopped, and no error.
+        using (var run = new System.Threading.CancellationTokenSource())
+        using (ScheduleLoop.StopAfter(run, TimeSpan.FromDays(30)))
+        {
+            await Task.Delay(300);
+            Assert.False(run.IsCancellationRequested);
+        }
+        Assert.Equal(TimeSpan.FromDays(3), new BackupLimits().LongestRun);
+        Assert.Equal(TimeSpan.FromDays(365), new BackupLimits { LongestRunDays = 5000 }.LongestRun);
+        Assert.Equal(TimeSpan.FromDays(1), new BackupLimits { LongestRunDays = 0 }.LongestRun);
+    }
 }

@@ -27,11 +27,17 @@ public sealed record BackupCheckState(string Label, string Tone, string Scope, s
     /// <summary>The failed check the tile shows (U281): what Retry runs again
     /// and whose log View logs opens. Null unless the tone is "fail".</summary>
     public BackupCheckEntry? Failed { get; init; }
+    /// <summary>A check of the backup has not passed yet (U283).</summary>
+    public bool Pending { get; init; }
 }
 
 /// <summary>Uses saved observations, never infers old check depth from current settings.</summary>
 public static class BackupCheckHistory
 {
+    /// <summary>How long after the first backup every check should have
+    /// passed once before the tile turns orange (U283).</summary>
+    internal static readonly TimeSpan FirstChecksDue = TimeSpan.FromHours(24);
+
     public static string Describe(CheckDepth depth) => depth switch
     {
         CheckDepth.RepositoryStructure => "Structure check · stored data not read",
@@ -179,8 +185,10 @@ public static class BackupCheckHistory
     /// yet: there is nothing to check (U200).</param>
     /// <param name="quietSkip">The card shows the backup's last run as a
     /// quiet skip (U269), whatever the saved settings say yet.</param>
+    /// <param name="firstBackupUtc">When the backup's first successful backup
+    /// ended (U283); the backup's creation when not known.</param>
     public static BackupCheckState State(Backup backup, IReadOnlyList<BackupCheckEntry> entries, DateTime nowUtc, bool nothingStored = false,
-        bool quietSkip = false)
+        bool quietSkip = false, DateTime? firstBackupUtc = null)
     {
         var kinds = KindLines(backup, entries, nowUtc);
         // Nothing backed up yet: a check found nothing to check, whatever it
@@ -189,23 +197,16 @@ public static class BackupCheckHistory
         if (nothingStored && backup.Checks.Count > 0)
             return new("No checks yet: nothing backed up so far", "never", "",
                 Hover("This backup has not stored anything yet, so there is nothing to check. Its checks start after its first backup that succeeds.", kinds)) { Kinds = kinds };
-        if (entries.Count == 0)
-            return backup.Checks.Count == 0
-                ? new("No checks set up", "never", "", "Add checks in this backup's settings, under Checks.") { Kinds = kinds }
-                // Calm, not a warning: the backup itself is what needs
-                // attention, and Last backup already says so (U200).
-                : nothingStored
-                ? new("No checks yet: nothing backed up so far", "never", "",
-                    Hover("This backup has not stored anything yet, so there is nothing to check. Its checks start after its first backup that succeeds.", kinds)) { Kinds = kinds }
-                : new("No checks recorded", "never", "", Hover("The first check will appear here.", kinds)) { Kinds = kinds };
-        var latest = entries[0];
+        if (entries.Count == 0 && backup.Checks.Count == 0)
+            return new("No checks set up", "never", "", "Add checks in this backup's settings, under Checks.") { Kinds = kinds };
+        var latest = entries.Count > 0 ? entries[0] : null;
         // A failure stays until a later check that passes covers at least as
         // much (U282): the same check, or a deeper one of its family. A data
         // check reads the structure too; a shallower success never clears a
         // deeper failure, and a data check never clears a restore check.
         var unresolved = entries.FirstOrDefault(e => e.Status == BackupRunStatus.Failed
             && !entries.Any(x => x.Status == BackupRunStatus.Success && x.When > e.When && Clears(x.Depth, e.Depth)));
-        var ago = Ago(nowUtc, latest.When);
+        var ago = latest is null ? "" : Ago(nowUtc, latest.When);
         // The hover (U282, owner 28 November 2026: "The hover on Backup health
         // is also not very clear, maybe even inconsistent"): what the tile
         // says first, in the same words, then why, then what to do, then each
@@ -213,9 +214,32 @@ public static class BackupCheckHistory
         if (unresolved is not null)
             return new($"{DepthName(unresolved.Depth)} failed · {Ago(nowUtc, unresolved.When)}", "fail", unresolved.Scope,
                 Hover(Explain(unresolved, "failed", nowUtc) + "\n\nRetry runs it again; View logs shows what it found.", kinds)) { Kinds = kinds, Failed = unresolved };
-        if (latest.Status != BackupRunStatus.Success)
+        if (latest is not null && latest.Status != BackupRunStatus.Success)
             return new($"{DepthName(latest.Depth)} incomplete · {ago}", "stale", latest.Scope,
                 Hover(Explain(latest, "did not finish", nowUtc), kinds)) { Kinds = kinds };
+        // Green only once every check has passed at least once (U283, owner
+        // 28 November 2026: "the user knows that green means it has been fully
+        // checked at least once"). Each runs right after the first backup
+        // (CheckTiming.FollowUp): neutral meanwhile, orange a day after the
+        // first backup, calm while the backup's drive is away.
+        var pending = BackupCheck.InRunOrder(backup.Checks)
+            .Where(c => !entries.Any(e => Answers(c.Kind, e.Depth) && e.Status == BackupRunStatus.Success)).ToList();
+        if (pending.Count > 0)
+        {
+            var ran = pending.Any(c => entries.Any(e => Answers(c.Kind, e.Depth)));
+            var label = pending.Count == 1
+                ? $"{BackupCheck.Name(pending[0].Kind)} not {(ran ? "passed" : "run")} yet"
+                : $"{pending.Count} checks not {(ran ? "passed" : "run")} yet";
+            var due = (firstBackupUtc ?? backup.CreatedUtc) + FirstChecksDue;
+            var late = nowUtc >= due && backup.Enabled && !quietSkip && !backup.IsQuietSkip(backup.LastRunStatus, false, nowUtc);
+            var why = "Each check runs once right after the first backup; the tile turns green once every check has passed."
+                + (late ? $" {(pending.Count == 1 ? "This one was" : "These were")} due within a day of the first backup." : "");
+            return new(label, late ? "stale" : "never", "",
+                Hover(label + ".\n" + why + (latest is null ? "" : "\n\nLatest check: " + Explain(latest, "passed", nowUtc)), kinds))
+            { Kinds = kinds, Pending = true };
+        }
+        if (latest is null)
+            return new("No checks recorded", "never", "", Hover("The first check will appear here.", kinds)) { Kinds = kinds };
         {
             var overdue = BackupCheck.InRunOrder(backup.Checks)
                 .FirstOrDefault(c => Overdue(backup, c, entries.FirstOrDefault(e => Answers(c.Kind, e.Depth)), nowUtc));

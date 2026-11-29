@@ -50,6 +50,7 @@ internal sealed class SystemBackupService : ServiceBase
     private readonly Dictionary<string, WorkerRun> _runs = new(StringComparer.Ordinal);
     private WorkerRun? _latest;
     private IReadOnlyList<Destination> _scheduleDestinations = [];
+    private TimeSpan _longestRun = TimeSpan.FromDays(BackupLimits.DefaultLongestRunDays);
     private bool _unreadableSettingsLogged;
     // Started for the owner's command after Quit (U180).
     private volatile bool _commandOnly;
@@ -274,7 +275,7 @@ internal sealed class SystemBackupService : ServiceBase
             SchedulePlans, RunScheduledAsync, plan => ScheduleConditions.Blocked(plan, _scheduleDestinations,
                 ScheduleConditions.OnBattery, ScheduleConditions.NetworkAvailable, ScheduleConditions.Metered), ScheduleConditions.OnBattery,
             MaxSleep: ScheduleConditions.LongestSleep, MaxParallel: () => MaxWorkers, Metered: ScheduleConditions.Metered,
-            History: RunHistory));
+            History: RunHistory, LongestRun: () => _longestRun));
         _schedule = loop;
         // Power, network, and the window's settings and Quit state changing
         // wake it (U185); otherwise it sleeps until the next due time.
@@ -753,6 +754,7 @@ internal sealed class SystemBackupService : ServiceBase
             return null;
         }
         _scheduleDestinations = config.Destinations;
+        _longestRun = (config.Limits ?? new BackupLimits()).LongestRun;
         return SchedulePlan.From(config).Where(p => SystemServiceRuns.RunsOnItsOwn(p.Backup, config)).ToList();
     }
 

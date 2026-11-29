@@ -206,6 +206,33 @@
         </Expander>
       </Border>
 
+      <!-- Longest run (U283, owner 28 November 2026: "make the 72 hours
+           configurable in settings (configurable in days, not hours)"). -->
+      <Border Classes="settings-card">
+        <Expander x:Name="LongestRunSection" Classes="settings" IsExpanded="False">
+        <Expander.Header>
+          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <Border Classes="section-glyph">
+              <PathIcon Data="{StaticResource Icon.Clock}"/>
+            </Border>
+            <TextBlock Classes="section-title" Text="Longest run" Margin="0" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Expander.Header>
+        <StackPanel Spacing="14" Margin="0,8,0,0">
+          <TextBlock Classes="body" Foreground="{DynamicResource BS.Brush.FgSecondary}" TextWrapping="Wrap"
+                     Text="A scheduled backup or check still running after this many days is stopped. A backup’s next run reuses most of what it already sent; a check runs again at its next scheduled time, not straight away. Runs you start yourself are not limited."/>
+          <StackPanel Spacing="6">
+            <TextBlock Classes="label-caps" Text="DAYS"/>
+            <NumericUpDown x:Name="LongestRunDaysField" Width="120" HorizontalAlignment="Left"
+                           Value="{Binding LongestRunDays}" Minimum="1" Maximum="{Binding LongestRunDaysMaximum}"
+                           Increment="1" FormatString="0"/>
+            <TextBlock Classes="helper" TextWrapping="Wrap"
+                       Text="3 days unless you change it. Raise it when a first backup or a full data check needs longer."/>
+          </StackPanel>
+        </StackPanel>
+        </Expander>
+      </Border>
+
       <!-- Notifications. Three event classes (Success / Skipped /
            Failure) line up as parallel rows; each has its own
            independent triplet of channels (toast / sound / email).

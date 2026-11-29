@@ -25,8 +25,8 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
     private static string Gate() => BackupOrchestrator.MutexNameForDestination(Guid.NewGuid().ToString("N"), "default");
 
     private static Task<RepositoryAccess> Take(RepositoryAccess.Kind kind, string gate, string who, BackupLimits limits,
-        ConcurrentQueue<string>? reasons = null, CancellationToken ct = default, bool prepared = true)
-        => Prepared(RepositoryAccess.AcquireAsync(kind, gate, who, "Google Drive", limits, r => reasons?.Enqueue(who + ": " + r), ct), prepared);
+        ConcurrentQueue<string>? reasons = null, CancellationToken ct = default, bool prepared = true, bool gaveWayOnce = false)
+        => Prepared(RepositoryAccess.AcquireAsync(kind, gate, who, "Google Drive", limits, r => reasons?.Enqueue(who + ": " + r), ct, gaveWayOnce), prepared);
 
     // Like the engine once the repository exists: the next backup may prepare.
     private static async Task<RepositoryAccess> Prepared(Task<RepositoryAccess> taking, bool prepared)
@@ -449,6 +449,129 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
             Assert.Single(checkRecord.Cells);
         }
         finally { RepositoryAccess.GiveWayPoll = poll; }
+    }
+
+    // ---- U283 (owner, 28 November 2026: "If backup is daily but backup
+    // somehow takes more than 24h to complete, we need to ensure it doesn't
+    // forever prevents checks from running"; "1-3 OK"): backups first, once.
+
+    [Fact]
+    public async Task A_cleanup_lets_the_backups_waiting_go_first_once_then_later_backups_wait_for_it()
+    {
+        var gate = Gate(); var limits = new BackupLimits { PerDestination = 1, Total = 8 }; var reasons = new ConcurrentQueue<string>();
+        var first = await Take(RepositoryAccess.Kind.Backup, gate, "local_c", limits, reasons).WaitAsync(Patience);
+        var cleanup = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits, reasons);
+        await Settle();
+        // A backup waiting when the check arrives goes first.
+        var second = Take(RepositoryAccess.Kind.Backup, gate, "local_d", limits, reasons);
+        await Settle();
+        first.Dispose();
+        var backingUp = await second.WaitAsync(Patience);
+        await Settle();
+        Assert.False(cleanup.IsCompleted);
+        // One that comes after it waits for the check: the check is not pushed back again.
+        var third = Take(RepositoryAccess.Kind.Backup, gate, "local_e", limits, reasons);
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        Assert.Contains("local_e: waiting for local_c's check to finish first (same destination)", reasons);
+        backingUp.Dispose();
+        var checking = await cleanup.WaitAsync(Patience);
+        await Settle();
+        Assert.False(third.IsCompleted);
+        checking.Dispose();
+        using var last = await third.WaitAsync(Patience);
+    }
+
+    [Fact]
+    public async Task A_check_that_already_gave_way_goes_before_a_backup_that_waits()
+    {
+        var gate = Gate(); var limits = new BackupLimits { PerDestination = 1, Total = 8 }; var reasons = new ConcurrentQueue<string>();
+        var running = await Take(RepositoryAccess.Kind.Backup, gate, "local_d", limits, reasons).WaitAsync(Patience);
+        var again = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits, reasons, gaveWayOnce: true);
+        await Settle();
+        var waiting = Take(RepositoryAccess.Kind.Backup, gate, "local_e", limits, reasons);
+        await Settle();
+        running.Dispose();
+        var checking = await again.WaitAsync(Patience);
+        await Settle();
+        Assert.False(waiting.IsCompleted);
+        checking.Dispose();
+        using var backingUp = await waiting.WaitAsync(Patience);
+        // The negative case: a check that has not given way lets the backup go first.
+        backingUp.Dispose();
+        var next = await Take(RepositoryAccess.Kind.Backup, gate, "local_d", limits, reasons).WaitAsync(Patience);
+        var fresh = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits, reasons);
+        await Settle();
+        var behind = Take(RepositoryAccess.Kind.Backup, gate, "local_e", limits, reasons);
+        await Settle();
+        next.Dispose();
+        using var backupFirst = await behind.WaitAsync(Patience);
+        Assert.False(fresh.IsCompleted);
+        backupFirst.Dispose();
+        using var thenCheck = await fresh.WaitAsync(Patience);
+    }
+
+    [Fact]
+    public async Task A_running_check_gives_way_once_and_the_next_backup_waits_for_it()
+    {
+        var poll = RepositoryAccess.GiveWayPoll;
+        RepositoryAccess.GiveWayPoll = TimeSpan.FromMilliseconds(100);
+        try
+        {
+            using var rig = new Rig(perDestination: 1, total: 2);
+            var drive = rig.Destination("Google Drive");
+            var localC = rig.Backup("local_c", drive); var localD = rig.Backup("local_d", drive); var localE = rig.Backup("local_e", drive);
+            var checks = 0;
+            var secondCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            rig.Engine.HoldCheck = async (_, ct) =>
+            {
+                if (Interlocked.Increment(ref checks) == 1) await Task.Delay(Timeout.Infinite, ct);
+                else { secondCheck.TrySetResult(); await release.Task.WaitAsync(ct); }
+            };
+            var lines = new ConcurrentQueue<string>();
+            rig.Engine.LineWritten += lines.Enqueue;
+            var checking = rig.Orchestrator.RunCheckAsync(localC, CancellationToken.None);
+            await WaitFor(() => rig.Engine.Calls.Any(x => x.StartsWith("RunCheckOnly(local_c", StringComparison.Ordinal)));
+            // local_d's backup: the check gives way, once.
+            Assert.Equal(BackupRunStatus.Success, (await rig.Orchestrator.RunBackupAsync(localD, CancellationToken.None).WaitAsync(Patience)).Status);
+            await secondCheck.Task.WaitAsync(Patience);
+            // local_e's backup comes during the second try: it waits for the check.
+            var later = rig.Orchestrator.RunBackupAsync(localE, CancellationToken.None);
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            Assert.False(later.IsCompleted);
+            Assert.Contains(rig.ReasonsOf(localE), r => r.StartsWith("waiting for local_c", StringComparison.Ordinal));
+            release.SetResult();
+            Assert.Equal(BackupRunStatus.Success, (await checking.WaitAsync(Patience)).Status);
+            Assert.Equal(BackupRunStatus.Success, (await later.WaitAsync(Patience)).Status);
+            var calls = rig.Engine.Calls.ToList();
+            foreach (var call in calls) output.WriteLine("engine: " + call);
+            Assert.Equal(2, calls.Count(x => x.StartsWith("RunCheckOnly(local_c", StringComparison.Ordinal)));
+            Assert.Single(calls, "CheckStopped(local_c)");
+            Assert.True(calls.FindLastIndex(x => x.StartsWith("RunCheckOnly(local_c", StringComparison.Ordinal))
+                < calls.FindIndex(x => x.StartsWith("BackupPruneCheck(local_e", StringComparison.Ordinal)), string.Join(" | ", calls));
+            Assert.Contains(lines, l => l.Contains("this time backups wait for it", StringComparison.Ordinal));
+        }
+        finally { RepositoryAccess.GiveWayPoll = poll; }
+    }
+
+    [Fact]
+    public async Task A_scheduled_check_that_never_ran_runs_right_after_the_first_backup_in_its_turn()
+    {
+        using var rig = new Rig(perDestination: 1, total: 2);
+        var drive = rig.Destination("Google Drive");
+        var b = rig.Backup("local_dropbox", drive);
+        // A monthly check, not due for weeks (U283: local_dropbox's restore check).
+        rig.Config.Update(c => c.Backups.Single(x => x.Id == b.Id).Checks =
+            [new BackupCheck { Kind = CheckKind.Structure, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Monthly, TimeOfDay = TimeSpan.FromHours(21) } }]);
+        b = rig.Config.Current.Backups.Single(x => x.Id == b.Id);
+        Assert.Equal(BackupRunStatus.Success, (await rig.Orchestrator.RunBackupAsync(b, CancellationToken.None).WaitAsync(Patience)).Status);
+        var calls = rig.Engine.Calls.ToList();
+        foreach (var call in calls) output.WriteLine("engine: " + call);
+        // It ran within the backup's turn: before RunBackupAsync returned.
+        Assert.Single(calls, x => x.StartsWith("RunCheckOnly(local_dropbox", StringComparison.Ordinal));
+        // The negative case: the next backup does not run it again; it waits for its month.
+        Assert.Equal(BackupRunStatus.Success, (await rig.Orchestrator.RunBackupAsync(b, CancellationToken.None).WaitAsync(Patience)).Status);
+        Assert.Single(rig.Engine.Calls.ToList(), x => x.StartsWith("RunCheckOnly(local_dropbox", StringComparison.Ordinal));
     }
 
     private static async Task WaitFor(Func<bool> condition)
