@@ -525,6 +525,19 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         Persist(cfg => cfg.Limits.Total = clamped);
     }
 
+    // ---- longest run (U283) ----
+    // Days a scheduled backup or check may run before it is stopped, read
+    // by this window's schedule and by the background service.
+    [ObservableProperty] private int _longestRunDays = BackupLimits.DefaultLongestRunDays;
+    public int LongestRunDaysMaximum => BackupLimits.MaximumLongestRunDays;
+
+    partial void OnLongestRunDaysChanged(int value)
+    {
+        if (_suspendAutoSave || _disposed) return;
+        var clamped = Math.Clamp(value, 1, BackupLimits.MaximumLongestRunDays);
+        Persist(cfg => cfg.Limits.LongestRunDays = clamped);
+    }
+
     // ---- logging ----
     [ObservableProperty] private int _logRetentionDays;
     [ObservableProperty] private bool _logsVerbose;
@@ -745,6 +758,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         LogRetentionDays = Math.Max(1, cfg.Logging.RetentionDays);
         BackupsPerDestination = (cfg.Limits ?? new BackupLimits()).PerDestinationClamped;
         BackupsInTotal = (cfg.Limits ?? new BackupLimits()).TotalClamped;
+        LongestRunDays = (cfg.Limits ?? new BackupLimits()).LongestRunDaysClamped;
         LogsVerbose = string.Equals(cfg.Logging.MinimumLevel, "Verbose", StringComparison.OrdinalIgnoreCase)
                    || string.Equals(cfg.Logging.MinimumLevel, "Debug",   StringComparison.OrdinalIgnoreCase);
 

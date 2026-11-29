@@ -40,7 +40,8 @@ internal static class DesktopSchedule
         _loop = new ScheduleLoop(new(StatePath, Plans, RunAsync, Blocked, ScheduleConditions.OnBattery,
             MaxSleep: ScheduleConditions.LongestSleep,
             MaxParallel: () => Models.BackupLimits.Maximum, Metered: ScheduleConditions.Metered,
-            History: backup => ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id)));
+            History: backup => ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id),
+            LongestRun: () => (ServiceLocator.Config.Current.Limits ?? new Models.BackupLimits()).LongestRun));
         TaskSchedulerService.Changed += _loop.Wake;
         // A backup you ran ended: a check may follow it now (U266).
         ServiceLocator.Orchestrator.RunEnded += (_, _) => _loop.Wake();

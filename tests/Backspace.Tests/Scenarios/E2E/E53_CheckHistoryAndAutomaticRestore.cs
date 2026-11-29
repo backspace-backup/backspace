@@ -52,7 +52,8 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         Click(main, FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
         var history = main.OwnedWindows.OfType<BackupHistoryWindow>().Single();
         Assert.Equal("All activity", ((BackupHistoryViewModel)history.DataContext!).SelectedFilter);
-        Assert.Equal(2, ((BackupHistoryViewModel)history.DataContext!).Rows.Count);
+        // The backup, its structure check right after it (never run before, U283), and the one run here.
+        Assert.Equal(3, ((BackupHistoryViewModel)history.DataContext!).Rows.Count);
         ((BackupHistoryViewModel)history.DataContext!).SelectedFilter = "Backup runs";
         Assert.Single(((BackupHistoryViewModel)history.DataContext!).Rows);
         ctx.Snapshot(history, "backup-run-history", "The actual History button opens this backup's dated run list, newest first.");
@@ -64,7 +65,8 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         history = main.OwnedWindows.OfType<BackupHistoryWindow>().Single();
         Assert.Equal("All activity", ((BackupHistoryViewModel)history.DataContext!).SelectedFilter);
         ((BackupHistoryViewModel)history.DataContext!).SelectedFilter = "Checks";
-        Assert.Equal(checkedRun.Id, Assert.Single(((BackupHistoryViewModel)history.DataContext!).Rows).RunId);
+        Assert.Equal(checkedRun.Id, ((BackupHistoryViewModel)history.DataContext!).Rows.First().RunId);
+        Assert.Equal(2, ((BackupHistoryViewModel)history.DataContext!).Rows.Count);
         ctx.Snapshot(history, "repository-check-history", "Check history opens the repository check with its time, result and actual depth; backup runs are excluded."); history.Close();
 
         using var editor = new BackupEditorViewModel(ServiceLocator.Config.Current.Backups.Single(), false);

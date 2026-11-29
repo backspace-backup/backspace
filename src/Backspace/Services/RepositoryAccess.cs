@@ -32,6 +32,14 @@ namespace Backspace.Services;
 /// (<see cref="GiveWayToBackups"/>): it is stopped, waits, and runs again
 /// after the backup. A cleanup already running is not interrupted.</para>
 ///
+/// <para>But only once (U283, owner 28 November 2026: "If backup is daily but
+/// backup somehow takes more than 24h to complete, we need to ensure it
+/// doesn't forever prevents checks from running"; "1-3 OK"). A cleanup or
+/// check lets the backups waiting when it arrives go first; after them it
+/// holds the destination's "check first" gate, and backups that come later
+/// wait for it. A check that already gave way once (<c>gaveWayOnce</c>) lets
+/// only the backups still waiting go first.</para>
+///
 /// <para>No deadlock: a part waits only while holding nothing (a waiting gate
 /// aside, which nothing waits for), or holding its destination slot while
 /// waiting for a total slot, or holding both while waiting for the setup gate.
@@ -62,11 +70,13 @@ internal sealed class RepositoryAccess : IDisposable
     private readonly BackupLimits _limits;
     private readonly Action<string> _queued;
     private readonly SortedDictionary<int, CrossProcessGate> _slots = new();
-    private CrossProcessGate? _intent, _total, _setup, _waiting;
+    private CrossProcessGate? _intent, _total, _setup, _waiting, _first;
     private bool _exclusive, _shownQueued, _disposed;
     /// <summary>Cleanup and checks give way to backups waiting here; a backup
     /// alone on the destination (an elevated helper's) does not.</summary>
     private bool _yieldsToBackups;
+    /// <summary>A check that already gave way once (U283).</summary>
+    private bool _gaveWayOnce;
 
     private RepositoryAccess(string gate, string holder, string destination, BackupLimits limits, Action<string> queued)
     {
@@ -80,6 +90,9 @@ internal sealed class RepositoryAccess : IDisposable
     internal static string SlotName(string gate, int slot) => slot == 0 ? gate : gate + "#" + slot;
     internal static string ExclusiveName(string gate) => gate + "#exclusive";
     internal static string SetupName(string gate) => gate + "#setup";
+    /// <summary>Held by a cleanup or check that has let the waiting backups
+    /// go first: backups that come later wait for it (U283).</summary>
+    internal static string CheckFirstName(string gate) => gate + "#check-first";
     /// <summary>Held by a backup while it waits for this destination (U267).</summary>
     internal static string WaitingName(string gate, int slot) => gate + "#waiting#" + slot;
     /// <summary>Backups that can wait for one destination and be seen as
@@ -104,10 +117,12 @@ internal sealed class RepositoryAccess : IDisposable
 
     /// <summary>Waits for the destination (and, for a backup, a total slot).
     /// <paramref name="queued"/> hears the reason while it waits, then "".</summary>
+    /// <param name="gaveWayOnce">A check that already gave way once (U283):
+    /// only the backups waiting now go first, then backups wait for it.</param>
     internal static async Task<RepositoryAccess> AcquireAsync(Kind kind, string gate, string holder, string destination,
-        BackupLimits limits, Action<string> queued, CancellationToken ct)
+        BackupLimits limits, Action<string> queued, CancellationToken ct, bool gaveWayOnce = false)
     {
-        var access = new RepositoryAccess(gate, holder, destination, limits, queued) { _yieldsToBackups = kind == Kind.Exclusive };
+        var access = new RepositoryAccess(gate, holder, destination, limits, queued) { _yieldsToBackups = kind == Kind.Exclusive, _gaveWayOnce = gaveWayOnce };
         try
         {
             if (kind == Kind.Backup) await access.TakeSharedAsync(ct).ConfigureAwait(false);
@@ -202,6 +217,7 @@ internal sealed class RepositoryAccess : IDisposable
         var limit = _limits.PerDestinationClamped;
         bool TryShared()
         {
+            if (CheckFirst() is not null) return false;
             for (var slot = 0; slot < limit; slot++)
             {
                 var gate = new CrossProcessGate(SlotName(_gate, slot), _holder);
@@ -213,7 +229,12 @@ internal sealed class RepositoryAccess : IDisposable
         // Backups first (U267): while this one waits, no cleanup or check
         // starts here, and a running check gives way.
         MarkWaiting();
-        try { await WaitAsync(TryShared, () => Holders(includeExclusive: false, cleanup: false), ct).ConfigureAwait(false); }
+        try
+        {
+            await WaitAsync(TryShared, () => CheckFirst() is { } check
+                ? $"waiting for {check}'s check to finish first (same destination)"
+                : Holders(includeExclusive: false, cleanup: false), ct).ConfigureAwait(false);
+        }
         finally { UnmarkWaiting(); }
     }
 
@@ -232,9 +253,16 @@ internal sealed class RepositoryAccess : IDisposable
         }
         // Every slot at once, or none: holding some while waiting for the
         // rest would hold back the backups that go first (U267).
+        // Backups that come later wait for it: at once when it does not
+        // yield, otherwise once the backups waiting have gone first (U283).
+        var yielded = _gaveWayOnce;
         await WaitAsync(() =>
         {
-            if (_yieldsToBackups && WaitingBackup() is not null) return false;
+            if (_yieldsToBackups)
+            {
+                if (WaitingBackup() is not null) { yielded = true; return false; }
+                if (yielded) { _yieldsToBackups = false; MarkCheckFirst(); }
+            }
             var taken = new List<(int Slot, CrossProcessGate Gate)>();
             for (var slot = 0; slot < BackupLimits.Maximum; slot++)
             {
@@ -250,6 +278,30 @@ internal sealed class RepositoryAccess : IDisposable
             ? BackupFirstReason(who, cleanup)
             : Holders(includeExclusive: false, cleanup), ct).ConfigureAwait(false);
         _exclusive = true;
+        // Every slot is held: no backup can start here anyway.
+        UnmarkCheckFirst();
+    }
+
+    /// <summary>Backups that come from now on wait for this cleanup or check (U283).</summary>
+    private void MarkCheckFirst()
+    {
+        if (_first is not null) return;
+        var gate = new CrossProcessGate(CheckFirstName(_gate), _holder);
+        if (TryTake(gate)) _first = gate;
+        else gate.Dispose();
+    }
+
+    private void UnmarkCheckFirst() { _first?.Dispose(); _first = null; }
+
+    /// <summary>The cleanup or check that backups wait for here (U283), by
+    /// name, or null.</summary>
+    internal string? CheckFirst()
+    {
+        var name = CheckFirstName(_gate);
+        if (_first?.Name == name) return null;
+        var probe = new CrossProcessGate(name);
+        if (TryTake(probe)) { probe.Dispose(); return null; }
+        return CrossProcessGate.Holders.Read(name) ?? "another check";
     }
 
     /// <summary>"waiting for local_d to back up first (same destination)".</summary>
@@ -399,6 +451,7 @@ internal sealed class RepositoryAccess : IDisposable
         if (_disposed) return;
         _disposed = true;
         UnmarkWaiting();
+        UnmarkCheckFirst();
         ReleaseSetup();
         _total?.Dispose(); _total = null;
         ReleaseSlots();
