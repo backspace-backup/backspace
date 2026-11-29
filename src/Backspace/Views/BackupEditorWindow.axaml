@@ -1311,8 +1311,10 @@
                             </Panel>
                           </Grid>
                         </DataTemplate>
+                        <!-- Delete and the size in fixed columns at the right, so they
+                             line up from row to row whatever the rule's length (U286). -->
                         <DataTemplate DataType="vm:LeftOutRuleRow">
-                          <Grid ColumnDefinitions="*,16,Auto">
+                          <Grid ColumnDefinitions="*,16,64,8,80">
                             <StackPanel Grid.Column="0" Spacing="1">
                               <Button Classes="link-text" FontWeight="Normal" HorizontalAlignment="Left"
                                       ToolTip.Tip="Show this rule on the Rules tab"
@@ -1324,17 +1326,16 @@
                             </StackPanel>
                             <!-- Delete, beside the size, in its type but as a link
                                  (U286, owner 29 November 2026). -->
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-                              <Button Classes="link-text" Name="DeleteRule" IsVisible="{Binding CanDelete}" VerticalAlignment="Center"
-                                      ToolTip.Tip="Delete this rule from the backup's rules. Save keeps the change; Run again shows what is left out then."
-                                      Command="{Binding $parent[ListBox].((vm:BackupEditorViewModel)DataContext).DeleteRuleCommand}"
-                                      CommandParameter="{Binding}">
-                                <TextBlock FontSize="13" FontWeight="SemiBold" Text="Delete" Foreground="{DynamicResource BS.Brush.Danger}"/>
-                              </Button>
-                              <TextBlock IsVisible="{Binding Deleted}" VerticalAlignment="Center" FontSize="12"
-                                         Foreground="{DynamicResource BS.Brush.FgSecondary}" Text="Deleted; Save keeps it"/>
-                              <TextBlock VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Text="{Binding Size}"/>
-                            </StackPanel>
+                            <Button Grid.Column="2" Classes="link-text" Name="DeleteRule" IsVisible="{Binding CanDelete}" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                    ToolTip.Tip="Delete this rule from the backup's rules. Save keeps the change; Run again shows what is left out then."
+                                    Command="{Binding $parent[ListBox].((vm:BackupEditorViewModel)DataContext).DeleteRuleCommand}"
+                                    CommandParameter="{Binding}">
+                              <TextBlock FontSize="13" FontWeight="SemiBold" Text="Delete" Foreground="{DynamicResource BS.Brush.Danger}"/>
+                            </Button>
+                            <TextBlock Grid.Column="2" IsVisible="{Binding Deleted}" VerticalAlignment="Center" FontSize="12"
+                                       Foreground="{DynamicResource BS.Brush.FgSecondary}" Text="Deleted"
+                                       ToolTip.Tip="Deleted from the rules; Save keeps it."/>
+                            <TextBlock Grid.Column="4" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Text="{Binding Size}"/>
                           </Grid>
                         </DataTemplate>
                         <DataTemplate DataType="vm:LeftOutBackInRow">
@@ -1348,15 +1349,27 @@
                           </Grid>
                         </DataTemplate>
                         <DataTemplate DataType="vm:LeftOutUnusedRow">
-                          <StackPanel Spacing="1">
-                            <Button Classes="link-text" FontWeight="Normal" HorizontalAlignment="Left"
-                                    ToolTip.Tip="Show this rule on the Rules tab"
-                                    Command="{Binding $parent[ListBox].((vm:BackupEditorViewModel)DataContext).HighlightRuleCommand}"
-                                    CommandParameter="{Binding Rule}">
-                              <TextBlock FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12" Text="{Binding Rule.Rule}" Foreground="{DynamicResource BS.Brush.Accent}"/>
+                          <Grid ColumnDefinitions="*,16,64,8,80">
+                            <StackPanel Spacing="1">
+                              <Button Classes="link-text" FontWeight="Normal" HorizontalAlignment="Left"
+                                      ToolTip.Tip="Show this rule on the Rules tab"
+                                      Command="{Binding $parent[ListBox].((vm:BackupEditorViewModel)DataContext).HighlightRuleCommand}"
+                                      CommandParameter="{Binding Rule}">
+                                <TextBlock FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12" Text="{Binding Rule.Rule}" Foreground="{DynamicResource BS.Brush.Accent}"/>
+                              </Button>
+                              <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource BS.Brush.FgSecondary}" Text="{Binding Why}"/>
+                            </StackPanel>
+                            <!-- Delete here too, in the same column as above (U286). -->
+                            <Button Grid.Column="2" Classes="link-text" Name="DeleteUnusedRule" IsVisible="{Binding CanDelete}" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                    ToolTip.Tip="Delete this rule from the backup's rules: it matches nothing here. Save keeps the change."
+                                    Command="{Binding $parent[ListBox].((vm:BackupEditorViewModel)DataContext).DeleteRuleCommand}"
+                                    CommandParameter="{Binding}">
+                              <TextBlock FontSize="13" FontWeight="SemiBold" Text="Delete" Foreground="{DynamicResource BS.Brush.Danger}"/>
                             </Button>
-                            <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource BS.Brush.FgSecondary}" Text="{Binding Why}"/>
-                          </StackPanel>
+                            <TextBlock Grid.Column="2" IsVisible="{Binding Deleted}" VerticalAlignment="Center" FontSize="12"
+                                       Foreground="{DynamicResource BS.Brush.FgSecondary}" Text="Deleted"
+                                       ToolTip.Tip="Deleted from the rules; Save keeps it."/>
+                          </Grid>
                         </DataTemplate>
                         <DataTemplate DataType="vm:LeftOutPathRow">
                           <TextBlock Classes="mono" FontSize="12" Text="{Binding Shown}" TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding Path}"/>

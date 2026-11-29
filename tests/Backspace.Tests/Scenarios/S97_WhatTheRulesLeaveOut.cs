@@ -137,6 +137,18 @@ public sealed class S97_WhatTheRulesLeaveOut : ScenarioBase
         Assert.Equal(rulesBefore.Split('\n').Length - 1, vm.FiltersText.Split('\n').Length);
         Assert.False(delete.IsEffectivelyVisible);
         Assert.True(vm.FiltersUnsaved);
+        // Owner, 29 November 2026: "It should also show for Rules that match
+        // nothing here! And the Delete and size should always start at the
+        // same position from the left".
+        var list = win.FindControl<ListBox>("LeftOutList")!;
+        double Left(Control c) => c.TranslatePoint(new Point(0, 0), list)!.Value.X;
+        var deletes = list.GetVisualDescendants().OfType<Button>().Where(b => b.Name is "DeleteRule" or "DeleteUnusedRule" && b.IsEffectivelyVisible).ToList();
+        Assert.Contains(deletes, b => b.Name == "DeleteUnusedRule" && b.DataContext is LeftOutUnusedRow { Rule.Rule: "*.iso" });
+        Assert.True(deletes.Count >= 5, $"{deletes.Count} Delete links");
+        Assert.All(deletes, b => Assert.Equal(Left(deletes[0]), Left(b), 0.5));
+        var sizes = list.GetVisualDescendants().OfType<TextBlock>().Where(t => t.DataContext is LeftOutRuleRow r && t.Text == r.Size).ToList();
+        Assert.Equal(4, sizes.Count);
+        Assert.All(sizes, t => Assert.Equal(Left(sizes[0]), Left(t), 0.5));
         ctx.Snapshot(win, "left-out-rule-deleted",
             "By rule: each rule has a red Delete link beside its size; Delete on node_modules/ removed that line from the rules, and its row now says 'Deleted; Save keeps it'.");
         vm.FiltersText = rulesBefore;
