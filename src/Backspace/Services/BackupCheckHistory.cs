@@ -160,7 +160,19 @@ public static class BackupCheckHistory
 
     /// <summary>One line per check of the backup: its latest result (U179).</summary>
     public static IReadOnlyList<string> KindLines(Backup backup, IReadOnlyList<BackupCheckEntry> entries, DateTime nowUtc)
-        => BackupCheck.InRunOrder(backup.Checks).Select(check =>
+        => KindLinePairs(backup, entries, nowUtc).Select(p => p.Line).Distinct().ToList();
+
+    /// <summary>The checks the hover's first lines do not already name, by
+    /// their latest result (U282, owner 28 November 2026: "Latest result of
+    /// other checks instead of each check, so we don't include redundant
+    /// info").</summary>
+    private static IReadOnlyList<string> OtherLines(Backup backup, IReadOnlyList<BackupCheckEntry> entries, DateTime nowUtc, Func<CheckKind, bool> shown)
+        => KindLinePairs(backup, entries, nowUtc).Where(p => !shown(p.Kind)).Select(p => p.Line).Distinct().ToList();
+
+    private static IEnumerable<(CheckKind Kind, string Line)> KindLinePairs(Backup backup, IReadOnlyList<BackupCheckEntry> entries, DateTime nowUtc)
+        => BackupCheck.InRunOrder(backup.Checks).Select(check => (check.Kind, KindLine(backup, check, entries, nowUtc)));
+
+    private static string KindLine(Backup backup, BackupCheck check, IReadOnlyList<BackupCheckEntry> entries, DateTime nowUtc)
         {
             var latest = entries.FirstOrDefault(e => Answers(check.Kind, e.Depth));
             var name = BackupCheck.Name(check.Kind);
@@ -179,7 +191,7 @@ public static class BackupCheckHistory
             return $"{name} · {result} {Ago(nowUtc, latest.When)}"
                 + (latest.Took is { } took ? ", took " + HumanFormat.Duration(took) : "")
                 + (Overdue(backup, check, latest, nowUtc) ? ", due now" : "");
-        }).Distinct().ToList();
+        }
 
     /// <param name="nothingStored">No run of this backup has stored anything
     /// yet: there is nothing to check (U200).</param>
@@ -191,6 +203,8 @@ public static class BackupCheckHistory
         bool quietSkip = false, DateTime? firstBackupUtc = null)
     {
         var kinds = KindLines(backup, entries, nowUtc);
+        // The text, then the checks it does not name (U282).
+        string Others(string text, Func<CheckKind, bool> shown) => Hover(text, OtherLines(backup, entries, nowUtc, shown), "Latest result of other checks");
         // Nothing backed up yet: a check found nothing to check, whatever it
         // recorded (U257, owner 16 November 2026: "It shouldn't even have run
         // a backup health (stayed neutral until first backup completed)").
@@ -209,14 +223,14 @@ public static class BackupCheckHistory
         var ago = latest is null ? "" : Ago(nowUtc, latest.When);
         // The hover (U282, owner 28 November 2026: "The hover on Backup health
         // is also not very clear, maybe even inconsistent"): what the tile
-        // says first, in the same words, then why, then what to do, then each
-        // check's latest result.
+        // says first, in the same words, then why, then the other checks'
+        // latest results (Retry and View logs are on the tile itself).
         if (unresolved is not null)
             return new($"{DepthName(unresolved.Depth)} failed · {Ago(nowUtc, unresolved.When)}", "fail", unresolved.Scope,
-                Hover(Explain(unresolved, "failed", nowUtc) + "\n\nRetry runs it again; View logs shows what it found.", kinds)) { Kinds = kinds, Failed = unresolved };
+                Others(Explain(unresolved, "failed", nowUtc), k => Answers(k, unresolved.Depth))) { Kinds = kinds, Failed = unresolved };
         if (latest is not null && latest.Status != BackupRunStatus.Success)
             return new($"{DepthName(latest.Depth)} incomplete · {ago}", "stale", latest.Scope,
-                Hover(Explain(latest, "did not finish", nowUtc), kinds)) { Kinds = kinds };
+                Others(Explain(latest, "did not finish", nowUtc), k => Answers(k, latest.Depth))) { Kinds = kinds };
         // Green only once every check has passed at least once (U283, owner
         // 28 November 2026: "the user knows that green means it has been fully
         // checked at least once"). Each runs right after the first backup
@@ -235,7 +249,8 @@ public static class BackupCheckHistory
             var why = "Each check runs once right after the first backup; the tile turns green once every check has passed."
                 + (late ? $" {(pending.Count == 1 ? "This one was" : "These were")} due within a day of the first backup." : "");
             return new(label, late ? "stale" : "never", "",
-                Hover(label + ".\n" + why + (latest is null ? "" : "\n\nLatest check: " + Explain(latest, "passed", nowUtc)), kinds))
+                Others(label + ".\n" + why + (latest is null ? "" : "\n\nLatest check: " + Explain(latest, "passed", nowUtc)),
+                    k => pending.Count == 1 && k == pending[0].Kind || latest is not null && Answers(k, latest.Depth)))
             { Kinds = kinds, Pending = true };
         }
         if (latest is null)
@@ -247,10 +262,10 @@ public static class BackupCheckHistory
             // falling due meanwhile is not flagged either until the quiet period ends.
             if (overdue is not null && !quietSkip && !backup.IsQuietSkip(backup.LastRunStatus, false, nowUtc))
                 return new($"{BackupCheck.Name(overdue.Kind)} overdue · {ago}", "stale", latest.Scope,
-                    Hover($"The {BackupCheck.Name(overdue.Kind).ToLowerInvariant()} is due: another kind of check does not replace it.\n\nLatest check: "
-                        + Explain(latest, "passed", nowUtc), kinds)) { Kinds = kinds };
+                    Others($"The {BackupCheck.Name(overdue.Kind).ToLowerInvariant()} is due: another kind of check does not replace it.\n\nLatest check: "
+                        + Explain(latest, "passed", nowUtc), k => k == overdue.Kind || Answers(k, latest.Depth))) { Kinds = kinds };
         }
-        return new($"{DepthName(latest.Depth)} passed · {ago}", "ok", latest.Scope, Hover(Explain(latest, "passed", nowUtc), kinds)) { Kinds = kinds };
+        return new($"{DepthName(latest.Depth)} passed · {ago}", "ok", latest.Scope, Others(Explain(latest, "passed", nowUtc), k => Answers(k, latest.Depth))) { Kinds = kinds };
     }
 
     /// <summary>Whether a check that passed clears an earlier failure (U282):
@@ -347,6 +362,6 @@ public static class BackupCheckHistory
     }
 
     /// <summary>The card's hover: the result, then each check's latest result.</summary>
-    internal static string Hover(string text, IReadOnlyList<string> kinds)
-        => kinds.Count == 0 ? text : text + "\n\nLatest result of each check:\n" + string.Join("\n", kinds);
+    internal static string Hover(string text, IReadOnlyList<string> kinds, string title = "Latest result of each check")
+        => kinds.Count == 0 ? text : text + "\n\n" + title + ":\n" + string.Join("\n", kinds);
 }

@@ -299,7 +299,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             if (System.Text.RegularExpressions.Regex.IsMatch(part, @"^\d+[smhd]( \d+[smh])?$")) continue;
             var text = part;
             // "122,087 of ~428,634 files checked (~164 GB)": the size is in the hover.
-            if (text.Contains("files checked (", StringComparison.Ordinal) && text.EndsWith(')'))
+            if ((text.Contains("files checked (", StringComparison.Ordinal) || text.Contains("files backed up (", StringComparison.Ordinal)) && text.EndsWith(')'))
                 text = text[..text.LastIndexOf(" (", StringComparison.Ordinal)];
             // "1.2 of ~25 GB changed files backed up" → "1.2 of ~25 GB of changes backed up".
             if (text.EndsWith(" changed files backed up", StringComparison.Ordinal))

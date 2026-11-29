@@ -74,11 +74,11 @@ public sealed class S115_BackupHealthHover : ScenarioBase
 
         Assert.Equal(("Restore check passed · 13h ago", "ok"), (Card(owners).VerifyLabel, Card(owners).VerifyClass));
         Assert.Equal("Restore check (1% of files) passed 13h ago, took 34m 58s.\n«Google Drive»: rev 26 · 6708 files recovered successfully. Comparison with today's originals was not requested.\n"
-            + "This checks a sample, not every file in the backup.\n\nLatest result of each check:\nData check · passed 1d ago, took 10m 12s\nRestore check · passed 13h ago, took 34m 58s",
+            + "This checks a sample, not every file in the backup.\n\nLatest result of other checks:\nData check · passed 1d ago, took 10m 12s",
             Card(owners).VerifyDetails);
         Assert.Equal(("Data check failed · 2h ago", "fail"), (Card(damaged).VerifyLabel, Card(damaged).VerifyClass));
         Assert.StartsWith("Data check failed 2h ago, took 7m 11s.\n«Google Drive»: 1 damaged piece of stored data (pack 3f2a91c0). Files that use it cannot be restored as they were.\n\n"
-            + "Retry runs it again; View logs shows what it found.\n\nLatest result of each check:\nData check · failed 2h ago, took 7m 11s\n", Card(damaged).VerifyDetails);
+            + "Latest result of other checks:\nRestore check · passed 13h ago, took 34m 58s", Card(damaged).VerifyDetails);
         Assert.True(Card(damaged).CanRetryCheck);
         Assert.Equal("Run the data check again now.", Card(damaged).RetryCheckTooltip);
 
@@ -94,8 +94,8 @@ public sealed class S115_BackupHealthHover : ScenarioBase
             await ctx.Driver.PumpAsync(100);
         }
         await Hover(owners, "owners-history-hover",
-            "local_c, with the owner's history: green 'Restore check passed · 13h ago'. Hover: what passed and when, what it found, then each check's latest result with how long it took. The worker stopped 11 days ago no longer shows: the data check of 1 day ago covers it.");
+            "local_c, with the owner's history: green 'Restore check passed · 13h ago'. Hover: what passed and when, what it found, then the latest result of the other check (the data check) with how long it took. The worker stopped 11 days ago no longer shows: the data check of 1 day ago covers it.");
         await Hover(damaged, "failed-check-hover",
-            "photos: red 'Data check failed · 2h ago' with Retry and View logs. Hover: the failed check, when and how long, what it found, 'Retry runs it again; View logs shows what it found.', then each check's latest result.");
+            "photos: red 'Data check failed · 2h ago' with Retry and View logs. Hover: the failed check, when and how long, what it found, then the latest result of the other check (the restore check), nothing repeated.");
     }
 }

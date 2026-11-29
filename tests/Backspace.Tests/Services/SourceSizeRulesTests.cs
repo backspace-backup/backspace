@@ -77,20 +77,20 @@ public sealed class SourceSizeRulesTests
         Directory.CreateDirectory(root);
         File.WriteAllBytes(Path.Combine(root, "here.docx"), new byte[300]);
         var online = Path.Combine(root, "online-only.mp4");
-        File.WriteAllBytes(online, new byte[9_000]);
-        // How Windows marks a file whose content isn't on this computer (an
-        // attribute, not a permission).
-        File.SetAttributes(online, File.GetAttributes(online) | FileAttributes.Offline);
+        // How Windows shows a file whose content isn't on this computer: a
+        // reparse point marked offline (U279).
+        CloudPlaceholder.Make(online, 9_000);
         try
         {
             var skipping = await new SourceSizeProbe().GetOrComputeAsync(root, CancellationToken.None, rules: new SourceSizeRules(null, true));
             Assert.Equal(300, skipping.Bytes);
             Assert.Equal(1, skipping.CloudOnlyFiles);
             Assert.Equal("1 online-only file isn't counted: it is kept only in the cloud.", skipping.CloudOnlyNote);
-            // A backup that reads them (downloading them) counts them.
+            // A placeholder is a reparse point: the listing never reads it, so it is
+            // not counted even when the backup would read it (as with Dropbox's own).
             var reading = await new SourceSizeProbe().GetOrComputeAsync(root, CancellationToken.None, rules: new SourceSizeRules(null, false));
-            Assert.Equal(9_300, reading.Bytes);
-            Assert.Null(reading.CloudOnlyNote);
+            Assert.Equal(300, reading.Bytes);
+
         }
         finally { File.SetAttributes(online, FileAttributes.Normal); }
     }

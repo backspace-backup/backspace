@@ -71,6 +71,8 @@ public sealed partial class ResticEngine
             : null;
         preparation.Step(PreparingText(backup, sourcePath));
         liveProgress.Preparation = preparation;
+        // No earlier backup here: every file read is backed up (U280).
+        liveProgress.FirstBackup = previous is null;
         liveProgress.Reading = () => snapshotTurn?.Dispose();
         liveProgress.HeldBack = () => snapshotTurn?.Dispose();
         var (terminalStatus, details, summary) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,

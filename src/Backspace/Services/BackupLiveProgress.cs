@@ -124,6 +124,15 @@ internal sealed class BackupLiveProgress
     /// its Windows snapshot exists by then (VssSnapshotGate, U156).</summary>
     internal Action? Reading { get; set; }
 
+    /// <summary>No earlier backup of this source here: every file read is
+    /// backed up, so the line says "files backed up", not "files checked"
+    /// (U280, owner 29 November 2026: "on a first backup it'd make sense to
+    /// say backed up").</summary>
+    internal bool FirstBackup { get; set; }
+
+    /// <summary>"checked", or "backed up" on a first backup (U280).</summary>
+    private static string Verb(bool firstBackup) => firstBackup ? "backed up" : "checked";
+
     /// <summary>Called when the engine holds the backup back for another task.</summary>
     internal Action? HeldBack { get; set; }
 
@@ -210,7 +219,7 @@ internal sealed class BackupLiveProgress
         long expected = 0;
         try { expected = _expectedBytes(); } catch (Exception) { }
         if (PlanLine(sample, counting || ownTotals, nowUtc, sent, rate) is { } planned) return Finishing(planned);
-        return Finishing(Format(sample, counting, expected, sent, rate, left, ownTotals));
+        return Finishing(Format(sample, counting, expected, sent, rate, left, ownTotals, FirstBackup));
     }
 
     /// <summary>Everything is read but restic still sends the last data and
@@ -261,8 +270,8 @@ internal sealed class BackupLiveProgress
             Math.Clamp(percent, 0, 100).ToString("0.0", CultureInfo.InvariantCulture) + "%",
             "Backing up",
             counting
-                ? $"{Count(sample.FilesDone)} of ~{Count(p.Files)} files checked (~{Bytes(p.TotalBytes)})"
-                : $"{Count(sample.FilesDone)} of {Count(sample.TotalFiles)} files checked ({Bytes(sample.TotalBytes)})",
+                ? $"{Count(sample.FilesDone)} of ~{Count(p.Files)} files {Verb(FirstBackup)} (~{Bytes(p.TotalBytes)})"
+                : $"{Count(sample.FilesDone)} of {Count(sample.TotalFiles)} files {Verb(FirstBackup)} ({Bytes(sample.TotalBytes)})",
             changedTotal <= 0 ? "no changed files" : Of(changed, changedTotal, estimated: true) + " changed files backed up",
         };
         if (Uploaded(sent, rate) is { } uploaded) parts.Add(uploaded);
@@ -334,8 +343,11 @@ internal sealed class BackupLiveProgress
 
     /// <param name="ownTotals">The totals are Backspace's listing of the
     /// source, not restic's count (--no-scan, U145): shown with "~".</param>
-    internal static string Format(Sample sample, bool counting, long expectedBytes, long? sentBytes, double? sentPerSecond, TimeSpan? left = null, bool ownTotals = false)
+    /// <param name="firstBackup">No earlier backup: "files backed up" (U280).</param>
+    internal static string Format(Sample sample, bool counting, long expectedBytes, long? sentBytes, double? sentPerSecond, TimeSpan? left = null, bool ownTotals = false,
+        bool firstBackup = false)
     {
+        var verb = Verb(firstBackup);
         static string Count(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
         // While counting, a share of what was found so far would be too
         // optimistic: use the size expected (or what was found, if more),
@@ -354,11 +366,11 @@ internal sealed class BackupLiveProgress
         // the source, not yet restic's; "+" a file total that is still growing.
         var size = !counting ? Of(sample.BytesDone, sample.TotalBytes, estimated: ownTotals)
             : expected ? Of(sample.BytesDone, expectedBytes, estimated: true) : Bytes(sample.BytesDone);
-        parts.Add(!counting ? $"{Count(sample.FilesDone)} of {(ownTotals ? "~" : "")}{Count(sample.TotalFiles)} files checked ({size})"
+        parts.Add(!counting ? $"{Count(sample.FilesDone)} of {(ownTotals ? "~" : "")}{Count(sample.TotalFiles)} files {verb} ({size})"
             // Nothing counted yet: restic counts nothing, Backspace's listing
             // is not done.
-            : ownTotals ? $"{Count(sample.FilesDone)} files checked ({size})"
-            : $"{Count(sample.FilesDone)} of {Count(sample.TotalFiles)}+ files checked ({size})");
+            : ownTotals ? $"{Count(sample.FilesDone)} files {verb} ({size})"
+            : $"{Count(sample.FilesDone)} of {Count(sample.TotalFiles)}+ files {verb} ({size})");
         // A speed only while new data is being sent (see FlowBytes), however
         // slow: restic's own bookkeeping alone is no upload.
         if (Uploaded(sentBytes, sentPerSecond) is { } uploaded) parts.Add(uploaded);
@@ -377,10 +389,10 @@ internal sealed class BackupLiveProgress
         const string size = @"[0-9][0-9.]* (?:B|KB|MB|GB|TB)";
         // "504,701 of 601,922 files checked (172 of 190 GB)", "~" on both
         // totals for Backspace's own listing (U155 wording).
-        var m = System.Text.RegularExpressions.Regex.Match(detail, @"[0-9,]+ of (?<own>~?)[0-9,]+ files checked \([^()]*? of \k<own>(?<total>" + size + @")\)");
+        var m = System.Text.RegularExpressions.Regex.Match(detail, @"[0-9,]+ of (?<own>~?)[0-9,]+ files (?:checked|backed up) \([^()]*? of \k<own>(?<total>" + size + @")\)");
         if (m.Success) return m.Groups["total"].Value;
         // With the changes known (U144): "504,701 of 601,922 files checked (190 GB)".
-        m = System.Text.RegularExpressions.Regex.Match(detail, @"[0-9,]+ of ~?[0-9,]+ files checked \(~?(?<total>" + size + @")\)");
+        m = System.Text.RegularExpressions.Regex.Match(detail, @"[0-9,]+ of ~?[0-9,]+ files (?:checked|backed up) \(~?(?<total>" + size + @")\)");
         if (m.Success) return m.Groups["total"].Value;
         // Lines written before U155, by a backup an older version started.
         m = System.Text.RegularExpressions.Regex.Match(detail, @"· (?!changes )[^·/]+ / (?<own>~?)(?<total>[0-9][^·]*?) · [0-9,]+ / \k<own>[0-9,]+ files(?!,)");

@@ -33,12 +33,17 @@ placeholders without it: a Dropbox online-only file reads 0x1620 (ARCHIVE |
 SPARSE_FILE | REPARSE_POINT | OFFLINE), and restic reported
 `unsupported file type "irregular"` for each one and ended the run as a partial
 backup (58,335 such files in the owner's Dropbox). With the patch, a file (not
-a folder) marked FILE_ATTRIBUTE_OFFLINE or FILE_ATTRIBUTE_RECALL_ON_OPEN is
-online-only too. Only the attributes Lstat already read are used (it opens a
-reparse point with FILE_FLAG_OPEN_REPARSE_POINT and no data access), and the
-check runs before restic looks at the file's type. The Cloud Files reparse tag
-alone is not used: a downloaded placeholder keeps it, and its data is local.
-Its tests cover the attribute values and a local file marked offline.
+a folder) that is a reparse point marked FILE_ATTRIBUTE_OFFLINE, or is marked
+FILE_ATTRIBUTE_RECALL_ON_OPEN, is online-only too. OFFLINE alone is not enough
+(restic 0.19.1-backspace.6, U279, 29 November 2026): a program had set it on a
+28-byte local file in the owner's AppData, which backspace.5 left out of every
+backup; a cloud placeholder is always a reparse point. Only the attributes
+Lstat already read are used (it opens a reparse point with
+FILE_FLAG_OPEN_REPARSE_POINT and no data access), and the check runs before
+restic looks at the file's type. The Cloud Files reparse tag alone is not used:
+a downloaded placeholder keeps it, and its data is local. Its tests cover the
+attribute values (the owner's file's 0x1A3027 among them) and a local file
+marked offline, which is kept.
 Upstream: the irregular-file reports are
 https://github.com/restic/restic/issues/4704 (closed, Dropbox files among
 them); `--exclude-cloud-files` came from

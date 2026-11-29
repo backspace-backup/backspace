@@ -421,4 +421,18 @@ public sealed class BackupLiveProgressTests
         var next = ResticEngine.SetupLines(backup, @"C:\Users\me", destination, ("abcdef0123456789", when)).First();
         Assert.Equal($"[setup] Previous backup to «Google Drive»: {when.ToLocalTime():yyyy-MM-dd HH:mm}, snapshot abcdef01. Only changes are sent.", next);
     }
+    /// <summary>U280 (owner, 29 November 2026: "on a first backup it'd make
+    /// sense to say backed up"): with no earlier backup, every file read is
+    /// backed up.</summary>
+    [Fact]
+    public void A_first_backup_says_files_backed_up_and_a_later_one_files_checked()
+    {
+        var sample = new BackupLiveProgress.Sample(19.4, 0, 56_000_000_000, 0, 120_000);
+        var first = BackupLiveProgress.Format(sample with { TotalFiles = 472_084, TotalBytes = 317_000_000_000 }, false, 0, null, null, ownTotals: false, firstBackup: true);
+        Assert.True(first.Contains("120,000 of 472,084 files backed up (", StringComparison.Ordinal), first);
+        Assert.DoesNotContain("checked", first);
+        Assert.Equal("295 GB", BackupLiveProgress.CountedTotal(first)); // 317,000,000,000 bytes
+        var later = BackupLiveProgress.Format(sample with { TotalFiles = 472_084, TotalBytes = 317_000_000_000 }, false, 0, null, null);
+        Assert.True(later.Contains("120,000 of 472,084 files checked (", StringComparison.Ordinal), later);
+    }
 }

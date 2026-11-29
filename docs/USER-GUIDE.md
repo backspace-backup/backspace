@@ -539,7 +539,9 @@ the folder, but its content stays in the cloud until you open it. On Windows,
 **Skip cloud-only placeholders** (on by default, in the backup's Windows
 options) leaves those files out of the backup without opening them, so nothing
 is downloaded. Backspace recognises them by the marks Windows puts on such a
-file (offline, or downloaded when opened or read). They are not errors and do
+file (a placeholder marked offline, or downloaded when opened or read). An
+ordinary file that some program merely marked offline is backed up: its
+content is on this computer. Online-only files are not errors and do
 not turn the backup into a warning; the run's log and the **Last backup** hover
 say how many were left out ("8,335 online-only files skipped"), and **Left out**
 says so too. The log names them: up to five on that line, and every one with

@@ -28,7 +28,7 @@ public class CloudFileBehaviorTests
         // Dropbox online-only as an ordinary process sees it (measured on the
         // owner's PC): ARCHIVE | SPARSE_FILE | REPARSE_POINT | OFFLINE.
         new object[] { (FileAttributes)0x1620, true },
-        new object[] { FileAttributes.Offline, true },
+        new object[] { FileAttributes.Offline | FileAttributes.ReparsePoint, true },
         new object[] { CloudFileBehavior.RecallOnOpen, true },
         new object[] { FileAttributes.Archive | FileAttributes.ReparsePoint | CloudFileBehavior.RecallOnDataAccess, true },
         new object[] { FileAttributes.Directory | CloudFileBehavior.RecallOnDataAccess, true },
@@ -37,6 +37,11 @@ public class CloudFileBehaviorTests
         new object[] { FileAttributes.Archive | FileAttributes.SparseFile, false },
         new object[] { FileAttributes.Archive | FileAttributes.ReparsePoint, false }, // downloaded placeholder, link
         new object[] { FileAttributes.Archive | Pinned, false },
+        // OFFLINE set by a program on an ordinary file: its data is here (U279).
+        new object[] { FileAttributes.Offline, false },
+        // local_c's 28-byte file in AppData\Roaming: READONLY | HIDDEN | SYSTEM |
+        // ARCHIVE | OFFLINE | NOT_CONTENT_INDEXED | NO_SCRUB_DATA | PINNED | UNPINNED.
+        new object[] { (FileAttributes)0x1A3027, false },
         new object[] { FileAttributes.Directory | FileAttributes.Offline, false },
         new object[] { FileAttributes.Directory | CloudFileBehavior.RecallOnOpen, false },
     };
@@ -49,21 +54,29 @@ public class CloudFileBehaviorTests
         Assert.Equal(cloud, TreeWalk.IsCloudOnly(attributes));
     }
 
+    /// <summary>U279 (owner, 29 November 2026: "see how we could ensure it
+    /// gets backed up if it is local and not really online only ... A true
+    /// online only file has 0 bytes on disk"). A placeholder is online-only;
+    /// a local file some program marked offline is not.</summary>
     [Fact]
-    public void A_file_marked_offline_is_online_only_and_its_content_is_left_alone()
+    public void A_placeholder_is_online_only_and_a_local_file_marked_offline_is_not()
     {
         if (!OperatingSystem.IsWindows()) return;
         using var workspace = new TempWorkspace("cloud-offline");
-        var file = Path.Combine(workspace.Root, "online-only.txt");
-        File.WriteAllText(file, "content");
-        File.SetAttributes(file, FileAttributes.Offline);
+        var placeholder = Path.Combine(workspace.Root, "online-only.txt");
+        CloudPlaceholder.Make(placeholder, 7);
+        var marked = Path.Combine(workspace.Root, "c54da0d4db72e7476d261013371d583ed5cee3ac.sys");
+        File.WriteAllText(marked, "AAE1MG7wsyC/xlQwFRbn91NLxw==");
+        File.SetAttributes(marked, (FileAttributes)0x1A3027);
         try
         {
-            Assert.True(CloudFileBehavior.IsCloudOnly(file));
+            var before = File.GetAttributes(placeholder);
+            Assert.True(CloudFileBehavior.IsCloudOnly(placeholder));
             // Only the attributes were read.
-            Assert.Equal(FileAttributes.Offline, File.GetAttributes(file));
+            Assert.Equal(before, File.GetAttributes(placeholder));
+            Assert.False(CloudFileBehavior.IsCloudOnly(marked));
         }
-        finally { File.SetAttributes(file, FileAttributes.Normal); }
+        finally { File.SetAttributes(placeholder, FileAttributes.Normal); File.SetAttributes(marked, FileAttributes.Normal); }
     }
 
     [Fact]
@@ -121,11 +134,7 @@ public class CloudFileBehaviorTests
         File.WriteAllBytes(Path.Combine(root, "here.docx"), new byte[300]);
         File.WriteAllBytes(Path.Combine(root, "there.docx"), new byte[200]);
         offline = new[] { Path.Combine(root, "online-only.mp4"), Path.Combine(root, "cache", "online-only.bin") };
-        foreach (var f in offline)
-        {
-            File.WriteAllBytes(f, new byte[9_000]);
-            File.SetAttributes(f, FileAttributes.Offline);
-        }
+        foreach (var f in offline) CloudPlaceholder.Make(f, 9_000);
         return root;
     }
 
@@ -151,7 +160,8 @@ public class CloudFileBehaviorTests
 
             var reading = ChangePlan.List(root, new SourceSizeRules(rules, false), TimeSpan.FromMinutes(1), CancellationToken.None, out var none);
             Assert.Equal(0, none);
-            Assert.Contains(reading!, f => f.Path == "online-only.mp4");
+            // A placeholder is a reparse point, never listed as a file (U279).
+            Assert.DoesNotContain(reading!, f => f.Path == "online-only.mp4");
         }
         finally { Restore(offline); }
     }

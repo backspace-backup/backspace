@@ -527,9 +527,15 @@ Left out, the estimates and the run's own listing. Keep the two equal.
   (`CloudFileBehavior.SkippedLines`: up to five on the count line, each one as
   a `[file]` line shown with Verbose, the first 10,000 kept). When that
   listing does not finish (three minutes), the run says nothing about them.
-- OFFLINE alone counts, as in patch 0003, so a local file some program marks
-  offline is skipped too: local_c's one "online-only" file was a 28-byte hidden
-  file in AppData\Roaming, with no cloud provider behind it.
+- OFFLINE alone does not count (U279, restic 0.19.1-backspace.6): only a reparse
+  point marked OFFLINE, or a file marked RECALL_ON_OPEN or RECALL_ON_DATA_ACCESS.
+  local_c's one "online-only" file was a 28-byte hidden file in AppData\Roaming
+  with no cloud provider behind it (0x1A3027: OFFLINE, PINNED and UNPINNED set
+  by some program, no reparse point); backspace.5 left it out of every backup.
+  Tests make a real placeholder with a third-party reparse tag and OFFLINE
+  (`CloudPlaceholder`), which needs no administrator rights; a plain file marked
+  OFFLINE no longer stands in for one. Such a placeholder is listed as a link,
+  never as a file, so a listing that reads online-only files does not count it.
 - Placeholders are reparse points, so `TreeWalk` hands them to its link
   callback, not the visitor: count them there too.
 - With the option off nothing changes: restic opens online-only files, which
