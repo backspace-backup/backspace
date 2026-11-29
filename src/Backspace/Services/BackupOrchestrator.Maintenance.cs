@@ -150,7 +150,8 @@ public sealed partial class BackupOrchestrator
     /// <summary>Right after a backup, while its turn is over, in the tray app
     /// and the background service alike: the checks that run after each
     /// backup, then scheduled checks that waited for a destination this
-    /// backup reached (U174), one after another (U179). Only destinations
+    /// backup reached (U174) or never ran, did not finish, failed or are
+    /// overdue (U266, U283), one after another (U179). Only destinations
     /// the backup reached, with every part there succeeded or warned.</summary>
     private async Task RunChecksAfterBackupAsync(Backup backup, RunRecord backupRun, CancellationToken ct)
     {
@@ -166,10 +167,22 @@ public sealed partial class BackupOrchestrator
             foreach (var check in BackupCheck.InRunOrder(current.Checks))
             {
                 if (check.Schedule is null) { due.Add((check, reached.ToList())); continue; }
-                history ??= _logs.LoadHistoryByBackupId(current.Id);
+                if (history is null)
+                {
+                    history = _logs.LoadHistoryByBackupId(current.Id);
+                    if (backupRun.EndedUtc is not null && history.All(r => r.Id != backupRun.Id)) history = [.. history, backupRun];
+                }
                 var waiting = CheckOverdue.For(current, check, history, destinations)
                     .Select(w => w.Target).Where(t => reached.Any(r => SameTarget(r, t))).ToList();
-                if (waiting.Count > 0) due.Add((check, waiting));
+                if (waiting.Count > 0) { due.Add((check, waiting)); continue; }
+                // A scheduled check that has never run (the first backup,
+                // U283), or did not finish, failed or is overdue (U266): in
+                // the backup's own turn, so its next run cannot push it back.
+                if (CheckTiming.FollowUp(current, check, history, DateTime.UtcNow, (_config.Current.Limits ?? new BackupLimits()).LongestRun) is { } follow)
+                {
+                    _log.Information("{Check} of {Backup} runs after its backup: {Why}", check.Title, current.Name, follow.Why);
+                    due.Add((check, reached.ToList()));
+                }
             }
             for (var i = 0; i < due.Count; i++)
             {
@@ -378,20 +391,22 @@ public sealed partial class BackupOrchestrator
                             // whatever "Backups at once per destination" says:
                             // they wait for the backups running there (U156).
                             // A check gives way to a backup waiting for this
-                            // destination, then runs again after it (U267);
-                            // a cleanup is not interrupted.
+                            // destination, then runs again after it (U267),
+                            // once: the second time, the backup waits for it
+                            // (U283). A cleanup is not interrupted.
                             RunRecord cell;
+                            var gaveWay = false;
                             while (true)
                             {
                                 using var access = await AcquireRepositoryAsync(backup, aggregate, dest, target.StorageName,
-                                    RepositoryAccess.Kind.Exclusive, linked.Token);
+                                    RepositoryAccess.Kind.Exclusive, linked.Token, gaveWayOnce: gaveWay);
                                 if (kind == RunKind.Prune)
                                 {
                                     cell = await _engine.RunPruneOnlyAsync(engineBackup, src, dest, target.StorageName, linked.Token, Say);
                                     break;
                                 }
                                 using var giveWay = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
-                                using (access.GiveWayToBackups(giveWay))
+                                using (gaveWay ? null : access.GiveWayToBackups(giveWay))
                                 {
                                     try
                                     {
@@ -403,7 +418,8 @@ public sealed partial class BackupOrchestrator
                                 // One that passed just as the backup came is kept.
                                 if (access.GaveWayTo is not { } other || linked.IsCancellationRequested || cell?.Status == BackupRunStatus.Success) break;
                                 _log.Information("{Check} of {Dest} paused for {Other}'s backup; it runs again after it", action, dest.Name, other);
-                                Say($"[backspace] {action} of «{dest.Name}» paused for {other}'s backup; it runs again right after it.");
+                                Say($"[backspace] {action} of «{dest.Name}» paused for {other}'s backup; it runs again right after it, and this time backups wait for it.");
+                                gaveWay = true;
                             }
                             var status = cell.Status;
                             var summary = cell.Summary;
@@ -655,14 +671,17 @@ public sealed partial class BackupOrchestrator
             var shortWhere = reachable.Count == 1 ? reachable[0].Destination.Name : $"{reachable.Count} destinations";
             VerifyOutcome outcome;
             // It gives way to a backup waiting for one of its destinations,
-            // then runs again after it (U267).
+            // then runs again after it (U267), once: the second time, the
+            // backups wait for it (U283).
+            var gaveWay = false;
             while (true)
             {
                 // Always in the same order, so two checks never hold one each.
                 foreach (var (target, dest) in reachable.OrderBy(r => r.Destination.Id, StringComparer.Ordinal).ThenBy(r => r.Target.StorageName, StringComparer.OrdinalIgnoreCase))
-                    leases.Add(await AcquireRepositoryAsync(backup, aggregate, dest, target.StorageName, RepositoryAccess.Kind.Exclusive, linked.Token).ConfigureAwait(false));
+                    leases.Add(await AcquireRepositoryAsync(backup, aggregate, dest, target.StorageName, RepositoryAccess.Kind.Exclusive, linked.Token,
+                        gaveWayOnce: gaveWay).ConfigureAwait(false));
                 using var giveWay = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
-                var watchers = leases.OfType<RepositoryAccess>().Select(a => a.GiveWayToBackups(giveWay)).ToList();
+                var watchers = gaveWay ? new List<IDisposable>() : leases.OfType<RepositoryAccess>().Select(a => a.GiveWayToBackups(giveWay)).ToList();
                 using var watching = new CancellationTokenSource();
                 var watch = WatchTestRestoreAsync(backup.Id, shortWhere, watching.Token, new MaintenanceRunLog.ProgressLines(say));
                 teeing.Value = true;
@@ -683,7 +702,8 @@ public sealed partial class BackupOrchestrator
                 foreach (var lease in leases) lease.Dispose();
                 leases.Clear();
                 _log.Information("{Check} of {Backup} paused for {Other}'s backup; it runs again after it", check.Title, backup.Name, other);
-                say($"[backspace] {check.Title} paused for {other}'s backup; it runs again right after it.");
+                say($"[backspace] {check.Title} paused for {other}'s backup; it runs again right after it, and this time backups wait for it.");
+                gaveWay = true;
             }
             var status = outcome.OverallPass ? BackupRunStatus.Success : BackupRunStatus.Failed;
             foreach (var (target, dest) in reachable)

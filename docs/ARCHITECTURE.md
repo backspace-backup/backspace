@@ -724,7 +724,18 @@ only those files has no vault, and the first save asks for a password.
    check (`GiveWayToBackups`, polled every 2 s) is cancelled: the orchestrator
    lets go of the destination, waits again and reruns it from the start; a
    check that passed as the backup came is kept. A running cleanup is not
-   interrupted. A part run by the VSS helper doesn't give way to other waiting
+   interrupted. Only once (U283): a cleanup or check lets the backups waiting
+   when it arrives go first, then holds the destination's `#check-first` gate,
+   which backups arriving later wait for (`RepositoryAccess.CheckFirst`); it
+   lets the gate go once it holds every slot. A check that gave way reruns with
+   `gaveWayOnce`: it lets only the backups still waiting go first and is not
+   interrupted again. Scheduled checks that never ran, did not finish, failed
+   or are overdue run in the backup's own turn (`RunChecksAfterBackupAsync`
+   with `CheckTiming.FollowUp`), so a backup running back to back can't starve
+   them; `ScheduleLoop` drops its own follow-up when the turn already ran it.
+   Scheduled runs stop after `BackupLimits.LongestRunDays` (Settings › Longest
+   run; `ScheduleLoop.StopAfter`, past a single timer's 24 days); a check cut
+   by it waits for its next scheduled time. A part run by the VSS helper doesn't give way to other waiting
    backups (two such parts would each wait for the other). Waiting holds
    nothing (a waiting gate aside, which nothing waits for), or only the part's
    slot (waiting for a total slot), or its slot and total slot (waiting for the

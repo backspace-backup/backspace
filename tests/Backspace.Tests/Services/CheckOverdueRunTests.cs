@@ -38,9 +38,9 @@ public sealed class CheckOverdueRunTests
         var orchestrator = ServiceLocator.Orchestrator;
         int Checks() => ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count(r => r.Kind == RunKind.Check);
 
-        // A first backup so the storage exists.
+        // A first backup so the storage exists; its check, never run, follows it (U283).
         Assert.Equal(BackupRunStatus.Success, (await orchestrator.RunBackupAsync(backup, CancellationToken.None)).Status);
-        Assert.Equal(0, Checks());
+        Assert.Equal(1, Checks());
 
         // The drive is "unplugged": it is expected at a letter no drive has.
         ServiceLocator.Config.Update(cfg => cfg.Destinations.Single(d => d.Id == dest.Id).ExpectedDriveLetter = absent);
@@ -52,18 +52,18 @@ public sealed class CheckOverdueRunTests
         // A backup while it is still unplugged doesn't reach it: no check.
         var skipped = await orchestrator.RunBackupAsync(ServiceLocator.Config.Current.Backups.Single(), CancellationToken.None);
         Assert.NotEqual(BackupRunStatus.Success, skipped.Status);
-        Assert.Equal(1, Checks());
+        Assert.Equal(2, Checks());
 
         // Plugged in again: the backup succeeds and the check follows it.
         ServiceLocator.Config.Update(cfg => cfg.Destinations.Single(d => d.Id == dest.Id).ExpectedDriveLetter = null);
         Assert.Equal(BackupRunStatus.Success, (await orchestrator.RunBackupAsync(ServiceLocator.Config.Current.Backups.Single(), CancellationToken.None)).Status);
         var after = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Where(r => r.Kind == RunKind.Check).OrderBy(r => r.StartedUtc).ToList();
-        Assert.Equal(2, after.Count);
+        Assert.Equal(3, after.Count);
         Assert.Equal(BackupRunStatus.Success, after[^1].Status);
         Assert.False(after[^1].Cells.Single().DestinationUnavailable);
 
         // Once: the next backup adds no check.
         Assert.Equal(BackupRunStatus.Success, (await orchestrator.RunBackupAsync(ServiceLocator.Config.Current.Backups.Single(), CancellationToken.None)).Status);
-        Assert.Equal(2, Checks());
+        Assert.Equal(3, Checks());
     }
 }
