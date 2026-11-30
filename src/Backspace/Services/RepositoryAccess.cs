@@ -248,7 +248,7 @@ internal sealed class RepositoryAccess : IDisposable
         try
         {
             await WaitAsync(TryShared, () => behindCheck && CheckFirst() is { } check
-                ? $"waiting for {check}'s check to finish first (same destination)"
+                ? $"waiting for {check} to finish first (same destination)"
                 : Holders(includeExclusive: false, cleanup: false), ct).ConfigureAwait(false);
         }
         finally { UnmarkWaiting(); }
@@ -300,7 +300,7 @@ internal sealed class RepositoryAccess : IDisposable
     {
         if (CheckFirst() is null) return;
         await WaitAsync(() => CheckFirst() is null, () => CheckFirst() is { } check
-            ? $"waiting for {check}'s check to finish first (same destination)" : "", ct).ConfigureAwait(false);
+            ? $"waiting for {check} to finish first (same destination)" : "", ct).ConfigureAwait(false);
     }
 
     /// <summary>Backups that come from now on wait for this cleanup or check (U283).</summary>
