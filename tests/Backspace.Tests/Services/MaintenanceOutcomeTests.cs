@@ -162,6 +162,14 @@ public sealed class MaintenanceOutcomeTests
         // sees there is no network before it starts (U226).
         Assert.Matches(@"^(The connection was lost; it runs again once the connection is back\.|Waits for a network connection)", Assert.Single(lost.Cells).Summary);
         fixture.Orchestrator.NetworkAvailableOverride = () => true;
+        // U287: with a network but the destination's name not resolving, it
+        // could not be reached: skipped, waiting for the next backup there.
+        var unreachable = await fixture.Run(kind);
+        Assert.Equal(BackupRunStatus.Skipped, unreachable.Status);
+        Assert.True(Assert.Single(unreachable.Cells).DestinationUnavailable);
+        Assert.Contains("could not be reached", unreachable.Cells[0].Summary);
+        // A real failure stays a failure.
+        fixture.Engine.Result = (_, _) => new RunRecord { Status = BackupRunStatus.Failed, Summary = "Fatal: repository contains errors", StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow };
         var real = await fixture.Run(kind);
         Assert.Equal(BackupRunStatus.Failed, real.Status);
     }

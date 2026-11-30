@@ -200,6 +200,12 @@ public sealed partial class BackupOrchestrator
         finally { _progress.ReportActivity(backup.Id, ""); }
     }
 
+    /// <summary>Who holds the destination, as a backup waiting for it reads
+    /// it: "local_c's data check", not "local_c", whose backup may have
+    /// ended long before (U290, owner 30 November 2026).</summary>
+    internal static string HolderOf(Backup backup, BackupCheck? check)
+        => backup.Name + "'s " + (check is null ? "cleanup" : BackupCheck.Name(check.Kind).ToLowerInvariant());
+
     private static bool SameTarget(BackupTarget a, BackupTarget b) => a.DestinationId == b.DestinationId
         && string.Equals(a.StorageName, b.StorageName, StringComparison.OrdinalIgnoreCase);
 
@@ -399,7 +405,7 @@ public sealed partial class BackupOrchestrator
                             while (true)
                             {
                                 using var access = await AcquireRepositoryAsync(backup, aggregate, dest, target.StorageName,
-                                    RepositoryAccess.Kind.Exclusive, linked.Token);
+                                    RepositoryAccess.Kind.Exclusive, linked.Token, HolderOf(backup, check));
                                 if (kind == RunKind.Prune)
                                 {
                                     cell = await _engine.RunPruneOnlyAsync(engineBackup, src, dest, target.StorageName, linked.Token, Say);
@@ -470,6 +476,15 @@ public sealed partial class BackupOrchestrator
                 {
                     cell.Status = BackupRunStatus.Skipped;
                     cell.Summary = "Stopped because the connection became metered; it runs again once it isn't. (" + cell.Summary + ")";
+                }
+                // The destination could not be reached (a name that did not
+                // resolve, no route): nothing was checked, so it waits for the
+                // next backup there, as for a drive not plugged in (U287).
+                else if (EngineErrorClassifier.Classify(cell.Summary + "\n" + cell.LastError) == EngineErrorClassifier.Verdict.Tolerable)
+                {
+                    cell.Status = BackupRunStatus.Skipped;
+                    cell.DestinationUnavailable = true;
+                    cell.Summary = $"«{dest.Name}» could not be reached ({EngineErrorClassifier.ReasonForTolerable(cell.Summary)}); it runs again right after the next backup there.";
                 }
             }
             aggregate.EndedUtc = DateTime.UtcNow;
@@ -678,7 +693,7 @@ public sealed partial class BackupOrchestrator
             {
                 // Always in the same order, so two checks never hold one each.
                 foreach (var (target, dest) in reachable.OrderBy(r => r.Destination.Id, StringComparer.Ordinal).ThenBy(r => r.Target.StorageName, StringComparer.OrdinalIgnoreCase))
-                    leases.Add(await AcquireRepositoryAsync(backup, aggregate, dest, target.StorageName, RepositoryAccess.Kind.Exclusive, linked.Token).ConfigureAwait(false));
+                    leases.Add(await AcquireRepositoryAsync(backup, aggregate, dest, target.StorageName, RepositoryAccess.Kind.Exclusive, linked.Token, HolderOf(backup, check)).ConfigureAwait(false));
                 using var giveWay = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
                 var watchers = gaveWay ? new List<IDisposable>() : leases.OfType<RepositoryAccess>().Select(a => a.GiveWayToBackups(giveWay)).ToList();
                 using var watching = new CancellationTokenSource();

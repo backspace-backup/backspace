@@ -332,4 +332,25 @@ public sealed class BackupChecksTests
         var failed = new[] { new BackupCheckEntry("d", now.AddHours(-2), BackupRunStatus.Failed, CheckDepth.SavedDataSample, "«My Passport»: pack damaged") };
         Assert.Equal("fail", BackupCheckHistory.State(backup, failed, now, firstBackupUtc: firstBackup).Tone);
     }
+    /// <summary>U287 (owner, 30 November 2026): checks that failed only because
+    /// Google Drive's name did not resolve turned local_c and local_d red.</summary>
+    [Fact]
+    public void A_check_that_could_not_reach_its_destination_is_no_result_and_a_real_failure_still_is()
+    {
+        var now = new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
+        var backup = new Backup { Id = "b", Enabled = true, CreatedUtc = now.AddDays(-27) };
+        backup.Checks.Add(new BackupCheck { Kind = CheckKind.DataSample, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Monthly } });
+        RunRecord Check(string summary, double hoursAgo, BackupRunStatus status) => new() { Id = Guid.NewGuid().ToString("N"), BackupId = "b", Kind = RunKind.Check,
+            CheckKind = CheckKind.DataSample, StartedUtc = now.AddHours(-hoursAgo - 0.1), EndedUtc = now.AddHours(-hoursAgo), Status = status, Summary = summary };
+        var passed = Check("Data check (1 GiB sample) passed in 10m 12s.", 26, BackupRunStatus.Success);
+        var dns = Check("Data check (1 GiB sample) did not pass: couldn't fetch token: dial tcp: lookup oauth2.googleapis.com: no such host", 1, BackupRunStatus.Failed);
+        Assert.True(BackupCheckHistory.Unreachable(dns));
+        var entries = BackupCheckHistory.Entries(backup, [passed, dns]);
+        Assert.Equal(BackupRunStatus.Success, Assert.Single(entries).Status);
+        Assert.Equal("ok", BackupCheckHistory.State(backup, entries, now, firstBackupUtc: now.AddDays(-27)).Tone);
+        // The negative case: damaged data is a failure.
+        var damaged = Check("Data check (1 GiB sample) did not pass: pack 3f2a91c0 is damaged", 1, BackupRunStatus.Failed);
+        Assert.False(BackupCheckHistory.Unreachable(damaged));
+        Assert.Equal("fail", BackupCheckHistory.State(backup, BackupCheckHistory.Entries(backup, [passed, damaged]), now, firstBackupUtc: now.AddDays(-27)).Tone);
+    }
 }
