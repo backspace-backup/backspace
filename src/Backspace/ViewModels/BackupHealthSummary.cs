@@ -56,7 +56,10 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
                 checks.Add(b.Id);
                 reasons[b.Id] = "A saved check is failing";
             }
-            else if (b.LastVerifyUtc is DateTime verifiedAt && b.LastVerifyPass == false)
+            // Only when the card says a check is failing: a saved restore result
+            // the card does not count (one that could not reach its destination,
+            // U287) is not a failure.
+            else if (checkTone == "fail" && b.LastVerifyUtc is DateTime verifiedAt && b.LastVerifyPass == false)
             {
                 // A later successful backup does not prove that recovery works.
                 // Keep the warning until a Test restore succeeds. Cancellation

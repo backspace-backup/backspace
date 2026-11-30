@@ -137,16 +137,16 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
     {
         var gate = Gate(); var limits = new BackupLimits { PerDestination = 2, Total = 8 }; var reasons = new ConcurrentQueue<string>();
         var running = await Take(RepositoryAccess.Kind.Backup, gate, "local_d", limits, reasons).WaitAsync(Patience);
-        var cleanup = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits, reasons);
+        var cleanup = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c's data check", limits, reasons);
         await Settle();
         Assert.False(cleanup.IsCompleted);
-        Assert.Contains("local_c: waiting for local_d (same destination) before cleanup and checks", reasons);
+        Assert.Contains("local_c's data check: waiting for local_d (same destination) before cleanup and checks", reasons);
         // A backup arriving now waits for the cleanup, although a slot is
         // free (U283): otherwise overlapping backups could hold it back forever.
         var late = Take(RepositoryAccess.Kind.Backup, gate, "local_e", limits, reasons);
         await Task.Delay(TimeSpan.FromSeconds(2.5));
         Assert.False(late.IsCompleted);
-        Assert.Contains("local_e: waiting for local_c's check to finish first (same destination)", reasons);
+        Assert.Contains("local_e: waiting for local_c's data check to finish first (same destination)", reasons);
         running.Dispose();
         var alone = await cleanup.WaitAsync(Patience);
         await Settle();
@@ -468,12 +468,12 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
         // A backup waiting when the check arrives goes first.
         var second = Take(RepositoryAccess.Kind.Backup, gate, "local_d", limits, reasons);
         await Settle();
-        var cleanup = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits, reasons);
+        var cleanup = Take(RepositoryAccess.Kind.Exclusive, gate, "local_c's data check", limits, reasons);
         await Settle();
         // One that comes after it waits for the check: the check is not pushed back again.
         var third = Take(RepositoryAccess.Kind.Backup, gate, "local_e", limits, reasons);
         await Task.Delay(TimeSpan.FromSeconds(2.5));
-        Assert.Contains("local_e: waiting for local_c's check to finish first (same destination)", reasons);
+        Assert.Contains("local_e: waiting for local_c's data check to finish first (same destination)", reasons);
         first.Dispose();
         var backingUp = await second.WaitAsync(Patience);
         await Settle();

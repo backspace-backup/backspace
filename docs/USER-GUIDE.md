@@ -139,7 +139,11 @@ for the backup's grace period (**Edit → Schedule**, 7 days unless you change
 it, counted from its last backup or from **Reset**): the tile keeps showing the
 last backup in green, its hover says what was skipped and until when it stays
 quiet, and neither a notification, the banner nor the tray warns. A check
-falling due meanwhile is not flagged either. Once the period ends, the tile
+falling due meanwhile is not flagged either, nor one that waits for the drive
+while every check has passed (its hover says it waits). A check that could not
+reach its destination at all (no network, a name that did not resolve) found
+nothing about the backup: it is not a failure, and it runs again right after
+the next backup there. Once the period ends, the tile
 turns orange and the notification says it was skipped, never that it failed.
 A backup that has never stored anything is different: a day after it was made,
 its tile turns orange ("Not backed up yet"), and the banner and the tray say it
@@ -304,7 +308,7 @@ recorded as failed or stopped. Backups go first only once, so a backup that
 runs back to back, or a daily backup with a check longer than a day, can't
 push a check back forever: a cleanup or check lets the backups already
 running or waiting go first, then holds its place, and a backup arriving after
-it waits for it ("Queued: waiting for local_c's check to finish first"), even
+it waits for it ("Queued: waiting for local_c's data check to finish first"), even
 when **Simultaneous backups** would let it start. A
 check that has given way once is not interrupted again. A cleanup already running is not interrupted,
 since stopping one halfway would waste its slowest part. Two checks of one

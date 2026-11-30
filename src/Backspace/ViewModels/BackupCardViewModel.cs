@@ -207,11 +207,16 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             if (RunningActivityWhere.Length > 0) lines.Add("On " + RunningActivityWhere);
             if (RunningActivityStep.Length > 0) lines.Add(RunningActivityStep);
             if (CheckProgressKnown) lines.Add($"About {RunningActivityPercent.ToString("0", System.Globalization.CultureInfo.CurrentCulture)}% of this check done");
-            if (ShowsTestRestore && _testSession is { } test) lines.Add("Running for " + Elapsed(UtcNow() - test.StartedUtc));
+            // Queued or running, never both; the time is this check's (U288,
+            // owner 30 November 2026: "the hover text is completely bogus").
+            if (IsQueued) { }
+            else if (ShowsTestRestore && _testSession is { } test) lines.Add("Running for " + Elapsed(UtcNow() - test.StartedUtc));
             else if (RunStartedUtc is { } started) lines.Add("Running for " + Elapsed(UtcNow() - started - QueuedTime()));
             lines.Add("");
             lines.Add(CheckExplanation(RunningActivity));
-            if (VerifyLabel.Length > 0) lines.Add("Latest result: " + VerifyLabel);
+            // This check's own latest result, not the tile's.
+            if (Snapshot.Checks.Where(c => RunningActivity.StartsWith(c.Title, StringComparison.Ordinal)).OrderByDescending(c => c.Title.Length).FirstOrDefault() is { } check)
+                lines.Add("Its latest result: " + BackupCheckHistory.LatestOf(Snapshot, check, _checkEntries, UtcNow()));
             return string.Join("\n", lines);
         }
     }
@@ -344,7 +349,11 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// 2 November 2026), and neither does one whose only runs failed:
     /// local_d, whose destination isn't connected, offered Mount and Restore
     /// (4 November 2026).</summary>
-    public bool HasRestorableRun => Snapshot.LastSuccessUtc is not null || _displayedRunStoredSomething;
+    /// <summary>Something is stored: from the settings, the run shown, or the
+    /// run history. Not only from the run shown: a card opened while its
+    /// backup runs has no run shown yet, and said "No checks yet: nothing
+    /// backed up so far" (U287).</summary>
+    public bool HasRestorableRun => Snapshot.LastSuccessUtc is not null || _displayedRunStoredSomething || RestorableRuns.Any(Snapshot, _checkRuns);
 
     private bool _displayedRunStoredSomething;
 
@@ -842,8 +851,15 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         if (completedRun is { EndedUtc: not null } && completedRun.BackupId == Id)
             _checkRuns = _checkRuns.Where(r => r.Id != completedRun.Id).Append(completedRun).ToArray();
         ApplyStoredRunState(b);
-        _checkEntries = BackupCheckHistory.Entries(b, _checkRuns);
-        RefreshCheckAge();
+        // Without the finished run in hand (the background service's runs),
+        // the health waits for the history read below, a second at most:
+        // recomputed now from the runs known before, local_c's tile said
+        // "failed" (an earlier result) for a second, then "passed" (U291).
+        if (completedRun is not null || !_checkHistoryLoaded)
+        {
+            _checkEntries = BackupCheckHistory.Entries(b, _checkRuns);
+            RefreshCheckAge();
+        }
         var generation = ++_checkGeneration;
         var logs = _logs;
         _ = Task.Run(() => logs.LoadTimelineByBackupId(Id)).ContinueWith(task =>
@@ -905,9 +921,12 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // once the period ends the tile turns orange as a skip.
         _quiet = null;
         var now = UtcNow();
-        if (end is { } skippedAt && saved.IsQuietSkip(status, useHistory && latest!.OnlyNetworkWaits(), now))
+        // Counted from the last backup that stored something, from the run
+        // history too (U289).
+        var stored = _checkRuns.Where(r => r.BackupId == saved.Id && RestorableRuns.StoredSomething(r)).Select(r => r.EndedUtc).Max();
+        if (end is { } skippedAt && saved.IsQuietSkip(status, useHistory && latest!.OnlyNetworkWaits(), now, stored))
         {
-            _quiet = (summary ?? "", skippedAt, saved.SkipGraceEndsUtc ?? now, status == BackupRunStatus.Skipped);
+            _quiet = (summary ?? "", skippedAt, saved.SkipGraceEndsAt(stored) ?? now, status == BackupRunStatus.Skipped);
             if (status == BackupRunStatus.Warning) status = BackupRunStatus.Success;
             else if (useHistory && ended.FirstOrDefault(r => !r.StoppedByYou && r.StartedUtc < latest!.StartedUtc
                 && r.Status is BackupRunStatus.Success or BackupRunStatus.Warning) is { } good)
@@ -1078,9 +1097,17 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         if (_checkHistoryReadFailed) return;
         var state = BackupCheckHistory.State(Snapshot, _checkEntries, DateTime.UtcNow, nothingStored: !HasRestorableRun,
             quietSkip: _quiet is { Skipped: true }, firstBackupUtc: FirstBackupUtc());
-        // A check that waits for its drive says so calmly (U174).
-        if (ServiceLocator.Config?.Current is { } config)
-            state = CheckOverdue.Shown(state, Snapshot, CheckOverdue.For(Snapshot, _checkRuns, config.Destinations));
+        // A check that waits for its drive says so calmly (U174); within
+        // the quiet period, with every check passed, it says nothing (U289,
+        // owner 30 November 2026: "Within grace period if we have at least one
+        // successful backup and set of checks, i don't want to see a warning").
+        // A check skipped because its destination was away is no warning
+        // either while every check has passed and none is overdue: the hover
+        // says it waits.
+        if (ServiceLocator.Config?.Current is { } config && CheckOverdue.For(Snapshot, _checkRuns, config.Destinations) is { Count: > 0 } waiting)
+            state = state.Tone == "ok"
+                ? state with { Details = CheckOverdue.State(Snapshot, waiting).Details + "\n\n" + state.Details }
+                : CheckOverdue.Shown(state, Snapshot, waiting);
         state = BackupCheckHistory.WithStopByYou(state, Snapshot.Id, _checkRuns);
         // A fresh card has not yet ruled out a newer failure in saved history.
         // Known warnings can be shown immediately, but success must wait.

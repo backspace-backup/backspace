@@ -520,6 +520,20 @@ public sealed class Backup : IJsonOnDeserialized
     public bool IsQuietSkip(BackupRunStatus status, bool onlyNetworkWaits, DateTime nowUtc)
         => (status == BackupRunStatus.Skipped || status == BackupRunStatus.Warning && onlyNetworkWaits) && IsWithinSkipGrace(nowUtc);
 
+    /// <summary>As <see cref="IsQuietSkip(BackupRunStatus, bool, DateTime)"/>,
+    /// counting from <paramref name="knownSuccessUtc"/> too: the window's copy
+    /// of the settings has no run results when the background service runs
+    /// the backups, so the period counted from the backup's creation and a
+    /// skip after yesterday's success warned (U289).</summary>
+    public bool IsQuietSkip(BackupRunStatus status, bool onlyNetworkWaits, DateTime nowUtc, DateTime? knownSuccessUtc)
+        => (status == BackupRunStatus.Skipped || status == BackupRunStatus.Warning && onlyNetworkWaits)
+        && SkipNotificationGraceDays > 0 && nowUtc < SkipGraceEndsAt(knownSuccessUtc);
+
+    /// <summary>When the quiet period ends, counting from <paramref name="knownSuccessUtc"/> too.</summary>
+    public DateTime? SkipGraceEndsAt(DateTime? knownSuccessUtc)
+        => SkipNotificationGraceDays <= 0 ? null
+        : (knownSuccessUtc is { } s && s > SkipGraceReferenceUtc ? s : SkipGraceReferenceUtc).AddDays(SkipNotificationGraceDays);
+
     /// <summary>
     /// Both editors always offer grace configuration, including before
     /// the first skipped run and after a window expires. The timestamp

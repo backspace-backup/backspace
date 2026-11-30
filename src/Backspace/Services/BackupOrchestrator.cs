@@ -247,10 +247,10 @@ public sealed partial class BackupOrchestrator
     /// <see cref="OperationCanceledException"/>.
     /// </summary>
     private async Task<RepositoryAccess> AcquireRepositoryAsync(Backup backup, RunRecord runRecord,
-        Destination destination, string storageName, RepositoryAccess.Kind kind, CancellationToken ct)
+        Destination destination, string storageName, RepositoryAccess.Kind kind, CancellationToken ct, string? holder = null)
     {
         var gate = MutexNameForDestination(destination.Id ?? "", string.IsNullOrEmpty(storageName) ? "default" : storageName);
-        return await RepositoryAccess.AcquireAsync(kind, gate, backup.Name, destination.Name,
+        return await RepositoryAccess.AcquireAsync(kind, gate, holder ?? backup.Name, destination.Name,
             _config.Current.Limits ?? new BackupLimits(), reason => ReportQueued(backup, runRecord, reason), ct).ConfigureAwait(false);
     }
 

@@ -74,6 +74,11 @@ public static class BackupCheckHistory
         // A check you stopped is not a result (U242).
         foreach (var run in history.Where(r => r.BackupId == backup.Id && r.EndedUtc is not null && !r.StoppedByYou))
         {
+            // A check that could not reach its destination (no network, a
+            // name that did not resolve) found nothing about the backup: no
+            // result, as for a drive not plugged in (U287, owner 30 November
+            // 2026: local_c and local_d red after waking without a network).
+            if (Unreachable(run)) continue;
             if (run.Checks.Count > 0)
             {
                 foreach (var group in run.Checks.GroupBy(c => c.Depth))
@@ -116,6 +121,8 @@ public static class BackupCheckHistory
             }
         }
         if (backup.LastVerifyUtc is { } when && backup.LastVerifyPass is { } passed
+            // A restore check that could not reach its destination is no result (U287).
+            && !(!passed && EngineErrorClassifier.Classify(backup.LastVerifySummary) == EngineErrorClassifier.Verdict.Tolerable)
             && !entries.Any(e => e.Depth is CheckDepth.RestoreSample or CheckDepth.RestoreAllFiles or CheckDepth.RestoreUnspecified && Math.Abs((e.When - when).TotalSeconds) < 2))
             entries.Add(new("", when, passed ? BackupRunStatus.Success : BackupRunStatus.Failed,
                 backup.LastVerifyWasSample ? CheckDepth.RestoreSample : CheckDepth.RestoreAllFiles,
@@ -124,6 +131,14 @@ public static class BackupCheckHistory
     }
 
     private static string Ago(DateTime nowUtc, DateTime when) => HumanFormat.Ago(when, nowUtc);
+
+    /// <summary>A check or restore check that failed only because its
+    /// destination could not be reached (U287): nothing was checked.</summary>
+    internal static bool Unreachable(RunRecord run)
+        => run.Kind is RunKind.Check or RunKind.TestRestore && run.Status == BackupRunStatus.Failed
+        && !run.Cells.Any(c => c.Status is BackupRunStatus.Success or BackupRunStatus.Warning)
+        && !run.Checks.Any(c => c.Status is BackupRunStatus.Success or BackupRunStatus.Warning)
+        && EngineErrorClassifier.Classify(run.Summary + "\n" + string.Join("\n", run.Errors)) == EngineErrorClassifier.Verdict.Tolerable;
 
     /// <summary>The time the check worked, its wait for its turn left out.</summary>
     private static TimeSpan? TookOf(RunRecord run)
