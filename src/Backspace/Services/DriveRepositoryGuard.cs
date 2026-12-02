@@ -206,7 +206,12 @@ internal static class DriveRepositoryGuard
                 if (File.Exists(path)) File.Delete(path);
 #endif
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            {
+                // A note left behind changes what the next run may do (a
+                // go-ahead lets it start afresh): say so (review, 1 December 2026).
+                AppLogger.For(nameof(DriveRepositoryGuard)).Warning(ex, "Could not remove the note {Path}", path);
+            }
         }
     }
 }
