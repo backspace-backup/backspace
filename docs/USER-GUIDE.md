@@ -210,6 +210,22 @@ A policy the editor refuses (two rules with the same age, a `0:m` rule that
 is not the oldest, `0:0`) deletes nothing: the cleanup keeps every backup and
 says why in the log.
 
+Two more rules apply to every policy:
+
+- **A backup that could not read every file never replaces a complete one.**
+  While the latest backups ended with warnings (a file in use, a shadow copy
+  Windows deleted), the cleanup also keeps the latest backup that read every
+  file, whatever the policy says: one extra backup at most. Once a backup
+  reads every file again, the policy applies as usual.
+- **A folder removed from a backup loses its backups at the next run.** Its
+  backups at each destination are removed by the next backup there (the
+  storage is freed by the next cleanup). A folder re-added with another
+  spelling of the same path (`D:\photos` for `D:\Photos` on Windows) is the
+  same folder: its earlier backups join it at its next backup, and Restore
+  lists them with it.
+  Removing a destination from a backup, or deleting the backup, keeps what is
+  stored there; **Erase** in the backup editor removes it.
+
 The log ends the cleanup with what it removed ("[cleanup] 2 old backups removed
 · 1.3 GB freed in the storage"), and the backup’s **History** adds "1.3 GB
 freed" to its run when something was freed. With what each backup added, it

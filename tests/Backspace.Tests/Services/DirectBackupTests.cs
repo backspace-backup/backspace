@@ -256,7 +256,11 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         c.Command.Arguments.SequenceEqual(["snapshots", "--json"]) && c.Command.Trailing?.FirstOrDefault() == "--tag";
 
     private static bool IsReadingOne((ResticCommand Command, ResticResult Result) c) =>
-        c.Command.Arguments.SequenceEqual(["snapshots", "--json", "--no-lock"]);
+        c.Command.Arguments.SequenceEqual(["snapshots", "--json", "--no-lock"]) && c.Command.Trailing?.FirstOrDefault() != "--tag";
+
+    /// <summary>The list that matches the backup's snapshots to its folders (U292).</summary>
+    private static bool IsMatchingSources((ResticCommand Command, ResticResult Result) c) =>
+        c.Command.Arguments.SequenceEqual(["snapshots", "--json", "--no-lock"]) && c.Command.Trailing?.FirstOrDefault() == "--tag";
 
     private static async Task<List<(string Id, string[] Paths, string[] Tags)>> SnapshotsAsync(Rig rig)
     {
@@ -283,6 +287,8 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.Single(rig.Ran("init"));
         Assert.Contains(rig.Commands, IsListing);
         Assert.DoesNotContain(rig.Commands, IsReadingOne);
+        // Its folders are matched to what the destination holds once (U292)...
+        Assert.Single(rig.Commands, IsMatchingSources);
         Assert.Null(Parent(Assert.Single(rig.Ran("backup"))));
         // No full prune known: the first cleanup prunes everything.
         Assert.Single(rig.Ran("prune"));
@@ -302,6 +308,8 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.Empty(rig.Ran("init"));
         Assert.DoesNotContain(rig.Commands, IsListing);
         Assert.Single(rig.Commands, IsReadingOne);
+        // ...and not again while they stay the same.
+        Assert.DoesNotContain(rig.Commands, IsMatchingSources);
         Assert.Equal(snapshot1.Id, Parent(Assert.Single(rig.Ran("backup"))));
         Assert.Empty(rig.Ran("prune"));
         Assert.Contains(rig.Ran("forget"), c => c.Command.Arguments.Contains("--prune"));

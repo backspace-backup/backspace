@@ -94,6 +94,33 @@ internal static class MaintenanceRecords
             plan.LastSnapshotId = snapshotId;
         }, ct);
 
+    /// <summary>The backup read every file (no warnings) and made
+    /// <paramref name="snapshotId"/>: cleanup keeps the latest such snapshot
+    /// while newer ones could not read every file (owner, 2 December 2026, U292).</summary>
+    internal static void CompleteBackup(string planId, DateTime utc, string snapshotId, CancellationToken ct = default)
+        => Update(file =>
+        {
+            var plan = Plan(file, planId);
+            plan.LastCompleteUtc = utc;
+            plan.LastCompleteSnapshotId = snapshotId;
+        }, ct);
+
+    /// <summary>The snapshot of this plan's latest backup that read every
+    /// file, as remembered, or null.</summary>
+    internal static string? LastCompleteSnapshot(string planId, CancellationToken ct = default)
+        => ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p : null)
+            .Where(p => p?.LastCompleteUtc is not null && ResticEngine.IsValidSnapshotId(p.LastCompleteSnapshotId))
+            .MaxBy(p => p!.LastCompleteUtc)?.LastCompleteSnapshotId;
+
+    /// <summary>The backup's source list (<paramref name="sources"/>, a
+    /// fingerprint) last reconciled with what this destination holds, so the
+    /// snapshots are listed again only after the list changed.</summary>
+    internal static bool SourcesReconciled(string key, string sources, CancellationToken ct = default)
+        => ReadAll(ct).Any(f => f.Sources.TryGetValue(key, out var s) && s == sources);
+
+    internal static void SourcesReconcile(string key, string sources, CancellationToken ct = default)
+        => Update(file => file.Sources[key] = sources, ct);
+
     internal static void FullPruneDone(string repoId, DateTime utc, CancellationToken ct = default)
         => Update(file =>
         {
@@ -173,6 +200,8 @@ internal static class MaintenanceRecords
         [JsonPropertyName("version")] public int Version { get; set; } = 1;
         [JsonPropertyName("repositories")] public Dictionary<string, RepositoryRecord> Repositories { get; set; } = new(StringComparer.Ordinal);
         [JsonPropertyName("plans")] public Dictionary<string, PlanRecord> Plans { get; set; } = new(StringComparer.Ordinal);
+        /// <summary>By repository and backup: the source list last reconciled there.</summary>
+        [JsonPropertyName("sources")] public Dictionary<string, string> Sources { get; set; } = new(StringComparer.Ordinal);
         [JsonExtensionData] public Dictionary<string, JsonElement>? Other { get; set; }
     }
 
@@ -190,6 +219,8 @@ internal static class MaintenanceRecords
         /// <summary>How long the last backup took before restic's first
         /// progress (U252): what the next one shows as "usually".</summary>
         [JsonPropertyName("lastPreparationSeconds")] public double? LastPreparationSeconds { get; set; }
+        [JsonPropertyName("lastCompleteUtc")] public DateTime? LastCompleteUtc { get; set; }
+        [JsonPropertyName("lastCompleteSnapshotId")] public string? LastCompleteSnapshotId { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement>? Other { get; set; }
     }
 }
