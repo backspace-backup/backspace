@@ -42,7 +42,15 @@ internal sealed class SystemBackupService : ServiceBase
     private readonly CancellationTokenSource _stop = new();
     /// <summary>The schedule, woken when a run ends (U266: a check after the backup).</summary>
     private ScheduleLoop? _schedule;
+    /// <summary>Guards the runs in memory. Never held for file work: a file
+    /// Dropbox holds for a minute then delayed every request of the window,
+    /// its activity and Stop included (review, 2 December 2026).</summary>
     private readonly object _gate = new();
+    /// <summary>Serializes the run records and receipts on disk, outside <see cref="_gate"/>.
+    /// Taken after <see cref="_gate"/> only when the service stops.</summary>
+    private readonly object _files = new();
+    // The vault key being accepted: no run starts meanwhile.
+    private bool _unlocking;
     private readonly ServiceSizeMeasurements _measurements;
     private readonly ServiceRunRecovery _recovery;
     private Task? _lifetime;
@@ -67,7 +75,10 @@ internal sealed class SystemBackupService : ServiceBase
         internal ServiceRunAuthorization.AuthorizedRun? Approved;
         internal Process? Worker;
         internal TaskCompletionSource? Exited;
+        /// <summary>Its slot is taken while its records are written and its worker starts.</summary>
+        internal bool Starting;
         internal bool Active => Worker is not null;
+        internal bool HoldsSlot => Active || Starting;
     }
 
     private SystemBackupService(SystemService.Registration registration)
@@ -317,10 +328,15 @@ internal sealed class SystemBackupService : ServiceBase
     /// the first time, counts as set up.</summary>
     private byte[] Unlock(ServiceHostRequest request)
     {
-        if (AnyActive) return Reply("busy");
-        byte[]? key = request.Key is null ? null : Convert.FromBase64String(request.Key);
+        lock (_gate)
+        {
+            if (AnyActive || _unlocking) return Reply("busy");
+            _unlocking = true;
+        }
+        byte[]? key = null;
         try
         {
+            key = request.Key is null ? null : Convert.FromBase64String(request.Key);
             var error = ServiceVaultUnlock.Accept(_installation, EngineWorkPaths.MachineRoot, request.VaultId, key);
             if (error is not null)
             {
@@ -332,9 +348,13 @@ internal sealed class SystemBackupService : ServiceBase
                 SystemService.MarkActivated(_binding.ServiceName);
                 AppLogger.For<SystemBackupService>().Information("The background service has the vault key; it is set up");
             }
-            return Reply(null);
+            lock (_gate) return Reply(null);
         }
-        finally { if (key is not null) CryptographicOperations.ZeroMemory(key); }
+        finally
+        {
+            if (key is not null) CryptographicOperations.ZeroMemory(key);
+            lock (_gate) _unlocking = false;
+        }
     }
 
     /// <summary>Clients connected at once (U224, owner, 12 November 2026:
@@ -424,14 +444,14 @@ internal sealed class SystemBackupService : ServiceBase
         }
     }
 
-    private bool AnyActive => _runs.Values.Any(r => r.Active);
+    private bool AnyActive => _runs.Values.Any(r => r.HoldsSlot);
     private WorkerRun? ActiveRun(string? runId) => runId is not null && _runs.TryGetValue(runId, out var run) && run.Active ? run : null;
 
     /// <summary>Busy when this backup already runs here, or when
     /// <see cref="MaxWorkers"/> workers do: the caller waits and asks again.</summary>
-    private bool Busy(string backupId) => _stop.IsCancellationRequested
-        || _runs.Values.Count(r => r.Active) >= MaxWorkers
-        || _runs.Values.Any(r => r.Active && r.BackupId == backupId);
+    private bool Busy(string backupId) => _stop.IsCancellationRequested || _unlocking
+        || _runs.Values.Count(r => r.HoldsSlot) >= MaxWorkers
+        || _runs.Values.Any(r => r.HoldsSlot && r.BackupId == backupId);
 
     private byte[] DispatchCore(byte[] bytes)
     {
@@ -470,27 +490,35 @@ internal sealed class SystemBackupService : ServiceBase
             SaveStatus(cancelled);
             return reply;
         }
-        lock (_gate)
+        switch (request.Command)
         {
-            switch (request.Command)
+            case "activity":
+                lock (_gate) return ServiceActivity.Encode(Activity());
+            case "start" or "start-cli":
             {
-                case "activity":
-                    return ServiceActivity.Encode(Activity());
-                case "start" or "start-cli":
-                    if (!_registration.Activated && SystemService.Read(_binding.ServiceName, _binding.OwnerSid)?.Activated != true)
-                        return Reply("setup-incomplete");
+                if (!_registration.Activated && SystemService.Read(_binding.ServiceName, _binding.OwnerSid)?.Activated != true)
+                    return Reply("setup-incomplete");
+                lock (_gate) if (Busy(request.BackupId!)) return Reply("busy");
+                // The settings are read, and the run's records written,
+                // outside the lock (review, 2 December 2026).
+                var approved = SystemServiceRuns.Authorize(_installation, request.BackupId!, request.Operation!, ownerCommand: request.Command == "start-cli");
+                WorkerRun run;
+                lock (_gate)
+                {
                     if (Busy(request.BackupId!)) return Reply("busy");
-                    var approved = SystemServiceRuns.Authorize(_installation, request.BackupId!, request.Operation!, ownerCommand: request.Command == "start-cli");
-                    return Reply(null, StartWorker(request, approved, onlyTargets: request.OnlyTargets?.Split('|', StringSplitOptions.RemoveEmptyEntries)));
-                case "measure":
-                    return _measurements.Start(request.Path!, new SourceSizeRules(request.Filters, request.SkipCloudOnly));
-                case "measure-result":
-                    return _measurements.Result(request.RunId!);
-                case "unlock":
-                    return Unlock(request);
+                    run = Reserve(request, approved);
+                }
+                Launch(run, request, approved, onlyTargets: request.OnlyTargets?.Split('|', StringSplitOptions.RemoveEmptyEntries));
+                lock (_gate) return Reply(null, run);
             }
-            return Reply(null);
+            case "measure":
+                return _measurements.Start(request.Path!, new SourceSizeRules(request.Filters, request.SkipCloudOnly));
+            case "measure-result":
+                return _measurements.Result(request.RunId!);
+            case "unlock":
+                return Unlock(request);
         }
+        lock (_gate) return Reply(null);
     }
 
     /// <summary>The run started last, with every run the service knows.</summary>
@@ -572,7 +600,7 @@ internal sealed class SystemBackupService : ServiceBase
     private void Remember(WorkerRun run)
     {
         // A backup's earlier finished run makes way for this one.
-        foreach (var old in _runs.Values.Where(r => !r.Active && r.BackupId == run.BackupId && r.RunId != run.RunId).ToList())
+        foreach (var old in _runs.Values.Where(r => !r.HoldsSlot && r.BackupId == run.BackupId && r.RunId != run.RunId).ToList())
             _runs.Remove(old.RunId);
         _runs[run.RunId] = run;
         Touched();
@@ -581,7 +609,7 @@ internal sealed class SystemBackupService : ServiceBase
 
     private void RecordRequestedStop(WorkerRun run)
     {
-        try { _recovery.StopRequested(run.RunId); }
+        try { lock (_files) _recovery.StopRequested(run.RunId); }
         catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "Stop will proceed although its saved reason could not be updated"); }
     }
 
@@ -590,13 +618,23 @@ internal sealed class SystemBackupService : ServiceBase
 
     /// <param name="checkId">The one check entry its schedule runs (U179);
     /// null runs every check of the backup (the owner's command line).</param>
-    private WorkerRun StartWorker(ServiceHostRequest request, ServiceRunAuthorization.AuthorizedRun approved, string? checkId = null,
-        IReadOnlyList<string>? onlyTargets = null)
+    /// <summary>Takes a worker slot for the run, under <see cref="_gate"/>;
+    /// <see cref="Launch"/> then starts it outside.</summary>
+    private WorkerRun Reserve(ServiceHostRequest request, ServiceRunAuthorization.AuthorizedRun approved)
     {
         var run = new WorkerRun(Guid.NewGuid().ToString("N"))
         {
-            State = "starting", BackupId = request.BackupId, Operation = request.Operation, Approved = approved, StartedUtc = DateTime.UtcNow,
+            State = "starting", Starting = true, BackupId = request.BackupId, Operation = request.Operation, Approved = approved, StartedUtc = DateTime.UtcNow,
         };
+        Remember(run);
+        return run;
+    }
+
+    /// <summary>Writes the run's records and starts its worker, without
+    /// holding <see cref="_gate"/>: the window's requests are answered meanwhile.</summary>
+    private void Launch(WorkerRun run, ServiceHostRequest request, ServiceRunAuthorization.AuthorizedRun approved, string? checkId = null,
+        IReadOnlyList<string>? onlyTargets = null)
+    {
         var start = new ProcessStartInfo(Path.Combine(_installation, "Backspace.exe")) { UseShellExecute = false, CreateNoWindow = true,
             WorkingDirectory = _binding.DataDirectory, RedirectStandardInput = true, RedirectStandardOutput = true };
         // stdout is the private framed worker feed, never a console log sink.
@@ -616,25 +654,30 @@ internal sealed class SystemBackupService : ServiceBase
             start.ArgumentList.Add(argument);
         var process = new Process { StartInfo = start };
         var started = false;
-        Remember(run);
         try
         {
-            _recovery.Begin(new(1, run.RunId, approved.Backup.Id, approved.Backup.Name, approved.Kind,
-                run.StartedUtc!.Value, IsAutomatic(request), approved.Configuration.Notifications.OnFailure.Toast,
-                approved.Configuration.Notifications.OnFailure.Sound));
+            lock (_files)
+                _recovery.Begin(new(1, run.RunId, approved.Backup.Id, approved.Backup.Name, approved.Kind,
+                    run.StartedUtc!.Value, IsAutomatic(request), approved.Configuration.Notifications.OnFailure.Toast,
+                    approved.Configuration.Notifications.OnFailure.Sound));
             SaveStatus(run);
             if (!process.Start()) throw new IOException("The backup worker could not start.");
             started = true;
             // The child waits for 'start' before touching a repository.
             if (!KillOnExitJobObject.TryAssign(process)) throw new IOException("The worker lifetime could not be protected.");
-            run.State = "running";
-            Touched();
+            lock (_gate)
+            {
+                // The service began stopping meanwhile: it no longer waits for this worker.
+                if (_stop.IsCancellationRequested) throw new IOException("The background service is stopping.");
+                run.State = "running";
+                run.Worker = process;
+                run.Starting = false;
+                run.Exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                Touched();
+            }
             SaveStatus(run);
-            run.Worker = process;
-            run.Exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
             process.StandardInput.WriteLine("start"); process.StandardInput.Flush();
             _ = ObserveWorkerAsync(run, process, ReadProgressAsync(run, process, request.BackupId!));
-            return run;
         }
         catch
         {
@@ -644,16 +687,25 @@ internal sealed class SystemBackupService : ServiceBase
                 try { if (!process.HasExited) process.Kill(entireProcessTree: true); stopped = process.WaitForExit(2000); }
                 catch { /* An uncertain child keeps the slot. */ }
             }
-            if (stopped) { process.Dispose(); run.Worker = null; run.State = "failed-to-start"; Touched(); }
-            else
+            lock (_gate)
             {
-                run.Worker = process; run.State = "unknown";
+                run.Starting = false;
+                if (stopped)
+                {
+                    run.Worker = null; run.State = "failed-to-start";
+                    run.Exited?.TrySetResult(); run.Exited = null;
+                }
+                else
+                {
+                    run.Worker = process; run.State = "unknown";
+                    run.Exited ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+                }
                 Touched();
-                run.Exited ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
-                _ = ObserveWorkerAsync(run, process, ReadProgressAsync(run, process, request.BackupId!));
             }
+            if (stopped) process.Dispose();
+            else _ = ObserveWorkerAsync(run, process, ReadProgressAsync(run, process, request.BackupId!));
             try { SaveStatus(run); } catch { /* Preserve the startup failure. */ }
-            if (stopped) try { _ = _recovery.Recover(run.RunId); } catch (Exception ex) { AppLogger.For<SystemBackupService>().Error(ex, "The failed startup remains pending in its recovery record"); }
+            if (stopped) try { lock (_files) _ = _recovery.Recover(run.RunId); } catch (Exception ex) { AppLogger.For<SystemBackupService>().Error(ex, "The failed startup remains pending in its recovery record"); }
             throw;
         }
     }
@@ -671,16 +723,18 @@ internal sealed class SystemBackupService : ServiceBase
             {
                 var bytes = await BackupServicePipe.ReadMessageAsync(process.StandardOutput.BaseStream, TimeSpan.FromMinutes(1), CancellationToken.None).ConfigureAwait(false);
                 var progress = ServiceActivity.ParseProgress(bytes, backupId);
+                string? track = null;
                 lock (_gate) if (ReferenceEquals(process, run.Worker))
                 {
                     run.Progress = progress;
                     // Its progress, unless its state changed with it (a result).
                     Touched(progress: progress.Result is null);
-                    if (progress.LogRunId is { } historyId && run.SavedHistoryId != historyId)
-                    {
-                        try { _recovery.TrackHistory(run.RunId, historyId); run.SavedHistoryId = historyId; }
-                        catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "The live run identity could not yet be retained"); }
-                    }
+                    if (progress.LogRunId is { } historyId && run.SavedHistoryId != historyId) track = historyId;
+                }
+                if (track is not null)
+                {
+                    try { lock (_files) _recovery.TrackHistory(run.RunId, track); run.SavedHistoryId = track; }
+                    catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "The live run identity could not yet be retained"); }
                 }
             }
         }
@@ -704,12 +758,17 @@ internal sealed class SystemBackupService : ServiceBase
         await process.WaitForExitAsync().ConfigureAwait(false);
         try { await progress.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false); }
         catch (System.TimeoutException) { }
-        lock (_gate)
+        var exitCode = process.ExitCode;
+        var state = exitCode == 0 ? "completed" : "failed";
+        ServiceActivity.Progress? live, outcome = null;
+        lock (_gate) live = run.Progress;
+        // The records are written outside the lock: Dropbox holding one for
+        // a minute no longer delays the window's requests (review, 2 December 2026).
+        lock (_files)
         {
-            run.Result = process.ExitCode; run.State = run.Result == 0 ? "completed" : "failed";
             try
             {
-                if (run.Progress?.Result is { } known) { _recovery.TrackHistory(run.RunId, known.Id); _recovery.Confirm(run.RunId); }
+                if (live?.Result is { } known) { _recovery.TrackHistory(run.RunId, known.Id); _recovery.Confirm(run.RunId); }
                 // A check or cleanup reports no live result, but saves its own
                 // history: that is its result, not an interruption, whatever
                 // the exit code (lab VM, 2 November 2026: a successful check
@@ -721,20 +780,29 @@ internal sealed class SystemBackupService : ServiceBase
                     // Without its log paths (U256): the window refuses a report
                     // carrying them, and showed "Cannot reach the background
                     // backup service" from the first finished check or cleanup on.
-                    run.Progress = new(saved.BackupId, 0, "", [], [], ServiceActivity.Metadata(saved), LogRunId: saved.Id);
+                    outcome = new(saved.BackupId, 0, "", [], [], ServiceActivity.Metadata(saved), LogRunId: saved.Id);
                 }
                 // A clean exit with nothing saved: it had nothing to do (a
                 // check or cleanup of a backup with nothing stored yet, U257).
-                else if (process.ExitCode == 0) _recovery.Confirm(run.RunId);
+                else if (exitCode == 0) _recovery.Confirm(run.RunId);
                 else if (_recovery.Recover(run.RunId, FailureReason(run)) is { } recovered && run.BackupId is not null)
-                    run.Progress = new(run.BackupId, 0, "", [], [], ServiceActivity.Metadata(recovered), LogRunId: recovered.Id);
+                    outcome = new(run.BackupId, 0, "", [], [], ServiceActivity.Metadata(recovered), LogRunId: recovered.Id);
             }
             catch (Exception ex) { AppLogger.For<SystemBackupService>().Error(ex, "The interrupted worker outcome remains pending for recovery"); }
-            try { SaveStatus(run); } catch (Exception ex) { AppLogger.For<SystemBackupService>().Error(ex, "Could not save service worker exit"); }
-            run.Worker = null; process.Dispose();
+            // Its receipt is saved before the run stops being active, so a
+            // status request always finds one or the other.
+            try { new ServiceRunJournal(_binding.DataDirectory).Save(ReplyOf(run.RunId, state, exitCode, null)); }
+            catch (Exception ex) { AppLogger.For<SystemBackupService>().Error(ex, "Could not save service worker exit"); }
+        }
+        lock (_gate)
+        {
+            run.Result = exitCode; run.State = state;
+            if (outcome is not null) run.Progress = outcome;
+            run.Worker = null;
             Touched();
             run.Exited?.TrySetResult(); run.Exited = null;
         }
+        process.Dispose();
         // A run you started ended: a check may follow its backup now (U266).
         _schedule?.Wake();
     }
@@ -804,18 +872,23 @@ internal sealed class SystemBackupService : ServiceBase
         }
         Task exited;
         WorkerRun run;
+        bool NotStarted()
+        {
+            ScheduleLoop.ReportNotStarted("another run of this backup is still going; it starts when that one ends");
+            return false;
+        }
+        lock (_gate) if (Busy(plan.Backup.Id)) return NotStarted();
+        var operation = plan.Kind.ToString().ToLowerInvariant();
+        // Settings read and records written outside the lock (review, 2 December 2026).
+        var approved = SystemServiceRuns.Authorize(_installation, plan.Backup.Id, operation, ownerCommand: false);
+        var request = new ServiceHostRequest(1, "scheduled", null, plan.Backup.Id, operation);
         lock (_gate)
         {
-            if (Busy(plan.Backup.Id))
-            {
-                ScheduleLoop.ReportNotStarted("another run of this backup is still going; it starts when that one ends");
-                return false;
-            }
-            var operation = plan.Kind.ToString().ToLowerInvariant();
-            var approved = SystemServiceRuns.Authorize(_installation, plan.Backup.Id, operation, ownerCommand: false);
-            run = StartWorker(new ServiceHostRequest(1, "scheduled", null, plan.Backup.Id, operation), approved, plan.Check?.Id, plan.OnlyTargets);
-            exited = run.Exited?.Task ?? Task.CompletedTask;
+            if (Busy(plan.Backup.Id)) return NotStarted();
+            run = Reserve(request, approved);
         }
+        Launch(run, request, approved, plan.Check?.Id, plan.OnlyTargets);
+        lock (_gate) exited = run.Exited?.Task ?? Task.CompletedTask;
         // A time limit or battery stops the worker, then waits for it. When
         // the service itself stops, OnStop tells the worker why (U131).
         using (ct.Register(() =>
@@ -843,10 +916,20 @@ internal sealed class SystemBackupService : ServiceBase
     private byte[] Reply(string? error, WorkerRun? run = null)
     {
         run ??= _latest;
-        return JsonSerializer.SerializeToUtf8Bytes(new { version = 1, runId = run?.RunId, state = run?.State ?? "idle", exitCode = run?.Result, error });
+        return ReplyOf(run?.RunId, run?.State ?? "idle", run?.Result, error);
     }
 
-    private void SaveStatus(WorkerRun run) => new ServiceRunJournal(_binding.DataDirectory).Save(Reply(null, run));
+    private static byte[] ReplyOf(string? runId, string state, int? exitCode, string? error)
+        => JsonSerializer.SerializeToUtf8Bytes(new { version = 1, runId, state, exitCode, error });
+
+    /// <summary>Never called holding <see cref="_gate"/>: the run's state is
+    /// read under it, the file written outside.</summary>
+    private void SaveStatus(WorkerRun run)
+    {
+        byte[] status;
+        lock (_gate) status = Reply(null, run);
+        lock (_files) new ServiceRunJournal(_binding.DataDirectory).Save(status);
+    }
 
     protected override void OnStop()
     {

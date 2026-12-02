@@ -233,8 +233,12 @@ public sealed class E65_MountSpeedAndSafety : BackupE2EBase
             var drive = mounted.DriveLetter! + @"\";
             var target = Path.Combine(ctx.MakeRestoreTarget("copied"), "film.bin");
 
-            // Explorer's window: list a folder it has not shown yet, and open
-            // a small file and the file being copied, every 25 ms.
+            // Explorer's window: list a folder it has not shown yet and open
+            // a small file every 25 ms; separately, ask for the size of the
+            // file being copied. Asked in the same loop, that size (which
+            // waits for the copy's reads, about 0.4 s each) left only 17 or
+            // 18 rounds in a 13 s copy, and the "20 rounds" check failed now
+            // and then (review, 2 December 2026).
             using var copying = new CancellationTokenSource();
             var answers = new List<double>();
             Exception? listerFailure = null;
@@ -249,20 +253,29 @@ public sealed class E65_MountSpeedAndSafety : BackupE2EBase
                     Assert.Equal(3, Directory.GetFiles(Path.Combine(drive, "folders", $"folder {i % folders:D3}")).Length);
                     var listed = sw.Elapsed.TotalMilliseconds;
                     _ = File.GetAttributes(small);
-                    var opened = sw.Elapsed.TotalMilliseconds;
-                    Assert.Equal(size, new FileInfo(Path.Combine(drive, "film.bin")).Length);
                     var ms = sw.Elapsed.TotalMilliseconds;
                     lock (answers)
                     {
                         answers.Add(ms);
                         listings.Add(listed);
-                        smallOpens.Add(opened - listed);
-                        largeOpens.Add(ms - opened);
+                        smallOpens.Add(ms - listed);
                     }
                     Thread.Sleep(25);
                 }
                 catch (Exception ex) { listerFailure = ex; }
             }) { IsBackground = true, Name = "U167 lister" };
+            var sizer = new Thread(() =>
+            {
+                while (!copying.IsCancellationRequested && listerFailure is null)
+                try
+                {
+                    var sw = Stopwatch.StartNew();
+                    Assert.Equal(size, new FileInfo(Path.Combine(drive, "film.bin")).Length);
+                    lock (answers) largeOpens.Add(sw.Elapsed.TotalMilliseconds);
+                    Thread.Sleep(25);
+                }
+                catch (Exception ex) { listerFailure = ex; }
+            }) { IsBackground = true, Name = "U167 sizer" };
 
             long firstBytes = -1, progressCalls = 0;
             var clock = Stopwatch.StartNew();
@@ -275,6 +288,7 @@ public sealed class E65_MountSpeedAndSafety : BackupE2EBase
             void Downloading(string path) { lock (downloads) downloads.Add(path); }
             fixture.Engine.FileDumpStarted += Downloading;
             lister.Start();
+            sizer.Start();
             var copy = Task.Run(() => CopyFileEx(Path.Combine(drive, "film.bin"), target, Progress, IntPtr.Zero, IntPtr.Zero, 0)
                 ? 0 : Marshal.GetLastWin32Error(), ct);
             // A second program reads the same file meanwhile: it shares the download.
@@ -289,6 +303,7 @@ public sealed class E65_MountSpeedAndSafety : BackupE2EBase
             var total = clock.Elapsed;
             copying.Cancel();
             lister.Join();
+            sizer.Join();
             fixture.Engine.FileDumpStarted -= Downloading;
             double[] times;
             lock (answers) times = answers.ToArray();
@@ -298,7 +313,7 @@ public sealed class E65_MountSpeedAndSafety : BackupE2EBase
                 $"A second program read the file's first 64 KiB during the copy; downloads from the repository: {downloads.Count}. " +
                 $"Meanwhile, every 25 ms ({times.Length} rounds): a listing of a folder not shown before took median {Median(listings):F1} ms, slowest {listings.Max():F1} ms; " +
                 $"the attributes of a small file median {Median(smallOpens):F1} ms, slowest {smallOpens.Max():F1} ms; " +
-                $"the size of the file being copied median {Median(largeOpens):F1} ms, slowest {largeOpens.Max():F1} ms " +
+                $"the size of the file being copied ({largeOpens.Count} times, alongside) median {Median(largeOpens):F1} ms, slowest {largeOpens.Max():F1} ms " +
                 "(WinFsp opens a file only when none of its reads is in progress, so this waits for the copy's reads).";
             ctx.Report.RecordNote("Copying a large file out (U167)", note);
             Output.WriteLine(note);
@@ -320,6 +335,7 @@ public sealed class E65_MountSpeedAndSafety : BackupE2EBase
             Assert.True(firstBytes >= 0 && firstBytes < total.TotalMilliseconds / 4, $"First bytes after {firstBytes} ms of {total.TotalMilliseconds:F0} ms.");
             Assert.True(progressCalls >= 20, $"{progressCalls} progress updates.");
             Assert.True(times.Length >= 20, $"{times.Length} rounds.");
+            Assert.True(largeOpens.Count >= 3, $"The size of the file being copied was read {largeOpens.Count} times.");
             Assert.True(listings.Max() < 100, $"A listing during the copy took {listings.Max():F1} ms.");
             Assert.True(smallOpens.Max() < 100, $"Opening another file during the copy took {smallOpens.Max():F1} ms.");
             Assert.True(largeOpens.Max() < Math.Min(5000, total.TotalMilliseconds / 2), $"Opening the file being copied took {largeOpens.Max():F1} ms.");
