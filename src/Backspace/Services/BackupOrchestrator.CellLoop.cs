@@ -266,6 +266,11 @@ public sealed partial class BackupOrchestrator
                     // unattended PC must not stay silent about it. A drive
                     // the person set aside is skipped.
                     var guard = DriveRepositoryGuard.Check(backup, dest);
+                    // "Start a new backup here": the repository this computer
+                    // knew there is gone; the engine asks restic again and
+                    // creates it.
+                    if (guard == DriveRepositoryGuard.State.Accepted)
+                        KnownRepositories.Forget(ResticEngine.MakeRepoId(dest, target.StorageName));
                     if (guard is DriveRepositoryGuard.State.Missing or DriveRepositoryGuard.State.Declined)
                     {
                         var reason = DriveRepositoryGuard.SkipReason(guard, backup, dest,

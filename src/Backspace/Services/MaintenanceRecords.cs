@@ -259,6 +259,33 @@ internal static class KnownRepositories
         }
     }
 
+    /// <summary>Forgets the repository, so the next backup asks restic again
+    /// and creates it if there is none: after the person chose "Start a new
+    /// backup here" for a drive or share without it (review, 1 December 2026:
+    /// known by address, it was never created and every backup failed).</summary>
+    internal static void Forget(string repoId, CancellationToken ct = default)
+    {
+        var path = FilePath;
+        try
+        {
+            if (!System.IO.File.Exists(path)) return;
+            using var transaction = StateFileLock.Acquire(path);
+            File cache;
+            try { cache = Read(path, ct); }
+            catch (JsonException) { return; }
+            if (!cache.Repositories.Remove(repoId)) return;
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                System.IO.File.WriteAllText(temporary, JsonSerializer.Serialize(cache, Json));
+                FileAccessRetry.Run(() => System.IO.File.Move(temporary, path, overwrite: true), path, ct: ct);
+            }
+            finally { try { if (System.IO.File.Exists(temporary)) System.IO.File.Delete(temporary); } catch (IOException) { } }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { AppLogger.For(nameof(KnownRepositories)).Warning(ex, "Could not update {Path}", path); }
+    }
+
     /// <summary>Records the destination's setting for a repository recorded
     /// before settings were kept (once).</summary>
     internal static void KeepSetting(string repoId, string setting, CancellationToken ct = default)
