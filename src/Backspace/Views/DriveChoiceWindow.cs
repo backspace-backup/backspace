@@ -11,7 +11,7 @@ internal sealed class DriveChoiceWindow : Window
     internal enum Choice { Cancel, UseDrive, Decline }
     private Choice _choice = Choice.Cancel;
 
-    internal DriveChoiceWindow(string title, string body, string useLabel, string? declineLabel)
+    internal DriveChoiceWindow(string title, string body, string useLabel, string? declineLabel, bool useIsDanger = false)
     {
         Title = "Backspace";
         Width = 580;
@@ -37,8 +37,8 @@ internal sealed class DriveChoiceWindow : Window
             decline.Click += (_, _) => { _choice = Choice.Decline; Close(); };
             buttons.Children.Add(decline);
         }
-        var use = new Button { Content = useLabel };
-        use.Classes.Add("primary");
+        var use = new Button { Content = useLabel, Name = "UseButton" };
+        use.Classes.Add(useIsDanger ? "danger" : "primary");
         use.Click += (_, _) => { _choice = Choice.UseDrive; Close(); };
         buttons.Children.Add(use);
 
@@ -50,8 +50,13 @@ internal sealed class DriveChoiceWindow : Window
         };
     }
 
+    /// <summary>The one asking now (tests find it here).</summary>
+    internal static DriveChoiceWindow? Asking;
+
     internal async System.Threading.Tasks.Task<Choice> AskAsync(Window? owner)
     {
+        Asking = this;
+        Closed += (_, _) => { if (Asking == this) Asking = null; };
         if (owner is not null) await ShowDialog(owner);
         else
         {
