@@ -113,6 +113,10 @@
     <PackageReference Include="Serilog.Enrichers.Environment" Version="3.0.1" />
     <PackageReference Include="Serilog.Enrichers.Process" Version="3.0.0" />
     <PackageReference Include="Serilog.Enrichers.Thread" Version="4.0.0" />
+    <!-- TEMPORARY (U296): saves a thread snapshot when the window freezes;
+         .NET 10's createdump no longer accepts another process. Remove once
+         the freezes are explained (planned item U296). -->
+    <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" Version="0.2.750501" />
 
     <!-- Keep the DBus bridge aligned with Avalonia 12's required version.
          Earlier overrides protected against a vulnerable transitive version.
