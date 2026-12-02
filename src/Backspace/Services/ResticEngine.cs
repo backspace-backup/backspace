@@ -1579,6 +1579,9 @@ public sealed partial class ResticEngine : IBackupEngine
 
     /// <summary>An external drive found by its name, whatever letter Windows
     /// gives it (ResticUriResolver.ResolveLocal).</summary>
+    internal static string RepositorySetting(Destination destination)
+        => $"{destination.Kind}|{destination.ExpectedVolumeLabel}|{destination.PathOrSubpath}";
+
     internal static bool DriveFollowsName(Destination destination)
         => destination.Kind == DestinationKind.ExternalDrive && string.IsNullOrWhiteSpace(destination.ExpectedDriveLetter)
             && !string.IsNullOrWhiteSpace(destination.ExpectedVolumeLabel);

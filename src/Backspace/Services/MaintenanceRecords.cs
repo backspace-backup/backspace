@@ -217,12 +217,16 @@ internal static class KnownRepositories
     /// A destination moved to another folder keeps its id: known by id
     /// alone, the new place was never set up ("Start fresh here?"), and
     /// every backup there failed (review, 1 December 2026).</summary>
-    internal static bool Knows(string repoId, string uri, CancellationToken ct = default)
+    /// <param name="setting">The destination as its settings name it
+    /// (<see cref="ResticEngine.RepositorySetting"/>): another drive given
+    /// the same letter and folder is another place (review, 1 December 2026).</param>
+    internal static bool Knows(string repoId, string uri, string? setting = null, CancellationToken ct = default)
     {
         try
         {
             return Read(FilePath, ct).Repositories.TryGetValue(repoId, out var entry)
-                && string.Equals(entry.Uri, uri, StringComparison.Ordinal);
+                && string.Equals(entry.Uri, uri, StringComparison.Ordinal)
+                && (entry.Setting is null || setting is null || string.Equals(entry.Setting, setting, StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -236,12 +240,15 @@ internal static class KnownRepositories
     /// letter differs. A repository missing there is reported, never created
     /// again (review, 1 December 2026). Any other change of address (another
     /// folder, bucket or account chosen in the settings) is a new place.</summary>
-    internal static bool SameFolderOtherLetter(string repoId, string uri, bool driveFollowsName, CancellationToken ct = default)
+    internal static bool SameFolderOtherLetter(string repoId, string uri, bool driveFollowsName, string setting, CancellationToken ct = default)
     {
         if (!driveFollowsName) return false;
         try
         {
+            // The same drive name and folder in the settings: another drive
+            // or folder chosen there (Locate, Start fresh) is a new place.
             return Read(FilePath, ct).Repositories.TryGetValue(repoId, out var entry)
+                && entry.Setting is { } saved && string.Equals(saved, setting, StringComparison.OrdinalIgnoreCase)
                 && WithoutDrive(entry.Uri) is { } before && WithoutDrive(uri) is { } now
                 && string.Equals(before, now, StringComparison.OrdinalIgnoreCase);
         }
@@ -250,6 +257,20 @@ internal static class KnownRepositories
             AppLogger.For(nameof(KnownRepositories)).Warning(ex, "Could not read {Path}; the repository is checked again", FilePath);
             return false;
         }
+    }
+
+    /// <summary>Records the destination's setting for a repository recorded
+    /// before settings were kept (once).</summary>
+    internal static void KeepSetting(string repoId, string setting, CancellationToken ct = default)
+    {
+        string? id = null, uri = null;
+        try
+        {
+            if (!Read(FilePath, ct).Repositories.TryGetValue(repoId, out var entry) || entry.Setting is not null) return;
+            (id, uri) = (entry.Id, entry.Uri);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return; }
+        Remember(repoId, id, uri, ct, setting);
     }
 
     /// <summary>"E:\Backup" → "/Backup"; null when it doesn't start with a drive.</summary>
@@ -277,7 +298,7 @@ internal static class KnownRepositories
 
     /// <summary>Remembers that the repository exists here (with restic's id
     /// for it, when known).</summary>
-    internal static void Remember(string repoId, string? resticId, string uri, CancellationToken ct = default)
+    internal static void Remember(string repoId, string? resticId, string uri, CancellationToken ct = default, string? setting = null)
     {
         var path = FilePath;
         try
@@ -287,7 +308,7 @@ internal static class KnownRepositories
             File cache;
             try { cache = Read(path, ct); }
             catch (JsonException) { cache = new File(); } // a cache: rebuilt
-            cache.Repositories[repoId] = new Entry { Id = resticId, Uri = uri, SeenUtc = DateTime.UtcNow };
+            cache.Repositories[repoId] = new Entry { Id = resticId, Uri = uri, SeenUtc = DateTime.UtcNow, Setting = setting };
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
@@ -323,5 +344,6 @@ internal static class KnownRepositories
         [JsonPropertyName("id")] public string? Id { get; set; }
         [JsonPropertyName("uri")] public string Uri { get; set; } = "";
         [JsonPropertyName("seenUtc")] public DateTime SeenUtc { get; set; }
+        [JsonPropertyName("setting")] public string? Setting { get; set; }
     }
 }
