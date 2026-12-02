@@ -249,6 +249,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     private readonly string? _originalOneDriveDriveType;
     private readonly string? _originalOneDriveAppFolderId;
     private readonly bool _originalCloudAppFolderOnly;
+    private readonly string? _originalCloudAccountId;
+    private readonly string? _originalCloudAccountEmail;
     private const string LegacyCloudConnectionMessage =
         "This destination uses an older cloud connection. Create a new destination for Backspace's app folder. Your existing backups will stay where they are.";
     private bool HasLegacyCloudConnection => Kind is { } kind
@@ -466,6 +468,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         _originalOneDriveDriveType = working.OneDriveDriveType;
         _originalOneDriveAppFolderId = working.OneDriveAppFolderId;
         _originalCloudAppFolderOnly = working.CloudAppFolderOnly;
+        _originalCloudAccountId = working.CloudAccountId;
+        _originalCloudAccountEmail = working.CloudAccountEmail;
         IsNew = isNew;
         SimplifiedMode = simplifiedMode;
         _name = working.Name;
@@ -1142,6 +1146,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             Working.OneDriveDriveType = _originalOneDriveDriveType;
             Working.OneDriveAppFolderId = _originalOneDriveAppFolderId;
             Working.CloudAppFolderOnly = _originalCloudAppFolderOnly;
+            Working.CloudAccountId = _originalCloudAccountId;
+            Working.CloudAccountEmail = _originalCloudAccountEmail;
             AuthStatus = HasLegacyCloudConnection ? LegacyCloudConnectionMessage : "";
             AuthOk = false;
             AuthBusy = false;
@@ -1172,6 +1178,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 Services.OAuth.CloudFolderAccess.RequireScope(grant.RootElement, cloudKind);
             }
 
+            string? oneDriveOther = null;
             if (Kind is DestinationKind.OneDrivePersonal or DestinationKind.OneDriveBusiness)
             {
                 var drive = await (OneDriveDiscoveryOverride ?? new Services.OAuth.OneDriveDiscovery()).DiscoverAsync(token, ct);
@@ -1181,6 +1188,22 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 Working.OneDriveDriveId = drive.Id;
                 Working.OneDriveDriveType = drive.DriveType;
                 Working.OneDriveAppFolderId = drive.AppFolderId;
+                oneDriveOther = string.IsNullOrWhiteSpace(_originalOneDriveDriveId) || _originalOneDriveDriveId == drive.Id ? null
+                    : "This is another OneDrive account than the one this destination's backups are in. Once you save, backups start afresh in this account's folder; "
+                      + "the earlier backups stay in the other account, and Restore shows this account's backups.";
+            }
+
+            // Which Dropbox or Google account this is (U292): another account
+            // than the one the backups were in is a new place for them.
+            string? otherAccount = oneDriveOther;
+            if (Kind is { } accountKind && Services.OAuth.CloudAccountIdentity.AppliesTo(accountKind))
+            {
+                var account = await new Services.OAuth.CloudAccountIdentity().FindAsync(accountKind, token, ct);
+                ct.ThrowIfCancellationRequested();
+                // Not known (no network): the saved account stays, so a
+                // backup missing there is never started afresh by mistake.
+                if (account is not null) { Working.CloudAccountId = account.Id; Working.CloudAccountEmail = account.Email; }
+                otherAccount = OtherAccountNotice(accountKind, _originalCloudAccountId, _originalCloudAccountEmail, account);
             }
 
             var probe = ServiceLocator.DropboxProbe;
@@ -1195,7 +1218,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
 
             if (ct.IsCancellationRequested) return;
 
-            AuthStatus = result.Message;
+            AuthStatus = otherAccount is null ? result.Message : result.Message + " " + otherAccount;
             AuthOk = result.Healthy;
             if (result.Healthy && Kind is { } verifiedKind && Services.OAuth.CloudFolderAccess.AppliesTo(verifiedKind))
                 Working.CloudAppFolderOnly = true;
@@ -1214,6 +1237,17 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         {
             if (!ct.IsCancellationRequested) AuthBusy = false;
         }
+    }
+
+    /// <summary>What signing in to another account means for this
+    /// destination's backups; null for the same account or a new destination.</summary>
+    internal static string? OtherAccountNotice(DestinationKind kind, string? originalId, string? originalEmail, Services.OAuth.CloudAccountIdentity.Account? account)
+    {
+        if (string.IsNullOrWhiteSpace(originalId) || account is null || string.Equals(originalId, account.Id, StringComparison.Ordinal)) return null;
+        var service = kind == DestinationKind.GoogleDrive ? "Google" : "Dropbox";
+        static string Named(string? email) => string.IsNullOrWhiteSpace(email) ? "" : " (" + email + ")";
+        return $"This is another {service} account{Named(account.Email)} than the one this destination's backups are in{Named(originalEmail)}. "
+            + "Once you save, backups start afresh in this account's folder; the earlier backups stay in the other account, and Restore shows this account's backups.";
     }
 
     [RelayCommand]

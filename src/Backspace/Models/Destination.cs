@@ -66,6 +66,12 @@ public sealed class Destination
     public string? OneDriveDriveId { get; set; }
     public string? OneDriveDriveType { get; set; }
 
+    /// <summary>The Dropbox or Google account signed in (U292): another
+    /// account is another place for the backups. Null until known.</summary>
+    public string? CloudAccountId { get; set; }
+    /// <summary>That account's email, to say which account it is.</summary>
+    public string? CloudAccountEmail { get; set; }
+
     /// <summary>Folder returned by Microsoft's /me/drive/special/approot endpoint.</summary>
     public string? OneDriveAppFolderId { get; set; }
 
