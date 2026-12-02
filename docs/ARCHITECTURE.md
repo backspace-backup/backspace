@@ -89,7 +89,11 @@ listings, the mounted drive's reads and every restore
   "There is no backup at this destination" (`ResticEngine.NoRepositoryMessage`, E71). The repositories this computer knows are in
   repositories.json in its engine folder (`KnownRepositories`), so later
   backups skip that step, as long as the destination still points at the
-  same place (a destination moved to another folder is asked again).
+  same place. A destination given another folder in its settings is asked
+  again and may get a new repository there; one whose repository is missing
+  from the place the settings still name (a drive at another letter, a folder
+  moved or deleted) is reported, never created again
+  (`ResticEngine.MissingRepositoryMessage`).
 - The parent: the snapshot each plan's last finished backup made is remembered
   (`MaintenanceRecords`). Before the next backup, restic reads that one
   snapshot (`snapshots --json --no-lock <id>`: no lock, no list); it is the

@@ -1505,6 +1505,18 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         // sources: escaped the command, and the wizard stayed on its
         // progress step with no result (review, 30 November 2026).
         catch (OperationCanceledException) { /* user cancelled */ }
+        // Anything else ended the app and left no result (review, 1 December 2026).
+        catch (Exception ex)
+        {
+            AppLogger.For<RestoreViewModel>().Error(ex, "The restore of several sources could not continue");
+            AppendProgressLine("[restore] could not continue: " + ex.Message);
+            _currentOutcome = new RestoreOutcome
+            {
+                TargetPath = targetRoot ?? string.Join("; ", pickedSources),
+                TerminalStatus = RestoreTerminalStatus.Error,
+                ErrorMessage = ex.Message,
+            };
+        }
         finally
         {
             engine.Log -= OnEngineLog;

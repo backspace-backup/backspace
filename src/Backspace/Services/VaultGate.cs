@@ -53,7 +53,22 @@ public static class VaultGate
 
     private static async Task<bool> EnsureAsync(string reason, SecretsStore secrets, bool write)
     {
-        var state = await Task.Run(secrets.Refresh).ConfigureAwait(false);
+        VaultState state;
+        try { state = await Task.Run(secrets.Refresh).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // The file of saved passwords can't be read (not held: access
+            // refused, its drive gone). Escaping from Run now and the other
+            // buttons, this ended the app (review, 1 December 2026).
+            AppLogger.For(nameof(VaultGate)).Warning(ex, "The saved passwords could not be read");
+            try
+            {
+                _ = ServiceLocator.Notifier?.NotifyAsync("Your saved passwords can't be read",
+                    "Backspace could not open the file of saved passwords: " + ex.Message, NotificationSeverity.Warning);
+            }
+            catch (Exception notify) { AppLogger.For(nameof(VaultGate)).Debug(notify, "Could not show the notice"); }
+            return false;
+        }
         switch (state)
         {
             case VaultState.Unlocked: return true;

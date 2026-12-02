@@ -188,6 +188,26 @@ public sealed class CodeReviewRoundTests
         Assert.False(KnownRepositories.Knows("other-" + repoId, "C:/old/place"));
     }
 
+    /// <summary>A drive plugged in at another letter is the same place: a
+    /// repository missing there must be reported, not created again. A folder
+    /// chosen anew in the settings is another place.</summary>
+    [Fact]
+    public void A_drive_at_another_letter_is_the_same_place()
+    {
+        using var workspace = new TempWorkspace();
+        var repoId = "review-" + Guid.NewGuid().ToString("N");
+        var drive = new Destination { Kind = DestinationKind.LocalFolder, PathOrSubpath = @"E:Backup", ExpectedVolumeLabel = "My Passport" };
+        KnownRepositories.Remember(repoId, new string('b', 64), "E:/Backup", place: ResticEngine.RepositoryPlace(drive));
+        // Now at F: (the settings unchanged): not known at F:, but the same place.
+        Assert.False(KnownRepositories.Knows(repoId, "F:/Backup"));
+        Assert.True(KnownRepositories.SamePlace(repoId, ResticEngine.RepositoryPlace(drive)));
+        // The folder chosen anew: another place, a new repository may be made.
+        var moved = new Destination { Kind = DestinationKind.LocalFolder, PathOrSubpath = @"E:Fresh", ExpectedVolumeLabel = "My Passport" };
+        Assert.False(KnownRepositories.SamePlace(repoId, ResticEngine.RepositoryPlace(moved)));
+        // Never seen: free to set up.
+        Assert.False(KnownRepositories.SamePlace("new-" + repoId, ResticEngine.RepositoryPlace(drive)));
+    }
+
     /// <summary>A queued "Run when ready" list held by another program was
     /// read as empty, and the next change wrote that empty list back.</summary>
     [Fact]
