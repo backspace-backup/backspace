@@ -114,6 +114,11 @@ internal static class ServiceApprovedWorker
         try
         {
             ServiceLocator.InitializeCore(vault, new WorkerScheduler());
+            // The service's workers never swept their records of finished
+            // children: 664 were left in the owner's folder (review of the
+            // logs, 2 December 2026). Only ended children's records go;
+            // another worker's live children are kept.
+            RcloneOrphanReaper.Sweep();
             if (!ServiceLocator.Config.IsLoaded) throw new IOException("The service settings could not be read. No operation was started.");
             ServiceLocator.Config.ApplyServiceApproval(run.Configuration);
             var notifications = new ServiceNotificationQueue(binding.DataDirectory);

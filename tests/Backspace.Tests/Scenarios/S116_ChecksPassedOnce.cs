@@ -33,6 +33,10 @@ public sealed class S116_ChecksPassedOnce : ScenarioBase
     protected override async Task RunAsync(ScenarioContext ctx)
     {
         var now = DateTime.UtcNow;
+        // Monthly checks run on the 1st: an hour from now, so on the 1st and
+        // 2nd of a month the last slot is never after the checks made 20h ago
+        // (at 21:00 this scenario failed on 2 December 2026).
+        var checkTime = TimeSpan.FromMinutes(Math.Floor((DateTime.Now.TimeOfDay + TimeSpan.FromHours(1)).TotalMinutes % (24 * 60)));
         var drive = new Destination { Name = "My Passport", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("passport") };
         Backup Make(string name, double firstBackupHoursAgo)
         {
@@ -40,8 +44,8 @@ public sealed class S116_ChecksPassedOnce : ScenarioBase
                 CreatedUtc = now.AddDays(-25), LastRunStatus = BackupRunStatus.Success, LastRunStartUtc = now.AddHours(-firstBackupHoursAgo).AddMinutes(-63),
                 LastRunEndUtc = now.AddHours(-firstBackupHoursAgo), LastSuccessUtc = now.AddHours(-firstBackupHoursAgo),
                 LastRunSummary = "274.18 GB uploaded · 459336 new / 0 mod / 0 rem · in 1h 3m",
-                Checks = { new BackupCheck { Kind = CheckKind.DataSample, MaximumBytes = BackupCheck.OneGiB, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Monthly, TimeOfDay = TimeSpan.FromHours(21) } },
-                           new BackupCheck { Kind = CheckKind.TestRestore, SamplePercent = 1, MaximumBytes = BackupCheck.OneGiB, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Monthly, TimeOfDay = TimeSpan.FromHours(21) } } } };
+                Checks = { new BackupCheck { Kind = CheckKind.DataSample, MaximumBytes = BackupCheck.OneGiB, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Monthly, TimeOfDay = checkTime } },
+                           new BackupCheck { Kind = CheckKind.TestRestore, SamplePercent = 1, MaximumBytes = BackupCheck.OneGiB, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Monthly, TimeOfDay = checkTime } } } };
             b.Targets.Add(new BackupTarget { DestinationId = drive.Id, StorageName = "default" });
             return b;
         }
