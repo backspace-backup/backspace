@@ -231,8 +231,35 @@ internal static class KnownRepositories
         }
     }
 
+    /// <summary>The settings still name the place where this computer saw
+    /// the repository (<paramref name="place"/>: the destination as set up,
+    /// not where it resolves today): a drive plugged in at another letter
+    /// is the same place. A repository missing there is reported, never
+    /// created again (review, 1 December 2026). A place recorded before
+    /// places were kept counts as the same.</summary>
+    internal static bool SamePlace(string repoId, string place, CancellationToken ct = default)
+    {
+        try
+        {
+            return Read(FilePath, ct).Repositories.TryGetValue(repoId, out var entry)
+                && (string.IsNullOrEmpty(entry.Place) || string.Equals(entry.Place, place, StringComparison.Ordinal));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            AppLogger.For(nameof(KnownRepositories)).Warning(ex, "Could not read {Path}; the repository is checked again", FilePath);
+            return false;
+        }
+    }
+
     /// <summary>restic's id for a repository this computer knows at
     /// <paramref name="uri"/>, or null.</summary>
+    /// <summary>The place recorded with the repository, or null.</summary>
+    internal static string? PlaceOf(string repoId, CancellationToken ct = default)
+    {
+        try { return Read(FilePath, ct).Repositories.TryGetValue(repoId, out var entry) ? entry.Place : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
     internal static string? ResticId(string repoId, string uri, CancellationToken ct = default)
     {
         try
@@ -250,7 +277,7 @@ internal static class KnownRepositories
 
     /// <summary>Remembers that the repository exists here (with restic's id
     /// for it, when known).</summary>
-    internal static void Remember(string repoId, string? resticId, string uri, CancellationToken ct = default)
+    internal static void Remember(string repoId, string? resticId, string uri, CancellationToken ct = default, string? place = null)
     {
         var path = FilePath;
         try
@@ -260,7 +287,8 @@ internal static class KnownRepositories
             File cache;
             try { cache = Read(path, ct); }
             catch (JsonException) { cache = new File(); } // a cache: rebuilt
-            cache.Repositories[repoId] = new Entry { Id = resticId, Uri = uri, SeenUtc = DateTime.UtcNow };
+            cache.Repositories[repoId] = new Entry { Id = resticId, Uri = uri, SeenUtc = DateTime.UtcNow,
+                Place = place ?? (cache.Repositories.TryGetValue(repoId, out var earlier) ? earlier.Place : null) };
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
@@ -296,5 +324,6 @@ internal static class KnownRepositories
         [JsonPropertyName("id")] public string? Id { get; set; }
         [JsonPropertyName("uri")] public string Uri { get; set; } = "";
         [JsonPropertyName("seenUtc")] public DateTime SeenUtc { get; set; }
+        [JsonPropertyName("place")] public string? Place { get; set; }
     }
 }

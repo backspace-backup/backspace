@@ -1571,6 +1571,17 @@ public sealed partial class ResticEngine : IBackupEngine
     internal const string NoRepositoryMessage =
         "There is no backup at this destination, so there is nothing to check or clean up. A backup creates it. Details: ";
 
+    /// <summary>A repository this computer used is gone from the place the
+    /// settings still name: reported, never silently started afresh.</summary>
+    internal const string MissingRepositoryMessage =
+        "The earlier backups are not at this destination any more (a different drive, or the folder was moved or deleted). " +
+        "Backspace has not started a new backup there. Connect the right drive, or choose the folder again in the destination's settings. Details: ";
+
+    /// <summary>The destination as set up in the settings (kind, folder and
+    /// drive name), which a drive's letter does not change.</summary>
+    internal static string RepositoryPlace(Destination destination)
+        => $"{destination.Kind}|{destination.PathOrSubpath}|{destination.ExpectedVolumeLabel}";
+
     /// <summary>An interrupted repository setup left keys without a
     /// configuration: setup stops, never repeated or replaced.</summary>
     internal const string UnfinishedSetupMessage =
