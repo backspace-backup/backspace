@@ -29,7 +29,32 @@ public static class RestorableRuns
         || backup.LastRunEndUtc is not null && backup.LastRunStatus is BackupRunStatus.Success or BackupRunStatus.Warning;
 
     public static bool Any(Backup backup, IEnumerable<RunRecord> history)
-        => InSettings(backup) || history.Any(r => r.BackupId == backup.Id && StoredSomething(r));
+        => InSettings(backup) || SinceErase(backup, history).Any(r => r.BackupId == backup.Id && StoredSomething(r));
+
+    /// <summary>The runs that began after the backup's storage was last
+    /// erased: erasing makes it "like when it was never run" (owner), but
+    /// the earlier backups and checks in the history kept its health green
+    /// (review, 30 November 2026). Only once every destination the backup
+    /// writes to has been erased: erasing one of two leaves the other's
+    /// backups and checks standing. Runs of other backups are kept.</summary>
+    public static IEnumerable<RunRecord> SinceErase(Backup backup, IEnumerable<RunRecord> history)
+    {
+        var runs = history as IReadOnlyCollection<RunRecord> ?? history.ToList();
+        // Each storage the backup writes to: one destination can hold two.
+        var targets = backup.Targets.Select(t => (t.DestinationId, Storage: string.IsNullOrEmpty(t.StorageName) ? "default" : t.StorageName)).Distinct().ToList();
+        if (targets.Count == 0) return runs;
+        DateTime? cutoff = null;
+        foreach (var (destination, storage) in targets)
+        {
+            var erased = runs.Where(r => r.BackupId == backup.Id && r.Kind == RunKind.Erase && r.EndedUtc is not null
+                    && r.Status == BackupRunStatus.Success && r.ErasedDestinationId == destination
+                    && (string.IsNullOrEmpty(r.ErasedStorageName) ? "default" : r.ErasedStorageName) == storage)
+                .Select(r => (DateTime?)r.StartedUtc).Max();
+            if (erased is null) return runs; // this destination still holds its backups
+            cutoff = cutoff is null || erased < cutoff ? erased : cutoff;
+        }
+        return runs.Where(r => r.BackupId != backup.Id || r.StartedUtc > cutoff);
+    }
 
     /// <summary>Reads the merged history (this app's and the background
     /// service's) when the settings alone don't show a success.</summary>

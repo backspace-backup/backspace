@@ -791,6 +791,8 @@ public sealed partial class ResticEngine : IBackupEngine
             // The caller's repository lease and the staging folder therefore
             // remain owned during cancellation, including a failed kill.
             StreamingRestoreProcess.Result result;
+            var countedDirectories = 0;
+            var countedAt = long.MinValue / 2;
             while (true)
             {
                 if (control is not null) await control.WaitWhilePausedAsync(ct).ConfigureAwait(false);
@@ -802,7 +804,15 @@ public sealed partial class ResticEngine : IBackupEngine
                         if (!TryParseRestoreProgress(line, out var update)) return;
                         if (exact is not null)
                         {
-                            var directories = Directory.Exists(staging) ? CountRestoreDirectories(staging) : 0;
+                            // Walking the staging tree on every progress line
+                            // costs a full scan per second on a large restore:
+                            // count again at most every 5 s (review, 30 November 2026).
+                            if (Environment.TickCount64 - countedAt >= 5000)
+                            {
+                                countedDirectories = Directory.Exists(staging) ? CountRestoreDirectories(staging) : 0;
+                                countedAt = Environment.TickCount64;
+                            }
+                            var directories = countedDirectories;
                             update = update with { TotalFiles = exact.Count,
                                 FilesRestored = Math.Clamp(update.FilesRestored - directories, 0, exact.Count) };
                         }
@@ -1405,6 +1415,16 @@ public sealed partial class ResticEngine : IBackupEngine
         // (typically 0644). Set UnixCreateMode at file-create time so
         // the bits are 0600 atomically — no race window where another
         // local user could open and read the password.
+        // A change cut short (the process killed during "key passwd") left
+        // its password file behind: remove any such leftover first (review,
+        // 30 November 2026). Only this exact, Backspace-made name is touched.
+        try
+        {
+            foreach (var stale in Directory.EnumerateFiles(Path.GetTempPath(), "backspace-restic-newpwd-*.txt"))
+                if (File.GetLastWriteTimeUtc(stale) < DateTime.UtcNow.AddHours(-1))
+                    try { File.Delete(stale); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         var newPwdFile = Path.Combine(Path.GetTempPath(), $"backspace-restic-newpwd-{Guid.NewGuid():N}.txt");
         try
         {
@@ -1487,6 +1507,10 @@ public sealed partial class ResticEngine : IBackupEngine
             StandardErrorEncoding = System.Text.Encoding.UTF8,
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        // As ResticRunner.StartInfo: nothing inherited may choose the
+        // repository or its password (review, 30 November 2026).
+        foreach (var name in new[] { "RESTIC_PASSWORD", "RESTIC_PASSWORD_FILE", "RESTIC_PASSWORD_COMMAND", "RESTIC_REPOSITORY", "RESTIC_REPOSITORY_FILE" })
+            psi.Environment.Remove(name);
         foreach (var (k, v) in env) psi.Environment[k] = v;
         BundledEngineEnvironment.IncludeRclone(psi);
 

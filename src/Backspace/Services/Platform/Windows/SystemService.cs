@@ -271,6 +271,12 @@ internal static class SystemService
             if (!ChangeServiceConfig2W(service, 2, ref info)) throw Error();
         }
         finally { Marshal.FreeHGlobal(memory); }
+        // The service also stops itself on a fatal error, with a failure exit
+        // code: without this flag Windows treats that as a normal stop and
+        // never restarts it, so no scheduled backup ran until the next sign-in
+        // (review, 30 November 2026). Quit stops with exit code 0: not a failure.
+        var flag = new FailureActionsFlag { OnNonCrashFailures = true };
+        if (!ChangeServiceConfig2W(service, 4, ref flag)) throw Error();
     }
 
     private static void Check(ServiceHandle handle) { if (handle.IsInvalid) throw Error(); }
@@ -283,6 +289,7 @@ internal static class SystemService
     }
     [StructLayout(LayoutKind.Sequential)] private struct Description { public IntPtr Text; }
     [StructLayout(LayoutKind.Sequential)] private struct DelayedAutoStart { [MarshalAs(UnmanagedType.Bool)] public bool Delayed; }
+    [StructLayout(LayoutKind.Sequential)] private struct FailureActionsFlag { [MarshalAs(UnmanagedType.Bool)] public bool OnNonCrashFailures; }
     [StructLayout(LayoutKind.Sequential)] private readonly record struct ScAction(uint Type, uint Delay);
     [StructLayout(LayoutKind.Sequential)] private struct FailureActions
     { public uint ResetPeriod; public IntPtr RebootMessage, Command; public uint Count; public IntPtr Actions; }
@@ -293,6 +300,7 @@ internal static class SystemService
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ChangeServiceConfig2W(ServiceHandle service, uint level, ref Description info);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ChangeServiceConfig2W(ServiceHandle service, uint level, ref DelayedAutoStart info);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ChangeServiceConfig2W(ServiceHandle service, uint level, ref FailureActions info);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ChangeServiceConfig2W(ServiceHandle service, uint level, ref FailureActionsFlag info);
     [DllImport("advapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetServiceObjectSecurity(ServiceHandle service, uint information, byte[] descriptor);
     [DllImport("advapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool DeleteService(ServiceHandle service);
     [StructLayout(LayoutKind.Sequential)] private struct ServiceStatus { public uint Type, State, Accepted, ExitCode, SpecificExitCode, CheckPoint, WaitHint; }

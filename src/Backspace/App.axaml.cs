@@ -395,6 +395,10 @@ public partial class App : Application
                         var editor = new BackupEditorWindow(new Backup { Name = "warm-up" }, isNew: false);
                         editor.Measure(new Size(1100, 800));
                         editor.Arrange(new Rect(0, 0, 1100, 800));
+                        // Its native window is created with it: closed, or it
+                        // stayed alive with the whole editor for the life of
+                        // the process (review, 30 November 2026).
+                        editor.Close();
                         (editor.DataContext as IDisposable)?.Dispose();
                     }
                     catch (Exception ex) { AppLogger.For<App>().Debug(ex, "Editor warm-up failed"); }
@@ -465,7 +469,10 @@ public partial class App : Application
         // Force quit only matters once a quit is under way and stuck (U258).
         if (sender is NativeMenu menu)
             foreach (var item in menu.Items.OfType<NativeMenuItem>())
-                if (item.Header == "Force quit…") item.IsVisible = QuitRequested;
+                // While an ordinary quit waits for work to stop: once QuitRequested
+                // is set, there is nothing left to force, and Force quit
+                // refused it, so the item never did anything (review, 30 November 2026).
+                if (item.Header == "Force quit…") item.IsVisible = QuitUnderWay && !QuitRequested;
         RefreshTrayStatus();
     }
 
@@ -570,6 +577,8 @@ public partial class App : Application
     /// the MinimizeToTrayOnClose preference or just shut down.</summary>
     public static bool QuitRequested { get; set; }
     internal static bool ForceQuitRequested { get; set; }
+    /// <summary>An ordinary quit is waiting for work to stop.</summary>
+    internal static bool QuitUnderWay { get; set; }
 
     private async void OnTrayForceQuit(object? sender, EventArgs e)
     {

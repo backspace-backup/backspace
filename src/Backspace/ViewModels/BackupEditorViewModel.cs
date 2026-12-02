@@ -165,8 +165,11 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         get
         {
             if (!Enabled) return "Not automatic: runs when you start it";
-            var when = new BackupSchedule { Frequency = Frequency, TimeOfDay = TimeOfDay, HourlyInterval = HourlyInterval,
-                WeeklyDaysBitmask = Working.Schedule.WeeklyDaysBitmask }.DescribePeriod();
+            var schedule = new BackupSchedule { Frequency = Frequency, TimeOfDay = TimeOfDay, HourlyInterval = HourlyInterval,
+                WeeklyDaysBitmask = Working.Schedule.WeeklyDaysBitmask };
+            // The day it will be saved with, not "Daily" (review, 30 November 2026).
+            schedule.PinWeeklyDay(DateTime.Now);
+            var when = schedule.DescribePeriod();
             var only = (SkipOnBattery, AbortOnMeteredNetwork) switch
             {
                 (true, true) => " · only on AC power and an unmetered connection",
@@ -1305,10 +1308,18 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         var saved = CommitToWorking();
         if (saved is null) return;
         HealthcheckStatus = "Creating…";
-        var rec = await ServiceLocator.Healthcheck.UpsertCheckAsync(saved, CancellationToken.None);
+        HealthcheckService.HealthcheckRecord? rec;
+        try { rec = await ServiceLocator.Healthcheck.UpsertCheckAsync(saved, CancellationToken.None); }
+        catch (Exception ex)
+        {
+            // An escape here ended the app (review, 30 November 2026).
+            AppLogger.For<BackupEditorViewModel>().Warning(ex, "Could not create the Healthchecks.io check");
+            HealthcheckStatus = "Failed: " + ex.Message;
+            return;
+        }
         if (rec is null)
         {
-            HealthcheckStatus = "Failed: set your Healthchecks.io API key in Settings first.";
+            HealthcheckStatus = "Failed: " + (ServiceLocator.Healthcheck.KeyProblem ?? "set your Healthchecks.io API key in Settings first.");
             return;
         }
         HealthcheckId = rec.ExtractPingUuid();
@@ -1354,7 +1365,12 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
         var saved = CommitToWorking();
         if (saved is null) return;
-        var dest = ServiceLocator.Config.Current.Destinations.First(d => d.Id == row.DestinationId);
+        // Removed meanwhile (another window, the service): nothing to do.
+        if (ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == row.DestinationId) is not { } dest) return;
+        // The stored backup, not the unsaved draft: a source removed in the
+        // editor but not saved still has its snapshots there (review,
+        // 30 November 2026).
+        saved = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == saved.Id) ?? saved;
 
         // Show a modal progress dialog so the user knows the erase is
         // in flight (otherwise the editor sat motionless for the
@@ -1443,7 +1459,12 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         if (!ok) return;
         var saved = CommitToWorking();
         if (saved is null) return;
-        var dest = ServiceLocator.Config.Current.Destinations.First(d => d.Id == row.DestinationId);
+        // Removed meanwhile (another window, the service): nothing to do.
+        if (ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == row.DestinationId) is not { } dest) return;
+        // The stored backup, not the unsaved draft: a source removed in the
+        // editor but not saved still has its snapshots there (review,
+        // 30 November 2026).
+        saved = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == saved.Id) ?? saved;
 
         // Same modal-progress + maintenance-gate pattern as
         // EraseDestinationAsync. The user explicitly asked for both:
@@ -1700,6 +1721,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         Working.Schedule.Frequency = Frequency;
         Working.Schedule.TimeOfDay = TimeOfDay;
         Working.Schedule.HourlyInterval = Math.Max(1, HourlyInterval);
+        Working.Schedule.PinWeeklyDay(DateTime.Now);
         Working.Schedule.SkipOnBattery = SkipOnBattery;
         Working.Schedule.StopOnBattery = SkipOnBattery;
         Working.Schedule.RequireNetwork = true;

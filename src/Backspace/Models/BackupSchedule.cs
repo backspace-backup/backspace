@@ -33,6 +33,16 @@ public sealed class BackupSchedule
     /// <summary>For weekly. Bitmask: Sunday=1, Monday=2, ..., Saturday=64.</summary>
     public int WeeklyDaysBitmask { get; set; } = 0b0111_1111; // every day
 
+    /// <summary>A weekly schedule with no day picked (every day, the model's
+    /// default, or none) runs on <paramref name="nowLocal"/>'s weekday. The
+    /// editors offer Weekly without a day picker, and such a backup ran
+    /// every day, described as "Daily" (review, 30 November 2026).</summary>
+    public void PinWeeklyDay(DateTime nowLocal)
+    {
+        if (Frequency == ScheduleFrequency.Weekly && WeeklyDaysBitmask is 0 or 0b0111_1111)
+            WeeklyDaysBitmask = 1 << (int)nowLocal.DayOfWeek;
+    }
+
     /// <summary>For hourly. E.g. 4 = "every 4 hours".</summary>
     public int HourlyInterval { get; set; } = 4;
 

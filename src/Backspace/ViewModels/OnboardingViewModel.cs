@@ -285,6 +285,27 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     /// caller can hand to the Advanced editor on a mid-flow toggle.
     /// Doesn't persist anything — pure state extraction.
     /// </summary>
+    /// <summary>One target per selected destination. Easy mode hides storage
+    /// details; it must not rename an existing target, drop its own settings
+    /// (threads) or collapse multiple storages on a selected destination.
+    /// Saving rebuilt them anew, which renamed storages (earlier snapshots
+    /// then left their plan) (review, 30 November 2026).</summary>
+    private List<BackupTarget> TargetsKeepingExisting()
+    {
+        var existingTargets = Working.Targets;
+        return SelectedDestinations
+            .SelectMany(d =>
+            {
+                var retained = existingTargets.Where(t => t.DestinationId == d.Id).ToArray();
+                return retained.Length > 0 ? retained : new[] { new BackupTarget
+                {
+                    DestinationId = d.Id,
+                    StorageName = StorageNameForDestination(d),
+                } };
+            })
+            .ToList();
+    }
+
     public Backup BuildSnapshot()
     {
         Working.SourcePaths = SourceChips.Select(c => c.Path).ToList();
@@ -297,24 +318,11 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         // and removes the previous "default" / "target2" / "target3"
         // index-based naming that didn't tell the user which target
         // a given storage entry was for.
-        var existingTargets = Working.Targets;
-        Working.Targets = SelectedDestinations
-            .SelectMany(d =>
-            {
-                // Easy mode hides storage details; it must not rename an
-                // existing target or collapse multiple storages on a selected
-                // destination when the user merely switches editor modes.
-                var retained = existingTargets.Where(t => t.DestinationId == d.Id).ToArray();
-                return retained.Length > 0 ? retained : new[] { new BackupTarget
-                {
-                    DestinationId = d.Id,
-                    StorageName = StorageNameForDestination(d),
-                } };
-            })
-            .ToList();
+        Working.Targets = TargetsKeepingExisting();
         Working.Schedule.Frequency = Frequency;
         Working.Schedule.TimeOfDay = TimeOfDay;
         Working.Schedule.HourlyInterval = HourlyInterval;
+        Working.Schedule.PinWeeklyDay(DateTime.Now);
         // Grace settings are wizard-state too — they have to follow
         // the user across an Easy↔Advanced toggle, otherwise editing
         // the field in Easy and then switching to Advanced loses the
@@ -616,6 +624,17 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             if (!ValidateCurrentStep()) return;
         }
 
+        // An existing backup: as the Advanced editor, never change it under
+        // a running backup (review, 30 November 2026).
+        var existing = ServiceLocator.Config.Current.Backups.Any(b => b.Id == Working.Id);
+        if (existing && ServiceLocator.Orchestrator.IsRunning(Working.Id))
+        {
+            if (Owner() is { } owner)
+                await Views.DestructiveConfirmWindow.ShowInfoAsync(owner, "This backup is running",
+                    "Wait for it to finish (or stop it from the Backups list) before saving changes.");
+            return;
+        }
+
         SaveBusy = true;
         SaveStatus = "Saving your backup…";
         try
@@ -628,19 +647,17 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             Working.SourcePaths = sourcePaths;
             // Storage names derived from destination Id — see
             // BuildSnapshot above + StorageNameForDestination.
-            Working.Targets = SelectedDestinations
-                .Select(d => new BackupTarget
-                {
-                    DestinationId = d.Id,
-                    StorageName = StorageNameForDestination(d),
-                })
-                .ToList();
+            Working.Targets = TargetsKeepingExisting();
             Working.Schedule.Frequency = Frequency;
             Working.Schedule.TimeOfDay = TimeOfDay;
             Working.Schedule.HourlyInterval = HourlyInterval;
+            Working.Schedule.PinWeeklyDay(DateTime.Now);
             Working.SkipNotificationGraceDays = SkipNotificationGraceDays;
             Working.SkipNotificationGraceResetUtc = SkipNotificationGraceResetUtc;
-            Working.Enabled = true;
+            // A new backup runs on its schedule; an existing one keeps its
+            // choice (Easy mode has no switch for it): saving here turned a
+            // backup set to "not automatic" back on (review, 30 November 2026).
+            if (!existing) Working.Enabled = true;
 
             // Lock in the snapshot id seed from the EXISTING name (if
             // any) before we overwrite it with the freshly-computed

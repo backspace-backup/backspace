@@ -132,6 +132,12 @@ public static class FilterTranslator
     internal static string? RequiredText(string glob)
     {
         glob = glob.Replace('\\', '/');
+        // A rule restic cleans first ("a//b", "a/./b", "a/..") has no fixed
+        // text a real path must contain: no shortcut, the pattern decides.
+        // Taken raw, Simulate said such a rule kept files restic left out
+        // (review, 30 November 2026).
+        if (glob.Contains("//") || glob.Contains("/./") || glob.EndsWith("/.", StringComparison.Ordinal)
+            || glob.StartsWith("./", StringComparison.Ordinal) || glob.Contains("..")) return null;
         string best = "";
         var run = new StringBuilder();
         void End()

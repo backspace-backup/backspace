@@ -327,7 +327,9 @@ internal static class WindowsUpdateRuntime
 
     internal static WindowsUpdatePackage.Plan ReadPlan(string path)
     {
-        var plan = JsonSerializer.Deserialize<WindowsUpdatePackage.Plan>(File.ReadAllText(path))
+        // Held by Dropbox or a scanner: waited out (U135) instead of
+        // stopping Backspace from starting.
+        var plan = JsonSerializer.Deserialize<WindowsUpdatePackage.Plan>(FileAccessRetry.Get(() => File.ReadAllText(path), path))
             ?? throw new InvalidDataException("Missing update record.");
         WindowsUpdatePackage.ValidateLocation(plan);
         if (!Path.GetFullPath(path).Equals(Path.Combine(plan.Work, "plan.json"), StringComparison.OrdinalIgnoreCase))
@@ -351,7 +353,7 @@ internal static class WindowsUpdateRuntime
             // authorize file changes, and those still receive full validation.
             WindowsUpdatePackage.RejectReparse(work);
             WindowsUpdatePackage.RejectReparse(path);
-            using (var record = JsonDocument.Parse(File.ReadAllText(path)))
+            using (var record = JsonDocument.Parse(FileAccessRetry.Get(() => File.ReadAllText(path), path)))
             {
                 if (record.RootElement.TryGetProperty("State", out var state)
                     && state.GetString() is "Prepared" or "Installed" or "RolledBack") continue;

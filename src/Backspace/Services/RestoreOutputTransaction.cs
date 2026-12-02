@@ -34,6 +34,12 @@ internal sealed class RestoreOutputTransaction
         var missing = new Stack<string>();
         for (var p = Path.GetFullPath(path); !Directory.Exists(p); p = Path.GetDirectoryName(p)!)
         {
+            // The drive or share went away (unplugged, disconnected): its root
+            // has no parent, and this looped until memory ran out, so the
+            // originals already moved aside were never put back (review,
+            // 30 November 2026).
+            if (p is null || Path.GetPathRoot(p) == p)
+                throw new IOException("The restore destination is no longer available: " + path);
             if (File.Exists(p)) throw new IOException("A file occupies a restore folder: " + p);
             missing.Push(p);
         }
@@ -137,7 +143,7 @@ internal sealed class RestoreOutputTransaction
             }
             catch (Exception ex) { errors.Add(ex.Message); }
         }
-        if (errors.Count > 0)        if (errors.Count > 0)
+        if (errors.Count > 0)
             throw new IOException("Restore was cancelled, but some files need attention. Recovery copies are kept in "
                 + string.Join(", ", _roots.Values) + ". " + string.Join(" ", errors));
         CleanupRoots();

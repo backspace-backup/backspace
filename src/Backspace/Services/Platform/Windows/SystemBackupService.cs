@@ -353,17 +353,40 @@ internal sealed class SystemBackupService : ServiceBase
         {
             for (var i = 0; i < CommandInstances; i++)
                 listeners.Add(BackupServicePipe.CreateListener(name, _binding.ServiceSid, _binding.OwnerSid, first: i == 0, instances: CommandInstances));
-            await Task.WhenAll(listeners.Select(ServeAsync)).ConfigureAwait(false);
+            await Task.WhenAll(Enumerable.Range(0, listeners.Count).Select(i => ServeAsync(listeners, i, name))).ConfigureAwait(false);
         }
         finally { foreach (var listener in listeners) listener.Dispose(); }
     }
 
-    private async Task ServeAsync(System.IO.Pipes.NamedPipeServerStream listener)
+    private async Task ServeAsync(List<System.IO.Pipes.NamedPipeServerStream> listeners, int index, string name)
     {
+        var listener = listeners[index];
         while (!_stop.IsCancellationRequested)
         {
             try { await listener.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
+            catch (IOException)
+            {
+                // A client gone before it was accepted leaves this instance
+                // unusable: replace it after a pause, never a busy loop
+                // (review, 30 November 2026).
+                listener.Dispose();
+                while (true)
+                {
+                    try { await Task.Delay(100, _stop.Token).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
+                    try
+                    {
+                        listener = listeners[index] = BackupServicePipe.CreateListener(name, _binding.ServiceSid, _binding.OwnerSid, first: false, instances: CommandInstances);
+                        break;
+                    }
+                    catch (Exception ex) when (ex is IOException or Win32Exception or UnauthorizedAccessException)
+                    {
+                        AppLogger.For<SystemBackupService>().Warning(ex, "A command pipe instance could not be replaced yet; trying again");
+                        try { await Task.Delay(TimeSpan.FromSeconds(5), _stop.Token).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
+                    }
+                }
+                continue;
+            }
             byte[]? request = null;
             try
             {
@@ -376,11 +399,14 @@ internal sealed class SystemBackupService : ServiceBase
                     : Dispatch(request);
                 await BackupServicePipe.SendResponseAsync(listener, reply, TimeSpan.FromSeconds(10), _stop.Token).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is IOException or OperationCanceledException or UnauthorizedAccessException) { }
+            // A bad message (InvalidDataException) took this listener away
+            // for good, and the service with the last one (review, 30 November 2026).
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or UnauthorizedAccessException
+                or InvalidDataException or System.TimeoutException) { }
             finally
             {
                 if (request is not null) CryptographicOperations.ZeroMemory(request);
-                listener.Disconnect();
+                try { listener.Disconnect(); } catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
             }
         }
     }
@@ -660,7 +686,17 @@ internal sealed class SystemBackupService : ServiceBase
         }
         catch (EndOfStreamException) { }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
-        catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "Live worker activity could not be read"); }
+        catch (Exception ex)
+        {
+            AppLogger.For<SystemBackupService>().Warning(ex, "Live worker activity could not be read");
+            // Keep emptying its output until it ends: with nobody reading, the
+            // worker's next write blocked once the pipe was full, and it never
+            // exited, so its backup stayed "running" and was refused on every
+            // schedule (review, 30 November 2026). A worker waiting a minute
+            // for a file Dropbox holds, before its first frame, got here.
+            try { await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null).ConfigureAwait(false); }
+            catch (Exception drain) when (drain is IOException or ObjectDisposedException or InvalidOperationException) { }
+        }
     }
 
     private async Task ObserveWorkerAsync(WorkerRun run, Process process, Task progress)
@@ -848,7 +884,7 @@ internal sealed class SystemBackupService : ServiceBase
                     var left = deadline - DateTime.UtcNow;
                     if (!child.WaitForExit(left > TimeSpan.Zero ? left : TimeSpan.Zero)) child.Kill(entireProcessTree: true);
                 }
-                catch (InvalidOperationException) { }
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { }
             }
         }
         try { _lifetime?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }

@@ -39,18 +39,37 @@ internal sealed class ServiceNotificationProtocol(ServiceNotificationQueue queue
 
     internal async Task ServeAsync(ServiceWorkerBinding binding, CancellationToken stop)
     {
-        using var listener = BackupServicePipe.CreateListener(binding.ServiceName + "-notifications", binding.ServiceSid, binding.OwnerSid);
+        var name = binding.ServiceName + "-notifications";
+        var listener = BackupServicePipe.CreateListener(name, binding.ServiceSid, binding.OwnerSid);
+        try
+        {
         while (!stop.IsCancellationRequested)
         {
-            await listener.WaitForConnectionAsync(stop).ConfigureAwait(false);
+            // A client that connects and leaves at once, or one bad message,
+            // ended this loop and with it the whole service (review,
+            // 30 November 2026): every connection's failure is its own.
+            try { await listener.WaitForConnectionAsync(stop).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
+            catch (IOException)
+            {
+                // The pipe is left unusable (a client gone before it was
+                // accepted): a new one, after a pause, never a busy loop.
+                listener.Dispose();
+                try { await Task.Delay(100, stop).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
+                listener = BackupServicePipe.CreateListener(name, binding.ServiceSid, binding.OwnerSid);
+                continue;
+            }
             try
             {
                 var bytes = await BackupServicePipe.ReadMessageAsync(listener, TimeSpan.FromSeconds(10), stop).ConfigureAwait(false);
                 await BackupServicePipe.SendResponseAsync(listener, Dispatch(bytes), TimeSpan.FromSeconds(10), stop).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is IOException or OperationCanceledException or UnauthorizedAccessException) { }
-            finally { listener.Disconnect(); }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or UnauthorizedAccessException
+                or InvalidDataException or System.TimeoutException) { }
+            finally { try { listener.Disconnect(); } catch (Exception ex) when (ex is IOException or InvalidOperationException) { } }
         }
+        }
+        finally { listener.Dispose(); }
     }
 
     internal static async Task<Response> SendAsync(ServiceWorkerBinding binding, Request request, CancellationToken token)
