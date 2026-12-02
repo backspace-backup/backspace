@@ -223,6 +223,14 @@ public sealed class CodeReviewRoundTests
         Assert.True(KnownRepositories.Knows(legacy, @"E:\Backup", setting));
         // Never seen: free to set up.
         Assert.False(KnownRepositories.SameFolderOtherLetter("new-" + repoId, @"F:\Backup", driveFollowsName: true, setting));
+        // "Start a new backup here": forgotten, so it is asked again.
+        KnownRepositories.Forget(repoId);
+        Assert.False(KnownRepositories.Knows(repoId, @"E:\Backup", setting));
+        Assert.False(KnownRepositories.SameFolderOtherLetter(repoId, @"F:\Backup", driveFollowsName: true, setting));
+        // Another cloud account signed in: another setting.
+        var cloud = new Destination { Kind = DestinationKind.OneDrivePersonal, PathOrSubpath = "Backups", OneDriveDriveId = "a" };
+        var otherAccount = new Destination { Kind = DestinationKind.OneDrivePersonal, PathOrSubpath = "Backups", OneDriveDriveId = "b" };
+        Assert.NotEqual(ResticEngine.RepositorySetting(cloud), ResticEngine.RepositorySetting(otherAccount));
     }
 
     /// <summary>A queued "Run when ready" list held by another program was
