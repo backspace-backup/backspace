@@ -124,7 +124,10 @@ internal static class DriveRepositoryGuard
             if (RepositoryPath(destination) is { } repo && HasRepository(repo))
                 TryDelete(repo, backup.Id, AcceptedSuffix);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { }
+        // Left behind, the go-ahead would let a later run start afresh there
+        // if the repository went missing: say so (review, 1 December 2026).
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        { AppLogger.For(nameof(DriveRepositoryGuard)).Warning(ex, "Could not remove the go-ahead for {Destination}", destination.Name); }
     }
 
     /// <summary>True when an earlier backup of <paramref name="backup"/> to
