@@ -191,10 +191,13 @@ public sealed partial class ResticEngine
             {
                 try
                 {
-                    await RepositoryAccess.ExclusiveAsync(ct).ConfigureAwait(false);
-                    using var change = SnapshotReaders.TryBeginChange(destination, storageName, out var inUse);
-                    if (change is not null)
-                        cleanup = cleanup.Plus(new(await ReconcileSourcesAsync(restic, repoId, repository, backup, destination, storageName, ct, lineSink).ConfigureAwait(false), 0));
+                    cleanup = cleanup.Plus(new(await ReconcileSourcesAsync(restic, repoId, repository, backup, destination, storageName, ct, lineSink,
+                        acting: async () =>
+                        {
+                            await RepositoryAccess.ExclusiveAsync(ct).ConfigureAwait(false);
+                            // Not while a snapshot here is mounted or restored: done at a later backup.
+                            return SnapshotReaders.TryBeginChange(destination, storageName, out _);
+                        }).ConfigureAwait(false), 0));
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
