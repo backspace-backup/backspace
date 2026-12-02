@@ -232,8 +232,12 @@ Two more rules apply to every policy:
   spelling of the same path (`D:\photos` for `D:\Photos` on Windows) is the
   same folder: its earlier backups join it at its next backup, and Restore
   lists them with it.
-  Removing a destination from a backup, or deleting the backup, keeps what is
-  stored there; **Erase** in the backup editor removes it.
+  Removing a whole backup erases every copy it stored, and removing a
+  destination (Destinations page) erases what its backups stored there, both
+  after you type OK. Removing a destination from one backup (the trash button
+  in its editor) asks whether to erase what that backup stored there (then
+  type OK) or keep it. Only snapshots are removed, inside the backup's storage:
+  never your files, and never other folders, even with the same name.
 
 The log ends the cleanup with what it removed ("[cleanup] 2 old backups removed
 · 1.3 GB freed in the storage"), and the backup’s **History** adds "1.3 GB
