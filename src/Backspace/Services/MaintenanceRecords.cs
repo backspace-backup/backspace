@@ -213,9 +213,17 @@ internal static class KnownRepositories
 {
     internal static string FilePath => Path.Combine(EngineWorkPaths.Root, "repositories.json");
 
-    internal static bool Knows(string repoId, CancellationToken ct = default)
+    /// <summary>This computer knows the repository at <paramref name="uri"/>.
+    /// A destination moved to another folder keeps its id: known by id
+    /// alone, the new place was never set up ("Start fresh here?"), and
+    /// every backup there failed (review, 1 December 2026).</summary>
+    internal static bool Knows(string repoId, string uri, CancellationToken ct = default)
     {
-        try { return Read(FilePath, ct).Repositories.ContainsKey(repoId); }
+        try
+        {
+            return Read(FilePath, ct).Repositories.TryGetValue(repoId, out var entry)
+                && string.Equals(entry.Uri, uri, StringComparison.Ordinal);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             AppLogger.For(nameof(KnownRepositories)).Warning(ex, "Could not read {Path}; the repository is checked again", FilePath);

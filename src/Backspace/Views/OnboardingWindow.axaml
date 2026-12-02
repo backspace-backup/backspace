@@ -314,7 +314,7 @@
                  including before the first skipped run. Expired grace
                  permits warning notifications; it never changes Skipped
                  into Failed. Reset starts a fresh window on Save. -->
-            <Border x:Name="GraceSettings" Background="{DynamicResource BS.Brush.Surface2}"
+            <Border x:Name="GraceSettings" Background="{DynamicResource BS.Brush.CardBandTint}"
                     CornerRadius="8" Padding="14,12"
                     IsVisible="{Binding ShowGraceBlock}">
               <StackPanel Spacing="10">

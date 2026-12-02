@@ -16,6 +16,7 @@ internal sealed class ServiceRunJournal(string dataDirectory)
             var directory = Path.Combine(dataDirectory, "service-run-receipts");
             Directory.CreateDirectory(directory);
             WriteAtomic(Path.Combine(directory, result.RunId + ".json"), bytes);
+            PruneOldReceipts(directory);
         }
         WriteAtomic(Path.Combine(dataDirectory, "service-run-status.json"), bytes);
     }
@@ -33,6 +34,28 @@ internal sealed class ServiceRunJournal(string dataDirectory)
         if (result.RunId != runId || !IsTerminal(result.State))
             throw new InvalidDataException("The saved receipt does not match this finished run.");
         return bytes;
+    }
+
+    /// <summary>How long a finished run's receipt waits to be collected: the
+    /// window or command line asks within moments of the run's end.</summary>
+    internal static readonly TimeSpan ReceiptKept = TimeSpan.FromDays(7);
+
+    /// <summary>One receipt per run piled up for ever in the portable folder
+    /// (review, 30 November 2026): one a week old has long been collected or
+    /// never will be.</summary>
+    internal static void PruneOldReceipts(string directory)
+    {
+        try
+        {
+            var cutoff = DateTime.UtcNow - ReceiptKept;
+            foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+            {
+                if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out _)) continue;
+                try { if (File.GetLastWriteTimeUtc(file) < cutoff) File.Delete(file); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static FileStream? OpenIfPresent(string path)

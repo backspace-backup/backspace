@@ -891,7 +891,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     private void ApplyStoredRunState(Backup saved)
     {
         if (IsRunning && !IsChecking) return;
-        var ended = _checkRuns.Where(r => r.BackupId == saved.Id && r.Kind == RunKind.Backup
+        var ended = RestorableRuns.SinceErase(saved, _checkRuns).Where(r => r.BackupId == saved.Id && r.Kind == RunKind.Backup
             && r.EndedUtc is not null && r.EndedUtc >= r.StartedUtc
             && r.Status is BackupRunStatus.Success or BackupRunStatus.Warning or BackupRunStatus.Failed or BackupRunStatus.Skipped)
             .OrderByDescending(r => r.StartedUtc).ThenByDescending(r => r.EndedUtc).ToList();
@@ -1118,12 +1118,19 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             return;
         }
         FailedCheck = state.Tone == "fail" ? state.Failed : null;
+        var pendingChanged = _checksPending != state.Pending;
         _checksPending = state.Pending;
         VerifyLabel = state.Label; VerifyClass = state.Tone;
         VerifyIconClass = state.StoppedByYou ? "stopped" : state.Tone;
         CheckScopeLabel = state.Scope; VerifyDetails = state.Details;
         CheckCompletedLabel = state.Completed; CheckCompletedClass = state.CompletedTone;
+        // The banner's health reads it: with the tone unchanged, it was
+        // not told (review, 30 November 2026).
+        if (pendingChanged) OnPropertyChanged(nameof(ChecksPending));
     }
+
+    /// <summary>Some check has not yet passed once since the first backup (U283).</summary>
+    public bool ChecksPending => _checksPending;
 
     /// <param name="startedUtc">When the run started, if known (the
     /// background service's activity); otherwise the orchestrator's run, or
@@ -1458,6 +1465,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         if (_mountRegistry is not null) _mountRegistry.Changed -= OnMountChanged;
         if (_progressHandler is not null)
             ServiceLocator.Progress.Updated -= _progressHandler;
+        // A test restore's session outlives the card: it kept the card alive
+        // and updating (review, 30 November 2026).
+        if (_testSession is not null) { _testSession.PropertyChanged -= OnTestSessionChanged; _testSession = null; }
     }
 
     /// <summary>
@@ -1834,21 +1844,29 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         public void ShowEstimate(SourceSizeRules rules)
         {
             _measured = false;
+            _wantedRules = rules;
             if (ServiceLocator.SizeProbe is not { } probe) return;
             if (probe.TryGetCached(Path, rules) is { } cached) { ApplyEstimate(cached); return; }
             if (_estimating) return;
             _estimating = true;
             _ = Task.Run(async () =>
             {
-                try
-                {
-                    var result = await probe.GetOrComputeAsync(Path, CancellationToken.None, rules: rules);
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() => ApplyEstimate(result));
-                }
+                SourceSizeResult? result = null;
+                try { result = await probe.GetOrComputeAsync(Path, CancellationToken.None, rules: rules); }
                 catch (Exception) { }
-                finally { _estimating = false; }
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    _estimating = false;
+                    // Rules changed while this one was measured: the request
+                    // made meanwhile was dropped and the size shown was for
+                    // the old rules (review, 30 November 2026).
+                    if (_wantedRules is { } wanted && wanted != rules) { ShowEstimate(wanted); return; }
+                    if (result is { } measured) ApplyEstimate(measured);
+                });
             });
         }
+
+        private SourceSizeRules? _wantedRules;
 
         private void ApplyEstimate(SourceSizeResult result)
         {

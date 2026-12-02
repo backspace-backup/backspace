@@ -72,7 +72,8 @@ public static class BackupCheckHistory
     {
         var entries = new List<BackupCheckEntry>();
         // A check you stopped is not a result (U242).
-        foreach (var run in history.Where(r => r.BackupId == backup.Id && r.EndedUtc is not null && !r.StoppedByYou))
+        // Checks of storage since erased say nothing about what is stored now.
+        foreach (var run in RestorableRuns.SinceErase(backup, history).Where(r => r.BackupId == backup.Id && r.EndedUtc is not null && !r.StoppedByYou))
         {
             // A check that could not reach its destination (no network, a
             // name that did not resolve) found nothing about the backup: no

@@ -163,6 +163,9 @@ internal sealed class BackupLiveProgress
     /// say backed up").</summary>
     internal bool FirstBackup { get; set; }
 
+    /// <summary>New and changed files named as they were backed up (U285).</summary>
+    internal long NamedFiles { get; set; }
+
     /// <summary>"checked", or "backed up" on a first backup (U280).</summary>
     private static string Verb(bool firstBackup) => firstBackup ? "backed up" : "checked";
 

@@ -220,7 +220,7 @@ public sealed class StorageCleaner
     /// </summary>
     private void PublishRunRecord(
         string bucketName, string bucketId, RunLogSession session,
-        CleanupReport report, string summary)
+        CleanupReport report, string summary, string? erasedDestinationId = null, string? erasedStorageName = null)
     {
         if (LogStore is null) return;
         var status = report.Errors.Count > 0 ? BackupRunStatus.Warning : BackupRunStatus.Success;
@@ -235,6 +235,8 @@ public sealed class StorageCleaner
             Summary = summary,
             LogPath = session.Path,
             Errors = new List<string>(report.Errors),
+            ErasedDestinationId = erasedDestinationId,
+            ErasedStorageName = erasedStorageName,
         };
         try { LogStore.AppendRun(record); }
         catch (Exception ex) { _log.Warning(ex, "Failed to append Erase RunRecord to log store"); }
@@ -283,7 +285,8 @@ public sealed class StorageCleaner
             session, report,
             summary: $"Erased «{backup.Name}» from «{destination.Name}»: "
                     + $"{report.DeletedSnapshotIds.Count} snapshot id(s) removed"
-                    + (report.Errors.Count > 0 ? $", {report.Errors.Count} error(s)" : ""));
+                    + (report.Errors.Count > 0 ? $", {report.Errors.Count} error(s)" : ""),
+            erasedDestinationId: destination.Id, erasedStorageName: storageName);
         return report;
     }
 

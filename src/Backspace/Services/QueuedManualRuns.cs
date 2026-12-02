@@ -24,17 +24,22 @@ internal static class QueuedManualRuns
     {
         lock (Gate)
         {
-            try
-            {
-                if (!File.Exists(PathOf)) return [];
-                return JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(PathOf)) ?? [];
-            }
+            try { return Read(); }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
             {
                 AppLogger.For(nameof(QueuedManualRuns)).Warning(ex, "Queued runs could not be read");
                 return [];
             }
         }
+    }
+
+    /// <summary>The list on disk; a file another program holds is waited
+    /// out (U135). Read as empty, a change wrote that empty list back and
+    /// every other queued run was lost (review, 30 November 2026).</summary>
+    private static List<Entry> Read()
+    {
+        var text = FileAccessRetry.Get(() => File.Exists(PathOf) ? File.ReadAllText(PathOf) : null, PathOf);
+        return text is null ? [] : JsonSerializer.Deserialize<List<Entry>>(text) ?? [];
     }
 
     internal static void Add(Entry entry) => Change(list => { list.RemoveAll(e => e.BackupId == entry.BackupId); list.Add(entry); });
@@ -47,7 +52,15 @@ internal static class QueuedManualRuns
         {
             try
             {
-                var list = Load().ToList();
+                List<Entry> list;
+                // Unreadable (not held: damaged): it starts afresh; held, it
+                // was waited for above and nothing is lost.
+                try { list = Read(); }
+                catch (JsonException ex)
+                {
+                    AppLogger.For(nameof(QueuedManualRuns)).Warning(ex, "Queued runs could not be read; starting the list afresh");
+                    list = [];
+                }
                 change(list);
                 if (list.Count == 0) { FileAccessRetry.DeleteIfExists(PathOf); return; }
                 TestRestoreContext.WriteAtomic(PathOf, list);

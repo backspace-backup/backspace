@@ -1346,6 +1346,14 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             foreach (var src in pickedSources)
             {
                 if (_cts.Token.IsCancellationRequested) break;
+                // One source's failure undoes the whole restore at the end:
+                // restoring the others meanwhile only did work, sometimes
+                // over originals, to be undone (review, 30 November 2026).
+                if (_control!.RollbackRequired)
+                {
+                    sourceErrors.Add("The remaining sources were not restored: an earlier source failed, so this restore is being undone.");
+                    break;
+                }
                 _control!.ContinueNextBatch();
                 await _control.WaitWhilePausedAsync(_cts.Token);
                 SelectedSourcePath = src;
@@ -1493,6 +1501,10 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                     .Where(o => !string.IsNullOrWhiteSpace(o.ErrorMessage)).Select(o => o.ErrorMessage!))),
             };
         }
+        // Cancelled while waiting for maintenance or while paused between
+        // sources: escaped the command, and the wizard stayed on its
+        // progress step with no result (review, 30 November 2026).
+        catch (OperationCanceledException) { /* user cancelled */ }
         finally
         {
             engine.Log -= OnEngineLog;
