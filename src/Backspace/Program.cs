@@ -524,7 +524,7 @@ internal static class Program
         }
         if (!await ValidateUnattendedSecretsAsync().ConfigureAwait(false)) return 4;
         var backup = ServiceLocator.Config.Current.Backups
-            .FirstOrDefault(b => b.Name == backupName);
+            .FirstOrDefault(b => string.Equals(b.Name, backupName, StringComparison.OrdinalIgnoreCase)); // as --run
         if (backup is null)
         {
             Console.Error.WriteLine($"No backup named '{backupName}' found.");
@@ -549,6 +549,14 @@ internal static class Program
         catch (OperationCanceledException)
         {
             Console.WriteLine($"{backup.Name}: cancelled");
+            return 1;
+        }
+        // Any other failure is a failed run (exit 1), as for --run, not a
+        // crash with a Windows error report (review, 30 November 2026).
+        catch (Exception ex)
+        {
+            AppLogger.For("Program").Error(ex, "{Kind} of {Backup} failed", kind, backup.Name);
+            Console.Error.WriteLine($"{backup.Name}: {ex.Message}");
             return 1;
         }
     }

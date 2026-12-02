@@ -181,10 +181,11 @@ public sealed class LogStore
             try { previous = ReadHistory(file); }
             catch (JsonException ex)
             {
-                var preserved = file + $".broken.{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}";
-                // Do not replace even corrupt history if its recovery copy failed.
-                File.Copy(file, preserved, overwrite: false);
-                AppLogger.For<LogStore>().Error(ex, "Corrupt history preserved at {Preserved}", preserved);
+                // Do not replace even corrupt history if its recovery copy
+                // failed. The broken list may be a pending or previous copy
+                // with no history.json beside it: keep every one.
+                var preserved = RunHistoryFile.PreserveBroken(file);
+                AppLogger.For<LogStore>().Error(ex, "Corrupt history preserved at {Preserved}", string.Join(", ", preserved));
                 previous = new();
             }
             var all = previous.Where(r => r.Id != record.Id).Append(record).OrderByDescending(r => r.StartedUtc).ToList();
@@ -195,7 +196,18 @@ public sealed class LogStore
             var timelineSaved = false;
             try
             {
-                var timeline = ReadHistory(timelinePath).Concat(all).GroupBy(r => r.Id)
+                List<RunRecord> earlier;
+                try { earlier = ReadHistory(timelinePath); }
+                catch (JsonException ex)
+                {
+                    // A corrupt timeline failed every later append, so no
+                    // run was recorded any more (review, 30 November 2026):
+                    // keep a copy and start it afresh from the detailed history.
+                    var preserved = RunHistoryFile.PreserveBroken(timelinePath);
+                    AppLogger.For<LogStore>().Error(ex, "Corrupt timeline preserved at {Preserved}", string.Join(", ", preserved));
+                    earlier = new();
+                }
+                var timeline = earlier.Concat(all).GroupBy(r => r.Id)
                     .Select(g => g.Last()).OrderByDescending(r => r.StartedUtc)
                     .Select(r => new RunRecord
                     {
@@ -206,7 +218,7 @@ public sealed class LogStore
                         // What it added and freed stays after its log expires (U142).
                         FilesNew = r.FilesNew, FilesModified = r.FilesModified, BytesUploaded = r.BytesUploaded,
                         SnapshotsRemoved = r.SnapshotsRemoved, BytesFreed = r.BytesFreed, QueuedFor = r.QueuedFor,
-                        Notes = r.Notes,
+                        Notes = r.Notes, ErasedDestinationId = r.ErasedDestinationId, ErasedStorageName = r.ErasedStorageName,
                     }).ToList();
                 WriteTimeline(timelinePath, timeline);
                 timelineSaved = true;
@@ -310,9 +322,19 @@ public sealed class LogStore
             foreach (var directory in Directory.EnumerateDirectories(EngineLogsRoot))
             {
                 var history = Path.Combine(directory, "history.json");
-                using var transaction = StateFileLock.Acquire(history);
-                merged.AddRange(ReadHistory(Path.Combine(directory, "timeline.json")).Where(r => r.BackupId == backupId));
-                merged.AddRange(ReadHistory(history).Where(r => r.BackupId == backupId));
+                // One folder's unreadable file must not hide every other
+                // folder's runs (review, 30 November 2026), as in LoadHistoryByBackupId.
+                try
+                {
+                    using var transaction = StateFileLock.Acquire(history);
+                    try { merged.AddRange(ReadHistory(Path.Combine(directory, "timeline.json")).Where(r => r.BackupId == backupId)); }
+                    catch (JsonException ex) { AppLogger.For<LogStore>().Warning(ex, "Skipping unreadable timeline in {Directory}", directory); }
+                    merged.AddRange(ReadHistory(history).Where(r => r.BackupId == backupId));
+                }
+                catch (JsonException ex)
+                {
+                    AppLogger.For<LogStore>().Warning(ex, "Skipping unreadable history in {Directory}", directory);
+                }
             }
         }
         return WithServiceHistory(backupId, merged.GroupBy(r => r.Id).Select(g => g.Last()).OrderByDescending(r => r.StartedUtc).ToList());

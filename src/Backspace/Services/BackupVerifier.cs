@@ -523,6 +523,27 @@ public sealed class BackupVerifier
         return (all, revision, created, failures.Count == 0 ? null : string.Join("; ", failures));
     }
 
+    private const string CacheTagName = "CACHEDIR.TAG";
+    private const string CacheTagSignature = "Signature: 8a477f597d28d172789f06886806bc55";
+
+    /// <summary>A folder restic's --exclude-caches leaves out: it holds a
+    /// CACHEDIR.TAG starting with the standard signature.</summary>
+    internal static bool IsTaggedCache(string directory)
+    {
+        try
+        {
+            var tag = Path.Combine(directory, CacheTagName);
+            if (!File.Exists(tag)) return false;
+            using var stream = new FileStream(tag, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new byte[CacheTagSignature.Length];
+            var read = 0;
+            int n;
+            while (read < buffer.Length && (n = stream.Read(buffer, read, buffer.Length - read)) > 0) read += n;
+            return read == buffer.Length && System.Text.Encoding.ASCII.GetString(buffer) == CacheTagSignature;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     internal static List<FileVerifyResult> FindMissingSnapshotFiles(Backup backup, string sourceRoot,
         IReadOnlyList<RevisionFile> snapshot, DateTime capturedUtc, CancellationToken ct)
     {
@@ -539,17 +560,30 @@ public sealed class BackupVerifier
         {
             ct.ThrowIfCancellationRequested();
             var directory = stack.Pop();
-            foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+            // The backup runs with --exclude-caches: a folder tagged as a
+            // cache keeps only its tag file (review, 30 November 2026).
+            var cache = IsTaggedCache(directory);
+            // A folder that can't be read is left out, as restic leaves it
+            // (with a warning): it must not fail the whole check.
+            List<string> entries;
+            try { entries = Directory.EnumerateFileSystemEntries(directory, "*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }).ToList(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var entry in entries)
             {
                 ct.ThrowIfCancellationRequested();
-                var attributes = File.GetAttributes(entry);
+                FileAttributes attributes;
+                // Gone since it was listed: nothing to compare.
+                try { attributes = File.GetAttributes(entry); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
                 if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
                 var relative = Path.GetRelativePath(sourceRoot, entry).Replace('\\', '/');
                 var isDirectory = (attributes & FileAttributes.Directory) != 0;
+                if (cache && !string.Equals(Path.GetFileName(entry), CacheTagName, StringComparison.OrdinalIgnoreCase)) continue;
                 if (SavingsEstimator.IsExcluded(rules, FilterTranslator.ResticPath(entry) + (isDirectory ? "/" : ""))) continue;
                 if (isDirectory) { stack.Push(entry); continue; }
                 if (known.Contains(relative)) continue;
                 var file = new FileInfo(entry);
+                if (!file.Exists) continue;
                 // Files created or edited after capture belong to the next
                 // backup. Only flag an unchanged pre-existing omission.
                 if (file.LastWriteTimeUtc > capturedUtc || file.CreationTimeUtc > capturedUtc) continue;
@@ -1146,8 +1180,10 @@ public sealed class BackupVerifier
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            int n1 = f1.Read(b1, 0, BufSize);
-            int n2 = f2.Read(b2, 0, BufSize);
+            // Read never promises a full buffer (a network share returns
+            // less): fill each chunk before comparing.
+            int n1 = f1.ReadAtLeast(b1, BufSize, throwOnEndOfStream: false);
+            int n2 = f2.ReadAtLeast(b2, BufSize, throwOnEndOfStream: false);
             if (n1 != n2) return false;
             if (n1 == 0) return true;
             if (!b1.AsSpan(0, n1).SequenceEqual(b2.AsSpan(0, n2))) return false;

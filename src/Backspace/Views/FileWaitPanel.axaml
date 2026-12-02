@@ -14,7 +14,7 @@
                            Foreground="{DynamicResource BS.Brush.FgPrimary}" TextWrapping="Wrap"
                            VerticalAlignment="Center" Margin="0,0,20,0"/>
                 <Button Grid.Column="1" Content="{Binding StopLabel}" Command="{Binding StopCommand}"
-                        IsEnabled="{Binding CanStop}" Classes="secondary"/>
+                        IsEnabled="{Binding CanStop}" Classes="ghost"/>
               </Grid>
               <StackPanel IsVisible="{Binding ShowDetails}" Spacing="8">
                 <TextBlock Text="Windows won't let Backspace change this file yet. We'll keep trying and continue automatically when it becomes available."

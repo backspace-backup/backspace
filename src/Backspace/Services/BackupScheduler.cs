@@ -435,10 +435,15 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             startedAny = true;
         }
         if (leftDue || startedAny && parallel == 1) return MaxSleep;
-        ScheduleState saved;
-        lock (_sync) saved = ScheduleState.Load(options.StatePath);
+        List<ScheduleState.Entry> entries;
+        // A plan still running is left out: its time, once passed, made the
+        // loop wake every second until it ended, re-reading the schedule and
+        // every backup's history each time (review, 30 November 2026). Its
+        // end wakes the loop.
+        lock (_sync) entries = ScheduleState.Load(options.StatePath).Entries
+            .Where(e => !_running.ContainsKey(e.Key)).Select(e => e.Value).ToList();
         // Also when a destination that couldn't be reached is tried again (U226).
-        var next = saved.Entries.Count == 0 ? (DateTime?)null : saved.Entries.Values.Min(e =>
+        var next = entries.Count == 0 ? (DateTime?)null : entries.Min(e =>
             e is { Pending.Length: > 0, PendingNeedsChange: true, PendingSinceUtc: { } since } && since + SchedulePlanner.PendingLongestWait < e.NextUtc
                 ? since + SchedulePlanner.PendingLongestWait : e.NextUtc);
         if (next is not { } at) return MaxSleep;
@@ -549,7 +554,10 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         {
             // Read again: a run that ended meanwhile saved its own outcome.
             var state = ScheduleState.Load(options.StatePath);
-            previous = state.Entries[plan.Key];
+            // A check after its backup runs although its own schedule has no
+            // next time (and so no entry): it threw here on every pass
+            // (review, 30 November 2026).
+            previous = state.Entries.GetValueOrDefault(plan.Key) ?? new ScheduleState.Entry(now, "");
             // Waiting network destinations run beside the schedule: the
             // regular time stays as it is (U226).
             if (!pendingRun)

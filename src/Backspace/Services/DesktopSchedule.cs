@@ -45,6 +45,11 @@ internal static class DesktopSchedule
         TaskSchedulerService.Changed += _loop.Wake;
         // A backup you ran ended: a check may follow it now (U266).
         ServiceLocator.Orchestrator.RunEnded += (_, _) => _loop.Wake();
+        ServiceLocator.Orchestrator.ChecksAfterBackupEnded += _ => _loop.Wake();
+        // Runs left waiting for the saved passwords start once they are
+        // unlocked, not at the next unrelated wake, up to a day later
+        // (review, 30 November 2026).
+        SecretsStore.StateChanged += _ => _loop.Wake();
         ServiceLocator.Config.Changed += (_, _) => _loop.Wake();
 #if WINDOWS
         // Power, network and settings changes wake it (U185).
@@ -116,6 +121,9 @@ internal static class DesktopSchedule
     private static string? Blocked(SchedulePlan plan)
     {
         if (ServiceLocator.Orchestrator.IsRunning(plan.Backup.Id)) return "it is already running";
+        // Its checks run after the backup, in its own turn: a check planned
+        // meanwhile waits for them, then sees whether it is still needed.
+        if (ServiceLocator.Orchestrator.ChecksAfterBackupRunning(plan.Backup.Id)) return "its checks after the backup are running";
         if (VaultBlocked() is { } locked) return locked;
         return ScheduleConditions.Blocked(plan, ServiceLocator.Config.Current.Destinations,
             ScheduleConditions.OnBattery, ScheduleConditions.NetworkAvailable, ScheduleConditions.Metered);

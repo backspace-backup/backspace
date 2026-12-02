@@ -274,6 +274,10 @@ internal sealed class RepositoryAccess : IDisposable
         // rest would hold back the backups that go first (U267).
         await WaitAsync(() =>
         {
+            // A backup probing the mark at that very moment made the one try
+            // above fail, and the check then yielded to every backup that
+            // came after it (review, 30 November 2026): try again each time.
+            if (cleanup) MarkCheckFirst();
             if (_yieldsToBackups && WaitingBackup() is not null) return false;
             var taken = new List<(int Slot, CrossProcessGate Gate)>();
             for (var slot = 0; slot < BackupLimits.Maximum; slot++)

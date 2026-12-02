@@ -88,7 +88,8 @@ listings, the mounted drive's reads and every restore
   there is none (exit code 10), and only by a backup: a check or cleanup there fails with
   "There is no backup at this destination" (`ResticEngine.NoRepositoryMessage`, E71). The repositories this computer knows are in
   repositories.json in its engine folder (`KnownRepositories`), so later
-  backups skip that step.
+  backups skip that step, as long as the destination still points at the
+  same place (a destination moved to another folder is asked again).
 - The parent: the snapshot each plan's last finished backup made is remembered
   (`MaintenanceRecords`). Before the next backup, restic reads that one
   snapshot (`snapshots --json --no-lock <id>`: no lock, no list); it is the

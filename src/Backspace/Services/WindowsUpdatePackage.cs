@@ -191,13 +191,14 @@ internal static class WindowsUpdatePackage
         {
             using var request = Request(release.AssetUrl, api: false);
             first = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            if (first.IsSuccessStatusCode || release.ApiAssetUrl is null || (int)first.StatusCode < 500) { first.EnsureSuccessStatusCode(); return first; }
+            if (first.IsSuccessStatusCode || release.ApiAssetUrl is null || (int)first.StatusCode < 500) { if (!first.IsSuccessStatusCode) first.Dispose(); first.EnsureSuccessStatusCode(); return first; }
         }
         catch (HttpRequestException ex) when (release.ApiAssetUrl is not null && ex.StatusCode is null) { failure = ex; }
         AppLogger.For(nameof(WindowsUpdatePackage)).Warning(failure, "The update download from github.com failed ({Status}); trying GitHub's API", first?.StatusCode);
         first?.Dispose();
         using var retry = Request(release.ApiAssetUrl!, api: true);
         var second = await http.SendAsync(retry, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        if (!second.IsSuccessStatusCode) second.Dispose();
         second.EnsureSuccessStatusCode();
         return second;
     }
@@ -463,7 +464,11 @@ internal static class WindowsUpdatePackage
     internal static void SavePlan(Plan plan, Action<string, string, bool> moveFile, Action<int> delay)
     {
         var path = Path.Combine(plan.Work, "plan.json");
-        File.WriteAllText(path + ".new", JsonSerializer.Serialize(plan));
+        // A scanner holding the staged copy is waited out (U135): failing
+        // here after the launch rolled back an update that had worked
+        // (review, 30 November 2026).
+        var text = JsonSerializer.Serialize(plan);
+        FileAccessRetry.Run(() => File.WriteAllText(path + ".new", text), path + ".new");
         SavePlanReplacement(path + ".new", path, moveFile, delay);
     }
 

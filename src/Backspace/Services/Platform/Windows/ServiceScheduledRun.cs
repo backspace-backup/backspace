@@ -95,6 +95,10 @@ internal static class ServiceScheduledRun
     /// <summary>Shown while the service can't start the run yet.</summary>
     internal const string BusyReason = "waiting for the background service to start it";
 
+    /// <summary>How many lost status replies in a row are asked again before
+    /// the run's result counts as unknown.</summary>
+    internal const int StatusRetries = 3;
+
     internal static async Task<int> RunAsync(ServiceHostRequest start,
         Func<ServiceHostRequest, CancellationToken, Task<Response>> exchange,
         Func<CancellationToken, Task> delay, CancellationToken cancellation, Action<Response>? finishedResponse = null,
@@ -142,7 +146,23 @@ internal static class ServiceScheduledRun
                 if (response.Error is not null || response.State is not ("running" or "stopping"))
                     throw new IOException("The scheduled backup could not continue.");
                 await delay(cancellation).ConfigureAwait(false);
-                response = await exchange(new ServiceHostRequest(1, "run-status", RunId: runId), cancellation).ConfigureAwait(false);
+                // A status reply lost once (the service busy for a moment, its
+                // connections all taken) is asked again: giving up at once
+                // stopped a run that was going well, recorded as stopped by
+                // you (review, 30 November 2026). Repeated losses still end it.
+                for (var lost = 0; ; lost++)
+                {
+                    try
+                    {
+                        response = await exchange(new ServiceHostRequest(1, "run-status", RunId: runId), cancellation).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (Exception ex) when (lost < StatusRetries && !cancellation.IsCancellationRequested
+                        && ex is IOException or System.TimeoutException or OperationCanceledException)
+                    {
+                        await delay(cancellation).ConfigureAwait(false);
+                    }
+                }
             }
         }
         finally

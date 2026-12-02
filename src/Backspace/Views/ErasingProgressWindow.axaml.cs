@@ -26,7 +26,19 @@ public partial class ErasingProgressWindow : Window
     {
         InitializeComponent();
         TitleBlock.Text = title;
+        // The close button and Alt+F4 closed it while the erase went on, and
+        // the window behind it could start editing or erasing the same
+        // storage (review, 30 November 2026): it closes when the work ends.
+        // Only the person's own close is refused: Force quit and Windows
+        // signing out still close the app.
+        Closing += (_, e) =>
+        {
+            if (!_workDone && !e.IsProgrammatic && e.CloseReason == WindowCloseReason.WindowClosing && !App.QuitRequested)
+                e.Cancel = true;
+        };
     }
+
+    private bool _workDone;
 
     /// <summary>Update the live status line. Marshalled to the UI
     /// thread so the cleaner can call this from any context.</summary>
@@ -93,6 +105,7 @@ public partial class ErasingProgressWindow : Window
             // Closing inside the finally guarantees the modal
             // dismisses even if work() throws — a stuck modal would
             // brick the editor window.
+            dlg._workDone = true;
             try { dlg.Close(); } catch { }
             try { await dialogTask; } catch { }
         }

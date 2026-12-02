@@ -93,6 +93,10 @@ public sealed class TestRestoreService
                     ?? throw new IOException("Empty test restore journal.");
                 if (journal.State is not ("running" or "paused"))
                     throw new IOException("This restore check has already ended; it can't be resumed.");
+                // Saved as paused by an earlier version, resumed running: it
+                // said "Paused" while it ran (review, 30 November 2026).
+                if (journal.State == "paused" && control.State is not (RestoreControlState.Pausing or RestoreControlState.Paused))
+                    journal.State = "running";
             }
             var context = new TestRestoreContext(journal, journalPath, session,
                 Path.Combine(root, "history-" + TestRestoreContext.Hash(backup.Id) + ".json"), control, cts.Token)

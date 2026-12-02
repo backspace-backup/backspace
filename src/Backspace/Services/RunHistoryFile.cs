@@ -85,6 +85,23 @@ internal static class RunHistoryFile
         }
     }
 
+    /// <summary>Copies a list that can't be read (the file itself and any
+    /// pending or previous copy) beside it as ".broken." files before it is
+    /// started afresh; throws if a copy fails, so nothing is replaced unkept.
+    /// Returns the copies made.</summary>
+    internal static List<string> PreserveBroken(string path)
+    {
+        var stamp = $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}";
+        var copies = new List<string>();
+        foreach (var file in RecoveryFiles(path).Prepend(path).Where(File.Exists))
+        {
+            var preserved = file + ".broken." + stamp;
+            FileAccessRetry.Run(() => File.Copy(file, preserved, overwrite: false), file);
+            copies.Add(preserved);
+        }
+        return copies;
+    }
+
     private static bool IsKind(string path, string file, string kind) =>
         file.StartsWith(path + "." + kind + "-", StringComparison.OrdinalIgnoreCase);
 

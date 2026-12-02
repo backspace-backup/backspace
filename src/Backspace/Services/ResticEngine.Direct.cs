@@ -101,7 +101,8 @@ public sealed partial class ResticEngine
         }
         // Before retention can remove the previous snapshot.
         if (saved && VerboseLogFilter.IsVerboseOn() && !ct.IsCancellationRequested)
-            await WriteChangedFilesAsync(restic, repository, previous?.Id, snapshotId!, ct, lineSink).ConfigureAwait(false);
+            await WriteChangedFilesAsync(restic, repository, previous?.Id, snapshotId!, ct, lineSink,
+                namedLive: liveProgress.NamedFiles <= MaxNamedBackedUpFiles).ConfigureAwait(false);
         if (saved) await changes.SaveAsync(snapshotId!, liveProgress.MeasuredPace).ConfigureAwait(false);
         CleanupResult cleanup = default;
         if (status is BackupRunStatus.Success or BackupRunStatus.Warning && !ct.IsCancellationRequested)
@@ -229,6 +230,7 @@ public sealed partial class ResticEngine
         {
             watchEnd.Cancel();
             await watch.ConfigureAwait(false);
+            liveProgress.NamedFiles = Interlocked.Read(ref filesNamed);
         }
         if (stall is not null && !ct.IsCancellationRequested) throw stall;
         var (status, details) = BackupOutcome(result, summary);
@@ -409,7 +411,7 @@ public sealed partial class ResticEngine
     private async Task EnsureRepositoryAsync(string restic, string repoId, ResticRepository repository, Destination destination,
         CancellationToken ct, Action<string>? lineSink, bool mayCreate = true)
     {
-        if (KnownRepositories.Knows(repoId, ct)) return;
+        if (KnownRepositories.Knows(repoId, repository.Uri, ct)) return;
         var config = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["cat", "--no-lock", "config"]) { CaptureOutput = 64 * 1024 },
             lineSink, ct, gated: false, lockRecovery: false).ConfigureAwait(false);
         if (config.Cancelled) throw new OperationCanceledException(ct);
@@ -685,10 +687,17 @@ public sealed partial class ResticEngine
     /// a repository lock (snapshots never change). The list is streamed and
     /// not capped. A failure only leaves the list out.</summary>
     private async Task WriteChangedFilesAsync(string restic, ResticRepository repository, string? parentId, string snapshotId,
-        CancellationToken ct, Action<string>? lineSink)
+        CancellationToken ct, Action<string>? lineSink, bool namedLive = false)
     {
         void Write(string line) => Announce(line, lineSink);
         if (parentId == snapshotId) return;
+        // Every new or changed file was already named as it was backed up
+        // (U285): listed again here, each one appeared twice. What is left is
+        // what the backup itself can't name: removed files, and changes to a
+        // file's type or details only.
+        if (namedLive && parentId is null) return;
+        bool Kept(string line) => !namedLive || !(line.StartsWith(BackupLiveProgress.FilePrefix + "added: ", StringComparison.Ordinal)
+            || line.StartsWith(BackupLiveProgress.FilePrefix + "changed: ", StringComparison.Ordinal));
         try
         {
             var arguments = parentId is null
@@ -697,7 +706,7 @@ public sealed partial class ResticEngine
             var result = await ResticRunner.RunAsync(new ResticCommand(restic, repository, arguments), line =>
             {
                 if (line.StandardError) return;
-                if ((parentId is null ? BackupLiveProgress.ListedFileLine(line.Text) : BackupLiveProgress.FileLine(line.Text)) is { } file) Write(file);
+                if ((parentId is null ? BackupLiveProgress.ListedFileLine(line.Text) : BackupLiveProgress.FileLine(line.Text)) is { } file && Kept(file)) Write(file);
             }, Write, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             if (result.ExitCode != 0)

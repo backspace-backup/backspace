@@ -45,7 +45,14 @@ internal static class DisplayClock
     /// <summary>Paces Avalonia's render timer by the screen, once.</summary>
     internal static void Install(TopLevel top)
     {
-        if (_tried) return;
+        // A window reopened from the tray is a new one: the clock follows it,
+        // not the destroyed first window (review, 30 November 2026).
+        if (_tried)
+        {
+            if (IsActive && top.TryGetPlatformHandle() is { HandleDescriptor: "HWND" } current && current.Handle != IntPtr.Zero)
+                _window = current.Handle;
+            return;
+        }
         _tried = true;
         if (Environment.GetEnvironmentVariable("BACKSPACE_SLEEP_FRAMES") == "1") return;
         // Only a real Windows window: the test harness draws without one, and

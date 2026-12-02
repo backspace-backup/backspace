@@ -145,29 +145,11 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        // Edit a clone so cancel is actually cancel.
-        var clone = new Destination
-        {
-            Id = dest.Id,
-            Name = dest.Name,
-            Kind = dest.Kind,
-            PathOrSubpath = dest.PathOrSubpath,
-            ExpectedDriveLetter = dest.ExpectedDriveLetter,
-            ExpectedVolumeLabel = dest.ExpectedVolumeLabel,
-            Encrypted = dest.Encrypted,
-            S3Endpoint = dest.S3Endpoint,
-            S3Region = dest.S3Region,
-            S3Bucket = dest.S3Bucket,
-            S3AccessKeyRef = dest.S3AccessKeyRef,
-            S3SecretKeyRef = dest.S3SecretKeyRef,
-            NetworkUsername = dest.NetworkUsername,
-            NetworkPasswordRef = dest.NetworkPasswordRef,
-            OAuthTokenRef = dest.OAuthTokenRef,
-            StoragePasswordRef = dest.StoragePasswordRef,
-            LastTokenValidatedUtc = dest.LastTokenValidatedUtc,
-            CreatedUtc = dest.CreatedUtc,
-            LastUsedUtc = dest.LastUsedUtc,
-        };
+        // Edit a clone so cancel is actually cancel. A full copy: a hand-made
+        // one left out the cloud folder and OneDrive drive fields, so saving
+        // a Google Drive or OneDrive destination from here broke it ("older
+        // cloud connection") (review, 30 November 2026).
+        var clone = DestinationEditorViewModel.CopyOf(dest);
 
         var dlg = new DestinationEditorWindow(clone, isNew: false);
         var owner = Owner();

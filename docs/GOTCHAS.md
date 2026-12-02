@@ -484,7 +484,14 @@ locked file as missing, empty or corrupt (U135, 4 November 2026).
   operation. In the background service, which has no window, the retry logs
   a warning and ends only with the operation's stop token. Call it from a
   worker thread, not the UI thread.
-- `StateFileLock.Acquire` without a timeout waits as long as it takes.
+- `StateFileLock.Acquire` without a timeout waits as long as it takes for a
+  lock another process holds. On Windows any other error (a full disk, a
+  share gone) is thrown at once, not retried.
+- A file that reads but does not parse is damaged, not held. Keep a copy
+  first, then recover: the settings come back from the previous save's
+  `.bak` (`ConfigStore`), and a run history or timeline is copied to
+  `.broken.<time>` and started afresh (`RunHistoryFile.PreserveBroken`), so
+  later runs are still recorded.
 - `ServiceSetup.ReplaceRetrying` and `ServiceNotificationQueue.WriteRecord`
   go through the same retry. Write records to a fresh temporary name (a fixed
   `.tmp` name can itself be held), then move it over the record.

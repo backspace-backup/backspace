@@ -712,10 +712,11 @@ already sums up, the attempt count, the end time in UTC). Run logs always record
 details of past runs too. It is the same setting as **Settings → Logs &
 diagnostics → Show verbose diagnostic logs**, which also makes Backspace's own
 app log record debug lines from then on. While Verbose is on, each backup
-also records one line per file it added, changed or removed, with its full
-path, compared with the previous backup (a first backup lists every file).
-The list is read from the two snapshots right after the backup, so it adds a
-little time, and only Verbose shows it. **Clear view** appears on the live
+also names every file it added or changed, with its full path, as it backs
+it up, then, compared with the previous backup, the files it removed. The
+removed files are read from the two snapshots right after the backup, so
+that adds a little time, and only Verbose shows it. Past 100,000 new or
+changed files in one run, the full list comes after the backup instead. **Clear view** appears on the live
 view only; a saved run's log can't be cleared.
 
 A backup's **History** lists its runs, each backup with what it added

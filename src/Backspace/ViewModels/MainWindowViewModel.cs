@@ -242,16 +242,43 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (_disposed) return Task.CompletedTask;
         // A request during a read runs once more after it: the read in flight
         // may already have refreshed the page the person has just left.
-        if (_externalRefreshTask is { IsCompleted: false }) { _refreshAgain = true; return _externalRefreshTask; }
-        return _externalRefreshTask = RefreshExternalStateCoreAsync();
+        // The loop decides to stop under the same lock a new request takes:
+        // a request arriving as the last read ended was lost (review,
+        // 30 November 2026).
+        lock (_refreshGate)
+        {
+            if (_refreshRunning && _externalRefreshTask is not null) { _refreshAgain = true; return _externalRefreshTask; }
+            _refreshRunning = true;
+            _refreshAgain = false;
+            // Monitor locks are re-entrant: a read that ends at once can
+            // take the lock again on this thread.
+            return _externalRefreshTask = RefreshExternalStateCoreAsync();
+        }
     }
 
+    private readonly object _refreshGate = new();
     private bool _refreshAgain;
+    private bool _refreshRunning;
 
     private async Task RefreshExternalStateCoreAsync()
     {
-        do { _refreshAgain = false; await RefreshExternalStateOnceAsync().ConfigureAwait(false); }
-        while (_refreshAgain && !_disposed);
+        try
+        {
+            while (true)
+            {
+                await RefreshExternalStateOnceAsync().ConfigureAwait(false);
+                lock (_refreshGate)
+                {
+                    if (!_refreshAgain || _disposed) { _refreshRunning = false; return; }
+                    _refreshAgain = false;
+                }
+            }
+        }
+        catch
+        {
+            lock (_refreshGate) _refreshRunning = false;
+            throw;
+        }
     }
 
     private async Task RefreshExternalStateOnceAsync()

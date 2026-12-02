@@ -94,10 +94,15 @@ public sealed class BackupCheckHistoryTests
         Assert.Single(logs.LoadTimelineByBackupId(b.Id));
         var timeline = Path.Combine(Path.GetDirectoryName(logs.GetHistoryFile(b.Name))!, "timeline.json");
         File.WriteAllText(timeline, "broken history");
-        Assert.Throws<System.Text.Json.JsonException>(() => logs.LoadTimelineByBackupId(b.Id));
-        Assert.Throws<System.Text.Json.JsonException>(() => logs.AppendRun(Check(b, CheckDepth.RepositoryStructure, BackupRunStatus.Success)));
-        Assert.Equal("broken history", File.ReadAllText(timeline));
-        Assert.Single(logs.LoadHistoryByBackupId(b.Id));
+        // Review, 30 November 2026: a damaged timeline used to fail every
+        // later append, so no run was recorded any more. It is kept as a
+        // copy and started afresh; the detailed history still reads.
+        Assert.Single(logs.LoadTimelineByBackupId(b.Id));
+        logs.AppendRun(Check(b, CheckDepth.RepositoryStructure, BackupRunStatus.Success));
+        var preserved = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(timeline)!, "timeline.json.broken.*"));
+        Assert.Equal("broken history", File.ReadAllText(preserved));
+        Assert.Equal(2, logs.LoadHistoryByBackupId(b.Id).Count);
+        Assert.Equal(2, logs.LoadTimelineByBackupId(b.Id).Count);
     }
     [Theory] [InlineData(-1)] [InlineData(1)]
     public void Changed_original_date_skips_comparison_in_either_direction(int days)

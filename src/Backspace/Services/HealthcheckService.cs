@@ -48,11 +48,18 @@ public sealed class HealthcheckService
     private bool TryGetApiKey(out string key)
     {
         var @ref = _config.Current.Monitoring.HealthchecksApiKeyRef;
-        if (!string.IsNullOrEmpty(@ref) && _secrets.TryGet(@ref, out key!) && !string.IsNullOrEmpty(key))
+        KeyProblem = null;
+        try
         {
-            key = CleanApiKey(key);
-            if (key.Length > 0) return true;
+            if (!string.IsNullOrEmpty(@ref) && _secrets.TryGet(@ref, out key!) && !string.IsNullOrEmpty(key))
+            {
+                key = CleanApiKey(key);
+                if (key.Length > 0) return true;
+            }
         }
+        // Saved passwords locked: no key now. Escaping from the editor's
+        // button, this ended the app (review, 30 November 2026).
+        catch (VaultLockedException ex) { KeyProblem = ex.Message; }
         key = "";
         return false;
     }
@@ -69,6 +76,10 @@ public sealed class HealthcheckService
     /// <summary>Why the last attempt to create the checks failed, in plain
     /// words, or null (U187). Settings shows it.</summary>
     public string? LastProblem { get; private set; }
+
+    /// <summary>Why the saved API key could not be read at the last attempt
+    /// (the saved passwords locked), or null.</summary>
+    public string? KeyProblem { get; private set; }
 
     // ---- management ----
 
@@ -440,7 +451,7 @@ public sealed class HealthcheckService
             using var resp = await _http.SendAsync(req, ct);
             if (!resp.IsSuccessStatusCode)
             {
-                _log.Warning("Healthchecks ping {Suffix} rejected for check …{UuidTail}: HTTP {Status}", suffix, TailOfUuid(url), (int)resp.StatusCode);
+                _log.Warning("Healthchecks ping {Suffix} rejected for check …{UuidTail}: HTTP {Status}", suffix, TailOfId(pingUuid), (int)resp.StatusCode);
                 return false;
             }
             _log.Debug("Healthchecks.io ping {Suffix} for check (uuid …{UuidTail}): HTTP {Status}",

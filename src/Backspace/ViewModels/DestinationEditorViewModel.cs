@@ -825,8 +825,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     ///      • EmptyOrUnrelated  → confirm "Start fresh? old backup may still linger at the previous URI".
     ///      • Partial / Missing / failed verification → refuse with an explanation.
     ///   3. On accept, update <see cref="PathOrSubpath"/>; the engine's
-    ///      Uri drift detection (EnsurePlanAndRepoCoreAsync) does the
-    ///      rest on the next backup.
+    ///      next backup sees the new location (KnownRepositories.Knows compares it)
+    ///      and opens or creates the repository there.
     ///
     /// The flow is destination-kind, encryption status, and storage
     /// password preserving — only the Uri / Env / Path move. State

@@ -59,8 +59,10 @@ public sealed class E59_VerboseFileList : BackupE2EBase
             Assert.Matches(@"\[recap\] .* · snapshot [0-9a-f]{8}", firstLog);
             // A first backup lists every file, with its full path.
             var expectedFiles = Directory.GetFiles(source, "*", SearchOption.AllDirectories);
+            // Named once each, as they are backed up (U285), not again after.
             foreach (var file in expectedFiles)
-                Assert.Contains("[file] added: " + file, firstLog);
+                Assert.Contains("[file] New · " + file, firstLog);
+            Assert.DoesNotContain("[file] added: ", firstLog);
             Assert.Equal(expectedFiles.Length, firstLog.Split('\n').Count(l => l.Contains("[file] ")));
 
             File.WriteAllText(Path.Combine(source, "changes.txt"), "second, longer");
@@ -71,9 +73,9 @@ public sealed class E59_VerboseFileList : BackupE2EBase
             var secondLog = File.ReadAllText(second.LogPath);
             Assert.Matches(@"\[setup\] Previous backup to «Local»: .*, snapshot [0-9a-f]{8}\. Only changes are sent\.", secondLog);
             var fileLines = secondLog.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Contains("[file] ")).ToList();
-            Assert.Contains(fileLines, l => l.EndsWith("[file] changed: " + Path.Combine(source, "changes.txt")));
+            Assert.Contains(fileLines, l => l.Contains("[file] Changed · " + Path.Combine(source, "changes.txt")));
             Assert.Contains(fileLines, l => l.EndsWith("[file] removed: " + Path.Combine(source, "removed.txt")));
-            Assert.Contains(fileLines, l => l.EndsWith("[file] added: " + Path.Combine(source, "new.txt")));
+            Assert.Contains(fileLines, l => l.Contains("[file] New · " + Path.Combine(source, "new.txt")));
             // Unchanged files are not listed.
             Assert.DoesNotContain(fileLines, l => l.Contains("kept.txt"));
             Assert.Equal(3, fileLines.Count);

@@ -412,6 +412,7 @@ public partial class MainWindow : Window
 
         e.Cancel = true;
         _quitInProgress = true;
+        App.QuitUnderWay = true;
         var committed = false;
         try
         {
@@ -460,6 +461,7 @@ public partial class MainWindow : Window
                 _explicitQuit = false;
             }
             _quitInProgress = false;
+            App.QuitUnderWay = false;
         }
     }
 

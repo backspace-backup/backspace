@@ -349,14 +349,16 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     /// <summary>A notification refers to its own run even if a newer run has finished.</summary>
     public async void SelectRunById(string backupId, string runId)
     {
-        SelectBackupById(backupId);
-        ReloadHistoryForSelected();
-        SelectedRun = History.FirstOrDefault(r => r.Id == runId);
-        if (SelectedRun is not null) return;
-        var selectedBackup = SelectedBackup;
-        var generation = _logLoadGen;
+        // async void: anything thrown here would end the app (review,
+        // 30 November 2026), so the whole body is guarded.
         try
         {
+            SelectBackupById(backupId);
+            ReloadHistoryForSelected();
+            SelectedRun = History.FirstOrDefault(r => r.Id == runId);
+            if (SelectedRun is not null) return;
+            var selectedBackup = SelectedBackup;
+            var generation = _logLoadGen;
             var archived = await Task.Run(() => ServiceLocator.Logs.LoadTimelineByBackupId(backupId).FirstOrDefault(r => r.Id == runId));
             if (archived is null || generation != _logLoadGen || SelectedBackup != selectedBackup) return;
             History.Add(archived);

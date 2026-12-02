@@ -308,6 +308,18 @@ public sealed partial class BackupOrchestrator
     /// <summary>True if a run for this backup is currently in flight.</summary>
     public bool IsRunning(string backupId) => _runningRuns.ContainsKey(backupId);
 
+    /// <summary>Backups whose checks after the backup are running, in the
+    /// backup's own turn: the run has ended (RunEnded), its checks have not.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _checksAfterBackup = new(StringComparer.Ordinal);
+
+    /// <summary>True while a backup's checks run after it, in its own turn.
+    /// The tray's schedule waits for them: woken by the backup's end, it
+    /// started the same check a second time (review, 30 November 2026).</summary>
+    public bool ChecksAfterBackupRunning(string backupId) => _checksAfterBackup.TryGetValue(backupId, out var count) && count > 0;
+
+    /// <summary>A backup's checks after it ended (with nothing to run, too).</summary>
+    public event Action<string>? ChecksAfterBackupEnded;
+
     /// <summary>True while any backup, check or cleanup runs in this process.</summary>
     public bool AnyRunning => !_runningRuns.IsEmpty;
 
@@ -534,12 +546,22 @@ public sealed partial class BackupOrchestrator
     /// The run's history says which (U173).</param>
     public async Task<RunRecord> RunBackupAsync(Backup backup, CancellationToken ct, bool automatic = false)
     {
-        var record = await RunBackupOnceAsync(backup, ct, automatic).ConfigureAwait(false);
-        record.TriggeredAutomatically = automatic;
-        // Checks that run after each backup, and those that waited for a
-        // destination this backup reached (U174), one after another (U179).
-        await RunChecksAfterBackupAsync(backup, record, ct).ConfigureAwait(false);
-        return record;
+        _checksAfterBackup.AddOrUpdate(backup.Id, 1, (_, count) => count + 1);
+        try
+        {
+            var record = await RunBackupOnceAsync(backup, ct, automatic).ConfigureAwait(false);
+            record.TriggeredAutomatically = automatic;
+            // Checks that run after each backup, and those that waited for a
+            // destination this backup reached (U174), one after another (U179).
+            await RunChecksAfterBackupAsync(backup, record, ct).ConfigureAwait(false);
+            return record;
+        }
+        finally
+        {
+            _checksAfterBackup.AddOrUpdate(backup.Id, 0, (_, count) => Math.Max(0, count - 1));
+            try { ChecksAfterBackupEnded?.Invoke(backup.Id); }
+            catch (Exception ex) { _log.Debug(ex, "A checks-ended observer failed"); }
+        }
     }
 
     private async Task<RunRecord> RunBackupOnceAsync(Backup backup, CancellationToken ct, bool automatic)

@@ -138,6 +138,13 @@ public sealed class RunRecord
     /// still live.
     /// </summary>
     public List<CellOutcome> Cells { get; set; } = new();
+
+    /// <summary>For an erase: the destination whose storage of this backup
+    /// was erased (see RestorableRuns.SinceErase).</summary>
+    public string? ErasedDestinationId { get; set; }
+
+    /// <summary>For an erase: the storage name at that destination.</summary>
+    public string? ErasedStorageName { get; set; }
     public List<BackupCheckResult> Checks { get; set; } = new();
 
     /// <summary>The check entry this check run was (U179). Null for checks

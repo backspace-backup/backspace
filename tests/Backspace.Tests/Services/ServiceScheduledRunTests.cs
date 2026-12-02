@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Backspace.Services.Platform.Windows;
@@ -82,8 +83,30 @@ public sealed class ServiceScheduledRunTests
                 _ => Task.FromResult(Running with { State = "completed" }),
             };
         }, _ => Task.CompletedTask, TestContext.Current.CancellationToken));
-        Assert.Equal(new[] { "start-cli", "run-status", "cancel" }, calls.ConvertAll(x => x.Command));
+        // A lost reply is asked again a few times before the result counts as unknown.
+        var statusRequests = failure == "lost-response" ? 1 + ServiceScheduledRun.StatusRetries : 1;
+        Assert.Equal(new[] { "start-cli" }.Concat(Enumerable.Repeat("run-status", statusRequests)).Append("cancel"),
+            calls.ConvertAll(x => x.Command));
         Assert.Equal(RunId, calls[^1].RunId);
+    }
+
+    /// <summary>Review, 30 November 2026: one lost status reply stopped a run
+    /// that was going well, recorded as stopped by you.</summary>
+    [Fact]
+    public async Task A_status_reply_lost_once_is_asked_again_without_cancelling()
+    {
+        var calls = new List<string>();
+        var lost = false;
+        var code = await ServiceScheduledRun.RunAsync(Start, (request, _) =>
+        {
+            calls.Add(request.Command);
+            if (request.Command == "start-cli") return Task.FromResult(Running);
+            if (!lost) { lost = true; throw new IOException("Connection closed"); }
+            return Task.FromResult(Running with { State = "completed", ExitCode = 0 });
+        }, _ => Task.CompletedTask, TestContext.Current.CancellationToken);
+        Assert.Equal(0, code);
+        Assert.DoesNotContain("cancel", calls);
+        Assert.Equal(new[] { "start-cli", "run-status", "run-status" }, calls);
     }
 
     /// <summary>U224 (owner, 13 November 2026: "The less we make the service

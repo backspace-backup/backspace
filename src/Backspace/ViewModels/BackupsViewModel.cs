@@ -181,6 +181,14 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
 
     private async Task RefreshAdministratorAccessAsync()
     {
+        // The settings may be saved from a worker thread: the access card's
+        // properties are bound, so they are only ever set on the UI thread
+        // (review, 30 November 2026).
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(RefreshAdministratorAccessAsync);
+            return;
+        }
         if (!await AdministratorAccessActionableAsync()) { OnUiThread(() => NeedsAdministratorAccess = false); return; }
         OnUiThread(UpdateNeedsAdministratorAccess);
     }
@@ -226,7 +234,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     private void OnCardCheckStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(BackupCardViewModel.VerifyClass) or nameof(BackupCardViewModel.DisplayedRunStatus)
-            or nameof(BackupCardViewModel.DisplayedRunEndUtc) or nameof(BackupCardViewModel.MissedSchedule)) RecomputeHealth(ServiceLocator.Config.Current);
+            or nameof(BackupCardViewModel.DisplayedRunEndUtc) or nameof(BackupCardViewModel.MissedSchedule)
+            or nameof(BackupCardViewModel.ChecksPending)) RecomputeHealth(ServiceLocator.Config.Current);
     }
     private void OnCheckHistoryChanged(RunRecord record) => OnUiThread(() =>
     {

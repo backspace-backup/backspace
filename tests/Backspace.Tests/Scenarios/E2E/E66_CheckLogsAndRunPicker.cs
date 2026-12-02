@@ -102,6 +102,9 @@ public sealed class E66_CheckLogsAndRunPicker(ITestOutputHelper output) : Backup
         Assert.Equal(ConsoleLineKind.Warning, lockShown.Kind);
         Assert.NotNull(lockShown.Time);
 
+        // Verbose off, whatever an earlier test left in the shared settings:
+        // the assertions below are about what a plain log shows.
+        ServiceLocator.Config.Update(cfg => cfg.Logging.MinimumLevel = "Information");
         // U232: the picker lists each check once, the restore's own record folded in.
         using var logs = new LogsViewModel();
         logs.SelectedBackup = "local_d";

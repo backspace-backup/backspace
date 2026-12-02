@@ -154,9 +154,17 @@ public sealed class ConfigStore
                     var backup = _path + $".broken.{stamp}";
                     // Recovery may replace a corrupt file only AFTER preserving
                     // the original. A failed copy must never authorize data loss.
-                    File.Copy(_path, backup, overwrite: false);
-                    _log.Error(ex, "Corrupt config file — preserved at {Backup}, starting fresh", backup);
-                    _current = new AppConfig();
+                    FileAccessRetry.Run(() => File.Copy(_path, backup, overwrite: false), _path);
+                    // The previous save's copy (.bak) holds the last good
+                    // settings: use it before starting empty. Starting empty
+                    // replaced that .bak with the broken file, so every
+                    // setting was lost (review, 30 November 2026).
+                    var previous = ReadBackupSettings();
+                    if (previous is not null)
+                        _log.Error(ex, "Corrupt config file — preserved at {Backup}, restored the previous save's copy", backup);
+                    else
+                        _log.Error(ex, "Corrupt config file — preserved at {Backup}, starting fresh", backup);
+                    _current = previous ?? new AppConfig();
                     // _loaded BEFORE Save so the guard doesn't block
                     // the fresh-defaults write after corruption recovery.
                     _loaded = true;
@@ -192,6 +200,29 @@ public sealed class ConfigStore
             }
         }
         if (changed) RaiseChanged();
+    }
+
+    /// <summary>The settings in the previous save's copy (.bak), or null when
+    /// there is none or it can't be read either.</summary>
+    private AppConfig? ReadBackupSettings()
+    {
+        var bak = _path + ".bak";
+        try
+        {
+            if (!File.Exists(bak)) return null;
+            var text = FileAccessRetry.Get(() =>
+            {
+                using var fs = new FileStream(bak, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var sr = new StreamReader(fs);
+                return sr.ReadToEnd();
+            }, bak);
+            return JsonSerializer.Deserialize<AppConfig>(text, Json);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            _log.Warning(ex, "The previous save's copy of the settings can't be read either: {Path}", bak);
+            return null;
+        }
     }
 
     /// <summary>Refreshes externally written state on demand without polling or
@@ -435,6 +466,7 @@ public sealed class ConfigStore
         AppPaths.EnsureAll();
         var text = JsonSerializer.Serialize(config, Json);
         var tmp = _path + $".{Guid.NewGuid():N}.tmp";
+        var replacing = false;
         try
         {
             // Pre-clear any stale .tmp left over from a prior crashed
@@ -459,6 +491,7 @@ public sealed class ConfigStore
             // U135 (4 November 2026): no limit any more. With the portable
             // folder in Dropbox, a lock can outlast any short wait; the save
             // waits until the file is free (a notice after a few seconds).
+            replacing = true;
             FileAccessRetry.Run(() =>
             {
                 if (File.Exists(_path))
@@ -475,6 +508,9 @@ public sealed class ConfigStore
             _log.Error(ex, "Failed to save config to {Path}", _path);
             // An uncertain Windows replacement may already have renamed the
             // original. Preserve both the pending settings and the .bak.
+            // A copy that never got as far as the replacement is only
+            // clutter beside the settings: remove it.
+            if (!replacing) { try { File.Delete(tmp); } catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { } }
             throw;
         }
     }
