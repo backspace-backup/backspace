@@ -153,6 +153,8 @@ The **Last backup** line keeps to when and what: a run's duration, and the time
 it waited for its turn, are on its hover, for a failed or skipped run too.
 When a log explains the tile (a run with warnings, a failed run, a failed
 check), **Retry** and **View logs** sit under its line, in the tile's colour.
+View logs opens the run the line describes: the backup under Last backup, the
+check under Backup health, even when another run came after it.
 Retry under Last backup runs the backup again, as **Run now**; under Backup
 health it runs the check that failed again, at once (a check the backup no
 longer has runs once).
@@ -397,7 +399,11 @@ Turning snapshots off for a backup requires acknowledging the risk of missing
 or inconsistent files, and the sidebar shows **Limited protection** until they
 are back on. NAS folders and filesystems that VSS doesn't support may need
 this exception. A VSS backup can still warn or fail if Windows can't create a
-snapshot.
+snapshot. If Windows deletes the snapshot while the backup reads it (its
+storage could not keep up with a busy disk), the files not yet read would be
+missing: Backspace backs up again at once from a new snapshot, and if that
+happens twice, the run warns and says to give shadow copies more space
+(System Protection, Configure, Max Usage).
 
 Access to network shares and encrypted source files depends on the account
 that runs the backup. See

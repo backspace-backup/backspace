@@ -75,9 +75,41 @@ public sealed partial class ResticEngine
         liveProgress.FirstBackup = previous is null;
         liveProgress.Reading = () => snapshotTurn?.Dispose();
         liveProgress.HeldBack = () => snapshotTurn?.Dispose();
+        var resticStarted = DateTime.UtcNow;
         var (terminalStatus, details, summary) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,
             previous?.Id, liveProgress, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink).ConfigureAwait(false);
         snapshotTurn?.Dispose();
+        // Windows deleted the shadow copy while restic read it (owner, 2
+        // December 2026: local_c's backup "with warnings" had read 471,669 of
+        // about 680,000 files when Windows removed it, as its storage could
+        // not grow in time). Every file after that point was missing from the
+        // snapshot. Backed up again at once, from a new shadow copy and the
+        // same complete parent; the incomplete snapshot goes at the next cleanup.
+        if (terminalStatus == TerminalStatus.Warning && backup.UseVss && Platform.PlatformInfo.IsWindows
+            && Volatile.Read(ref liveProgress.ShadowCopyErrors) > 0 && !ct.IsCancellationRequested
+            && WindowsShadowCopyLoss.Since(resticStarted) is { } loss)
+        {
+            Announce($"[backspace] {ShadowCopyLostText(loss, Volatile.Read(ref liveProgress.ShadowCopyErrors))} Backing up again from a new shadow copy.", lineSink);
+            using var retryTurn = await VssSnapshotGate.AcquireAsync(backup.Name, reason =>
+                { if (reason.Length > 0) RepositoryAccess.Waiting(reason); else RepositoryAccess.NotWaiting(); }, ct).ConfigureAwait(false);
+            var again = new BackupLiveProgress(ExpectedSize(backup, sourcePath, ct),
+                SentBytesMeter(destination, () => Volatile.Read(ref resticProcess)), changes)
+                { FirstBackup = previous is null };
+            again.Reading = () => retryTurn.Dispose();
+            again.HeldBack = () => retryTurn.Dispose();
+            resticStarted = DateTime.UtcNow;
+            (terminalStatus, details, summary) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,
+                previous?.Id, again, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink).ConfigureAwait(false);
+            retryTurn.Dispose();
+            liveProgress = again;
+            if (terminalStatus == TerminalStatus.Warning && Volatile.Read(ref again.ShadowCopyErrors) > 0
+                && WindowsShadowCopyLoss.Since(resticStarted) is { } secondLoss)
+            {
+                details = ShadowCopyLostText(secondLoss, Volatile.Read(ref again.ShadowCopyErrors))
+                    + " The files not read are backed up by the next backup. To avoid this, give shadow copies more space (System Protection, Configure, Max Usage) or run the backup when the disk is less busy.";
+                Announce("[backspace] " + details, lineSink);
+            }
+        }
         if (summary is not null) Announce(BackupLiveProgress.RecapOf(summary), lineSink);
         var snapshotId = summary?.SnapshotId;
         var status = StatusFromTerminal(terminalStatus);
@@ -214,6 +246,8 @@ public sealed partial class ResticEngine
                         Announce(liveProgress.Preparation is null ? progressLine : BackupPreparation.Rescale(progressLine), lineSink);
                 }
                 else if (line.MessageType == "summary") summary = BackupLiveProgress.FromResticSummary(line.Json);
+                else if (line.MessageType == "error" && line.Text.Contains("HarddiskVolumeShadowCopy", StringComparison.OrdinalIgnoreCase))
+                    Interlocked.Increment(ref liveProgress.ShadowCopyErrors);
                 // Each new or changed file as it is backed up, shown with
                 // Verbose (U285, owner 29 November 2026: "Verbose doesn't show
                 // which files are being backed up. Is it at the end only?").
@@ -236,6 +270,10 @@ public sealed partial class ResticEngine
         var (status, details) = BackupOutcome(result, summary);
         return (status, details, summary);
     }
+
+    /// <summary>Why a backup missed files: Windows removed its shadow copy.</summary>
+    internal static string ShadowCopyLostText(WindowsShadowCopyLoss.Loss loss, int errors)
+        => $"Windows deleted the shadow copy of {loss.Volume} during the backup ({loss.Reason}), so {errors:N0} files or folders could not be read.";
 
     /// <summary>What a backup's restic run comes to: exit
     /// code 0 with a summary is a success, 3 with a snapshot a backup with
