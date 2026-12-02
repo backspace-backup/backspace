@@ -38,7 +38,16 @@ internal static class UiStallWatchdog
         {
             // Asks the window's thread to note the time; a blocked thread can't.
             Dispatcher.UIThread.Post(() => Interlocked.Exchange(ref _lastBeat, Environment.TickCount64), DispatcherPriority.Send);
+            var slept = Environment.TickCount64;
             Thread.Sleep(1000);
+            // This thread itself was held far longer than its second: the
+            // computer slept. Not a freeze (the owner's logs had "49,114 s"),
+            // and it no longer uses up the run's one snapshot.
+            if (SleptThrough(Environment.TickCount64 - slept))
+            {
+                Interlocked.Exchange(ref _lastBeat, Environment.TickCount64);
+                continue;
+            }
             var silent = TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref _lastBeat));
             if (silent < StallAfter)
             {
@@ -53,32 +62,34 @@ internal static class UiStallWatchdog
         }
     }
 
-    /// <summary>The runtime's own createdump, beside the .NET runtime in use.</summary>
-    private static void TrySnapshot()
+    /// <summary>A one-second wait that took longer than a freeze would be
+    /// reported after: the computer was asleep.</summary>
+    internal static bool SleptThrough(long elapsedMs) => elapsedMs > StallAfter.TotalMilliseconds;
+
+    /// <summary>A triage snapshot asked of the runtime through its diagnostics
+    /// connection (TEMPORARY, U296: .NET 10's createdump no longer accepts a
+    /// process to capture, so none was ever saved; removed once the freezes are
+    /// explained).</summary>
+    internal static string? TrySnapshot(string? folder = null)
     {
         try
         {
-            var runtime = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
-            var tool = Path.Combine(runtime, OperatingSystem.IsWindows() ? "createdump.exe" : "createdump");
-            if (!File.Exists(tool)) { AppLogger.For(nameof(UiStallWatchdog)).Information("No thread snapshot: this .NET has no createdump"); return; }
-            var folder = AppPaths.AppLogsDir;
+            folder ??= AppPaths.AppLogsDir;
             Directory.CreateDirectory(folder);
             foreach (var old in Directory.EnumerateFiles(folder, "window-stall-*.dmp")) { try { File.Delete(old); } catch (IOException) { } }
             var path = Path.Combine(folder, $"window-stall-{DateTime.Now:yyyyMMdd-HHmmss}.dmp");
-            var start = new ProcessStartInfo(tool) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var arg in new[] { "--triage", "-f", path, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) }) start.ArgumentList.Add(arg);
-            using var process = Process.Start(start);
-            if (process is null) return;
-            _ = process.StandardOutput.ReadToEndAsync(); _ = process.StandardError.ReadToEndAsync();
-            var exited = process.WaitForExit(60_000);
+            new Microsoft.Diagnostics.NETCore.Client.DiagnosticsClient(Environment.ProcessId)
+                .WriteDump(Microsoft.Diagnostics.NETCore.Client.DumpType.Triage, path);
             // Said only when the file is there: the owner's log of 27 November
             // 2026 named a snapshot that had not been written.
-            if (exited && process.ExitCode == 0 && File.Exists(path))
+            if (File.Exists(path))
+            {
                 AppLogger.For(nameof(UiStallWatchdog)).Warning("Saved a thread snapshot of the stall: {Path}", path);
-            else
-                AppLogger.For(nameof(UiStallWatchdog)).Information("No thread snapshot of the stall: createdump {Result}",
-                    exited ? $"ended with code {process.ExitCode}" : "did not finish within a minute");
+                return path;
+            }
+            AppLogger.For(nameof(UiStallWatchdog)).Information("No thread snapshot of the stall: the runtime wrote none");
         }
         catch (Exception ex) { AppLogger.For(nameof(UiStallWatchdog)).Information(ex, "No thread snapshot of the stall"); }
+        return null;
     }
 }
