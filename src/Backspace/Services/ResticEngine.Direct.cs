@@ -46,6 +46,7 @@ public sealed partial class ResticEngine
         WriteExcludeFile(planId, backup.FiltersText, ct);
         await new RcloneConfigBuilder(_secrets).EnsureDriveIdentityAsync(destination, ct, ServiceLocator.Config).ConfigureAwait(false);
         await new CloudDestinationPreflight(_secrets).CheckAsync(destination, ct).ConfigureAwait(false);
+        await RecoverChangedPasswordAsync(restic, destination, ct).ConfigureAwait(false);
         var repository = BuildResticRepository(destination, backup);
         await EnsureRepositoryAsync(restic, repoId, repository, destination, ct, lineSink).ConfigureAwait(false);
         // The repository exists now: another backup to it may prepare (U156).
