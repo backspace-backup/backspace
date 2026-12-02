@@ -73,6 +73,15 @@ ships its application registrations, so you don't need to create one. Dropbox
 and OneDrive use Backspace's own app folder. Google uses a private app-data
 folder that is hidden from the Drive file list; browse and restore those
 backups in Backspace. Your account tokens stay in your local encrypted vault.
+
+Each cloud destination knows which account it is in. Connecting it to
+**another** account (another Dropbox, Google or OneDrive account) says so
+before you save: backups then start afresh in that account's folder, the
+earlier ones stay in the other account, and Restore shows the new account's
+backups. Connecting the **same** account again changes nothing: if its
+backups have gone missing there, Backspace reports it rather than starting
+an empty backup. Dropbox and Google destinations connected before 1.1.80
+learn their account at their next backup.
 See the [registration guide](OAUTH_REGISTRATION.md) for provider setup and
 testing requirements.
 

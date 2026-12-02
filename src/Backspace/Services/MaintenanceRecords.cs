@@ -257,7 +257,9 @@ internal static class KnownRepositories
         {
             return Read(FilePath, ct).Repositories.TryGetValue(repoId, out var entry)
                 && string.Equals(entry.Uri, uri, StringComparison.Ordinal)
-                && (entry.Setting is null || setting is null || string.Equals(entry.Setting, setting, StringComparison.OrdinalIgnoreCase));
+                && (entry.Setting is null || setting is null || string.Equals(entry.Setting, setting, StringComparison.OrdinalIgnoreCase)
+                    // Recorded before its account was known (U292): the same place.
+                    || setting.StartsWith(entry.Setting + "|account:", StringComparison.OrdinalIgnoreCase) && !entry.Setting.Contains("|account:", StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
