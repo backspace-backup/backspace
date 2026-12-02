@@ -1031,8 +1031,42 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         AddTargetCommand.Execute(null);
     }
 
+    /// <summary>Removing a destination from the backup asks about what the
+    /// backup stored there (owner, 2 December 2026: "user should at least be
+    /// prompted to erase the data as that's what most people would want").
+    /// A destination added in this editor and not saved yet stored nothing.</summary>
     [RelayCommand]
-    private void RemoveTarget(TargetRow row) => Targets.Remove(row);
+    private async Task RemoveTarget(TargetRow row)
+    {
+        var stored = !IsNew && ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == Working.Id) is { } saved
+            && saved.Targets.Any(t => t.DestinationId == row.DestinationId && string.Equals(t.StorageName, row.StorageName, StringComparison.OrdinalIgnoreCase));
+        if (!stored) { Targets.Remove(row); return; }
+        var choice = await (RemoveTargetChoiceOverride?.Invoke(row) ?? new Views.DriveChoiceWindow(
+            $"Remove «{row.DestinationName}» from «{Name}»?",
+            $"«{Name}» stops backing up there. What it already stored at «{row.DestinationName}» can be erased now, " +
+            "which most people want, or kept there (Backspace then no longer shows it or cleans it up). Other backups at that destination are not affected.",
+            useLabel: "Erase its backups there…", declineLabel: "Keep them there", useIsDanger: true).AskAsync(Owner()));
+        switch (choice)
+        {
+            case Views.DriveChoiceWindow.Choice.Decline:
+                Targets.Remove(row);
+                break;
+            case Views.DriveChoiceWindow.Choice.UseDrive:
+                // Erased first (with its own typed confirmation), then removed
+                // from the saved backup at once: kept, the next backup would
+                // start a new one there.
+                if (await EraseDestinationCoreAsync(row))
+                {
+                    Targets.Remove(row);
+                    ServiceLocator.Config.Update(c => c.Backups.FirstOrDefault(b => b.Id == Working.Id)?.Targets.RemoveAll(t =>
+                        t.DestinationId == row.DestinationId && string.Equals(t.StorageName, row.StorageName, StringComparison.OrdinalIgnoreCase)));
+                }
+                break;
+        }
+    }
+
+    /// <summary>Tests answer the removal question here.</summary>
+    internal Func<TargetRow, Task<Views.DriveChoiceWindow.Choice>>? RemoveTargetChoiceOverride;
 
     /// <summary>Open the destination editor for the destination this
     /// target row points at. Mirrors the BackupCard's pill-click flow.
@@ -1349,10 +1383,13 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
-    private async Task EraseDestinationAsync(TargetRow row)
+    private Task EraseDestinationAsync(TargetRow row) => EraseDestinationCoreAsync(row);
+
+    /// <summary>True once the backup's storage there is erased.</summary>
+    private async Task<bool> EraseDestinationCoreAsync(TargetRow row)
     {
         var owner = Owner();
-        if (owner is null) return;
+        if (owner is null) return false;
         var dlg = new DestructiveConfirmWindow(
             title: "Erase this backup’s storage?",
             subtitle:
@@ -1360,13 +1397,13 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                 "Copies at other destinations are untouched. There’s no undo. Type OK to confirm.",
             confirmString: "OK",
             caseInsensitive: true);
-        var ok = await dlg.ShowDialog<bool>(owner);
-        if (!ok) return;
+        var ok = await (EraseConfirmOverride?.Invoke() ?? dlg.ShowDialog<bool>(owner));
+        if (!ok) return false;
 
         var saved = CommitToWorking();
-        if (saved is null) return;
+        if (saved is null) return false;
         // Removed meanwhile (another window, the service): nothing to do.
-        if (ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == row.DestinationId) is not { } dest) return;
+        if (ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == row.DestinationId) is not { } dest) return false;
         // The stored backup, not the unsaved draft: a source removed in the
         // editor but not saved still has its snapshots there (review,
         // 30 November 2026).
@@ -1407,7 +1444,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             await DestructiveConfirmWindow.ShowInfoAsync(owner,
                 title: "Could not finish erasing this backup",
                 subtitle: ex.Message + " Open Activity & logs for details. Existing backup status was kept; inspect the stored snapshots before trying again.");
-            return;
+            return false;
         }
 
         // Reset the backup's run state so the card no longer shows a
@@ -1441,7 +1478,11 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // errors on the next run. restic will pick the storage back
         // up cleanly on next backup; the local repo metadata is fine
         // to keep.
+        return true;
     }
+
+    /// <summary>Tests answer the typed confirmation here.</summary>
+    internal Func<Task<bool>>? EraseConfirmOverride;
 
     [RelayCommand]
     private async Task PruneToLatestAsync(TargetRow row)

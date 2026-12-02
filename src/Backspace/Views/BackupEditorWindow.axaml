@@ -375,7 +375,7 @@
                               </StackPanel>
                             </Button>
                             <Button Classes="row-action-danger"
-                                    ToolTip.Tip="Stop using this destination for this backup (data on remote stays)"
+                                    ToolTip.Tip="Stop using this destination for this backup; asks whether to erase what it stored there"
                                     Command="{Binding $parent[ItemsControl].((vm:BackupEditorViewModel)DataContext).RemoveTargetCommand}"
                                     CommandParameter="{Binding}">
                               <StackPanel Orientation="Horizontal" Spacing="6">

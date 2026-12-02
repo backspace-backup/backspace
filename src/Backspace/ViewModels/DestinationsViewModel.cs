@@ -172,6 +172,59 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>The question before a destination and what its backups
+    /// stored there are removed (Destinations page).</summary>
+    internal static DestructiveConfirmWindow DeletionConfirmation(Destination dest, System.Collections.Generic.IEnumerable<Backup> backups)
+    {
+        // Used by N backups: don't block — explain the implication and
+        // let the user proceed. On confirm we strip this destination
+        // from every referencing backup. Compute which backups would
+        // be left with ZERO targets (fully-orphaned) vs. which still
+        // have other destinations after this removal — the message
+        // text changes accordingly so we don't claim "no destination"
+        // about a backup that retains a sibling target.
+        var orphaned = new System.Collections.Generic.List<string>();
+        var diminished = new System.Collections.Generic.List<string>();
+        foreach (var b in backups)
+        {
+            if (!b.Targets.Any(t => t.DestinationId == dest.Id)) continue;
+            var remaining = b.Targets.Count(t => t.DestinationId != dest.Id);
+            (remaining == 0 ? orphaned : diminished).Add(b.Name);
+        }
+        string usedBySuffix = "";
+        if (orphaned.Count > 0 && diminished.Count > 0)
+        {
+            usedBySuffix =
+                $" «{dest.Name}» is also used by: " +
+                $"{string.Join(", ", orphaned.Concat(diminished))}. " +
+                $"Removing it will leave {string.Join(", ", orphaned)} " +
+                $"with no destination at all (won't run until you add one back); " +
+                $"{string.Join(", ", diminished)} will keep their other destinations.";
+        }
+        else if (orphaned.Count > 0)
+        {
+            usedBySuffix =
+                $" «{dest.Name}» is currently used by: {string.Join(", ", orphaned)}. " +
+                $"Removing it will leave {(orphaned.Count == 1 ? "that backup" : "those backups")} " +
+                "with no destination at all; they won't run again until you add one back.";
+        }
+        else if (diminished.Count > 0)
+        {
+            usedBySuffix =
+                $" «{dest.Name}» is currently used by: {string.Join(", ", diminished)}. " +
+                $"They keep their other destinations after the removal.";
+        }
+
+        return new DestructiveConfirmWindow(
+            title: "Remove this destination and its data?",
+            subtitle:
+                $"The destination will disappear from Backspace, and snapshots belonging to its configured backups will be erased. " +
+                "Other snapshots, unrelated files and the repository folder will stay in place. " +
+                "There's no undo. Type OK to confirm." + usedBySuffix,
+            confirmString: "OK",
+            caseInsensitive: true);
+    }
+
     [RelayCommand]
     private async Task Delete(DestinationRow row)
     {
@@ -217,45 +270,6 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             .Select(b => b.Name)
             .ToList();
 
-        // Used by N backups: don't block — explain the implication and
-        // let the user proceed. On confirm we strip this destination
-        // from every referencing backup. Compute which backups would
-        // be left with ZERO targets (fully-orphaned) vs. which still
-        // have other destinations after this removal — the message
-        // text changes accordingly so we don't claim "no destination"
-        // about a backup that retains a sibling target.
-        var orphaned = new System.Collections.Generic.List<string>();
-        var diminished = new System.Collections.Generic.List<string>();
-        foreach (var b in ServiceLocator.Config.Current.Backups)
-        {
-            if (!b.Targets.Any(t => t.DestinationId == dest.Id)) continue;
-            var remaining = b.Targets.Count(t => t.DestinationId != dest.Id);
-            (remaining == 0 ? orphaned : diminished).Add(b.Name);
-        }
-        string usedBySuffix = "";
-        if (orphaned.Count > 0 && diminished.Count > 0)
-        {
-            usedBySuffix =
-                $" «{dest.Name}» is also used by: " +
-                $"{string.Join(", ", orphaned.Concat(diminished))}. " +
-                $"Removing it will leave {string.Join(", ", orphaned)} " +
-                $"with no destination at all (won't run until you add one back); " +
-                $"{string.Join(", ", diminished)} will keep their other destinations.";
-        }
-        else if (orphaned.Count > 0)
-        {
-            usedBySuffix =
-                $" «{dest.Name}» is currently used by: {string.Join(", ", orphaned)}. " +
-                $"Removing it will leave {(orphaned.Count == 1 ? "that backup" : "those backups")} " +
-                "with no destination at all; they won't run again until you add one back.";
-        }
-        else if (diminished.Count > 0)
-        {
-            usedBySuffix =
-                $" «{dest.Name}» is currently used by: {string.Join(", ", diminished)}. " +
-                $"They keep their other destinations after the removal.";
-        }
-
         // Refuse to wipe if a SIBLING destination points at the same
         // remote storage (same URL). Wiping one would silently destroy
         // the other's data even though no backup currently references
@@ -279,15 +293,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var dlg = new DestructiveConfirmWindow(
-            title: "Remove this destination and its data?",
-            subtitle:
-                $"The destination will disappear from Backspace, and snapshots belonging to its configured backups will be erased. " +
-                "Other snapshots, unrelated files and the repository folder will stay in place. " +
-                "There's no undo. Type OK to confirm." + usedBySuffix,
-            confirmString: "OK",
-            caseInsensitive: true);
-        var ok = await dlg.ShowDialog<bool>(owner);
+        var ok = await DeletionConfirmation(dest, ServiceLocator.Config.Current.Backups).ShowDialog<bool>(owner);
         if (!ok) return;
 
         // Keep target ownership available until cleanup has finished.

@@ -67,6 +67,13 @@ public sealed class E72_SourcesAndIncompleteBackups : BackupE2EBase
         ctx.Report.RecordNote("Respelled folder", $"Photos re-added as photos: its earlier backup was relabelled to the new spelling, so Restore lists both backups with it. Docs untouched: {await Revisions(docs)} backup.");
 
         // ---- 2. Docs removed from the backup ----
+        // A user folder named Docs beside the repository, and Docs itself on
+        // the computer: neither is a backup, neither may be touched (owner,
+        // 2 December 2026: "absolutely no risk of Backspace deleting a folder
+        // that may have the same name").
+        var lookalike = Path.Combine(Path.GetDirectoryName(destination.PathOrSubpath)!, "Docs");
+        Directory.CreateDirectory(lookalike);
+        File.WriteAllText(Path.Combine(lookalike, "mine.txt"), "not a backup");
         backup.SourcePaths.Remove(docs);
         ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).SourcePaths.Remove(docs));
         var lines = new System.Collections.Generic.List<string>();
@@ -75,10 +82,13 @@ public sealed class E72_SourcesAndIncompleteBackups : BackupE2EBase
         try { Assert.Equal(BackupRunStatus.Success, (await BackUp(respelled)).Status); }
         finally { fixture.Engine.LineWritten -= Heard; }
         Assert.Contains(lines, l => l.Contains("is no longer in this backup: removing its 1 backups here.", StringComparison.Ordinal) && l.Contains("Docs", StringComparison.Ordinal));
+        Assert.Equal("letter", File.ReadAllText(Path.Combine(docs, "letter.txt")));
+        Assert.Equal("not a backup", File.ReadAllText(Path.Combine(lookalike, "mine.txt")));
+        Assert.True(Directory.Exists(destination.PathOrSubpath));
         // Docs' history is gone; Photos keeps its latest.
         Assert.Equal(0, await Revisions(docs));
         Assert.Equal(3, await Revisions(respelled));
-        ctx.Report.RecordNote("Removed folder", "Docs removed from the backup: the next backup said \"" + lines.First(l => l.Contains("no longer in this backup", StringComparison.Ordinal)) + "\", and Docs has no backup left there. photos keeps its 3 backups.");
+        ctx.Report.RecordNote("Removed folder", "Docs removed from the backup: the next backup said \"" + lines.First(l => l.Contains("no longer in this backup", StringComparison.Ordinal)) + "\", and Docs has no backup left there; the Docs folder on the computer and a user folder named Docs beside the repository are untouched. photos keeps its 3 backups.");
         backup.KeepPolicy = "1";
         ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).KeepPolicy = "1");
         Assert.Equal(BackupRunStatus.Success, (await BackUp(respelled)).Status);
