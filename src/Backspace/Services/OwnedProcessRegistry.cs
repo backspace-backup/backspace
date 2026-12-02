@@ -96,8 +96,14 @@ internal static class OwnedProcessRegistry
         try
         {
             var ownership = CaptureOwnership(child);
-            Write(Path.Combine(AppPaths.ConfigRoot, "process-owners",
-                $"{ownership.Child.Pid}-{ownership.Child.StartedUtcTicks}.json"), ownership);
+            var path = Path.Combine(AppPaths.ConfigRoot, "process-owners", $"{ownership.Child.Pid}-{ownership.Child.StartedUtcTicks}.json");
+            Write(path, ownership);
+            // The record is only needed while the child runs: removed when it
+            // ends, it no longer piles up (664 in the owner's service folder,
+            // 2 December 2026). A record left by a crash is swept at the next start.
+            child.EnableRaisingEvents = true;
+            child.Exited += (_, _) => { try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } };
+            if (child.HasExited) { try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
         }
         catch (Exception ex)
         {

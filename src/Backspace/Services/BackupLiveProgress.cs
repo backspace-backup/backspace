@@ -166,6 +166,10 @@ internal sealed class BackupLiveProgress
     /// <summary>New and changed files named as they were backed up (U285).</summary>
     internal long NamedFiles { get; set; }
 
+    /// <summary>Files restic could not read from the Windows shadow copy
+    /// (its path is on the shadow copy's device).</summary>
+    internal int ShadowCopyErrors;
+
     /// <summary>"checked", or "backed up" on a first backup (U280).</summary>
     private static string Verb(bool firstBackup) => firstBackup ? "backed up" : "checked";
 

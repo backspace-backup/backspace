@@ -363,7 +363,15 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     public const string NothingToRestoreTooltip = "Nothing to restore yet: this backup hasn't stored anything. Run it first.";
 
     partial void OnDisplayedRunEndUtcChanged(DateTime? value) => RaiseSnapshotAvailability();
-    partial void OnDisplayedRunStatusChanged(BackupRunStatus value) => RaiseSnapshotAvailability();
+    partial void OnDisplayedRunStatusChanged(BackupRunStatus value)
+    {
+        RaiseSnapshotAvailability();
+        // Retry and View logs follow the run shown: told only before it was
+        // set, a backup that ended with warnings while the tile was already
+        // orange showed neither until something else changed (owner, 2
+        // December 2026: "the View logs/retry buttons didn't show up at first").
+        OnPropertyChanged(nameof(ShowRunWarnLogs)); OnPropertyChanged(nameof(ShowRunActions));
+    }
 
     private void RaiseSnapshotAvailability()
     {
@@ -903,6 +911,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         var useHistory = latest is not null && latest.StartedUtc >= (saved.LastRunStartUtc ?? DateTime.MinValue)
             && latest.EndedUtc >= (saved.LastRunEndUtc ?? DateTime.MinValue);
         var status = useHistory ? latest!.Status : saved.LastRunStatus;
+        var shownRun = useHistory ? latest : null;
         var end = useHistory ? latest!.EndedUtc : saved.LastRunEndUtc;
         var summary = useHistory ? latest!.Summary : saved.LastRunSummary;
         // Any earlier run that stored something counts, background runs
@@ -930,12 +939,15 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             if (status == BackupRunStatus.Warning) status = BackupRunStatus.Success;
             else if (useHistory && ended.FirstOrDefault(r => !r.StoppedByYou && r.StartedUtc < latest!.StartedUtc
                 && r.Status is BackupRunStatus.Success or BackupRunStatus.Warning) is { } good)
+            {
                 (status, end, summary) = (good.Status, good.EndedUtc, good.Summary);
+                shownRun = good;
+            }
             else if (saved.LastRunStatus is BackupRunStatus.Success or BackupRunStatus.Warning && saved.LastRunEndUtc is { } savedEnd && savedEnd < skippedAt)
-                (status, end, summary) = (saved.LastRunStatus, savedEnd, saved.LastRunSummary);
+                (status, end, summary, shownRun) = (saved.LastRunStatus, savedEnd, saved.LastRunSummary, null);
             else if (saved.LastSuccessUtc is { } success && success < skippedAt)
-                (status, end, summary) = (BackupRunStatus.Success, success, "Backed up");
-            else (status, end, summary) = (BackupRunStatus.NeverRun, null, null);
+                (status, end, summary, shownRun) = (BackupRunStatus.Success, success, "Backed up", null);
+            else (status, end, summary, shownRun) = (BackupRunStatus.NeverRun, null, null, null);
         }
         StatusClass = status switch
         {
@@ -963,9 +975,13 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // Activity & logs' backup picker says the same (U285).
         if (!string.IsNullOrEmpty(Id)) Shown[Id] = end is DateTime shownEnd ? (status, shownEnd) : null;
         LastRunLabel = _lastRunAgeLabel = LastRunText();
+        _displayedRunId = shownRun?.Id;
         DisplayedRunEndUtc = end;
         DisplayedRunStatus = status;
     }
+
+    /// <summary>The backup run the tile shows, opened by its View logs.</summary>
+    private string? _displayedRunId;
 
     /// <summary>The last run each card shows, by backup ID (U285, owner 29
     /// November 2026: "In Activity &amp; Logs, it still says local_c Not backed
@@ -1560,7 +1576,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             : _checkEntries.Where(e => e.Status == BackupRunStatus.Failed && !string.IsNullOrEmpty(e.RunId))
                 .OrderByDescending(e => e.When).FirstOrDefault();
         if (failed is not null) AppNavigator.OpenRun(Id, failed.RunId);
-        else ViewLogs();
+        else OpenBackupLogs();
     }
 
     /// <summary>Navigate to Activity &amp; logs and pre-select this
@@ -1572,6 +1588,17 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     private void ViewLogs()
     {
         if (string.IsNullOrEmpty(Id)) return;
+        // The run the tile shows, not the backup's latest run: a restore
+        // check that ran after a backup with warnings opened instead (owner,
+        // 2 December 2026: "it takes me to the restore check log instead of
+        // the backup log").
+        if (_displayedRunId is { Length: > 0 } shown) { AppNavigator.OpenRun(Id, shown); return; }
+        OpenBackupLogs();
+    }
+
+    /// <summary>Activity &amp; logs on this backup, its most recent run selected.</summary>
+    private void OpenBackupLogs()
+    {
         AppNavigator.Go(NavItem.Logs);
         try
         {

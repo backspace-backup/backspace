@@ -12,6 +12,24 @@ namespace Backspace.Tests.Services;
 
 public sealed class ProcessOwnershipStartupTests
 {
+    /// <summary>Review of the owner's logs, 2 December 2026: 664 records of
+    /// long-finished children were left in the service's folder. A child's
+    /// record goes when it ends; a running child's record stays.</summary>
+    [Fact]
+    public void A_childs_record_is_removed_when_it_ends()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var workspace = new TempWorkspace();
+        var folder = Path.Combine(AppPaths.ConfigRoot, "process-owners");
+        using var child = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c ping -n 3 127.0.0.1 >nul")
+            { UseShellExecute = false, CreateNoWindow = true })!;
+        OwnedProcessRegistry.Register(child);
+        Assert.Single(Directory.GetFiles(folder, "*.json"));
+        Assert.True(child.WaitForExit(15_000));
+        for (var i = 0; i < 50 && Directory.GetFiles(folder, "*.json").Length > 0; i++) System.Threading.Thread.Sleep(100);
+        Assert.Empty(Directory.GetFiles(folder, "*.json"));
+    }
+
     [Fact]
     public void Suspended_child_has_a_verified_ownership_record_before_its_loader_runs()
     {
