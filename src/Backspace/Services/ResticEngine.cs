@@ -1577,11 +1577,16 @@ public sealed partial class ResticEngine : IBackupEngine
         "The earlier backups are not on this drive any more (another drive with the same name, or their folder was moved or deleted). " +
         "Backspace has not started a new backup there. Connect the drive that holds them; to start a new backup instead, choose an empty folder in the destination's settings. Details: ";
 
+    /// <summary>The destination as its settings name it: kind, drive name,
+    /// folder, and for a cloud account its drive and sign-in. Another drive,
+    /// folder or account chosen there is a new place, asked again (review,
+    /// 1 December 2026: a sign-in to another account kept the old
+    /// repository as known, and every backup failed).</summary>
+    internal static string RepositorySetting(Destination destination)
+        => $"{destination.Kind}|{destination.ExpectedVolumeLabel}|{destination.PathOrSubpath}|{destination.OneDriveDriveId}|{destination.OAuthTokenRef}|{destination.LastTokenValidatedUtc:O}";
+
     /// <summary>An external drive found by its name, whatever letter Windows
     /// gives it (ResticUriResolver.ResolveLocal).</summary>
-    internal static string RepositorySetting(Destination destination)
-        => $"{destination.Kind}|{destination.ExpectedVolumeLabel}|{destination.PathOrSubpath}";
-
     internal static bool DriveFollowsName(Destination destination)
         => destination.Kind == DestinationKind.ExternalDrive && string.IsNullOrWhiteSpace(destination.ExpectedDriveLetter)
             && !string.IsNullOrWhiteSpace(destination.ExpectedVolumeLabel);
