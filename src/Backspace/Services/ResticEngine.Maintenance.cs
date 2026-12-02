@@ -49,6 +49,7 @@ public sealed partial class ResticEngine
         var repoId = MakeRepoId(destination, storageName);
         await new RcloneConfigBuilder(_secrets).EnsureDriveIdentityAsync(destination, ct, ServiceLocator.Config).ConfigureAwait(false);
         if (checkConnection) await new CloudDestinationPreflight(_secrets).CheckAsync(destination, ct).ConfigureAwait(false);
+        await RecoverChangedPasswordAsync(restic, destination, ct).ConfigureAwait(false);
         var repository = BuildResticRepository(destination, backup);
         if (create) await EnsureRepositoryAsync(restic, repoId, repository, destination, ct, lineSink, mayCreate: false).ConfigureAwait(false);
         return (restic, repoId, repository);

@@ -1449,7 +1449,7 @@ public sealed partial class ResticEngine : IBackupEngine
             // under this same exclusive lease. Preserve a durable recovery copy
             // before touching the repository in case final persistence fails.
             var passwordRef = destination.StoragePasswordRef;
-            if (!string.IsNullOrEmpty(passwordRef)) _secrets.Set(passwordRef + ":pending-rotation", newPassword);
+            if (!string.IsNullOrEmpty(passwordRef)) _secrets.Set(passwordRef + PendingPasswordSuffix, newPassword);
             var (exit, output) = await SpawnResticAsync(args, env, CancellationToken.None).ConfigureAwait(false);
             if (exit == 0 && !string.IsNullOrEmpty(passwordRef))
             {
@@ -1461,7 +1461,15 @@ public sealed partial class ResticEngine : IBackupEngine
                     _log.Error(ex, "Could not persist rotated repository password");
                     return (1, reason);
                 }
-                try { _secrets.Remove(passwordRef + ":pending-rotation"); }
+                try { _secrets.Remove(passwordRef + PendingPasswordSuffix); }
+                catch (Exception ex) { _log.Debug(ex, "Recovery credential cleanup deferred"); }
+            }
+            // Refused (wrong old password, repository in use): the repository
+            // keeps its password, and the copy of the new one is not needed
+            // (owner's question, 2 December 2026).
+            else if (exit != 0 && !string.IsNullOrEmpty(passwordRef))
+            {
+                try { _secrets.Remove(passwordRef + PendingPasswordSuffix); }
                 catch (Exception ex) { _log.Debug(ex, "Recovery credential cleanup deferred"); }
             }
             if (exit == 11)
@@ -1472,6 +1480,33 @@ public sealed partial class ResticEngine : IBackupEngine
         {
             try { File.Delete(newPwdFile); } catch { /* best-effort */ }
         }
+    }
+
+    /// <summary>The vault entry holding a new storage password while it is being set.</summary>
+    internal const string PendingPasswordSuffix = ":pending-rotation";
+
+    /// <summary>A password change that stopped after the repository changed
+    /// (the new password not saved: the vault not writable, Backspace or
+    /// Windows stopped): every run there failed with "wrong password", and a
+    /// restart did not help (owner, 2 December 2026). Before a run, the copy
+    /// of the new password is tried; when it opens the repository, it becomes
+    /// the destination's password. Otherwise nothing changes.</summary>
+    private async Task RecoverChangedPasswordAsync(string restic, Destination destination, CancellationToken ct)
+    {
+        if (destination.StoragePasswordRef is not { Length: > 0 } reference
+            || !_secrets.TryGet(reference + PendingPasswordSuffix, out var pending) || string.IsNullOrEmpty(pending)) return;
+        try
+        {
+            var repository = BuildResticRepository(destination, null) with { Password = pending };
+            var opened = await RunReadAsync(new ResticCommand(restic, repository, ["cat", "--no-lock", "config"]), null, ct).ConfigureAwait(false);
+            if (opened.Cancelled) throw new OperationCanceledException(ct);
+            if (!opened.Succeeded) return;
+            _secrets.Set(reference, pending);
+            _secrets.Remove(reference + PendingPasswordSuffix);
+            _log.Warning("{Destination}: the new storage password from an unfinished change opens the repository; it is now the destination's password", destination.Name);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _log.Information(ex, "Could not try the new storage password of an unfinished change for {Destination}", destination.Name); }
     }
 
     /// <summary>Build the env block restic needs to talk to the repo
