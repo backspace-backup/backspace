@@ -92,8 +92,12 @@ public sealed partial class ResticEngine
 
     /// <summary>Relabels and removes as <see cref="PlanSources"/> says; the
     /// caller has the repository alone. Returns the snapshots removed.</summary>
+    /// <param name="acting">Called only when there is something to change,
+    /// before changing it: the backup then takes the repository alone. Its
+    /// result is disposed of afterwards; null skips the change for now.</param>
     private async Task<int> ReconcileSourcesAsync(string restic, string repoId, ResticRepository repository, Backup backup,
-        Destination destination, string storageName, CancellationToken ct, Action<string>? lineSink)
+        Destination destination, string storageName, CancellationToken ct, Action<string>? lineSink,
+        Func<Task<IDisposable?>>? acting = null)
     {
         var key = repoId + "|" + backup.Id;
         var fingerprint = SourcesFingerprint(backup);
@@ -109,6 +113,11 @@ public sealed partial class ResticEngine
         if (!listed.Succeeded || labels is null)
             throw ResticFailure("The backup engine could not list this backup's snapshots to match them to its folders.", listed);
         var plan = PlanSources(labels, backup, destination, storageName);
+        // Nothing to change (as after most changes of the list, or a first
+        // backup): the repository is not taken alone (E64).
+        IDisposable? turn = null;
+        if ((plan.Relabel.Count > 0 || plan.Remove.Count > 0) && acting is not null && (turn = await acting().ConfigureAwait(false)) is null) return 0;
+        using var held = turn;
         foreach (var (from, to) in plan.Relabel)
         {
             Announce($"[backspace] The folder {from.Path} is in this backup as {backup.SourcePaths.First(s => MakePlanId(backup, s, destination, storageName) == to)}: its {from.SnapshotIds.Count} earlier backups are kept with it.", lineSink);
