@@ -119,6 +119,9 @@ public sealed partial class ResticEngine
         // the next one then lists the plan's snapshots for its parent.
         if (saved || summary is not null && status is BackupRunStatus.Success or BackupRunStatus.Warning)
             MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, ct);
+        // Every file read: the snapshot cleanup keeps while later ones miss files (U292).
+        if (saved && terminalStatus == TerminalStatus.Success)
+            MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, snapshotId!, ct);
         // Backspace's restic skips online-only files quietly and does not
         // count them (U168): this run's own listing of the source does. ARM64
         // builds run official restic, which reports Dropbox's as errors.
@@ -160,7 +163,7 @@ public sealed partial class ResticEngine
                 {
                     Announce(LogSection.Line(backup.Name, "cleanup", destination.Name), lineSink);
                     var prune = NeedsPrune(previousUnfinished, MaintenanceRecords.LastFullPrune(repoId, ct), DateTime.UtcNow);
-                    (var result, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, ct, lineSink, prune).ConfigureAwait(false);
+                    (var result, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune).ConfigureAwait(false);
                     if (result.Status is TerminalStatus.Success || cleanup != default) Announce(cleanup.Recap(), lineSink);
                     if (result.Status is not TerminalStatus.Success)
                     {
@@ -180,6 +183,26 @@ public sealed partial class ResticEngine
             // orchestrator runs them once the backup has ended.
             if (backup.PruneSchedule is null)
                 await RunCleanup().ConfigureAwait(false);
+            // With its own cleanup schedule, a folder removed from the backup
+            // still has its backups removed now (owner, 2 December 2026: "at
+            // the next backup run"); the space is freed by that cleanup.
+            else if (!MaintenanceRecords.SourcesReconciled(repoId + "|" + backup.Id, SourcesFingerprint(backup), ct))
+            {
+                try
+                {
+                    await RepositoryAccess.ExclusiveAsync(ct).ConfigureAwait(false);
+                    using var change = SnapshotReaders.TryBeginChange(destination, storageName, out var inUse);
+                    if (change is not null)
+                        cleanup = cleanup.Plus(new(await ReconcileSourcesAsync(restic, repoId, repository, backup, destination, storageName, ct, lineSink).ConfigureAwait(false), 0));
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    if (ServiceLocator.Maintenance.IsBlocked) throw;
+                    status = BackupRunStatus.Warning;
+                    details += " Backup content completed; matching earlier backups to the backup's folders failed: " + ex.Message;
+                }
+            }
         }
         var stats = summary is null ? ((int New, int Changed, long Added)?)null : BackupLiveProgress.StatsOf(summary);
         return new RunRecord
@@ -674,8 +697,11 @@ public sealed partial class ResticEngine
     /// after a backup that may have left data behind or once a week, a full
     /// prune (U131). The stand-alone cleanup schedule always prunes.</summary>
     private async Task<(DirectOutcome Result, CleanupResult Cleanup)> RunDirectRetentionAsync(string restic, string repoId,
-        ResticRepository repository, string planId, Backup backup, CancellationToken ct, Action<string>? lineSink, bool prune, bool waitWhileLocked = false)
+        ResticRepository repository, string planId, Backup backup, Destination destination, string storageName, CancellationToken ct,
+        Action<string>? lineSink, bool prune, bool waitWhileLocked = false)
     {
+        // Folders removed from the backup, or re-added with another spelling (U292).
+        var reconciled = await ReconcileSourcesAsync(restic, repoId, repository, backup, destination, storageName, ct, lineSink).ConfigureAwait(false);
         // A cleanup on its own schedule waits out another operation using the
         // repository (U215); the one right after a backup keeps its warning and
         // runs again later, so the backup doesn't stay open for hours.
@@ -685,7 +711,35 @@ public sealed partial class ResticEngine
             Announce("[backspace] The retention policy could not be read, so no backup was removed: " + policy.Error, lineSink);
         var forget = RetentionArguments(planId, InstanceTag, KeepPolicyRules.ResticOptions(policy));
         DirectOutcome? result = null;
-        CleanupResult cleanup = default;
+        CleanupResult cleanup = new(reconciled, 0);
+        // The latest backup could not read every file: the latest one that
+        // did is kept too, whatever the rules say (owner, 2 December 2026, U292).
+        if (forget is not null && MaintenanceRecords.LastCompleteSnapshot(planId, ct) is { } complete
+            && MaintenanceRecords.RememberedSnapshot(planId, ct) is { } latest && latest != complete)
+        {
+            List<string>? removes = null;
+            var dry = await RunResticAsync(repoId, new ResticCommand(restic, repository, [.. forget, "--dry-run", "--json"]) { MaximumLine = 64 << 20 },
+                lineSink, ct, onLine: line => { if (!line.StandardError && line.Json.ValueKind == JsonValueKind.Array) removes = ForgetRemoves(line.Json); },
+                waitWhileLocked: wait).ConfigureAwait(false);
+            if (dry.Cancelled) throw new OperationCanceledException(ct);
+            if (!dry.Succeeded || removes is null) return (Outcome(dry), cleanup);
+            if (removes.Contains(complete, StringComparer.Ordinal))
+            {
+                Announce($"[backspace] Keeping snapshot {complete[..8]} as well: it is the latest backup that read every file.", lineSink);
+                var others = removes.Where(id => id != complete).ToList();
+                foreach (var batch in others.Chunk(100))
+                {
+                    var run = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["forget", .. batch]) { OutputToTranscript = true },
+                        lineSink, ct, waitWhileLocked: wait).ConfigureAwait(false);
+                    result = Outcome(run);
+                    if (result.Status is not TerminalStatus.Success) return (result, cleanup);
+                    cleanup = cleanup.Plus(new(batch.Length, 0));
+                }
+                forget = null;
+                // Without --prune here: the prune below frees the space.
+                prune = prune || others.Count > 0;
+            }
+        }
         if (forget is not null)
         {
             if (!prune) forget.Add("--prune");

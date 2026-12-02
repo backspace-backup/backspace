@@ -82,7 +82,7 @@ public sealed partial class ResticEngine
             }
             var planId = MakePlanId(backup, sourcePath, destination, storageName);
             // The cleanup schedule always ends with a full prune.
-            (terminal, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, ct, lineSink, prune: true, waitWhileLocked: true).ConfigureAwait(false);
+            (terminal, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune: true, waitWhileLocked: true).ConfigureAwait(false);
             if (terminal.Status is TerminalStatus.Success || cleanup != default) Announce(cleanup.Recap(), lineSink);
         }
         else terminal = await RunDirectCheckAsync(restic, repoId, repository, backup, ct, lineSink, progress).ConfigureAwait(false);

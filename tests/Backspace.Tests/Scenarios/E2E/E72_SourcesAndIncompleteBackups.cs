@@ -1,0 +1,100 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Headless.XUnit;
+using Backspace.Models;
+using Backspace.Services;
+using Backspace.Tests.TestHelpers;
+using Xunit;
+
+namespace Backspace.Tests.Scenarios.E2E;
+
+/// <summary>
+/// U292 (owner, 2 December 2026, "all go"), with the bundled restic:
+/// <list type="bullet">
+/// <item>A folder re-added with another spelling of its path (Windows) keeps
+/// its history: Restore lists the earlier snapshots with it.</item>
+/// <item>A folder removed from the backup: "at the next backup run it should
+/// detect a source is orphan and just clean up everything (no revision of this
+/// source should remain)". A folder still in the backup keeps its history.</item>
+/// <item>With "keep the latest", a backup that could not read every file no
+/// longer removes the last complete one; the next complete backup does.</item>
+/// </list>
+/// </summary>
+[Collection(ScenarioCollection.Name)]
+public sealed class E72_SourcesAndIncompleteBackups : BackupE2EBase
+{
+    public E72_SourcesAndIncompleteBackups(ITestOutputHelper output) : base(output) { }
+    protected override string ScenarioName => "E72-sources-and-incomplete-backups";
+    [AvaloniaFact] public async Task Run_E72() => await Run();
+
+    protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        var ct = deadline.Token;
+        var photos = Path.Combine(ctx.SourcesDir, "Photos");
+        var docs = Path.Combine(ctx.SourcesDir, "Docs");
+        Directory.CreateDirectory(photos); Directory.CreateDirectory(docs);
+        File.WriteAllText(Path.Combine(photos, "a.jpg"), "photo a");
+        File.WriteAllText(Path.Combine(docs, "letter.txt"), "letter");
+
+        var destination = new Destination { Name = "Disk", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("repository"),
+            Encrypted = true, StoragePasswordRef = ServiceLocator.Secrets.PutNew("e72", Guid.NewGuid().ToString("N")) };
+        var backup = new Backup { Name = "Pictures and papers", SourcePaths = { photos, docs }, UseVss = false, VssDisabledAcknowledged = true,
+            KeepPolicy = "", CheckSchedule = new BackupSchedule(),
+            Targets = { new BackupTarget { DestinationId = destination.Id, StorageName = "default" } } };
+        ServiceLocator.Config.Update(c => { c.Destinations.Add(destination); c.Backups.Add(backup); });
+        async Task<RunRecord> BackUp(string source) => await fixture.Engine.BackupPruneCheckAsync(backup, source, destination, "default", ct);
+        async Task<int> Revisions(string source) => (await ServiceLocator.Revisions.ListRevisionsAsync(backup, source, destination, "default", ct)).Count;
+
+        Assert.Equal(BackupRunStatus.Success, (await BackUp(photos)).Status);
+        Assert.Equal(BackupRunStatus.Success, (await BackUp(docs)).Status);
+
+        // ---- 1. Photos re-added as "photos" ----
+        var respelled = Path.Combine(ctx.SourcesDir, "photos");
+        backup.SourcePaths[0] = respelled;
+        ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).SourcePaths[0] = respelled);
+        Assert.NotEqual(ResticEngine.MakePlanId(backup, photos, destination, "default"), ResticEngine.MakePlanId(backup, respelled, destination, "default"));
+        File.WriteAllText(Path.Combine(photos, "b.jpg"), "photo b");
+        var afterRespelling = await BackUp(respelled);
+        Assert.Equal(BackupRunStatus.Success, afterRespelling.Status);
+        // Kept with it (every snapshot kept here): its earlier one and the new one.
+        Assert.Equal(2, await Revisions(respelled));
+        Assert.Equal(0, await Revisions(photos)); // the old spelling's label holds nothing any more
+        Assert.Equal(1, await Revisions(docs));
+        ctx.Report.RecordNote("Respelled folder", $"Photos re-added as photos: its earlier backup was relabelled to the new spelling, so Restore lists both backups with it. Docs untouched: {await Revisions(docs)} backup.");
+
+        // ---- 2. Docs removed from the backup ----
+        backup.SourcePaths.Remove(docs);
+        ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).SourcePaths.Remove(docs));
+        var lines = new System.Collections.Generic.List<string>();
+        void Heard(string line) { lock (lines) lines.Add(line); }
+        fixture.Engine.LineWritten += Heard;
+        try { Assert.Equal(BackupRunStatus.Success, (await BackUp(respelled)).Status); }
+        finally { fixture.Engine.LineWritten -= Heard; }
+        Assert.Contains(lines, l => l.Contains("is no longer in this backup: removing its 1 backups here.", StringComparison.Ordinal) && l.Contains("Docs", StringComparison.Ordinal));
+        // Docs' history is gone; Photos keeps its latest.
+        Assert.Equal(0, await Revisions(docs));
+        Assert.Equal(3, await Revisions(respelled));
+        ctx.Report.RecordNote("Removed folder", "Docs removed from the backup: the next backup said \"" + lines.First(l => l.Contains("no longer in this backup", StringComparison.Ordinal)) + "\", and Docs has no backup left there. photos keeps its 3 backups.");
+        backup.KeepPolicy = "1";
+        ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).KeepPolicy = "1");
+        Assert.Equal(BackupRunStatus.Success, (await BackUp(respelled)).Status);
+        Assert.Equal(1, await Revisions(respelled));
+
+        // ---- 3. A backup that cannot read a file keeps the last complete one ----
+        var locked = Path.Combine(photos, "locked.jpg");
+        File.WriteAllText(locked, "in use");
+        RunRecord incomplete;
+        using (new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            incomplete = await BackUp(respelled);
+        Assert.Equal(BackupRunStatus.Warning, incomplete.Status);
+        Assert.Equal(2, await Revisions(respelled)); // the complete one is kept with it
+        var complete = await BackUp(respelled);
+        Assert.Equal(BackupRunStatus.Success, complete.Status);
+        Assert.Equal(1, await Revisions(respelled)); // complete again: the rule applies as before
+        ctx.Report.RecordNote("Backup with warnings", "With keep the latest, a backup that could not read locked.jpg kept the previous complete backup too (2 left); the next complete backup applied the rule again (1 left).");
+    }
+}
