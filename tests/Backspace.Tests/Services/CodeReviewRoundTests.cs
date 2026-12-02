@@ -196,16 +196,19 @@ public sealed class CodeReviewRoundTests
     {
         using var workspace = new TempWorkspace();
         var repoId = "review-" + Guid.NewGuid().ToString("N");
-        var drive = new Destination { Kind = DestinationKind.LocalFolder, PathOrSubpath = @"E:Backup", ExpectedVolumeLabel = "My Passport" };
-        KnownRepositories.Remember(repoId, new string('b', 64), "E:/Backup", place: ResticEngine.RepositoryPlace(drive));
-        // Now at F: (the settings unchanged): not known at F:, but the same place.
-        Assert.False(KnownRepositories.Knows(repoId, "F:/Backup"));
-        Assert.True(KnownRepositories.SamePlace(repoId, ResticEngine.RepositoryPlace(drive)));
-        // The folder chosen anew: another place, a new repository may be made.
-        var moved = new Destination { Kind = DestinationKind.LocalFolder, PathOrSubpath = @"E:Fresh", ExpectedVolumeLabel = "My Passport" };
-        Assert.False(KnownRepositories.SamePlace(repoId, ResticEngine.RepositoryPlace(moved)));
+        var drive = new Destination { Kind = DestinationKind.ExternalDrive, PathOrSubpath = @"E:\Backup", ExpectedVolumeLabel = "My Passport" };
+        Assert.True(ResticEngine.DriveFollowsName(drive));
+        KnownRepositories.Remember(repoId, new string('b', 64), @"E:\Backup");
+        // Now at F: (the settings unchanged): not known at F:, but the same folder.
+        Assert.False(KnownRepositories.Knows(repoId, @"F:\Backup"));
+        Assert.True(KnownRepositories.SameFolderOtherLetter(repoId, @"F:\Backup", driveFollowsName: true));
+        // Another folder chosen in the settings: a new repository may be made.
+        Assert.False(KnownRepositories.SameFolderOtherLetter(repoId, @"F:\Fresh", driveFollowsName: true));
+        // A fixed letter or a plain folder: a changed address is always new.
+        Assert.False(KnownRepositories.SameFolderOtherLetter(repoId, @"F:\Backup", driveFollowsName: false));
+        Assert.False(ResticEngine.DriveFollowsName(new Destination { Kind = DestinationKind.LocalFolder, PathOrSubpath = @"E:\Backup" }));
         // Never seen: free to set up.
-        Assert.False(KnownRepositories.SamePlace("new-" + repoId, ResticEngine.RepositoryPlace(drive)));
+        Assert.False(KnownRepositories.SameFolderOtherLetter("new-" + repoId, @"F:\Backup", driveFollowsName: true));
     }
 
     /// <summary>A queued "Run when ready" list held by another program was

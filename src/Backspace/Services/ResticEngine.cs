@@ -1574,13 +1574,14 @@ public sealed partial class ResticEngine : IBackupEngine
     /// <summary>A repository this computer used is gone from the place the
     /// settings still name: reported, never silently started afresh.</summary>
     internal const string MissingRepositoryMessage =
-        "The earlier backups are not at this destination any more (a different drive, or the folder was moved or deleted). " +
-        "Backspace has not started a new backup there. Connect the right drive, or choose the folder again in the destination's settings. Details: ";
+        "The earlier backups are not on this drive any more (another drive with the same name, or their folder was moved or deleted). " +
+        "Backspace has not started a new backup there. Connect the drive that holds them; to start a new backup instead, choose an empty folder in the destination's settings. Details: ";
 
-    /// <summary>The destination as set up in the settings (kind, folder and
-    /// drive name), which a drive's letter does not change.</summary>
-    internal static string RepositoryPlace(Destination destination)
-        => $"{destination.Kind}|{destination.PathOrSubpath}|{destination.ExpectedVolumeLabel}";
+    /// <summary>An external drive found by its name, whatever letter Windows
+    /// gives it (ResticUriResolver.ResolveLocal).</summary>
+    internal static bool DriveFollowsName(Destination destination)
+        => destination.Kind == DestinationKind.ExternalDrive && string.IsNullOrWhiteSpace(destination.ExpectedDriveLetter)
+            && !string.IsNullOrWhiteSpace(destination.ExpectedVolumeLabel);
 
     /// <summary>An interrupted repository setup left keys without a
     /// configuration: setup stops, never repeated or replaced.</summary>

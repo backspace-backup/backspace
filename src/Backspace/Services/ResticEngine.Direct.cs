@@ -411,21 +411,14 @@ public sealed partial class ResticEngine
     private async Task EnsureRepositoryAsync(string restic, string repoId, ResticRepository repository, Destination destination,
         CancellationToken ct, Action<string>? lineSink, bool mayCreate = true)
     {
-        var place = RepositoryPlace(destination);
-        if (KnownRepositories.Knows(repoId, repository.Uri, ct))
-        {
-            // Recorded before places were kept: keep it now, once.
-            if (KnownRepositories.PlaceOf(repoId, ct) is null)
-                KnownRepositories.Remember(repoId, KnownRepositories.ResticId(repoId, repository.Uri, ct), repository.Uri, ct, place);
-            return;
-        }
-        // Seen before at the place the settings still name (a drive now at
-        // another letter): a repository missing there is not created again.
-        var samePlace = KnownRepositories.SamePlace(repoId, place, ct);
+        if (KnownRepositories.Knows(repoId, repository.Uri, ct)) return;
+        // Seen before in the same folder of a drive now at another letter: a
+        // repository missing there is not created again.
+        var samePlace = KnownRepositories.SameFolderOtherLetter(repoId, repository.Uri, DriveFollowsName(destination), ct);
         var config = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["cat", "--no-lock", "config"]) { CaptureOutput = 64 * 1024 },
             lineSink, ct, gated: false, lockRecovery: false).ConfigureAwait(false);
         if (config.Cancelled) throw new OperationCanceledException(ct);
-        if (config.Succeeded) { KnownRepositories.Remember(repoId, RepositoryId(config.Output), repository.Uri, ct, place); return; }
+        if (config.Succeeded) { KnownRepositories.Remember(repoId, RepositoryId(config.Output), repository.Uri, ct); return; }
         // U045: a repository this backup's password does not open.
         if (config.ExitCode == 12) throw new EngineRepositoryInitializationException(AnotherBackupMessage + config.ErrorText, new IOException(config.ErrorText));
         if (config.ExitCode != 10) throw ResticFailure("The backup engine could not open this destination's repository.", config);
@@ -441,7 +434,7 @@ public sealed partial class ResticEngine
         if (init.Cancelled) throw new OperationCanceledException(ct);
         if (init.Succeeded)
         {
-            KnownRepositories.Remember(repoId, RepositoryId(init.Output), repository.Uri, ct, place);
+            KnownRepositories.Remember(repoId, RepositoryId(init.Output), repository.Uri, ct);
             Announce($"[setup] New repository created in «{destination.Name}».", lineSink);
             return;
         }
