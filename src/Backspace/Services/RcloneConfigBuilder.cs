@@ -42,6 +42,21 @@ public sealed class RcloneConfigBuilder
         System.Threading.CancellationToken ct, ConfigStore? config = null)
     {
         OAuth.CloudFolderAccess.RequireDestination(destination);
+        // A Dropbox or Google destination signed in before 1.1.80: its
+        // account is learnt once the sign-in's access is fresh (U292).
+        if (OAuth.CloudAccountIdentity.AppliesTo(destination.Kind) && string.IsNullOrWhiteSpace(destination.CloudAccountId)
+            && !string.IsNullOrWhiteSpace(destination.OAuthTokenRef) && _secrets.Get(destination.OAuthTokenRef) is { Length: > 0 } grant
+            && await new OAuth.CloudAccountIdentity().FindAsync(destination.Kind, grant, ct).ConfigureAwait(false) is { } account)
+        {
+            config?.UpdateQuiet(c =>
+            {
+                if (c.Destinations.FirstOrDefault(d => d.Id == destination.Id) is not { } saved || !string.IsNullOrWhiteSpace(saved.CloudAccountId)) return;
+                saved.CloudAccountId = account.Id;
+                saved.CloudAccountEmail = account.Email;
+            });
+            destination.CloudAccountId = account.Id;
+            destination.CloudAccountEmail = account.Email;
+        }
         if (destination.Kind is not (DestinationKind.OneDrivePersonal or DestinationKind.OneDriveBusiness)
             || (!string.IsNullOrWhiteSpace(destination.OneDriveDriveId) && !string.IsNullOrWhiteSpace(destination.OneDriveDriveType)
                 && !string.IsNullOrWhiteSpace(destination.OneDriveAppFolderId))) return;

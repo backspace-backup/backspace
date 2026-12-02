@@ -1584,7 +1584,9 @@ public sealed partial class ResticEngine : IBackupEngine
     /// repository missing there be created afresh (review, 1 December 2026).</summary>
     internal static string RepositorySetting(Destination destination)
         => $"{destination.Kind}|{destination.ExpectedVolumeLabel}|{destination.PathOrSubpath}"
-            + (string.IsNullOrEmpty(destination.OneDriveDriveId) ? "" : "|" + destination.OneDriveDriveId);
+            + (string.IsNullOrEmpty(destination.OneDriveDriveId) ? "" : "|" + destination.OneDriveDriveId)
+            // The Dropbox or Google account (U292): another account is a new place.
+            + (string.IsNullOrEmpty(destination.CloudAccountId) ? "" : "|account:" + destination.CloudAccountId);
 
     /// <summary>An external drive found by its name, whatever letter Windows
     /// gives it (ResticUriResolver.ResolveLocal).</summary>
