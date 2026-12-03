@@ -86,12 +86,14 @@ internal static class MaintenanceRecords
         => Update(file => Plan(file, planId).LastBackupStartedUtc = utc, ct);
 
     /// <summary>The backup finished and made <paramref name="snapshotId"/>.</summary>
-    internal static void BackupFinished(string planId, DateTime utc, string? snapshotId, CancellationToken ct = default)
+    /// <param name="incomplete">The backup could not read every file.</param>
+    internal static void BackupFinished(string planId, DateTime utc, string? snapshotId, CancellationToken ct = default, bool incomplete = false)
         => Update(file =>
         {
             var plan = Plan(file, planId);
             plan.LastBackupFinishedUtc = utc;
             plan.LastSnapshotId = snapshotId;
+            plan.LastBackupIncomplete = incomplete ? true : null;
         }, ct);
 
     /// <summary>The latest complete snapshot, when the latest backup could not
@@ -100,9 +102,11 @@ internal static class MaintenanceRecords
     /// 2026, U297). Null when the latest backup is complete, or none is known.</summary>
     internal static string? ParentInsteadOfIncomplete(string planId, CancellationToken ct = default)
     {
+        var latest = ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p : null)
+            .Where(p => p?.LastBackupFinishedUtc is not null).MaxBy(p => p!.LastBackupFinishedUtc);
+        if (latest?.LastBackupIncomplete != true) return null;
         var complete = LastCompleteSnapshot(planId, ct);
-        var latest = RememberedSnapshot(planId, ct);
-        return complete is not null && latest is not null && latest != complete ? complete : null;
+        return complete != latest.LastSnapshotId ? complete : null;
     }
 
     /// <summary>The backup read every file (no warnings) and made
@@ -232,6 +236,7 @@ internal static class MaintenanceRecords
         [JsonPropertyName("lastPreparationSeconds")] public double? LastPreparationSeconds { get; set; }
         [JsonPropertyName("lastCompleteUtc")] public DateTime? LastCompleteUtc { get; set; }
         [JsonPropertyName("lastCompleteSnapshotId")] public string? LastCompleteSnapshotId { get; set; }
+        [JsonPropertyName("lastBackupIncomplete")] public bool? LastBackupIncomplete { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement>? Other { get; set; }
     }
 }
