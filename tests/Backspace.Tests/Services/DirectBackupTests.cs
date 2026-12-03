@@ -338,7 +338,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         var earlier = snapshots.Single(id => id != latest);
         // As if the latest had not read every file, and the earlier one had.
         MaintenanceRecords.CompleteBackup(rig.PlanId, DateTime.UtcNow.AddMinutes(-10), earlier);
-        MaintenanceRecords.BackupFinished(rig.PlanId, DateTime.UtcNow, latest);
+        MaintenanceRecords.BackupFinished(rig.PlanId, DateTime.UtcNow, latest, incomplete: true);
         rig.Forget();
         Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
         Assert.Equal(earlier, Parent(Assert.Single(rig.Ran("backup"))));
