@@ -122,16 +122,24 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
             _top = tree.Collapsed();
             Current = _top;
             OnPropertyChanged(nameof(TopFolder));
+            // What each file added to the storage, when its log names it (U298).
+            var uploaded = await Task.Run(() => _run.Cells.Select(c => c.LogPath).Append(_run.LogPath).Distinct()
+                .SelectMany(p => RunChanges.UploadedByFile(p)).GroupBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.OrdinalIgnoreCase), ct);
             var largest = all.OrderByDescending(f => f.Size).Take(200).Select(f =>
             {
                 var slash = f.Path.LastIndexOf('/');
-                return new ChangedFileRow(f.Path[(slash + 1)..], Relative(f.Path[..Math.Max(0, slash)]),
-                    BackupLiveProgress.Bytes(f.Size), f.IsNew ? "new" : "changed");
+                var size = BackupLiveProgress.Bytes(f.Size)
+                    + (uploaded.TryGetValue(f.Path.Replace("//", "/"), out var sent) ? $" ({sent} uploaded)" : "");
+                return new ChangedFileRow(f.Path[(slash + 1)..], Relative(f.Path[..Math.Max(0, slash)]), size, f.IsNew ? "new" : "changed");
             });
             foreach (var row in largest) LargestFiles.Add(row);
             OnPropertyChanged(nameof(HasFiles));
             var c = CultureInfo.InvariantCulture;
-            Summary = $"{all.Count(f => f.IsNew).ToString("N0", c)} new · {all.Count(f => !f.IsNew).ToString("N0", c)} changed · {BackupLiveProgress.Bytes(all.Sum(f => f.Size))} of files";
+            Summary = $"{all.Count(f => f.IsNew).ToString("N0", c)} new · {all.Count(f => !f.IsNew).ToString("N0", c)} changed · {BackupLiveProgress.Bytes(all.Sum(f => f.Size))} of files"
+                // The files' sizes, then what the storage received: less when
+                // parts were already stored or compressed (owner, U298).
+                + (_run.BytesUploaded > 0 ? $" ({BackupLiveProgress.Bytes(_run.BytesUploaded)} uploaded)" : "");
             var notes = new List<string>();
             if (all.Count == 0) notes.Add("No file was added or changed.");
             var unavailable = missing.Where(m => !m.Contains("first backup", StringComparison.Ordinal)).ToList();
