@@ -109,8 +109,14 @@ internal static class RunChanges
 
     /// <summary>Reads the two snapshots' file lists and compares them. Null
     /// when the snapshot is no longer kept.</summary>
+    /// <param name="incomplete">Snapshots (their id or its first characters)
+    /// made by backups that could not read every file. A file such a backup
+    /// missed is compared with the backups before it, back to a complete one:
+    /// new means never backed up, changed means different from its last
+    /// backed-up version (owner, 2 December 2026, U297).</param>
     internal static async Task<Result?> LoadAsync(IBackupEngine engine, Backup backup, string sourcePath, Destination destination,
-        string storageName, string snapshotPrefix, IProgress<string>? progress, CancellationToken ct)
+        string storageName, string snapshotPrefix, IProgress<string>? progress, CancellationToken ct,
+        IReadOnlyCollection<string>? incomplete = null)
     {
         progress?.Report("Finding this backup's snapshot…");
         var snapshots = await engine.ListSnapshotsAsync(backup, sourcePath, destination, storageName, ct).ConfigureAwait(false);
@@ -129,17 +135,21 @@ internal static class RunChanges
             progress?.Report("Reading the previous backup's file list (2 of 2)…");
             before = await engine.ListSnapshotFilesAsync(backup, sourcePath, destination, storageName, p.Number, ct, p.SnapshotId).ConfigureAwait(false);
         }
-        progress?.Report("Comparing…");
-        var files = await Task.Run(() => Compare(before, after), ct).ConfigureAwait(false);
-        // Many "new" files: the backup before may have missed them (it could
-        // not read every file). The one before it tells (U297).
-        var older = index + 2 < snapshots.Count ? snapshots[index + 2] : (RevisionSummary?)null;
-        if (older is { } o && before is not null && files.Count(f => f.IsNew) > Math.Max(1000, after.Count / 20))
+        // The backup before could not read every file: the ones before it,
+        // back to a complete one, hold what it missed.
+        bool Incomplete(RevisionSummary s) => incomplete is not null && s.SnapshotId is { } id
+            && incomplete.Any(p => string.Equals(id, p, StringComparison.OrdinalIgnoreCase)
+                || p.Length >= 8 && id.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+        var older = new List<RevisionFile>();
+        for (var i = index + 1; i + 1 < snapshots.Count && Incomplete(snapshots[i]); i++)
         {
-            progress?.Report("Reading an earlier backup's file list (3 of 3)…");
-            var olderFiles = await engine.ListSnapshotFilesAsync(backup, sourcePath, destination, storageName, o.Number, ct, o.SnapshotId).ConfigureAwait(false);
-            files = await Task.Run(() => Compare(before, after, olderFiles), ct).ConfigureAwait(false);
+            progress?.Report("The backup before could not read every file: reading an earlier backup's file list…");
+            var earlier = await engine.ListSnapshotFilesAsync(backup, sourcePath, destination, storageName, snapshots[i + 1].Number, ct, snapshots[i + 1].SnapshotId).ConfigureAwait(false);
+            // Older first, so the newer versions win.
+            older.InsertRange(0, earlier);
         }
+        progress?.Report("Comparing…");
+        var files = await Task.Run(() => Compare(before, after, older.Count > 0 ? older : null), ct).ConfigureAwait(false);
         return new(current.SnapshotId!, current.CreatedUtc, previous?.SnapshotId, previous?.CreatedUtc, files);
     }
 }

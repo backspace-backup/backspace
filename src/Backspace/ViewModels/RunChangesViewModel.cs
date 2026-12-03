@@ -24,6 +24,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
 {
     private readonly Backup _backup;
     private readonly RunRecord _run;
+    private readonly IReadOnlyList<RunRecord> _history;
     private readonly CancellationTokenSource _cts = new();
 
     public string Title => "What this backup added";
@@ -56,10 +57,13 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
     }
     public bool CanGoUp => Current is not null && Current != _top && Current.Parent is not null;
 
-    internal RunChangesViewModel(Backup backup, RunRecord run)
+    /// <param name="history">The backup's runs: those that could not read
+    /// every file tell which snapshots are incomplete (U297).</param>
+    internal RunChangesViewModel(Backup backup, RunRecord run, IReadOnlyList<RunRecord>? history = null)
     {
         _backup = backup;
         _run = run;
+        _history = history ?? Array.Empty<RunRecord>();
         Subtitle = $"{backup.Name} · {run.StartedUtc.ToLocalTime():ddd d MMM yyyy · HH:mm}";
     }
 
@@ -98,6 +102,9 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
                 Finish("This run made no snapshot to compare.");
                 return;
             }
+            // The snapshots of backups that could not read every file.
+            var incomplete = await Task.Run(() => _history.Where(r => r.Kind == RunKind.Backup && r.Status == BackupRunStatus.Warning && r.Id != _run.Id)
+                .SelectMany(r => r.Cells.Select(c => RunChanges.SnapshotOf(r, c))).OfType<string>().ToList(), ct);
             var all = new List<ChangedFile>();
             var missing = new List<string>();
             var progress = new Progress<string>(s => Status = s);
@@ -108,7 +115,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
                 {
                     var destination = config.Destinations.FirstOrDefault(d => string.Equals(d.Name, cell.DestinationName, StringComparison.OrdinalIgnoreCase));
                     if (destination is null || await Task.Run(() => RunChanges.SnapshotOf(_run, cell), ct) is not { } snapshot) continue;
-                    result = await RunChanges.LoadAsync(engine, _backup, cell.SourcePath, destination, cell.StorageName, snapshot, progress, ct);
+                    result = await RunChanges.LoadAsync(engine, _backup, cell.SourcePath, destination, cell.StorageName, snapshot, progress, ct, incomplete);
                     if (result is not null) break;
                 }
                 var source = group[0].SourcePath;

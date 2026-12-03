@@ -17,7 +17,7 @@ public partial class BackupHistoryWindow : Window
     {
         if (sender is not Control { DataContext: BackupHistoryRow row } || DataContext is not BackupHistoryViewModel vm) return;
         if (vm.RunFor(row.RunId) is not { Run: { } run } found) return;
-        var changes = new RunChangesViewModel(found.Backup, run);
+        var changes = new RunChangesViewModel(found.Backup, run, vm.Runs);
         var window = new RunChangesWindow { DataContext = changes };
         window.Show(this);
         await changes.LoadAsync(ServiceLocator.Engine);
