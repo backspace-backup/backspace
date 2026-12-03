@@ -80,7 +80,13 @@ public sealed partial class BackupHistoryViewModel : ObservableObject
             ? (run.FilesNew, run.FilesModified, run.BytesUploaded)
             : BackupLiveProgress.StatsFromLog(run.LogPath) ?? run.Cells.Select(c => BackupLiveProgress.StatsFromLog(c.LogPath)).FirstOrDefault(s => s is not null);
         if (stats is not { } s) return freed;
-        var added = $"{s.Item1.ToString("N0", culture)} new · {s.Item2.ToString("N0", culture)} changed · {BackupLiveProgress.Bytes(s.Item3)} added";
+        // No file new or changed: what the storage received is the new
+        // snapshot's own record of the folders (their dates), not files
+        // (owner, 2 December 2026, U299: "if 0 new and 0 change then there
+        // shouldn't be anything added").
+        var added = s.Item1 + s.Item2 == 0
+            ? (s.Item3 > 0 ? $"No file changed · {BackupLiveProgress.Bytes(s.Item3)} for the backup's folder list" : "No file changed")
+            : $"{s.Item1.ToString("N0", culture)} new · {s.Item2.ToString("N0", culture)} changed · {BackupLiveProgress.Bytes(s.Item3)} added";
         return freed.Length > 0 ? added + " · " + freed : added;
     }
 
