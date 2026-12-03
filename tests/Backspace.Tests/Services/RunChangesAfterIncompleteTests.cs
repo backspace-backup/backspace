@@ -75,7 +75,7 @@ public sealed class ParentAfterIncompleteTests
         MaintenanceRecords.CompleteBackup("plan", t, complete);
         Assert.Null(MaintenanceRecords.ParentInsteadOfIncomplete("plan")); // the latest is the complete one
         // The owner's 1 December 20:00 backup: the shadow copy gone, files missed.
-        MaintenanceRecords.BackupFinished("plan", t.AddHours(14), partial);
+        MaintenanceRecords.BackupFinished("plan", t.AddHours(14), partial, incomplete: true);
         Assert.Equal(complete, MaintenanceRecords.ParentInsteadOfIncomplete("plan"));
         // The next one is complete: it is the parent again, as usual.
         MaintenanceRecords.BackupFinished("plan", t.AddHours(38), next);
