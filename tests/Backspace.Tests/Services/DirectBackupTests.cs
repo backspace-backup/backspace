@@ -322,8 +322,8 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.DoesNotContain(rig.Log, l => l.Contains(rig.Password, StringComparison.Ordinal));
     }
 
-    /// <summary>U297 (owner, 2 December 2026): after a backup that read clearly
-    /// fewer files (its shadow copy deleted), the next one compares with the
+    /// <summary>U297 (owner, 2 December 2026): after a backup that could not
+    /// read every file (its shadow copy deleted), the next one compares with the
     /// latest complete snapshot, so the files it missed are not new again.</summary>
     [Fact]
     public async Task After_a_clearly_incomplete_backup_the_parent_is_the_latest_complete_one()
@@ -336,9 +336,9 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.Equal(2, snapshots.Count);
         var latest = MaintenanceRecords.RememberedSnapshot(rig.PlanId)!;
         var earlier = snapshots.Single(id => id != latest);
-        // As if the latest had read far fewer files than the earlier, complete one.
-        MaintenanceRecords.CompleteBackup(rig.PlanId, DateTime.UtcNow.AddMinutes(-10), earlier, files: 1000);
-        MaintenanceRecords.BackupFinished(rig.PlanId, DateTime.UtcNow, latest, files: 10);
+        // As if the latest had not read every file, and the earlier one had.
+        MaintenanceRecords.CompleteBackup(rig.PlanId, DateTime.UtcNow.AddMinutes(-10), earlier);
+        MaintenanceRecords.BackupFinished(rig.PlanId, DateTime.UtcNow, latest);
         rig.Forget();
         Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
         Assert.Equal(earlier, Parent(Assert.Single(rig.Ran("backup"))));

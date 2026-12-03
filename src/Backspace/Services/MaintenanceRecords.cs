@@ -86,38 +86,34 @@ internal static class MaintenanceRecords
         => Update(file => Plan(file, planId).LastBackupStartedUtc = utc, ct);
 
     /// <summary>The backup finished and made <paramref name="snapshotId"/>.</summary>
-    internal static void BackupFinished(string planId, DateTime utc, string? snapshotId, CancellationToken ct = default, long? files = null)
+    internal static void BackupFinished(string planId, DateTime utc, string? snapshotId, CancellationToken ct = default)
         => Update(file =>
         {
             var plan = Plan(file, planId);
             plan.LastBackupFinishedUtc = utc;
             plan.LastSnapshotId = snapshotId;
-            plan.LastSnapshotFiles = files;
         }, ct);
 
-    /// <summary>The latest complete snapshot, when the latest backup read
-    /// clearly fewer files than it (a tenth fewer or more): what the next
-    /// backup compares with. Null otherwise: a file in use now and then must
-    /// not keep an old parent (every later change would be read again).</summary>
+    /// <summary>The latest complete snapshot, when the latest backup could not
+    /// read every file: what the next backup compares with, so a file only
+    /// that backup missed is neither new nor read again (owner, 2 December
+    /// 2026, U297). Null when the latest backup is complete, or none is known.</summary>
     internal static string? ParentInsteadOfIncomplete(string planId, CancellationToken ct = default)
     {
-        var plans = ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p : null).Where(p => p is not null).ToList();
-        var latest = plans.Where(p => p!.LastBackupFinishedUtc is not null).MaxBy(p => p!.LastBackupFinishedUtc);
-        var complete = plans.Where(p => p!.LastCompleteUtc is not null && ResticEngine.IsValidSnapshotId(p.LastCompleteSnapshotId)).MaxBy(p => p!.LastCompleteUtc);
-        if (latest is null || complete is null || latest.LastSnapshotId == complete.LastCompleteSnapshotId) return null;
-        return latest.LastSnapshotFiles is { } read && complete.LastCompleteFiles is { } full && read < full * 0.9 ? complete.LastCompleteSnapshotId : null;
+        var complete = LastCompleteSnapshot(planId, ct);
+        var latest = RememberedSnapshot(planId, ct);
+        return complete is not null && latest is not null && latest != complete ? complete : null;
     }
 
     /// <summary>The backup read every file (no warnings) and made
     /// <paramref name="snapshotId"/>: cleanup keeps the latest such snapshot
     /// while newer ones could not read every file (owner, 2 December 2026, U292).</summary>
-    internal static void CompleteBackup(string planId, DateTime utc, string snapshotId, CancellationToken ct = default, long? files = null)
+    internal static void CompleteBackup(string planId, DateTime utc, string snapshotId, CancellationToken ct = default)
         => Update(file =>
         {
             var plan = Plan(file, planId);
             plan.LastCompleteUtc = utc;
             plan.LastCompleteSnapshotId = snapshotId;
-            plan.LastCompleteFiles = files;
         }, ct);
 
     /// <summary>The snapshot of this plan's latest backup that read every
@@ -236,8 +232,6 @@ internal static class MaintenanceRecords
         [JsonPropertyName("lastPreparationSeconds")] public double? LastPreparationSeconds { get; set; }
         [JsonPropertyName("lastCompleteUtc")] public DateTime? LastCompleteUtc { get; set; }
         [JsonPropertyName("lastCompleteSnapshotId")] public string? LastCompleteSnapshotId { get; set; }
-        [JsonPropertyName("lastCompleteFiles")] public long? LastCompleteFiles { get; set; }
-        [JsonPropertyName("lastSnapshotFiles")] public long? LastSnapshotFiles { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement>? Other { get; set; }
     }
 }
