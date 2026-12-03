@@ -119,10 +119,10 @@ public sealed partial class ResticEngine
         // completed backup that made no snapshot left nothing behind either;
         // the next one then lists the plan's snapshots for its parent.
         if (saved || summary is not null && status is BackupRunStatus.Success or BackupRunStatus.Warning)
-            MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, ct, summary?.TotalFilesProcessed);
+            MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, ct);
         // Every file read: the snapshot cleanup keeps while later ones miss files (U292).
         if (saved && terminalStatus == TerminalStatus.Success)
-            MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, snapshotId!, ct, summary?.TotalFilesProcessed);
+            MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, snapshotId!, ct);
         // Backspace's restic skips online-only files quietly and does not
         // count them (U168): this run's own listing of the source does. ARM64
         // builds run official restic, which reports Dropbox's as errors.

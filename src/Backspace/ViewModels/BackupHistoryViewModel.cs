@@ -57,6 +57,8 @@ public sealed partial class BackupHistoryViewModel : ObservableObject
     }
     /// <summary>The backup and the run a row stands for, to show what it added (U143).</summary>
     internal (Backup Backup, RunRecord? Run) RunFor(string runId) => (_backup, _byId.GetValueOrDefault(runId));
+    /// <summary>The runs shown, for What this backup added (U297).</summary>
+    internal IReadOnlyList<RunRecord> Runs => _runs;
 
     /// <summary>"476 new · 157 changed · 1.6 GB added" for a backup (U142):
     /// recorded with the run, or read from its own log's recap for runs saved
@@ -85,7 +87,7 @@ public sealed partial class BackupHistoryViewModel : ObservableObject
         // (owner, 2 December 2026, U299: "if 0 new and 0 change then there
         // shouldn't be anything added").
         var added = s.Item1 + s.Item2 == 0
-            ? (s.Item3 > 0 ? $"No file changed · {BackupLiveProgress.Bytes(s.Item3)} for the backup's folder list" : "No file changed")
+            ? "No file changed"
             : $"{s.Item1.ToString("N0", culture)} new · {s.Item2.ToString("N0", culture)} changed · {BackupLiveProgress.Bytes(s.Item3)} added";
         return freed.Length > 0 ? added + " · " + freed : added;
     }

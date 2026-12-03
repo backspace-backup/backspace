@@ -54,31 +54,32 @@ public sealed class RunChangesAfterIncompleteTests
     public void A_backup_with_no_file_changed_says_so()
     {
         var run = new RunRecord { Kind = RunKind.Backup, Status = BackupRunStatus.Success, FilesNew = 0, FilesModified = 0, BytesUploaded = 293 };
-        Assert.Equal("No file changed · 293 B for the backup's folder list", BackupHistoryViewModel.Added(run));
+        Assert.Equal("No file changed", BackupHistoryViewModel.Added(run));
         run.FilesNew = 2;
         Assert.Equal("2 new · 0 changed · 293 B added", BackupHistoryViewModel.Added(run));
     }
 }
 
-/// <summary>U297: the next backup compares with the latest complete one when
-/// the latest read clearly fewer files (a tenth or more), never for a file or
-/// two in use (an old parent would make every later change be read again).</summary>
+/// <summary>U297: after a backup that could not read every file, the next
+/// compares with the latest complete one, with no threshold (owner, 2
+/// December 2026: "Don't include any brittle threshold").</summary>
 public sealed class ParentAfterIncompleteTests
 {
     [Fact]
-    public void Only_a_clearly_incomplete_backup_is_passed_over()
+    public void A_backup_that_missed_files_is_passed_over_until_one_is_complete()
     {
         using var workspace = new TempWorkspace();
-        var complete = new string('a', 64); var partial = new string('b', 64); var nearly = new string('c', 64);
+        var complete = new string('a', 64); var partial = new string('b', 64); var next = new string('c', 64);
         var t = new DateTime(2026, 12, 1, 6, 0, 0, DateTimeKind.Utc);
-        MaintenanceRecords.BackupFinished("plan", t, complete, files: 599_756);
-        MaintenanceRecords.CompleteBackup("plan", t, complete, files: 599_756);
+        MaintenanceRecords.BackupFinished("plan", t, complete);
+        MaintenanceRecords.CompleteBackup("plan", t, complete);
         Assert.Null(MaintenanceRecords.ParentInsteadOfIncomplete("plan")); // the latest is the complete one
-        // The owner's 1 December 20:00 backup: 471,669 files read, the shadow copy gone.
-        MaintenanceRecords.BackupFinished("plan", t.AddHours(14), partial, files: 471_669);
+        // The owner's 1 December 20:00 backup: the shadow copy gone, files missed.
+        MaintenanceRecords.BackupFinished("plan", t.AddHours(14), partial);
         Assert.Equal(complete, MaintenanceRecords.ParentInsteadOfIncomplete("plan"));
-        // One file in use: the latest stays the parent.
-        MaintenanceRecords.BackupFinished("plan", t.AddHours(38), nearly, files: 599_755);
+        // The next one is complete: it is the parent again, as usual.
+        MaintenanceRecords.BackupFinished("plan", t.AddHours(38), next);
+        MaintenanceRecords.CompleteBackup("plan", t.AddHours(38), next);
         Assert.Null(MaintenanceRecords.ParentInsteadOfIncomplete("plan"));
     }
 }

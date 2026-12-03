@@ -85,10 +85,10 @@ public sealed class S89_FilesABackupAdded : ScenarioBase
         var history = new BackupHistoryWindow { DataContext = new BackupHistoryViewModel(backup, new[] { run, quiet }, checks: false), Width = 800, Height = 600 };
         ctx.Driver.Show(history);
         await ctx.Driver.PumpAsync(200);
-        Assert.Contains(history.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "No file changed · 293 B for the backup's folder list");
+        Assert.Contains(history.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "No file changed");
         var button = history.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Files added"); // the newest run
         Assert.True(button.IsEffectivelyVisible);
-        ctx.Snapshot(history, "activity row", "Two backups in the activity: the latest with 'Files added' beside Open log; the day before, with no file changed, says 'No file changed · 293 B for the backup's folder list'.");
+        ctx.Snapshot(history, "activity row", "Two backups in the activity: the latest with 'Files added' beside Open log; the day before, with no file changed, says only 'No file changed'.");
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var window = history.OwnedWindows.OfType<RunChangesWindow>().Single();
         var vm = (RunChangesViewModel)window.DataContext!;
@@ -123,5 +123,37 @@ public sealed class S89_FilesABackupAdded : ScenarioBase
         Assert.False(vm.CanGoUp);
         window.Close();
         history.Close();
+
+        // ---- U297: after a backup that could not read every file ----
+        // A third backup misses the video (in use, as after a shadow copy
+        // Windows deleted); a fourth reads everything and adds one new file.
+        // What the fourth added is only that file: the video was backed up before.
+        var video = Path.Combine(source, "Videos", "holiday.mp4");
+        // (This engine stands in for restic: the video is out of reach while
+        // the third backup reads, then back as it was.)
+        var aside = Path.Combine(ctx.RootDir, "holiday.mp4");
+        File.Move(video, aside);
+        await engine.BackupPruneCheckAsync(backup, source, destination, "default", CancellationToken.None);
+        File.Move(aside, video);
+        Write(source, "Documents/letter.docx", 9_000, 50);
+        await engine.BackupPruneCheckAsync(backup, source, destination, "default", CancellationToken.None);
+        snapshots = await engine.ListSnapshotsAsync(backup, source, destination, "default", CancellationToken.None);
+        RunRecord Recorded(RevisionSummary snapshot, BackupRunStatus status, string name)
+        {
+            var path = Path.Combine(ctx.RootDir, name + ".log");
+            File.WriteAllText(path, "[recap] Backup complete: 1 files checked · 1 new, 0 changed, 0 unchanged · 9 KB added to the storage · took 1s · snapshot " + snapshot.SnapshotId + "\n");
+            return new RunRecord { BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup, Status = status,
+                StartedUtc = snapshot.CreatedUtc, EndedUtc = snapshot.CreatedUtc.AddSeconds(5), Summary = "",
+                Cells = { new CellOutcome { SourcePath = source, DestinationName = destination.Name, Status = status, LogPath = path } } };
+        }
+        var fourth = Recorded(snapshots[0], BackupRunStatus.Success, "fourth");
+        var partial = Recorded(snapshots[1], BackupRunStatus.Warning, "third");
+        var after = new RunChangesViewModel(backup, fourth, new[] { fourth, partial });
+        await after.LoadAsync(engine);
+        Assert.Equal(new[] { "letter.docx" }, after.LargestFiles.Select(f => f.Name));
+        // Without knowing the third missed files, the video looked new.
+        var naive = new RunChangesViewModel(backup, fourth);
+        await naive.LoadAsync(engine);
+        Assert.Contains(naive.LargestFiles, f => f.Name == "holiday.mp4" && f.Change == "new");
     }
 }
