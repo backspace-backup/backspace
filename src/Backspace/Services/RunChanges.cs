@@ -34,6 +34,30 @@ internal static class RunChanges
         return found;
     }
 
+    /// <summary>What each file named in a run's log added to the storage
+    /// ("[file] New · C:a.mp4 · 12 MB uploaded", Verbose, U298), by path with "/".</summary>
+    internal static Dictionary<string, string> UploadedByFile(string? logPath)
+    {
+        var uploaded = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(logPath) || !File.Exists(logPath)) return uploaded;
+        try
+        {
+            using var stream = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            while (reader.ReadLine() is { } raw)
+            {
+                var line = LogLineStamp.Strip(raw);
+                if (!line.StartsWith("[file] ", StringComparison.Ordinal) || !line.EndsWith(" uploaded", StringComparison.Ordinal)) continue;
+                var first = line.IndexOf(" · ", StringComparison.Ordinal);
+                var last = line.LastIndexOf(" · ", StringComparison.Ordinal);
+                if (first < 0 || last <= first) continue;
+                uploaded[line[(first + 3)..last].Replace('\\', '/')] = line[(last + 3)..^" uploaded".Length];
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return uploaded;
+    }
+
     private static readonly Regex Recap = new(@"^\[recap\] Backup complete: .*· snapshot (\S+)\s*$", RegexOptions.CultureInvariant);
 
     /// <summary>The snapshot a run made of one source to one destination, from
@@ -61,9 +85,15 @@ internal static class RunChanges
     /// <summary>Files in <paramref name="after"/> that are not in
     /// <paramref name="before"/> (new) or differ in size or date (changed).
     /// Paths compare as restic stores them: exactly.</summary>
-    internal static List<ChangedFile> Compare(IReadOnlyList<RevisionFile>? before, IReadOnlyList<RevisionFile> after)
+    /// <param name="older">The backup before <paramref name="before"/>: a
+    /// file <paramref name="before"/> missed (it could not read every file)
+    /// is compared with it instead of counting as new (owner, 2 December 2026,
+    /// U297: a video backed up for weeks was listed as added).</param>
+    internal static List<ChangedFile> Compare(IReadOnlyList<RevisionFile>? before, IReadOnlyList<RevisionFile> after, IReadOnlyList<RevisionFile>? older = null)
     {
         var earlier = new Dictionary<string, (long Size, DateTime Written)>(StringComparer.Ordinal);
+        if (older is not null)
+            foreach (var f in older) earlier[f.Path] = (f.SizeBytes, f.ModifiedUtc);
         if (before is not null)
             foreach (var f in before) earlier[f.Path] = (f.SizeBytes, f.ModifiedUtc);
         var changes = new List<ChangedFile>();
@@ -101,6 +131,15 @@ internal static class RunChanges
         }
         progress?.Report("Comparing…");
         var files = await Task.Run(() => Compare(before, after), ct).ConfigureAwait(false);
+        // Many "new" files: the backup before may have missed them (it could
+        // not read every file). The one before it tells (U297).
+        var older = index + 2 < snapshots.Count ? snapshots[index + 2] : (RevisionSummary?)null;
+        if (older is { } o && before is not null && files.Count(f => f.IsNew) > Math.Max(1000, after.Count / 20))
+        {
+            progress?.Report("Reading an earlier backup's file list (3 of 3)…");
+            var olderFiles = await engine.ListSnapshotFilesAsync(backup, sourcePath, destination, storageName, o.Number, ct, o.SnapshotId).ConfigureAwait(false);
+            files = await Task.Run(() => Compare(before, after, olderFiles), ct).ConfigureAwait(false);
+        }
         return new(current.SnapshotId!, current.CreatedUtc, previous?.SnapshotId, previous?.CreatedUtc, files);
     }
 }

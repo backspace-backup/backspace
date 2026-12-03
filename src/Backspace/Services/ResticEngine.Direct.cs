@@ -119,10 +119,10 @@ public sealed partial class ResticEngine
         // completed backup that made no snapshot left nothing behind either;
         // the next one then lists the plan's snapshots for its parent.
         if (saved || summary is not null && status is BackupRunStatus.Success or BackupRunStatus.Warning)
-            MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, ct);
+            MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, ct, summary?.TotalFilesProcessed);
         // Every file read: the snapshot cleanup keeps while later ones miss files (U292).
         if (saved && terminalStatus == TerminalStatus.Success)
-            MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, snapshotId!, ct);
+            MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, snapshotId!, ct, summary?.TotalFilesProcessed);
         // Backspace's restic skips online-only files quietly and does not
         // count them (U168): this run's own listing of the source does. ARM64
         // builds run official restic, which reports Dropbox's as errors.
@@ -346,7 +346,11 @@ public sealed partial class ResticEngine
         // restic names a Windows path /C/Users/…: shown as Windows does.
         if (item.Length >= 3 && item[0] == '/' && char.IsAsciiLetter(item[1]) && item[2] == '/')
             item = char.ToUpperInvariant(item[1]) + ":\\" + item[3..].Replace('/', '\\');
-        var size = status.TryGetProperty("data_size", out var d) && d.TryGetInt64(out var bytes) ? " · " + HumanFormat.Size(bytes) : "";
+        // What it added to the storage (restic's data_size_in_repo, after
+        // deduplication and compression): the part of it not already stored
+        // (owner, 2 December 2026, U298). Older restic gives only data_size.
+        var size = status.TryGetProperty("data_size_in_repo", out var r) && r.TryGetInt64(out var stored) ? " · " + HumanFormat.Size(stored) + " uploaded"
+            : status.TryGetProperty("data_size", out var d) && d.TryGetInt64(out var bytes) ? " · " + HumanFormat.Size(bytes) : "";
         return $"[file] {(a.GetString() == "new" ? "New" : "Changed")} · {item}{size}";
     }
 
@@ -551,6 +555,21 @@ public sealed partial class ResticEngine
         string planId, string sourcePath, bool previousUnfinished, CancellationToken ct, Action<string>? lineSink)
     {
         var remembered = previousUnfinished ? null : MaintenanceRecords.RememberedSnapshot(planId, ct);
+        // The previous backup could not read every file (a shadow copy Windows
+        // deleted, files in use): compared with it, every file it missed was
+        // "new" again, read again in full, and listed as added (owner, 2
+        // December 2026: 192,849 "new" files already backed up, in 1h 56m).
+        // The latest backup that read every file is the parent instead.
+        if (!previousUnfinished && MaintenanceRecords.ParentInsteadOfIncomplete(planId, ct) is { } complete && complete != remembered)
+        {
+            var (snapshot, problem) = await ReadRememberedAsync(restic, repoId, repository, planId, sourcePath, complete, ct, lineSink).ConfigureAwait(false);
+            if (snapshot is not null)
+            {
+                Announce($"[backspace] The previous backup could not read every file: this one compares with snapshot {complete[..8]}, the latest that did.", lineSink);
+                return snapshot;
+            }
+            Announce($"[backspace] The latest complete backup (snapshot {complete[..8]}) {problem}: comparing with the previous backup instead.", lineSink);
+        }
         if (remembered is not null)
         {
             var (snapshot, problem) = await ReadRememberedAsync(restic, repoId, repository, planId, sourcePath, remembered, ct, lineSink).ConfigureAwait(false);

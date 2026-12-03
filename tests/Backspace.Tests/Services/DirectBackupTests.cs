@@ -322,6 +322,29 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.DoesNotContain(rig.Log, l => l.Contains(rig.Password, StringComparison.Ordinal));
     }
 
+    /// <summary>U297 (owner, 2 December 2026): after a backup that read clearly
+    /// fewer files (its shadow copy deleted), the next one compares with the
+    /// latest complete snapshot, so the files it missed are not new again.</summary>
+    [Fact]
+    public async Task After_a_clearly_incomplete_backup_the_parent_is_the_latest_complete_one()
+    {
+        await using var rig = new Rig("after-incomplete");
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        File.WriteAllText(Path.Combine(rig.Source, "two.txt"), "two");
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        var snapshots = (await SnapshotsAsync(rig)).Select(s => s.Id).ToList();
+        Assert.Equal(2, snapshots.Count);
+        var latest = MaintenanceRecords.RememberedSnapshot(rig.PlanId)!;
+        var earlier = snapshots.Single(id => id != latest);
+        // As if the latest had read far fewer files than the earlier, complete one.
+        MaintenanceRecords.CompleteBackup(rig.PlanId, DateTime.UtcNow.AddMinutes(-10), earlier, files: 1000);
+        MaintenanceRecords.BackupFinished(rig.PlanId, DateTime.UtcNow, latest, files: 10);
+        rig.Forget();
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        Assert.Equal(earlier, Parent(Assert.Single(rig.Ran("backup"))));
+        Assert.Contains(rig.Log, l => l.Contains("this one compares with snapshot " + earlier[..8], StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("other plan")]
@@ -659,10 +682,13 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
             ResticEngine.BackedUpFileLine(Status("new", "/C/Users/alex/Preceptor-work/cache/model.gguf", 6_580_000_000), ref named));
         Assert.StartsWith(@"[file] Changed · C:\Users\alex\mail.sqlite", ResticEngine.BackedUpFileLine(Status("modified", @"C:\Users\alex\mail.sqlite", 10), ref named));
         Assert.True(VerboseLogFilter.IsDetailLine(@"[file] New · C:\a.txt · 1 KB"));
+        // With what it added to the storage, not its size (U298).
+        Assert.Equal(@"[file] New · C:\v.mp4 · " + HumanFormat.Size(1200) + " uploaded", ResticEngine.BackedUpFileLine(System.Text.Json.JsonSerializer.SerializeToElement(
+            new { message_type = "verbose_status", action = "new", item = "/C/v.mp4", data_size = 230_000_000L, data_size_in_repo = 1200L }), ref named));
         // Not named: unchanged files and folders.
         Assert.Null(ResticEngine.BackedUpFileLine(Status("unchanged", "/C/Users/alex/a.txt", 10), ref named));
         Assert.Null(ResticEngine.BackedUpFileLine(Status("new", "/C/Users/alex/", 0), ref named));
-        Assert.Equal(2, named);
+        Assert.Equal(3, named);
         // Past the cap: one line says so, then nothing.
         named = ResticEngine.MaxNamedBackedUpFiles;
         Assert.StartsWith("[file] … more new or changed files", ResticEngine.BackedUpFileLine(Status("new", "/C/b.txt", 1), ref named));

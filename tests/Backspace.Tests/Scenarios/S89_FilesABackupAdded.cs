@@ -63,7 +63,8 @@ public sealed class S89_FilesABackupAdded : ScenarioBase
 
         // The run as the history keeps it, with the recap its log ends with.
         var log = Path.Combine(ctx.RootDir, "cell.log");
-        File.WriteAllText(log, "[progress] 100.0% · Backing up\n[recap] Backup complete: 23 files (6.0 MB) checked · 19 new, 1 changed, 3 unchanged · 5.9 MB added to the storage · took 4s · snapshot " + latest + "\n");
+        // With Verbose, each file says what it uploaded (U298).
+        File.WriteAllText(log, "[file] New · " + Path.Combine(source, "Videos", "holiday.mp4") + " · 2.4 MB uploaded\n[progress] 100.0% · Backing up\n[recap] Backup complete: 23 files (6.0 MB) checked · 19 new, 1 changed, 3 unchanged · 5.9 MB added to the storage · took 4s · snapshot " + latest + "\n");
         var run = new RunRecord
         {
             BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup, Status = BackupRunStatus.Success,
@@ -74,12 +75,20 @@ public sealed class S89_FilesABackupAdded : ScenarioBase
         Assert.Equal(latest, RunChanges.SnapshotOf(run, run.Cells[0]));
 
         // Clicked from the backup's activity.
-        var history = new BackupHistoryWindow { DataContext = new BackupHistoryViewModel(backup, new[] { run }, checks: false), Width = 800, Height = 600 };
+        // A backup the day before with no file new or changed (U299).
+        var quiet = new RunRecord
+        {
+            BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup, Status = BackupRunStatus.Success,
+            StartedUtc = DateTime.UtcNow.AddDays(-1), EndedUtc = DateTime.UtcNow.AddDays(-1).AddMinutes(2), Summary = "Completed in 2m",
+            FilesNew = 0, FilesModified = 0, BytesUploaded = 293,
+        };
+        var history = new BackupHistoryWindow { DataContext = new BackupHistoryViewModel(backup, new[] { run, quiet }, checks: false), Width = 800, Height = 600 };
         ctx.Driver.Show(history);
         await ctx.Driver.PumpAsync(200);
-        var button = history.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Files added");
+        Assert.Contains(history.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "No file changed · 293 B for the backup's folder list");
+        var button = history.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Files added"); // the newest run
         Assert.True(button.IsEffectivelyVisible);
-        ctx.Snapshot(history, "activity row", "A backup in the activity: 'Files added' beside Open log.");
+        ctx.Snapshot(history, "activity row", "Two backups in the activity: the latest with 'Files added' beside Open log; the day before, with no file changed, says 'No file changed · 293 B for the backup's folder list'.");
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var window = history.OwnedWindows.OfType<RunChangesWindow>().Single();
         var vm = (RunChangesViewModel)window.DataContext!;
@@ -87,8 +96,11 @@ public sealed class S89_FilesABackupAdded : ScenarioBase
         Assert.True(ctx.Driver.WaitFor(() => !vm.IsLoading, 20_000), "The file lists were never read: " + vm.Status);
         await ctx.Driver.PumpAsync(300);
 
-        Assert.Equal("19 new · 1 changed · 5.7 MB of files", vm.Summary);
+        // The files' sizes, then what the storage received (U298).
+        Assert.Equal("19 new · 1 changed · 5.7 MB of files (5.6 MB uploaded)", vm.Summary);
         Assert.Equal("holiday.mp4", vm.LargestFiles[0].Name);
+        Assert.EndsWith("(2.4 MB uploaded)", vm.LargestFiles[0].Size);
+        Assert.DoesNotContain("uploaded", vm.LargestFiles.Single(f => f.Name == "notes.txt").Size); // not named in the log
         Assert.Equal("new", vm.LargestFiles[0].Change);
         Assert.Contains(vm.LargestFiles, f => f.Name == "notes.txt" && f.Change == "changed");
         // Unchanged files are not listed.
@@ -96,7 +108,7 @@ public sealed class S89_FilesABackupAdded : ScenarioBase
         // The map opens where the changes branch out: the source's folders.
         Assert.Equal(new[] { "Documents", "Photos", "Projects", "Videos" }, vm.Current!.Children.Select(c => c.Name).OrderBy(n => n));
         ctx.Snapshot(window, "map of the changes",
-            "What this backup added: the source's folders as boxes sized by the bytes added (Videos 2.4 MB, Photos 2.3 MB, Projects 1.0 MB, Documents 25 KB), Photos showing its 2026 folder inside; the largest files on the right, holiday.mp4 first; '19 new · 1 changed · 5.7 MB of files'.");
+            "What this backup added: the source's folders as boxes sized by the bytes added (Videos 2.4 MB, Photos 2.3 MB, Projects 1.0 MB, Documents 25 KB), Photos showing its 2026 folder inside; the largest files on the right, holiday.mp4 first; '19 new · 1 changed · 5.7 MB of files (5.6 MB uploaded)'; holiday.mp4 shows (2.4 MB uploaded) after its size.");
 
         // Clicking a folder opens it; Up goes back.
         vm.Open(vm.Current.Children.Single(c => c.Name == "Projects"));
