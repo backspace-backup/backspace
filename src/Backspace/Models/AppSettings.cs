@@ -25,6 +25,11 @@ public sealed class AppConfig
 
     public List<Backup> Backups { get; set; } = new();
 
+    /// <summary>True once the person has moved a backup up or down (U304):
+    /// <see cref="Backups"/> is then in their order. Until then, backups show
+    /// (and queue, U303) alphabetically. See <see cref="BackupOrder"/>.</summary>
+    public bool BackupsInSavedOrder { get; set; }
+
     public AppPreferences Preferences { get; set; } = new();
 
     public MonitoringSettings Monitoring { get; set; } = new();

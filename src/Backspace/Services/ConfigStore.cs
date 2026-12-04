@@ -353,6 +353,7 @@ public sealed class ConfigStore
             }
             current.SchemaVersion = next.SchemaVersion;
             current.Backups = next.Backups;
+            current.BackupsInSavedOrder = next.BackupsInSavedOrder;
             current.Destinations = next.Destinations;
             current.Preferences = next.Preferences;
             current.Monitoring = next.Monitoring;

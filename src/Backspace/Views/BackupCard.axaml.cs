@@ -48,11 +48,18 @@ public partial class BackupCard : UserControl
             item.Bind(IsEnabledProperty, new Binding(enabledWhen) { Source = card });
             return item;
         }
+        // The order of Backups, which backups waiting for the same
+        // destination also follow (U304, U303). Allowed while one runs.
+        var up = new MenuItem { Header = "Move up", Command = backups.MoveUpCommand, CommandParameter = card, IsEnabled = backups.CanMove(card, -1) };
+        var down = new MenuItem { Header = "Move down", Command = backups.MoveDownCommand, CommandParameter = card, IsEnabled = backups.CanMove(card, +1) };
         var menu = new MenuFlyout
         {
             Items =
             {
                 Action("Edit backup settings", backups.EditCommand, card),
+                new Separator(),
+                up,
+                down,
                 new Separator(),
                 Action("Remove backup…", backups.DeleteCommand, card),
             },

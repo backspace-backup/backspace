@@ -14,11 +14,11 @@ namespace Backspace.Services.Platform.Windows;
 /// be set to empty by itself. On a first run from there, Backspace offers to
 /// move itself to a folder of its own, or to a folder the person chooses, or
 /// to stay; the answer is asked once.
-/// <para>The recommended folder is Documents\Backspace, unless Documents is
-/// kept in OneDrive, Dropbox or another synced folder: a synced folder can
-/// hold Backspace.exe only in the cloud ("free up space") and locks files
-/// while it uploads them, so the recommendation is then
-/// %LOCALAPPDATA%\Programs\Backspace, where Windows keeps per-account apps.</para>
+/// <para>The recommended folder is Documents\Backspace, also when Documents
+/// is kept in OneDrive, Dropbox or another synced folder. Owner, 4 December
+/// 2026: a synced copy of Backspace's settings is a good thing; after a
+/// stolen laptop, the person finds Backspace there again once the sync is
+/// reinstalled.</para>
 /// <para>The move: Backspace.exe is copied to the new folder and that copy
 /// started with <see cref="Argument"/>; it waits for this window to close,
 /// moves Backspace.config over (logs are held open until then), deletes the
@@ -69,21 +69,19 @@ internal static class DownloadsRelocation
            && !InstallationHandover.HasSettings(installation)
            && SystemService.ForCopy(installation) is null;
 
-    /// <summary>The folder Backspace recommends (see the class remarks), and
-    /// why, when it is not Documents.</summary>
-    internal static (string Folder, string? Reason) Recommended(Func<string, bool>? synced = null)
+    /// <summary>The account's Documents folder.</summary>
+    internal static string? Documents()
     {
         var stand = Environment.GetEnvironmentVariable(ProfileVariable);
         var documents = stand is { Length: > 0 } ? Path.Combine(stand, "Documents") : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        synced ??= IsSynced;
-        if (!string.IsNullOrEmpty(documents) && !synced(documents)) return (Path.Combine(documents, "Backspace"), null);
-        var local = stand is { Length: > 0 } ? Path.Combine(stand, "AppData", "Local") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var programs = Path.Combine(local, "Programs", "Backspace");
-        return (programs, "Your Documents folder is synced to the cloud, which can keep Backspace.exe online only and lock its files.");
+        return string.IsNullOrEmpty(documents) ? null : documents;
     }
 
-    private static bool IsSynced(string folder)
-        => RecommendedFilters.DetectCloudSyncFolders().Any(c => InDownloads(folder, c.Path));
+    /// <summary>The folder Backspace recommends: Documents\Backspace (see
+    /// the class remarks), or a Backspace folder in the profile when Windows
+    /// names no Documents folder.</summary>
+    internal static string Recommended()
+        => Path.Combine(Documents() ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Backspace");
 
     /// <summary>The folder a person chose: used as it is when empty, otherwise a
     /// Backspace folder inside it. Null when it is in Downloads too.</summary>

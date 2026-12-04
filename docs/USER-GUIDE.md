@@ -125,6 +125,13 @@ off in **Settings → Startup and tray**.
   them when they are missing, and Settings → Administrator access names any
   share still without them; a run without them fails saying what to enter.
 
+A backup runs daily, weekly or every few hours at the time you set, or on a
+**Custom** schedule: **Every 3 days**, **every 2 weeks** or **every 5 hours**,
+starting on the day you pick (today by default). Custom keeps a fixed
+calendar, like the others: a run that started late, or caught up after the
+computer was off, doesn't move the next ones. The editor shows when it runs
+next, for example "Next: Tonight 20:00 (Every 3 days)".
+
 The tray icon's check mark means the backups ran successfully; a backup that
 failed shows an exclamation mark, and one that hasn't completed a run yet a
 grey dash. A backup that has never run has nothing to restore yet, so its
@@ -321,6 +328,17 @@ turn before that". A backup can also
 wait briefly for "another backup's Windows snapshot": Windows makes one
 snapshot at a time, and each backup that uses Windows snapshots waits for its
 own rather than back up without one.
+
+**Who goes first.** Backups waiting for the same destination start in the
+order shown in **Backups**, whoever asked first ("Queued: waiting for local_c,
+earlier in Backups (same destination)"). This holds for backups due at the
+same time too: one that gets to the destination a few seconds earlier, while
+another higher in the list is still preparing its Windows snapshot, lets that
+one go first. It waits for it at most a minute and a half, so a backup busy
+elsewhere doesn't hold the others back. A backup already running is never
+interrupted. To change the order, use **More › Move up** or **Move down** on a
+backup's card; until you do, backups are listed alphabetically. Restore and
+Activity list backups in the same order.
 
 Backups run from the window to different destinations run together, up to
 the limits. Two backups to the same destination take turns in the window even
@@ -1107,11 +1125,11 @@ saved passwords (`vault.bin`).
 
 **Opened from Downloads.** The first time Backspace opens from your Downloads
 folder, a folder people clear out (and Windows can empty by itself), it offers
-to move itself to **Documents\Backspace**, or to
-**%LOCALAPPDATA%\Programs\Backspace** when Documents is synced to OneDrive,
-Dropbox or another cloud, which can keep a file online only and lock files
-while uploading them. **Choose another folder…** picks your own (a Backspace
-folder is made inside it unless it is empty), and **Keep it here** keeps it.
+to move itself to **Documents\Backspace**. If your Documents folder is synced
+to OneDrive, Dropbox or another cloud, that's a good thing: your settings are
+kept there too, and after losing a computer you find Backspace again once the
+sync is set up. **Change…** picks another folder (a Backspace folder is made
+inside it unless it is empty), and **Keep it here** keeps it.
 Only Backspace.exe and Backspace.config move; nothing else in Downloads is
 touched. Whatever you answer, closing the question included, it is asked
 only once.

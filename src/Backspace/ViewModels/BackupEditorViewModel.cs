@@ -111,6 +111,32 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private ScheduleFrequency _frequency;
     [ObservableProperty] private TimeSpan _timeOfDay;
     [ObservableProperty] private int _hourlyInterval;
+    // Custom: every N hours, days or weeks from a start day (U305).
+    [ObservableProperty] private int _customEvery;
+    [ObservableProperty] private ScheduleUnit _customUnit;
+    [ObservableProperty] private DateTime? _startDate;
+    public IReadOnlyList<ScheduleUnit> AvailableUnits { get; } = new[] { ScheduleUnit.Hours, ScheduleUnit.Days, ScheduleUnit.Weeks };
+    public int CustomMaximum => BackupSchedule.CustomMaximum(CustomUnit);
+    partial void OnCustomUnitChanged(ScheduleUnit value)
+    {
+        OnPropertyChanged(nameof(CustomMaximum));
+        if (CustomEvery > CustomMaximum) CustomEvery = CustomMaximum;
+    }
+
+    /// <summary>The schedule as the editor shows it now.</summary>
+    private BackupSchedule DraftSchedule()
+    {
+        var schedule = new BackupSchedule { Frequency = Frequency, TimeOfDay = TimeOfDay, HourlyInterval = HourlyInterval,
+            WeeklyDaysBitmask = Working.Schedule.WeeklyDaysBitmask, CustomEvery = Math.Max(1, CustomEvery), CustomUnit = CustomUnit,
+            StartDate = StartDate?.Date ?? DateTime.Today };
+        // The day it will be saved with, not "Daily" (review, 30 November 2026).
+        schedule.PinWeeklyDay(DateTime.Now);
+        return schedule;
+    }
+
+    /// <summary>Under a custom schedule: "Next: Sat 20:00 (Every 3 days)".</summary>
+    public string CustomPreview => DraftSchedule().ComputeNextFire(DateTime.Now) is null ? ""
+        : "Next: " + DraftSchedule().DescribeNextRun(DateTime.Now);
     [ObservableProperty] private bool _skipOnBattery;
     [ObservableProperty] private bool _stopOnBattery;
     [ObservableProperty] private bool _requireNetwork;
@@ -165,11 +191,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         get
         {
             if (!Enabled) return "Not automatic: runs when you start it";
-            var schedule = new BackupSchedule { Frequency = Frequency, TimeOfDay = TimeOfDay, HourlyInterval = HourlyInterval,
-                WeeklyDaysBitmask = Working.Schedule.WeeklyDaysBitmask };
-            // The day it will be saved with, not "Daily" (review, 30 November 2026).
-            schedule.PinWeeklyDay(DateTime.Now);
-            var when = schedule.DescribePeriod();
+            var when = DraftSchedule().DescribePeriod();
             var only = (SkipOnBattery, AbortOnMeteredNetwork) switch
             {
                 (true, true) => " · only on AC power and an unmetered connection",
@@ -198,6 +220,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     private static readonly HashSet<string> SummarySources = new(StringComparer.Ordinal)
     {
         nameof(Enabled), nameof(Frequency), nameof(TimeOfDay), nameof(HourlyInterval), nameof(SkipOnBattery),
+        nameof(CustomEvery), nameof(CustomUnit), nameof(StartDate),
         nameof(AbortOnMeteredNetwork), nameof(PruneCadence), nameof(PruneTimeOfDay),
     };
 
@@ -209,6 +232,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(SummaryBackups)));
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(SummaryCleanup)));
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(SummaryChecks)));
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(CustomPreview)));
         }
     }
 
@@ -656,7 +680,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private string? _healthcheckIdError;
 
     public IReadOnlyList<ScheduleFrequency> AvailableFrequencies { get; } =
-        new[] { ScheduleFrequency.Daily, ScheduleFrequency.Hourly, ScheduleFrequency.Weekly };
+        new[] { ScheduleFrequency.Daily, ScheduleFrequency.Hourly, ScheduleFrequency.Weekly, ScheduleFrequency.Custom };
 
     /// <summary>
     /// Stable identity of the Targets collection at editor-open time.
@@ -780,6 +804,9 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         _frequency = working.Schedule.Frequency;
         _timeOfDay = working.Schedule.TimeOfDay == TimeSpan.Zero ? TimeSpan.FromHours(20) : working.Schedule.TimeOfDay;
         _hourlyInterval = working.Schedule.HourlyInterval == 0 ? 4 : working.Schedule.HourlyInterval;
+        _customEvery = Math.Max(1, working.Schedule.CustomEvery);
+        _customUnit = working.Schedule.CustomUnit;
+        _startDate = working.Schedule.StartDate?.Date ?? DateTime.Today;
         _skipOnBattery = working.Schedule.SkipOnBattery;
         _stopOnBattery = working.Schedule.StopOnBattery;
         _requireNetwork = working.Schedule.RequireNetwork;
@@ -1793,6 +1820,13 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         Working.Schedule.Frequency = Frequency;
         Working.Schedule.TimeOfDay = TimeOfDay;
         Working.Schedule.HourlyInterval = Math.Max(1, HourlyInterval);
+        if (Frequency == ScheduleFrequency.Custom)
+        {
+            // Other kinds leave these as they were, so nothing changes for them.
+            Working.Schedule.CustomEvery = Math.Clamp(CustomEvery, 1, BackupSchedule.CustomMaximum(CustomUnit));
+            Working.Schedule.CustomUnit = CustomUnit;
+            Working.Schedule.StartDate = (StartDate ?? DateTime.Today).Date;
+        }
         Working.Schedule.PinWeeklyDay(DateTime.Now);
         Working.Schedule.SkipOnBattery = SkipOnBattery;
         Working.Schedule.StopOnBattery = SkipOnBattery;
