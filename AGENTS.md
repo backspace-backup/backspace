@@ -372,7 +372,7 @@ grep -hoE '`[a-zA-Z0-9._/-]+\.(cs|axaml|targets|csproj|json|yml|ps1|bat|sh)`' \
   README.md AGENTS.md DESIGN.md docs/*.md 2>/dev/null \
   | tr -d '`' | sed 's|.*/||' | sort -u | while read fn; do
       # These are runtime-generated filenames, not checked-in sources.
-      case "$fn" in config.json|timeline.json|service-migration.json) continue ;; esac
+      case "$fn" in config.json|timeline.json|service-migration.json|computer.json|pending-removals.json|quit.json) continue ;; esac
       [ -z "$(find . -name "$fn" -not -path "./bin/*" -not -path "./obj/*" -not -path "*/bin/*" -not -path "*/obj/*" -not -path "./.upstream-prs/*" -print -quit 2>/dev/null)" ] \
         && echo "STALE FILENAME: $fn"
     done

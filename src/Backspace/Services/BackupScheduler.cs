@@ -732,6 +732,8 @@ internal static class ScheduleConditions
         Func<bool>? metered = null)
     {
         var list = destinations as IReadOnlyCollection<Destination> ?? destinations.ToList();
+        // Another computer backs up from these settings (U306).
+        if (ComputerClaim.OtherComputer() is { } other) return $"{other} backs up from these settings; this computer only restores";
         if (OnlyOnAcPower(plan) && onBattery()) return "the computer is on battery";
         // A run with something to do on this computer isn't held back by the
         // network: its network destinations wait on their own (U226).

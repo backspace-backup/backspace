@@ -269,6 +269,9 @@ public partial class App : Application
                     taskResume.Dispose();
                 }
                 if (taskResume.IsCancellationRequested || QuitRequested) return;
+                // The first Backspace to run this version names its computer (U306).
+                try { ComputerClaim.ClaimIfUnclaimed(); }
+                catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Could not name the computer that backs up"); }
                 // Schedules run while Backspace runs, including a start at sign-in (U043).
                 DesktopSchedule.Start();
                 if (!startedInBackground) Program.RunPostInitStartup();
@@ -286,10 +289,10 @@ public partial class App : Application
                 ServiceLocator.Removals.StartRetrying(_removalRetry.Token);
             });
 
-#if WINDOWS
             // Opened straight from Downloads: offered once to move (U301).
             if (!startedInBackground) Dispatcher.UIThread.Post(() => _ = OfferToLeaveDownloadsAsync(desktop));
-#endif
+            // Opened on a computer other than the one that backs up (U306).
+            if (!startedInBackground) Dispatcher.UIThread.Post(() => _ = AskAboutThisComputerAsync());
             // Open the lazy vault before deciding whether to warn. A busy file
             // is reported separately from a preserved, unreadable encrypted blob.
             var startupSecrets = ServiceLocator.Secrets;
@@ -349,20 +352,38 @@ public partial class App : Application
         }
         catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Could not look for another copy of Backspace"); return null; }
     }
+#endif
+
+    /// <summary>The folder's settings name another computer as the one that
+    /// backs up (U306): get files back only, or make this one the computer
+    /// that backs up. A folder no computer was named for is claimed silently.</summary>
+    private async System.Threading.Tasks.Task AskAboutThisComputerAsync()
+    {
+        try
+        {
+            if (await System.Threading.Tasks.Task.Run(ComputerClaim.ClaimIfUnclaimed) is null) return;
+            if (QuitRequested || _windowHost is null) return;
+            _windowHost.Show();
+            await Views.OtherComputerFlow.AskAsync(_windowHost.GetOrCreate(), atStart: true);
+        }
+        catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Could not check which computer backs up"); }
+    }
 
     /// <summary>The first time this copy opens from the Downloads folder
-    /// (U301): move it to its own folder, to one the person chooses, or keep
-    /// it there. The answer is saved, so it is asked once.</summary>
+    /// (U301, Windows, Linux and macOS): move it to its own folder, to one the
+    /// person chooses, or keep it there. The answer is saved, so it is asked once.</summary>
     private async System.Threading.Tasks.Task OfferToLeaveDownloadsAsync(IClassicDesktopStyleApplicationLifetime desktop)
     {
         try
         {
-            var root = AppContext.BaseDirectory.TrimEnd('\\');
-            if (!OperatingSystem.IsWindows() || !string.Equals(Environment.ProcessPath, System.IO.Path.Combine(root, "Backspace.exe"), StringComparison.OrdinalIgnoreCase)
-                || !Services.Platform.Windows.ServicePortableLayout.IsPortableConfig(root, AppPaths.ConfigRoot)) return;
+            // A released Backspace (not a development build) keeping its
+            // settings beside it.
+            var root = AppPaths.ExeDirectory;
+            if (Services.DownloadsRelocation.ProgramItem() is not { } program || !Services.DownloadsRelocation.IsProgram(program)
+                || !string.Equals(System.IO.Path.GetFullPath(AppPaths.ConfigRoot), System.IO.Path.Combine(root, AppPaths.AppFolderName), Services.DownloadsRelocation.PathComparison)) return;
             var answered = ServiceLocator.Config.Current.Preferences.DownloadsMoveAnswered;
-            if (!await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.DownloadsRelocation.ShouldOffer(root, answered))) return;
-            var target = Services.Platform.Windows.DownloadsRelocation.Recommended();
+            if (!await System.Threading.Tasks.Task.Run(() => Services.DownloadsRelocation.ShouldOffer(root, answered))) return;
+            var target = Services.DownloadsRelocation.Recommended();
             if (QuitRequested || _windowHost is null) return;
             _windowHost.Show();
             var owner = _windowHost.GetOrCreate();
@@ -381,7 +402,7 @@ public partial class App : Application
                 {
                     // Saved first: Backspace.config moves with the answer in it.
                     ServiceLocator.Config.Update(c => c.Preferences.DownloadsMoveAnswered = true);
-                    await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.DownloadsRelocation.Start(target));
+                    await System.Threading.Tasks.Task.Run(() => Services.DownloadsRelocation.Start(target));
                 }
                 catch (Exception ex)
                 {
@@ -401,6 +422,7 @@ public partial class App : Application
         catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Could not offer to move Backspace out of Downloads"); }
     }
 
+#if WINDOWS
     private static async System.Threading.Tasks.Task HandOverAsync(IClassicDesktopStyleApplicationLifetime desktop,
         Services.Platform.Windows.InstallationHandover.Other other)
     {

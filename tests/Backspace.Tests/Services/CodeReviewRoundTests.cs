@@ -4,7 +4,6 @@ using System.Linq;
 using System.Threading;
 using Backspace.Models;
 using Backspace.Services;
-using Backspace.Services.Platform.Windows;
 using Backspace.Tests.TestHelpers;
 using Xunit;
 
@@ -139,6 +138,8 @@ public sealed class CodeReviewRoundTests
         Assert.False(BackupVerifier.BytesEqual(a, b));
     }
 
+#if WINDOWS
+    // The background service (and its run receipts) is Windows only.
     /// <summary>Run receipts piled up for ever in the portable folder.</summary>
     [Fact]
     public void Old_run_receipts_are_removed_and_recent_ones_kept()
@@ -149,14 +150,14 @@ public sealed class CodeReviewRoundTests
         var recent = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json");
         var other = Path.Combine(directory, "notes.json");
         foreach (var file in new[] { old, recent, other }) File.WriteAllText(file, "{}");
-        File.SetLastWriteTimeUtc(old, DateTime.UtcNow - ServiceRunJournal.ReceiptKept - TimeSpan.FromHours(1));
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow - Backspace.Services.Platform.Windows.ServiceRunJournal.ReceiptKept - TimeSpan.FromHours(1));
         File.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddYears(-1));
-        ServiceRunJournal.PruneOldReceipts(directory);
+        Backspace.Services.Platform.Windows.ServiceRunJournal.PruneOldReceipts(directory);
         Assert.False(File.Exists(old));
         Assert.True(File.Exists(recent));
         Assert.True(File.Exists(other)); // not a receipt: left alone
     }
-
+#endif
     /// <summary>A weekly backup chosen in the editors (which have no day
     /// picker) ran every day, described as "Daily".</summary>
     [Fact]

@@ -586,6 +586,9 @@ public sealed partial class BackupOrchestrator
     private async Task<RunRecord> RunBackupOnceAsync(Backup backup, CancellationToken ct, bool automatic)
     {
         using var scope = Serilog.Context.LogContext.PushProperty("Backup", backup.Name);
+        // Only the computer that backs up from these settings runs backups (U306).
+        if (ComputerClaim.OtherComputer() is { } other)
+            return MakeSkippedRunRecord(backup, $"Skipped: {other} backs up from these settings; this computer only restores.");
         var wasConfigured = _config.Current.Backups.Any(b => b.Id == backup.Id);
 
         // Maintenance gate (Erase / Wipe / Prune). While one of these
