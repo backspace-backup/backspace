@@ -17,6 +17,21 @@ public enum ScheduleFrequency
     /// <summary>Once a year, on 1 January at <see cref="BackupSchedule.TimeOfDay"/>.
     /// Offered for checks only (U179).</summary>
     Yearly,
+    /// <summary>Every <see cref="BackupSchedule.CustomEvery"/> hours, days or
+    /// weeks (<see cref="BackupSchedule.CustomUnit"/>), counted from
+    /// <see cref="BackupSchedule.StartDate"/> at
+    /// <see cref="BackupSchedule.TimeOfDay"/> (U305, owner 4 December 2026:
+    /// "running a backup every 2 or 3 days"). A fixed calendar, like Daily
+    /// and Weekly: a late or caught-up run does not move the next ones.</summary>
+    Custom,
+}
+
+/// <summary>The unit of a custom schedule (U305).</summary>
+public enum ScheduleUnit
+{
+    Hours,
+    Days,
+    Weeks,
 }
 
 /// <summary>
@@ -48,6 +63,36 @@ public sealed class BackupSchedule
 
     /// <summary>For custom. Verbatim cron-like string (optional future use).</summary>
     public string CustomExpression { get; set; } = "";
+
+    /// <summary>For <see cref="ScheduleFrequency.Custom"/>: every this many
+    /// <see cref="CustomUnit"/>s (U305).</summary>
+    public int CustomEvery { get; set; } = 2;
+
+    /// <summary>For <see cref="ScheduleFrequency.Custom"/>.</summary>
+    public ScheduleUnit CustomUnit { get; set; } = ScheduleUnit.Days;
+
+    /// <summary>For <see cref="ScheduleFrequency.Custom"/>: the day the
+    /// count starts from (local date; its time is ignored). The first run is
+    /// on this day at <see cref="TimeOfDay"/>, then every
+    /// <see cref="CustomEvery"/> units. Null counts from today.</summary>
+    public DateTime? StartDate { get; set; }
+
+    /// <summary>The longest custom interval offered: a year, in any unit.</summary>
+    public static int CustomMaximum(ScheduleUnit unit) => unit switch
+    {
+        ScheduleUnit.Hours => 24 * 366,
+        ScheduleUnit.Days => 366,
+        _ => 52,
+    };
+
+    private int CustomEveryClamped => Math.Clamp(CustomEvery, 1, CustomMaximum(CustomUnit));
+
+    private TimeSpan CustomStep => CustomUnit switch
+    {
+        ScheduleUnit.Hours => TimeSpan.FromHours(CustomEveryClamped),
+        ScheduleUnit.Days => TimeSpan.FromDays(CustomEveryClamped),
+        _ => TimeSpan.FromDays(7 * CustomEveryClamped),
+    };
 
     // ---- preconditions ----
 
@@ -98,6 +143,7 @@ public sealed class BackupSchedule
         ScheduleFrequency.Weekly => TimeSpan.FromDays(Math.Ceiling(7.0 / Math.Max(1, System.Numerics.BitOperations.PopCount((uint)(WeeklyDaysBitmask & 0x7F))))),
         ScheduleFrequency.Monthly => TimeSpan.FromDays(31),
         ScheduleFrequency.Yearly => TimeSpan.FromDays(366),
+        ScheduleFrequency.Custom => CustomStep,
         _ => null,
     };
 
@@ -164,6 +210,7 @@ public sealed class BackupSchedule
             ScheduleFrequency.Hourly  => HourlyInterval == 1 ? "Hourly" : $"Every {HourlyInterval}h",
             ScheduleFrequency.Monthly => "Monthly",
             ScheduleFrequency.Yearly  => "Yearly",
+            ScheduleFrequency.Custom  => DescribeCustomShort(),
             _                        => Frequency.ToString(),
         };
     }
@@ -199,8 +246,21 @@ public sealed class BackupSchedule
             ScheduleFrequency.Hourly  => HourlyInterval == 1 ? "Hourly" : $"Every {HourlyInterval}h",
             ScheduleFrequency.Monthly => $"Monthly on the 1st at {time}",
             ScheduleFrequency.Yearly  => $"Yearly on 1 January at {time}",
+            ScheduleFrequency.Custom  => CustomUnit == ScheduleUnit.Hours ? DescribeCustomShort() : $"{DescribeCustomShort()} at {time}",
             _                         => Frequency.ToString(),
         };
+    }
+
+    /// <summary>"Every 3 days", "Every 2 weeks (Sat)", "Every 5 hours";
+    /// "Every day" for one.</summary>
+    private string DescribeCustomShort()
+    {
+        var n = CustomEveryClamped;
+        var unit = CustomUnit switch { ScheduleUnit.Hours => "hour", ScheduleUnit.Days => "day", _ => "week" };
+        var every = n == 1 ? $"Every {unit}" : $"Every {n} {unit}s";
+        return CustomUnit == ScheduleUnit.Weeks
+            ? $"{every} ({(StartDate ?? DateTime.Today):ddd})"
+            : every;
     }
 
     private string DescribeWeekly(string time)
@@ -295,6 +355,19 @@ public sealed class BackupSchedule
             {
                 var thisYear = new DateTime(now.Year, 1, 1, 0, 0, 0, now.Kind).Add(TimeOfDay);
                 return thisYear > now ? thisYear : thisYear.AddYears(1);
+            }
+            case ScheduleFrequency.Custom:
+            {
+                // A fixed calendar from the start day (U305): the start, then
+                // every step after it. Days and weeks keep the clock time
+                // across daylight-saving changes (local wall-clock arithmetic).
+                var first = (StartDate?.Date ?? now.Date).Add(TimeOfDay);
+                first = DateTime.SpecifyKind(first, now.Kind);
+                if (first > now) return first;
+                var step = CustomStep.Ticks;
+                var passed = (now.Ticks - first.Ticks) / step + 1;
+                if (passed > (DateTime.MaxValue.Ticks - first.Ticks) / step) return null;
+                return first.AddTicks(passed * step);
             }
             default:
                 return null;

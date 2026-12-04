@@ -119,10 +119,38 @@ public sealed partial class OnboardingViewModel : ViewModelBase
 
     // ---- step 3: schedule + finishing touches ----
     public IReadOnlyList<ScheduleFrequency> AvailableFrequencies { get; } =
-        new[] { ScheduleFrequency.Daily, ScheduleFrequency.Weekly, ScheduleFrequency.Hourly };
+        new[] { ScheduleFrequency.Daily, ScheduleFrequency.Weekly, ScheduleFrequency.Hourly, ScheduleFrequency.Custom };
     [ObservableProperty] private ScheduleFrequency _frequency = ScheduleFrequency.Daily;
     [ObservableProperty] private TimeSpan _timeOfDay = TimeSpan.FromHours(20);
     [ObservableProperty] private int _hourlyInterval = 4;
+    // Custom: every N hours, days or weeks from a start day (U305).
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CustomPreview))] private int _customEvery = 2;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CustomPreview), nameof(CustomMaximum))] private ScheduleUnit _customUnit = ScheduleUnit.Days;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CustomPreview))] private DateTime? _startDate = DateTime.Today;
+    public IReadOnlyList<ScheduleUnit> AvailableUnits { get; } = new[] { ScheduleUnit.Hours, ScheduleUnit.Days, ScheduleUnit.Weeks };
+    public int CustomMaximum => BackupSchedule.CustomMaximum(CustomUnit);
+    partial void OnCustomUnitChanged(ScheduleUnit value) { if (CustomEvery > CustomMaximum) CustomEvery = CustomMaximum; }
+    partial void OnTimeOfDayChanged(TimeSpan value) => OnPropertyChanged(nameof(CustomPreview));
+    partial void OnFrequencyChanged(ScheduleFrequency value) => OnPropertyChanged(nameof(CustomPreview));
+
+    /// <summary>Under a custom schedule: "Next: Sat 20:00 (Every 3 days)".</summary>
+    public string CustomPreview
+    {
+        get
+        {
+            var schedule = new BackupSchedule { Frequency = ScheduleFrequency.Custom, TimeOfDay = TimeOfDay, CustomEvery = Math.Max(1, CustomEvery),
+                CustomUnit = CustomUnit, StartDate = StartDate?.Date ?? DateTime.Today };
+            return "Next: " + schedule.DescribeNextRun(DateTime.Now);
+        }
+    }
+
+    private void CommitCustomSchedule()
+    {
+        if (Frequency != ScheduleFrequency.Custom) return;
+        Working.Schedule.CustomEvery = Math.Clamp(CustomEvery, 1, BackupSchedule.CustomMaximum(CustomUnit));
+        Working.Schedule.CustomUnit = CustomUnit;
+        Working.Schedule.StartDate = (StartDate ?? DateTime.Today).Date;
+    }
     [ObservableProperty] private bool _applyRecommendedExclusions = true;
 
     /// <summary>
@@ -248,6 +276,9 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             Frequency = seed.Schedule.Frequency;
             TimeOfDay = seed.Schedule.TimeOfDay;
             HourlyInterval = seed.Schedule.HourlyInterval == 0 ? 4 : seed.Schedule.HourlyInterval;
+            CustomEvery = Math.Max(1, seed.Schedule.CustomEvery);
+            CustomUnit = seed.Schedule.CustomUnit;
+            StartDate = seed.Schedule.StartDate?.Date ?? DateTime.Today;
 
             // Grace period — preserve whatever the user previously set.
             // A first-time Easy save initialises this to the default 7
@@ -322,6 +353,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         Working.Schedule.Frequency = Frequency;
         Working.Schedule.TimeOfDay = TimeOfDay;
         Working.Schedule.HourlyInterval = HourlyInterval;
+        CommitCustomSchedule();
         Working.Schedule.PinWeeklyDay(DateTime.Now);
         // Grace settings are wizard-state too — they have to follow
         // the user across an Easy↔Advanced toggle, otherwise editing
@@ -657,6 +689,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             Working.Schedule.Frequency = Frequency;
             Working.Schedule.TimeOfDay = TimeOfDay;
             Working.Schedule.HourlyInterval = HourlyInterval;
+            CommitCustomSchedule();
             Working.Schedule.PinWeeklyDay(DateTime.Now);
             Working.SkipNotificationGraceDays = SkipNotificationGraceDays;
             Working.SkipNotificationGraceResetUtc = SkipNotificationGraceResetUtc;

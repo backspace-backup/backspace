@@ -481,7 +481,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     public void Refresh()
     {
         Backups.Clear();
-        foreach (var b in ServiceLocator.Config.Current.Backups.OrderBy(b => b.Name))
+        foreach (var b in BackupOrder.Of(ServiceLocator.Config.Current))
         {
             Backups.Add(b);
         }

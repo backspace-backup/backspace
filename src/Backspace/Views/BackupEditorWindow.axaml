@@ -703,6 +703,27 @@
                       <TextBlock Classes="label-caps" Text="RUN EVERY N HOURS"/>
                       <NumericUpDown Value="{Binding HourlyInterval}" Minimum="1" Maximum="168"/>
                     </StackPanel>
+
+                    <!-- U305: Custom, every N hours, days or weeks, counted
+                         from a start day (a fixed calendar, like Daily). -->
+                    <StackPanel Name="CustomSchedule" Spacing="6"
+                                IsEnabled="{Binding Enabled}"
+                                IsVisible="{Binding Frequency, Converter={x:Static vm:Eq.To}, ConverterParameter=Custom}">
+                      <Grid ColumnDefinitions="Auto,10,120,10,140,22,*">
+                        <TextBlock Grid.Column="0" Text="Every" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                        <NumericUpDown Grid.Column="2" Value="{Binding CustomEvery}" Minimum="1" Maximum="{Binding CustomMaximum}"
+                                       FormatString="0" ParsingNumberStyle="Integer"/>
+                        <ComboBox Grid.Column="4" ItemsSource="{Binding AvailableUnits}" SelectedItem="{Binding CustomUnit}"
+                                  HorizontalAlignment="Stretch"/>
+                        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="10">
+                          <TextBlock Text="starting" VerticalAlignment="Center"
+                                     Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                          <CalendarDatePicker SelectedDate="{Binding StartDate}"/>
+                        </StackPanel>
+                      </Grid>
+                      <TextBlock Classes="helper" Text="{Binding CustomPreview}"/>
+                    </StackPanel>
                   </StackPanel>
                 </Border>
 

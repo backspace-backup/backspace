@@ -210,9 +210,9 @@ prints `ServiceCommandLineRun.Failure`: which command, why, and what to do.
 **Out of Downloads** (`DownloadsRelocation`, U301): the first GUI start of a
 copy in the account's Downloads folder (`SHGetKnownFolderPath`), without
 backups or a service, asks once (`Preferences.DownloadsMoveAnswered`, set
-for any answer) to move to Documents\Backspace, or to
-%LOCALAPPDATA%\Programs\Backspace when Documents is inside a detected cloud
-folder, or to a chosen folder. `Start` copies Backspace.exe there and starts
+for any answer) to move to Documents\Backspace, synced or not (the owner
+wants the settings in a synced Documents), or to a folder chosen in place
+(`DownloadsMoveWindow`'s Change…). `Start` copies Backspace.exe there and starts
 it with `--relocate-from <old exe> <pid>`; that copy waits for the window to
 exit, moves `Backspace.config` (`InstallationHandover.MoveDirectory`),
 deletes only the old Backspace.exe (and its folder when empty, never
@@ -743,7 +743,18 @@ only those files has no vault, and the first save asks for a password.
    check (`GiveWayToBackups`, polled every 2 s) is cancelled: the orchestrator
    lets go of the destination, waits again and reruns it from the start; a
    check that passed as the backup came is kept. A running cleanup is not
-   interrupted. Never forever (U283): a cleanup or check takes the
+   interrupted. In the order of Backups (U303): `BackupOrder.Of` is the
+   display order (alphabetical until `AppConfig.BackupsInSavedOrder`, set by
+   More › Move up/down, U304; then the list order), `RankOf` a backup's place.
+   A backup part notes its rank on its `#waiting#N` gate (third line of the
+   holder note, `CrossProcessGate.Holders.ReadRank`) and doesn't take a free
+   slot while a backup of lower rank waits there (`EarlierBackup`). From the
+   start of a run, `IntendDestinations` holds one `#intent#N` gate per
+   destination, with the rank, until the part there takes its slot
+   (`Arrived`) or the run ends; a later-ranked backup also lets those go first,
+   for `IntentPatience` (90 s) from its own arrival. `SchedulePlan.From` lists
+   backups in the same order, so plans due together also start in it. Never
+   forever (U283): a cleanup or check takes the
    destination's `#check-first` gate as soon as it holds the destination's
    intent gate. Backups running or already waiting go first; a backup that
    arrives after it (an elevated helper's part too) waits for the gate without
@@ -809,7 +820,12 @@ only those files has no vault, and the first save asks for a password.
    settings (`schedule-state.json`), so a slot missed while the computer was off
    or Backspace was not running runs once afterwards (always, U226). New and
    changed schedules start from their next time; disabled and snoozed backups
-   pass over their slots. The start is recorded before the run, so a crash or
+   pass over their slots. `ScheduleFrequency.Custom` (U305) runs every
+   `CustomEvery` `CustomUnit`s (hours, days, weeks) from `StartDate` at
+   `TimeOfDay`: `ComputeNextFire` counts whole steps from that first time on
+   the local clock, so the calendar is fixed and days keep their time across
+   daylight saving. Its fields join `SchedulePlan.Timing` only for Custom, so
+   other schedules keep the timing they had. The start is recorded before the run, so a crash or
    Quit never repeats a slot; slots that pass during a long run are skipped, so
    a plan never overlaps itself. Runs ending on their own threads save their
    outcome under the loop's lock, reading the state file again each time.
