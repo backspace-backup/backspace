@@ -45,6 +45,18 @@ namespace Backspace.Services;
 /// can make a running check give way once (the orchestrator does not let it
 /// give way a second time).</para>
 ///
+/// <para>In the order of Backups (U303, owner 4 December 2026: "It'd make
+/// sense to use a deterministic order (like the order backups are showing in
+/// Backups)"). Backups waiting for the same destination go in the order shown
+/// in Backups (<see cref="BackupOrder"/>), not in the order they happened to
+/// ask: a backup lets an earlier one waiting there go first. Backups started
+/// together reach the destination at different moments (one takes longer to
+/// prepare its Windows snapshot), so each run notes from its start which
+/// destinations it will use (<see cref="Intend"/>); a later backup lets an
+/// earlier one that is still preparing go first, for at most
+/// <see cref="IntentPatience"/>, so one stuck preparing or busy with another
+/// destination holds nobody back for long.</para>
+///
 /// <para>No deadlock: a part waits only while holding nothing (a waiting gate
 /// aside, which nothing waits for), or holding its destination slot while
 /// waiting for a total slot, or holding both while waiting for the setup gate.
@@ -75,15 +87,17 @@ internal sealed class RepositoryAccess : IDisposable
     private readonly BackupLimits _limits;
     private readonly Action<string> _queued;
     private readonly SortedDictionary<int, CrossProcessGate> _slots = new();
+    /// <summary>This backup's place in Backups (U303); int.MaxValue when unknown.</summary>
+    private readonly int _rank;
     private CrossProcessGate? _intent, _total, _setup, _waiting, _first;
     private bool _exclusive, _shownQueued, _disposed;
     /// <summary>Cleanup and checks give way to backups waiting here; a backup
     /// alone on the destination (an elevated helper's) does not.</summary>
     private bool _yieldsToBackups;
 
-    private RepositoryAccess(string gate, string holder, string destination, BackupLimits limits, Action<string> queued)
+    private RepositoryAccess(string gate, string holder, string destination, BackupLimits limits, Action<string> queued, int rank = int.MaxValue)
     {
-        _gate = gate; _holder = holder; _destination = destination; _limits = limits; _queued = queued;
+        _gate = gate; _holder = holder; _destination = destination; _limits = limits; _queued = queued; _rank = rank;
     }
 
     /// <summary>The access of the part running in this flow, if any: the
@@ -98,6 +112,12 @@ internal sealed class RepositoryAccess : IDisposable
     internal static string CheckFirstName(string gate) => gate + "#check-first";
     /// <summary>Held by a backup while it waits for this destination (U267).</summary>
     internal static string WaitingName(string gate, int slot) => gate + "#waiting#" + slot;
+    /// <summary>Held by a run from its start for each destination it will
+    /// back up to, until its part there takes the destination (U303).</summary>
+    internal static string IntentName(string gate, int slot) => gate + "#intent#" + slot;
+    /// <summary>How long a backup waits for an earlier one in Backups that
+    /// has started but not yet reached the destination (U303).</summary>
+    internal static TimeSpan IntentPatience = TimeSpan.FromSeconds(90);
     /// <summary>Backups that can wait for one destination and be seen as
     /// waiting; one more still waits, unseen by cleanup and checks.</summary>
     internal const int WaitingSlots = 8;
@@ -120,10 +140,11 @@ internal sealed class RepositoryAccess : IDisposable
 
     /// <summary>Waits for the destination (and, for a backup, a total slot).
     /// <paramref name="queued"/> hears the reason while it waits, then "".</summary>
+    /// <param name="rank">The backup's place in Backups (U303), for backups.</param>
     internal static async Task<RepositoryAccess> AcquireAsync(Kind kind, string gate, string holder, string destination,
-        BackupLimits limits, Action<string> queued, CancellationToken ct)
+        BackupLimits limits, Action<string> queued, CancellationToken ct, int rank = int.MaxValue)
     {
-        var access = new RepositoryAccess(gate, holder, destination, limits, queued) { _yieldsToBackups = kind == Kind.Exclusive };
+        var access = new RepositoryAccess(gate, holder, destination, limits, queued, rank) { _yieldsToBackups = kind == Kind.Exclusive };
         try
         {
             if (kind == Kind.Backup) await access.TakeSharedAsync(ct).ConfigureAwait(false);
@@ -145,6 +166,7 @@ internal sealed class RepositoryAccess : IDisposable
             // creating a new one at once each wrote their own key and left it
             // unreadable ("config or key ... is damaged", E64, 7 November 2026).
             if (kind == Kind.Backup) await access.TakeSetupAsync(ct).ConfigureAwait(false);
+            access.Arrived();
             access.ClearQueued();
             return access;
         }
@@ -226,6 +248,8 @@ internal sealed class RepositoryAccess : IDisposable
         // does not let it go first (U283). Once the check holds the
         // destination, this backup waits as any other.
         var behindCheck = CheckFirst() is not null;
+        var arrived = DateTime.UtcNow;
+        string? earlier = null;
         bool TryShared()
         {
             if (behindCheck)
@@ -234,10 +258,14 @@ internal sealed class RepositoryAccess : IDisposable
                 behindCheck = false;
                 MarkWaiting();
             }
+            // In the order of Backups (U303): an earlier backup waiting here,
+            // or started and still on its way here, goes first.
+            earlier = EarlierBackup(intents: DateTime.UtcNow - arrived < IntentPatience);
+            if (earlier is not null) return false;
             for (var slot = 0; slot < limit; slot++)
             {
                 var gate = new CrossProcessGate(SlotName(_gate, slot), _holder);
-                if (TryTake(gate)) { _slots[slot] = gate; return true; }
+                if (TryTake(gate)) { _slots[slot] = gate; Arrived(); return true; }
             }
             return false;
         }
@@ -249,9 +277,84 @@ internal sealed class RepositoryAccess : IDisposable
         {
             await WaitAsync(TryShared, () => behindCheck && CheckFirst() is { } check
                 ? $"waiting for {check} to finish first (same destination)"
+                : earlier is not null ? EarlierReason(earlier)
                 : Holders(includeExclusive: false, cleanup: false), ct).ConfigureAwait(false);
         }
         finally { UnmarkWaiting(); }
+    }
+
+    /// <summary>"waiting for local_c, earlier in Backups (same destination)".</summary>
+    internal static string EarlierReason(string backup) => $"waiting for {backup}, earlier in Backups (same destination)";
+
+    private static readonly Dictionary<(string Gate, string Holder), CrossProcessGate> s_intents = new();
+
+    /// <summary>At the start of a run (U303): notes, for each destination it
+    /// will back up to (by gate), that this backup is on its way, with its
+    /// place in Backups. Until the returned scope is disposed, or its part
+    /// there takes the destination.</summary>
+    internal static IDisposable Intend(IEnumerable<string> gates, string holder, int rank)
+    {
+        var held = new List<(string Gate, CrossProcessGate Intent)>();
+        foreach (var gate in gates.Distinct(StringComparer.Ordinal))
+        {
+            for (var slot = 0; slot < WaitingSlots; slot++)
+            {
+                var intent = new CrossProcessGate(IntentName(gate, slot), holder, rank);
+                bool taken;
+                // Best effort: without the note, this backup only loses its
+                // turn to a later one that arrives first.
+                try { taken = TryTake(intent); }
+                catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { break; }
+                if (!taken) continue;
+                lock (s_intents)
+                {
+                    if (s_intents.Remove((gate, holder), out var previous)) previous.Dispose();
+                    s_intents[(gate, holder)] = intent;
+                }
+                held.Add((gate, intent));
+                break;
+            }
+        }
+        return new Scope(() =>
+        {
+            foreach (var (gate, intent) in held)
+            {
+                lock (s_intents)
+                {
+                    if (s_intents.TryGetValue((gate, holder), out var current) && ReferenceEquals(current, intent)) s_intents.Remove((gate, holder));
+                }
+                intent.Dispose();
+            }
+        });
+    }
+
+    /// <summary>This backup's part has the destination: it is no longer on its way.</summary>
+    private void Arrived()
+    {
+        CrossProcessGate? intent;
+        lock (s_intents) { if (!s_intents.Remove((_gate, _holder), out intent)) return; }
+        intent.Dispose();
+    }
+
+    /// <summary>A backup earlier in Backups than this one that waits for this
+    /// destination, or (with <paramref name="intents"/>) has started and is
+    /// on its way here: by name, or null (U303).</summary>
+    internal string? EarlierBackup(bool intents)
+    {
+        if (_rank == int.MaxValue) return null;
+        for (var slot = 0; slot < WaitingSlots; slot++)
+        {
+            foreach (var name in intents ? new[] { WaitingName(_gate, slot), IntentName(_gate, slot) } : new[] { WaitingName(_gate, slot) })
+            {
+                if (_waiting?.Name == name) continue;
+                var probe = new CrossProcessGate(name);
+                if (TryTake(probe)) { probe.Dispose(); continue; }
+                var who = CrossProcessGate.Holders.Read(name);
+                if (who == _holder) continue;
+                if (CrossProcessGate.Holders.ReadRank(name) is { } rank && rank < _rank) return who ?? "another backup";
+            }
+        }
+        return null;
     }
 
     private async Task TakeExclusiveAsync(bool cleanup, CancellationToken ct)
@@ -339,7 +442,7 @@ internal sealed class RepositoryAccess : IDisposable
         if (_waiting is not null) return;
         for (var slot = 0; slot < WaitingSlots; slot++)
         {
-            var gate = new CrossProcessGate(WaitingName(_gate, slot), _holder);
+            var gate = new CrossProcessGate(WaitingName(_gate, slot), _holder, _rank == int.MaxValue ? null : _rank);
             if (TryTake(gate)) { _waiting = gate; return; }
         }
         AppLogger.For<RepositoryAccess>().Debug("{Holder} waits for «{Destination}» unseen: every waiting gate is taken", _holder, _destination);

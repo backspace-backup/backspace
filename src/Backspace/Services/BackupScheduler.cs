@@ -21,14 +21,20 @@ public sealed record SchedulePlan(Backup Backup, ScheduledTaskKind Kind, BackupS
 {
     internal string Key => Check is null ? Backup.Id + "/" + Kind : Backup.Id + "/" + Kind + "/" + Check.Id;
     internal string Timing => FormattableString.Invariant(
-        $"{Schedule.Frequency}|{Schedule.TimeOfDay.Ticks}|{Schedule.WeeklyDaysBitmask}|{Schedule.HourlyInterval}");
+        $"{Schedule.Frequency}|{Schedule.TimeOfDay.Ticks}|{Schedule.WeeklyDaysBitmask}|{Schedule.HourlyInterval}")
+        // A custom schedule's own fields (U305); other kinds keep the timing
+        // they had, so their next time is not recomputed by an update.
+        + (Schedule.Frequency == ScheduleFrequency.Custom
+            ? FormattableString.Invariant($"|{Schedule.CustomEvery}|{Schedule.CustomUnit}|{Schedule.StartDate?.Date.Ticks ?? 0}")
+            : "");
 
     /// <summary>Checks due at the same time come in run order, cheapest first,
-    /// and then run one after another (U179).</summary>
+    /// and then run one after another (U179). Backups come in the order of
+    /// Backups (U303), so backups due together also start in that order.</summary>
     public static IReadOnlyList<SchedulePlan> From(AppConfig config)
     {
         var plans = new List<SchedulePlan>();
-        foreach (var backup in config.Backups)
+        foreach (var backup in BackupOrder.Of(config))
         {
             plans.Add(new(backup, ScheduledTaskKind.Backup, backup.Schedule));
             foreach (var check in BackupCheck.InRunOrder(backup.Checks).Where(c => c.Schedule is not null))

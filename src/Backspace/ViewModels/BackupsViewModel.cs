@@ -377,8 +377,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// Diff-based refresh: keeps existing card instances for backups
     /// still present in the config, removes cards for backups deleted,
-    /// inserts cards for new backups, and reorders to match the config's
-    /// alphabetical order. The previous implementation tore down ALL
+    /// inserts cards for new backups, and reorders to match
+    /// <see cref="BackupOrder"/> (alphabetical until the person moves one). The previous implementation tore down ALL
     /// cards on every config change — losing scroll position, resetting
     /// per-card subscriptions, and producing a visible flicker on a list
     /// of N backups when only one had changed.
@@ -390,7 +390,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     public void Refresh()
     {
         var cfg = ServiceLocator.Config.Current;
-        var desired = cfg.Backups.OrderBy(b => b.Name).ToList();
+        var desired = BackupOrder.Of(cfg);
         var existing = Cards.ToDictionary(c => c.Id);
 
         // Step 1: remove cards whose backup is no longer in config.
@@ -556,6 +556,34 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     private Task Edit(BackupCardViewModel card) => EditBackupAsync(card, atDestinations: false);
+
+    /// <summary>More > Move up / Move down (U304): the order of Backups,
+    /// which is also the order backups waiting for the same destination start
+    /// in (U303).</summary>
+    [RelayCommand]
+    private Task MoveUp(BackupCardViewModel card) => MoveAsync(card, -1);
+
+    [RelayCommand]
+    private Task MoveDown(BackupCardViewModel card) => MoveAsync(card, +1);
+
+    /// <summary>Whether the card can move one place up (-1) or down (+1).</summary>
+    internal bool CanMove(BackupCardViewModel card, int delta)
+    {
+        var i = Cards.IndexOf(card);
+        var j = i + Math.Sign(delta);
+        return i >= 0 && j >= 0 && j < Cards.Count;
+    }
+
+    private async Task MoveAsync(BackupCardViewModel card, int delta)
+    {
+        if (card is null) return;
+        var moved = false;
+        ServiceLocator.Config.Update(cfg => moved = BackupOrder.Move(cfg, card.Id, delta));
+        if (!moved) return;
+        _log.Information("Backup moved {Direction}: {Name}", delta < 0 ? "up" : "down", card.Name);
+        Refresh();
+        await ApproveChangesInFlowAsync();
+    }
 
     /// <summary>The card's "New filter suggestions: Review" (U165): the
     /// editor opens at Filters > Recommended, where each suggestion shows

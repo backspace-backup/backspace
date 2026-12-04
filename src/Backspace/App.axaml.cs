@@ -362,36 +362,21 @@ public partial class App : Application
                 || !Services.Platform.Windows.ServicePortableLayout.IsPortableConfig(root, AppPaths.ConfigRoot)) return;
             var answered = ServiceLocator.Config.Current.Preferences.DownloadsMoveAnswered;
             if (!await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.DownloadsRelocation.ShouldOffer(root, answered))) return;
-            var (recommended, reason) = await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.DownloadsRelocation.Recommended());
+            var target = Services.Platform.Windows.DownloadsRelocation.Recommended();
             if (QuitRequested || _windowHost is null) return;
             _windowHost.Show();
             var owner = _windowHost.GetOrCreate();
             while (!QuitRequested)
             {
-                var choice = await new Views.DownloadsMoveWindow(root, recommended, reason).ShowDialog<Views.DownloadsMoveWindow.Choice>(owner);
+                var window = new Views.DownloadsMoveWindow(target);
+                var choice = await window.ShowDialog<Views.DownloadsMoveWindow.Choice>(owner);
                 if (choice == Views.DownloadsMoveWindow.Choice.Keep)
                 {
                     // Closing the window counts too: never asked again.
                     ServiceLocator.Config.Update(c => c.Preferences.DownloadsMoveAnswered = true);
                     return;
                 }
-                var target = recommended;
-                if (choice == Views.DownloadsMoveWindow.Choice.Choose)
-                {
-                    var picks = await owner.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
-                    {
-                        Title = "Choose where Backspace lives",
-                        AllowMultiple = false,
-                    });
-                    if (picks.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(picks[0]) is not { } chosen) continue; // Back to the question.
-                    if (Services.Platform.Windows.DownloadsRelocation.TargetFor(chosen) is not { } inside)
-                    {
-                        await DestructiveConfirmWindow.ShowInfoAsync(owner, "Choose a folder outside Downloads",
-                            "That folder is in Downloads too. Pick another one, or keep Backspace where it is.");
-                        continue;
-                    }
-                    target = inside;
-                }
+                target = window.Target;
                 try
                 {
                     // Saved first: Backspace.config moves with the answer in it.

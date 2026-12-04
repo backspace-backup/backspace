@@ -77,6 +77,11 @@ public sealed partial class BackupOrchestrator
             return final;
         }
 
+        // In the order of Backups (U303): from here, a backup later in
+        // Backups that reaches one of these destinations first lets this one
+        // go first there.
+        using var onItsWay = IntendDestinations(backup);
+
         if (HealthcheckAddress(backup) is { } hcUuid)
             await _hc.PingStartAsync(hcUuid, ct);
 

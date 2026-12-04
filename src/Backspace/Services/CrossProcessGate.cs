@@ -11,7 +11,9 @@ namespace Backspace.Services;
 /// <param name="holder">Who takes the gate, in words (a backup's name). It
 /// is noted beside the gate while held, so a backup waiting for it can say
 /// what it waits for (U156). Display only: never a reason to trust a gate.</param>
-internal sealed class CrossProcessGate(string name, string? holder = null) : IDisposable
+/// <param name="rank">The backup's place in Backups (U303), noted with the
+/// holder: backups waiting for one destination go in that order.</param>
+internal sealed class CrossProcessGate(string name, string? holder = null, int? rank = null) : IDisposable
 {
     private Semaphore? _semaphore;
     private FileStream? _file;
@@ -60,7 +62,7 @@ internal sealed class CrossProcessGate(string name, string? holder = null) : IDi
         _held = false;
     }
 
-    private void NoteHolder() { if (holder is not null) Holders.Write(name, holder); }
+    private void NoteHolder() { if (holder is not null) Holders.Write(name, holder, rank); }
 
     public void Dispose() { Release(); _semaphore?.Dispose(); _semaphore = null; }
 
@@ -80,13 +82,15 @@ internal sealed class CrossProcessGate(string name, string? holder = null) : IDi
         private static string PathFor(string gate) => Path.Combine(Directory(), Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(gate)))[..32] + ".holder");
 
-        internal static void Write(string gate, string holder)
+        internal static void Write(string gate, string holder, int? rank = null)
         {
             try
             {
                 System.IO.Directory.CreateDirectory(Directory());
-                // The name shown to people, then the process (for the logs, U264).
-                File.WriteAllText(PathFor(gate), (holder.Length > 512 ? holder[..512] : holder) + "\n" + Environment.ProcessId);
+                // The name shown to people, then the process (for the logs,
+                // U264), then the backup's place in Backups (U303).
+                File.WriteAllText(PathFor(gate), (holder.Length > 512 ? holder[..512] : holder) + "\n" + Environment.ProcessId
+                    + (rank is { } r ? "\n" + r.ToString(System.Globalization.CultureInfo.InvariantCulture) : ""));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
@@ -126,6 +130,19 @@ internal sealed class CrossProcessGate(string name, string? holder = null) : IDi
                 if (!File.Exists(path)) return null;
                 var text = File.ReadAllText(path).Split('\n')[0].Trim();
                 return text.Length == 0 ? null : text;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        /// <summary>The holder's place in Backups (U303), when noted.</summary>
+        internal static int? ReadRank(string gate)
+        {
+            try
+            {
+                var path = PathFor(gate);
+                if (!File.Exists(path)) return null;
+                var lines = File.ReadAllText(path).Split('\n');
+                return lines.Length > 2 && int.TryParse(lines[2].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var r) ? r : null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         }

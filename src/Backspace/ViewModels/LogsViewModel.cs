@@ -1158,7 +1158,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         var previousBackupId = SelectedRun?.BackupId;
         _listsSignature = ListsSignature(ServiceLocator.Config.Current);
         BackupNames.Clear();
-        foreach (var b in ServiceLocator.Config.Current.Backups.OrderBy(b => b.Name))
+        foreach (var b in BackupOrder.Of(ServiceLocator.Config.Current))
             BackupNames.Add(b.Name);
         // Synthetic [Destinations] bucket: surface whenever the
         // user has ever deleted a destination (StorageCleaner writes

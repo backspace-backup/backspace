@@ -251,7 +251,26 @@ public sealed partial class BackupOrchestrator
     {
         var gate = MutexNameForDestination(destination.Id ?? "", string.IsNullOrEmpty(storageName) ? "default" : storageName);
         return await RepositoryAccess.AcquireAsync(kind, gate, holder ?? backup.Name, destination.Name,
-            _config.Current.Limits ?? new BackupLimits(), reason => ReportQueued(backup, runRecord, reason), ct).ConfigureAwait(false);
+            _config.Current.Limits ?? new BackupLimits(), reason => ReportQueued(backup, runRecord, reason), ct,
+            BackupOrder.RankOf(_config.Current, backup.Id)).ConfigureAwait(false);
+    }
+
+    /// <summary>From the start of a run: notes that this backup is on its way
+    /// to each of its destinations, so a backup later in Backups started at
+    /// the same moment lets it go first there (U303).</summary>
+    private IDisposable IntendDestinations(Backup backup)
+    {
+        var destinations = _config.Current.Destinations;
+        var gates = backup.Targets
+            .Select(t => (Target: t, Destination: destinations.FirstOrDefault(d => d.Id == t.DestinationId)))
+            .Where(x => x.Destination is not null)
+            .Select(x => MutexNameForDestination(x.Destination!.Id ?? "", string.IsNullOrEmpty(x.Target.StorageName) ? "default" : x.Target.StorageName));
+        try { return RepositoryAccess.Intend(gates, backup.Name, BackupOrder.RankOf(_config.Current, backup.Id)); }
+        catch (Exception ex)
+        {
+            _log.Warning(ex, "Could not note {Name}'s destinations for the order of Backups", backup.Name);
+            return RepositoryAccess.Intend([], backup.Name, int.MaxValue);
+        }
     }
 
     private void ReportQueued(Backup backup, RunRecord runRecord, string reason)
