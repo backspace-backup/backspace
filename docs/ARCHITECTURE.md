@@ -207,19 +207,40 @@ Quit ends and the schedule starts. A start without that argument (Windows,
 after Quit) still stays stopped. When the service can't start, the command
 prints `ServiceCommandLineRun.Failure`: which command, why, and what to do.
 
-**Out of Downloads** (`DownloadsRelocation`, U301): the first GUI start of a
-copy in the account's Downloads folder (`SHGetKnownFolderPath`), without
+**Out of Downloads** (`DownloadsRelocation`, U301, all platforms): the first GUI start of a
+copy in the account's Downloads folder (Windows `SHGetKnownFolderPath`,
+Linux `XDG_DOWNLOAD_DIR` in user-dirs.dirs, macOS ~/Downloads; Documents
+likewise, so localized names work), without
 backups or a service, asks once (`Preferences.DownloadsMoveAnswered`, set
 for any answer) to move to Documents\Backspace, synced or not (the owner
 wants the settings in a synced Documents), or to a folder chosen in place
-(`DownloadsMoveWindow`'s Change…). `Start` copies Backspace.exe there and starts
-it with `--relocate-from <old exe> <pid>`; that copy waits for the window to
-exit, moves `Backspace.config` (`InstallationHandover.MoveDirectory`),
-deletes only the old Backspace.exe (and its folder when empty, never
-Downloads itself), and opens. The sign-in entry follows by itself
+(`DownloadsMoveWindow`'s Change…). `Start` copies the program there
+(Backspace.exe, the Linux program, or Backspace.app with ditto) and starts
+it with `--relocate-from <old program> <pid>`; that copy waits for the window to
+exit, moves `Backspace.config` (`DownloadsRelocation.MoveDirectory`),
+deletes only the old program (and its folder when empty, never
+Downloads itself), and opens. On macOS a translocated app
+(`AppPaths.IsTranslocated`) can't start at all: `OfferFromTranslocation`
+asks with an AppleScript dialog before Avalonia starts, finds the original
+through `SecTranslocateCreateOriginalPathForURL`, copies the bundle without
+its quarantine mark (`ditto --noqtn`), opens the copy and deletes the original. The sign-in entry follows by itself
 (`SignInStart.Apply` rewrites an entry whose file is gone).
 `BACKSPACE_TEST_PROFILE` stands a folder in for the account's Downloads and
 Documents in tests.
+
+**One computer backs up** (`ComputerClaim`, U306): `Backspace.config/computer.json`
+holds a SHA-256 fingerprint of the system's installation ID (MachineGuid,
+/etc/machine-id, IOPlatformUUID) and the computer's name. The first GUI start
+claims an unclaimed folder; a mismatch makes the computer restore-only:
+`ScheduleConditions.Blocked` holds every plan (desktop and service, which
+reads the portable folder's file through `PortableRoot`),
+`RunBackupOnceAsync` returns a skipped record, `BackupsViewModel` refuses run,
+add, edit, move and remove, and `DesktopSchedule` sets up no sign-in start.
+`OtherComputerWindow`/`OtherComputerFlow` ask at start and from the banner;
+`SourceRemap` offers missing sources under this account's profile folder
+(C:Users
+ame, /Users/name, /home/name). No ID from the system means no
+restriction. `BACKSPACE_TEST_COMPUTER` ("id|name") stands in for the computer in tests.
 
 **One copy per Windows account** (`InstallationHandover`): a GUI started from a
 folder other than the one the service or the sign-in entry uses offers to

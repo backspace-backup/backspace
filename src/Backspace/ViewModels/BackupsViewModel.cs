@@ -37,6 +37,42 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// <summary>The saved-passwords banner (U153).</summary>
     public VaultBannerViewModel Vault { get; } = new();
 
+    /// <summary>Another computer backs up from these settings (U306): this
+    /// one only restores, and says so at the top of Backups.</summary>
+    [ObservableProperty] private bool _isRestoreOnly;
+    [ObservableProperty] private string _restoreOnlyDetail = "";
+
+    private void RefreshComputer()
+    {
+        var other = ComputerClaim.OtherComputer();
+        IsRestoreOnly = other is not null;
+        RestoreOnlyDetail = other is null ? "" : $"{other} backs up from these settings.";
+    }
+
+    private void OnComputerChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(() => { RefreshComputer(); Refresh(); });
+
+    /// <summary>The banner's "Make this my computer".</summary>
+    [RelayCommand]
+    private async Task MakeThisMyComputer()
+    {
+        if (Owner() is not { } owner) return;
+        if (await Views.OtherComputerFlow.AskAsync(owner, atStart: false) == Views.OtherComputerFlow.Outcome.TookOverWithNewFolders)
+            await ApproveChangesInFlowAsync();
+        RefreshComputer();
+        Refresh();
+    }
+
+    /// <summary>While this computer only restores, backups don't run or
+    /// change from here; says why, once per attempt.</summary>
+    private async Task<bool> RefusedOnThisComputerAsync()
+    {
+        if (ComputerClaim.OtherComputer() is not { } other) return false;
+        if ((TestRestoreOwner?.Invoke() ?? Owner()) is { } owner)
+            await DestructiveConfirmWindow.ShowInfoAsync(owner, "This computer only restores",
+                $"{other} backs up from these settings. To back up from here instead, choose Make this my computer at the top of Backups.");
+        return true;
+    }
+
     /// <summary>"1 Backup" / "2 Backups" — proper singular/plural,
     /// rendered as a section-title rather than the previous dim
     /// throwaway. Recomputed on every Refresh.</summary>
@@ -132,6 +168,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         // Changes saved while Backspace was closed, or not yet applied, go through on start.
         if (OperatingSystem.IsWindows()) _applyDebouncer.Schedule();
         Refresh();
+        RefreshComputer();
+        ComputerClaim.Changed += OnComputerChanged;
         ServiceLocator.Config.Changed += OnConfigChanged;
         ServiceLocator.Orchestrator.RunStarted += OnRunStarted;
         ServiceLocator.Orchestrator.RunEnded += OnRunEnded;
@@ -273,6 +311,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     public void Dispose()
     {
         Vault.Dispose();
+        ComputerClaim.Changed -= OnComputerChanged;
         AdministratorAccess.PropertyChanged -= OnAdministratorAccessChanged;
         ServiceLocator.Config.Changed -= OnConfigChanged;
         ServiceLocator.Orchestrator.RunStarted -= OnRunStarted;
@@ -513,6 +552,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task AddNew()
     {
+        if (await RefusedOnThisComputerAsync()) return;
         var owner = Owner();
         if (owner is null) return;
 
@@ -576,7 +616,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
 
     private async Task MoveAsync(BackupCardViewModel card, int delta)
     {
-        if (card is null) return;
+        if (card is null || await RefusedOnThisComputerAsync()) return;
         var moved = false;
         ServiceLocator.Config.Update(cfg => moved = BackupOrder.Move(cfg, card.Id, delta));
         if (!moved) return;
@@ -593,7 +633,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
 
     private async Task EditBackupAsync(BackupCardViewModel card, bool atDestinations, bool atFilterSuggestions = false)
     {
-        if (card is null) return;
+        if (card is null || await RefusedOnThisComputerAsync()) return;
         var owner = TestRestoreOwner?.Invoke() ?? Owner();
         if (owner is null) return;
         var b = card.Snapshot;
@@ -617,7 +657,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task Delete(BackupCardViewModel card)
     {
-        if (card is null) return;
+        if (card is null || await RefusedOnThisComputerAsync()) return;
         var owner = Owner();
         if (owner is null) return;
         var b = card.Snapshot;
@@ -687,7 +727,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RunNow(BackupCardViewModel card)
     {
-        if (card is null) return;
+        if (card is null || await RefusedOnThisComputerAsync()) return;
         // Already waiting for its conditions: start it now, never queue it twice (U226).
         if (_conditionWaits.ContainsKey(card.Id)) { RunNowAnyway(card); return; }
         // The saved passwords must be open on this computer (U153): a new
@@ -1084,6 +1124,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void RunNowAnyway(BackupCardViewModel card)
     {
+        if (ComputerClaim.RestoreOnly) { _ = RefusedOnThisComputerAsync(); return; }
         if (card is not null && _conditionWaits.TryGetValue(card.Id, out var waiting)) waiting.Anyway.TrySetResult();
     }
 

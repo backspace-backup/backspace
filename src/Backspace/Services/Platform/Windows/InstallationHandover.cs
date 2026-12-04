@@ -172,21 +172,5 @@ internal static class InstallationHandover
     /// <summary>Moves the settings folder. A file another program holds
     /// (Dropbox, a virus scanner) is waited out, as long as it takes, and the
     /// original is deleted only after every file was copied whole (U135).</summary>
-    internal static void MoveDirectory(string from, string to)
-    {
-        try { FileAccessRetry.Run(() => Directory.Move(from, to), ""); return; }
-        catch (IOException) when (!string.Equals(Path.GetPathRoot(from), Path.GetPathRoot(to), StringComparison.OrdinalIgnoreCase)) { }
-        // Another drive: copy everything, then delete the original.
-        foreach (var directory in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
-            Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, directory)));
-        Directory.CreateDirectory(to);
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-        {
-            var copy = Path.Combine(to, Path.GetRelativePath(from, file));
-            FileAccessRetry.Run(() => File.Copy(file, copy, overwrite: true), file);
-            if (new FileInfo(copy).Length != new FileInfo(file).Length)
-                throw new IOException("A settings file was not copied whole. The original folder was kept: " + file);
-        }
-        FileAccessRetry.Run(() => Directory.Delete(from, recursive: true), from, directoryCleanup: true);
-    }
+    internal static void MoveDirectory(string from, string to) => DownloadsRelocation.MoveDirectory(from, to);
 }

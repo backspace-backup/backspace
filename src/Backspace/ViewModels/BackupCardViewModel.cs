@@ -844,10 +844,11 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         {
             ApplyStoredRunState(b);
         }
-        NextRunLabel = !b.Enabled
+        NextRunLabel = ComputerClaim.RestoreOnly ? RestoreOnlyLabel
+            : !b.Enabled
             ? "Manual only (auto-run is off)"
             : b.Schedule.DescribeNextRun(DateTime.Now);
-        NextRunClass = b.Enabled ? "scheduled" : "manual";
+        NextRunClass = b.Enabled && !ComputerClaim.RestoreOnly ? "scheduled" : "manual";
         ApplyVerifyState(b);
     }
 
@@ -1090,11 +1091,14 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// hours before, while its health line, already redone, said "3h ago";
     /// and "Today 20:00" stayed after 20:00 had passed. A label showing
     /// something else (running, queued, stopping, an error) is left alone.</summary>
+    /// <summary>Another computer backs up from these settings (U306).</summary>
+    internal const string RestoreOnlyLabel = "none, this computer only restores";
+
     public void RefreshTimes()
     {
         if ((!IsRunning || IsChecking) && _lastRunAgeLabel is not null && LastRunLabel == _lastRunAgeLabel)
             LastRunLabel = _lastRunAgeLabel = LastRunText();
-        if (Snapshot.Enabled) NextRunLabel = Snapshot.Schedule.DescribeNextRun(DateTime.Now);
+        if (Snapshot.Enabled && !ComputerClaim.RestoreOnly) NextRunLabel = Snapshot.Schedule.DescribeNextRun(DateTime.Now);
         // A scheduled time passing without a run turns the tile orange within the
         // hour, also while the window stays open (U265).
         if (!IsRunning && _lastRun is { } last && (last.Status is BackupRunStatus.Success or BackupRunStatus.Warning)

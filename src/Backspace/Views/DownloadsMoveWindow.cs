@@ -5,7 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
-using Backspace.Services.Platform.Windows;
+using Backspace.Services;
 
 namespace Backspace.Views;
 
@@ -130,17 +130,5 @@ internal sealed class DownloadsMoveWindow : Window
 
     /// <summary>"Documents › Backspace" for a folder in Documents; the
     /// folder's own name otherwise.</summary>
-    internal static string Friendly(string folder)
-    {
-        var full = Path.GetFullPath(folder).TrimEnd('\\');
-        var documents = DownloadsRelocation.Documents();
-        if (!string.IsNullOrEmpty(documents))
-        {
-            var d = Path.GetFullPath(documents).TrimEnd('\\');
-            if (full.StartsWith(d + "\\", StringComparison.OrdinalIgnoreCase))
-                return "Documents › " + full[(d.Length + 1)..].Replace("\\", " › ");
-        }
-        var name = Path.GetFileName(full);
-        return string.IsNullOrEmpty(name) ? full : name;
-    }
+    internal static string Friendly(string folder) => DownloadsRelocation.Friendly(folder);
 }

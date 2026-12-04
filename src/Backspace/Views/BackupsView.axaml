@@ -48,6 +48,23 @@
         </Button>
       </Grid>
 
+      <!-- Another computer backs up from these settings (U306): this one
+           only restores until it is made the computer that backs up. -->
+      <Border x:Name="RestoreOnlyNotice" IsVisible="{Binding IsRestoreOnly}" Classes="notice warn" Margin="0,12,0,0">
+        <Grid ColumnDefinitions="Auto,12,*,12,Auto" VerticalAlignment="Center">
+          <Border Grid.Column="0" Classes="notice-glyph">
+            <PathIcon Classes="status-icon warn"/>
+          </Border>
+          <TextBlock Grid.Column="2" Classes="body" VerticalAlignment="Center" TextWrapping="Wrap">
+            <Run Text="Restore only on this computer" FontSize="13.5" FontWeight="SemiBold"/>
+            <Run Text="   "/>
+            <Run Text="{Binding RestoreOnlyDetail}" Classes="notice-detail"/>
+          </TextBlock>
+          <Button Grid.Column="4" Classes="primary" VerticalAlignment="Center"
+                  Content="Make this my computer" Command="{Binding MakeThisMyComputerCommand}"/>
+        </Grid>
+      </Border>
+
       <!-- Saved passwords (U153): locked on this computer, can't be opened,
            or waiting for their one-time move. A banner, never a dialog at start. -->
       <Border x:Name="VaultNotice" DataContext="{Binding Vault}" x:DataType="vm:VaultBannerViewModel" IsVisible="{Binding IsVisible}" Classes="notice"

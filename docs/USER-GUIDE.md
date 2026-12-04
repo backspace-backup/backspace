@@ -1130,15 +1130,47 @@ to OneDrive, Dropbox or another cloud, that's a good thing: your settings are
 kept there too, and after losing a computer you find Backspace again once the
 sync is set up. **Change…** picks another folder (a Backspace folder is made
 inside it unless it is empty), and **Keep it here** keeps it.
-Only Backspace.exe and Backspace.config move; nothing else in Downloads is
+Only Backspace and Backspace.config move; nothing else in Downloads is
 touched. Whatever you answer, closing the question included, it is asked
-only once.
+only once. The folders are the ones your system names, in any language (a
+French Windows or Linux "Téléchargements" included). On Linux the same
+question comes up for the Backspace program; on a Mac, an app opened where it
+was downloaded can't keep anything beside it, so Backspace asks before it
+opens, moves Backspace.app to Documents/Backspace (or a folder you choose)
+and opens from there.
 
 Copy the executable and `Backspace.config/` to a new computer (or let Dropbox
 do it) and everything comes with them: backup definitions, history and saved
 passwords. On the new computer Backspace asks for your saved-passwords password
 once, the first time something needs it; until then the Backups page shows a
 banner, and scheduled backups wait.
+
+### On another computer
+
+One computer backs up from a Backspace folder. Backspace notes which one (a
+fingerprint of the ID Windows, Linux or macOS gives the installation, and the
+computer's name) in `Backspace.config/computer.json`. Opened on any other
+computer, a new laptop after a theft or a borrowed one, it first asks:
+
+- **Get my files back**: restore, mount and verify work; nothing is backed up
+  from this computer, backups can't be run or changed from it, and nothing is
+  set up to start with it. The Backups page says "Restore only on this
+  computer" with a **Make this my computer** button, and each backup reads
+  "Next: none, this computer only restores".
+- **Make this my computer**: backups run from here from now on, on their
+  usual schedules, with nothing to set up again. When a backed-up folder isn't
+  on this computer but the same folder is in this account (C:UsersoldDocuments
+  backed up, C:Users
+ewDocuments here), Backspace offers it in one click;
+  folders that exist are left as they are.
+
+The computer that backed up before, if it comes back, only restores until it
+is chosen again with the same button. Reinstalling Windows counts as another
+computer. On a new computer, the usual order is: install Dropbox (or copy the
+folder), open Backspace, choose **Get my files back**, restore your files to
+their original places, then choose **Make this my computer**: schedules
+resume. The first backup after that reads every file once, because restored
+files look new to it, but uploads only what changed.
 
 ### Saved passwords
 
