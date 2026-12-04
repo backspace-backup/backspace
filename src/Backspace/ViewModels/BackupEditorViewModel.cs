@@ -366,6 +366,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     partial void OnFiltersTextChanged(string value)
     {
         RefreshFilterExceptionWarning();
+        if (!_constructing) RefreshSourceExceptions();
         if (!_constructing) SyncTicksFromText();
         OnPropertyChanged(nameof(LeftOutStale));
         RefreshRecommendedStatus();
@@ -886,6 +887,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             ProbeWarning = null;
         };
         _constructing = false;
+        // The rules are loaded: each source says what it leaves out (U302).
+        RefreshSourceExceptions();
         RefreshRecommendedStatus();
     }
 
@@ -902,20 +905,24 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         var owner = Owner();
         if (owner is null) return;
         var before = SourcePaths.Count;
-        var picker = new Views.SourceTreePickerWindow(SourcePaths);
-        var result = await picker.ShowDialog<System.Collections.Generic.List<string>?>(owner);
+        var picker = new Views.SourceTreePickerWindow(SourcePaths, PickerExclusions.Read(FiltersText));
+        var result = await picker.ShowDialog<SourcePick?>(owner);
         if (result is null)
         {
             _log.Debug("Source tree picker cancelled (had {Before} sources)", before);
             return;
         }
 
-        // Replace the whole set — the picker returned the minimal cover
-        // of ticked paths. Preserve insertion order (the picker emits in
-        // tree-walk order, which reads naturally).
+        // The folders unticked inside a ticked one become rules (U302),
+        // written first so each source is measured without them.
+        WriteSourceExclusions(PickerExclusions.With(FiltersText, result.Exclusions));
+        // Replace the whole set — the picker returned the ticked folders
+        // with nothing ticked above them. Preserve insertion order (the
+        // picker emits in tree-walk order, which reads naturally).
         SourcePaths.Clear();
-        foreach (var p in result) SourcePaths.Add(p);
-        _log.Information("Source tree picker: {Before} → {After} source(s)", before, result.Count);
+        foreach (var p in result.Sources) SourcePaths.Add(p);
+        _log.Information("Source tree picker: {Before} → {After} source(s), {Excluded} folder(s) left out",
+            before, result.Sources.Count, result.Exclusions.Count);
     }
 
     /// <summary>
@@ -951,7 +958,30 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void RemoveSource(string path)
     {
-        if (!string.IsNullOrEmpty(path)) SourcePaths.Remove(path);
+        if (string.IsNullOrEmpty(path)) return;
+        SourcePaths.Remove(path);
+        // The folders it left out go with it: added again another way, the
+        // folder is backed up whole (U302).
+        WriteSourceExclusions(PickerExclusions.Prune(FiltersText, SourcePaths));
+    }
+
+    /// <summary>Writes the folder list's part of the rules (not the person's
+    /// typing) and shows on each source what it leaves out.</summary>
+    private void WriteSourceExclusions(string text)
+    {
+        if (text != FiltersText)
+        {
+            _suppressFilterTouchTracking = true;
+            try { FiltersText = text; }
+            finally { _suppressFilterTouchTracking = false; }
+        }
+        RefreshSourceExceptions();
+    }
+
+    /// <summary>Each source says which folders inside it are left out (U302).</summary>
+    private void RefreshSourceExceptions()
+    {
+        foreach (var chip in SourceChips) chip.Except = SourceChipVm.ExceptLabel(chip.Path, PickerExclusions.Inside(FiltersText, chip.Path));
     }
 
     private void SyncChipsFromPaths(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
@@ -977,7 +1007,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
     private void AddChipFor(string path, bool measure = true)
     {
-        var chip = new SourceChipVm(path);
+        var chip = new SourceChipVm(path) { Except = SourceChipVm.ExceptLabel(path, PickerExclusions.Inside(FiltersText, path)) };
         SourceChips.Add(chip);
         // Kick off the async size probe — UI shows "estimating…" until
         // the probe completes (or times out, in which case we display
@@ -1744,7 +1774,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         Working.WaitForUnmeteredNetwork = AbortOnMeteredNetwork;
         Working.BandwidthLimitKBps = Math.Max(0, BandwidthLimitKBps);
         Working.Enabled = Enabled;
-        Working.FiltersText = FiltersText ?? "";
+        // Only folders inside a source stay left out (U302).
+        Working.FiltersText = PickerExclusions.Prune(FiltersText ?? "", Working.SourcePaths);
         Working.IgnoredRecommendationChanges = _ignoredRecommendationChanges.ToList();
         Working.AutoApplyRecommendations = AutoApplyRecommendations;
         var nextHealthcheckId = string.IsNullOrWhiteSpace(HealthcheckId) ? null : HealthcheckId.Trim();
@@ -2201,8 +2232,15 @@ public sealed partial class SourceChipVm : ObservableObject
     [ObservableProperty] private bool _sizeReady;
     /// <summary>What the size leaves out, when folders couldn't be opened (U106).</summary>
     [ObservableProperty] private string? _sizeTooltip;
+    /// <summary>The folders this source leaves out, or null (U302).</summary>
+    [ObservableProperty] private string? _except;
 
     public SourceChipVm(string path) => Path = path;
+
+    /// <summary>"Except Windows, UsersPublic": the folders left out, named
+    /// from the source; null when there are none.</summary>
+    public static string? ExceptLabel(string source, System.Collections.Generic.IReadOnlyList<string> excluded)
+        => excluded.Count == 0 ? null : "Except " + string.Join(", ", excluded.Select(e => System.IO.Path.GetRelativePath(source, e)));
 
     public async System.Threading.Tasks.Task StartSizeProbeAsync(SourceSizeRules? rules = null)
     {

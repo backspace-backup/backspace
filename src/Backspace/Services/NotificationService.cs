@@ -237,6 +237,10 @@ public sealed class NotificationService
         catch (Exception ex) { AppLogger.For<NotificationService>().Debug(ex, "Alert repaint failed"); }
     }
 
+    /// <summary>Marks a notification window, so putting Backspace away to the
+    /// tray does not count it as a window someone is working in (U300).</summary>
+    internal const string AlertTag = "backspace-alert";
+
     internal static Window? BuildAlertWindow(string title, string detail, NotificationSeverity s, bool topmost, TimeSpan? autoDismissAfter, Action? onClick)
     {
         var accent = s switch
@@ -363,6 +367,7 @@ public sealed class NotificationService
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Top,
                 Content = host,
+                Tag = AlertTag,
             };
             // Drop the inherited default icon — this notification window
             // doesn't need one (no taskbar entry when topmost=true), and

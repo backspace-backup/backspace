@@ -232,7 +232,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             Working = seed;
 
             foreach (var p in seed.SourcePaths)
-                SourceChips.Add(new SourceChipVm(p));
+                SourceChips.Add(new SourceChipVm(p) { Except = SourceChipVm.ExceptLabel(p, PickerExclusions.Inside(seed.FiltersText, p)) });
 
             // Multi-destination: pull EVERY target from the inbound
             // snapshot, not just the first. This is the round-trip
@@ -468,11 +468,14 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         var owner = Owner();
         if (owner is null) return;
         var existing = SourceChips.Select(c => c.Path).ToList();
-        var picker = new SourceTreePickerWindow(new ObservableCollection<string>(existing));
-        var result = await picker.ShowDialog<System.Collections.Generic.List<string>?>(owner);
+        var picker = new SourceTreePickerWindow(new ObservableCollection<string>(existing), PickerExclusions.Read(Working.FiltersText));
+        var result = await picker.ShowDialog<SourcePick?>(owner);
         if (result is null) return;
+        // The folders unticked inside a ticked one become rules (U302),
+        // written first so each source is measured without them.
+        Working.FiltersText = PickerExclusions.With(Working.FiltersText, result.Exclusions);
         SourceChips.Clear();
-        foreach (var p in result) AddSource(p);
+        foreach (var p in result.Sources) AddSource(p);
         if (SourceChips.Count > 0) SourcesError = null;
     }
 
@@ -501,15 +504,18 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     {
         var chip = SourceChips.FirstOrDefault(c => c.Path == path);
         if (chip is not null) SourceChips.Remove(chip);
+        // The folders it left out go with it (U302).
+        Working.FiltersText = PickerExclusions.Prune(Working.FiltersText, SourceChips.Select(c => c.Path));
     }
 
     private void AddSource(string p)
     {
         if (string.IsNullOrEmpty(p)) return;
         if (SourceChips.Any(c => string.Equals(c.Path, p, StringComparison.OrdinalIgnoreCase))) return;
-        var chip = new SourceChipVm(p);
+        var chip = new SourceChipVm(p) { Except = SourceChipVm.ExceptLabel(p, PickerExclusions.Inside(Working.FiltersText, p)) };
         SourceChips.Add(chip);
-        _ = chip.StartSizeProbeAsync();
+        // Measured without the folders it leaves out (U302).
+        _ = chip.StartSizeProbeAsync(new SourceSizeRules(Working.FiltersText, false));
     }
 
     // ---- step 2 commands ----
@@ -693,7 +699,8 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             if (string.IsNullOrEmpty(Working.SnapshotIdSeed))
                 Working.SnapshotIdSeed = Working.Name;
 
-            Working.FiltersText = EasyFilters(Working, ApplyRecommendedExclusions);
+            // Only folders inside a source stay left out (U302).
+            Working.FiltersText = PickerExclusions.Prune(EasyFilters(Working, ApplyRecommendedExclusions), sourcePaths);
 
             // Persist + register schedule.
             // Stamp the mode the user committed in so a future Edit

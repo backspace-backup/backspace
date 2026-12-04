@@ -72,6 +72,9 @@ internal static class Program
             catch (Exception ex) { Console.Error.WriteLine("The background service could not start: " + ex.Message); return 4; }
         }
         // Background service setup, move and removal (U100): each is one Windows approval.
+        // Out of the Downloads folder (U301): the new copy finishes the move.
+        if (args.Length == 3 && args[0] == Services.Platform.Windows.DownloadsRelocation.Argument)
+            return int.TryParse(args[2], out var downloadsWindow) ? Services.Platform.Windows.DownloadsRelocation.Finish(args[1], downloadsWindow) : 2;
         if (args.Length == 3 && args[0] == Services.Platform.Windows.InstallationHandover.MoveArgument)
             return int.TryParse(args[2], out var window) ? Services.Platform.Windows.InstallationHandover.Move(args[1], window) : 2;
         if (args.Length == 2 && args[0] == "--system-service-move")
