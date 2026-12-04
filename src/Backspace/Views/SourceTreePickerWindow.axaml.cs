@@ -14,9 +14,9 @@ public partial class SourceTreePickerWindow : Window
 
     public SourceTreePickerWindow() : this(System.Array.Empty<string>()) { }
 
-    public SourceTreePickerWindow(IEnumerable<string> initiallyChecked)
+    public SourceTreePickerWindow(IEnumerable<string> initiallyChecked, IEnumerable<string>? initiallyExcluded = null)
     {
-        _vm = new SourceTreePickerViewModel(initiallyChecked);
+        _vm = new SourceTreePickerViewModel(initiallyChecked, initiallyExcluded);
         DataContext = _vm;
         InitializeComponent();
         WindowPlacement.Attach(this);
@@ -27,7 +27,9 @@ public partial class SourceTreePickerWindow : Window
     private void OnConfirm(object? sender, RoutedEventArgs e)
     {
         _vm.ConfirmCommand.Execute(null);
-        Close(_vm.Result);
+        // A folder no rule can leave out: the list stays open, saying so.
+        if (_vm.Result is null) return;
+        Close(new SourcePick(_vm.Result, _vm.Exclusions));
     }
 
     /// <summary>

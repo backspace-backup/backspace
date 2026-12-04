@@ -1,0 +1,319 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using Backspace.Services;
+using Backspace.Tests.TestHelpers;
+using Backspace.ViewModels;
+using Xunit;
+
+namespace Backspace.Tests.ViewModels;
+
+/// <summary>
+/// U302 (owner, 4 December 2026): "if I tick C, then untick some folders,
+/// and in the future I create a new subfolder in C, it won't be backed up!
+/// Very bad. Only if the user does not tick C first but ticks subfolders
+/// only, they should be considered as individual sources."
+///
+/// A ticked folder is one source; each folder unticked inside it is one
+/// exclusion rule; folders ticked on their own are separate sources. These
+/// tests drive the picker's view model over real folders (the lazy tree
+/// loads them as in the app), turn its answer into the backup's Filters text
+/// and check what that text leaves out with Backspace's model of restic's
+/// matching, and, in the last test, with restic itself.
+/// </summary>
+public class SourceTreePickerExclusionTests
+{
+    private readonly ITestOutputHelper _out;
+    public SourceTreePickerExclusionTests(ITestOutputHelper output) => _out = output;
+
+    private static (List<string> Sources, List<string> Excluded) Confirm(SourceTreePickerViewModel vm)
+    {
+        vm.ConfirmCommand.Execute(null);
+        Assert.Null(vm.Error);
+        Assert.NotNull(vm.Result);
+        return (vm.Result!, vm.Exclusions);
+    }
+
+    private static FileSystemNode Root(SourceTreePickerViewModel vm, string path)
+    {
+        vm.Roots.Clear();
+        var node = vm.CreateRoot(path, "root");
+        vm.Roots.Add(node);
+        return node;
+    }
+
+    private static FileSystemNode Child(FileSystemNode parent, string name)
+    {
+        parent.IsExpanded = true;
+        return parent.Children.Single(c => string.Equals(Path.GetFileName(c.Path), name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Whether the backup made of these sources and this Filters text
+    /// keeps <paramref name="path"/>, as restic matches (E57 checks the model).</summary>
+    private static bool BackedUp(List<string> sources, string filters, string path)
+        => sources.Any(s => path.StartsWith(s.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || string.Equals(path, s, StringComparison.OrdinalIgnoreCase))
+           && !FilterTranslator.Evaluate(FilterTranslator.CompileRules(filters), FilterTranslator.ResticPath(path)).Excluded;
+
+    private static string Fixture(TempWorkspace ws, params string[] folders)
+    {
+        var top = Path.Combine(ws.Root, "Drive");
+        foreach (var f in folders) Directory.CreateDirectory(Path.Combine(top, f));
+        return top;
+    }
+
+    [Fact]
+    public void TickTop_UntickOne_IsOneSourceAndOneRule_AndALaterFolderIsBackedUp()
+    {
+        using var ws = new TempWorkspace("u302-tick-untick");
+        var top = Fixture(ws, "Users", "Windows", "Games");
+        var vm = new SourceTreePickerViewModel(Array.Empty<string>());
+        var root = Root(vm, top);
+        root.IsChecked = true;
+        Child(root, "Windows").IsChecked = false;
+
+        var (sources, excluded) = Confirm(vm);
+        _out.WriteLine("sources = " + string.Join(" | ", sources) + "; excluded = " + string.Join(" | ", excluded));
+        Assert.Equal(new[] { top }, sources);
+        Assert.Equal(new[] { Path.Combine(top, "Windows") }, excluded);
+        Assert.Equal(top, root.Path);
+        Assert.Null(root.IsChecked); // Shown partly ticked.
+
+        var filters = PickerExclusions.With("", excluded);
+        _out.WriteLine(filters);
+        // The folder made after the backup was set up: in. Before U302 the
+        // sources were Users and Games, so this was never backed up.
+        Directory.CreateDirectory(Path.Combine(top, "MadeLater"));
+        Assert.True(BackedUp(sources, filters, Path.Combine(top, "MadeLater", "file.txt")));
+        Assert.True(BackedUp(sources, filters, Path.Combine(top, "Users", "me", "a.txt")));
+        Assert.False(BackedUp(sources, filters, Path.Combine(top, "Windows", "System32", "x.dll")));
+        // A sibling whose name starts the same is not caught by the rule.
+        Assert.True(BackedUp(sources, filters, Path.Combine(top, "WindowsApps2", "y.txt")));
+    }
+
+    [Fact]
+    public void SubfoldersTickedOneByOne_AreSeparateSources_EvenWhenTheyFillTheParent()
+    {
+        using var ws = new TempWorkspace("u302-one-by-one");
+        var top = Fixture(ws, "A", "B");
+        var vm = new SourceTreePickerViewModel(Array.Empty<string>());
+        var root = Root(vm, top);
+        Child(root, "A").IsChecked = true;
+        Child(root, "B").IsChecked = true;
+        Assert.True(root.IsChecked == true, "Every folder ticked shows the parent ticked.");
+
+        var (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { Path.Combine(top, "A"), Path.Combine(top, "B") }, sources);
+        Assert.Empty(excluded);
+        // Owner's rule: a folder made later beside them is not part of the backup.
+        Assert.False(BackedUp(sources, "", Path.Combine(top, "MadeLater", "f.txt")));
+    }
+
+    [Fact]
+    public void Reopened_ShowsTheUntickedFolder_AndSavingUnchangedKeepsTheRule()
+    {
+        using var ws = new TempWorkspace("u302-reopen");
+        var top = Fixture(ws, "Users", "Windows", Path.Combine("Users", "me", "Big"), Path.Combine("Users", "me", "Docs"));
+        var big = Path.Combine(top, "Users", "me", "Big");
+        var windows = Path.Combine(top, "Windows");
+
+        // Saved without opening the tree: both rules stay.
+        var vm = new SourceTreePickerViewModel(new[] { top }, new[] { windows, big });
+        var root = Root(vm, top);
+        Assert.Null(root.IsChecked);
+        var (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { top }, sources);
+        Assert.Equal(new[] { windows, big }.Order(), excluded.Order());
+
+        // Opened down to them: they show unticked, the rest ticked, and
+        // saving gives the same answer.
+        vm = new SourceTreePickerViewModel(new[] { top }, new[] { windows, big });
+        root = Root(vm, top);
+        Assert.False(Child(root, "Windows").IsChecked);
+        var users = Child(root, "Users");
+        Assert.Null(users.IsChecked);
+        var me = Child(users, "me");
+        Assert.Null(me.IsChecked);
+        Assert.False(Child(me, "Big").IsChecked);
+        Assert.True(Child(me, "Docs").IsChecked);
+        (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { top }, sources);
+        Assert.Equal(new[] { windows, big }.Order(), excluded.Order());
+    }
+
+    [Fact]
+    public void TickingTheParentAgain_DropsTheRulesBelowIt_EvenWhenNeverShown()
+    {
+        using var ws = new TempWorkspace("u302-retick");
+        var top = Fixture(ws, Path.Combine("Users", "me", "Big"), "Other");
+        var big = Path.Combine(top, "Users", "me", "Big");
+        var vm = new SourceTreePickerViewModel(new[] { top }, new[] { big });
+        var root = Root(vm, top);
+        var users = Child(root, "Users");
+        Assert.Null(users.IsChecked);
+        // A click on a partly ticked box unticks it, a second ticks it whole.
+        users.IsChecked = false;
+        users.IsChecked = true;
+        var (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { top }, sources);
+        Assert.Empty(excluded);
+    }
+
+    [Fact]
+    public void FolderTickedInsideAnUntickedOne_LeavesOutOnlyItsSiblings_NeverItsParent()
+    {
+        using var ws = new TempWorkspace("u302-inside");
+        var top = Fixture(ws, Path.Combine("Users", "me", "Docs"), Path.Combine("Users", "me", "Videos"), Path.Combine("Users", "Public"), "Windows");
+        var vm = new SourceTreePickerViewModel(Array.Empty<string>());
+        var root = Root(vm, top);
+        root.IsChecked = true;
+        var users = Child(root, "Users");
+        users.IsChecked = false;
+        var docs = Child(Child(users, "me"), "Docs");
+        docs.IsChecked = true;
+
+        var (sources, excluded) = Confirm(vm);
+        _out.WriteLine("excluded = " + string.Join(" | ", excluded));
+        Assert.Equal(new[] { top }, sources);
+        Assert.Equal(new[] { Path.Combine(top, "Users", "me", "Videos"), Path.Combine(top, "Users", "Public") }.Order(), excluded.Order());
+        var filters = PickerExclusions.With("", excluded);
+        Assert.True(BackedUp(sources, filters, Path.Combine(docs.Path, "letter.txt")));
+        Assert.False(BackedUp(sources, filters, Path.Combine(top, "Users", "me", "Videos", "v.mp4")));
+        // No rule names a folder that holds something ticked.
+        Assert.DoesNotContain(excluded, e => PickerPresets.Under(docs.Path, e));
+    }
+
+    [Fact]
+    public void AFolderTickedThenUntickedWithItsParent_IsNoLongerAPickOfItsOwn()
+    {
+        using var ws = new TempWorkspace("u302-stale-pick");
+        var top = Fixture(ws, Path.Combine("A", "B", "C"), Path.Combine("A", "B", "D"), Path.Combine("A", "E"));
+        var vm = new SourceTreePickerViewModel(Array.Empty<string>());
+        var root = Root(vm, top);
+        var a = Child(root, "A");
+        var b = Child(a, "B");
+        b.IsChecked = true;   // B picked...
+        a.IsChecked = false;  // ...then everything under A unticked...
+        Child(b, "C").IsChecked = true; // ...then only C ticked.
+
+        var (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { Path.Combine(top, "A", "B", "C") }, sources);
+        Assert.Empty(excluded);
+    }
+
+    [Fact]
+    public void EveryFolderUntickedOneByOne_ThenOneTicked_MakesThatOneTheSource()
+    {
+        using var ws = new TempWorkspace("u302-all-unticked");
+        var top = Fixture(ws, "A", "B");
+        var vm = new SourceTreePickerViewModel(Array.Empty<string>());
+        var root = Root(vm, top);
+        root.IsChecked = true;
+        Child(root, "A").IsChecked = false;
+        Child(root, "B").IsChecked = false;
+        Assert.False(root.IsChecked);
+        Child(root, "B").IsChecked = true;
+        var (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { Path.Combine(top, "B") }, sources);
+        Assert.Empty(excluded);
+    }
+
+    [Fact]
+    public void Rules_NameTheDrive_EscapeGlobCharacters_AndReadBack()
+    {
+        Assert.Equal("C:/Windows/", PickerExclusions.Rule(@"C:\Windows"));
+        Assert.Equal("D:/Data/[[]old] [*]copy[?]/$$tmp/", PickerExclusions.Rule(@"d:\Data\[old] *copy?\$tmp\"));
+        Assert.Equal(@"D:\Data\[old] *copy?\$tmp", PickerExclusions.PathOf("D:/Data/[[]old] [*]copy[?]/$$tmp/"));
+        Assert.Null(PickerExclusions.Rule(@"C:\"));
+        Assert.Null(PickerExclusions.Rule(@"\\server\share\folder"));
+        // Another drive's folder of the same name is not left out (a ?: rule would be).
+        var rules = FilterTranslator.CompileRules(PickerExclusions.Rule(@"C:\Temp"));
+        Assert.True(FilterTranslator.Evaluate(rules, "C:/Temp/a.txt").Excluded);
+        Assert.False(FilterTranslator.Evaluate(rules, "D:/Temp/a.txt").Excluded);
+        Assert.Null(PickerExclusions.PathOf("?:/Users/*/AppData/Local/Temp/"));
+    }
+
+    [Fact]
+    public void TheBlock_StaysLast_KeepsOtherRules_AndIsPrunedWithItsSource()
+    {
+        var own = RecommendedFilters.CustomBlockHeader + "\n!C:/Data/Projects\n" + RecommendedFilters.CustomBlockFooter + "\n";
+        var text = PickerExclusions.With(own, new[] { @"C:\Data\Projects\huge", @"D:\Media\cache" });
+        _out.WriteLine(text);
+        Assert.StartsWith(own.TrimEnd('\n'), text);
+        Assert.EndsWith(PickerExclusions.Footer + "\n", text);
+        Assert.Equal(new[] { @"C:\Data\Projects\huge", @"D:\Media\cache" }, PickerExclusions.Read(text));
+        // Last, so the person's own exception above can't bring it back.
+        var compiled = FilterTranslator.CompileRules(text);
+        Assert.True(FilterTranslator.Evaluate(compiled, "C:/Data/Projects/huge/f.bin").Excluded);
+        Assert.False(FilterTranslator.Evaluate(compiled, "C:/Data/Projects/small/f.txt").Excluded);
+
+        // Recommended exclusions applied afterwards keep it last.
+        var merged = RecommendedFilters.MergeIntoFilters(text, RecommendedFilters.RenderBlock(true, true, Array.Empty<RecommendedFilters.CloudSyncFolder>(), new[] { @"C:\" }));
+        Assert.EndsWith(PickerExclusions.Footer + "\n", merged.Replace("\r\n", "\n"));
+        Assert.Equal(new[] { @"C:\Data\Projects\huge", @"D:\Media\cache" }, PickerExclusions.Read(merged));
+
+        // D:\Media removed from the backup: its rule goes too.
+        var pruned = PickerExclusions.Prune(merged, new[] { @"C:\" });
+        Assert.Equal(new[] { @"C:\Data\Projects\huge" }, PickerExclusions.Read(pruned));
+        // No source left: no block at all; the rest unchanged.
+        Assert.DoesNotContain(PickerExclusions.Header, PickerExclusions.Prune(text, Array.Empty<string>()));
+        Assert.Contains("!C:/Data/Projects", PickerExclusions.Prune(text, Array.Empty<string>()));
+    }
+
+    /// <summary>The same answer checked with restic itself: a dry-run backup
+    /// of the ticked folder with the Filters text the picker wrote.</summary>
+    [Fact]
+    public void Restic_BacksUpALaterFolder_AndLeavesOutTheUntickedOne()
+    {
+        if (!File.Exists(AppPaths.ResticBinary)) { _out.WriteLine("restic not present: " + AppPaths.ResticBinary); return; }
+        using var ws = new TempWorkspace("u302-restic");
+        var top = Fixture(ws, "Keep", "Skip", Path.Combine("Partly", "In"), Path.Combine("Partly", "Out"));
+        foreach (var f in new[] { "Keep", "Skip", Path.Combine("Partly", "In"), Path.Combine("Partly", "Out") })
+            File.WriteAllText(Path.Combine(top, f, "file.txt"), f);
+        var vm = new SourceTreePickerViewModel(Array.Empty<string>());
+        var root = Root(vm, top);
+        root.IsChecked = true;
+        Child(root, "Skip").IsChecked = false;
+        Child(Child(root, "Partly"), "Out").IsChecked = false;
+        var (sources, excluded) = Confirm(vm);
+        var filters = PickerExclusions.With(RecommendedFilters.RenderBlock(true, true, Array.Empty<RecommendedFilters.CloudSyncFolder>(), sources), excluded);
+
+        // Made after the backup was set up.
+        Directory.CreateDirectory(Path.Combine(top, "MadeLater"));
+        File.WriteAllText(Path.Combine(top, "MadeLater", "file.txt"), "later");
+
+        var files = ResticDryRun(ws.Root, top, filters);
+        _out.WriteLine("restic would back up: " + string.Join(", ", files));
+        Assert.Equal(new[] { "Keep/file.txt", "MadeLater/file.txt", "Partly/In/file.txt" }, files.Order(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static List<string> ResticDryRun(string scratch, string source, string filters)
+    {
+        var folder = Path.Combine(scratch, "dry-run");
+        Directory.CreateDirectory(folder);
+        var repo = Path.Combine(folder, "repo");
+        var file = Path.Combine(folder, "filters.txt");
+        File.WriteAllText(file, filters);
+        string Run(params string[] args)
+        {
+            var start = new ProcessStartInfo(AppPaths.ResticBinary) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            foreach (var a in args) start.ArgumentList.Add(a);
+            start.Environment["RESTIC_PASSWORD"] = "u302-dry-run";
+            using var process = Process.Start(start)!;
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            Assert.True(process.ExitCode == 0, "restic " + string.Join(" ", args) + ": " + stderr);
+            return stdout.Result;
+        }
+        Run("init", "-r", repo, "-q");
+        var output = Run("backup", "-r", repo, "--dry-run", "-vv", "--no-scan", FilterTranslator.ExcludeFileFlag, file, source);
+        var prefix = "/" + source.Replace('\\', '/').Replace(":", "") + "/";
+        return output.Split('\n')
+            .Select(l => System.Text.RegularExpressions.Regex.Match(l, @"^new\s+(.+?), saved in"))
+            .Where(m => m.Success).Select(m => m.Groups[1].Value)
+            .Where(p => !p.EndsWith('/') && p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(p => p[prefix.Length..]).ToList();
+    }
+}

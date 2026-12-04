@@ -1090,7 +1090,8 @@ public static class RecommendedFilters
         {
             if (!creates) return filters ?? "";
             var body = text.TrimEnd('\n', ' ', '\t');
-            return (body.Length == 0 ? "" : body + "\n\n") + rendered + "\n";
+            // The folder list's exclusions stay last (U302).
+            return PickerExclusions.MoveToEnd((body.Length == 0 ? "" : body + "\n\n") + rendered + "\n");
         }
         // Only one recommended block counts: a copied second one goes.
         var rest = StripBlock(string.Join("\n", lines.Skip(block.End + 1)), AutoBlockHeader, AutoBlockFooter);
@@ -1244,7 +1245,8 @@ public static class RecommendedFilters
         sb.AppendLine(CustomBlockFooter);
         sb.AppendLine();
         sb.Append(newBlock);
-        return sb.ToString();
+        // The folder list's exclusions stay last (U302).
+        return PickerExclusions.MoveToEnd(sb.ToString());
     }
 
     /// <summary><paramref name="text"/> without its recommended block: the

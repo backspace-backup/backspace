@@ -131,6 +131,10 @@ grey dash. A backup that has never run has nothing to restore yet, so its
 Mount, Restore files and Verify are greyed out.
 
 Closing the window keeps Backspace in the tray, so schedules keep running.
+A click on the tray icon opens the window and brings it to the front. A
+double-click does the same when the window is in the background, and puts it
+away to the tray when it already has the focus (with an editor or a question
+open over it, the windows are minimized instead, so nothing you typed is lost).
 **Quit** from the tray menu stops Backspace completely, including the
 background service: active work stops and nothing runs until you open
 Backspace again, sign out or sign in again, or start Windows again (a
@@ -439,6 +443,19 @@ that runs the backup. See
 [unattended Windows access](GOTCHAS.md#unattended-windows-access).
 
 ## Filters
+
+**Picking folders.** In **Add sources…**, a ticked drive or folder is one
+source with everything in it, including folders created later. Untick a
+folder inside it to leave just that folder out: Backspace writes one rule for
+it, from its drive letter (`C:/Windows/`), in a block of its own at the end
+of the filters (`# === Folders unticked in the folder list — start ===`), so
+no other rule can bring it back in. The source then says **Except …** under
+its size. A folder ticked again inside an unticked one leaves out only the
+folders still unticked beside it. Folders you tick one by one, with nothing
+ticked above them, are separate sources: a folder created later beside them
+is not backed up. Removing a source removes its rules. One click ticks or
+unticks a box; the dash (partly ticked) only shows that something inside is
+unticked.
 
 A backup's filters are a restic exclude file, and Backspace hands that text to
 restic as it is: `restic backup --iexclude-file` on Windows (upper and lower
@@ -1087,6 +1104,17 @@ folders without write access offer a manual download instead.
 Everything Backspace keeps lives in **one folder** next to the executable:
 `Backspace.config/`. It holds `config.json`, run history and logs, and your
 saved passwords (`vault.bin`).
+
+**Opened from Downloads.** The first time Backspace opens from your Downloads
+folder, a folder people clear out (and Windows can empty by itself), it offers
+to move itself to **Documents\Backspace**, or to
+**%LOCALAPPDATA%\Programs\Backspace** when Documents is synced to OneDrive,
+Dropbox or another cloud, which can keep a file online only and lock files
+while uploading them. **Choose another folder…** picks your own (a Backspace
+folder is made inside it unless it is empty), and **Keep it here** keeps it.
+Only Backspace.exe and Backspace.config move; nothing else in Downloads is
+touched. Whatever you answer, closing the question included, it is asked
+only once.
 
 Copy the executable and `Backspace.config/` to a new computer (or let Dropbox
 do it) and everything comes with them: backup definitions, history and saved

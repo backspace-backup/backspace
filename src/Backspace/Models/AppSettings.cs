@@ -176,6 +176,10 @@ public sealed class AppPreferences
 
     public bool ShowTrayIcon { get; set; } = true;
 
+    /// <summary>The offer to move Backspace out of the Downloads folder was
+    /// answered (U301): it is never asked again, whatever the answer.</summary>
+    public bool DownloadsMoveAnswered { get; set; }
+
     /// <summary>Start this copy in the tray when the person signs in
     /// (U043). Schedules run while Backspace runs, or in the background
     /// service with administrator access, so this keeps them on time.</summary>
