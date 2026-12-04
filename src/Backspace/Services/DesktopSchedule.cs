@@ -51,6 +51,9 @@ internal static class DesktopSchedule
         // (review, 30 November 2026).
         SecretsStore.StateChanged += _ => _loop.Wake();
         ServiceLocator.Config.Changed += (_, _) => _loop.Wake();
+        // This computer became the one that backs up (U306): schedules
+        // resume, and the sign-in start is set up as chosen.
+        ComputerClaim.Changed += () => { _loop.Wake(); _ = Task.Run(ApplySignInStart); };
 #if WINDOWS
         // Power, network and settings changes wake it (U185).
         if (OperatingSystem.IsWindows())
@@ -69,21 +72,7 @@ internal static class DesktopSchedule
     private static void Housekeeping()
     {
         var log = AppLogger.For(nameof(DesktopSchedule));
-        try
-        {
-            var executable = Environment.ProcessPath;
-            if (!string.IsNullOrEmpty(executable))
-            {
-                var wanted = ServiceLocator.Config.Current.Preferences.StartAtSignIn;
-#if DEBUG
-                const bool mayAdd = false;
-#else
-                const bool mayAdd = true;
-#endif
-                SignInStart.Apply(ServiceLocator.SignInStart, wanted, executable, takeOver: false, mayAdd);
-            }
-        }
-        catch (Exception ex) { log.Warning(ex, "Could not update the start-at-sign-in entry"); }
+        ApplySignInStart();
 #if WINDOWS
         if (!OperatingSystem.IsWindows()) return;
         try { Platform.Windows.LegacyUserTasks.RemoveForCurrentUser(); }
@@ -95,6 +84,25 @@ internal static class DesktopSchedule
             catch (Exception ex) { log.Warning(ex, "Could not start the background service"); }
         }
 #endif
+    }
+
+    /// <summary>Starts with the computer as chosen; a computer that only
+    /// restores (U306) sets nothing up to start.</summary>
+    private static void ApplySignInStart()
+    {
+        try
+        {
+            var executable = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(executable) || ComputerClaim.RestoreOnly) return;
+            var wanted = ServiceLocator.Config.Current.Preferences.StartAtSignIn;
+#if DEBUG
+            const bool mayAdd = false;
+#else
+            const bool mayAdd = true;
+#endif
+            SignInStart.Apply(ServiceLocator.SignInStart, wanted, executable, takeOver: false, mayAdd);
+        }
+        catch (Exception ex) { AppLogger.For(nameof(DesktopSchedule)).Warning(ex, "Could not update the start-at-sign-in entry"); }
     }
 
     private static IReadOnlyList<SchedulePlan>? Plans()

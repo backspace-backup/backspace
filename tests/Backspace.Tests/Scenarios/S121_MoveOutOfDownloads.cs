@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
-using Backspace.Services.Platform.Windows;
+using Backspace.Services;
 using Backspace.Views;
 using Xunit;
 
@@ -36,7 +36,7 @@ public sealed class S121_MoveOutOfDownloads : ScenarioBase
             // Where Backspace counts as "in Downloads".
             Assert.True(DownloadsRelocation.InDownloads(downloads, DownloadsRelocation.Downloads()));
             Assert.True(DownloadsRelocation.InDownloads(Path.Combine(downloads, "Backspace-1.2"), DownloadsRelocation.Downloads()));
-            Assert.False(DownloadsRelocation.InDownloads(profile + @"\Downloads2", DownloadsRelocation.Downloads()));
+            Assert.False(DownloadsRelocation.InDownloads(profile + Path.DirectorySeparatorChar + "Downloads2", DownloadsRelocation.Downloads()));
             Assert.False(DownloadsRelocation.InDownloads(Path.Combine(profile, "Documents"), DownloadsRelocation.Downloads()));
             // Asked only once.
             Assert.True(DownloadsRelocation.ShouldOffer(downloads, answered: false));
