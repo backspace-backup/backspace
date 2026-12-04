@@ -73,7 +73,21 @@ public sealed partial class FileSystemNode : ObservableObject
     /// confirm the picker would either drop the selection or return
     /// a wrong (parent) path.
     /// </summary>
-    internal System.Collections.Generic.HashSet<string>? PreTickedPaths { get; set; }
+    internal System.Collections.Generic.HashSet<string>? PreTickedPaths
+    {
+        get => Presets?.Sources;
+        set => Presets = value is null ? null : new PickerPresets(value, null);
+    }
+
+    /// <summary>What the list was opened with: the backup's sources and the
+    /// folders unticked inside them (U302). Shared by every node; read only
+    /// while a node still shows the state it was opened with.</summary>
+    internal PickerPresets? Presets { get; set; }
+
+    /// <summary>True once the person clicked this node's box after the list
+    /// opened: an exclusion saved below it no longer stands unless the tree
+    /// still shows it (U302).</summary>
+    public bool UserSet { get; private set; }
 
     /// <summary>
     /// Sentinel path for the "Loading…" placeholder child. Avalonia's
@@ -138,6 +152,7 @@ public sealed partial class FileSystemNode : ObservableObject
         // user ticked this exact node; false → user unticked. Null is
         // unusual on a user click (tri-state cycle never lands there
         // in our usage) and we leave the flag alone.
+        UserSet = true;
         if (value == true) ExplicitlyTicked = true;
         else if (value == false) ExplicitlyTicked = false;
 
@@ -157,6 +172,10 @@ public sealed partial class FileSystemNode : ObservableObject
     /// <summary>Set this node's checked state and push it through descendants.</summary>
     private void SetCheckedPropagateDown(bool? value)
     {
+        // A tick or untick above replaces any pick made below it (U302):
+        // a folder ticked, then unticked with its parent, is no longer a
+        // pick of its own when the parent is ticked again.
+        ExplicitlyTicked = false;
         if (IsChecked == value) return;
         _suppressPropagation = true;
         IsChecked = value;
@@ -177,10 +196,10 @@ public sealed partial class FileSystemNode : ObservableObject
     /// PreTickedPaths set contains this node's exact path (i.e., the
     /// node was a saved source last time, so its tick is the user's
     /// explicit pick).</summary>
-    public void SetExplicitlyCheckedWithoutPropagation()
+    public void SetExplicitlyCheckedWithoutPropagation(bool? state = true)
     {
         _suppressPropagation = true;
-        IsChecked = true;
+        IsChecked = state;
         ExplicitlyTicked = true;
         _suppressPropagation = false;
     }
@@ -202,6 +221,9 @@ public sealed partial class FileSystemNode : ObservableObject
             if (!allTrue && !allFalse) break;
         }
         bool? newState = allTrue ? true : (allFalse ? false : null);
+        // Every folder inside unticked: this folder is no longer a pick, so
+        // ticking one of them later makes that one a source (U302).
+        if (newState == false) ExplicitlyTicked = false;
         if (IsChecked == newState) return;
         _suppressPropagation = true;
         IsChecked = newState;
@@ -236,40 +258,31 @@ public sealed partial class FileSystemNode : ObservableObject
                     Parent = this,
                     // Pass the pre-tick set down so deep paths still get
                     // restored when the user expands further.
-                    PreTickedPaths = PreTickedPaths,
+                    Presets = Presets,
                 };
                 // Propagate the parent's current ticked state to the
                 // freshly-loaded child so expanding an all-checked node
-                // doesn't reveal un-checked children.
+                // doesn't reveal un-checked children, nor an unticked
+                // one ticked children.
                 if (IsChecked == true)
                 {
                     child.SetCheckedWithoutPropagation(true);
                 }
-                else if (PreTickedPaths is not null)
+                else if (IsChecked == null && Presets is not null)
                 {
-                    var childKey = NormalizeForCompare(d.FullName);
-                    if (PreTickedPaths.Contains(childKey))
-                    {
-                        // Exact match: this child IS one of the originally-
-                        // selected paths. Mark as explicitly ticked so the
-                        // cover algorithm preserves it on save (without
-                        // this, reconcile-up bubbles a parent to True and
-                        // the cover walk picks the parent instead — the
-                        // recurring "Notepad++ Portable" truncation bug).
-                        child.SetExplicitlyCheckedWithoutPropagation();
-                        anyChildSeeded = true;
-                    }
-                    else if (HasPreTickedDescendant(childKey))
-                    {
-                        // A pre-tick path lives somewhere DEEPER than this
-                        // child. Mark partial so the tri-state cue is
-                        // present immediately — without this, the user
-                        // sees a fully-unticked intermediate node and has
-                        // to expand further to discover the deeper tick,
-                        // which felt like the selection was lost.
-                        child.SetCheckedWithoutPropagation(null);
-                        anyChildSeeded = true;
-                    }
+                    // Partial and never opened: the state comes from what the
+                    // list was opened with (a node shows partial before its
+                    // children exist only then).
+                    var (state, exact) = Presets.StateOf(d.FullName);
+                    // Exact match: this child IS one of the originally-
+                    // selected paths. Mark as explicitly ticked so the
+                    // cover algorithm preserves it on save (without
+                    // this, reconcile-up bubbles a parent to True and
+                    // the cover walk picks the parent instead — the
+                    // recurring "Notepad++ Portable" truncation bug).
+                    if (exact) child.SetExplicitlyCheckedWithoutPropagation(state);
+                    else child.SetCheckedWithoutPropagation(state);
+                    anyChildSeeded = true;
                 }
                 Children.Add(child);
             }
@@ -329,31 +342,6 @@ public sealed partial class FileSystemNode : ObservableObject
         string.IsNullOrEmpty(p) ? "" : p.TrimEnd('\\', '/');
 
     /// <summary>
-    /// True iff <see cref="PreTickedPaths"/> contains a path that lives
-    /// strictly UNDER <paramref name="ancestorKey"/>. Used during lazy
-    /// expansion to mark intermediate ancestors as partial-tri-state
-    /// even before the deep pre-ticked path is materialised — so the
-    /// user sees the tri-state cue on opening the picker rather than
-    /// "everything looks unticked, did I lose my selection?"
-    /// </summary>
-    private bool HasPreTickedDescendant(string ancestorKey)
-    {
-        if (PreTickedPaths is null) return false;
-        // ancestorKey ends without trailing separator; build the prefix
-        // we'd see for any direct or indirect descendant.
-        var prefix = ancestorKey.EndsWith(System.IO.Path.DirectorySeparatorChar)
-            ? ancestorKey
-            : ancestorKey + System.IO.Path.DirectorySeparatorChar;
-        foreach (var p in PreTickedPaths)
-        {
-            if (p.Length <= ancestorKey.Length) continue;
-            if (p.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
-    }
-
-    /// <summary>
     /// Folders that we hide unconditionally from the source picker.
     /// These are protected / transient / regenerated by Windows and
     /// trying to back them up either fails outright (NTFS ACLs deny
@@ -393,4 +381,48 @@ public sealed partial class FileSystemNode : ObservableObject
             "MSOCache",
             "PerfLogs",
         };
+}
+
+/// <summary>What the folder list was opened with (U302): the backup's sources
+/// and the folders left out inside them. A node that still shows the state it
+/// was opened with takes its children's states from here.</summary>
+internal sealed class PickerPresets
+{
+    public System.Collections.Generic.HashSet<string> Sources { get; }
+    public System.Collections.Generic.HashSet<string> Excluded { get; }
+
+    public PickerPresets(System.Collections.Generic.HashSet<string> sources, System.Collections.Generic.IEnumerable<string>? excluded)
+    {
+        Sources = sources;
+        // Only a folder inside a source is left out of anything.
+        Excluded = new System.Collections.Generic.HashSet<string>(
+            (excluded ?? Array.Empty<string>()).Where(e => !string.IsNullOrWhiteSpace(e))
+                .Select(FileSystemNode.NormalizeForCompare)
+                .Where(e => sources.Any(s => Under(e, s))),
+            StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The box <paramref name="path"/> shows when the list opens, and
+    /// whether it is itself one of the sources. A source or a folder inside one
+    /// is ticked, partly when something inside it is left out; a left-out
+    /// folder is unticked; a folder above a source is partly ticked.</summary>
+    public (bool? State, bool Exact) StateOf(string path)
+    {
+        var key = FileSystemNode.NormalizeForCompare(path);
+        var exact = Sources.Contains(key);
+        if (exact || Sources.Any(s => Under(key, s)))
+        {
+            if (!exact && Excluded.Contains(key)) return (false, false);
+            return (Excluded.Any(e => Under(e, key)) ? null : true, exact);
+        }
+        return (Sources.Any(s => Under(s, key)) ? null : false, false);
+    }
+
+    internal static bool Under(string child, string parent)
+    {
+        var c = FileSystemNode.NormalizeForCompare(child);
+        var p = FileSystemNode.NormalizeForCompare(parent);
+        return c.Length > p.Length + 1 && c.StartsWith(p, StringComparison.OrdinalIgnoreCase)
+            && (c[p.Length] == System.IO.Path.DirectorySeparatorChar || c[p.Length] == System.IO.Path.AltDirectorySeparatorChar);
+    }
 }

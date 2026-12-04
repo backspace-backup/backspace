@@ -172,7 +172,7 @@ internal static class InstallationHandover
     /// <summary>Moves the settings folder. A file another program holds
     /// (Dropbox, a virus scanner) is waited out, as long as it takes, and the
     /// original is deleted only after every file was copied whole (U135).</summary>
-    private static void MoveDirectory(string from, string to)
+    internal static void MoveDirectory(string from, string to)
     {
         try { FileAccessRetry.Run(() => Directory.Move(from, to), ""); return; }
         catch (IOException) when (!string.Equals(Path.GetPathRoot(from), Path.GetPathRoot(to), StringComparison.OrdinalIgnoreCase)) { }

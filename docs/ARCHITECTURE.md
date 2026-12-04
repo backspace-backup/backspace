@@ -207,6 +207,20 @@ Quit ends and the schedule starts. A start without that argument (Windows,
 after Quit) still stays stopped. When the service can't start, the command
 prints `ServiceCommandLineRun.Failure`: which command, why, and what to do.
 
+**Out of Downloads** (`DownloadsRelocation`, U301): the first GUI start of a
+copy in the account's Downloads folder (`SHGetKnownFolderPath`), without
+backups or a service, asks once (`Preferences.DownloadsMoveAnswered`, set
+for any answer) to move to Documents\Backspace, or to
+%LOCALAPPDATA%\Programs\Backspace when Documents is inside a detected cloud
+folder, or to a chosen folder. `Start` copies Backspace.exe there and starts
+it with `--relocate-from <old exe> <pid>`; that copy waits for the window to
+exit, moves `Backspace.config` (`InstallationHandover.MoveDirectory`),
+deletes only the old Backspace.exe (and its folder when empty, never
+Downloads itself), and opens. The sign-in entry follows by itself
+(`SignInStart.Apply` rewrites an entry whose file is gone).
+`BACKSPACE_TEST_PROFILE` stands a folder in for the account's Downloads and
+Documents in tests.
+
 **One copy per Windows account** (`InstallationHandover`): a GUI started from a
 folder other than the one the service or the sign-in entry uses offers to
 update that copy (stop its service, replace its `Backspace.exe`, open it), to
@@ -1120,6 +1134,22 @@ only those files has no vault, and the first save asks for a password.
   exception would keep it in. The change goes through `ConfigStore.Update`, so
   the service's next run reads it; Undo restores the previous text when nothing
   else changed since, otherwise removes only that line. Snapshots are untouched.
+- The folder list (`SourceTreePickerViewModel`, U302): a ticked folder with
+  nothing ticked above it is one source; folders ticked one by one stay
+  separate sources even when they fill their parent (`ExplicitlyTicked`;
+  a tick or untick above clears the picks below it). Inside a source, each
+  unticked folder is one exclusion; a partly ticked one is looked into, so a
+  rule never names a folder that holds something ticked. `PickerExclusions`
+  writes them from the drive letter (`C:/…/`, never `?:`, glob characters
+  escaped, `$$` for `$`), checked with `FilterTranslator`, in a marked block kept
+  last in the Filters text (`MoveToEnd`, also after `MergeIntoFilters` and
+  `WithGroup`): restic goes by the last matching rule, so no `!` rule above
+  can bring an unticked folder back. Reopened, the list reads the block back
+  (`PickerPresets`: sources ticked, partly when something inside is left out;
+  unshown left-out folders are kept unless a box above them was clicked).
+  Removing a source, and saving, drop rules outside every source
+  (`Prune`). The boxes are two-state on click (`IsThreeState=False`); the
+  dash is display only.
 - A destination missing its sign-in, S3 keys or storage password
   (`DestinationReadiness`, typically imported from Duplicacy) never reaches
   restic: Run now opens it for setup, and a run's cell fails at once with the
@@ -1361,6 +1391,15 @@ Opening from the tray, a forwarded launch or a notification creates a new
 window around that same model. Only one window exists at a time: a request
 that arrives while the window is being made (a tray double-click right after a
 start at sign-in opened two windows, U201) waits for it and shows that window.
+Avalonia reports each left click on the tray icon (button up), never the
+double-click: `TrayClickGesture` pairs them within the system double-click
+time (U300). The first click shows and focuses the window; the second puts it
+away (`MainWindow.CloseToTray`, whatever the Close-button preference) only
+when a Backspace window had the focus before the first. Pressing the icon
+hands the focus to the taskbar first, so a window that lost it within
+`FocusGraceMs` counts as focused. With another Backspace window open, the
+windows are minimized instead of closed; a notification
+(`NotificationService.AlertTag`) does not count.
 Explicit Quit still uses the operation drain
 and disposes the model only when the application exits. A paused or running
 operation must never be cancelled merely because the user closed the window.

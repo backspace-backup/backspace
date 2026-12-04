@@ -11,23 +11,43 @@ namespace Backspace.ViewModels;
 /// <summary>
 /// VM behind <see cref="Views.SourceTreePickerWindow"/>. Presents drives +
 /// directories as a lazy-populated tree with tri-state checkboxes, and
-/// produces a minimal-cover list of ticked paths on confirm.
+/// produces the backup's sources and the folders left out inside them.
 ///
-/// Minimal cover: if the user ticks <c>C:\Users\me</c>, we return that
-/// single path — <em>not</em> an enumeration of every child. Ticking a
-/// parent implicitly includes all descendants at backup time via
-/// Duplicacy's normal "repo root + filters" semantics.
+/// The rule (U302, 4 December 2026): a ticked folder is one source with
+/// everything in it, folders made later included. A folder unticked inside
+/// it is left out (<see cref="Exclusions"/>, written as rules by
+/// <see cref="Services.PickerExclusions"/>); a folder ticked again inside
+/// an unticked one leaves out only its unticked siblings, so a left-out
+/// folder never holds anything ticked. Folders ticked one by one, with
+/// nothing ticked above them, are separate sources, even when together they
+/// fill their parent.
 /// </summary>
 public sealed partial class SourceTreePickerViewModel : ViewModelBase
 {
     public ObservableCollection<FileSystemNode> Roots { get; } = new();
 
-    /// <summary>Minimal cover of ticked paths. Populated by <see cref="Confirm"/>.</summary>
+    /// <summary>The sources: the ticked folders with nothing ticked above
+    /// them. Populated by <see cref="Confirm"/>; null after Cancel.</summary>
     public List<string>? Result { get; private set; }
 
+    /// <summary>The folders left out inside <see cref="Result"/>'s sources,
+    /// none of them holding anything ticked. Populated by <see cref="Confirm"/>.</summary>
+    public List<string> Exclusions { get; private set; } = new();
+
+    /// <summary>Why Confirm could not finish: a folder unticked where no
+    /// rule can leave it out.</summary>
+    [ObservableProperty] private string? _error;
+
     private readonly HashSet<string> _initiallyChecked;
+    private readonly PickerPresets _presets;
 
     public SourceTreePickerViewModel(IEnumerable<string> initiallyChecked)
+        : this(initiallyChecked, null) { }
+
+    /// <param name="initiallyExcluded">The folders the backup leaves out inside
+    /// its sources (<see cref="Services.PickerExclusions.Read"/>): shown
+    /// unticked, and kept when the person does not change them.</param>
+    public SourceTreePickerViewModel(IEnumerable<string> initiallyChecked, IEnumerable<string>? initiallyExcluded)
     {
         // Normalise once, store as a HashSet so the per-child membership
         // check in FileSystemNode.PopulateChildren is O(1). Previously
@@ -42,7 +62,24 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Select(FileSystemNode.NormalizeForCompare),
             StringComparer.OrdinalIgnoreCase);
+        _presets = new PickerPresets(_initiallyChecked, initiallyExcluded);
         PopulateRoots();
+    }
+
+    /// <summary>A top-level node for <paramref name="root"/>, its box as the
+    /// list opens. Also the seam tests use for a folder they control.</summary>
+    internal FileSystemNode CreateRoot(string root, string label, bool mounted = true)
+    {
+        var node = new FileSystemNode(root, label, isDirectory: true, mounted)
+        {
+            // Carry the presets into the tree so deep matches get re-ticked
+            // (and left-out folders unticked) on lazy expansion.
+            Presets = _presets,
+        };
+        var (state, exact) = _presets.StateOf(root);
+        if (exact) node.SetExplicitlyCheckedWithoutPropagation(state);
+        else node.SetCheckedWithoutPropagation(state);
+        return node;
     }
 
     private void PopulateRoots()
@@ -64,15 +101,8 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
             }
             catch { continue; }
 
-            var node = new FileSystemNode(root, label, isDirectory: true, mounted)
-            {
-                FreeBytes = free,
-                // Carry the pre-tick set into the tree so deep matches
-                // get re-ticked on lazy expansion (see FileSystemNode
-                // for why a single root-level seed wasn't enough).
-                PreTickedPaths = _initiallyChecked,
-            };
-            SeedCheckedFromInitial(node);
+            var node = CreateRoot(root, label, mounted);
+            node.FreeBytes = free;
             Roots.Add(node);
         }
 
@@ -92,7 +122,9 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
     /// </summary>
     private void EagerExpandToPresets()
     {
-        foreach (var preset in _initiallyChecked)
+        // The folders left out are shown too: the list opens on what the
+        // backup really holds.
+        foreach (var preset in _initiallyChecked.Concat(_presets.Excluded))
         {
             var presetKey = FileSystemNode.NormalizeForCompare(preset);
             // Find the matching root.
@@ -154,37 +186,6 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         _                    => "Drive",
     };
 
-    /// <summary>
-    /// If one of the initially-checked paths equals or descends from this
-    /// node, tick the node. Exact matches go full-checked; descendants
-    /// push us to eager-expand to reveal the checked child on open.
-    /// </summary>
-    private void SeedCheckedFromInitial(FileSystemNode node)
-    {
-        if (node.Path is null) return;
-        foreach (var preset in _initiallyChecked)
-        {
-            if (PathEquals(preset, node.Path))
-            {
-                // Exact match: this node IS the saved source. Mark as
-                // explicitly ticked so the cover algorithm preserves it
-                // (otherwise reconcile-up bubbles to a parent, and the
-                // cover walk would pick the parent path).
-                node.SetExplicitlyCheckedWithoutPropagation();
-                return;
-            }
-            if (IsUnderOrEqual(preset, node.Path))
-            {
-                // Descendant: show the node as partial so the user sees
-                // there's something ticked inside.
-                node.SetCheckedWithoutPropagation(null);
-                // Don't recurse eagerly — populate on expand. The PathEquals
-                // match will re-tick the right descendant when it appears.
-                return;
-            }
-        }
-    }
-
     private static bool PathEquals(string a, string b) =>
         string.Equals(NormalizePath(a), NormalizePath(b), StringComparison.OrdinalIgnoreCase);
 
@@ -205,7 +206,8 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
     private void Confirm()
     {
         var cover = new List<string>();
-        foreach (var r in Roots) CollectMinimalCover(r, cover);
+        var excluded = new List<string>();
+        foreach (var r in Roots) CollectSources(r, cover, excluded);
 
         // Add back any preset path that the user didn't explicitly
         // touch. Without this, re-opening the picker on an existing
@@ -224,10 +226,8 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         //   • Materialized AND IsChecked == false  → user unticked, drop.
         //   • Materialized AND IsChecked == null   → user partial-modified
         //                                            inside this preset;
-        //                                            the cover-walk already
-        //                                            captured the surviving
-        //                                            sub-paths. DON'T re-add
-        //                                            the parent.
+        //                                            the walk already
+        //                                            captured it. DON'T re-add.
         //   • Materialized AND IsChecked == true   → still entirely ticked,
         //                                            keep.
         //   • Not materialized (user never expanded down to it) → keep.
@@ -240,7 +240,53 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
             // Only re-add when still fully ticked.
             if (materialized.IsChecked == true) cover.Add(preset);
         }
+
+        // A saved left-out folder the tree never showed stays left out, unless
+        // the person changed a box above it (U302): ticking its parent means
+        // everything in it, unticking a folder above it covers it.
+        foreach (var preset in _presets.Excluded)
+        {
+            if (FindMaterialized(preset) is not null) continue; // The walk decided.
+            if (IsCoveredByAny(excluded, preset)) continue;
+            var source = cover.FirstOrDefault(s => PickerPresets.Under(preset, s));
+            if (source is null) continue;
+            if (MaterializedAncestors(preset).Any(n => n.UserSet && IsUnderOrEqual(n.Path, source))) continue;
+            excluded.Add(preset);
+        }
+
+        // Every folder left out must be one a rule can name exactly.
+        var unwritable = excluded.Where(e => Services.PickerExclusions.Rule(e) is null).ToList();
+        if (unwritable.Count > 0)
+        {
+            Error = "Backspace can't leave out " + string.Join(", ", unwritable)
+                + " with a filter rule. Tick it again, or back up the folders you want one by one.";
+            Result = null;
+            return;
+        }
+        Error = null;
+        Exclusions = excluded;
         Result = cover;
+    }
+
+    /// <summary>The nodes already shown above <paramref name="path"/>, nearest first.</summary>
+    private IEnumerable<FileSystemNode> MaterializedAncestors(string path)
+    {
+        var target = FileSystemNode.NormalizeForCompare(path);
+        var found = new List<FileSystemNode>();
+        void Walk(IEnumerable<FileSystemNode> level)
+        {
+            foreach (var n in level)
+            {
+                if (n.IsPlaceholder || n.Path is null) continue;
+                if (!PickerPresets.Under(target, n.Path)) continue;
+                found.Add(n);
+                Walk(n.Children);
+                return;
+            }
+        }
+        Walk(Roots);
+        found.Reverse();
+        return found;
     }
 
     /// <summary>
@@ -311,63 +357,55 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
     private void Cancel() => Result = null;
 
     /// <summary>
-    /// Walk the tree and return the cover of explicitly-ticked paths.
+    /// Walk the tree outside any source, collecting the sources and, inside
+    /// each, the folders left out.
     ///
     /// Rules (in order of precedence at each node):
     ///   • <c>IsChecked == false</c>: skip the subtree.
-    ///   • <c>ExplicitlyTicked &amp;&amp; IsChecked == true</c>: this is exactly
-    ///     what the user picked (or a saved preset). Add it; don't
-    ///     descend — the subtree is fully covered.
-    ///   • <c>ExplicitlyTicked &amp;&amp; IsChecked == null</c>: user ticked
-    ///     this node then narrowed by unticking some descendants.
-    ///     Descend to pick up the remaining ticked descendants
-    ///     individually.
+    ///   • <c>ExplicitlyTicked</c> (ticked, or ticked then narrowed): this is
+    ///     what the user picked (or a saved source). It is a source; its
+    ///     unticked folders are left out (<see cref="CollectExcluded"/>).
     ///   • <c>IsChecked == true &amp;&amp; !ExplicitlyTicked</c>: True is
-    ///     INHERITED — either down-propagation from an ancestor's tick,
-    ///     OR reconcile-up because every materialised child happens to
-    ///     be true. Descend looking for the explicit tick(s) that drove
-    ///     this state. If no descendant has an explicit tick AND no
-    ///     descendant gets added, fall back to adding this node (so a
-    ///     "user ticked parent then unticked one sibling" scenario
-    ///     surfaces the still-ticked sibling correctly).
+    ///     INHERITED by reconcile-up because every materialised child
+    ///     happens to be true. Descend looking for the explicit tick(s)
+    ///     that drove this state: folders ticked one by one stay separate
+    ///     sources (owner, U302). If none is found, this node is the source.
     ///   • <c>IsChecked == null &amp;&amp; !ExplicitlyTicked</c>: just descend.
     ///
-    /// This algorithm finally fixes the "user ticked
-    /// D:\Antigravity\Shared\Notepad++ Portable, got back D:\Antigravity"
-    /// regression — see <see cref="FileSystemNode.ExplicitlyTicked"/>
-    /// for the why.
+    /// This keeps the "user ticked D:\Antigravity\Shared\Notepad++ Portable,
+    /// got back D:\Antigravity" regression fixed — see
+    /// <see cref="FileSystemNode.ExplicitlyTicked"/> for the why.
     /// </summary>
-    private static void CollectMinimalCover(FileSystemNode node, List<string> acc)
+    private static void CollectSources(FileSystemNode node, List<string> sources, List<string> excluded)
     {
-        if (node.IsChecked == false || node.Path is null) return;
+        if (node.IsChecked == false || node.Path is null || node.IsPlaceholder) return;
 
-        if (node.ExplicitlyTicked && node.IsChecked == true)
+        if (node.ExplicitlyTicked)
         {
-            acc.Add(node.Path);
+            sources.Add(node.Path);
+            CollectExcluded(node, excluded);
             return;
         }
 
-        if (node.IsChecked == true && !node.ExplicitlyTicked)
-        {
-            // Inherited true. Descend; if nothing gets added, fall back
-            // to this node (best granularity available — typically a
-            // child that survived a sibling's untick after a parent was
-            // explicitly ticked).
-            var before = acc.Count;
-            foreach (var c in node.Children)
-            {
-                if (c.IsPlaceholder) continue;
-                CollectMinimalCover(c, acc);
-            }
-            if (acc.Count == before) acc.Add(node.Path);
-            return;
-        }
+        var before = sources.Count;
+        foreach (var c in node.Children) CollectSources(c, sources, excluded);
+        if (node.IsChecked == true && sources.Count == before) sources.Add(node.Path);
+    }
 
-        // null (partial) — explicit or not, descend.
+    /// <summary>Inside a source: each unticked folder is left out whole;
+    /// a partly ticked one is looked into; a ticked one is backed up whole.</summary>
+    private static void CollectExcluded(FileSystemNode node, List<string> excluded)
+    {
+        if (node.IsChecked == true) return;
         foreach (var c in node.Children)
         {
-            if (c.IsPlaceholder) continue;
-            CollectMinimalCover(c, acc);
+            if (c.IsPlaceholder || c.Path is null) continue;
+            if (c.IsChecked == false) excluded.Add(c.Path);
+            else if (c.IsChecked == null) CollectExcluded(c, excluded);
         }
     }
 }
+
+/// <summary>What the folder list returns: the sources, and the folders left
+/// out inside them (U302).</summary>
+public sealed record SourcePick(List<string> Sources, List<string> Exclusions);

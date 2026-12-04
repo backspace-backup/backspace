@@ -54,6 +54,12 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        // When a Backspace window last lost the focus: a tray click first
+        // gives it to the taskbar (U300).
+        WindowBase.IsActiveProperty.Changed.AddClassHandler<Window>((_, e) =>
+        {
+            if (e.NewValue is false) _lastWindowDeactivatedAt = Environment.TickCount64;
+        });
         // Register the WinFSP DLL resolver BEFORE any code touches a
         // Fsp.* type. WinFSP's installer doesn't add its bin folder
         // to PATH, so the default Win32 DLL search can't find
@@ -280,6 +286,10 @@ public partial class App : Application
                 ServiceLocator.Removals.StartRetrying(_removalRetry.Token);
             });
 
+#if WINDOWS
+            // Opened straight from Downloads: offered once to move (U301).
+            if (!startedInBackground) Dispatcher.UIThread.Post(() => _ = OfferToLeaveDownloadsAsync(desktop));
+#endif
             // Open the lazy vault before deciding whether to warn. A busy file
             // is reported separately from a preserved, unreadable encrypted blob.
             var startupSecrets = ServiceLocator.Secrets;
@@ -338,6 +348,72 @@ public partial class App : Application
             return Services.Platform.Windows.InstallationHandover.Find(root);
         }
         catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Could not look for another copy of Backspace"); return null; }
+    }
+
+    /// <summary>The first time this copy opens from the Downloads folder
+    /// (U301): move it to its own folder, to one the person chooses, or keep
+    /// it there. The answer is saved, so it is asked once.</summary>
+    private async System.Threading.Tasks.Task OfferToLeaveDownloadsAsync(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        try
+        {
+            var root = AppContext.BaseDirectory.TrimEnd('\\');
+            if (!OperatingSystem.IsWindows() || !string.Equals(Environment.ProcessPath, System.IO.Path.Combine(root, "Backspace.exe"), StringComparison.OrdinalIgnoreCase)
+                || !Services.Platform.Windows.ServicePortableLayout.IsPortableConfig(root, AppPaths.ConfigRoot)) return;
+            var answered = ServiceLocator.Config.Current.Preferences.DownloadsMoveAnswered;
+            if (!await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.DownloadsRelocation.ShouldOffer(root, answered))) return;
+            var (recommended, reason) = await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.DownloadsRelocation.Recommended());
+            if (QuitRequested || _windowHost is null) return;
+            _windowHost.Show();
+            var owner = _windowHost.GetOrCreate();
+            while (!QuitRequested)
+            {
+                var choice = await new Views.DownloadsMoveWindow(root, recommended, reason).ShowDialog<Views.DownloadsMoveWindow.Choice>(owner);
+                if (choice == Views.DownloadsMoveWindow.Choice.Keep)
+                {
+                    // Closing the window counts too: never asked again.
+                    ServiceLocator.Config.Update(c => c.Preferences.DownloadsMoveAnswered = true);
+                    return;
+                }
+                var target = recommended;
+                if (choice == Views.DownloadsMoveWindow.Choice.Choose)
+                {
+                    var picks = await owner.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
+                    {
+                        Title = "Choose where Backspace lives",
+                        AllowMultiple = false,
+                    });
+                    if (picks.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(picks[0]) is not { } chosen) continue; // Back to the question.
+                    if (Services.Platform.Windows.DownloadsRelocation.TargetFor(chosen) is not { } inside)
+                    {
+                        await DestructiveConfirmWindow.ShowInfoAsync(owner, "Choose a folder outside Downloads",
+                            "That folder is in Downloads too. Pick another one, or keep Backspace where it is.");
+                        continue;
+                    }
+                    target = inside;
+                }
+                try
+                {
+                    // Saved first: Backspace.config moves with the answer in it.
+                    ServiceLocator.Config.Update(c => c.Preferences.DownloadsMoveAnswered = true);
+                    await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.DownloadsRelocation.Start(target));
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.For<App>().Warning(ex, "Could not move Backspace out of Downloads");
+                    ServiceLocator.Config.Update(c => c.Preferences.DownloadsMoveAnswered = false);
+                    await DestructiveConfirmWindow.ShowInfoAsync(owner, "Backspace could not move there", ex.Message);
+                    continue;
+                }
+                AppLogger.For<App>().Information("Moving Backspace out of Downloads to {Target}", target);
+                // The copy there waits for this one to close, then opens.
+                QuitRequested = true;
+                if (TrayIcon.GetIcons(this) is { } icons) foreach (var icon in icons) icon.IsVisible = false;
+                desktop.Shutdown();
+                return;
+            }
+        }
+        catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Could not offer to move Backspace out of Downloads"); }
     }
 
     private static async System.Threading.Tasks.Task HandOverAsync(IClassicDesktopStyleApplicationLifetime desktop,
@@ -557,7 +633,65 @@ public partial class App : Application
         finally { _trayRefreshRunning = false; }
     }
 
-    private void OnTrayIconClicked(object? sender, EventArgs e) => RestoreMainWindow();
+    private readonly TrayClickGesture _trayClicks = new();
+    private long _lastWindowDeactivatedAt = long.MinValue / 2;
+
+    /// <summary>A click on the tray icon (U300, owner, 4 December 2026:
+    /// "Double clicking on the systray icon should focus the window if open
+    /// but not focused, and minimize the window to tray if the window was
+    /// already focused"). A click shows and focuses the window at once; the
+    /// second click of a double-click puts it away to the tray only when the
+    /// window had the focus before the first. Avalonia reports each click
+    /// (button up), not the double-click, so <see cref="TrayClickGesture"/>
+    /// pairs them.</summary>
+    private void OnTrayIconClicked(object? sender, EventArgs e)
+    {
+        var now = Environment.TickCount64;
+        var doubleClick = PlatformSettings?.GetDoubleTapTime(Avalonia.Input.PointerType.Mouse) ?? TimeSpan.FromMilliseconds(500);
+        var hadFocus = WindowHadFocus(now);
+        var action = _trayClicks.Click(now, hadFocus, (long)doubleClick.TotalMilliseconds);
+        AppLogger.For<App>().Information("Tray icon click: {Action} (window had the focus: {HadFocus})", action, hadFocus);
+        switch (action)
+        {
+            case TrayClickGesture.Action.Show:
+            case TrayClickGesture.Action.Refocus:
+                RestoreMainWindow();
+                break;
+            case TrayClickGesture.Action.HideToTray:
+                HideMainWindowToTray();
+                break;
+        }
+    }
+
+    /// <summary>Whether a Backspace window had the focus when the icon was
+    /// clicked. Pressing the icon gives the focus to the taskbar first, so a
+    /// window that lost it a moment before the click counts as focused.</summary>
+    private bool WindowHadFocus(long now)
+    {
+        if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return false;
+        var main = _windowHost is not null ? _windowHost.Window : desktop.MainWindow;
+        if (main is null || !main.IsVisible || main.WindowState == WindowState.Minimized) return false;
+        return desktop.Windows.Any(w => w.IsActive) || now - _lastWindowDeactivatedAt <= TrayClickGesture.FocusGraceMs;
+    }
+
+    /// <summary>The window goes to the tray. With another Backspace window
+    /// open over it (an editor, a question), nothing is closed: the windows
+    /// are minimized together instead, so nothing typed is lost.</summary>
+    private void HideMainWindowToTray()
+    {
+        if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop || QuitRequested) return;
+        var main = _windowHost is not null ? _windowHost.Window : desktop.MainWindow;
+        if (main is not MainWindow window) return;
+        try
+        {
+            // A notification is not a window someone works in: it stays on
+            // its own and does not keep the main window out of the tray.
+            if (desktop.Windows.Any(w => !ReferenceEquals(w, window) && w.IsVisible && !Equals(w.Tag, NotificationService.AlertTag)))
+                window.WindowState = WindowState.Minimized;
+            else window.CloseToTray();
+        }
+        catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Could not put the window away to the tray"); }
+    }
 
     /// <summary>Tray Quit uses the same safe operation drain as window
     /// close. Exit and ProcessExit handle committed engine teardown.</summary>

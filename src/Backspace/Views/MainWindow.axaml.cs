@@ -314,6 +314,17 @@ public partial class MainWindow : Window
     internal SessionTaskControl SessionTasks { get; set; } = new();
     private static string QuitScheduleExplanation => "Automatic backups stop until Backspace starts again.";
 
+    private bool _closeToTrayRequested;
+
+    /// <summary>Puts the window away to the tray, whatever the Close button
+    /// does (U300: a double-click on the tray icon while the window has
+    /// the focus). Work in progress carries on.</summary>
+    internal void CloseToTray()
+    {
+        _closeToTrayRequested = true;
+        Close();
+    }
+
     /// <summary>Tray Quit and window close share the same operation checks.</summary>
     public void RequestQuit()
     {
@@ -392,11 +403,13 @@ public partial class MainWindow : Window
     private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)
     {
         WasClosedToTray = false;
+        var toTray = _closeToTrayRequested;
+        _closeToTrayRequested = false;
         if (App.QuitRequested) return;
         if (_quitInProgress || _forceQuitInProgress) { e.Cancel = true; return; }
         var hadWork = HasAnyRunningOperation();
         var prefs = ServiceLocator.Config.Current.Preferences;
-        if (!_explicitQuit && prefs.MinimizeToTrayOnClose && prefs.ShowTrayIcon)
+        if (!_explicitQuit && (prefs.MinimizeToTrayOnClose || toTray) && prefs.ShowTrayIcon)
         {
             if (ReleaseWindowOnTrayClose)
             {
