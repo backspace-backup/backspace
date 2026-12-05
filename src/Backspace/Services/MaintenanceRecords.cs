@@ -136,6 +136,45 @@ internal static class MaintenanceRecords
     internal static void SourcesReconcile(string key, string sources, CancellationToken ct = default)
         => Update(file => file.Sources[key] = sources, ct);
 
+    // ---- a backup's pass over its sources (U314) ----
+
+    /// <summary>A pass over every source and destination of the backup
+    /// starts (not a resume of one cut short).</summary>
+    internal static void PassStarted(string backupId, DateTime utc, CancellationToken ct = default)
+        => Update(file => { var pass = Pass(file, backupId); pass.StartedUtc = utc; pass.Done.Clear(); }, ct);
+
+    /// <summary>One source to one destination (<paramref name="cell"/>) was
+    /// backed up in the current pass.</summary>
+    internal static void PassCellDone(string backupId, string cell, DateTime utc, CancellationToken ct = default)
+        => Update(file => Pass(file, backupId).Done[cell] = utc, ct);
+
+    /// <summary>The pass went over every source and destination, whatever
+    /// their outcome: the next run starts a new one.</summary>
+    internal static void PassCompleted(string backupId, DateTime utc, CancellationToken ct = default)
+        => Update(file => Pass(file, backupId).CompletedUtc = utc, ct);
+
+    /// <summary>The backup's latest pass, when it was cut short (stopped, or
+    /// the computer or Backspace went down): when it started, and the cells
+    /// it backed up since, in the app's and the service's records alike.
+    /// Null when the latest pass completed, or none is known.</summary>
+    internal static (DateTime Started, IReadOnlyDictionary<string, DateTime> Done)? UnfinishedPass(string backupId, CancellationToken ct = default)
+    {
+        var passes = ReadAll(ct).Select(f => f.Passes.TryGetValue(backupId, out var p) ? p : null).Where(p => p is not null).ToList();
+        var started = passes.Select(p => p!.StartedUtc).Max();
+        var completed = passes.Select(p => p!.CompletedUtc).Max();
+        if (started is not { } s || completed is { } c && c >= s) return null;
+        var done = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (cell, at) in passes.SelectMany(p => p!.Done))
+            if (at >= s && (!done.TryGetValue(cell, out var known) || at > known)) done[cell] = at;
+        return (s, done);
+    }
+
+    private static PassRecord Pass(Record file, string backupId)
+    {
+        if (!file.Passes.TryGetValue(backupId, out var pass)) file.Passes[backupId] = pass = new();
+        return pass;
+    }
+
     internal static void FullPruneDone(string repoId, DateTime utc, CancellationToken ct = default)
         => Update(file =>
         {
@@ -217,6 +256,19 @@ internal static class MaintenanceRecords
         [JsonPropertyName("plans")] public Dictionary<string, PlanRecord> Plans { get; set; } = new(StringComparer.Ordinal);
         /// <summary>By repository and backup: the source list last reconciled there.</summary>
         [JsonPropertyName("sources")] public Dictionary<string, string> Sources { get; set; } = new(StringComparer.Ordinal);
+        /// <summary>By backup: its latest pass over its sources (U314).</summary>
+        [JsonPropertyName("passes")] public Dictionary<string, PassRecord> Passes { get; set; } = new(StringComparer.Ordinal);
+        [JsonExtensionData] public Dictionary<string, JsonElement>? Other { get; set; }
+    }
+
+    internal sealed class PassRecord
+    {
+        [JsonPropertyName("startedUtc")] public DateTime? StartedUtc { get; set; }
+        [JsonPropertyName("completedUtc")] public DateTime? CompletedUtc { get; set; }
+        /// <summary>Source and destination (<c>source|destination/storage</c>)
+        /// backed up in the pass, and when. Older entries are ignored, not
+        /// removed: the pass's start tells them apart.</summary>
+        [JsonPropertyName("done")] public Dictionary<string, DateTime> Done { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         [JsonExtensionData] public Dictionary<string, JsonElement>? Other { get; set; }
     }
 
