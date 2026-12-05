@@ -263,7 +263,7 @@ then runs again as soon as it is.
 
 - **Run only while on AC power**: a run due on battery waits until the
   computer is plugged in; a run that is going stops if it stays on battery
-  for two minutes. A shorter switch (a loose plug, a dock, a power blip)
+  for a minute. A shorter switch (a loose plug, a dock, a power blip)
   doesn't stop it, and its log notes that it carried on.
 - **Run only while on an unmetered connection**: the same for a metered
   connection (a phone's hotspot, a capped mobile plan). It concerns only the
@@ -390,11 +390,13 @@ the cleanup after the next backup deletes the first copy. Its history says "Inte
 notification, since there is nothing to do. This applies to scheduled
 backups, to backups started with **Run now** (from the window, or by the
 background service), and with administrator access to `Backspace --run` from the
-command line as well. A backup with automatic backups off waits for you to
-run it again. A resume stopped by Windows or an update
+command line as well. A backup with automatic backups off (or snoozed) that
+you started is resumed too, as a run you queued: it starts once Backspace
+opens and its conditions allow. A resume stopped by Windows or an update
 resumes again; one ended by a crash or a power loss doesn't, so a backup
 that brings the computer down doesn't start at every launch: the next
-scheduled time is the next try, and you are notified. **Stop** ends a backup
+scheduled time is the next try (or, with automatic backups off, your next
+Run now), and you are notified. **Stop** ends a backup
 without resuming it.
 
 On macOS and Linux, Backspace starts as a login item and keeps the schedule
@@ -711,13 +713,19 @@ while the engine reads files the storage already holds, the amount sent hardly
 grows and no speed is shown. That
 happens when a backup starts again after an interruption, or has no earlier
 backup to compare with: the engine reads every file to find what the storage
-already holds. The time left follows the pace of the last five minutes, or of
-the last minute when that is slower: the engine can't tell which of the
+already holds. On a first backup the time left follows the pace of the last
+half hour: everything is read in full, and folders of small files are read
+much more slowly than folders of large ones, so a shorter pace swung the
+estimate from hours to days within minutes. On later backups it follows the
+pace of the last five minutes, or of the last minute when that is slower: the engine can't tell which of the
 remaining files are new, so a large changed file lengthens the estimate, and
 it shortens again when the pace picks up. The time shown eases towards each new
 estimate over about two minutes, so a burst of small files or one large file
 no longer swings it from hours to days and back. Once the source is listed,
-its size next to the folder is the size counted by this run.
+its size next to the folder is the size counted by this run. A backup of
+several folders or drives backs them up one after the other, and the line
+names the one in progress ("C:\ (source 1 of 2)"): its files and sizes are
+that source's, not the whole backup's.
 
 **After a first backup, the progress follows the changes.** Once a backup has
 succeeded, Backspace keeps a list of the source's files with their size and
@@ -1113,8 +1121,14 @@ don't expose this signal.
 ## App updates
 
 **Settings → App updates** checks GitHub for stable releases: monthly by
-default, or daily, weekly or never, or manually. Read the release notes, skip a
-version, or download and restart when you're ready. Installation waits for
+default, or daily, weekly or never, or manually. **Install updates
+automatically** (on by default) installs what an automatic check finds: the
+update downloads, then Backspace restarts into it once no backup, check,
+cleanup or restore runs (here or in the background service), no backup is
+mounted and its window is closed, and reopens in the tray. While it waits,
+App updates says what it waits for and offers **Restart now**. A skipped
+version isn't installed. With the option off, or after a check you start, read
+the release notes, skip a version, or download and restart when you're ready. Installation waits for
 active work, verifies the complete Windows bundle and keeps the portable
 configuration folder. A recovery launcher (`Recover Backspace.cmd`) and the
 previous application files remain available in `Backspace.config/updates` if

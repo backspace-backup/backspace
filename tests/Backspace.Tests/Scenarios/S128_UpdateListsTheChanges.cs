@@ -36,10 +36,12 @@ public sealed class S128_UpdateListsTheChanges : ScenarioBase
             "before-only-a-link", "Before (1.1.87's published notes): under Update to 1.1.87, only a 'Full Changelog' link, no change listed.");
         Assert.DoesNotContain("- **", before);
 
-        // After: the notes file published with the release.
-        var after = await Offer(ctx, notes, "v1.1.88", "after-changes-listed",
-            "After: under Update to 1.1.88, 'What's new in 1.1.88' with its changes, then 'From 1.1.87', 'From 1.1.86'… with theirs.");
-        Assert.StartsWith("## What's new in 1.1.88", after);
+        // After: the notes file published with the release, whichever version it starts with.
+        var version = System.Text.RegularExpressions.Regex.Match(notes, @"^## What's new in (\d+\.\d+\.\d+)").Groups[1].Value;
+        Assert.NotEmpty(version);
+        var after = await Offer(ctx, notes, "v" + version, "after-changes-listed",
+            $"After: under Update to {version}, 'What's new in {version}' with its changes, then 'From' each earlier version with theirs.");
+        Assert.StartsWith("## What's new in " + version, after);
         Assert.Contains("### From 1.1.87", after);
         Assert.Contains("- **", after);
     }

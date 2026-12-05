@@ -25,6 +25,15 @@ internal static class DesktopBackupRun
     internal static async Task<RunRecord?> RunAsync(Backup backup, CancellationToken ct, Action<string>? queued = null,
         WaivedConditions waived = default, System.Collections.Generic.IReadOnlyList<string>? onlyTargets = null)
     {
+        // Ended here, whatever its result: a resume of it is no longer
+        // pending (U316). Not reached when Windows or a crash ends Backspace.
+        try { return await RunHereOrInServiceAsync(backup, ct, queued, waived, onlyTargets).ConfigureAwait(false); }
+        finally { DesktopRunMarker.Finished(AppPaths.ConfigRoot, backup.Id); }
+    }
+
+    private static async Task<RunRecord?> RunHereOrInServiceAsync(Backup backup, CancellationToken ct, Action<string>? queued,
+        WaivedConditions waived, System.Collections.Generic.IReadOnlyList<string>? onlyTargets)
+    {
 #if WINDOWS
         if (OperatingSystem.IsWindows())
         {

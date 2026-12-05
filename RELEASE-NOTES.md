@@ -1,4 +1,16 @@
-## What's new in 1.1.88
+## What's new in 1.1.89
+
+- **Updates install themselves.** When the automatic check finds a new version, Backspace downloads it and restarts into it once no backup, check, cleanup or restore runs, no backup is mounted and its window is closed; it reopens in the tray. Turn it off in Settings › App updates › Install updates automatically.
+
+- **A brief switch to battery no longer stops a backup.** With "Run only while on AC power", a backup stops only once the computer has been on battery for a minute; a loose plug or a power blip no longer stops hours of work.
+
+- **A backup you started is resumed after a restart.** A backup started with Run now and cut short by Windows restarting, a crash or Quit starts again by itself, also when its automatic backups are off.
+
+- **A steadier time left on a first backup**, from the pace of the last half hour: it no longer swings between hours and days.
+
+- **The progress of a backup of several drives says which one is in progress** ("C:\ (source 1 of 2)"), so its sizes no longer read as the whole backup's.
+
+### From 1.1.88
 
 - **A restore check you stop while it waits to start counts as stopped**, not as a check that did not complete.
 

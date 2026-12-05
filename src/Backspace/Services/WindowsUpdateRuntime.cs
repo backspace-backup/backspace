@@ -164,7 +164,7 @@ internal static class WindowsUpdateRuntime
             try { Platform.Windows.SystemService.Start(system.ServiceName, TimeSpan.FromSeconds(60)); }
             catch (Exception ex) { AppLogger.For(nameof(WindowsUpdateRuntime)).Warning(ex, "The background service starts with the reopened app instead"); }
 #endif
-        try { Launch(Path.Combine(plan.Root, plan.ExeName)); }
+        try { Launch(Path.Combine(plan.Root, plan.ExeName), plan.Background ? [SignInStart.Argument] : null); }
         catch (Exception ex)
         {
             if (installed)
@@ -175,7 +175,7 @@ internal static class WindowsUpdateRuntime
                     if (gate is null) throw new IOException("Another process started before rollback could begin.");
                     WindowsUpdatePackage.RollBack(plan);
                     WriteResult(plan.Root, "The updated app could not start. The previous version was restored. " + ex.Message, false);
-                    Launch(Path.Combine(plan.Root, plan.ExeName));
+                    Launch(Path.Combine(plan.Root, plan.ExeName), plan.Background ? [SignInStart.Argument] : null);
                 }
                 catch (Exception rollback) { WriteResult(plan.Root, "Open \"Recover Backspace\" in " + plan.Work + ". " + rollback.Message, false); }
             }

@@ -47,6 +47,7 @@ public sealed class MountedSnapshotRegistry : ISnapshotMountRegistry
     private CancellationTokenSource _pendingCancellation = new();
     private int _pendingCount;
     public bool HasPendingOperations => Volatile.Read(ref _pendingCount) != 0;
+    public bool HasMounts => !_byBackupId.IsEmpty;
     public void CancelPending()
     {
         CancellationTokenSource prior;
