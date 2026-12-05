@@ -237,9 +237,10 @@ reads the portable folder's file through `PortableRoot`),
 `RunBackupOnceAsync` returns a skipped record, `BackupsViewModel` refuses run,
 add, edit, move and remove, and `DesktopSchedule` sets up no sign-in start.
 `OtherComputerWindow`/`OtherComputerFlow` ask at start and from the banner;
-`SourceRemap` offers missing sources under this account's profile folder
-(C:Users
-ame, /Users/name, /home/name). No ID from the system means no
+`SourceRemap` lists missing sources with their counterpart under this
+account's profile folder (`C:\Users\name`, `/Users/name`, `/home/name`); the
+person decides per folder (use the counterpart, keep, stop) and rules under a
+replaced folder follow it. No ID from the system means no
 restriction. `BACKSPACE_TEST_COMPUTER` ("id|name") stands in for the computer in tests.
 
 **One copy per Windows account** (`InstallationHandover`): a GUI started from a

@@ -102,12 +102,49 @@ public sealed class ComputerClaimTests : IDisposable
         Assert.Null(moves.Single(m => m.From == @"C:\Users\erwin\Pictures").To); // Not in this account either.
         Assert.Null(moves.Single(m => m.From == @"D:\Photos").To);
 
-        SourceRemap.Apply(config, moves);
+        // Suggested: the same Documents here; keep the others.
+        Assert.Equal([SourceRemap.Choice.UseFound, SourceRemap.Choice.Keep, SourceRemap.Choice.Keep], moves.Select(SourceRemap.Suggested));
+
+        // Folder by folder: Documents from this account, Pictures stopped, D:\Photos kept.
+        SourceRemap.Decision Pick(string from, SourceRemap.Choice choice) => new(moves.Single(m => m.From == from), choice);
+        var decisions = new[]
+        {
+            Pick(@"C:\Users\erwin\Documents", SourceRemap.Choice.UseFound),
+            Pick(@"C:\Users\erwin\Pictures", SourceRemap.Choice.Stop),
+            Pick(@"D:\Photos", SourceRemap.Choice.Keep),
+        };
+        Assert.Empty(SourceRemap.Emptied(config, decisions));
+        Assert.Equal(2, SourceRemap.Apply(config, decisions));
         var docs = config.Backups.Single(b => b.Name == "local_docs");
-        Assert.Equal([@"C:\Users\camille\Documents", @"C:\Users\erwin\Pictures", @"D:\Photos"], docs.SourcePaths);
+        Assert.Equal([@"C:\Users\camille\Documents", @"D:\Photos"], docs.SourcePaths);
         Assert.Equal("-C:\\Users\\camille\\Documents\\Cache\n*.tmp", docs.FiltersText);
         // A backup with no folder moved keeps its rules as they are.
         Assert.Equal(@"C:\Users\erwin\AppData", config.Backups.Single(b => b.Name == "local_c").FiltersText);
+    }
+
+    [Fact]
+    public void Keeping_changes_nothing_and_a_backup_is_never_left_without_folders()
+    {
+        var config = Config(("local_docs", [@"C:\Users\erwin\Documents", @"D:\Photos"], @"-C:\Users\erwin\Documents\Cache"));
+        var moves = SourceRemap.Suggest(config, @"C:\Users\camille", p => p == @"C:\Users\camille\Documents");
+        var keep = moves.Select(m => new SourceRemap.Decision(m, SourceRemap.Choice.Keep)).ToArray();
+        Assert.Equal(0, SourceRemap.Apply(config, keep));
+        Assert.Equal([@"C:\Users\erwin\Documents", @"D:\Photos"], config.Backups.Single().SourcePaths);
+        Assert.Equal(@"-C:\Users\erwin\Documents\Cache", config.Backups.Single().FiltersText);
+
+        var stopAll = moves.Select(m => new SourceRemap.Decision(m, SourceRemap.Choice.Stop)).ToArray();
+        Assert.Equal(["local_docs"], SourceRemap.Emptied(config, stopAll));
+        Assert.Empty(SourceRemap.Emptied(config, [stopAll[1], keep[0]]));
+    }
+
+    [Fact]
+    public void Only_rules_under_the_replaced_folder_follow_it()
+    {
+        var config = Config(("local_docs", [@"C:\Users\erwin\Documents", @"C:\Users\erwin\Music"],
+            "-C:\\Users\\erwin\\Documents\\Cache\n-C:\\Users\\erwin\\DocumentsOld\n-C:\\Users\\erwin\\Music\\Temp"));
+        var moves = SourceRemap.Suggest(config, @"C:\Users\camille", p => p is @"C:\Users\camille\Documents" or @"C:\Users\erwin\Music");
+        SourceRemap.Apply(config, [new(moves.Single(), SourceRemap.Choice.UseFound)]);
+        Assert.Equal("-C:\\Users\\camille\\Documents\\Cache\n-C:\\Users\\erwin\\DocumentsOld\n-C:\\Users\\erwin\\Music\\Temp", config.Backups.Single().FiltersText);
     }
 
     [Fact]
