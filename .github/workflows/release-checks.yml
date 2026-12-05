@@ -59,6 +59,9 @@ jobs:
           if ($env:PUBLISH -eq 'true') {
             if ($env:SOURCE_REF -ne 'refs/heads/main') { throw 'Publishing is allowed only from main.' }
             if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$') { throw 'A valid new version tag is required.' }
+            # U311: App updates lists the changes from the notes; never publish without them.
+            node scripts/release-checklist.cjs notes $env:RELEASE_TAG
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - uses: actions/setup-dotnet@v4
         with:
@@ -253,5 +256,8 @@ jobs:
           # U245: the Linux and macOS packages beside Backspace.exe.
           packages=( "$PWD"/packages/Backspace-linux-x64.tar.gz "$PWD"/packages/Backspace-linux-arm64.tar.gz "$PWD"/packages/Backspace-macos-arm64.zip "$PWD"/packages/Backspace-macos-x64.zip )
           for p in "${packages[@]}"; do test -s "$p"; done
+          # U311: the notes App updates shows, checked again for this tag.
+          node scripts/release-checklist.cjs notes "$RELEASE_TAG"
+          notes="$GITHUB_WORKSPACE/RELEASE-NOTES.md"
           cd reviewed-evidence/release-evidence
-          gh release create "$RELEASE_TAG" Backspace.exe "${packages[@]}" --verify-tag --title "Backspace $RELEASE_TAG" --generate-notes "${prerelease_args[@]}"
+          gh release create "$RELEASE_TAG" Backspace.exe "${packages[@]}" --verify-tag --title "Backspace $RELEASE_TAG" --notes-file "$notes" "${prerelease_args[@]}"

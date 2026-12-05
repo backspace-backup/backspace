@@ -24,11 +24,11 @@ public sealed class WindowsUpdateTests
     /// <summary>A release as GitHub lists it: the Windows package, and on Linux
     /// or macOS also that system's package (U245), so the update screen finds one.</summary>
     internal static string ReleaseJson(string digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", string tag = "v99.0.0",
-        bool prerelease = false, string? assetUrl = null, long size = 20) => JsonSerializer.Serialize(new
+        bool prerelease = false, string? assetUrl = null, long size = 20, string body = "A clearer interface and safer updates.") => JsonSerializer.Serialize(new
     {
         tag_name = tag, draft = false, prerelease,
         html_url = "https://github.com/backspace-backup/backspace/releases/tag/" + tag,
-        body = "A clearer interface and safer updates.",
+        body,
         assets = new[] { WindowsUpdatePackage.AssetName, WindowsUpdatePackage.UnixPackageName() }.OfType<string>().Select(name => new { name, size, digest,
             browser_download_url = name == WindowsUpdatePackage.AssetName && assetUrl is not null ? assetUrl
                 : "https://github.com/backspace-backup/backspace/releases/download/" + tag + "/" + name }).ToArray()

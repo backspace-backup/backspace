@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const {create,validate}=require('./release-checklist.cjs');
+const {create,validate,checkReleaseNotes}=require('./release-checklist.cjs');
 const template=JSON.parse(fs.readFileSync(__dirname+'/release-checklist-template.json','utf8'));
 const commit='a'.repeat(40),file=commit+'.json';
 function completed(){const r=create(commit,template);r.reviewedBy='Agent';r.reviewedAt=new Date().toISOString();r.uxChanged=true;for(const c of r.checks){c.checked=true;c.evidence='Specific test run and reviewed documentation evidence.';}return r;}
@@ -48,4 +48,16 @@ test('CI receive and final validate preserve the record and reject bad inputs',(
  assert.notEqual(run(['validate',target,'b'.repeat(40)]).status,0);
  assert.notEqual(run(['validate',target+'.missing',commit]).status,0);
  assert.notEqual(run(['receive'],JSON.stringify(r)).status,0,'a second receive cannot overwrite a record');
+});
+
+// U311: a release is never published without its list of changes.
+test('release notes must start with this version and list a change',()=>{
+ const path=require('node:path'),os=require('node:os');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'backspace-notes-')),f=path.join(dir,'RELEASE-NOTES.md');
+ const good="## What's new in 1.2.3\n\n- **A change.**\n\n### From 1.2.2\n\n- **Earlier.**\n";
+ fs.writeFileSync(f,good);assert.ok(checkReleaseNotes('v1.2.3',f));
+ assert.throws(()=>checkReleaseNotes('v1.2.4',f),/must start/);
+ fs.writeFileSync(f,"## What's new in 1.2.3\n\n### From 1.2.2\n\n- **Earlier.**\n");assert.throws(()=>checkReleaseNotes('v1.2.3',f),/no change/);
+ fs.writeFileSync(f,'**Full Changelog**: https://example.invalid/compare/v1.2.2...v1.2.3\n');assert.throws(()=>checkReleaseNotes('v1.2.3',f),/must start/);
+ assert.throws(()=>checkReleaseNotes('v1.2.3',path.join(dir,'missing.md')),/must start/);
 });
