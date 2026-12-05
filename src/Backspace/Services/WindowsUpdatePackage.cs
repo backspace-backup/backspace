@@ -52,6 +52,9 @@ internal static class WindowsUpdatePackage
         public List<string> PreviouslyPresent { get; set; } = new();
         public string State { get; set; } = "Prepared";
         public bool ServiceUpdate { get; set; }
+        /// <summary>Installed automatically while the window was closed: the
+        /// new version opens in the tray, as at sign-in (U317).</summary>
+        public bool Background { get; set; }
     }
     internal static Version CurrentVersion => Normalize(typeof(WindowsUpdatePackage).Assembly.GetName().Version ?? new Version(0, 0));
     internal static Version Normalize(Version v) => new(v.Major, Math.Max(0, v.Minor), Math.Max(0, v.Build));

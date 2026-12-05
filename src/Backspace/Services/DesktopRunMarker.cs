@@ -53,7 +53,13 @@ internal static class DesktopRunMarker
     {
         public void Dispose()
         {
-            if (path is null || keep?.Invoke() == true) return;
+            if (path is null) return;
+            if (keep?.Invoke() == true)
+            {
+                // Quit is a clean stop: a resume it cut short resumes again.
+                Delete(Path.ChangeExtension(path, ResumingExtension));
+                return;
+            }
             try { File.Delete(path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -78,6 +84,51 @@ internal static class DesktopRunMarker
             if (marker is null || !Alive(marker)) found.Add(Path.GetFileNameWithoutExtension(file));
         }
         return found;
+    }
+
+    private const string ResumingExtension = ".resuming";
+
+    private static string ResumingPath(string configRoot, string backupId) => Path.Combine(Directory(configRoot), backupId + ResumingExtension);
+
+    /// <summary>A run of this backup cut short somewhere else, by the
+    /// background service (U316): resumed like one cut short here.</summary>
+    internal static void Abandon(string configRoot, string backupId)
+    {
+        System.IO.Directory.CreateDirectory(Directory(configRoot));
+        // No process has number -1: it counts as gone at once.
+        File.WriteAllText(PathFor(configRoot, backupId), JsonSerializer.Serialize(new Marker(-1, DateTime.MinValue, DateTime.UtcNow)));
+    }
+
+    /// <summary>The window is resuming this backup (U316). If that resume is
+    /// cut short in turn, it isn't resumed again, unless Backspace stopped it
+    /// cleanly: a backup that brings the computer down must not restart at
+    /// every start (U131).</summary>
+    internal static void MarkResuming(string configRoot, string backupId)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(Directory(configRoot));
+            File.WriteAllText(ResumingPath(configRoot, backupId), DateTime.UtcNow.ToString("O"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLogger.For(nameof(DesktopRunMarker)).Warning(ex, "Could not note that this backup is being resumed");
+        }
+    }
+
+    internal static bool WasResuming(string configRoot, string backupId) => File.Exists(ResumingPath(configRoot, backupId));
+
+    /// <summary>A run of this backup ended (whatever its result): a resume
+    /// is no longer pending.</summary>
+    internal static void Finished(string configRoot, string backupId) => Delete(ResumingPath(configRoot, backupId));
+
+    private static void Delete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLogger.For(nameof(DesktopRunMarker)).Warning(ex, "Could not delete {Path}", path);
+        }
     }
 
     /// <summary>Forgets a marker once its backup is resumed.</summary>

@@ -467,4 +467,50 @@ public sealed class BackupLiveProgressTests
         raw.Smoothed(TimeSpan.FromHours(15), start);
         Assert.Equal(42.0, raw.Smoothed(TimeSpan.FromHours(42), start.AddSeconds(10))!.Value.TotalHours, 1);
     }
+
+    /// <summary>U315 (5 December 2026): on a tester's first backup the time
+    /// left swung between about 4 hours and 4 days within the hour, as restic
+    /// passed from folders of large files to folders of small ones, though the
+    /// pace over half an hour hardly changed. Here the pace alternates every
+    /// 6 minutes between 40 MB/s and 0.5 MB/s: once half an hour is measured,
+    /// the time left stays within 40% of the real one. The same pattern on a
+    /// later backup keeps following the slowdowns at once (U140), which is
+    /// what made the first backup's estimate swing.</summary>
+    [Fact]
+    public void A_first_backup_s_time_left_holds_steady_when_its_pace_alternates()
+    {
+        const long total = 150L << 30;
+        static double Rate(double second) => (int)(second / 360) % 2 == 0 ? 40e6 : 0.5e6;
+        // Bytes done after each 10-second step, and when the backup really ends.
+        var done = new System.Collections.Generic.List<long> { 0 };
+        while (done[^1] < total) done.Add(Math.Min(total, done[^1] + (long)(Rate((done.Count - 1) * 10) * 10)));
+        var end = (done.Count - 1) * 10;
+        static TimeSpan? Left(string? line)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(line ?? "", @"about (?:(?<d>\d+)d ?)?(?:(?<h>\d+)h ?)?(?:(?<m>\d+)m)? left");
+            if (!m.Success) return null;
+            int Part(string g) => m.Groups[g].Success ? int.Parse(m.Groups[g].Value) : 0;
+            return new TimeSpan(Part("d"), Part("h"), Part("m"), 0);
+        }
+        double WorstRatio(bool firstBackup)
+        {
+            var live = new BackupLiveProgress { EmitEvery = TimeSpan.FromSeconds(10), FirstBackup = firstBackup };
+            var start = new DateTime(2026, 12, 4, 20, 0, 0, DateTimeKind.Utc);
+            var worst = 1.0;
+            for (var step = 1; step < done.Count; step++)
+            {
+                var line = live.NextStatus(new BackupLiveProgress.Sample(100.0 * done[step] / total, total, done[step], 400_000, step * 50), start.AddSeconds(step * 10));
+                if (step * 10 < 1800 || Left(line) is not { } shown) continue;
+                var real = end - step * 10;
+                if (real < 1800) continue; // the last half hour: a few minutes either way is a large share
+                worst = Math.Max(worst, Math.Max(shown.TotalSeconds / real, real / Math.Max(60, shown.TotalSeconds)));
+            }
+            return worst;
+        }
+        var first = WorstRatio(firstBackup: true);
+        Assert.True(first < 1.4, $"A first backup's time left was off by up to {first:0.0}x.");
+        // The pattern does swing the five-minute pace: without the long pace the estimate is far off.
+        var later = WorstRatio(firstBackup: false);
+        Assert.True(later > 3, $"The test's pace doesn't vary enough to show anything ({later:0.00}x, first {first:0.00}x).");
+    }
 }

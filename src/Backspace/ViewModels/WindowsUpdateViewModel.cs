@@ -17,8 +17,9 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Backspace.ViewModels;
 
-/// <summary>One update controller for the application. Automatic checks only
-/// notify; download and restart always follow an explicit user action.</summary>
+/// <summary>One update controller for the application. An automatic check
+/// installs what it finds once nothing runs, unless turned off (U317); with it
+/// off, or after a check you start, download and restart follow your action.</summary>
 public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
@@ -55,7 +56,25 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     public string[] Frequencies { get; } = { "Daily", "Weekly", "Monthly", "Never" };
     public bool InstallAvailable { get; }
     public string InstallExplanation { get; }
-    [ObservableProperty] private string _frequency = "Monthly";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ChecksAutomatically))] private string _frequency = "Monthly";
+    /// <summary>An update an automatic check finds is installed without
+    /// asking, once nothing runs (U317, owner, 5 December 2026: "Otherwise non
+    /// power users will never update").</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CheckExplanation))] private bool _installAutomatically = true;
+    public bool ChecksAutomatically => Frequency != "Never";
+    /// <summary>Only Windows checks on its own with this updater; macOS and
+    /// Linux get a notification (UpdateChecker).</summary>
+    public bool AutoInstallOffered => InstallAvailable && OperatingSystem.IsWindows();
+    public string CheckExplanation => InstallAutomatically && AutoInstallOffered
+        ? "Backspace looks for a stable release and installs it as described below."
+        : "Backspace tells you when a stable release is out. You choose when to restart.";
+    /// <summary>The window is closed (Backspace in the tray): an automatic
+    /// update reopens it there. Replaceable in tests.</summary>
+    internal Func<bool> WindowClosed { get; set; } = () => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { IsVisible: false } };
+    /// <summary>A backup is mounted: an automatic update waits (U317). Replaceable in tests.</summary>
+    internal Func<bool> Mounted { get; set; } = () => ServiceLocator.SnapshotMounts?.HasMounts == true;
+    private bool _automatic;
+    [ObservableProperty] private string _restartNowLabel = "Stop it and restart now";
     [ObservableProperty] private string _status = "Check for a newer version whenever you like.";
     [ObservableProperty] private string _notes = "";
     [ObservableProperty] private string _availableVersion = "";
@@ -136,6 +155,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         InstallExplanation = InstallAvailable ? "Your settings stay in place. Mounted snapshots close when Backspace restarts." : why;
         _loading = true;
         Frequency = NormalizeFrequency(ServiceLocator.Config.Current.Preferences.UpdateCheckFrequency);
+        InstallAutomatically = ServiceLocator.Config.Current.Preferences.InstallUpdatesAutomatically;
         _loading = false;
         try
         {
@@ -159,6 +179,11 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         if (_loading) return;
         ServiceLocator.Config.Update(c => c.Preferences.UpdateCheckFrequency = NormalizeFrequency(value));
         if (_started) ScheduleNext();
+    }
+    partial void OnInstallAutomaticallyChanged(bool value)
+    {
+        if (_loading) return;
+        ServiceLocator.Config.Update(c => c.Preferences.InstallUpdatesAutomatically = value);
     }
     partial void OnIsBusyChanged(bool value) => UpdateButtons();
     partial void OnIsWaitingForWorkChanged(bool value) => UpdateButtons();
@@ -224,7 +249,9 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
                 var skipped = ServiceLocator.Config.Current.Preferences.SkippedUpdateVersion == release.Version.ToString();
                 Skipped = skipped;
                 if (skipped && !manual) Status += " You skipped this version; you can still install it here.";
-                if (!manual && !skipped)
+                if (!manual && !skipped && InstallAutomatically && AutoInstallOffered)
+                    Dispatcher.UIThread.Post(() => _ = InstallAutomaticallyAsync(release), DispatcherPriority.Background);
+                else if (!manual && !skipped)
                     await ServiceLocator.Notifier.NotifyAsync("A Backspace update is available", "Version " + release.Version + ". Open Settings to read what changed and choose when to restart.", NotificationSeverity.Info,
                         onClick: () => Dispatcher.UIThread.Post(() => AppNavigator.Go(NavItem.Settings)));
             }
@@ -238,6 +265,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     private async Task DownloadAndRestart()
     {
         if (_release is not { } release) return;
+        _automatic = false;
         IsBusy = true; IsDownloading = true; Progress = 0;
         _operation = new CancellationTokenSource();
         try
@@ -258,6 +286,37 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         catch (Exception ex) { Status = "The update was not installed. " + ex.Message; }
         finally { _operation?.Dispose(); _operation = null; IsDownloading = false; IsBusy = false; ScheduleNext(); }
     }
+    /// <summary>An update an automatic check found (U317): downloaded, then
+    /// installed once no backup, check, cleanup or restore runs and no backup
+    /// is mounted. Nothing is stopped and nothing is asked; Cancel the restart
+    /// keeps it downloaded for later.</summary>
+    internal async Task InstallAutomaticallyAsync(WindowsUpdatePackage.Release release)
+    {
+        if (IsBusy || _disposed || IsWaitingForWork) return;
+        IsBusy = true; IsDownloading = true; Progress = 0;
+        _operation = new CancellationTokenSource();
+        try
+        {
+            if (_prepared is null || _prepared.Version != release.Version.ToString())
+            {
+                if (_prepared is { State: "Prepared" } prior) WindowsUpdatePackage.SafeRemoveWork(prior.Root, prior.Work);
+                Status = "Downloading Backspace " + release.Version + " to install it automatically…";
+                _prepared = await WindowsUpdatePackage.DownloadAsync(_http, release, WindowsUpdateRuntime.ProgramPath!,
+                    new Progress<double>(p => Progress = p * 100), _operation.Token);
+            }
+            AppLogger.For<WindowsUpdateViewModel>().Information("Backspace {Version} is downloaded; it installs once nothing runs", release.Version);
+            _automatic = true;
+            StartWaiting(release.Version.ToString());
+        }
+        catch (OperationCanceledException) { Status = "Download cancelled. Your installed version has not changed."; }
+        catch (Exception ex)
+        {
+            Status = "The update was not installed. " + ex.Message;
+            AppLogger.For<WindowsUpdateViewModel>().Warning(ex, "The automatic update of Backspace {Version} failed", release.Version);
+        }
+        finally { _operation?.Dispose(); _operation = null; IsDownloading = false; IsBusy = false; }
+    }
+
     /// <summary>Restarts into the downloaded update, or, while work runs, says
     /// what runs and offers to wait for it or stop it (U238).</summary>
     internal async Task RestartWhenPossibleAsync(string version)
@@ -297,7 +356,12 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     private bool TryRestart()
     {
         var plan = _prepared;
-        return plan is not null && _requestRestart(() => WindowsUpdateRuntime.Pending = plan);
+        if (plan is null) return false;
+        // An automatic update doesn't close the window while you use it, nor
+        // a backup you are browsing (U317); it reopens in the tray.
+        if (_automatic && (Mounted() || !WindowClosed())) return false;
+        var background = _automatic;
+        return _requestRestart(() => { plan.Background = background; WindowsUpdateRuntime.Pending = plan; });
     }
 
     /// <summary>Waits for the work to finish, then restarts (U238).</summary>
@@ -310,9 +374,11 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         void Say()
         {
             var running = RunningWork();
-            Status = running.Count == 0
-                ? $"Restarting to Backspace {version}…"
-                : $"Waiting for {Join(running)} to finish. Backspace then restarts to {version} by itself.";
+            RestartNowLabel = running.Count > 0 ? "Stop it and restart now" : "Restart now";
+            Status = running.Count > 0 ? $"Waiting for {Join(running)} to finish. Backspace then restarts to {version} by itself."
+                : _automatic && Mounted() ? $"Backspace {version} is downloaded. It restarts to install it once you close the mounted backup."
+                : _automatic && !WindowClosed() ? $"Backspace {version} is downloaded. It installs when you close this window (Backspace stays in the tray), or now with Restart now."
+                : $"Restarting to Backspace {version}…";
         }
         Say();
         _ = Task.Run(async () =>
@@ -341,6 +407,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     private void CancelWaiting()
     {
         _waiting?.Cancel();
+        _automatic = false;
         IsWaitingForWork = false;
         StatusIsWarning = false;
         Status = "The update stays downloaded. Choose Download and restart when you're ready; it won't download again.";
@@ -351,7 +418,9 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     private async Task StopAndUpdate()
     {
         if (_release is not { } release) return;
-        Status = $"Stopping {Join(RunningWork())}…";
+        // You chose now: the window and a mounted backup no longer hold it.
+        _automatic = false;
+        if (RunningWork().Count > 0) Status = $"Stopping {Join(RunningWork())}…";
         await StopWork();
         if (TryRestart()) return;
         StartWaiting(release.Version.ToString());
