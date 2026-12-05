@@ -122,7 +122,38 @@ public sealed partial class BackupOrchestrator
                 if (cached is { Bytes: > 0 } r) weights[src] = r.Bytes;
             }
             _progress.RegisterRunCells(backup.Id, sources, plannedDestNames, weights);
+            // A size neither measured nor estimated in this process (a first
+            // backup run by the background service, U315, owner 5 December
+            // 2026: Christine's card fell back to C:\'s own line, "about 8m
+            // left", D:\'s 622 GB unknown) is counted now in the background,
+            // seconds for a drive, as the backup counts its running source.
+            var rules = SourceSizeRules.For(backup);
+            foreach (var src in sources.Where(s => !weights.ContainsKey(s)))
+            {
+                var path = src;
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        if (!Directory.Exists(path)) return;
+                        var cache = new SizeEstimateCache(AppPaths.ConfigRoot);
+                        var entry = cache.Read(SizeEstimateCache.Key(path, rules), SizeEstimateCache.ShownFor)
+                            ?? cache.CountOrReuse(path, rules, SizeEstimateCache.FreshFor, TimeSpan.FromMinutes(3), ct);
+                        if (entry is { Bytes: > 0 }) _progress.LearnSourceWeight(backup.Id, path, entry.Bytes);
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { _log.Debug(ex, "Could not count {Source} for the whole backup's progress", path); }
+                }, CancellationToken.None);
+            }
         }
+
+        // A run cut short goes on where it stopped (U314, owner, 5 December
+        // 2026: "If the backup had not been interrupted those changed files
+        // wouldn't have been re-backed up either"): the sources it finished
+        // aren't backed up again, until the backup's next scheduled time.
+        var continued = ContinuedPass(backup, DateTime.UtcNow);
+        if (continued is null) MaintenanceRecords.PassStarted(backup.Id, DateTime.UtcNow, CancellationToken.None);
+        else _log.Information("Run continues the one cut short: {Done} part(s) already backed up", continued.Count);
+        var passCompleted = false;
 
         // Run-wide cancellation: user cancel OR metered-network watchdog.
         // Cell failures never trigger this — they're isolated below.
@@ -196,6 +227,19 @@ public sealed partial class BackupOrchestrator
                             LastError = $"Destination {target.DestinationId} not found in config.",
                         });
                         final.Errors.Add($"Destination {target.DestinationId} not found");
+                        continue;
+                    }
+
+                    var passCell = PassCell(sourcePath, target);
+                    if (continued is not null && continued.TryGetValue(passCell, out var doneAt))
+                    {
+                        _log.Information("Skipping cell {Src}→{Dest}: backed up at {At:o} by the run cut short", sourcePath, dest.Name, doneAt);
+                        final.Cells.Add(new CellOutcome
+                        {
+                            SourcePath = sourcePath, DestinationName = dest.Name, StorageName = target.StorageName, DestinationId = dest.Id,
+                            Status = BackupRunStatus.Success, Summary = AlreadyBackedUp(doneAt, DateTime.UtcNow),
+                        });
+                        _progress.ReportCellEnded(backup.Id, sourcePath, dest.Name, success: true);
                         continue;
                     }
 
@@ -498,6 +542,8 @@ public sealed partial class BackupOrchestrator
                     }
                     final.Cells.Add(cellOutcome);
                     MergeCellInto(final, cellOutcome);
+                    if (cellOutcome.Status is BackupRunStatus.Success or BackupRunStatus.Warning)
+                        MaintenanceRecords.PassCellDone(backup.Id, passCell, DateTime.UtcNow, CancellationToken.None);
                     if (cellOutcome.Status == BackupRunStatus.Failed && HealthcheckAddress(backup) is { } ping
                         && _healthcheckFailedRuns.TryAdd(final.Id, 0))
                         if (!await _hc.PingFailureAsync(ping, BuildEmailBody(backup, final), CancellationToken.None))
@@ -508,12 +554,15 @@ public sealed partial class BackupOrchestrator
                         sourcePath, dest.Name, cellOutcome.Status, cellOutcome.AttemptsMade, cellOutcome.Summary);
                 }
             }
+            // Every source and destination had its turn, whatever came of it.
+            passCompleted = !linked.IsCancellationRequested;
         }
         finally
         {
             try { linked.Cancel(); } catch { }
             if (watchdogTask is not null) { try { await watchdogTask; } catch { } }
         }
+        if (passCompleted) MaintenanceRecords.PassCompleted(backup.Id, DateTime.UtcNow, CancellationToken.None);
 
         final.EndedUtc = DateTime.UtcNow;
         var plannedCells = sources.Count * DistinctTargets(backup.Targets).Count;
@@ -1065,5 +1114,30 @@ public sealed partial class BackupOrchestrator
         };
         var token = linked?.Token ?? lifetime;
         return Task.Run(() => watchdog.RunAsync(token), token);
+    }
+    /// <summary>One source to one destination, as the pass records it (U314).</summary>
+    internal static string PassCell(string sourcePath, BackupTarget target)
+        => sourcePath + "|" + Backup.TargetKey(target.DestinationId, target.StorageName);
+
+    /// <summary>The parts the backup's last run backed up before it was cut
+    /// short, when this run continues it (U314): until the backup's next
+    /// scheduled time after the run stopped, or a day later with automatic
+    /// backups off. Null when this run starts a new pass.</summary>
+    internal static IReadOnlyDictionary<string, DateTime>? ContinuedPass(Backup backup, DateTime nowUtc)
+    {
+        if (MaintenanceRecords.UnfinishedPass(backup.Id) is not { } pass) return null;
+        var stoppedAt = pass.Done.Count == 0 ? pass.Started : pass.Done.Values.Max();
+        var until = (backup.Enabled ? SchedulePlanner.NextAfter(backup.Schedule, stoppedAt) : null) ?? stoppedAt + TimeSpan.FromDays(1);
+        return nowUtc < until ? pass.Done : null;
+    }
+
+    /// <summary>"Already backed up at 22:14 by the run cut short."</summary>
+    internal static string AlreadyBackedUp(DateTime doneUtc, DateTime nowUtc)
+    {
+        var local = doneUtc.ToLocalTime();
+        var when = local.Date == nowUtc.ToLocalTime().Date
+            ? local.ToString("HH:mm", System.Globalization.CultureInfo.CurrentCulture)
+            : local.ToString("d MMM HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+        return "Already backed up at " + when + " by the run cut short.";
     }
 }

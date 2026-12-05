@@ -182,6 +182,22 @@ public sealed class BackupProgressService
         Raise(backupId);
     }
 
+    /// <summary>A source's size counted while the backup runs, when none was
+    /// known at its start (a first backup run by the background service,
+    /// U315): the whole backup's line needs every source's size. A size
+    /// already known (measured, or from a progress line) is kept.</summary>
+    public void LearnSourceWeight(string backupId, string sourcePath, long bytes)
+    {
+        if (bytes <= 0 || !_state.TryGetValue(backupId, out var p)) return;
+        lock (p.Gate)
+        {
+            if (p.SourceWeightBytes.TryGetValue(sourcePath, out var known) && known > 0) return;
+            p.SourceWeightBytes[sourcePath] = bytes;
+            p.RecomputeOverall();
+        }
+        Raise(backupId);
+    }
+
     public void ReportCellStarted(string backupId, string sourcePath, string destinationName)
     {
         var p = _state.GetOrAdd(backupId, _ => new BackupProgress(backupId));

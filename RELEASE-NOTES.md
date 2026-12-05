@@ -1,4 +1,10 @@
-## What's new in 1.1.92
+## What's new in 1.1.93
+
+- **A backup cut short goes on where it stopped.** A drive it had already finished isn't backed up again: the backup goes straight to the next one (until its next scheduled time).
+
+- **A first backup of several drives shows the whole backup's line** ("92 of ~980 GB · about 9h 30m left") from the start. Run by the background service, it showed the running drive's own line and time left instead, because the other drive's size wasn't known yet: it is now counted as the backup starts.
+
+### From 1.1.92
 
 - **"Backspace cannot write to its folder" now says what Windows refused**: a read-only Backspace.exe, a folder this account can't add files to, or a Backspace.exe it can't move. A folder where this account may change files but not remove other files ("Modify" access) no longer blocks the update.
 
