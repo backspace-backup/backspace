@@ -723,9 +723,16 @@ it shortens again when the pace picks up. The time shown eases towards each new
 estimate over about two minutes, so a burst of small files or one large file
 no longer swings it from hours to days and back. Once the source is listed,
 its size next to the folder is the size counted by this run. A backup of
-several folders or drives backs them up one after the other, and the line
-names the one in progress ("C:\ (source 1 of 2)"): its files and sizes are
-that source's, not the whole backup's.
+several folders or drives backs them up one after the other. Each source's
+own percentage is beside it; the line under the bar is the whole backup's:
+what is done of all the sources, the time left for all of them, and the one in
+progress, for example "92 of ~980 GB in all · about 9h 30m left · now C:\ (source
+1 of 2)". That time left is the running source's own estimate plus the sources
+still to come at the pace of the last half hour. The bar's percentage weighs
+each source by its size (the last backup's, or the estimate). Hovering the bar
+shows the source's own files, sizes and time left too. Only progress counts
+towards the bar: a file whose name has a percentage in it ("100%_Opaque.myb")
+no longer moves it.
 
 **After a first backup, the progress follows the changes.** Once a backup has
 succeeded, Backspace keeps a list of the source's files with their size and
@@ -1125,7 +1132,8 @@ default, or daily, weekly or never, or manually. **Install updates
 automatically** (on by default) installs what an automatic check finds: the
 update downloads, then Backspace restarts into it once no backup, check,
 cleanup or restore runs (here or in the background service), no backup is
-mounted and its window is closed, and reopens in the tray. While it waits,
+mounted and its window is closed, and reopens in the tray (the menu bar on
+macOS). It works the same on Windows, macOS and Linux. While it waits,
 App updates says what it waits for and offers **Restart now**. A skipped
 version isn't installed. With the option off, or after a check you start, read
 the release notes, skip a version, or download and restart when you're ready. Installation waits for
@@ -1229,6 +1237,12 @@ new download, while Backspace is set up elsewhere offers **Update that copy**
 (settings, history and saved sign-ins move to this folder and the other
 `Backspace.exe` is deleted; the background service stops and starts again from
 here, which Windows approves once) or **Cancel**.
+
+A copy you moved yourself, its `Backspace.config` included, finds the
+background service still running the folder it left. Until the service runs
+the new folder, a backup you start runs in the window and nothing runs on
+schedule. Backspace notices when it opens and offers **Point it here**: one
+Windows approval, and backups run in the background service again.
 
 **Settings → Remove Backspace from this PC** removes everything Backspace
 added to Windows: the background service,

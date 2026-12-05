@@ -33,6 +33,11 @@ public sealed class BackupProgressService
     /// <summary>Per-backup current state. Snapshot is a defensive copy.</summary>
     private readonly ConcurrentDictionary<string, BackupProgress> _state = new();
 
+    /// <summary>The clock of the whole backup's pace; tests set their own.</summary>
+    internal static Func<DateTime> UtcNow = () => DateTime.UtcNow;
+    /// <summary>How far back the whole backup's pace is measured (U315).</summary>
+    internal static TimeSpan WholePaceWindow = TimeSpan.FromMinutes(30);
+
     /// <summary>Fires after any per-line update to a backup's progress.
     /// Argument is the backup id.</summary>
     public event Action<string>? Updated;
@@ -140,6 +145,7 @@ public sealed class BackupProgressService
                         cellExisting.IsRunning = false;
                         cellExisting.Detail = "";
                         cellExisting.Phase = "";
+                        cellExisting.Ended = false;
                     }
                 }
                 // Same per-source reset — RecomputeFromCells will rebuild
@@ -205,6 +211,7 @@ public sealed class BackupProgressService
             }
             cp.PercentComplete = 0;
             cp.IsRunning = true;
+            cp.Ended = false;
             cp.Detail = $"Starting → {destinationName}…";
             // Clear the Phase string left over from a PRIOR run.
             // CellProgress instances are reused across runs (the
@@ -237,6 +244,7 @@ public sealed class BackupProgressService
                 && sp.Cells.TryGetValue(destinationName, out var cp))
             {
                 cp.IsRunning = false;
+                cp.Ended = true;
                 if (success) cp.PercentComplete = 100;
                 cp.Detail = success ? "Done." : "Failed (see log).";
             }
@@ -261,6 +269,7 @@ public sealed class BackupProgressService
                 foreach (var cell in sp.Cells.Values)
                 {
                     cell.IsRunning = false;
+                    cell.Ended = true;
                     if (success) cell.PercentComplete = 100;
                     cell.Detail = success ? "Done." : "Failed.";
                 }
@@ -305,6 +314,15 @@ public sealed class BackupProgressService
                 return;
             }
         }
+
+        // The source's size from its progress line, when none was known before
+        // the run, or once the backup has counted it (U315, U318): the whole
+        // backup's share and its line need every source's size.
+        if (line.StartsWith(BackupLiveProgress.Prefix, StringComparison.Ordinal) && BackupLiveProgress.SourceBytes(line) is long counted && counted > 0)
+            lock (p.Gate)
+                if (!p.SourceWeightBytes.TryGetValue(sourcePath, out var known) || known <= 0
+                    || (BackupLiveProgress.CountedTotal(line) is not null && Math.Abs(known - counted) > counted / 100))
+                    p.SourceWeightBytes[sourcePath] = counted;
 
         var phaseMarker = TryParsePhaseMarker(line);
         if (phaseMarker is null && line.IndexOf('%') < 0 && !LineCarriesMilestone(line)) return;
@@ -576,7 +594,16 @@ public sealed class BackupProgressService
     private static readonly Regex PercentRx = new(
         @"(?<![A-Za-z0-9])(\d{1,3}(?:\.\d+)?)\s*%",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    private static double? TryParsePercent(string line)
+    /// <summary>"[file] …", "[restic] …", "[section] …": a line the engine
+    /// tagged with its kind (not restic's own "[0:01] 42.00%" status).</summary>
+    private static bool IsTaggedLine(string line)
+    {
+        if (line.Length < 3 || line[0] != '[' || !char.IsAsciiLetterLower(line[1])) return false;
+        var end = line.IndexOf("] ", StringComparison.Ordinal);
+        return end > 1 && line.AsSpan(1, end - 1).IndexOfAnyExcept("abcdefghijklmnopqrstuvwxyz-") < 0;
+    }
+
+    internal static double? TryParsePercent(string line)
     {
         // Hot-path optimization: ReportLine is invoked for EVERY stdout
         // line — informational chatter, error messages, blank lines —
@@ -586,6 +613,11 @@ public sealed class BackupProgressService
         // char IndexOf('%') is ~10ns and short-circuits before we even
         // touch the regex machinery.
         if (line.IndexOf('%') < 0) return null;
+        // Only a progress line says how far the backup is. Others name files:
+        // "[file] New · …\brushes\ramon\100%_Opaque.myb" set C:\ to 100% on a
+        // tester's backup with 13% of the drive still to go, and the backup of
+        // C:\ and D:\ sat at 50% for hours (U318, 5 December 2026).
+        if (IsTaggedLine(line) && !line.StartsWith(BackupLiveProgress.Prefix, StringComparison.Ordinal)) return null;
         var m = PercentRx.Match(line);
         if (!m.Success) return null;
         if (!double.TryParse(m.Groups[1].Value,
@@ -603,6 +635,8 @@ public sealed class BackupProgressService
     private static string? TryParseHumanDetail(string line)
     {
         if (BackupLiveProgress.Detail(line) is { } live) return live;
+        // A file's name ("[file] New · …\Indexing notes.txt") is no milestone (U318).
+        if (IsTaggedLine(line)) return null;
         if (line.Contains("Uploaded chunk", StringComparison.OrdinalIgnoreCase))
             return "Uploading chunks…";
         if (line.Contains("Listing all chunks", StringComparison.OrdinalIgnoreCase))
@@ -777,6 +811,7 @@ public sealed class BackupProgressService
             // ReportRunFinished's purge.
             if (raw > _overallFloor) _overallFloor = raw;
             OverallPercent = _overallFloor;
+            RecomputeWhole(UtcNow());
         }
 
         /// <summary>Highest Overall% observed in this run. Drives the
@@ -788,7 +823,74 @@ public sealed class BackupProgressService
         /// run's terminal value.</summary>
         private double _overallFloor;
 
-        internal void ResetOverallFloor() => _overallFloor = 0;
+        internal void ResetOverallFloor()
+        {
+            _overallFloor = 0;
+            _wholePace.Clear();
+            _wholeShown = null;
+            _wholeTotal = 0;
+            Whole = "";
+        }
+
+        /// <summary>The whole backup's progress when it has several sources
+        /// (U315, owner, 5 December 2026: "the summary progress line should not
+        /// only talk about the first source ... There is already a progress bar
+        /// on top of each source"): "123 of ~980 GB in all · about 1d 4h left".
+        /// Empty with one source, or while a source's size is unknown.</summary>
+        public string Whole { get; set; } = "";
+
+        // The whole backup's bytes done over the last half hour, for its pace.
+        private readonly Queue<(DateTime At, double Done)> _wholePace = new();
+        private (DateTime At, double Seconds)? _wholeShown;
+        private double _wholeTotal;
+
+        /// <summary>The time left of the whole backup: the running source's own
+        /// estimate, plus the sources still to come at the pace of the last
+        /// half hour (a steady pace: the five-minute one swings with each
+        /// folder of small or large files), eased in over two minutes as each
+        /// source's own estimate is.</summary>
+        private void RecomputeWhole(DateTime now)
+        {
+            Whole = "";
+            if (Sources.Count < 2) return;
+            double total = 0, done = 0, waiting = 0;
+            SourceProgress? running = null;
+            foreach (var s in Sources.Values)
+            {
+                if (!SourceWeightBytes.TryGetValue(s.SourcePath, out var size) || size <= 0) return;
+                total += size;
+                done += size * Math.Clamp(s.PercentComplete, 0, 100) / 100;
+                var ended = s.Cells.Count > 0 && s.Cells.Values.All(c => c.Ended);
+                if (s.Cells.Values.Any(c => c.IsRunning)) running ??= s;
+                else if (!ended) waiting += size * (1 - Math.Clamp(s.PercentComplete, 0, 100) / 100);
+            }
+            // A size learned or corrected changes what "done" means: the pace starts again.
+            if (total != _wholeTotal) { _wholePace.Clear(); _wholeTotal = total; }
+            if (_wholePace.Count == 0 || _wholePace.Last().Done != done) _wholePace.Enqueue((now, done));
+            while (_wholePace.Count > 2 && now - _wholePace.ElementAt(1).At >= WholePaceWindow) _wholePace.Dequeue();
+            TimeSpan? left = null;
+            var runningLeft = running is null ? TimeSpan.Zero
+                : BackupLiveProgress.LeftOf(running.Cells.Values.FirstOrDefault(c => c.IsRunning)?.Detail ?? "");
+            if (runningLeft is { } current)
+            {
+                if (waiting <= 0) left = current;
+                else if (_wholePace.Peek() is var first && now - first.At >= TimeSpan.FromMinutes(1) && done > first.Done)
+                    left = current + TimeSpan.FromSeconds(waiting / ((done - first.Done) / (now - first.At).TotalSeconds));
+            }
+            if (left is { } estimate)
+            {
+                var seconds = estimate.TotalSeconds;
+                if (_wholeShown is { } shown && now > shown.At)
+                {
+                    var before = Math.Max(0, shown.Seconds - (now - shown.At).TotalSeconds);
+                    seconds = before + (1 - Math.Exp(-(now - shown.At).TotalSeconds / BackupLiveProgress.LeftSmoothing.TotalSeconds)) * (seconds - before);
+                }
+                _wholeShown = (now, seconds);
+                left = TimeSpan.FromSeconds(seconds);
+            }
+            Whole = BackupLiveProgress.Of((long)done, (long)total, estimated: true) + " in all"
+                + (left is { } l && l < TimeSpan.FromDays(30) ? " · " + BackupLiveProgress.TimeLeft(l) : "");
+        }
 
         internal BackupProgress Clone()
         {
@@ -796,6 +898,7 @@ public sealed class BackupProgressService
             {
                 CurrentSourcePath = CurrentSourcePath,
                 OverallPercent = OverallPercent,
+                Whole = Whole,
                 Activity = Activity,
                 ActivityStep = ActivityStep,
                 ActivityWhere = ActivityWhere,
@@ -817,6 +920,7 @@ public sealed class BackupProgressService
                         IsRunning = cv.IsRunning,
                         Detail = cv.Detail,
                         Phase = cv.Phase,
+                        Ended = cv.Ended,
                     };
                 c.Sources[k] = sc;
             }
@@ -884,6 +988,8 @@ public sealed class BackupProgressService
         /// minutes on remote storages.
         /// </summary>
         public string Phase { get; set; } = "";
+        /// <summary>This run is done with this cell, finished or not.</summary>
+        public bool Ended { get; set; }
         internal CellProgress(string destinationName) { DestinationName = destinationName; }
     }
 

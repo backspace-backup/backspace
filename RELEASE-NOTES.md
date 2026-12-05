@@ -1,4 +1,14 @@
-## What's new in 1.1.89
+## What's new in 1.1.90
+
+- **The progress of a backup of several drives is the whole backup's.** The line under the bar says what is done of all the drives and the time left for all of them ("92 of ~980 GB in all · about 9h 30m left · now C:\ (source 1 of 2)"), and the percentage weighs each drive by its size. Each drive's own percentage stays beside it.
+
+- **A file with a percentage in its name no longer moves the progress bar.** A file named "100%_Opaque.myb" set a drive to 100% while it was still being backed up, and the backup stayed at 50% for hours.
+
+- **Updates install themselves on macOS and Linux too**, as on Windows.
+
+- **A Backspace folder you moved yourself offers to point the background service at it** (one Windows approval). Until then its backups ran in the window and none ran on schedule.
+
+### From 1.1.89
 
 - **Updates install themselves.** When the automatic check finds a new version, Backspace downloads it and restarts into it once no backup, check, cleanup or restore runs, no backup is mounted and its window is closed; it reopens in the tray. Turn it off in Settings › App updates › Install updates automatically.
 

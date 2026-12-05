@@ -291,6 +291,10 @@ public partial class App : Application
 
             // Opened straight from Downloads: offered once to move (U301).
             if (!startedInBackground) Dispatcher.UIThread.Post(() => _ = OfferToLeaveDownloadsAsync(desktop));
+#if WINDOWS
+            // Moved by hand while the background service still runs the old folder (U312).
+            if (!startedInBackground) Dispatcher.UIThread.Post(() => _ = OfferToMoveServiceAsync());
+#endif
             // Opened on a computer other than the one that backs up (U306).
             if (!startedInBackground) Dispatcher.UIThread.Post(() => _ = AskAboutThisComputerAsync());
             // Open the lazy vault before deciding whether to warn. A busy file
@@ -357,6 +361,36 @@ public partial class App : Application
     /// <summary>The folder's settings name another computer as the one that
     /// backs up (U306): get files back only, or make this one the computer
     /// that backs up. A folder no computer was named for is claimed silently.</summary>
+#if WINDOWS
+    /// <summary>This copy was moved by hand and the background service still
+    /// runs the folder it left (U312): until it points here, Run now runs in
+    /// the window (cut short when Windows restarts) and nothing runs on
+    /// schedule. One Windows approval points it here.</summary>
+    private async System.Threading.Tasks.Task OfferToMoveServiceAsync()
+    {
+        try
+        {
+            var here = AppContext.BaseDirectory.TrimEnd('\\');
+            if (!Services.Platform.Windows.ServicePortableLayout.IsPortableConfig(here, AppPaths.ConfigRoot)) return;
+            if (await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.InstallationHandover.MovedFrom(here)) is not { } old) return;
+            AppLogger.For<App>().Information("The background service still runs {Old}; this copy moved to {Here}", old, here);
+            if (QuitRequested || _windowHost is null) return;
+            _windowHost.Show();
+            var owner = _windowHost.GetOrCreate();
+            if (!await DestructiveConfirmWindow.ShowConfirmAsync(owner, "Backspace was moved here",
+                    $"The background service still runs Backspace from {old}, which has no backups any more. Point it to this folder so backups run on schedule and survive a restart? Windows asks for approval once.",
+                    "Point it here", "Not now")) return;
+            await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.InstallationHandover.PointServiceHere(here));
+            AppLogger.For<App>().Information("The background service now runs this copy ({Here})", here);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.For<App>().Warning(ex, "Could not point the background service at this copy");
+            if (_windowHost is not null) await DestructiveConfirmWindow.ShowInfoAsync(_windowHost.GetOrCreate(), "The background service still runs the old folder", ex.Message);
+        }
+    }
+#endif
+
     private async System.Threading.Tasks.Task AskAboutThisComputerAsync()
     {
         try

@@ -278,4 +278,77 @@ public class BackupProgressServiceTests
         Assert.True(startOfSecondRun.OverallPercent < 50.0,
             $"Second run's start should reflect ~5%, not the prior run's floor. Got {startOfSecondRun.OverallPercent}%.");
     }
+
+    /// <summary>U318 (5 December 2026): a tester's backup of C:\ reached the file
+    /// "100%_Opaque.myb", which set C:\ to 100% with 13% of it still to go, and
+    /// the backup of C:\ and D:\ sat at 50% for hours. Only a progress line
+    /// moves the bar; a file's name, or restic's error record, never does.</summary>
+    [Fact]
+    public void A_file_named_with_a_percentage_does_not_move_the_bar()
+    {
+        var svc = new BackupProgressService();
+        svc.RegisterRunCells("b1", [@"C:\", @"D:\"], ["Google Drive"]);
+        svc.ReportCellStarted("b1", @"C:\", "Google Drive");
+        svc.ReportLine("b1", @"C:\", "Google Drive", "[progress] 86.9% · Backing up · 436,022 of ~446,896 files backed up (122 of ~141 GB)");
+        svc.ReportLine("b1", @"C:\", "Google Drive", @"[file] New · C:\Program Files\GIMP 2\brushes\ramon\100%_Opaque.myb · 0 B uploaded");
+        svc.ReportLine("b1", @"C:\", "Google Drive", @"[restic] {""message_type"":""error"",""item"":""C:\\100% sure.txt""}");
+        svc.ReportLine("b1", @"C:\", "Google Drive", @"[file] New · C:\Notes\Indexing ideas.txt · 2 KB uploaded");
+        var snap = svc.Snapshot("b1")!;
+        Assert.Equal(86.9, snap.Sources[@"C:\"].PercentComplete, 1);
+        Assert.StartsWith("Backing up · 436,022", snap.Sources[@"C:\"].Cells["Google Drive"].Detail);
+        // D:\'s size isn't known: both sources weigh the same.
+        Assert.Equal(43.45, snap.OverallPercent, 1);
+        // restic's own status lines still count.
+        svc.ReportCellStarted("b1", @"D:\", "Google Drive");
+        svc.ReportLine("b1", @"D:\", "Google Drive", "[0:01] 42.00%  42 files 42 B, total 100 files 100 B, 0 errors");
+        Assert.Equal(42, svc.Snapshot("b1")!.Sources[@"D:\"].PercentComplete, 1);
+    }
+
+    [Fact]
+    public void A_progress_line_s_size_and_time_left_are_read_back()
+    {
+        Assert.Equal(141L << 30, BackupLiveProgress.SourceBytes("Backing up · 355,372 of ~446,896 files backed up (92 of ~141 GB) · about 2h 10m left"));
+        Assert.Equal(190L << 30, BackupLiveProgress.SourceBytes("Backing up · 504,701 of 601,922 files checked (190 GB) · 1.0 of ~9.0 GB changed files backed up"));
+        Assert.Null(BackupLiveProgress.SourceBytes("Backing up · 1,200 files checked (4.8 GB)"));
+        Assert.Equal(new TimeSpan(2, 10, 0), BackupLiveProgress.LeftOf("x · about 2h 10m left"));
+        Assert.Equal(new TimeSpan(1, 4, 0, 0), BackupLiveProgress.LeftOf("x · about 1d 4h left"));
+        Assert.Equal(TimeSpan.FromMinutes(23), BackupLiveProgress.LeftOf("x · about 23m left"));
+        Assert.Equal(TimeSpan.FromSeconds(30), BackupLiveProgress.LeftOf("x · under a minute left"));
+        Assert.Null(BackupLiveProgress.LeftOf("Backing up · 1,200 files checked"));
+        foreach (var minutes in new[] { 0.5, 7, 125, 1500, 4000 })
+        {
+            var said = BackupLiveProgress.TimeLeft(TimeSpan.FromMinutes(minutes));
+            Assert.Equal(said, BackupLiveProgress.TimeLeft(BackupLiveProgress.LeftOf(said)!.Value));
+        }
+    }
+
+    /// <summary>U315: the whole backup's line adds the sources still to come at
+    /// the pace of the last half hour to the running source's own time left.</summary>
+    [Fact]
+    public void The_whole_backup_s_time_left_adds_the_sources_to_come()
+    {
+        var clock = new DateTime(2026, 12, 5, 9, 0, 0, DateTimeKind.Utc);
+        var real = BackupProgressService.UtcNow;
+        BackupProgressService.UtcNow = () => clock;
+        try
+        {
+            const long gb = 1L << 30;
+            var svc = new BackupProgressService();
+            svc.RegisterRunCells("b1", [@"C:\", @"D:\"], ["Drive"], new System.Collections.Generic.Dictionary<string, long> { [@"C:\"] = 100 * gb, [@"D:\"] = 300 * gb });
+            svc.ReportCellStarted("b1", @"C:\", "Drive");
+            svc.ReportLine("b1", @"C:\", "Drive", "[progress] 10.0% · Backing up · 1 of ~2 files backed up (10 of ~100 GB) · about 1h 30m left");
+            // Under a minute of pace: no time left for the whole yet.
+            Assert.Equal("10 of ~400 GB in all", svc.Snapshot("b1")!.Whole);
+            clock = clock.AddMinutes(30);
+            // 30 GB in 30 minutes: 1 GB a minute; 300 GB of D:\ to come, 5 hours, plus C:\'s hour.
+            svc.ReportLine("b1", @"C:\", "Drive", "[progress] 40.0% · Backing up · 1 of ~2 files backed up (40 of ~100 GB) · about 1h left");
+            Assert.Equal("40 of ~400 GB in all · about 6h left", svc.Snapshot("b1")!.Whole);
+            // One source: no whole line.
+            svc.RegisterRunCells("b2", [@"C:\"], ["Drive"], new System.Collections.Generic.Dictionary<string, long> { [@"C:\"] = 100 * gb });
+            svc.ReportCellStarted("b2", @"C:\", "Drive");
+            svc.ReportLine("b2", @"C:\", "Drive", "[progress] 40.0% · Backing up · 1 of ~2 files backed up (40 of ~100 GB) · about 1h left");
+            Assert.Equal("", svc.Snapshot("b2")!.Whole);
+        }
+        finally { BackupProgressService.UtcNow = real; }
+    }
 }
