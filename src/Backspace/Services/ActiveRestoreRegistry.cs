@@ -85,18 +85,19 @@ public sealed class ActiveRestoreRegistry
         if (session.Control is not null && session.ControlChanged is not null)
             session.Control.Changed -= session.ControlChanged;
         _running.TryRemove(session.Id, out _);
+        // Set before the end is signalled: a scheduled check reads it on its
+        // own thread as soon as the session ends (Stop must count as stopped,
+        // U242), before the UI's queue has run.
+        session.Status = status;
+        session.ErrorMessage = errorMessage;
         MarshalToUi(() =>
         {
             session.StagingPath = null;
-            session.Status = status;
-            session.ErrorMessage = errorMessage;
             session.IsRunning = false;
             session.CancelAction = null;
             session.RaiseChanged();
             Changed?.Invoke();
         });
-        // After the status is queued: whoever awaits the end and then runs the
-        // UI's queue reads the final status, not the default (Success).
         session.CompletionSource.TrySetResult();
     }
 

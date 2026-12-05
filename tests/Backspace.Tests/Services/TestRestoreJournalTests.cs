@@ -42,6 +42,9 @@ public sealed class TestRestoreJournalTests
             Assert.Equal("Waiting to start the restore check", notice.Title);
             if (cancel) notice.StopCommand.Execute(null); else held.Dispose();
             await session.Completion.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            // Read at once, as a scheduled check does on its own thread: a
+            // stop reads as stopped before the UI's queue has run.
+            if (cancel) Assert.Equal(RestoreTerminalStatus.Cancelled, session.Status);
             Dispatcher.UIThread.RunJobs();
             Assert.False(service.IsRunning(backup.Id));
             Assert.DoesNotContain(FileAccessRetry.Snapshot(), n => n.Path == lockPath);
