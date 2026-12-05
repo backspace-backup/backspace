@@ -351,4 +351,21 @@ public class BackupProgressServiceTests
         }
         finally { BackupProgressService.UtcNow = real; }
     }
+    [Fact]
+    public void A_size_counted_during_the_run_completes_the_whole_backup_s_line()
+    {
+        // U315 (owner, 5 December 2026): a first backup run by the background
+        // service knew neither size; the card fell back to the running drive's own line.
+        const long gb = 1L << 30;
+        var svc = new BackupProgressService();
+        svc.RegisterRunCells("b1", [@"C:\", @"D:\"], ["Drive"], new System.Collections.Generic.Dictionary<string, long>());
+        svc.ReportCellStarted("b1", @"C:\", "Drive");
+        svc.ReportLine("b1", @"C:\", "Drive", "[progress] 61.0% · Checking · 281,000 of ~458,000 files checked (86 of ~141 GB) · about 8m left");
+        Assert.Equal("", svc.Snapshot("b1")!.Whole); // the second drive's size unknown
+        svc.LearnSourceWeight("b1", @"D:\", 622 * gb);
+        Assert.StartsWith("86 of ~763 GB", svc.Snapshot("b1")!.Whole);
+        // A known size is kept: the first drive's, from its progress line.
+        svc.LearnSourceWeight("b1", @"C:\", 1 * gb);
+        Assert.StartsWith("86 of ~763 GB", svc.Snapshot("b1")!.Whole);
+    }
 }

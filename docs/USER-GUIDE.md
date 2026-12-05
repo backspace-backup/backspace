@@ -397,7 +397,10 @@ resumes again; one ended by a crash or a power loss doesn't, so a backup
 that brings the computer down doesn't start at every launch: the next
 scheduled time is the next try (or, with automatic backups off, your next
 Run now), and you are notified. **Stop** ends a backup
-without resuming it.
+without resuming it. A backup of several folders or drives goes on where it stopped: a folder or
+drive it had finished isn't backed up again, until the backup's next scheduled
+time (or a day later with automatic backups off); its history says "Already
+backed up at 22:14 by the run cut short".
 
 On macOS and Linux, Backspace starts as a login item and keeps the schedule
 the same way while you are logged in (untested).
@@ -729,7 +732,8 @@ own percentage is beside it, so the one in progress is the one not yet at
 sources and the time left for all of them, for example "92 of ~980 GB · about
 9h 30m left". That time left is the running source's own estimate plus the sources
 still to come at the pace of the last half hour. The bar's percentage weighs
-each source by its size (the last backup's, or the estimate). Hovering the bar
+each source by its size (the last backup's, or the estimate; on a first backup,
+counted as it starts, seconds for a drive). Hovering the bar
 shows the source's own files, sizes and time left too. Only progress counts
 towards the bar: a file whose name has a percentage in it ("100%_Opaque.myb")
 no longer moves it.

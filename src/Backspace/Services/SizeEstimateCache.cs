@@ -19,6 +19,10 @@ internal sealed class SizeEstimateCache(string directory)
     /// <summary>How long a count is reused: long enough not to count the same
     /// folder twice in a row, short enough never to show an old figure.</summary>
     internal static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(10);
+
+    /// <summary>How long a count still weighs a source in a backup's progress
+    /// when none newer is known (U315): an estimate, as the card's.</summary>
+    internal static readonly TimeSpan ShownFor = TimeSpan.FromDays(7);
     internal sealed record Entry(long Bytes, long Files, int Unreadable, long CloudOnly, DateTime CountedUtc);
 
     private string PathOf => Path.Combine(directory, FileName);
