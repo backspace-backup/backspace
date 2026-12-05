@@ -273,7 +273,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _progressDetail = "";
     public string ProgressTooltip => (_serviceError is { } unreachable ? unreachable + "\n\nLast known: " : "")
         + OverallPercent.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + "% done"
-        + (WholeDetail.Length > 0 ? "\n" + WholeDetail.Replace(" · ", "\n") + "\n" : "")
+        + (WholeDetail.Length > 0 ? "\nAll sources: " + WholeDetail.Replace(" · ", "\n") + "\n" : "")
         + (ProgressDetail.Length > 0 ? "\n" + ProgressDetail.Replace(" · ", "\n") : "")
         // Why the data uploaded is much less than the changed files backed up (U155).
         + (ProgressDetail.Contains("uploaded", StringComparison.Ordinal) || ProgressDetail.Contains("changed files", StringComparison.Ordinal)
@@ -286,20 +286,18 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// <summary>The whole backup's progress, with several sources (U315,
     /// owner, 5 December 2026: "the summary progress line should not only talk
     /// about the first source ... There is already a progress bar on top of
-    /// each source"): "123 of ~980 GB in all · about 1d 4h left". Each source's
-    /// own figures stay on hover.</summary>
+    /// each source"): "123 of ~980 GB · about 1d 4h left". Which source runs shows above
+    /// it (owner: "we can clearly see above which source is not at 100%");
+    /// each source's own figures stay on hover.</summary>
     [ObservableProperty] private string _wholeDetail = "";
     partial void OnWholeDetailChanged(string value) { OnPropertyChanged(nameof(ProgressTooltip)); OnPropertyChanged(nameof(ProgressCardLine)); }
-    private string _runningLabel = "";
 
     /// <summary>The card's short form of <see cref="ProgressDetail"/> (U193,
     /// 11 November 2026): the line had grown to two lines with the hover
     /// saying the same. The card keeps the files checked, the changes backed
     /// up and the time left; the hover keeps everything, the source's size,
     /// the data uploaded and its speed included.</summary>
-    public string ProgressCardLine => WholeDetail.Length > 0 && _runningLabel.Length > 0 ? WholeDetail + " · now " + _runningLabel
-        : WholeDetail.Length > 0 && ProgressDetail.Length == 0 ? WholeDetail
-        : CardLine(ProgressDetail);
+    public string ProgressCardLine => WholeDetail.Length > 0 ? WholeDetail : CardLine(ProgressDetail);
 
     internal static string CardLine(string detail)
     {
@@ -1357,9 +1355,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     private string RunningDetail()
     {
         var running = Sources.FirstOrDefault(s => s.IsRunning && s.Detail.Length > 0);
-        _runningLabel = running is null || Sources.Count < 2 ? "" : SourceLabel(running.Path, Sources.IndexOf(running), Sources.Count);
         if (running is null) return "";
-        return _runningLabel.Length == 0 ? running.Detail : _runningLabel + " · " + running.Detail;
+        return Sources.Count < 2 ? running.Detail : SourceLabel(running.Path, Sources.IndexOf(running), Sources.Count) + " · " + running.Detail;
     }
 
     internal static string SourceLabel(string path, int index, int count) => $"{ShortPath(path)} (source {index + 1} of {count})";

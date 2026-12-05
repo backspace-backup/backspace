@@ -75,6 +75,8 @@ internal static class WindowsUpdateRuntime
             if ((new FileInfo(exe).Attributes & FileAttributes.ReadOnly) != 0 || !MayReplaceIn(root)) throw new IOException();
             reason = ""; return true;
         }
+        // Said as it is: a link is not a folder Backspace can't write to (U319).
+        catch (IOException ex) when (ex.Message.StartsWith("Automatic updates cannot replace linked", StringComparison.Ordinal)) { reason = ex.Message; return false; }
         catch { reason = "Backspace cannot write to its folder. Move the portable app to a writable folder or update it manually."; return false; }
     }
 

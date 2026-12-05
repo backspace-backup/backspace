@@ -52,8 +52,8 @@ public sealed class S62_WindowsUpdates : ScenarioBase
         Assert.True(updates.DownloadAndRestartCommand.CanExecute(null));
         var frequency = card.GetVisualDescendants().OfType<ComboBox>().Single();
         frequency.Focus();
-        window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None); window.KeyReleaseQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
-        await Settle();
+        // Weekly by default (U317): two steps down to Never.
+        for (var step = 0; step < 2; step++) { window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None); window.KeyReleaseQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None); await Settle(); }
         Assert.Equal("Never", ServiceLocator.Config.Current.Preferences.UpdateCheckFrequency);
         window.RequestedThemeVariant = ThemeVariant.Dark;
         await Settle(); card.BringIntoView(); await Settle();
