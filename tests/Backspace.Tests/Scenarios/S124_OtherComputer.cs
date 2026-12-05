@@ -57,17 +57,41 @@ public sealed class S124_OtherComputer : ScenarioBase
             var docs = new AppConfig();
             docs.Backups.Add(new Backup { Name = "local_docs", SourcePaths = { @"C:\Users\alex\Documents", @"D:\Photos" } });
             var moves = SourceRemap.Suggest(docs, @"C:\Users\camille", p => p is @"C:\Users\camille\Documents");
-            window = new OtherComputerWindow("STUDY-PC", moves);
+            window = new OtherComputerWindow("STUDY-PC", moves, docs);
             answer = window.AskAsync(owner);
             await ctx.Driver.PumpAsync(200);
             Assert.True(ctx.Driver.ClickButton(window, "Make this my computer"));
             await ctx.Driver.PumpAsync(300);
+            // Folder by folder (owner, 5 December 2026), the suggestion ticked.
+            RadioButton Radio(int card, string label) => window.GetVisualDescendants().OfType<Border>()
+                .Where(b => b.Child is StackPanel s && s.Children.Count == 3).ElementAt(card)
+                .GetVisualDescendants().OfType<RadioButton>().Single(r => r.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == label));
+            Assert.True(Radio(0, @"Back up C:\Users\camille\Documents instead").IsChecked);
+            Assert.False(Radio(0, "Keep it in the backup").IsChecked);
+            Assert.True(Radio(1, "Keep it in the backup").IsChecked);
+            Assert.Empty(window.GetVisualDescendants().OfType<RadioButton>().Where(r => r.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text.StartsWith("Back up D:"))));
             ctx.Snapshot(window, "same folders here",
-                "\"Use the same folders here?\": C:\\Users\\camille\\Documents (local_docs, instead of C:\\Users\\alex\\Documents) and D:\\Photos (not on this computer), then Back, Keep them as they are, Use these folders.");
-            Assert.True(ctx.Driver.ClickButton(window, "Use these folders"));
+                "\"Some folders aren't on this computer\", \"Choose what each backup does with them.\" A card for C:\\Users\\alex\\Documents (in «local_docs», not on this computer) with three choices, Back up C:\\Users\\camille\\Documents instead ticked; a card for D:\\Photos (a drive that isn't connected, perhaps) with Keep it in the backup ticked and Stop backing it up; then Back and Make this my computer.");
+
+            // Stopping both would leave the backup with nothing: refused, said in red.
+            Radio(0, "Stop backing it up").IsChecked = true;
+            Radio(1, "Stop backing it up").IsChecked = true;
+            Assert.True(ctx.Driver.ClickButton(window, "Make this my computer"));
+            await ctx.Driver.PumpAsync(200);
+            Assert.False(answer.IsCompleted);
+            var emptied = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "EmptiedBackup");
+            Assert.True(emptied.IsVisible);
+            Assert.Equal("«local_docs» would have no folder left. Keep one of its folders, or remove the backup later in Backups.", emptied.Text);
+            ctx.Snapshot(window, "a backup left with no folder",
+                "Both folders set to Stop backing it up: a red line \"«local_docs» would have no folder left. Keep one of its folders, or remove the backup later in Backups.\" above the buttons; the window stays open.");
+
+            Radio(0, @"Back up C:\Users\camille\Documents instead").IsChecked = true;
+            Assert.True(ctx.Driver.ClickButton(window, "Make this my computer"));
             await ctx.Driver.PumpAsync(100);
             Assert.Equal(OtherComputerWindow.Choice.TakeOver, await answer);
-            Assert.True(window.UseFoldersFound);
+            Assert.Equal([SourceRemap.Choice.UseFound, SourceRemap.Choice.Stop], window.Decisions.Select(d => d.Choice));
+            SourceRemap.Apply(docs, window.Decisions);
+            Assert.Equal([@"C:\Users\camille\Documents"], docs.Backups.Single().SourcePaths);
             owner.Close();
 
             // Restore only: Backups says so; nothing runs from here.

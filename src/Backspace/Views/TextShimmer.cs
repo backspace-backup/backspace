@@ -56,6 +56,9 @@ public static class TextShimmer
                 text.AttachedToVisualTree += (_, _) => Refresh(text);
                 text.DetachedFromVisualTree += (_, _) => Stop(text);
                 text.ActualThemeVariantChanged += (_, _) => Restart(text);
+                // Another accent, or the chosen one applied after the sweep
+                // began (U308, owner 5 December 2026: "always use blue ocean").
+                text.ResourcesChanged += (_, _) => Restart(text);
                 // Its own colour comes from the item around it (selected or not).
                 text.AttachedToVisualTree += (_, _) =>
                 {

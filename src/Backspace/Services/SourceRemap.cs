@@ -10,9 +10,10 @@ namespace Backspace.Services;
 /// <summary>
 /// "Make this my computer" on a computer whose account has another name
 /// (U306): a backup of C:\Users\old\Documents finds no such folder on a new
-/// laptop set up as C:\Users\new. Backspace offers the same folder in this
-/// account (C:\Users\new\Documents), when it exists, in one click; folders
-/// with no counterpart are only listed. Folders that exist are never changed.
+/// laptop set up as C:\Users\new. For each folder missing here, the person
+/// chooses: back up the same folder in this account (C:\Users\new\Documents)
+/// when it exists, keep it in the backup, or stop backing it up. Folders
+/// that exist are never changed.
 /// The same holds for /Users/name on macOS and /home/name on Linux.
 /// </summary>
 internal static class SourceRemap
@@ -50,23 +51,57 @@ internal static class SourceRemap
         return moves;
     }
 
-    /// <summary>Points the backups at the suggested folders; their rules
-    /// that named the old account folder name the new one.</summary>
-    internal static void Apply(AppConfig config, IEnumerable<Move> moves)
+    /// <summary>What a backup does with one of its folders that isn't on
+    /// this computer, as the person chose it (owner, 5 December 2026: "offer
+    /// to decide what to do on a folder per folder basis").</summary>
+    internal enum Choice
     {
-        foreach (var move in moves.Where(m => m.To is not null))
+        /// <summary>Back up the same folder in this account instead.</summary>
+        UseFound,
+        /// <summary>Leave it in the backup: backed up again if it comes back.</summary>
+        Keep,
+        /// <summary>Remove it from the backup; what was backed up stays restorable.</summary>
+        Stop,
+    }
+
+    internal sealed record Decision(Move Move, Choice Choice);
+
+    /// <summary>The suggested choice: the same folder in this account when
+    /// there is one, otherwise keep it.</summary>
+    internal static Choice Suggested(Move move) => move.To is null ? Choice.Keep : Choice.UseFound;
+
+    /// <summary>Backups that would be left with no folder at all.</summary>
+    internal static IReadOnlyList<string> Emptied(AppConfig config, IEnumerable<Decision> decisions)
+    {
+        var stopped = decisions.Where(d => d.Choice == Choice.Stop).Select(d => d.Move).ToList();
+        return config.Backups
+            .Where(b => stopped.Any(m => m.BackupId == b.Id)
+                && b.SourcePaths.All(p => string.IsNullOrWhiteSpace(p) || stopped.Any(m => m.BackupId == b.Id && string.Equals(m.From, p, Comparison))))
+            .Select(b => b.Name).ToList();
+    }
+
+    /// <summary>Applies the choices: a folder replaced by the same one in
+    /// this account takes its rules with it (a rule under the old folder
+    /// names the new one); a stopped folder leaves the backup. Returns the
+    /// number of folders changed.</summary>
+    internal static int Apply(AppConfig config, IEnumerable<Decision> decisions)
+    {
+        var changed = 0;
+        foreach (var (move, choice) in decisions)
         {
+            if (choice == Choice.Keep || (choice == Choice.UseFound && move.To is null)) continue;
             var backup = config.Backups.FirstOrDefault(b => b.Id == move.BackupId);
             if (backup is null) continue;
             var i = backup.SourcePaths.FindIndex(p => string.Equals(p, move.From, Comparison));
             if (i < 0) continue;
+            changed++;
+            if (choice == Choice.Stop) { backup.SourcePaths.RemoveAt(i); continue; }
             backup.SourcePaths[i] = move.To!;
-            var oldRoot = ProfileRootOf(move.From)!;
-            var to = move.To!;
-            var newRoot = to[..(to.Length - (move.From.Length - oldRoot.Length))];
-            if (backup.FiltersText.Contains(oldRoot, Comparison))
-                backup.FiltersText = Regex.Replace(backup.FiltersText, Regex.Escape(oldRoot) + @"(?=[\\/]|$)", newRoot.Replace("$", "$$"),
+            var from = move.From.TrimEnd('\\', '/');
+            if (backup.FiltersText.Contains(from, Comparison))
+                backup.FiltersText = Regex.Replace(backup.FiltersText, Regex.Escape(from) + @"(?=[\\/]|$)", move.To!.TrimEnd('\\', '/').Replace("$", "$$"),
                     Comparison == StringComparison.Ordinal ? RegexOptions.Multiline : RegexOptions.Multiline | RegexOptions.IgnoreCase);
         }
+        return changed;
     }
 }

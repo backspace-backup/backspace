@@ -1158,11 +1158,14 @@ computer, a new laptop after a theft or a borrowed one, it first asks:
   computer" with a **Make this my computer** button, and each backup reads
   "Next: none, this computer only restores".
 - **Make this my computer**: backups run from here from now on, on their
-  usual schedules, with nothing to set up again. When a backed-up folder isn't
-  on this computer but the same folder is in this account (C:UsersoldDocuments
-  backed up, C:Users
-ewDocuments here), Backspace offers it in one click;
-  folders that exist are left as they are.
+  usual schedules, with nothing to set up again. When backed-up folders aren't
+  on this computer, Backspace first asks, folder by folder, what each backup
+  does with them: back up the same folder in this account instead (when
+  `C:\Users\old\Documents` was backed up and `C:\Users\new\Documents` is
+  here), keep it in the backup (backed up again when it's back, a drive
+  plugged in later, say; until then each backup reports it missing), or stop
+  backing it up (what was backed up can still be restored). A backup is never
+  left without a folder. Folders that exist are left as they are.
 
 The computer that backed up before, if it comes back, only restores until it
 is chosen again with the same button. Reinstalling Windows counts as another

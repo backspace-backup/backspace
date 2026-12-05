@@ -878,9 +878,12 @@
                 <TextBlock Classes="helper" Text="·"/>
                 <TextBlock Classes="helper" Name="LastChecked" Text="{Binding LastCheckedText}"/>
                 <TextBlock Classes="helper" Text="·"/>
+                <!-- The helper text's top margin and line height, so the link
+                     shares its baseline (U307). -->
                 <Button Classes="link-text" FontWeight="Normal" FontSize="13" Name="ReleasePage" Command="{Binding OpenReleaseNotesCommand}"
+                        VerticalAlignment="Top" Margin="0,4,0,0"
                         ToolTip.Tip="Opens Backspace's releases on GitHub">
-                  <TextBlock Text="Release notes"/>
+                  <TextBlock Text="Release notes" LineHeight="19"/>
                 </Button>
               </StackPanel>
             </StackPanel>
