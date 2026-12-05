@@ -250,8 +250,8 @@ move here (a helper waits for the window to close, moves `Backspace.config`,
 deletes the other program files, repoints the sign-in entry and, with one
 approval, the service), or to cancel. A copy that has the settings while the
 service still runs a folder without any (moved by hand,
-`InstallationHandover.MovedFrom`) is told at start it was moved (**Continue**), the
-same one-approval repoint. **Remove Backspace from this PC**
+`InstallationHandover.MovedFrom`) asks Windows at start for the
+same one-approval repoint (with a **Continue** prompt first when the old folder's drive is absent). **Remove Backspace from this PC**
 (`WindowsPcRemoval`) turns access off, removes the sign-in entry, the Explorer
 verb and older versions' tasks, optionally uninstalls WinFsp, and a helper
 deletes `%LOCALAPPDATA%\Backspace` after the app exits.

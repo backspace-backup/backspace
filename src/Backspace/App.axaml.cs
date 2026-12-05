@@ -375,13 +375,20 @@ public partial class App : Application
             if (await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.InstallationHandover.MovedFrom(here)) is not { } old) return;
             AppLogger.For<App>().Information("The background service still runs {Old}; this copy moved to {Here}", old, here);
             if (QuitRequested || _windowHost is null) return;
-            _windowHost.Show();
-            var owner = _windowHost.GetOrCreate();
-            // Said without the service (owner: "Users are not even supposed to know
-            // there is a background service"); the approval itself can't be avoided.
-            if (!await DestructiveConfirmWindow.ShowConfirmAsync(owner, "Backspace was moved",
-                    $"Backspace moved from {old}. To keep backing up on schedule from this folder, also while you are signed out, Windows needs to approve it once.",
-                    "Continue", "Not now")) return;
+            // The old folder's drive is here and holds no backups any more: the
+            // copy was moved (or deleted), and the service there can't start. It
+            // is pointed here straight away, Windows' approval being the only
+            // prompt (owner, U312). A drive that's absent (a USB drive unplugged)
+            // may still hold the copy the service runs: asked first.
+            if (!System.IO.Directory.Exists(System.IO.Path.GetPathRoot(old)))
+            {
+                _windowHost.Show();
+                // Said without the service (owner: "Users are not even supposed to know
+                // there is a background service"); the approval itself can't be avoided.
+                if (!await DestructiveConfirmWindow.ShowConfirmAsync(_windowHost.GetOrCreate(), "Backspace was moved",
+                        $"Backspace moved from {old}. To keep backing up on schedule from this folder, also while you are signed out, Windows needs to approve it once.",
+                        "Continue", "Not now")) return;
+            }
             await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.InstallationHandover.PointServiceHere(here));
             AppLogger.For<App>().Information("The background service now runs this copy ({Here})", here);
         }

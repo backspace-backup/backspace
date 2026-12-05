@@ -69,15 +69,45 @@ internal static class WindowsUpdateRuntime
         try
         {
             WindowsUpdatePackage.RejectReparse(root); WindowsUpdatePackage.RejectReparse(exe);
-            // Asks Windows whether files may be added and removed here, the
-            // way a replacement needs, without writing a probe beside the
-            // app (U218: only Backspace.exe and Backspace.config, ever).
-            if ((new FileInfo(exe).Attributes & FileAttributes.ReadOnly) != 0 || !MayReplaceIn(root)) throw new IOException();
-            reason = ""; return true;
+            // Asks Windows whether Backspace.exe may be replaced here, without
+            // writing a probe beside the app (U218: only Backspace.exe and
+            // Backspace.config, ever).
+            var refused = WhyNotReplaceable(root, exe);
+            if (refused is null) { reason = ""; return true; }
+            // Said as it is, and logged, so a refusal can be traced (U319).
+            AppLogger.For(nameof(WindowsUpdateRuntime)).Warning("Automatic update unavailable in {Folder}: {Why}", root, refused);
+            reason = $"Backspace cannot replace its file in {root}: {refused}. Use the manual download, or move Backspace to a folder you can change.";
+            return false;
         }
-        // Said as it is: a link is not a folder Backspace can't write to (U319).
         catch (IOException ex) when (ex.Message.StartsWith("Automatic updates cannot replace linked", StringComparison.Ordinal)) { reason = ex.Message; return false; }
-        catch { reason = "Backspace cannot write to its folder. Move the portable app to a writable folder or update it manually."; return false; }
+        catch (Exception ex)
+        {
+            AppLogger.For(nameof(WindowsUpdateRuntime)).Warning(ex, "Automatic update unavailable in {Folder}", root);
+            reason = $"Backspace cannot check its folder {root} ({ex.Message}). Use the manual download.";
+            return false;
+        }
+    }
+
+    /// <summary>Null when Backspace.exe can be replaced in <paramref name="folder"/>:
+    /// it isn't read-only, files may be added to the folder, and the old file may
+    /// be moved away, by the right to delete it or the folder's right to remove
+    /// files (U319: a folder granting "Modify" gives the first only, which
+    /// Windows accepts for a move). Otherwise what Windows refused.</summary>
+    internal static string? WhyNotReplaceable(string folder, string exe)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        if ((File.GetAttributes(exe) & FileAttributes.ReadOnly) != 0) return Path.GetFileName(exe) + " is read-only";
+        int error;
+        using (var add = CreateFileW(folder, 0x2 /* FILE_ADD_FILE */, 0x7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero))
+            if (add.IsInvalid) return $"Windows doesn't let this account add files there (error {System.Runtime.InteropServices.Marshal.GetLastPInvokeError()})";
+        using (var removeChild = CreateFileW(folder, 0x40 /* FILE_DELETE_CHILD */, 0x7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero))
+            if (!removeChild.IsInvalid) return null;
+        using (var delete = CreateFileW(exe, 0x10000 /* DELETE */, 0x7, IntPtr.Zero, 3, 0, IntPtr.Zero))
+        {
+            if (!delete.IsInvalid) return null;
+            error = System.Runtime.InteropServices.Marshal.GetLastPInvokeError();
+        }
+        return $"Windows doesn't let this account move {Path.GetFileName(exe)} (error {error})";
     }
 
     /// <summary>Linux and macOS (U245): a published build (not a development
