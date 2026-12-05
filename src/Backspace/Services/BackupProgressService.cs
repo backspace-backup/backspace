@@ -825,7 +825,14 @@ public sealed class BackupProgressService
             // The floor is reset to 0 at run start by RegisterRunCells
             // (which constructs a fresh BackupProgress) and on
             // ReportRunFinished's purge.
-            if (raw > _overallFloor) _overallFloor = raw;
+            // The floor holds within one weighting only (U315, owner, 5 December
+            // 2026: C:\ (146 GB) done and D:\ (622 GB) at 19% showed 51%). Before
+            // D:\'s size was known the sources weighed the same, so C:\ done read
+            // 50%, and the floor kept that once the sizes said 34%. Sizes learned
+            // or corrected: the bar shows the true share at once, even lower.
+            var basis = allWeighted ? totalWeight : -Sources.Count;
+            if (basis != _floorBasis) { _floorBasis = basis; _overallFloor = raw; }
+            else if (raw > _overallFloor) _overallFloor = raw;
             OverallPercent = _overallFloor;
             RecomputeWhole(UtcNow());
         }
@@ -839,9 +846,14 @@ public sealed class BackupProgressService
         /// run's terminal value.</summary>
         private double _overallFloor;
 
+        /// <summary>The weighting the floor was set under: the sum of the
+        /// sources' sizes, or minus the number of sources when they weigh the same.</summary>
+        private double _floorBasis = double.NaN;
+
         internal void ResetOverallFloor()
         {
             _overallFloor = 0;
+            _floorBasis = double.NaN;
             _wholePace.Clear();
             _wholeShown = null;
             _wholeTotal = 0;
