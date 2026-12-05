@@ -368,4 +368,28 @@ public class BackupProgressServiceTests
         svc.LearnSourceWeight("b1", @"C:\", 1 * gb);
         Assert.StartsWith("86 of ~763 GB", svc.Snapshot("b1")!.Whole);
     }
+
+    [Fact]
+    public void The_bar_follows_the_sizes_once_known_even_below_what_it_showed()
+    {
+        // U315 (owner, 5 December 2026): C:\ (146 GB) done, D:\ (622 GB) at 19%,
+        // and the bar said 51%. Before D:\'s size was known both weighed the
+        // same: C:\ done read 50%, and the bar never went below that again.
+        const long gb = 1L << 30;
+        var svc = new BackupProgressService();
+        svc.RegisterRunCells("b1", [@"C:\", @"D:\"], ["Drive"], new System.Collections.Generic.Dictionary<string, long> { [@"C:\"] = 146 * gb });
+        svc.ReportCellStarted("b1", @"C:\", "Drive");
+        svc.ReportLine("b1", @"C:\", "Drive", "[progress] 99.0% · Backing up · 9 of ~10 files backed up (145 of ~146 GB) · about 1m left");
+        svc.ReportCellEnded("b1", @"C:\", "Drive", success: true);
+        Assert.Equal(50, svc.Snapshot("b1")!.OverallPercent, 1); // sizes unknown: each source counts the same
+        svc.ReportCellStarted("b1", @"D:\", "Drive");
+        svc.ReportLine("b1", @"D:\", "Drive", "[progress] 19.0% · Backing up · 1,000 of ~5,000 files backed up (118 of ~622 GB) · about 3h left");
+        // (146 + 118) / 768: about 34%, as the line says.
+        var snap = svc.Snapshot("b1")!;
+        Assert.InRange(snap.OverallPercent, 34, 35);
+        Assert.StartsWith("264 of ~768 GB", snap.Whole);
+        // Within one weighting the bar still never goes back.
+        svc.ReportLine("b1", @"D:\", "Drive", "[progress] 18.0% · Backing up · 1,000 of ~5,000 files backed up (112 of ~622 GB) · about 3h left");
+        Assert.InRange(svc.Snapshot("b1")!.OverallPercent, 34, 35);
+    }
 }
