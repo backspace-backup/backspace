@@ -212,12 +212,36 @@ internal sealed class SystemBackupService : ServiceBase
     private bool ResumeLater(string? backupId, RunKind kind, bool stopped)
     {
         if (kind != RunKind.Backup || backupId is null) return false;
-        try { return ScheduleState.MarkCutShort(SchedulePath, backupId, stopped); }
+        try
+        {
+            // Automatic backups off or snoozed: the schedule would pass over
+            // it, so the window resumes it as a run you queued (U316).
+            if (OffSchedule(backupId))
+            {
+                var root = ServicePortableLayout.Config(_installation);
+                if (!stopped && DesktopRunMarker.WasResuming(root, backupId)) return false;
+                DesktopRunMarker.Abandon(root, backupId);
+                return true;
+            }
+            return ScheduleState.MarkCutShort(SchedulePath, backupId, stopped);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppLogger.For<SystemBackupService>().Warning(ex, "A backup cut short could not be marked to resume");
             return false;
         }
+    }
+
+    /// <summary>The saved backup has automatic backups off or snoozed; false
+    /// when the settings can't be read (the schedule then decides, as before).</summary>
+    private bool OffSchedule(string backupId)
+    {
+        try
+        {
+            return ServiceConfigurationComparison.ReadDesktop(_installation).Backups.FirstOrDefault(b => b.Id == backupId) is { } backup
+                && !ScheduleLoop.ResumesOnSchedule(backup, DateTime.UtcNow);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>Workers found unfinished at startup (a crash, a power loss,

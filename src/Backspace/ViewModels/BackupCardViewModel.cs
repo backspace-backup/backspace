@@ -1332,7 +1332,29 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             .FirstOrDefault(c => c.IsRunning && !string.IsNullOrEmpty(c.Phase))
             ?.Phase ?? "";
         CurrentPhaseLabel = livePhase;
-        ProgressDetail = Sources.FirstOrDefault(s => s.IsRunning && s.Detail.Length > 0)?.Detail ?? "";
+        ProgressDetail = RunningDetail();
+    }
+
+    /// <summary>The running source's progress. With several sources it says
+    /// which one (U315, owner, 5 December 2026: "92 of 141 GB" on a backup of
+    /// C: and D: read as the whole backup, though D: alone holds 839 GB): its
+    /// counts and sizes are that source's.</summary>
+    private string RunningDetail()
+    {
+        var running = Sources.FirstOrDefault(s => s.IsRunning && s.Detail.Length > 0);
+        if (running is null) return "";
+        return Sources.Count < 2 ? running.Detail : SourceLabel(running.Path, Sources.IndexOf(running), Sources.Count) + " · " + running.Detail;
+    }
+
+    internal static string SourceLabel(string path, int index, int count) => $"{ShortPath(path)} (source {index + 1} of {count})";
+
+    /// <summary>A drive as it is ("C:\"); a long folder path by its last folder
+    /// ("…\Photos"), so the line stays readable.</summary>
+    internal static string ShortPath(string path)
+    {
+        if (path.Length <= 24) return path;
+        var name = System.IO.Path.GetFileName(path.TrimEnd('\\', '/'));
+        return name.Length == 0 ? path : "…" + System.IO.Path.DirectorySeparatorChar + name;
     }
 
     /// <summary>A check run in this app (scheduled, or after a backup): the
@@ -1431,7 +1453,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             foreach (var destination in Destinations)
                 destination.PercentComplete = progress?.Destinations.FirstOrDefault(d => string.Equals(d.Name, destination.Name, StringComparison.OrdinalIgnoreCase))?.Percent ?? 0;
             CurrentPhaseLabel = progress?.Sources.FirstOrDefault(s => s.Running && s.Phase.Length > 0)?.Phase ?? "";
-            ProgressDetail = progress?.Sources.FirstOrDefault(s => s.Running && s.Detail.Length > 0)?.Detail ?? "";
+            ProgressDetail = RunningDetail();
             return;
         }
         if (error is not null || activity.RunId == _lastBackgroundResult) return;

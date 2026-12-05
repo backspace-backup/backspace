@@ -184,7 +184,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         _serviceHistoryTimer.Start();
         _ = RefreshAdministratorAccessAsync();
         // Runs queued before Backspace last closed (U226).
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = ResumeQueuedRunsAsync(), Avalonia.Threading.DispatcherPriority.Background);
+        // Backups you started, cut short by a restart, join them (U316).
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { QueueCutShortRuns(); _ = ResumeQueuedRunsAsync(); }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     /// <summary>True when one Windows approval would fix something: access
@@ -1190,6 +1191,48 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             return null;
         }
         finally { _conditionWaits.TryRemove(card.Id, out _); wait.Dispose(); QueuedManualRuns.Remove(card.Id); }
+    }
+
+    /// <summary>A backup you started that a restart, a crash or Quit cut short,
+    /// with automatic backups off or snoozed, is queued again (U316, owner,
+    /// 5 December 2026: "a manually started backup should be resumed if it
+    /// halted just because of a reboot"). It waits for its conditions like any
+    /// run you queued; one with automatic backups on is resumed by its
+    /// schedule instead. A resume cut short by a crash or a power loss isn't
+    /// resumed again, so a backup that brings the computer down doesn't
+    /// restart at every start.</summary>
+    internal static void QueueCutShortRuns()
+    {
+        var root = AppPaths.ConfigRoot;
+        IReadOnlyList<string> abandoned;
+        try { abandoned = DesktopRunMarker.Abandoned(root); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        { _log.Warning(ex, "Could not read the backups cut short"); return; }
+        var now = DateTime.UtcNow;
+        foreach (var id in abandoned)
+        {
+            try
+            {
+                var backup = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == id);
+                if (backup is not null && ScheduleLoop.ResumesOnSchedule(backup, now)) continue;
+                // A backup deleted meanwhile: only its mark goes.
+                if (backup is null) DesktopRunMarker.Finished(root, id);
+                else if (DesktopRunMarker.WasResuming(root, id))
+                {
+                    _log.Information("The resumed backup of {Name} was cut short again; it waits for you to run it", backup.Name);
+                    DesktopRunMarker.Finished(root, id);
+                }
+                else
+                {
+                    _log.Information("The backup of {Name} you started was cut short; it is resumed", backup.Name);
+                    DesktopRunMarker.MarkResuming(root, id);
+                    QueuedManualRuns.Add(new(id, null, false, false, now));
+                }
+                DesktopRunMarker.Claim(root, id);
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            { _log.Warning(ex, "Could not resume a backup cut short ({Id})", id); }
+        }
     }
 
     /// <summary>Runs you queued before Backspace last closed wait again, and

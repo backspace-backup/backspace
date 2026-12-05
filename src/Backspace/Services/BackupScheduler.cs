@@ -719,7 +719,10 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         foreach (var backupId in abandoned)
         {
             var key = ScheduleState.BackupKey(backupId);
-            if (!plans.Any(p => p.Key == key) || state.Entries.GetValueOrDefault(key) is not { } entry) continue;
+            // Automatic backups off or snoozed: the window resumes it as a
+            // run you queued (U316); the schedule would pass over it.
+            if (plans.FirstOrDefault(p => p.Key == key) is not { } plan || !ResumesOnSchedule(plan.Backup, now)
+                || state.Entries.GetValueOrDefault(key) is not { } entry) continue;
             if (!entry.ResumeDue)
                 state.Set(key, entry with { NextUtc = now, RunningSlotUtc = null, ResumeDue = true, Resuming = false });
             Log.Information("A backup you started ({Key}) was cut short; it is resumed now", key);
@@ -727,6 +730,12 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             catch (Exception ex) { Log.Warning(ex, "Could not forget the backup started from the window that was cut short ({Key})", key); }
         }
     }
+
+    /// <summary>The schedule resumes this backup when it is cut short: its
+    /// automatic backups are on and not snoozed. Otherwise the schedule passes
+    /// over its slots, so a resume set there would be lost (U316).</summary>
+    internal static bool ResumesOnSchedule(Backup backup, DateTime nowUtc)
+        => backup.Enabled && !(backup.Schedule.PausedUntilUtc > nowUtc);
 
     /// <summary>"Stop mid-run if the computer switches to battery" is the
     /// backup's, for its checks and cleanup too (U220: the editor says so; a
@@ -840,7 +849,7 @@ internal static class ScheduleConditions
     /// laptop a 9-second switch to battery stopped a first backup 2h 46m in;
     /// power was back before it even ended, and the run restarted reading all
     /// 87 GB it had already read. A real unplugging still stops it.</summary>
-    internal static TimeSpan BatteryGrace = TimeSpan.FromMinutes(2);
+    internal static TimeSpan BatteryGrace = TimeSpan.FromMinutes(1);
 
     /// <summary>True when the computer stays on battery for all of
     /// <paramref name="grace"/>; false as soon as it is plugged in again.

@@ -9,9 +9,10 @@ using Serilog;
 namespace Backspace.Services;
 
 /// <summary>
-/// Windows startup delegates to the portable updater and its saved cadence.
+/// Windows startup delegates to the portable updater and its saved cadence,
+/// which installs what it finds unless turned off (U317).
 /// Other platforms retain a notification linking to the official release
-/// page. Checks never block startup or automatically restart the application.
+/// page. Checks never block startup.
 ///
 /// Failure-isolated: the whole check runs in a fire-and-forget task,
 /// catches everything, and never blocks app startup. No network on

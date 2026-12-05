@@ -184,6 +184,41 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
             // Owner's additions (U226, 13 November 2026). The big source out, to keep it quick.
             ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).SourcePaths.Remove(big));
             await ctx.Driver.PumpAsync(200);
+
+            // U316 (owner, 5 December 2026: "a manually started backup should be
+            // resumed if it halted just because of a reboot"). Automatic backups
+            // off, its run cut short by a restart (the background service left
+            // its mark): Backspace opens and resumes it by itself, once.
+            ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).Enabled = false);
+            onBattery = false;
+            DesktopRunMarker.Abandon(Backspace.Services.AppPaths.ConfigRoot, backup.Id);
+            var beforeReboot = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count;
+            using (var rebooted = new MainWindowViewModel())
+            {
+                var window = ctx.Driver.Show(new MainWindow { DataContext = rebooted, Width = 1100, Height = 760 });
+                var resumedCard = rebooted.Backups.Cards.Single(c => c.Id == backup.Id);
+                Assert.True(ctx.Driver.WaitFor(() => ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count > beforeReboot, 60000),
+                    "The backup started by hand and cut short was not resumed.");
+                Assert.True(ctx.Driver.WaitFor(() => !resumedCard.IsRunning, 60000));
+                window.Close();
+            }
+            Assert.Empty(DesktopRunMarker.Abandoned(Backspace.Services.AppPaths.ConfigRoot));
+            Assert.False(DesktopRunMarker.WasResuming(Backspace.Services.AppPaths.ConfigRoot, backup.Id), "The resume ended, yet it still counts as pending.");
+            // A resume cut short by a crash in turn: not resumed again.
+            DesktopRunMarker.MarkResuming(Backspace.Services.AppPaths.ConfigRoot, backup.Id);
+            DesktopRunMarker.Abandon(Backspace.Services.AppPaths.ConfigRoot, backup.Id);
+            var afterResume = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count;
+            using (var crashed = new MainWindowViewModel())
+            {
+                var window = ctx.Driver.Show(new MainWindow { DataContext = crashed, Width = 1100, Height = 760 });
+                await ctx.Driver.PumpAsync(3000);
+                Assert.Equal(afterResume, ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count);
+                Assert.Empty(QueuedManualRuns.Load());
+                window.Close();
+            }
+            Assert.Empty(DesktopRunMarker.Abandoned(Backspace.Services.AppPaths.ConfigRoot));
+            ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).Enabled = true);
+            await ctx.Driver.PumpAsync(200);
             card = vm.Cards.Single(c => c.Id == backup.Id);
 
             // 1. Queued on battery, the card offers Run now anyway: it starts at

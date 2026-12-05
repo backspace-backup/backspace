@@ -21,6 +21,8 @@ public interface ISnapshotMountRegistry
 {
     event Action<string>? Changed;
     bool HasPendingOperations { get; }
+    /// <summary>A snapshot is mounted now: an automatic update waits (U317).</summary>
+    bool HasMounts => false;
     void CancelPending();
     string? GetMountedDrive(string backupId);
     /// <summary>What a mount in progress is doing, in words ("Reading the

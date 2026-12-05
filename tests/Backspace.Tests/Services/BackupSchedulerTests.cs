@@ -597,17 +597,19 @@ public sealed class BackupSchedulerTests : IDisposable
     {
         var backup = Daily();
         var photos = Daily("Photos");
-        await Loop(backup, photos).TickAsync(default); // both next at 20:00
-        var abandoned = new List<string> { backup.Id, "run-by-the-other-schedule" };
+        var off = Daily("Off"); off.Enabled = false;
+        await Loop(backup, photos, off).TickAsync(default); // next at 20:00
+        // Automatic backups off: the window resumes it (U316), not the schedule.
+        var abandoned = new List<string> { backup.Id, "run-by-the-other-schedule", off.Id };
         var claimed = new List<string>();
         _now = Local(4, 19, 30);
-        var loop = LoopWith([backup, photos], TimeSpan.Zero, () => false, () => abandoned.ToList(), id => { claimed.Add(id); abandoned.Remove(id); });
+        var loop = LoopWith([backup, photos, off], TimeSpan.Zero, () => false, () => abandoned.ToList(), id => { claimed.Add(id); abandoned.Remove(id); });
         await loop.TickAsync(default);
         var resumed = Assert.Single(_runs);
         Assert.Equal(("Documents", ScheduledTaskKind.Backup, Local(4, 19, 30)), resumed);
         Assert.Equal(new[] { backup.Id }, claimed);
         // Not this schedule's: left for the one that runs it.
-        Assert.Equal(new[] { "run-by-the-other-schedule" }, abandoned);
+        Assert.Equal(new[] { "run-by-the-other-schedule", off.Id }, abandoned);
         await loop.TickAsync(default);
         Assert.Single(_runs); // once
         _now = Local(4, 20);

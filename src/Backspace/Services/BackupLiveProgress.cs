@@ -98,6 +98,13 @@ internal sealed class BackupLiveProgress
 
     /// <summary>How far back the pace for the time left is measured.</summary>
     internal static TimeSpan PaceWindow = TimeSpan.FromMinutes(5);
+    /// <summary>A first backup's time left comes from its pace over this long
+    /// (U315, 5 December 2026). On a tester's laptop the five-minute pace swung
+    /// it between about 4 hours and 4 days within an hour, as the backup
+    /// passed from folders of large files to folders of small ones, while the
+    /// pace over half an hour stayed near 30 GB an hour throughout.</summary>
+    internal static TimeSpan FirstBackupPaceWindow = TimeSpan.FromMinutes(30);
+    private readonly System.Collections.Generic.Queue<(DateTime At, long Bytes)> _long = new();
     /// <summary>The recent pace that can only make the time left longer (U140).</summary>
     internal static TimeSpan RecentPaceWindow = TimeSpan.FromMinutes(1);
     private DateTime _totalsSince;
@@ -237,11 +244,21 @@ internal sealed class BackupLiveProgress
         // are read at hundreds of MB/s, new data at the upload's pace, and
         // local_c said "about 23 min left" with 89 GB to upload at about
         // 5 MB/s (4 November 2026).
-        if (sample.BytesDone > 0) _recent.Enqueue((nowUtc, sample.BytesDone));
+        if (sample.BytesDone > 0) { _recent.Enqueue((nowUtc, sample.BytesDone)); _long.Enqueue((nowUtc, sample.BytesDone)); }
         // Keep one sample at least a window old as the starting point.
         while (_recent.Count > 2 && nowUtc - _recent.ElementAt(1).At >= PaceWindow) _recent.Dequeue();
+        while (_long.Count > 2 && nowUtc - _long.ElementAt(1).At >= FirstBackupPaceWindow) _long.Dequeue();
         TimeSpan? left = null;
-        if (!counting && _recent.Count >= 2 && _recent.Peek() is var first && nowUtc - first.At >= TimeSpan.FromSeconds(10)
+        if (FirstBackup)
+        {
+            // Everything read is new (or, after an interruption, partly stored
+            // already): no change is coming that the long pace would miss, so
+            // the steady pace beats the latest burst or lull.
+            if (!counting && _long.Count >= 2 && _long.Peek() is var start && nowUtc - start.At >= TimeSpan.FromSeconds(10)
+                && sample.BytesDone > start.Bytes && sample.TotalBytes > sample.BytesDone)
+                left = TimeSpan.FromSeconds((sample.TotalBytes - sample.BytesDone) / ((sample.BytesDone - start.Bytes) / (nowUtc - start.At).TotalSeconds));
+        }
+        else if (!counting && _recent.Count >= 2 && _recent.Peek() is var first && nowUtc - first.At >= TimeSpan.FromSeconds(10)
             && sample.BytesDone > first.Bytes && sample.TotalBytes > sample.BytesDone)
         {
             var pace = (sample.BytesDone - first.Bytes) / (nowUtc - first.At).TotalSeconds;

@@ -864,14 +864,20 @@ only those files has no vault, and the first save asks for a password.
    Windows reports a network change (`ScheduleLoop.NetworkChanged`) or a day.
    A mixed backup's metered watchdog stops only its network destination's cell. The execution time limit and "stop on
    battery" cancel a running plan; on battery only after
-   `ScheduleConditions.BatteryGrace` (two minutes, U312) without power coming
+   `ScheduleConditions.BatteryGrace` (one minute, U312) without power coming
    back (`StaysOnBatteryAsync`; a Run now's watch uses
    `ManualRunConditions.UntilOnBatteryAsync`). A Run now the window runs itself
    (no service) leaves `Backspace.config/desktop-runs/<backup id>.json`
    (`DesktopRunMarker`: process id and start time) while it runs, and keeps it on
    Quit; one left by a process that is gone is resumed by the schedule that runs
    the backup (`ScheduleLoop.Options.AbandonedRuns`, then `Claimed`), like a
-   scheduled run cut short. Between runs the loop sleeps until the next
+   scheduled run cut short. A backup off its schedule (automatic backups off or
+   snoozed, `ScheduleLoop.ResumesOnSchedule`) is left to the window instead:
+   `BackupsViewModel.QueueCutShortRuns` adds it to `QueuedManualRuns` and writes
+   `<backup id>.resuming`, which `DesktopBackupRun` removes when a run ends; a
+   mark found with that note was a resume cut short again and isn't resumed. The
+   service, finding such a run cut short, writes the mark itself
+   (`DesktopRunMarker.Abandon`, U316). Between runs the loop sleeps until the next
    due time (U185). On Windows `ScheduleSignals` wakes it when the power source
    changes or the computer wakes from sleep (power notifications with a
    callback, no window needed, so in the service too), when the network or its

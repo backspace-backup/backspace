@@ -163,6 +163,10 @@ public sealed class RestoreSettings
 public sealed class AppPreferences
 {
     public string UpdateCheckFrequency { get; set; } = "Monthly";
+    /// <summary>Install an update found by an automatic check without asking,
+    /// once nothing runs (U317, owner, 5 December 2026: "Otherwise non power
+    /// users will never update").</summary>
+    public bool InstallUpdatesAutomatically { get; set; } = true;
     public DateTime LastUpdateCheckUtc { get; set; }
     public string SkippedUpdateVersion { get; set; } = "";
     /// <summary>The newer version the last update check found, or empty when

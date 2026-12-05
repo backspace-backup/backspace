@@ -67,6 +67,27 @@ public sealed class DesktopRunMarkerTests : IDisposable
         Assert.True(File.Exists(MarkerFile("alive")));
     }
 
+    /// <summary>U316: the background service marks a run of a backup without a
+    /// schedule that it couldn't finish; the window resumes it. Quit, a clean
+    /// stop, clears the note that a resume is under way, so it resumes again.</summary>
+    [Fact]
+    public void A_run_the_service_could_not_finish_is_abandoned_and_quit_clears_the_resume_note()
+    {
+        DesktopRunMarker.Abandon(_root, "off");
+        Assert.Equal(new[] { "off" }, DesktopRunMarker.Abandoned(_root));
+        DesktopRunMarker.Claim(_root, "off");
+
+        DesktopRunMarker.MarkResuming(_root, "off");
+        Assert.True(DesktopRunMarker.WasResuming(_root, "off"));
+        DesktopRunMarker.Begin(_root, "off", keep: () => true).Dispose(); // Quit
+        Assert.False(DesktopRunMarker.WasResuming(_root, "off"));
+        Assert.True(File.Exists(MarkerFile("off")));
+
+        DesktopRunMarker.MarkResuming(_root, "off");
+        DesktopRunMarker.Finished(_root, "off");
+        Assert.False(DesktopRunMarker.WasResuming(_root, "off"));
+    }
+
     [Fact]
     public async Task A_brief_switch_to_battery_does_not_stop_a_run_you_started()
     {
