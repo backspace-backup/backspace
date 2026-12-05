@@ -33,6 +33,18 @@ function validate(record, expectedCommit, template, filename) {
   }
   return record;
 }
+// U311 (owner, 5 December 2026): App updates lists the changes from the
+// release notes, so a release is never published without them. They live in
+// RELEASE-NOTES.md, starting with this version's own heading.
+function checkReleaseNotes(tag, file = path.join(root, 'RELEASE-NOTES.md')) {
+  const version = tag.replace(/^v/, '');
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/^﻿/, '') : '';
+  const first = text.split(/\r?\n/).find(l => l.trim()) || '';
+  if (first.trim() !== "## What's new in " + version)
+    throw Error("RELEASE-NOTES.md must start with \"## What's new in " + version + '", followed by the earlier versions ("### From …"). Write the notes, commit, and prepare the checklist again.');
+  if (!/^- \*\*/m.test(text.split(/\r?\n/).slice(1).join('\n').split(/^### /m)[0])) throw Error('RELEASE-NOTES.md lists no change for ' + version + '.');
+  return text;
+}
 function create(commit, template) {
   return { schemaVersion: 1, commit: sha(commit), templateSha256: templateHash(template),
     reviewedBy: '', reviewedAt: '', uxChanged: null,
@@ -49,6 +61,10 @@ async function main(args) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, JSON.stringify(create(commit, template), null, 2) + '\n', { flag: 'wx' });
     console.log(target); return;
+  }
+  if (command === 'notes') {
+    checkReleaseNotes(file || '');
+    console.log('RELEASE-NOTES.md starts with ' + file + "'s changes."); return;
   }
   if (command === 'validate') {
     validate(read(file), sha(expectedCommit), template, file);
@@ -85,11 +101,12 @@ async function main(args) {
     const publish = args.includes('--publish'), tagIndex = args.indexOf('--tag');
     const tag = tagIndex < 0 ? '' : args[tagIndex + 1];
     if (publish && !/^v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(tag || '')) throw Error('Publishing requires --tag vX.Y.Z.');
+    if (publish) checkReleaseNotes(tag);
     cp.execFileSync('gh', ['workflow', 'run', 'release-checks.yml', '--ref', 'main', '--json'],
       { cwd: root, input: JSON.stringify({ publish: String(publish), tag, full_checks: String(args.includes('--full-checks')), checklist: JSON.stringify(record) }), stdio: ['pipe', 'inherit', 'inherit'] });
     return;
   }
-  throw Error('Usage: node scripts/release-checklist.cjs create | validate <file> <commit> | dispatch <file> [--publish --tag vX.Y.Z] [--full-checks]');
+  throw Error('Usage: node scripts/release-checklist.cjs create | validate <file> <commit> | notes vX.Y.Z | dispatch <file> [--publish --tag vX.Y.Z] [--full-checks]');
 }
-module.exports = { create, validate, templateHash };
+module.exports = { create, validate, templateHash, checkReleaseNotes };
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 1; });
