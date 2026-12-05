@@ -835,7 +835,8 @@ public sealed class BackupProgressService
         /// <summary>The whole backup's progress when it has several sources
         /// (U315, owner, 5 December 2026: "the summary progress line should not
         /// only talk about the first source ... There is already a progress bar
-        /// on top of each source"): "123 of ~980 GB in all · about 1d 4h left".
+        /// on top of each source"): "123 of ~980 GB · about 1d 4h left". Owner,
+        /// later: " in all" and the source in progress were redundant.
         /// Empty with one source, or while a source's size is unknown.</summary>
         public string Whole { get; set; } = "";
 
@@ -888,7 +889,7 @@ public sealed class BackupProgressService
                 _wholeShown = (now, seconds);
                 left = TimeSpan.FromSeconds(seconds);
             }
-            Whole = BackupLiveProgress.Of((long)done, (long)total, estimated: true) + " in all"
+            Whole = BackupLiveProgress.Of((long)done, (long)total, estimated: true)
                 + (left is { } l && l < TimeSpan.FromDays(30) ? " · " + BackupLiveProgress.TimeLeft(l) : "");
         }
 

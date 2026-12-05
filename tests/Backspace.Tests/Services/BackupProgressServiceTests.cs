@@ -338,11 +338,11 @@ public class BackupProgressServiceTests
             svc.ReportCellStarted("b1", @"C:\", "Drive");
             svc.ReportLine("b1", @"C:\", "Drive", "[progress] 10.0% · Backing up · 1 of ~2 files backed up (10 of ~100 GB) · about 1h 30m left");
             // Under a minute of pace: no time left for the whole yet.
-            Assert.Equal("10 of ~400 GB in all", svc.Snapshot("b1")!.Whole);
+            Assert.Equal("10 of ~400 GB", svc.Snapshot("b1")!.Whole);
             clock = clock.AddMinutes(30);
             // 30 GB in 30 minutes: 1 GB a minute; 300 GB of D:\ to come, 5 hours, plus C:\'s hour.
             svc.ReportLine("b1", @"C:\", "Drive", "[progress] 40.0% · Backing up · 1 of ~2 files backed up (40 of ~100 GB) · about 1h left");
-            Assert.Equal("40 of ~400 GB in all · about 6h left", svc.Snapshot("b1")!.Whole);
+            Assert.Equal("40 of ~400 GB · about 6h left", svc.Snapshot("b1")!.Whole);
             // One source: no whole line.
             svc.RegisterRunCells("b2", [@"C:\"], ["Drive"], new System.Collections.Generic.Dictionary<string, long> { [@"C:\"] = 100 * gb });
             svc.ReportCellStarted("b2", @"C:\", "Drive");

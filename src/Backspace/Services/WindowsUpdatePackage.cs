@@ -517,11 +517,51 @@ internal static class WindowsUpdatePackage
         foreach (var dir in new[] { "incoming", "previous" })
             if (Directory.Exists(Path.Combine(plan.Work, dir))) RejectReparse(Path.Combine(plan.Work, dir));
     }
+    /// <summary>Refuses a link (a symbolic link, a junction, a mount point):
+    /// a replacement through it would write somewhere else. A file or folder
+    /// kept by OneDrive or Dropbox is a cloud placeholder, also a reparse point
+    /// but no link: it is the file itself (U319, 5 December 2026: a copy in
+    /// OneDrive\Backup, and the owner's in Dropbox, said "Backspace cannot
+    /// write to its folder" and could not update).</summary>
     internal static void RejectReparse(string path)
     {
-        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0 && !IsCloudPlaceholder(path))
             throw new IOException("Automatic updates cannot replace linked files or folders. Use the manual download instead.");
     }
+
+    /// <summary>The reparse point is the Windows cloud files one
+    /// (IO_REPARSE_TAG_CLOUD, CLOUD_1 to CLOUD_F): OneDrive, Dropbox and
+    /// other sync clients.</summary>
+    internal static bool IsCloudPlaceholder(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        var tag = ReparseTag(path);
+        return tag is uint t && (t & 0xFFFF0FFF) == 0x9000001A;
+    }
+
+    /// <summary>The reparse tag Windows lists for <paramref name="path"/>, or null.</summary>
+    internal static uint? ReparseTag(string path)
+    {
+        var handle = FindFirstFileW(Path.TrimEndingDirectorySeparator(path), out var data);
+        if (handle == new IntPtr(-1)) return null;
+        FindClose(handle);
+        return (data.dwFileAttributes & (uint)FileAttributes.ReparsePoint) != 0 ? data.dwReserved0 : null;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct Win32FindData
+    {
+        public uint dwFileAttributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime;
+        public uint nFileSizeHigh, nFileSizeLow, dwReserved0, dwReserved1;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 260)] public string cFileName;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 14)] public string cAlternateFileName;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr FindFirstFileW(string fileName, out Win32FindData data);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool FindClose(IntPtr handle);
     internal static void SafeRemoveWork(string root, string work, bool serviceUpdate = false, Action<Exception>? onFailure = null)
     {
         for (var attempt = 0; ; attempt++)
