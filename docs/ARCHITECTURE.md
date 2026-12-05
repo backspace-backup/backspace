@@ -248,7 +248,10 @@ folder other than the one the service or the sign-in entry uses offers to
 update that copy (stop its service, replace its `Backspace.exe`, open it), to
 move here (a helper waits for the window to close, moves `Backspace.config`,
 deletes the other program files, repoints the sign-in entry and, with one
-approval, the service), or to cancel. **Remove Backspace from this PC**
+approval, the service), or to cancel. A copy that has the settings while the
+service still runs a folder without any (moved by hand,
+`InstallationHandover.MovedFrom`) is offered **Point it here** at start, the
+same one-approval repoint. **Remove Backspace from this PC**
 (`WindowsPcRemoval`) turns access off, removes the sign-in entry, the Explorer
 verb and older versions' tasks, optionally uninstalls WinFsp, and a helper
 deletes `%LOCALAPPDATA%\Backspace` after the app exits.

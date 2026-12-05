@@ -483,6 +483,39 @@ internal sealed class BackupLiveProgress
         return (unit == 0 ? value.ToString("0", CultureInfo.InvariantCulture) : value.ToString(value < 10 ? "0.0" : "0", CultureInfo.InvariantCulture)) + " " + units[unit];
     }
 
+    /// <summary>"141 GB" back to bytes (units of 1,024, as <see cref="Bytes"/>).</summary>
+    internal static long? ParseBytes(string text)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^~?(?<n>[0-9]+(?:\.[0-9]+)?) (?<u>B|KB|MB|GB|TB)$");
+        if (!m.Success) return null;
+        var power = Array.IndexOf(new[] { "B", "KB", "MB", "GB", "TB" }, m.Groups["u"].Value);
+        return (long)(double.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture) * Math.Pow(1024, power));
+    }
+
+    /// <summary>The size of the source a progress line names: "(92 of ~141 GB)"
+    /// or "(~141 GB)" after the files, counted or estimated. Null without one.</summary>
+    internal static long? SourceBytes(string detail)
+    {
+        // A bare size is the source's only after "N of M files" (the changes
+        // known); while counting ("1,200 files", "N of M+ files") it is what
+        // was read so far.
+        var m = System.Text.RegularExpressions.Regex.Match(detail ?? "",
+            @"(?<count>of ~?[0-9,]+(?<plus>\+)? )?files (?:checked|backed up) \((?<of>[^()]*? of )?(?<total>~?[0-9][0-9.]* (?:B|KB|MB|GB|TB))\)");
+        if (!m.Success || (!m.Groups["of"].Success && (!m.Groups["count"].Success || m.Groups["plus"].Success))) return null;
+        return ParseBytes(m.Groups["total"].Value);
+    }
+
+    /// <summary>The time left a progress line says, as <see cref="TimeLeft"/> wrote it.</summary>
+    internal static TimeSpan? LeftOf(string detail)
+    {
+        detail ??= "";
+        if (detail.Contains("under a minute left", StringComparison.Ordinal)) return TimeSpan.FromSeconds(30);
+        var m = System.Text.RegularExpressions.Regex.Match(detail, @"about (?:(?<d>\d+)d ?)?(?:(?<h>\d+)h ?)?(?:(?<m>\d+)m ?)?(?:(?<s>\d+)s)? left");
+        if (!m.Success || m.Length <= "about  left".Length) return null;
+        int Part(string g) => m.Groups[g].Success ? int.Parse(m.Groups[g].Value, CultureInfo.InvariantCulture) : 0;
+        return new TimeSpan(Part("d"), Part("h"), Part("m"), Part("s"));
+    }
+
     internal const string RecapPrefix = "[recap] ";
 
     /// <summary>The closing summary of a finished backup, like the totals

@@ -9,10 +9,10 @@ using Serilog;
 namespace Backspace.Services;
 
 /// <summary>
-/// Windows startup delegates to the portable updater and its saved cadence,
-/// which installs what it finds unless turned off (U317).
-/// Other platforms retain a notification linking to the official release
-/// page. Checks never block startup.
+/// Startup delegates to the portable updater and its saved cadence, which
+/// installs what it finds unless turned off (U317), on Windows, macOS and
+/// Linux alike. A copy that can't install itself (a development build, a
+/// folder it can't change) gets a notification linking to the release page. Checks never block startup.
 ///
 /// Failure-isolated: the whole check runs in a fire-and-forget task,
 /// catches everything, and never blocks app startup. No network on
@@ -60,7 +60,11 @@ public sealed class UpdateChecker
         // live GitHub GET (plus a possible update toast) per window
         // injects network-timed work at unpredictable points mid-run.
         if (Environment.GetEnvironmentVariable("BACKSPACE_NO_UPDATE_CHECK") == "1") return;
-        if (OperatingSystem.IsWindows()) { ServiceLocator.Updates.Begin(); return; }
+        // Every system that can install from here checks on its own cadence
+        // and installs what it finds (U317, owner: "Always ensure feature
+        // parity"); a copy that can't (a development build, a read-only
+        // folder) gets the notification.
+        if (OperatingSystem.IsWindows() || ServiceLocator.Updates.InstallAvailable) { ServiceLocator.Updates.Begin(); return; }
 
         _ = Task.Run(async () =>
         {

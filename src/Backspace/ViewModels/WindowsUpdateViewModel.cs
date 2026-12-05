@@ -62,9 +62,9 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     /// power users will never update").</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CheckExplanation))] private bool _installAutomatically = true;
     public bool ChecksAutomatically => Frequency != "Never";
-    /// <summary>Only Windows checks on its own with this updater; macOS and
-    /// Linux get a notification (UpdateChecker).</summary>
-    public bool AutoInstallOffered => InstallAvailable && OperatingSystem.IsWindows();
+    /// <summary>Wherever this copy can install an update (Windows, macOS and
+    /// Linux, U317: "Always ensure feature parity").</summary>
+    public bool AutoInstallOffered => InstallAvailable;
     public string CheckExplanation => InstallAutomatically && AutoInstallOffered
         ? "Backspace looks for a stable release and installs it as described below."
         : "Backspace tells you when a stable release is out. You choose when to restart.";
@@ -377,7 +377,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             RestartNowLabel = running.Count > 0 ? "Stop it and restart now" : "Restart now";
             Status = running.Count > 0 ? $"Waiting for {Join(running)} to finish. Backspace then restarts to {version} by itself."
                 : _automatic && Mounted() ? $"Backspace {version} is downloaded. It restarts to install it once you close the mounted backup."
-                : _automatic && !WindowClosed() ? $"Backspace {version} is downloaded. It installs when you close this window (Backspace stays in the tray), or now with Restart now."
+                : _automatic && !WindowClosed() ? $"Backspace {version} is downloaded. It installs when you close this window (Backspace stays in {(OperatingSystem.IsMacOS() ? "the menu bar" : "the tray")}), or now with Restart now."
                 : $"Restarting to Backspace {version}…";
         }
         Say();
