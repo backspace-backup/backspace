@@ -1143,7 +1143,10 @@ previous application files remain available in `Backspace.config/updates` if
 the new version won't start; nothing else is ever written beside the app. Development builds,
 folders without write access and linked folders (a symbolic link or a
 junction) offer a manual download instead; a folder kept by OneDrive or
-Dropbox updates like any other.
+Dropbox updates like any other. When Backspace can't replace its file, App
+updates says what Windows refused (a read-only Backspace.exe, a folder this
+account can't add files to, or a Backspace.exe it can't move), and the log
+records it.
 
 ## Portability
 
@@ -1245,8 +1248,10 @@ background service still running the folder it left. Until the service runs
 the new folder, a backup you start runs in the window and nothing runs on
 schedule. The service can't follow by itself: its program moved too, so it
 doesn't start any more. Backspace notices when it opens from the new folder
-and says it was moved: **Continue** asks Windows for its approval once, and
-backups run in the background service again.
+and asks Windows for its approval straight away; once given, backups run in
+the background service again. If the old folder was on a drive that isn't
+connected (a USB drive), it may still hold the copy that backs up: Backspace
+first says it was moved, and **Continue** asks for the approval.
 
 **Settings → Remove Backspace from this PC** removes everything Backspace
 added to Windows: the background service,

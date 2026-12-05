@@ -287,6 +287,13 @@ public sealed class WindowsUpdateTests
         }
         Assert.True(WindowsUpdateRuntime.MayReplaceIn(root));
         Assert.False(WindowsUpdateRuntime.MayReplaceIn(Path.Combine(root, "missing")));
+        // U319: what stands in the way is named, not "cannot write to its folder".
+        var exe = Path.Combine(root, "Backspace.exe");
+        Assert.Null(WindowsUpdateRuntime.WhyNotReplaceable(root, exe));
+        File.SetAttributes(exe, File.GetAttributes(exe) | FileAttributes.ReadOnly);
+        try { Assert.Equal("Backspace.exe is read-only", WindowsUpdateRuntime.WhyNotReplaceable(root, exe)); }
+        finally { File.SetAttributes(exe, File.GetAttributes(exe) & ~FileAttributes.ReadOnly); }
+        Assert.StartsWith("Windows doesn't let this account add files there (error ", WindowsUpdateRuntime.WhyNotReplaceable(Path.Combine(root, "missing"), exe));
 
     }
 
@@ -499,11 +506,9 @@ public sealed class WindowsUpdateTests
         Assert.Null(ParseWindows(ReleaseJson(), new Version(1, 0))!.ApiAssetUrl);
     }
 
-    /// <summary>U319 (owner, 5 December 2026): a copy in OneDrive\Backup said
-    /// "Backspace cannot write to its folder" when updating. OneDrive and
-    /// Dropbox keep their files as cloud placeholders, reparse points that
-    /// are no link; the update refused every reparse point. A junction is
-    /// still refused, with its own reason.</summary>
+    /// <summary>U319: a file or folder kept by OneDrive or Dropbox (a cloud
+    /// placeholder, a reparse point but no link) is accepted wherever it is seen
+    /// as one; a junction is still refused, with its own reason.</summary>
     [Fact]
     public void A_folder_kept_by_OneDrive_or_Dropbox_can_be_updated_but_a_junction_cannot()
     {
