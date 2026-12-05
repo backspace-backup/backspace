@@ -44,6 +44,28 @@ internal static class InstallationHandover
         return null;
     }
 
+    /// <summary>The folder this copy was moved from by hand, when the
+    /// account's background service still runs Backspace there: this copy has
+    /// the backups and the old folder no longer has any (U312, 5 December
+    /// 2026). Until the service is pointed here, Run now ran in the window and
+    /// no backup ran on schedule; a tester's first backup ran in the window
+    /// and stopped when Windows restarted. Null otherwise.</summary>
+    internal static string? MovedFrom(string here)
+    {
+        if (!HasSettings(here) || SystemService.ForCopy(here) is not null) return null;
+        var old = Safe(() => SystemService.ForCurrentUser()?.Installation);
+        if (string.IsNullOrEmpty(old) || SystemService.SamePath(old, here)) return null;
+        return File.Exists(Path.Combine(ServicePortableLayout.Config(old), "config.json")) ? null : old;
+    }
+
+    /// <summary>Points the account's background service at this copy (one
+    /// Windows approval), as a move started here does.</summary>
+    internal static void PointServiceHere(string here)
+    {
+        SystemServiceLifetime.DeleteRecord(SystemServiceLifetime.PathFor(SystemService.DataDirectoryFor(here)));
+        RepointService(here);
+    }
+
     /// <summary>This folder has backups of its own (not just the files this
     /// window created as it opened).</summary>
     internal static bool HasSettings(string installation)

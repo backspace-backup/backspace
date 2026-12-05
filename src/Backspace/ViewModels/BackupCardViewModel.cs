@@ -273,6 +273,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _progressDetail = "";
     public string ProgressTooltip => (_serviceError is { } unreachable ? unreachable + "\n\nLast known: " : "")
         + OverallPercent.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + "% done"
+        + (WholeDetail.Length > 0 ? "\n" + WholeDetail.Replace(" · ", "\n") + "\n" : "")
         + (ProgressDetail.Length > 0 ? "\n" + ProgressDetail.Replace(" · ", "\n") : "")
         // Why the data uploaded is much less than the changed files backed up (U155).
         + (ProgressDetail.Contains("uploaded", StringComparison.Ordinal) || ProgressDetail.Contains("changed files", StringComparison.Ordinal)
@@ -282,12 +283,23 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     partial void OnOverallPercentChanged(double value) => OnPropertyChanged(nameof(ProgressTooltip));
     partial void OnProgressDetailChanged(string value) { OnPropertyChanged(nameof(ProgressTooltip)); OnPropertyChanged(nameof(ProgressCardLine)); }
 
+    /// <summary>The whole backup's progress, with several sources (U315,
+    /// owner, 5 December 2026: "the summary progress line should not only talk
+    /// about the first source ... There is already a progress bar on top of
+    /// each source"): "123 of ~980 GB in all · about 1d 4h left". Each source's
+    /// own figures stay on hover.</summary>
+    [ObservableProperty] private string _wholeDetail = "";
+    partial void OnWholeDetailChanged(string value) { OnPropertyChanged(nameof(ProgressTooltip)); OnPropertyChanged(nameof(ProgressCardLine)); }
+    private string _runningLabel = "";
+
     /// <summary>The card's short form of <see cref="ProgressDetail"/> (U193,
     /// 11 November 2026): the line had grown to two lines with the hover
     /// saying the same. The card keeps the files checked, the changes backed
     /// up and the time left; the hover keeps everything, the source's size,
     /// the data uploaded and its speed included.</summary>
-    public string ProgressCardLine => CardLine(ProgressDetail);
+    public string ProgressCardLine => WholeDetail.Length > 0 && _runningLabel.Length > 0 ? WholeDetail + " · now " + _runningLabel
+        : WholeDetail.Length > 0 && ProgressDetail.Length == 0 ? WholeDetail
+        : CardLine(ProgressDetail);
 
     internal static string CardLine(string detail)
     {
@@ -1242,6 +1254,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         ApplyStoredRunState(Snapshot);
         IsQueued = false;
         OverallPercent = 0;
+        WholeDetail = "";
         // Clear the phase chip alongside the bars so a finished run
         // doesn't leave a stale "Pruning…" pill flashing the moment a
         // new run kicks off (the IsRunning gate hides it post-run, but
@@ -1299,11 +1312,13 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             OverallPercent = 0;
             CurrentPhaseLabel = "";
             ProgressDetail = "";
+            WholeDetail = "";
             foreach (var s in Sources) { s.PercentComplete = 0; s.IsRunning = false; s.Detail = ""; }
             foreach (var d in Destinations) d.PercentComplete = 0;
             return;
         }
         OverallPercent = snap.OverallPercent;
+        WholeDetail = Sources.Count < 2 ? "" : snap.Whole;
         foreach (var s in Sources)
         {
             if (snap.Sources.TryGetValue(s.Path, out var sp))
@@ -1342,8 +1357,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     private string RunningDetail()
     {
         var running = Sources.FirstOrDefault(s => s.IsRunning && s.Detail.Length > 0);
+        _runningLabel = running is null || Sources.Count < 2 ? "" : SourceLabel(running.Path, Sources.IndexOf(running), Sources.Count);
         if (running is null) return "";
-        return Sources.Count < 2 ? running.Detail : SourceLabel(running.Path, Sources.IndexOf(running), Sources.Count) + " · " + running.Detail;
+        return _runningLabel.Length == 0 ? running.Detail : _runningLabel + " · " + running.Detail;
     }
 
     internal static string SourceLabel(string path, int index, int count) => $"{ShortPath(path)} (source {index + 1} of {count})";
@@ -1444,6 +1460,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(LastRunDetail)); OnPropertyChanged(nameof(RunningLabel)); OnPropertyChanged(nameof(ProgressTooltip));
             var progress = activity.Progress;
             OverallPercent = progress?.Percent ?? 0;
+            WholeDetail = Sources.Count < 2 ? "" : progress?.Whole ?? "";
             foreach (var source in Sources)
             {
                 var match = progress?.Sources.FirstOrDefault(s => string.Equals(s.Path, source.Path, StringComparison.OrdinalIgnoreCase));

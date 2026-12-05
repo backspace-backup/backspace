@@ -114,6 +114,10 @@ public sealed partial class BackupOrchestrator
             var weights = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             foreach (var src in sources)
             {
+                // The size the last backup measured, else the estimate (U318):
+                // with one size missing, every source weighed the same, and a
+                // backup of C:\ (141 GB) and D:\ (839 GB) said 50% once C:\ was done.
+                if (backup.SourceLastSizeBytes.TryGetValue(src, out var measured) && measured > 0) { weights[src] = measured; continue; }
                 var cached = ServiceLocator.SizeProbe.TryGetCached(src, SourceSizeRules.For(backup));
                 if (cached is { Bytes: > 0 } r) weights[src] = r.Bytes;
             }
