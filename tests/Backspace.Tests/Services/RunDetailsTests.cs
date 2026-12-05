@@ -32,8 +32,8 @@ public sealed class RunDetailsTests
         var lines = string.Join("\n", ResticEngine.SetupLines(new Backup(), @"C:\src", dest, latest));
         Assert.Contains("Previous backup to «Local»", lines);
         Assert.Contains("snapshot bbbbbbbb", lines);
-        Assert.DoesNotContain("No earlier backup", lines);
-        Assert.Contains("No earlier backup", string.Join("\n", ResticEngine.SetupLines(new Backup(), @"C:\src", dest, null)));
+        Assert.DoesNotContain("No completed backup", lines);
+        Assert.Contains("No completed backup", string.Join("\n", ResticEngine.SetupLines(new Backup(), @"C:\src", dest, null)));
     }
 
     [Fact]

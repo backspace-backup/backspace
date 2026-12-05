@@ -286,7 +286,10 @@ internal sealed class SystemBackupService : ServiceBase
             SchedulePlans, RunScheduledAsync, plan => ScheduleConditions.Blocked(plan, _scheduleDestinations,
                 ScheduleConditions.OnBattery, ScheduleConditions.NetworkAvailable, ScheduleConditions.Metered), ScheduleConditions.OnBattery,
             MaxSleep: ScheduleConditions.LongestSleep, MaxParallel: () => MaxWorkers, Metered: ScheduleConditions.Metered,
-            History: RunHistory, LongestRun: () => _longestRun));
+            History: RunHistory, LongestRun: () => _longestRun,
+            // A backup the window ran itself and that was cut short (U312).
+            AbandonedRuns: () => DesktopRunMarker.Abandoned(ServicePortableLayout.Config(_installation)),
+            Claimed: id => DesktopRunMarker.Claim(ServicePortableLayout.Config(_installation), id)));
         _schedule = loop;
         // Power, network, and the window's settings and Quit state changing
         // wake it (U185); otherwise it sleeps until the next due time.

@@ -804,8 +804,10 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 {
                     try
                     {
-                        await ManualRunConditions.WaitAsync(() => ManualRunConditions.OnBattery()
-                            ? [] : [ManualRunConditions.Condition.Battery], watching.Token);
+                        // Stops once on battery for a while: a brief switch doesn't (U312).
+                        await ManualRunConditions.UntilOnBatteryAsync(
+                            () => _log.Information("Plugged in again: the {What} of {Name}, started by you, carries on", what, backup.Name),
+                            watching.Token);
                         stoppedOnBattery = true;
                         _log.Information("Stopping the {What} of {Name}, started by you: the computer is on battery", what, backup.Name);
                         if (checks is null)
