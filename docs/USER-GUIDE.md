@@ -724,10 +724,10 @@ estimate over about two minutes, so a burst of small files or one large file
 no longer swings it from hours to days and back. Once the source is listed,
 its size next to the folder is the size counted by this run. A backup of
 several folders or drives backs them up one after the other. Each source's
-own percentage is beside it; the line under the bar is the whole backup's:
-what is done of all the sources, the time left for all of them, and the one in
-progress, for example "92 of ~980 GB in all · about 9h 30m left · now C:\ (source
-1 of 2)". That time left is the running source's own estimate plus the sources
+own percentage is beside it, so the one in progress is the one not yet at
+100%; the line under the bar is the whole backup's: what is done of all the
+sources and the time left for all of them, for example "92 of ~980 GB · about
+9h 30m left". That time left is the running source's own estimate plus the sources
 still to come at the pace of the last half hour. The bar's percentage weighs
 each source by its size (the last backup's, or the estimate). Hovering the bar
 shows the source's own files, sizes and time left too. Only progress counts
@@ -1127,8 +1127,8 @@ don't expose this signal.
 
 ## App updates
 
-**Settings → App updates** checks GitHub for stable releases: monthly by
-default, or daily, weekly or never, or manually. **Install updates
+**Settings → App updates** checks GitHub for stable releases: weekly by
+default, or daily, monthly or never, or manually. **Install updates
 automatically** (on by default) installs what an automatic check finds: the
 update downloads, then Backspace restarts into it once no backup, check,
 cleanup or restore runs (here or in the background service), no backup is
@@ -1140,8 +1140,10 @@ the release notes, skip a version, or download and restart when you're ready. In
 active work, verifies the complete Windows bundle and keeps the portable
 configuration folder. A recovery launcher (`Recover Backspace.cmd`) and the
 previous application files remain available in `Backspace.config/updates` if
-the new version won't start; nothing else is ever written beside the app. Development builds and
-folders without write access offer a manual download instead.
+the new version won't start; nothing else is ever written beside the app. Development builds,
+folders without write access and linked folders (a symbolic link or a
+junction) offer a manual download instead; a folder kept by OneDrive or
+Dropbox updates like any other.
 
 ## Portability
 
@@ -1241,8 +1243,10 @@ here, which Windows approves once) or **Cancel**.
 A copy you moved yourself, its `Backspace.config` included, finds the
 background service still running the folder it left. Until the service runs
 the new folder, a backup you start runs in the window and nothing runs on
-schedule. Backspace notices when it opens and offers **Point it here**: one
-Windows approval, and backups run in the background service again.
+schedule. The service can't follow by itself: its program moved too, so it
+doesn't start any more. Backspace notices when it opens from the new folder
+and says it was moved: **Continue** asks Windows for its approval once, and
+backups run in the background service again.
 
 **Settings → Remove Backspace from this PC** removes everything Backspace
 added to Windows: the background service,

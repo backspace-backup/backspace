@@ -377,9 +377,11 @@ public partial class App : Application
             if (QuitRequested || _windowHost is null) return;
             _windowHost.Show();
             var owner = _windowHost.GetOrCreate();
-            if (!await DestructiveConfirmWindow.ShowConfirmAsync(owner, "Backspace was moved here",
-                    $"The background service still runs Backspace from {old}, which has no backups any more. Point it to this folder so backups run on schedule and survive a restart? Windows asks for approval once.",
-                    "Point it here", "Not now")) return;
+            // Said without the service (owner: "Users are not even supposed to know
+            // there is a background service"); the approval itself can't be avoided.
+            if (!await DestructiveConfirmWindow.ShowConfirmAsync(owner, "Backspace was moved",
+                    $"Backspace moved from {old}. To keep backing up on schedule from this folder, also while you are signed out, Windows needs to approve it once.",
+                    "Continue", "Not now")) return;
             await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.InstallationHandover.PointServiceHere(here));
             AppLogger.For<App>().Information("The background service now runs this copy ({Here})", here);
         }

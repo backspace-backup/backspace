@@ -56,7 +56,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     public string[] Frequencies { get; } = { "Daily", "Weekly", "Monthly", "Never" };
     public bool InstallAvailable { get; }
     public string InstallExplanation { get; }
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ChecksAutomatically))] private string _frequency = "Monthly";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ChecksAutomatically))] private string _frequency = "Weekly";
     /// <summary>An update an automatic check finds is installed without
     /// asking, once nothing runs (U317, owner, 5 December 2026: "Otherwise non
     /// power users will never update").</summary>
@@ -171,7 +171,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         }
         catch { }
     }
-    internal static string NormalizeFrequency(string value) => value is "Daily" or "Weekly" or "Monthly" or "Never" ? value : "Monthly";
+    internal static string NormalizeFrequency(string value) => value is "Daily" or "Weekly" or "Monthly" or "Never" ? value : "Weekly";
     internal static TimeSpan? Interval(string frequency) => frequency switch
     { "Daily" => TimeSpan.FromDays(1), "Weekly" => TimeSpan.FromDays(7), "Never" => null, _ => TimeSpan.FromDays(30) };
     partial void OnFrequencyChanged(string value)

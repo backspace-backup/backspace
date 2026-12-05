@@ -498,4 +498,47 @@ public sealed class WindowsUpdateTests
         Assert.Null(ParseWindows(WithApiUrl(ReleaseJson(), "https://api.github.com/repos/someone/else/releases/assets/1"), new Version(1, 0))!.ApiAssetUrl);
         Assert.Null(ParseWindows(ReleaseJson(), new Version(1, 0))!.ApiAssetUrl);
     }
+
+    /// <summary>U319 (owner, 5 December 2026): a copy in OneDrive\Backup said
+    /// "Backspace cannot write to its folder" when updating. OneDrive and
+    /// Dropbox keep their files as cloud placeholders, reparse points that
+    /// are no link; the update refused every reparse point. A junction is
+    /// still refused, with its own reason.</summary>
+    [Fact]
+    public void A_folder_kept_by_OneDrive_or_Dropbox_can_be_updated_but_a_junction_cannot()
+    {
+        PlatformTest.WindowsOnly("Windows reparse points");
+        var root = Path.Combine(AppContext.BaseDirectory, "u319-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(Path.Combine(root, "target"));
+        try
+        {
+            var link = Path.Combine(root, "link");
+            using (var mklink = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{Path.Combine(root, "target")}\"") { CreateNoWindow = true, UseShellExecute = false })!)
+                mklink.WaitForExit();
+            Assert.Equal(0xA0000003u, WindowsUpdatePackage.ReparseTag(link)); // a mount point (junction)
+            var refused = Assert.Throws<IOException>(() => WindowsUpdatePackage.RejectReparse(link));
+            Assert.StartsWith("Automatic updates cannot replace linked", refused.Message);
+            // A plain folder: no tag, accepted.
+            Assert.Null(WindowsUpdatePackage.ReparseTag(Path.Combine(root, "target")));
+            WindowsUpdatePackage.RejectReparse(Path.Combine(root, "target"));
+        }
+        finally
+        {
+            // The junction itself first: a recursive delete refuses it.
+            if (Directory.Exists(Path.Combine(root, "link"))) Directory.Delete(Path.Combine(root, "link"));
+            Directory.Delete(root, recursive: true);
+        }
+
+        // This checkout's own files when it sits in Dropbox or OneDrive (the
+        // owner's): cloud placeholders, accepted. Elsewhere (CI) none is found.
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "README.md"))) dir = dir.Parent;
+        var readme = dir is null ? null : Path.Combine(dir.FullName, "README.md");
+        if (readme is not null && (File.GetAttributes(readme) & FileAttributes.ReparsePoint) != 0)
+        {
+            Assert.True(WindowsUpdatePackage.IsCloudPlaceholder(readme), $"Tag {WindowsUpdatePackage.ReparseTag(readme):X8}");
+            WindowsUpdatePackage.RejectReparse(readme);
+            WindowsUpdatePackage.RejectReparse(dir!.FullName);
+        }
+    }
 }

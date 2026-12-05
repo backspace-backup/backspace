@@ -21,6 +21,8 @@ namespace Backspace.Tests.Scenarios;
 /// backup)". An automatic check that finds a release downloads it, then
 /// restarts into it once nothing runs, no backup is mounted and the window is
 /// closed; the new version opens in the tray. Turned off, it only tells.
+/// Runs on Windows, macOS and Linux (U317, owner: "Always ensure feature
+/// parity"; the cross-platform workflow runs it on each).
 /// </summary>
 [Collection(ScenarioCollection.Name)]
 public sealed class S130_AutomaticUpdates : ScenarioBase
@@ -30,9 +32,9 @@ public sealed class S130_AutomaticUpdates : ScenarioBase
 
     protected override async Task RunAsync(ScenarioContext ctx)
     {
-        if (!OperatingSystem.IsWindows()) ctx.Skip("Windows only: the updater checks by itself only there");
         App.QuitRequested = false;
         Assert.True(ServiceLocator.Config.Current.Preferences.InstallUpdatesAutomatically); // on by default
+        Assert.Equal("Weekly", new Backspace.Models.AppPreferences().UpdateCheckFrequency); // checked weekly by default (owner, 5 December)
         var running = new List<string> { "«local_c» backup" };
         var mounted = false;
         var windowClosed = false;

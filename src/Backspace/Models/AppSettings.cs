@@ -162,7 +162,7 @@ public sealed class RestoreSettings
 
 public sealed class AppPreferences
 {
-    public string UpdateCheckFrequency { get; set; } = "Monthly";
+    public string UpdateCheckFrequency { get; set; } = "Weekly";
     /// <summary>Install an update found by an automatic check without asking,
     /// once nothing runs (U317, owner, 5 December 2026: "Otherwise non power
     /// users will never update").</summary>

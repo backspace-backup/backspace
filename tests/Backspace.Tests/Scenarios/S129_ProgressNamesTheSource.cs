@@ -20,7 +20,7 @@ namespace Backspace.Tests.Scenarios;
 /// progress bar on top of each source." The card's line is now the whole
 /// backup's: what is done of all sources, and the time left of all of them
 /// (the running source's own estimate plus the sources to come at the pace of
-/// the last half hour), then the source in progress. Each source's own figures
+/// the last half hour). Each source's own figures
 /// stay on hover. U318 (same backup): a file named "100%_Opaque.myb" set C:\ to
 /// 100% and the backup sat at 50%; a file's name no longer moves the bar.
 /// A backup of one source shows its line as before.
@@ -81,11 +81,11 @@ public sealed class S129_ProgressNamesTheSource : ScenarioBase
             // The bar: C:\ is 65.2% of 141 of 980 GB, about 9.4%, not 50% (U318) nor 65%.
             Assert.InRange(card.OverallPercent, 9.0, 9.8);
             Assert.Equal(65.2, card.Sources.Single(s => s.Path == c).PercentComplete, 1);
-            // The line: the whole backup, then the source in progress.
+            // The line: the whole backup. Which source runs shows above it.
             // 49 GB of C:\ in 23 min, then 839 GB at 1.5 GB a minute: about 9h 30m.
-            Assert.Matches(@"^92 of ~980 GB in all · about 9h [23]\dm left · now " + System.Text.RegularExpressions.Regex.Escape(shortC) + @" \(source 1 of 2\)$", card.ProgressCardLine);
+            Assert.Matches(@"^92 of ~980 GB · about 9h [23]\dm left$", card.ProgressCardLine);
             // The hover keeps the source's own figures too.
-            Assert.Contains("92 of ~980 GB in all\n", card.ProgressTooltip);
+            Assert.Contains("All sources: 92 of ~980 GB\nabout 9h", card.ProgressTooltip);
             Assert.Contains("\n" + shortC + " (source 1 of 2)\n", card.ProgressTooltip);
             Assert.Contains("(92 of ~141 GB)", card.ProgressTooltip);
             // One source: nothing to add up.
@@ -93,7 +93,7 @@ public sealed class S129_ProgressNamesTheSource : ScenarioBase
             Assert.DoesNotContain("source 1 of", single.ProgressDetail);
             Assert.StartsWith("355,372 of ~446,896 files backed up", single.ProgressCardLine);
             ctx.Snapshot(host, "progress of the whole backup",
-                "Christine's card (C:\\ 141 GB and D:\\ 839 GB) while C:\\ is backed up: 9% beside the bar, and \"92 of ~980 GB in all · about 9h 30m left · now …\\c (source 1 of 2)\"; Documents (one folder) shows its own line.");
+                "Christine's card (C:\\ 141 GB at 65% and D:\\ 839 GB at 0%) while C:\\ is backed up: 9% beside the bar, and \"92 of ~980 GB · about 9h 30m left\" under it; Documents (one folder) shows its own line.");
 
             // The second source in progress: C:\ done, D:\ under way.
             clock = clock.AddMinutes(25);
@@ -102,7 +102,8 @@ public sealed class S129_ProgressNamesTheSource : ScenarioBase
             clock = clock.AddMinutes(10);
             progress.ReportLine(both.Id, d, dest.Name, BackupLiveProgress.Prefix + "3.0% · Backing up · 1,200 of ~32,330 files backed up (25 of ~839 GB) · about 9h left");
             await ctx.Driver.PumpAsync(300);
-            Assert.Matches(@"^166 of ~980 GB in all · about (8h 59m|9h) left · now " + System.Text.RegularExpressions.Regex.Escape(BackupCardViewModel.ShortPath(d)) + @" \(source 2 of 2\)$", card.ProgressCardLine);
+            Assert.Matches(@"^166 of ~980 GB · about (8h 59m|9h) left$", card.ProgressCardLine);
+            Assert.StartsWith(BackupCardViewModel.ShortPath(d) + " (source 2 of 2) · ", card.ProgressDetail);
             Assert.InRange(card.OverallPercent, 16.5, 17.3);
             host.Close();
         }

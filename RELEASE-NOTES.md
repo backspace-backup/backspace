@@ -1,4 +1,14 @@
-## What's new in 1.1.90
+## What's new in 1.1.91
+
+- **Backspace in a OneDrive or Dropbox folder updates itself again.** It said "Backspace cannot write to its folder": the files those apps keep looked like links to the updater.
+
+- **A shorter progress line for a backup of several drives**: "92 of ~980 GB · about 9h 30m left". The drive in progress is the one not yet at 100% above it.
+
+- **Updates are checked weekly by default** (monthly before). A copy that already has a saved choice keeps it.
+
+- **A moved Backspace folder asks once to keep backing up from its new place**, without naming the background service.
+
+### From 1.1.90
 
 - **The progress of a backup of several drives is the whole backup's.** The line under the bar says what is done of all the drives and the time left for all of them ("92 of ~980 GB in all · about 9h 30m left · now C:\ (source 1 of 2)"), and the percentage weighs each drive by its size. Each drive's own percentage stays beside it.
 
