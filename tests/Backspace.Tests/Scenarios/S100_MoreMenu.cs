@@ -60,8 +60,12 @@ public sealed class S100_MoreMenu : ScenarioBase
             var items = menu.Items.OfType<MenuItem>().ToArray();
             var presenter = items[0].FindAncestorOfType<MenuFlyoutPresenter>()!;
             Assert.NotNull(presenter);
-            Assert.Equal(new object[] { "Edit backup settings", "Remove backup…" }, items.Select(i => i.Header).ToArray());
-            Assert.All(items, i => Assert.True(i.IsEnabled));
+            Assert.Equal(new object[] { "Edit backup settings", "Move up", "Move down", "Remove backup…" }, items.Select(i => i.Header).ToArray());
+            Assert.True(items[0].IsEnabled);
+            Assert.True(items[3].IsEnabled);
+            // The only backup has nowhere to move (U304).
+            Assert.False(items[1].IsEnabled);
+            Assert.False(items[2].IsEnabled);
             Assert.Equal(new CornerRadius(10), presenter.CornerRadius);
 
             // Hover the first row: the rounded accent highlight with white text.
@@ -72,7 +76,7 @@ public sealed class S100_MoreMenu : ScenarioBase
             Assert.True(first.IsPointerOver);
             Assert.Equal(Avalonia.Media.Colors.White, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(first.Foreground).Color);
             SnapshotPopup(ctx, popupRoot, $"more menu, first item hovered, {theme}",
-                $"{theme} theme: a rounded panel with a hairline border, two compact rows and a thin separator; the hovered \"Edit backup settings\" row has an inset rounded highlight in the accent colour with white text.");
+                $"{theme} theme: a rounded panel with a hairline border, Edit backup settings, Move up and Move down (greyed out: the only backup), Remove backup…, with thin separators; the hovered \"Edit backup settings\" row has an inset rounded highlight in the accent colour with white text.");
             menu.Hide();
             ctx.Driver.Pump();
         }
