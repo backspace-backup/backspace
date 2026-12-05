@@ -204,7 +204,7 @@ public class RecommendedFiltersTests
             "?:/pagefile.sys", "?:/hiberfil.sys", "?:/swapfile.sys", "?:/DumpStack.log.tmp", "?:/System Volume Information/",
             "?:/$$RECYCLE.BIN/", "?:/Config.Msi/", "?:/$$WinREAgent/", "?:/$$GetCurrent/", "?:/$$SysReset/", "?:/$$Windows.~BT/",
             "?:/$$Windows.~WS/", "?:/Windows10Upgrade/", "?:/Windows.old/", "?:/PerfLogs/", "?:/bootmgr", "?:/BOOTNXT",
-            "?:/BOOTSECT.BAK", "?:/OneDriveTemp/", "?:/Users/*/AppData/Local/Microsoft/WindowsApps/",
+            "?:/BOOTSECT.BAK", "?:/Boot/", "?:/OneDriveTemp/", "?:/Users/*/AppData/Local/Microsoft/WindowsApps/",
         }, RecommendedFilters.EssentialPatterns);
         // No rule is in two groups.
         var all = RecommendedFilters.EssentialPatterns.Concat(RecommendedFilters.WindowsSystemPatterns).Concat(RecommendedFilters.CachesAndJunkPatterns).ToList();
@@ -614,5 +614,28 @@ public class RecommendedFiltersTests
         Assert.Empty(RecommendedFilters.ReadChoice(without)!.CloudLines);
         Assert.Equal(RecommendedFilters.GroupRules(text, RecommendedFilters.Group.CachesAndJunk),
             RecommendedFilters.GroupRules(without, RecommendedFilters.Group.CachesAndJunk));
+    }
+    /// <summary>U309 (owner, 5 December 2026): the Boot folder, WebCache, and
+    /// TEMP and Logs at the top of a drive are recommended; TEMP and Logs
+    /// elsewhere stay backed up (U106).</summary>
+    [Fact]
+    public void Boot_WebCache_and_top_level_temp_and_logs_are_left_out()
+    {
+        PlatformTest.WindowsOnly("drive and AppData rules are Windows'");
+        var rules = FilterTranslator.CompileRules(string.Join("\n",
+            RecommendedFilters.EssentialPatterns.Concat(RecommendedFilters.CachesAndJunkPatterns)));
+        bool Out(string path) => FilterTranslator.Evaluate(rules, FilterTranslator.ResticPath(path)).Excluded;
+        Assert.True(Out(@"C:\Boot\BCD"));
+        Assert.True(Out(@"D:\Boot\Fonts\wgl4_boot.ttf"));
+        Assert.True(Out(@"C:\TEMP\setup.log"));
+        Assert.True(Out(@"C:\temp\x.txt"));
+        Assert.True(Out(@"C:\Logs\CBS\CBS.log"));
+        Assert.True(Out(@"C:\Users\sam\AppData\Local\Microsoft\Windows\WebCache\WebCacheV01.dat"));
+        // Elsewhere these names stay backed up.
+        Assert.False(Out(@"C:\Users\sam\Documents\Boot\notes.txt"));
+        Assert.False(Out(@"C:\Users\sam\Documents\Temp\draft.docx"));
+        Assert.False(Out(@"C:\Projects\site\Logs\2026.txt"));
+        Assert.False(Out(@"C:\Bootcamp\a.txt"));
+        Assert.False(Out(@"C:\inetpub\wwwroot\index.html"));
     }
 }

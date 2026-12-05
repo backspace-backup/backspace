@@ -601,7 +601,9 @@ the Windows folder or the profiles' AppData rules, and no rule is offered that
 would leave out a whole backed-up folder.
 
 Recommendations only name things that can be rebuilt or downloaded again:
-app and browser caches, Windows' own temp folder for each account, `.tmp` and
+app and browser caches (including INetCache and WebCache, Edge and Explorer's
+locked history database), Windows' own temp folder for each account, the TEMP
+and Logs folders at the top of a drive, `.tmp` and
 `.temp` files, package caches (npm, NuGet, Gradle, pip, Go), thumbnail caches,
 `node_modules`, and, in the Windows group, the Windows folder, Windows.old, the
 Recycle Bin and installer folders. Folders named temp or tmp elsewhere,
@@ -663,7 +665,7 @@ the temporary folders of Windows Update, upgrades, resets and installers
 (Config.Msi, $WinREAgent, $GetCurrent, $SysReset, $Windows.~BT, $Windows.~WS,
 Windows10Upgrade, OneDriveTemp), the previous installation an upgrade leaves
 (Windows.old), PerfLogs, the boot files at the top of the drive (bootmgr,
-BOOTNXT, BOOTSECT.BAK), and in every profile Windows' app shortcuts
+BOOTNXT, BOOTSECT.BAK, the Boot folder), and in every profile Windows' app shortcuts
 (AppData\Local\Microsoft\WindowsApps). Those shortcuts are links the engine
 can't store: with the Essentials unticked, each one is an error and a backup
 of a profile ends as a warning. The Windows folder and the registry hives are
