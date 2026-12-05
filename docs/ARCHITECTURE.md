@@ -863,7 +863,15 @@ only those files has no vault, and the first save asks for a password.
    `BACKSPACE_ONLY_TARGETS`) once not blocked; unreachable ones only after
    Windows reports a network change (`ScheduleLoop.NetworkChanged`) or a day.
    A mixed backup's metered watchdog stops only its network destination's cell. The execution time limit and "stop on
-   battery" cancel a running plan. Between runs the loop sleeps until the next
+   battery" cancel a running plan; on battery only after
+   `ScheduleConditions.BatteryGrace` (two minutes, U312) without power coming
+   back (`StaysOnBatteryAsync`; a Run now's watch uses
+   `ManualRunConditions.UntilOnBatteryAsync`). A Run now the window runs itself
+   (no service) leaves `Backspace.config/desktop-runs/<backup id>.json`
+   (`DesktopRunMarker`: process id and start time) while it runs, and keeps it on
+   Quit; one left by a process that is gone is resumed by the schedule that runs
+   the backup (`ScheduleLoop.Options.AbandonedRuns`, then `Claimed`), like a
+   scheduled run cut short. Between runs the loop sleeps until the next
    due time (U185). On Windows `ScheduleSignals` wakes it when the power source
    changes or the computer wakes from sleep (power notifications with a
    callback, no window needed, so in the service too), when the network or its

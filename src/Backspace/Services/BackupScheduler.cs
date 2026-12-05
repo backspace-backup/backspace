@@ -278,7 +278,15 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         Func<Backup, IReadOnlyList<RunRecord>>? History = null,
         // How long a scheduled run may last (Settings, U283); each schedule's
         // own limit when not given.
-        Func<TimeSpan>? LongestRun = null);
+        Func<TimeSpan>? LongestRun = null,
+        // How long a run keeps going on battery before it stops (U312);
+        // ScheduleConditions.BatteryGrace when not given.
+        TimeSpan? BatteryGrace = null,
+        // Backups started from the window whose process ended without
+        // finishing them (U312): resumed like a scheduled run cut short,
+        // then forgotten (Claimed) so they resume once.
+        Func<IReadOnlyList<string>>? AbandonedRuns = null,
+        Action<string>? Claimed = null);
 
     private readonly SemaphoreSlim _wake = new(0, 1);
     private TaskCompletionSource _signal = NewSignal();
@@ -398,6 +406,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         {
             state = ScheduleState.Load(options.StatePath);
             now = Now();
+            ResumeAbandonedRuns(state, plans, now);
             due = SchedulePlanner.Due(plans, state, now, new DateTime(Interlocked.Read(ref _networkChangedTicks), DateTimeKind.Utc))
                 .Where(p => !_running.ContainsKey(p.Key)).ToList();
             if (options.History is { } history) PlanChecks(plans, state, now, due, history);
@@ -696,6 +705,29 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         state.Save();
     }
 
+    /// <summary>A backup you started from the window, cut short by a restart,
+    /// a crash or Windows shutting down (U312, 5 December 2026: a tester's
+    /// first backup stopped at 59% by a restart at 2:42 AM waited until 8 PM)
+    /// is due at once, like a scheduled run cut short. Only by the schedule
+    /// that runs that backup: the window's, or the background service's.</summary>
+    private void ResumeAbandonedRuns(ScheduleState state, IReadOnlyList<SchedulePlan> plans, DateTime now)
+    {
+        if (options.AbandonedRuns is null) return;
+        IReadOnlyList<string> abandoned;
+        try { abandoned = options.AbandonedRuns(); }
+        catch (Exception ex) { Log.Warning(ex, "Could not read the backups started from the window that were cut short"); return; }
+        foreach (var backupId in abandoned)
+        {
+            var key = ScheduleState.BackupKey(backupId);
+            if (!plans.Any(p => p.Key == key) || state.Entries.GetValueOrDefault(key) is not { } entry) continue;
+            if (!entry.ResumeDue)
+                state.Set(key, entry with { NextUtc = now, RunningSlotUtc = null, ResumeDue = true, Resuming = false });
+            Log.Information("A backup you started ({Key}) was cut short; it is resumed now", key);
+            try { options.Claimed?.Invoke(backupId); }
+            catch (Exception ex) { Log.Warning(ex, "Could not forget the backup started from the window that was cut short ({Key})", key); }
+        }
+    }
+
     /// <summary>"Stop mid-run if the computer switches to battery" is the
     /// backup's, for its checks and cleanup too (U220: the editor says so; a
     /// check's own copy, made when it was added, no longer decides).</summary>
@@ -716,6 +748,17 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
                 await Task.WhenAny(signal, Task.Delay(fallback, finished)).ConfigureAwait(false);
                 finished.ThrowIfCancellationRequested();
                 if (!options.OnBattery()) continue;
+                // A brief switch to battery doesn't stop it (U312).
+                var grace = options.BatteryGrace ?? ScheduleConditions.BatteryGrace;
+                if (grace > TimeSpan.Zero)
+                {
+                    Log.Information("The computer is on battery: the scheduled {Kind} for {Name} stops if it still is in {Grace}", plan.Kind, plan.Backup.Name, HumanFormat.Duration(grace));
+                    if (!await ScheduleConditions.StaysOnBatteryAsync(options.OnBattery, grace, finished).ConfigureAwait(false))
+                    {
+                        Log.Information("Plugged in again: the scheduled {Kind} for {Name} carries on", plan.Kind, plan.Backup.Name);
+                        continue;
+                    }
+                }
                 Log.Information("Stopping the scheduled {Kind} for {Name}: the computer is on battery", plan.Kind, plan.Backup.Name);
                 run.Cancel();
                 return;
@@ -791,6 +834,28 @@ internal static class ScheduleConditions
     internal static volatile bool PowerEventsArrive;
 
     internal static TimeSpan LongestSleep => OperatingSystem.IsWindows() ? TimeSpan.FromDays(1) : TimeSpan.FromMinutes(1);
+
+    /// <summary>How long a run with "Run only while on AC power" keeps going
+    /// on battery before it stops (U312, 5 December 2026). On a tester's
+    /// laptop a 9-second switch to battery stopped a first backup 2h 46m in;
+    /// power was back before it even ended, and the run restarted reading all
+    /// 87 GB it had already read. A real unplugging still stops it.</summary>
+    internal static TimeSpan BatteryGrace = TimeSpan.FromMinutes(2);
+
+    /// <summary>True when the computer stays on battery for all of
+    /// <paramref name="grace"/>; false as soon as it is plugged in again.
+    /// It looks every few seconds.</summary>
+    internal static async Task<bool> StaysOnBatteryAsync(Func<bool> onBattery, TimeSpan grace, CancellationToken ct)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var look = TimeSpan.FromMilliseconds(Math.Clamp(grace.TotalMilliseconds / 24, 10, 5000));
+        while (watch.Elapsed < grace)
+        {
+            if (!onBattery()) return false;
+            await Task.Delay(look, ct).ConfigureAwait(false);
+        }
+        return onBattery();
+    }
 
     internal static bool OnBattery()
     {

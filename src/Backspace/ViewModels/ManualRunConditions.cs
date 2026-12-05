@@ -133,4 +133,24 @@ internal static class ManualRunConditions
     }
 
     internal static TimeSpan Poll = TimeSpan.FromSeconds(15);
+
+    /// <summary>How long a run you started keeps going on battery before it
+    /// stops (U312); ScheduleConditions.BatteryGrace, shorter in tests.</summary>
+    internal static TimeSpan BatteryGrace = ScheduleConditions.BatteryGrace;
+
+    /// <summary>Returns once the computer has been on battery for all of
+    /// <see cref="BatteryGrace"/>: a brief switch (a loose plug, a power
+    /// blip) doesn't stop the run (U312). <paramref name="carriesOn"/> hears
+    /// each switch that ended in time.</summary>
+    internal static async Task UntilOnBatteryAsync(Action carriesOn, CancellationToken ct, Func<bool>? onBattery = null, TimeSpan? grace = null)
+    {
+        var battery = onBattery ?? OnBattery;
+        var wait = grace ?? BatteryGrace;
+        while (true)
+        {
+            await WaitAsync(() => battery() ? [] : [Condition.Battery], ct).ConfigureAwait(false);
+            if (wait <= TimeSpan.Zero || await ScheduleConditions.StaysOnBatteryAsync(battery, wait, ct).ConfigureAwait(false)) return;
+            carriesOn();
+        }
+    }
 }

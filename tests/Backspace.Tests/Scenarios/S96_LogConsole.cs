@@ -125,7 +125,7 @@ public sealed class S96_LogConsole : ScenarioBase
         yield return (0, $"[section] local_c · backup\t{dest}");
         yield return (0, $"[orchestrator] attempt 1 starting at {Evening:o}");
         yield return (0, "[orchestrator] Files that other apps had open may have been skipped, because your latest changes weren't applied to the background service yet. Open Settings → Administrator access and choose Try again to include them.");
-        yield return (1, "[setup] No earlier backup of this folder in «USB drive (E:)»: everything is read and sent.");
+        yield return (1, "[setup] No completed backup of this folder in «USB drive (E:)» yet: every file is read; what an interrupted attempt already stored isn't sent again.");
         yield return (1, "[setup] Shadow copy off: files another program keeps locked may be skipped.");
         yield return (6, "[restic] 20:00:06.000Z\twarn\tbackup finished: exit code 3 (some source data could not be read) after 6.0 s");
         foreach (var name in new[] { "calls.xml", "calls.xsl", "sms.xml", "sms.xsl" })

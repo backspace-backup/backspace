@@ -40,7 +40,8 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
         var onBattery = true;
         var asked = new System.Collections.Generic.List<ManualRunConditions.Assessment>();
         ManualRunConditions.Decision? answer = ManualRunConditions.Decision.None; // "Run when ready"
-        var (battery, poll) = (ManualRunConditions.OnBattery, ManualRunConditions.Poll);
+        var (battery, poll, grace) = (ManualRunConditions.OnBattery, ManualRunConditions.Poll, ManualRunConditions.BatteryGrace);
+        ManualRunConditions.BatteryGrace = TimeSpan.FromMilliseconds(300);
         ManualRunConditions.OnBattery = () => onBattery;
         ManualRunConditions.Poll = TimeSpan.FromMilliseconds(200);
         ManualRunConditions.AskOverride = (_, _, a) => { asked.Add(a); return Task.FromResult(answer); };
@@ -311,6 +312,7 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
         {
             ManualRunConditions.OnBattery = battery;
             ManualRunConditions.Poll = poll;
+            ManualRunConditions.BatteryGrace = grace;
             ManualRunConditions.AskOverride = null;
         }
     }

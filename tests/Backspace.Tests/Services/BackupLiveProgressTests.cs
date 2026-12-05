@@ -411,7 +411,7 @@ public sealed class BackupLiveProgressTests
         var backup = new Backspace.Models.Backup { FiltersText = "-*.tmp\n-*.log", UseVss = true };
         var destination = new Backspace.Models.Destination { Name = "Google Drive" };
         var first = ResticEngine.SetupLines(backup, @"C:\Users\me", destination, null).ToList();
-        Assert.Equal("[setup] No earlier backup of this folder in «Google Drive»: everything is read and sent.", first[0]);
+        Assert.Equal("[setup] No completed backup of this folder in «Google Drive» yet: every file is read; what an interrupted attempt already stored isn't sent again.", first[0]);
         // The rules of the text, exactly as restic reads them (U151).
         Assert.StartsWith("[setup] 2 exclusion rules loaded", first[1]);
         Assert.Equal(OperatingSystem.IsWindows()

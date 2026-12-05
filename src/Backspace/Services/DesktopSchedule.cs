@@ -41,7 +41,10 @@ internal static class DesktopSchedule
             MaxSleep: ScheduleConditions.LongestSleep,
             MaxParallel: () => Models.BackupLimits.Maximum, Metered: ScheduleConditions.Metered,
             History: backup => ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id),
-            LongestRun: () => (ServiceLocator.Config.Current.Limits ?? new Models.BackupLimits()).LongestRun));
+            LongestRun: () => (ServiceLocator.Config.Current.Limits ?? new Models.BackupLimits()).LongestRun,
+            // A backup started here and cut short (U312).
+            AbandonedRuns: () => DesktopRunMarker.Abandoned(AppPaths.ConfigRoot),
+            Claimed: id => DesktopRunMarker.Claim(AppPaths.ConfigRoot, id)));
         TaskSchedulerService.Changed += _loop.Wake;
         // A backup you ran ended: a check may follow it now (U266).
         ServiceLocator.Orchestrator.RunEnded += (_, _) => _loop.Wake();

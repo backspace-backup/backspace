@@ -262,7 +262,9 @@ wait and a stop: a run waits until it is met, stops if it no longer is, and
 then runs again as soon as it is.
 
 - **Run only while on AC power**: a run due on battery waits until the
-  computer is plugged in; a run that is going stops if it switches to battery.
+  computer is plugged in; a run that is going stops if it stays on battery
+  for two minutes. A shorter switch (a loose plug, a dock, a power blip)
+  doesn't stop it, and its log notes that it carried on.
 - **Run only while on an unmetered connection**: the same for a metered
   connection (a phone's hotspot, a capped mobile plan). It concerns only the
   backup's cloud and network destinations (cloud, SFTP, S3, a network share):
@@ -386,10 +388,10 @@ already stored is reused, except what it sent in its last few minutes: the
 engine records what it stored every 10 minutes, so that part is sent again, and
 the cleanup after the next backup deletes the first copy. Its history says "Interrupted", and you get no
 notification, since there is nothing to do. This applies to scheduled
-backups, and with administrator access to `Backspace --run` from the
-command line as well; a backup started with **Run now** in the window
-waits for its next scheduled time, and one with automatic backups off waits
-for you to run it again. A resume stopped by Windows or an update
+backups, to backups started with **Run now** (from the window, or by the
+background service), and with administrator access to `Backspace --run` from the
+command line as well. A backup with automatic backups off waits for you to
+run it again. A resume stopped by Windows or an update
 resumes again; one ended by a crash or a power loss doesn't, so a backup
 that brings the computer down doesn't start at every launch: the next
 scheduled time is the next try, and you are notified. **Stop** ends a backup
