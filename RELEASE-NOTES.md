@@ -1,4 +1,8 @@
-## What's new in 1.1.93
+## What's new in 1.1.94
+
+- **The bar of a backup of several drives matches their sizes.** With C:\ (146 GB) done and D:\ (622 GB) at 19%, it said 51% instead of 34%: until D:\'s size was known each drive counted the same, and the bar never went back below what it had shown.
+
+### From 1.1.93
 
 - **A backup cut short goes on where it stopped.** A drive it had already finished isn't backed up again: the backup goes straight to the next one (until its next scheduled time).
 
