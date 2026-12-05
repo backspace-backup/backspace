@@ -297,7 +297,9 @@ public sealed class BackupChecksTests
     {
         var now = new DateTime(2026, 11, 28, 22, 0, 0, DateTimeKind.Utc);
         var backup = new Backup { Id = "b", Name = "local_dropbox", Enabled = true, CreatedUtc = now.AddDays(-25), Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Weekly } };
-        backup.Checks.Add(new BackupCheck { Kind = CheckKind.DataSample, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Weekly } });
+        // Wednesdays: with every day ticked, 8 PM local could fall between the
+        // check and "now" (on GitHub's UTC machines it does) and make it due.
+        backup.Checks.Add(new BackupCheck { Kind = CheckKind.DataSample, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Weekly, WeeklyDaysBitmask = 1 << (int)DayOfWeek.Wednesday } });
         backup.Checks.Add(new BackupCheck { Kind = CheckKind.TestRestore, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Monthly } });
         var firstBackup = now.AddHours(-8.5);
         // local_dropbox today: its data check passed right after its first backup; the restore check has not run.
