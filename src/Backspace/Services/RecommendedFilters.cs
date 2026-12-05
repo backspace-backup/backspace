@@ -96,6 +96,7 @@ public static class RecommendedFilters
         "?:/bootmgr",
         "?:/BOOTNXT",
         "?:/BOOTSECT.BAK",
+        "?:/Boot/",
 
         // OneDrive's download scratch, which it creates at the top of a drive.
         "?:/OneDriveTemp/",
@@ -151,6 +152,11 @@ public static class RecommendedFilters
         // tmp elsewhere and .dmp/.dump files can be a person's own work
         // (U106, 4 November 2026); *.tmp and *.temp are offered again (U151).
         "?:/Users/*/AppData/Local/Temp/",
+        // Temp and log folders at the top of a drive, which installers and
+        // tools create there (owner, 5 December 2026, U309). Elsewhere a
+        // folder with these names stays backed up (U106).
+        "?:/TEMP/",
+        "?:/Logs/",
         "*.tmp",
         "*.temp",
 
@@ -200,6 +206,9 @@ public static class RecommendedFilters
         "?:/Users/*/AppData/Local/CrashDumps/",
         "?:/Users/*/AppData/Local/D3DSCache/",
         "?:/Users/*/AppData/Local/Microsoft/Windows/INetCache/",
+        // Edge and Explorer's history database: locked while Windows runs,
+        // rebuilt on another computer (U309).
+        "?:/Users/*/AppData/Local/Microsoft/Windows/WebCache/",
         // Thumbnail and icon caches, error reports, installer caches and
         // Telegram's media cache, all rebuilt or not needed.
         "?:/Users/*/AppData/Local/Microsoft/Windows/Explorer/",
