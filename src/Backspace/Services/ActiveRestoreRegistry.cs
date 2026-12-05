@@ -85,7 +85,6 @@ public sealed class ActiveRestoreRegistry
         if (session.Control is not null && session.ControlChanged is not null)
             session.Control.Changed -= session.ControlChanged;
         _running.TryRemove(session.Id, out _);
-        session.CompletionSource.TrySetResult();
         MarshalToUi(() =>
         {
             session.StagingPath = null;
@@ -96,6 +95,9 @@ public sealed class ActiveRestoreRegistry
             session.RaiseChanged();
             Changed?.Invoke();
         });
+        // After the status is queued: whoever awaits the end and then runs the
+        // UI's queue reads the final status, not the default (Success).
+        session.CompletionSource.TrySetResult();
     }
 
     internal void FinishTransfer(ActiveRestoreSession session, RestoreTerminalStatus status, string? errorMessage)
