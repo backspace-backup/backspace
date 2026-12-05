@@ -56,7 +56,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     private async Task MakeThisMyComputer()
     {
         if (Owner() is not { } owner) return;
-        if (await Views.OtherComputerFlow.AskAsync(owner, atStart: false) == Views.OtherComputerFlow.Outcome.TookOverWithNewFolders)
+        if (await Views.OtherComputerFlow.AskAsync(owner, atStart: false) == Views.OtherComputerFlow.Outcome.TookOverWithChangedFolders)
             await ApproveChangesInFlowAsync();
         RefreshComputer();
         Refresh();
