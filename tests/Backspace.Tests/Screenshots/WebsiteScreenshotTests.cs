@@ -329,6 +329,8 @@ public class WebsiteScreenshotTests : IDisposable
             cfg.Backups.Clear();
             cfg.Destinations.Clear();
             cfg.Preferences = new() { Accent = AccentColor.Ocean };
+            // Alphabetical, as an earlier test may have saved a moved order (U304).
+            cfg.BackupsInSavedOrder = false;
             cfg.Logging = new();
 
             cfg.Destinations.Add(new Destination

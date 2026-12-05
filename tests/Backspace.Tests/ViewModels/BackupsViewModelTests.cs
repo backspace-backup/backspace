@@ -591,6 +591,8 @@ public class BackupsViewModelTests
         {
             cfg.Backups.Clear();
             cfg.Destinations.Clear();
+            // Alphabetical, as an earlier test may have saved a moved order (U304).
+            cfg.BackupsInSavedOrder = false;
         });
     }
 }
