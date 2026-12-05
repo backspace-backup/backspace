@@ -86,6 +86,8 @@ public class ScreenshotTests
                 LastRunStatus = BackupRunStatus.Success,
                 LastRunSummary = "42,120 files · 12.3 GB",
                 LastRunEndUtc = DateTime.UtcNow.AddHours(-3),
+                // Due in an hour: with the default 8 PM, a backup 3h old counted as missed after 9 PM (U310).
+                Schedule = TestSchedules.DueInAnHour(),
                 Targets = { new BackupTarget { DestinationId = cfg.Destinations[0].Id, StorageName = "default" } },
             });
             cfg.Backups.Add(new Backup
@@ -95,6 +97,7 @@ public class ScreenshotTests
                 LastRunStatus = BackupRunStatus.Warning,
                 LastRunSummary = "2 warnings (skipped: locked)",
                 LastRunEndUtc = DateTime.UtcNow.AddHours(-26),
+                Schedule = TestSchedules.DueInAnHour(),
                 Targets = { new BackupTarget { DestinationId = cfg.Destinations[1].Id, StorageName = "default" } },
             });
         });
