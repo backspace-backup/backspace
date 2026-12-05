@@ -520,9 +520,9 @@ internal static class WindowsUpdatePackage
     /// <summary>Refuses a link (a symbolic link, a junction, a mount point):
     /// a replacement through it would write somewhere else. A file or folder
     /// kept by OneDrive or Dropbox is a cloud placeholder, also a reparse point
-    /// but no link: it is the file itself (U319, 5 December 2026: a copy in
-    /// OneDrive\Backup, and the owner's in Dropbox, said "Backspace cannot
-    /// write to its folder" and could not update).</summary>
+    /// but no link: it is the file itself. Windows hides that from Backspace.exe
+    /// (its manifest makes it see placeholders as plain files), but not from every
+    /// process, so it is accepted here as well (U319).</summary>
     internal static void RejectReparse(string path)
     {
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0 && !IsCloudPlaceholder(path))

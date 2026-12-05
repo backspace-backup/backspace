@@ -1,6 +1,12 @@
-## What's new in 1.1.91
+## What's new in 1.1.92
 
-- **Backspace in a OneDrive or Dropbox folder updates itself again.** It said "Backspace cannot write to its folder": the files those apps keep looked like links to the updater.
+- **"Backspace cannot write to its folder" now says what Windows refused**: a read-only Backspace.exe, a folder this account can't add files to, or a Backspace.exe it can't move. A folder where this account may change files but not remove other files ("Modify" access) no longer blocks the update.
+
+- **A Backspace folder you moved yourself keeps backing up on schedule after one Windows approval**, asked as soon as it opens, without a question from Backspace first.
+
+### From 1.1.91
+
+- **Links are told apart from OneDrive and Dropbox files** when updating: links (junctions, symbolic links) are refused with their own message.
 
 - **A shorter progress line for a backup of several drives**: "92 of ~980 GB · about 9h 30m left". The drive in progress is the one not yet at 100% above it.
 
