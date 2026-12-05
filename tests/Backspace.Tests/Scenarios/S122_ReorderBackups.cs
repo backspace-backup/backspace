@@ -86,5 +86,7 @@ public sealed class S122_ReorderBackups : ScenarioBase
         Assert.Equal(["local_dropbox", "local_c", "a_renamed_d"], BackupOrder.Of(ServiceLocator.Config.Current).Select(b => b.Name));
         main.Restore.Refresh();
         Assert.Equal(["local_dropbox", "local_c", "a_renamed_d"], main.Restore.Backups.Select(b => b.Name));
+        // Tests that run next expect alphabetical order.
+        ServiceLocator.Config.Update(cfg => cfg.BackupsInSavedOrder = false);
     }
 }
