@@ -55,6 +55,9 @@ internal static class DesktopBackupRun
         }
 #endif
         BackupOrchestrator.ConditionsWaived.Value = waived;
+        // Cut short by a restart, a crash or Windows shutting down, it is
+        // resumed at the next start; Quit resumes it too (U312).
+        using var running = DesktopRunMarker.Begin(AppPaths.ConfigRoot, backup.Id, keep: () => App.QuitRequested);
         try { return await ServiceLocator.Orchestrator.RunBackupAsync(ScheduledRuns.ForTargets(backup, onlyTargets), ct).ConfigureAwait(false); }
         finally { BackupOrchestrator.ConditionsWaived.Value = default; }
     }

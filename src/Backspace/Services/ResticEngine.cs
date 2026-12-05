@@ -204,7 +204,7 @@ public sealed partial class ResticEngine : IBackupEngine
     {
         yield return "[setup] " + (previous is { } p
             ? $"Previous backup to «{destination.Name}»: {p.When.ToLocalTime():yyyy-MM-dd HH:mm}, snapshot {p.Id[..8]}. Only changes are sent."
-            : $"No earlier backup of this folder in «{destination.Name}»: everything is read and sent.");
+            : $"No completed backup of this folder in «{destination.Name}» yet: every file is read; what an interrupted attempt already stored isn't sent again.");
         var rules = FilterTranslator.ReadRules(backup.FiltersText).Count;
         static string N(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         yield return $"[setup] {N(rules)} exclusion rule{(rules == 1 ? "" : "s")} loaded"

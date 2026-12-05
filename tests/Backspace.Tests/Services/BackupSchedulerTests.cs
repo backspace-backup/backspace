@@ -43,7 +43,8 @@ public sealed class BackupSchedulerTests : IDisposable
             return true;
         },
         plan => _blocked ?? ScheduleConditions.Blocked(plan, [], () => _battery, () => !_offline),
-        () => _battery, () => _now, TimeSpan.FromMinutes(1), TimeSpan.FromMilliseconds(20), Metered: () => _metered));
+        () => _battery, () => _now, TimeSpan.FromMinutes(1), TimeSpan.FromMilliseconds(20), Metered: () => _metered,
+        BatteryGrace: TimeSpan.FromMilliseconds(100)));
 
     private static DateTime Local(int day, int hour, int minute = 0, int second = 0)
         => new DateTime(2026, 11, day, hour, minute, second, DateTimeKind.Local).ToUniversalTime();
@@ -510,7 +511,7 @@ public sealed class BackupSchedulerTests : IDisposable
             () => SchedulePlan.From(new AppConfig { Backups = [backup] }),
             async (plan, ct) => { _runs.Add((plan.Backup.Name, plan.Kind, _now)); await _work(ct); return true; },
             plan => ScheduleConditions.Blocked(plan, [], () => _battery, () => true),
-            () => _battery, () => _now, TimeSpan.FromMinutes(1), PowerCheck: TimeSpan.FromDays(1)));
+            () => _battery, () => _now, TimeSpan.FromMinutes(1), PowerCheck: TimeSpan.FromDays(1), BatteryGrace: TimeSpan.FromMilliseconds(100)));
         await loop.TickAsync(default);
         _now = Local(4, 20);
         var started = new TaskCompletionSource();
@@ -526,6 +527,94 @@ public sealed class BackupSchedulerTests : IDisposable
         loop.Wake();
         await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await run.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private ScheduleLoop LoopWith(Backup[] backups, TimeSpan grace, Func<bool> battery,
+        Func<IReadOnlyList<string>>? abandoned = null, Action<string>? claimed = null) => new(new(_state,
+        () => SchedulePlan.From(new AppConfig { Backups = [.. backups] }),
+        async (plan, ct) => { _runs.Add((plan.Backup.Name, plan.Kind, _now)); await _work(ct); return true; },
+        plan => ScheduleConditions.Blocked(plan, [], battery, () => true),
+        battery, () => _now, TimeSpan.FromMinutes(1), TimeSpan.FromMilliseconds(20),
+        BatteryGrace: grace, AbandonedRuns: abandoned, Claimed: claimed));
+
+    /// <summary>U312 (5 December 2026): on a tester's laptop a 9-second switch
+    /// to battery stopped a first backup 2h 46m in, and the next attempt read
+    /// everything again. A switch shorter than the grace is seen and the run
+    /// carries on; staying on battery for all of it still stops the run.</summary>
+    [Fact]
+    public async Task A_brief_switch_to_battery_does_not_stop_a_running_backup_but_staying_on_battery_does()
+    {
+        var backup = Daily();
+        var looksOnBattery = 0;
+        var loop = LoopWith([backup], TimeSpan.FromSeconds(1), () => { if (_battery) Interlocked.Increment(ref looksOnBattery); return _battery; });
+        await loop.TickAsync(default);
+        _now = Local(4, 20);
+        var stopped = false;
+        _work = async ct =>
+        {
+            await Task.Delay(100, CancellationToken.None);
+            _battery = true; // unplugged for a moment
+            await Task.Delay(200, CancellationToken.None);
+            _battery = false;
+            try { await Task.Delay(1500, ct); } catch (OperationCanceledException) { stopped = true; }
+        };
+        await loop.TickAsync(default).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(looksOnBattery > 0, "The watch never saw the switch to battery, so the test proves nothing.");
+        Assert.False(stopped);
+
+        // Unplugged for good: stopped once the grace is over, not before.
+        _now = Local(5, 20);
+        var clock = new System.Diagnostics.Stopwatch();
+        _work = async ct =>
+        {
+            _battery = true;
+            clock.Start();
+            try { await Task.Delay(TimeSpan.FromSeconds(30), ct); } catch (OperationCanceledException) { stopped = true; clock.Stop(); }
+        };
+        await loop.TickAsync(default).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(stopped);
+        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(950), TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task StaysOnBattery_is_false_as_soon_as_power_returns()
+    {
+        var battery = true;
+        var watch = ScheduleConditions.StaysOnBatteryAsync(() => battery, TimeSpan.FromSeconds(5), default);
+        await Task.Delay(100);
+        battery = false;
+        Assert.False(await watch.WaitAsync(TimeSpan.FromSeconds(2)));
+        battery = true;
+        Assert.True(await ScheduleConditions.StaysOnBatteryAsync(() => battery, TimeSpan.FromMilliseconds(200), default).WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    /// <summary>U312: a tester's first backup, started from the window, was cut
+    /// short at 59% by Windows restarting at 2:42 AM and waited until its 8 PM
+    /// slot. Left behind by a process that is gone, it is due at once, resumed
+    /// once, and only by the schedule that runs that backup.</summary>
+    [Fact]
+    public async Task A_backup_started_from_the_window_and_cut_short_is_resumed_at_once()
+    {
+        var backup = Daily();
+        var photos = Daily("Photos");
+        await Loop(backup, photos).TickAsync(default); // both next at 20:00
+        var abandoned = new List<string> { backup.Id, "run-by-the-other-schedule" };
+        var claimed = new List<string>();
+        _now = Local(4, 19, 30);
+        var loop = LoopWith([backup, photos], TimeSpan.Zero, () => false, () => abandoned.ToList(), id => { claimed.Add(id); abandoned.Remove(id); });
+        await loop.TickAsync(default);
+        var resumed = Assert.Single(_runs);
+        Assert.Equal(("Documents", ScheduledTaskKind.Backup, Local(4, 19, 30)), resumed);
+        Assert.Equal(new[] { backup.Id }, claimed);
+        // Not this schedule's: left for the one that runs it.
+        Assert.Equal(new[] { "run-by-the-other-schedule" }, abandoned);
+        await loop.TickAsync(default);
+        Assert.Single(_runs); // once
+        _now = Local(4, 20);
+        await loop.TickAsync(default); // the normal slot still runs
+        await loop.TickAsync(default); // one backup at a time
+        Assert.Equal(3, _runs.Count);
+        Assert.Contains(("Photos", ScheduledTaskKind.Backup, Local(4, 20)), _runs);
     }
 
     [Fact]
