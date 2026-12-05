@@ -133,8 +133,10 @@ public sealed class S54_EditorialMinimumWidth : ScenarioBase
             await ctx.Driver.PumpAsync(100);
             var menu = Assert.IsType<MenuFlyout>(delete.Flyout);
             Assert.True(menu.IsOpen);
-            var extraActions = menu.Items.OfType<MenuItem>().ToArray();
-            Assert.Equal(new[] { "Edit backup settings", "Remove backup…" }, extraActions.Select(i => i.Header));
+            Assert.Equal(new[] { "Edit backup settings", "Move up", "Move down", "Remove backup…" },
+                menu.Items.OfType<MenuItem>().Select(i => i.Header));
+            // Moving only changes the order (U304); setup and removal wait for a run.
+            var extraActions = menu.Items.OfType<MenuItem>().Where(i => i.Header is "Edit backup settings" or "Remove backup…").ToArray();
             Assert.All(extraActions, i => Assert.NotNull(i.Command));
             cardVm.IsRunning = true; ctx.Driver.Pump();
             Assert.All(extraActions, i => Assert.False(i.IsEnabled));
