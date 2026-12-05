@@ -463,6 +463,9 @@ public class ScreenshotTests
         ServiceLocator.Config.Update(cfg =>
         {
             cfg.Backups.Clear();
+            // Alphabetical, as on a fresh install: an earlier test may have
+            // moved a backup and saved the order (U304).
+            cfg.BackupsInSavedOrder = false;
             cfg.Destinations.Clear();
             cfg.Preferences.Accent = AccentColor.Ocean;
         });
