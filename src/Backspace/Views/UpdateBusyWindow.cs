@@ -62,7 +62,7 @@ internal sealed class UpdateBusyWindow : Window
 
         var note = new TextBlock
         {
-            Text = "Stopping is safe: a stopped backup or check runs again at its next time, and a backup only sends what changed. "
+            Text = "Stopping is safe: a backup resumes by itself once Backspace has restarted, going on from what it had finished, and a check runs again later. "
                  + "Your settings stay in place; mounted snapshots close when Backspace restarts.",
             TextWrapping = TextWrapping.Wrap,
         };

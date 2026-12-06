@@ -33,6 +33,9 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     internal Func<System.Collections.Generic.IReadOnlyList<string>> RunningWork { get; set; } = MainWindow.DescribeRunningWork;
     /// <summary>Stops what runs, for the update. Replaceable in tests.</summary>
     internal Func<Task> StopWork { get; set; } = MainWindow.StopWorkForUpdateAsync;
+    /// <summary>Undoes what <see cref="StopWork"/> held back, when you choose
+    /// not to update after all (U322). Replaceable in tests.</summary>
+    internal Action ResumeWork { get; set; } = MainWindow.ResumeAfterUpdateAbandoned;
     /// <summary>Asks what to do while work runs. Replaceable in tests.</summary>
     internal Func<System.Collections.Generic.IReadOnlyList<string>, string, Task<BusyChoice>> AskWhenBusy { get; set; } = AskAsync;
     internal static TimeSpan WaitPoll = TimeSpan.FromSeconds(5);
@@ -381,6 +384,12 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
                 : $"Restarting to Backspace {version}…";
         }
         Say();
+        // What you chose to wait for (U322): once it has ended, work that
+        // started meanwhile (a data check after the backup, the next
+        // scheduled backup) is interrupted instead of waited for; it resumes
+        // after the update. An automatic update waits for the window to
+        // close too, so it never stops anything.
+        var waitedFor = RunningWork().ToHashSet(StringComparer.Ordinal);
         _ = Task.Run(async () =>
         {
             try
@@ -388,10 +397,20 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
                 while (!waiting.IsCancellationRequested)
                 {
                     await Task.Delay(WaitPoll, waiting.Token);
-                    var restarted = await Dispatcher.UIThread.InvokeAsync(() =>
+                    var restarted = await Dispatcher.UIThread.InvokeAsync(async () =>
                     {
                         if (waiting.IsCancellationRequested) return true;
                         if (TryRestart()) { IsWaitingForWork = false; return true; }
+                        var running = RunningWork();
+                        if (!_automatic && waitedFor.Count > 0 && running.Count > 0 && !running.Any(waitedFor.Contains))
+                        {
+                            AppLogger.For<WindowsUpdateViewModel>().Information("What the update waited for has ended; stopping what started since: {Work}", Join(running));
+                            Status = $"Stopping {Join(running)}, which started meanwhile…";
+                            await StopWork();
+                            if (waiting.IsCancellationRequested) return true;
+                            if (TryRestart()) { IsWaitingForWork = false; return true; }
+                            waitedFor = RunningWork().ToHashSet(StringComparer.Ordinal);
+                        }
                         Say();
                         return false;
                     });
@@ -407,6 +426,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     private void CancelWaiting()
     {
         _waiting?.Cancel();
+        ResumeWork();
         _automatic = false;
         IsWaitingForWork = false;
         StatusIsWarning = false;

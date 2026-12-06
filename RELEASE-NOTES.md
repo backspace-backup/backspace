@@ -1,4 +1,12 @@
-## What's new in 1.1.95
+## What's new in 1.1.96
+
+- **Stopping work to install an update interrupts it, and nothing else starts.** "Stop it and restart now" stopped a first backup after its first source, and a data check started at once: the update waited for the check, and the backup showed "Stopped by you" with a warning. Now the backup is interrupted, with no warning, and resumes by itself after the update, going on from the sources it had finished; nothing new starts meanwhile. With "Restart when done", work that starts once the awaited work has ended is interrupted the same way instead of waited for.
+
+- **Checks wait until the first backup has run to its end.** A first backup stopped after one of its sources no longer counts: no scheduled check or cleanup runs on it, and no check follows it.
+
+- **A backup you stop after one of its sources is no warning.** It reads "Stopped by you", and the backup's status stays that of its last complete run.
+
+### From 1.1.95
 
 - **A realistic time left when a first backup resumes.** It first reads again what the interrupted attempt stored, fast and without upload, and said "about 29m left" for 504 GB to Google Drive. That part now counts at the disk's pace and the rest at the pace of new data (the line says "reading again what was already stored"); the sources still to come use the pace of new data too.
 
