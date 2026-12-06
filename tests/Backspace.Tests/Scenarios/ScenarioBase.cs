@@ -35,7 +35,10 @@ public abstract class ScenarioBase
     {
         var previousQuit = Backspace.App.QuitRequested;
         var previousForceQuit = Backspace.App.ForceQuitRequested;
-        using var ctx = new ScenarioContext(ScenarioName, _secrets);
+        // Not "using": a failed cleanup after a failed scenario hid the
+        // scenario's own error (U331: E64 on macOS said only that work was
+        // still running).
+        var ctx = new ScenarioContext(ScenarioName, _secrets);
         try
         {
             await ctx.PrepareAsync();
@@ -56,6 +59,8 @@ public abstract class ScenarioBase
         catch (Exception ex)
         {
             ctx.Report.MarkFailed(ex.Message);
+            try { ctx.Dispose(); }
+            catch (Exception cleanup) when (!ReferenceEquals(cleanup, ex)) { throw new AggregateException(ex, cleanup); }
             throw;
         }
         finally
