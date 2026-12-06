@@ -1,6 +1,10 @@
-## What's new in 1.1.94
+## What's new in 1.1.95
 
-- **The bar of a backup of several drives matches their sizes.** With C:\ (146 GB) done and D:\ (622 GB) at 19%, it said 51% instead of 34%: until D:\'s size was known each drive counted the same, and the bar never went back below what it had shown.
+- **A realistic time left when a first backup resumes.** It first reads again what the interrupted attempt stored, fast and without upload, and said "about 29m left" for 504 GB to Google Drive. That part now counts at the disk's pace and the rest at the pace of new data (the line says "reading again what was already stored"); the drives still to come use the pace of new data too.
+
+### From 1.1.94
+
+- **The bar of a backup of several drives matches their sizes.** With C:\ (146 GB) done and D:\ (622 GB) at 19%, it said 51% instead of 34%: the background service running the backup didn't use the size the card showed for D:\, so each drive counted the same, and the bar never went back below what it had shown.
 
 ### From 1.1.93
 

@@ -855,6 +855,9 @@ public sealed class BackupProgressService
             _overallFloor = 0;
             _floorBasis = double.NaN;
             _wholePace.Clear();
+            _wholePrevious = null;
+            _wholeNewDone = 0;
+            _wholeNewTime = TimeSpan.Zero;
             _wholeShown = null;
             _wholeTotal = 0;
             Whole = "";
@@ -870,6 +873,9 @@ public sealed class BackupProgressService
 
         // The whole backup's bytes done over the last half hour, for its pace.
         private readonly Queue<(DateTime At, double Done)> _wholePace = new();
+        private (DateTime At, double Done, string? Source)? _wholePrevious;
+        private double _wholeNewDone;
+        private TimeSpan _wholeNewTime;
         private (DateTime At, double Seconds)? _wholeShown;
         private double _wholeTotal;
 
@@ -894,17 +900,33 @@ public sealed class BackupProgressService
                 else if (!ended) waiting += size * (1 - Math.Clamp(s.PercentComplete, 0, 100) / 100);
             }
             // A size learned or corrected changes what "done" means: the pace starts again.
-            if (total != _wholeTotal) { _wholePace.Clear(); _wholeTotal = total; }
-            if (_wholePace.Count == 0 || _wholePace.Last().Done != done) _wholePace.Enqueue((now, done));
-            while (_wholePace.Count > 2 && now - _wholePace.ElementAt(1).At >= WholePaceWindow) _wholePace.Dequeue();
+            if (total != _wholeTotal) { _wholePace.Clear(); _wholeTotal = total; _wholePrevious = null; _wholeNewDone = 0; _wholeNewTime = TimeSpan.Zero; }
+            // The pace of the sources to come is that of new data: the time and
+            // bytes spent reading again what an interrupted attempt stored are
+            // left out (U315: D: read again at the disk's pace said 29m for 504 GB).
+            // Only the running source's own progress counts: a source counted
+            // as done at once (finished before a run cut short, U314) or
+            // completed at its end is no pace.
+            var runningDetail = running?.Cells.Values.FirstOrDefault(c => c.IsRunning)?.Detail ?? "";
+            var rereading = runningDetail.Contains(BackupLiveProgress.RereadingText, StringComparison.Ordinal);
+            var runningDone = running is null ? 0 : SourceWeightBytes[running.SourcePath] * Math.Clamp(running.PercentComplete, 0, 100) / 100;
+            if (_wholePrevious is { } prior && prior.Source == running?.SourcePath && runningDone >= prior.Done && !rereading)
+            {
+                _wholeNewDone += runningDone - prior.Done;
+                _wholeNewTime += now - prior.At;
+            }
+            _wholePrevious = (now, runningDone, running?.SourcePath);
+            if (!rereading && (_wholePace.Count == 0 || _wholePace.Last().Done != _wholeNewDone)) _wholePace.Enqueue((DateTime.MinValue + _wholeNewTime, _wholeNewDone));
+            while (_wholePace.Count > 2 && _wholePace.Last().At - _wholePace.ElementAt(1).At >= WholePaceWindow) _wholePace.Dequeue();
             TimeSpan? left = null;
             var runningLeft = running is null ? TimeSpan.Zero
                 : BackupLiveProgress.LeftOf(running.Cells.Values.FirstOrDefault(c => c.IsRunning)?.Detail ?? "");
             if (runningLeft is { } current)
             {
                 if (waiting <= 0) left = current;
-                else if (_wholePace.Peek() is var first && now - first.At >= TimeSpan.FromMinutes(1) && done > first.Done)
-                    left = current + TimeSpan.FromSeconds(waiting / ((done - first.Done) / (now - first.At).TotalSeconds));
+                else if (_wholePace.Count >= 2 && _wholePace.Peek() is var first && _wholePace.Last() is var last
+                    && last.At - first.At >= TimeSpan.FromMinutes(1) && last.Done > first.Done)
+                    left = current + TimeSpan.FromSeconds(waiting / ((last.Done - first.Done) / (last.At - first.At).TotalSeconds));
             }
             if (left is { } estimate)
             {

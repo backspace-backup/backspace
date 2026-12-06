@@ -74,6 +74,8 @@ public sealed partial class ResticEngine
         liveProgress.Preparation = preparation;
         // No earlier backup here: every file read is backed up (U280).
         liveProgress.FirstBackup = previous is null;
+        // An interrupted first backup: how far it read, and its pace of new data (U315).
+        if (previous is null) ResumeFirstBackup(liveProgress, planId, ct);
         liveProgress.Reading = () => snapshotTurn?.Dispose();
         liveProgress.HeldBack = () => snapshotTurn?.Dispose();
         var resticStarted = DateTime.UtcNow;
@@ -96,6 +98,7 @@ public sealed partial class ResticEngine
             var again = new BackupLiveProgress(ExpectedSize(backup, sourcePath, ct),
                 SentBytesMeter(destination, () => Volatile.Read(ref resticProcess)), changes)
                 { FirstBackup = previous is null };
+            if (previous is null) ResumeFirstBackup(again, planId, ct);
             again.Reading = () => retryTurn.Dispose();
             again.HeldBack = () => retryTurn.Dispose();
             resticStarted = DateTime.UtcNow;
@@ -120,6 +123,7 @@ public sealed partial class ResticEngine
         // the next one then lists the plan's snapshots for its parent.
         if (saved || summary is not null && status is BackupRunStatus.Success or BackupRunStatus.Warning)
             MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, ct, incomplete: terminalStatus == TerminalStatus.Warning);
+        if (saved && previous is null) MaintenanceRecords.FirstBackupDone(planId, ct);
         // Every file read: the snapshot cleanup keeps while later ones miss files (U292).
         if (saved && terminalStatus == TerminalStatus.Success)
             MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, snapshotId!, ct);
@@ -221,6 +225,17 @@ public sealed partial class ResticEngine
                 ? new() { string.IsNullOrWhiteSpace(details) ? $"Backup result: {terminalStatus}." : details }
                 : new(),
         };
+    }
+
+    /// <summary>A first backup after interrupted attempts (U315): they read
+    /// this far, so up to there the data is stored and read again without
+    /// upload; the time left counts that part apart. Recorded once a minute.</summary>
+    private static void ResumeFirstBackup(BackupLiveProgress progress, string planId, CancellationToken ct)
+    {
+        var (reached, pace) = MaintenanceRecords.FirstBackupAttempts(planId, ct);
+        progress.StoredBefore = reached;
+        progress.NewDataPaceBefore = pace;
+        progress.Reached = (bytes, newPace) => MaintenanceRecords.FirstBackupReached(planId, bytes, newPace, CancellationToken.None);
     }
 
     /// <summary>restic's backup itself, with its live progress, and what it
