@@ -719,7 +719,12 @@ backup to compare with: the engine reads every file to find what the storage
 already holds. On a first backup the time left follows the pace of the last
 half hour: everything is read in full, and folders of small files are read
 much more slowly than folders of large ones, so a shorter pace swung the
-estimate from hours to days within minutes. On later backups it follows the
+estimate from hours to days within minutes. A first backup that was
+interrupted first reads again what it had stored, at the disk's pace and
+without upload; the line says "reading again what was already stored", and
+its time left counts that part at the disk's pace and the rest at the pace of
+new data the earlier attempt measured (Backspace notes how far each attempt
+read). Without that note, no time left is shown until new data is sent. On later backups it follows the
 pace of the last five minutes, or of the last minute when that is slower: the engine can't tell which of the
 remaining files are new, so a large changed file lengthens the estimate, and
 it shortens again when the pace picks up. The time shown eases towards each new
@@ -731,7 +736,7 @@ own percentage is beside it, so the one in progress is the one not yet at
 100%; the line under the bar is the whole backup's: what is done of all the
 sources and the time left for all of them, for example "92 of ~980 GB · about
 9h 30m left". That time left is the running source's own estimate plus the sources
-still to come at the pace of the last half hour. The bar's percentage weighs
+still to come at the pace of new data over the last half hour. The bar's percentage weighs
 each source by its size (the last backup's, or the estimate; on a first backup,
 counted as it starts, seconds for a drive). The bar never goes back, except
 when a size becomes known or is corrected: then it shows the true share at

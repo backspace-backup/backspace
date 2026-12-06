@@ -136,6 +136,30 @@ internal static class MaintenanceRecords
     internal static void SourcesReconcile(string key, string sources, CancellationToken ct = default)
         => Update(file => file.Sources[key] = sources, ct);
 
+    // ---- a first backup cut short (U315) ----
+
+    /// <summary>How far this plan's interrupted first backups read (bytes) and
+    /// the pace of new data they measured (bytes a second): the next attempt
+    /// reads that far again without upload, then goes on at that pace.</summary>
+    internal static (long Reached, double? NewDataPace) FirstBackupAttempts(string planId, CancellationToken ct = default)
+    {
+        var plans = ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p : null).Where(p => p is not null).ToList();
+        return (plans.Select(p => p!.FirstBackupReachedBytes ?? 0).DefaultIfEmpty(0).Max(),
+            plans.Select(p => p!.NewDataBytesPerSecond).FirstOrDefault(v => v is > 0));
+    }
+
+    internal static void FirstBackupReached(string planId, long bytes, double? newDataPace, CancellationToken ct = default)
+        => Update(file =>
+        {
+            var plan = Plan(file, planId);
+            plan.FirstBackupReachedBytes = Math.Max(plan.FirstBackupReachedBytes ?? 0, bytes);
+            if (newDataPace is > 0) plan.NewDataBytesPerSecond = newDataPace;
+        }, ct);
+
+    /// <summary>The first backup finished: nothing is read again any more.</summary>
+    internal static void FirstBackupDone(string planId, CancellationToken ct = default)
+        => Update(file => { var plan = Plan(file, planId); plan.FirstBackupReachedBytes = null; plan.NewDataBytesPerSecond = null; }, ct);
+
     // ---- a backup's pass over its sources (U314) ----
 
     /// <summary>A pass over every source and destination of the backup
@@ -289,6 +313,10 @@ internal static class MaintenanceRecords
         [JsonPropertyName("lastCompleteUtc")] public DateTime? LastCompleteUtc { get; set; }
         [JsonPropertyName("lastCompleteSnapshotId")] public string? LastCompleteSnapshotId { get; set; }
         [JsonPropertyName("lastBackupIncomplete")] public bool? LastBackupIncomplete { get; set; }
+        /// <summary>How far interrupted first backups read (U315).</summary>
+        [JsonPropertyName("firstBackupReachedBytes")] public long? FirstBackupReachedBytes { get; set; }
+        /// <summary>Their pace of new data, bytes a second (U315).</summary>
+        [JsonPropertyName("newDataBytesPerSecond")] public double? NewDataBytesPerSecond { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement>? Other { get; set; }
     }
 }
