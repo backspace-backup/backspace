@@ -716,6 +716,8 @@ workflow (`cross-platform-tests.yml`) runs the suite on GitHub's
 keeps the results and scenario screenshots as artifacts. A failed test fails
 the run (U331: the step was allowed to fail, so a green run hid 11 failures on
 Linux and an aborted macOS run). Its `filter` input runs only some tests.
+`PlatformParityTests` checks that every source file branching on the system is
+in [PLATFORM-PARITY.md](PLATFORM-PARITY.md) with what macOS and Linux do (U330).
 Screenshots are
 compared with their references on Windows only: the references are Windows
 renders.

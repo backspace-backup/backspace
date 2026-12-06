@@ -737,7 +737,9 @@
                     <CheckBox Name="OnlyOnAcPower" IsChecked="{Binding SkipOnBattery}" Content="Run only while on AC power"
                               Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                     <CheckBox Name="OnlyUnmetered" IsChecked="{Binding AbortOnMeteredNetwork}" Content="Run only while on an unmetered connection"
-                              Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                              Foreground="{DynamicResource BS.Brush.FgPrimary}" IsEnabled="{x:Static vm:BackupEditorViewModel.CanTellMetered}"/>
+                    <TextBlock Name="MeteredUnknown" Classes="helper" TextWrapping="Wrap" Margin="28,-6,0,0"
+                               IsVisible="{x:Static vm:BackupEditorViewModel.CannotTellMetered}" Text="{x:Static vm:BackupEditorViewModel.MeteredUnknown}"/>
                     <TextBlock Name="ConditionsScope" Classes="helper" TextWrapping="Wrap"
                                Text="A run waits until these are met, and stops if they no longer are; it then runs again as soon as they are. They apply to the backup, its cleanup and its checks (a check can have its own, under Checks). A destination on this computer (a folder or a drive) never waits for the network: only cloud and network destinations do, and one that can't be reached is tried again when the network changes. A missed run runs as soon as possible."/>
 
@@ -878,7 +880,9 @@
                                 <CheckBox Name="FollowsBackupConditions" IsChecked="{Binding FollowsBackup}" Content="Same conditions as the backup"/>
                                 <WrapPanel IsVisible="{Binding OwnConditions}" Margin="28,0,0,0">
                                   <CheckBox IsChecked="{Binding SkipOnBattery}" Content="Run only while on AC power" Margin="0,0,18,0"/>
-                                  <CheckBox IsChecked="{Binding UnmeteredOnly}" Content="Run only while on an unmetered connection"/>
+                                  <CheckBox IsChecked="{Binding UnmeteredOnly}" Content="Run only while on an unmetered connection"
+                                            IsEnabled="{x:Static vm:BackupEditorViewModel.CanTellMetered}" ToolTip.ShowOnDisabled="True"
+                                            ToolTip.Tip="{x:Static vm:BackupEditorViewModel.MeteredUnknown}"/>
                                 </WrapPanel>
                               </StackPanel>
                             </StackPanel>

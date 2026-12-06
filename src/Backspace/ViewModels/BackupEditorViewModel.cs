@@ -56,6 +56,13 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     private bool _useVss;
     [ObservableProperty] private bool _vssDisabledAcknowledged;
     public bool ShowVssWarning => OperatingSystem.IsWindows() && !UseVss;
+
+    /// <summary>U331: whether this computer says a connection is metered; where
+    /// it doesn't (macOS, Linux without NetworkManager) the box is greyed and
+    /// says why, instead of doing nothing.</summary>
+    public static bool CanTellMetered => Services.MeteredNetworkWatchdog.IsSupportedOnThisPlatform;
+    public static bool CannotTellMetered => !CanTellMetered;
+    public const string MeteredUnknown = "This computer doesn't tell programs whether a connection is metered (macOS, or Linux without NetworkManager), so Backspace can't wait for an unmetered one here.";
     partial void OnUseVssChanged(bool value) => VssDisabledAcknowledged = false;
     [ObservableProperty] private bool _excludeCloudFiles;
     [ObservableProperty] private string _keepPolicy;

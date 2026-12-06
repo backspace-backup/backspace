@@ -266,7 +266,9 @@ then runs again as soon as it is.
   for a minute. A shorter switch (a loose plug, a dock, a power blip)
   doesn't stop it, and its log notes that it carried on.
 - **Run only while on an unmetered connection**: the same for a metered
-  connection (a phone's hotspot, a capped mobile plan). It concerns only the
+  connection (a phone's hotspot, a capped mobile plan). On Linux the answer
+  comes from NetworkManager; macOS doesn't tell programs whether a connection
+  is metered, so there the box is greyed and says why. It concerns only the
   backup's cloud and network destinations (cloud, SFTP, S3, a network share):
   a destination on this computer (a folder or an external drive) never waits
   for the network. A network share reached through a VPN such as Tailscale

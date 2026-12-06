@@ -1,5 +1,7 @@
 ## What's new in 1.1.100
 
+- **On macOS and Linux, "Run only while on AC power" works.** The computer was never seen on battery there, so the box did nothing. On Linux, "Run only while on an unmetered connection" works too, from NetworkManager; on macOS, which doesn't tell programs, the box is greyed and says why.
+
 - **On macOS and Linux, folders can be unticked inside a ticked one.** Unticking a folder there said Backspace couldn't leave it out; the rule now names it from the top of the computer's folders.
 
 - **The list of a backup's largest files shows clean paths on macOS and Linux** ("profile/Videos", not "profile//Videos"). In a narrow window, the summary moves below the folder's path and **Exclude this folder** instead of covering the button.

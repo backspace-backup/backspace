@@ -845,7 +845,8 @@ internal static class ScheduleConditions
 #if WINDOWS
         if (OperatingSystem.IsWindows()) return Platform.Windows.WindowsMeteredNetworkProbe.MeteredNow();
 #endif
-        return false;
+        // U331: Linux too (NetworkManager); macOS doesn't say.
+        return Platform.Unix.UnixConditions.Metered() ?? false;
     }
 
     internal static bool NetworkAvailable()
@@ -894,7 +895,8 @@ internal static class ScheduleConditions
             // ACLineStatus: 0 offline, 1 online, 255 unknown (desktops report online).
             return GetSystemPowerStatus(out var status) && status.ACLineStatus == 0;
 #endif
-        return false;
+        // U331: macOS and Linux too; before, never on battery there.
+        return Platform.Unix.UnixConditions.OnBattery() ?? false;
     }
 
 #if WINDOWS
