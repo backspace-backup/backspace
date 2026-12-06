@@ -12,6 +12,11 @@ name: Cross-platform tests
 
 on:
   workflow_dispatch:
+    inputs:
+      filter:
+        description: Only the tests matching this dotnet test filter (empty runs all)
+        required: false
+        default: ""
   push:
     branches: [main]
   schedule:
@@ -76,6 +81,7 @@ jobs:
           BACKSPACE_E2E_NONINTERACTIVE: '1'
         run: >
           dotnet test tests/Backspace.Tests --no-build --nologo
+          ${{ inputs.filter && format('--filter "{0}"', inputs.filter) || '' }}
           --logger "trx;LogFileName=results.trx"
           --logger "console;verbosity=normal"
           --results-directory test-results
