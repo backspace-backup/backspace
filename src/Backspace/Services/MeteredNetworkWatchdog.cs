@@ -13,13 +13,10 @@ namespace Backspace.Services;
 /// metered state so the caller can cancel the running backup.
 ///
 /// <para>
-/// Windows: a real probe via <c>Windows.Networking.Connectivity</c>
-/// — the only OS that exposes a first-class "is this network
-/// metered?" API. macOS / Linux: no equivalent OS-level signal, so
-/// the watchdog runs as a no-op (returns immediately when started)
-/// and the user-facing toggle remains in the UI for parity but
-/// has no effect. A future enhancement could add manual "treat
-/// these SSIDs / interface names as metered" allow/deny lists.
+/// Windows: a real probe via <c>Windows.Networking.Connectivity</c>.
+/// Linux: NetworkManager's Metered property (U331). macOS doesn't tell
+/// programs outside its Network framework: the watchdog is inert there and
+/// the editor greys the box with the reason (U335).
 /// </para>
 ///
 /// Runs only for the duration of a RunAsync call; no global lifecycle.
@@ -48,7 +45,7 @@ public sealed class MeteredNetworkWatchdog
     /// toggle disabled with an explanatory tooltip on macOS / Linux
     /// rather than silently doing nothing.
     /// </summary>
-    public static bool IsSupportedOnThisPlatform => PlatformInfo.IsWindows;
+    public static bool IsSupportedOnThisPlatform => PlatformInfo.IsWindows || Platform.Unix.UnixConditions.CanTellMetered;
 
     /// <summary>Invoked when we transition into metered state.</summary>
     public event Action<string>? MeteredDetected;
@@ -71,6 +68,8 @@ public sealed class MeteredNetworkWatchdog
 #if WINDOWS
         if (PlatformInfo.IsWindows) return Platform.Windows.WindowsMeteredNetworkProbe.RunAsync(this, ct);
 #endif
+        // U331: Linux with NetworkManager.
+        if (!PlatformInfo.IsWindows && Platform.Unix.UnixConditions.CanTellMetered) return Platform.Unix.UnixConditions.WatchMeteredAsync(this, ct);
         _log.Debug("Metered-network probe is unavailable on {Platform}; watchdog is inert.", PlatformInfo.DisplayPlatform);
         return Task.CompletedTask;
     }

@@ -1,0 +1,135 @@
+# Platform parity
+
+Backspace is built for Windows, macOS and Linux. The owner, 6 December 2026
+(U330): "It is a systemic failure that you did not ensure feature parity
+across platforms, please fix this so it never happens again." Sleep detection
+had been written for Windows only, while the settings it served showed on
+every system; "Run only while on AC power" and "Run only while on an unmetered
+connection" were shown on macOS and Linux and did nothing there.
+
+## The rule
+
+A feature, or a fix, works on all three systems, or the app says plainly where
+it doesn't. Never a setting that is shown and silently does nothing.
+
+- **Write it for all three.** Each system's way of doing it, or one way that
+  works on all of them. Code that only runs on one system (`#if WINDOWS`,
+  `OperatingSystem.IsWindows()` and the like) needs its macOS and Linux side
+  in the same change.
+- **When a system can't do it**, the control is greyed or hidden there with
+  the reason, and the gap is a record on the Review desk, listed below.
+- **Test it on all three.** The "Cross-platform tests" workflow runs the suite
+  on GitHub's Windows, macOS and Linux machines after every push and fails
+  when a test fails. A test that only applies to one system says why it skips
+  the others.
+- **The register below is checked.** `PlatformParityTests` lists every source
+  file that branches on the system and fails when one is missing from this
+  table or its number of branches changed. Adding a branch means stating here
+  what macOS and Linux do.
+
+## Gaps
+
+What macOS and Linux don't have yet. Each is a Review desk record.
+
+| Gap | Windows | macOS and Linux now |
+|---|---|---|
+| Background service (U332) | Backups run in a system service, before sign-in and for folders this account can't read | The app runs them, started at sign-in (LaunchAgent, XDG autostart) |
+| Opening a backup as a drive (U333) | WinFsp mount | Not offered |
+| Online-only cloud files (U334) | Skipped without downloading (Backspace's restic) | macOS File Provider files are read, which downloads them |
+| Metered connection on macOS (U335) | Detected | Linux: NetworkManager's answer. macOS: the box is greyed with the reason |
+| Explorer right-click menu (U336) | "Back up with Backspace" | Not offered (Finder, Files) |
+| Alert sounds (U337) | System sounds | Silent; the notification still shows |
+| Snapshots of open files (U338) | Windows shadow copies | Files are read as they are (APFS, btrfs and LVM snapshots not used) |
+| Remove from this computer (U339) | Settings removes the service, tasks and files | Not offered |
+
+## Register
+
+Every source file that branches on the system, its number of branches
+(`#if WINDOWS`, `OperatingSystem.IsWindows/IsMacOS/IsLinux()`,
+`PlatformInfo.IsWindows/IsMacOS/IsLinux`), and what macOS and Linux do. Files
+under `Services/Platform/Windows/` are the Windows side of these and are not
+listed.
+
+| File | Branches | macOS and Linux |
+|---|---|---|
+| `App.axaml.cs` | 14 | No background service, WinFsp or service notifications (gaps U332, U333) |
+| `Program.cs` | 9 | macOS: moved out of App Translocation; update recovery and service command lines are Windows only (no service: U332) |
+| `Services/AppLogger.cs` | 1 | The terminal is inherited; Windows allocates a console |
+| `Services/AppPaths.cs` | 1 | The settings folder is made private to the account (Unix file mode) |
+| `Services/BackupLiveProgress.cs` | 1 | Paths are already Unix paths |
+| `Services/BackupOrchestrator.CellLoop.cs` | 1 | No shadow-copy confirmation (gap U338) |
+| `Services/BackupScheduler.cs` | 6 | AC power and metered from `UnixConditions`; the schedule looks every minute instead of waiting for Windows' notifications |
+| `Services/BackupVerifier.cs` | 2 | Paths compared with case |
+| `Services/CloudFileBehavior.cs` | 1 | No online-only detection (gap U334) |
+| `Services/ComputerClaim.cs` | 4 | Linux: machine-id; macOS: IOPlatformUUID and the computer name |
+| `Services/ConfigStore.cs` | 1 | Paths compared with case |
+| `Services/CrossProcessGate.cs` | 3 | A named mutex instead of a semaphore |
+| `Services/DesktopBackupRun.cs` | 2 | Runs in the app (no service: U332) |
+| `Services/DesktopSchedule.cs` | 8 | The app's own schedule; sign-in start set up per system |
+| `Services/DownloadsRelocation.cs` | 15 | Each system's Downloads and Documents folders, alerts and program bundle |
+| `Services/DriveRepositoryGuard.cs` | 2 | Drive letters don't exist; a missing drive's folder is not there |
+| `Services/DropboxAuthProbe.cs` | 1 | The probe's file private to the account |
+| `Services/DuplicacyFilterConverter.cs` | 2 | Rules from `/` instead of `?:` |
+| `Services/EngineInstallation.cs` | 4 | No `.exe`; each system's restic and rclone downloads, made executable |
+| `Services/FileAccessRetry.cs` | 1 | Locks are advisory: nothing to wait for |
+| `Services/FileReplacementErrors.cs` | 1 | Locks are advisory: nothing to wait for |
+| `Services/FilterTranslator.cs` | 4 | Rules match with case, rooted at `/` |
+| `Services/KillOnExitJobObject.cs` | 2 | No job object; `OwnedProcessRegistry` ends what an earlier run left |
+| `Services/LogStore.cs` | 6 | No service logs to merge (U332); paths compared with case |
+| `Services/MaintenanceCoordinator.cs` | 1 | No service lock folder (U332) |
+| `Services/MeteredNetworkWatchdog.cs` | 4 | Linux: NetworkManager, looked at every minute; macOS: not available (gap U335) |
+| `Services/NotificationService.cs` | 5 | No sounds (gap U337); the window shows as on Windows |
+| `Services/OwnedProcessRegistry.cs` | 2 | The program path from the process itself |
+| `Services/PickerExclusions.cs` | 1 | Rules name a folder from `/` (U331) |
+| `Services/Platform/PlatformInfo.cs` | 3 | Where the system is named |
+| `Services/Platform/Unix/FileKeySecretsEncryption.cs` | 4 | The macOS and Linux key storage itself |
+| `Services/Platform/Unix/UnixConditions.cs` | 3 | AC power and metered connection on macOS and Linux (U331) |
+| `Services/RcloneConfigBuilder.cs` | 2 | The file private to the account |
+| `Services/RecommendedFilters.cs` | 2 | The recommended rules in each system's folders |
+| `Services/ResticEngine.Direct.cs` | 5 | No shadow copies (U338) or online-only count (U334) |
+| `Services/ResticEngine.cs` | 13 | Paths compared with case; no shadow-copy flags (U338); files private to the account |
+| `Services/ResticRunner.cs` | 8 | restic is stopped with signals instead of a console break and job object |
+| `Services/ResticUriResolver.cs` | 1 | A drive is a folder under `/Volumes` or `/media`, not a label to look up |
+| `Services/RestoreOutputTransaction.cs` | 5 | Paths compared with case |
+| `Services/SecretsStore.cs` | 2 | The vault private to the account |
+| `Services/ServiceLocator.cs` | 4 | No snapshot mounts (U333) or service activity (U332) |
+| `Services/ServiceMeasuredSizes.cs` | 2 | No service sizes (U332) |
+| `Services/SessionTaskControl.cs` | 9 | No service (U332); sign-in sessions not read |
+| `Services/ShellIntegrationService.cs` | 9 | Not offered (gap U336) |
+| `Services/SignInStart.cs` | 5 | macOS: a LaunchAgent; Linux: XDG autostart |
+| `Services/SingleInstanceCoordinator.cs` | 3 | The mutex name without `Local\`; paths with case |
+| `Services/SleepWake.cs` | 10 | Each system's two clocks (U330) |
+| `Services/SnapshotReaders.cs` | 1 | No service lock folder (U332) |
+| `Services/StateFileLock.cs` | 2 | Paths compared with case; any lock error waits |
+| `Services/TaskSchedulerService.cs` | 5 | The app's own schedule (no service: U332) |
+| `Services/UpdateChecker.cs` | 1 | Installs where it can; otherwise says an update is out |
+| `Services/VaultGate.cs` | 1 | No service to unlock (U332) |
+| `Services/VaultKeyCache.cs` | 3 | The file key store, private to the account |
+| `Services/VolumeDetector.cs` | 1 | No drive letters or labels to check |
+| `Services/VssElevationCoordinator.cs` | 2 | No shadow copies (U338) |
+| `Services/VssElevationPolicy.cs` | 4 | No shadow copies (U338) |
+| `Services/WebDav/DirectorySnapshotTreeProvider.cs` | 1 | Names compared with case |
+| `Services/WebDav/MountedSnapshotRegistry.cs` | 1 | Not offered (gap U333) |
+| `Services/WinFsp/WinFspInstaller.cs` | 1 | Not offered (gap U333) |
+| `Services/WinFsp/WinFspMountCoordinator.cs` | 1 | Not offered (gap U333) |
+| `Services/WinFsp/WinFspNativeLoader.cs` | 1 | Not offered (gap U333) |
+| `Services/WinFsp/WinFspRuntimeDetector.cs` | 2 | Not offered (gap U333) |
+| `Services/WindowsShadowCopyLoss.cs` | 1 | No shadow copies (U338) |
+| `Services/WindowsUpdatePackage.cs` | 9 | The macOS app bundle and the Linux program, checked and replaced |
+| `Services/WindowsUpdateRuntime.cs` | 13 | Installs in place, the macOS bundle as a whole; no recovery launcher needed |
+| `ViewModels/AdministratorAccessChoice.cs` | 1 | Not offered: no service (U332) |
+| `ViewModels/BackgroundBackupViewModel.cs` | 2 | Says the service is Windows only (U332) |
+| `ViewModels/BackupCardViewModel.cs` | 7 | No service runs (U332) or mounts (U333) |
+| `ViewModels/BackupEditorViewModel.cs` | 2 | No shadow-copy warning (U338); rule examples from `/` |
+| `ViewModels/BackupsViewModel.cs` | 8 | No administrator access or service runs (U332) |
+| `ViewModels/DestinationEditorViewModel.cs` | 3 | No mapped drive letters or service (U332) |
+| `ViewModels/LogsViewModel.cs` | 7 | No service runs (U332) |
+| `ViewModels/MainWindowViewModel.cs` | 1 | No shadow-copy warning (U338) |
+| `ViewModels/ManualRunConditions.cs` | 2 | Looks every 15 seconds instead of waiting for Windows' power and network notifications |
+| `ViewModels/SettingsViewModel.cs` | 4 | Sign-in start paths with case; Remove from this computer not offered (gap U339) |
+| `ViewModels/WindowsUpdateViewModel.cs` | 2 | Updates on all three; the macOS wording names the menu bar |
+| `Views/DisplayClock.cs` | 1 | Windows rendering fix; not needed |
+| `Views/FrameLoop.cs` | 2 | Windows rendering fix; not needed |
+| `Views/MainWindow.axaml.cs` | 6 | Updates don't stop a service (U332) |
+| `Views/NoWhiteFlash.cs` | 1 | Windows rendering fix; not needed |
+| `Views/RetainedFrames.cs` | 1 | Windows rendering fix; not needed |

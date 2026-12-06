@@ -10,8 +10,8 @@ the deeper docs you'll need next.
 A friendly desktop GUI for [restic](https://restic.net/) backups: Backspace
 runs the bundled restic (and rclone, for cloud destinations) itself, with no
 daemon in between. Avalonia-based, single framework-dependent `.exe`,
-portable config folder. Windows is the supported target; macOS / Linux
-compile but the suite has not been exercised on either OS.
+portable config folder. Windows is the main target; macOS and Linux are in
+beta, and the whole test suite runs on all three on GitHub after every push.
 
 **Do not bundle .NET in Windows releases.** The user requires a portable
 executable that offers to install Microsoft's runtime when missing, then
@@ -35,6 +35,16 @@ before changing this design. Optional system integrations (including the
 WinFsp driver needed to mount snapshots) must be explicit; do not describe
 them as requiring no Windows installation or registration.
 
+**Feature parity across Windows, macOS and Linux is a product requirement**
+(owner, 6 December 2026, U330: "It is a systemic failure that you did not
+ensure feature parity across platforms, please fix this so it never happens
+again"). Every feature and fix works on all three, or the app says plainly
+where it doesn't and the gap is a Review desk record; never a setting shown
+that silently does nothing. Code that branches on the system is listed in
+[docs/PLATFORM-PARITY.md](docs/PLATFORM-PARITY.md), which
+`PlatformParityTests` checks, and the cross-platform workflow must pass on
+all three before a change counts as tested there.
+
 The user-facing story lives in [README.md](README.md). This file
 focuses on contributor / agent concerns.
 
@@ -47,6 +57,7 @@ focuses on contributor / agent concerns.
 | Test suite + scenario harness + standing instruction | [docs/TESTING.md](docs/TESTING.md) |
 | Issues, decisions and future work (local, Git-excluded) | [Review desk](http://127.0.0.1:4317/) and [planned work](http://127.0.0.1:4317/roadmap) |
 | Sharp edges (OAuth, the restic runner, WebDAV, bracket-restore) | [docs/GOTCHAS.md](docs/GOTCHAS.md) |
+| Platform parity: the rule, the gaps, the checked register | [docs/PLATFORM-PARITY.md](docs/PLATFORM-PARITY.md) |
 | Icon build pipeline (per-accent ICOs, syncing frames) | [docs/icon.md](docs/icon.md) |
 | Scenario harness deep-dive (how to add a scenario) | [tests/Backspace.Tests/Scenarios/README.md](tests/Backspace.Tests/Scenarios/README.md) |
 | PR conventions | [CONTRIBUTING.md](CONTRIBUTING.md) |
