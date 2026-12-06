@@ -29,19 +29,35 @@ public static class PickerExclusions
 
     /// <summary>The rule that leaves out exactly the folder at
     /// <paramref name="fullPath"/> and everything in it, or null when no rule
-    /// can (a drive root, a network path, a path without a drive letter).</summary>
+    /// can (a drive root, a network path, a relative path). On macOS and
+    /// Linux a folder is named from the top (<c>/home/me/Videos/</c>); until
+    /// 1.1.100 no folder there could be unticked inside a ticked one (U331).</summary>
     public static string? Rule(string fullPath)
     {
         if (string.IsNullOrWhiteSpace(fullPath)) return null;
-        var path = fullPath.Trim().Replace('\\', '/').TrimEnd('/');
-        if (path.Length < 4 || path[1] != ':' || path[2] != '/' || !char.IsAsciiLetter(path[0])) return null;
-        var rule = (char.ToUpperInvariant(path[0]) + ":" + DuplicacyFilterConverter.EscapeNames(path[2..]) + "/").Replace("$", "$$");
+        var trimmed = fullPath.Trim();
+        string rule, folder;
+        if (!OperatingSystem.IsWindows() && trimmed.StartsWith('/') && !trimmed.StartsWith("//", StringComparison.Ordinal))
+        {
+            // A backslash is part of a name here, but restic reads it as an
+            // escape, and Backspace's own matching as a separator.
+            if (trimmed.Contains('\\')) return null;
+            folder = trimmed.TrimEnd('/');
+            if (folder.Length < 2) return null;
+            rule = (DuplicacyFilterConverter.EscapeNames(folder) + "/").Replace("$", "$$");
+        }
+        else
+        {
+            var path = trimmed.Replace('\\', '/').TrimEnd('/');
+            if (path.Length < 4 || path[1] != ':' || path[2] != '/' || !char.IsAsciiLetter(path[0])) return null;
+            folder = char.ToUpperInvariant(path[0]) + path[1..];
+            rule = (folder[..2] + DuplicacyFilterConverter.EscapeNames(folder[2..]) + "/").Replace("$", "$$");
+        }
         // Restic's own matching decides: the folder and what is in it are
         // left out, a sibling whose name starts the same is not.
         var compiled = FilterTranslator.CompileRules(rule);
-        var native = fullPath.Trim().TrimEnd('\\', '/');
         bool Excluded(string p) => FilterTranslator.Evaluate(compiled, FilterTranslator.ResticPath(p)).Excluded;
-        if (!Excluded(native) || !Excluded(native + "\\inside") || Excluded(native + "x")) return null;
+        if (!Excluded(folder) || !Excluded(folder + "/inside") || Excluded(folder + "x")) return null;
         return rule;
     }
 
@@ -50,9 +66,12 @@ public static class PickerExclusions
     public static string? PathOf(string line)
     {
         var rule = line.Trim();
-        if (rule.Length < 5 || rule[1] != ':' || rule[2] != '/' || !rule.EndsWith('/')) return null;
-        var path = rule[..^1].Replace("$$", "$").Replace("[[]", "[").Replace("[*]", "*").Replace("[?]", "?")
-            .Replace('/', Path.DirectorySeparatorChar);
+        if (rule.Length < 3 || !rule.EndsWith('/')) return null;
+        var drive = rule.Length >= 5 && rule[1] == ':' && rule[2] == '/';
+        if (!drive && rule[0] != '/') return null;
+        var path = rule[..^1].Replace("$$", "$").Replace("[[]", "[").Replace("[*]", "*").Replace("[?]", "?");
+        // A drive letter names a Windows folder, whatever system reads it.
+        if (drive) path = path.Replace('/', '\\');
         // Only an exact round trip counts: anything else is a person's own
         // rule and stays as written.
         return Rule(path) == rule ? path : null;

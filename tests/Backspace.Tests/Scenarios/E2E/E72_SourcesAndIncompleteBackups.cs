@@ -54,17 +54,30 @@ public sealed class E72_SourcesAndIncompleteBackups : BackupE2EBase
 
         // ---- 1. Photos re-added as "photos" ----
         var respelled = Path.Combine(ctx.SourcesDir, "photos");
-        backup.SourcePaths[0] = respelled;
-        ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).SourcePaths[0] = respelled);
-        Assert.NotEqual(ResticEngine.MakePlanId(backup, photos, destination, "default"), ResticEngine.MakePlanId(backup, respelled, destination, "default"));
-        File.WriteAllText(Path.Combine(photos, "b.jpg"), "photo b");
-        var afterRespelling = await BackUp(respelled);
-        Assert.Equal(BackupRunStatus.Success, afterRespelling.Status);
-        // Kept with it (every snapshot kept here): its earlier one and the new one.
-        Assert.Equal(2, await Revisions(respelled));
-        Assert.Equal(0, await Revisions(photos)); // the old spelling's label holds nothing any more
-        Assert.Equal(1, await Revisions(docs));
-        ctx.Report.RecordNote("Respelled folder", $"Photos re-added as photos: its earlier backup was relabelled to the new spelling, so Restore lists both backups with it. Docs untouched: {await Revisions(docs)} backup.");
+        if (!Directory.Exists(respelled))
+        {
+            // Linux: names differing only in case are two folders, so there is
+            // no other spelling of the same one (U331). Photos backed up again.
+            respelled = photos;
+            File.WriteAllText(Path.Combine(photos, "b.jpg"), "photo b");
+            Assert.Equal(BackupRunStatus.Success, (await BackUp(photos)).Status);
+            Assert.Equal(2, await Revisions(photos));
+            ctx.Report.RecordNote("Respelled folder", "Not applicable here: this file system tells names apart by case, so \"photos\" is another folder.");
+        }
+        else
+        {
+            backup.SourcePaths[0] = respelled;
+            ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).SourcePaths[0] = respelled);
+            Assert.NotEqual(ResticEngine.MakePlanId(backup, photos, destination, "default"), ResticEngine.MakePlanId(backup, respelled, destination, "default"));
+            File.WriteAllText(Path.Combine(photos, "b.jpg"), "photo b");
+            var afterRespelling = await BackUp(respelled);
+            Assert.Equal(BackupRunStatus.Success, afterRespelling.Status);
+            // Kept with it (every snapshot kept here): its earlier one and the new one.
+            Assert.Equal(2, await Revisions(respelled));
+            Assert.Equal(0, await Revisions(photos)); // the old spelling's label holds nothing any more
+            Assert.Equal(1, await Revisions(docs));
+            ctx.Report.RecordNote("Respelled folder", $"Photos re-added as photos: its earlier backup was relabelled to the new spelling, so Restore lists both backups with it. Docs untouched: {await Revisions(docs)} backup.");
+        }
 
         // ---- 2. Docs removed from the backup ----
         // A user folder named Docs beside the repository, and Docs itself on
@@ -95,6 +108,13 @@ public sealed class E72_SourcesAndIncompleteBackups : BackupE2EBase
         Assert.Equal(1, await Revisions(respelled));
 
         // ---- 3. A backup that cannot read a file keeps the last complete one ----
+        if (!OperatingSystem.IsWindows())
+        {
+            // An open file can't be kept from restic here (locks are advisory),
+            // and the tests never change permissions.
+            ctx.Report.RecordNote("Backup with warnings", "Windows only: on macOS and Linux an open file can still be read.");
+            return;
+        }
         var locked = Path.Combine(photos, "locked.jpg");
         File.WriteAllText(locked, "in use");
         RunRecord incomplete;

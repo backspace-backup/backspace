@@ -142,6 +142,10 @@ internal static class DesktopRunMarker
     /// another that got its number later).</summary>
     private static bool Alive(Marker marker)
     {
+        // Abandon's mark: no process. Asked for process -1, Linux doesn't say
+        // "no such process" as Windows does, and the run was never resumed
+        // there (U331).
+        if (marker.ProcessId <= 0) return false;
         try
         {
             using var process = Process.GetProcessById(marker.ProcessId);

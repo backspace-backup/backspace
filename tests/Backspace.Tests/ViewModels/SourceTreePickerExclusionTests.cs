@@ -53,7 +53,7 @@ public class SourceTreePickerExclusionTests
     /// <summary>Whether the backup made of these sources and this Filters text
     /// keeps <paramref name="path"/>, as restic matches (E57 checks the model).</summary>
     private static bool BackedUp(List<string> sources, string filters, string path)
-        => sources.Any(s => path.StartsWith(s.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || string.Equals(path, s, StringComparison.OrdinalIgnoreCase))
+        => sources.Any(s => path.StartsWith(s.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || string.Equals(path, s, StringComparison.OrdinalIgnoreCase))
            && !FilterTranslator.Evaluate(FilterTranslator.CompileRules(filters), FilterTranslator.ResticPath(path)).Excluded;
 
     private static string Fixture(TempWorkspace ws, params string[] folders)
@@ -232,6 +232,17 @@ public class SourceTreePickerExclusionTests
         Assert.True(FilterTranslator.Evaluate(rules, "C:/Temp/a.txt").Excluded);
         Assert.False(FilterTranslator.Evaluate(rules, "D:/Temp/a.txt").Excluded);
         Assert.Null(PickerExclusions.PathOf("?:/Users/*/AppData/Local/Temp/"));
+        if (OperatingSystem.IsWindows()) return;
+        // U331: on macOS and Linux a folder is named from the top.
+        Assert.Equal("/home/me/[[]old] [*]copy[?]/$$tmp/", PickerExclusions.Rule("/home/me/[old] *copy?/$tmp/"));
+        Assert.Equal("/home/me/[old] *copy?/$tmp", PickerExclusions.PathOf("/home/me/[[]old] [*]copy[?]/$$tmp/"));
+        Assert.Null(PickerExclusions.Rule("/"));
+        Assert.Null(PickerExclusions.Rule("relative/folder"));
+        Assert.Null(PickerExclusions.Rule(@"/home/me/back\slash"));
+        var unix = FilterTranslator.CompileRules(PickerExclusions.Rule("/home/me/Videos"));
+        Assert.True(FilterTranslator.Evaluate(unix, "/home/me/Videos/a.mp4").Excluded);
+        Assert.False(FilterTranslator.Evaluate(unix, "/home/me/Videos2/a.mp4").Excluded);
+        Assert.False(FilterTranslator.Evaluate(unix, "/home/other/Videos/a.mp4").Excluded);
     }
 
     [Fact]
@@ -309,7 +320,7 @@ public class SourceTreePickerExclusionTests
         }
         Run("init", "-r", repo, "-q");
         var output = Run("backup", "-r", repo, "--dry-run", "-vv", "--no-scan", FilterTranslator.ExcludeFileFlag, file, source);
-        var prefix = "/" + source.Replace('\\', '/').Replace(":", "") + "/";
+        var prefix = OperatingSystem.IsWindows() ? "/" + source.Replace('\\', '/').Replace(":", "") + "/" : source.TrimEnd('/') + "/";
         return output.Split('\n')
             .Select(l => System.Text.RegularExpressions.Regex.Match(l, @"^new\s+(.+?), saved in"))
             .Where(m => m.Success).Select(m => m.Groups[1].Value)

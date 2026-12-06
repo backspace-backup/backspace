@@ -37,7 +37,7 @@ public sealed class S120_TickedDriveWithUntickedFolders : ScenarioBase
     {
         var drive = Path.Combine(ctx.RootDir, "C");
         foreach (var f in new[] { @"Users\me\Documents", @"Users\me\Videos", @"Users\Public", "Windows", "Games", "Program Files" })
-            Directory.CreateDirectory(Path.Combine(drive, f));
+            Directory.CreateDirectory(Path.Combine(drive, f.Replace('\\', Path.DirectorySeparatorChar)));
 
         var picker = new SourceTreePickerWindow(Array.Empty<string>()) { Width = 760, Height = 720 };
         var vm = (SourceTreePickerViewModel)picker.DataContext!;
@@ -98,7 +98,7 @@ public sealed class S120_TickedDriveWithUntickedFolders : ScenarioBase
         await ctx.Driver.PumpAsync(800);
         var model = (BackupEditorViewModel)editor.DataContext!;
         var chip = model.SourceChips.Single();
-        Assert.Equal(@"Except Users\Public, Windows", chip.Except);
+        Assert.Equal("Except " + Path.Combine("Users", "Public") + ", Windows", chip.Except);
         Assert.Contains(editor.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == chip.Except && t.IsEffectivelyVisible);
         ctx.Snapshot(editor, "the source says what it leaves out",
             "One source (the test drive) with a line under its size: \"Except Users\\Public, Windows\"; Remove beside it.");

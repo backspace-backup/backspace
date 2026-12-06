@@ -125,10 +125,13 @@ public sealed class S95_ExcludeFolderFromChanges : ScenarioBase
         window.Width = 640;
         await ctx.Driver.PumpAsync(200);
         var summary = (Control)window.FindDescendantByName("ChangeSummary")!;
-        var buttonRight = exclude.TranslatePoint(new Point(exclude.Bounds.Width, 0), window)!.Value.X;
+        Rect On(Control c) => new(c.TranslatePoint(new Point(0, 0), window)!.Value, c.Bounds.Size);
         Assert.True(exclude.Bounds.Width >= exclude.DesiredSize.Width - 1, "The button is squeezed");
-        Assert.True(buttonRight <= summary.TranslatePoint(new Point(0, 0), window)!.Value.X, "The button runs into the summary");
-        ctx.Snapshot(window, "narrow window", "At 640 pixels wide: the path ends in '…', 'Exclude this folder' still whole beside it, the summary on the right.");
+        // U331: with Linux's wider letters the summary covered the button; it
+        // now moves below them when the line is too short for both.
+        Assert.False(On(exclude).Intersects(On(summary)), $"The button {On(exclude)} runs into the summary {On(summary)}");
+        Assert.True(On(summary).Right <= window.Bounds.Width - 23, "The summary runs past the window's edge");
+        ctx.Snapshot(window, "narrow window", "At 640 pixels wide: 'Exclude this folder' whole beside the path (shortened with '…' if long), the summary on the right or, when the line is too short for both, below them.");
         window.Width = 1080;
         await ctx.Driver.PumpAsync(200);
 

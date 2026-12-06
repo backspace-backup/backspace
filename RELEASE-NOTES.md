@@ -1,4 +1,12 @@
-## What's new in 1.1.99
+## What's new in 1.1.100
+
+- **On macOS and Linux, folders can be unticked inside a ticked one.** Unticking a folder there said Backspace couldn't leave it out; the rule now names it from the top of the computer's folders.
+
+- **The list of a backup's largest files shows clean paths on macOS and Linux** ("profile/Videos", not "profile//Videos"). In a narrow window, the summary moves below the folder's path and **Exclude this folder** instead of covering the button.
+
+- **A thread snapshot of a frozen window can no longer hang.** It gives up after a minute; on macOS it never finished, and the watch for a frozen window stopped with it.
+
+### From 1.1.99
 
 - **Updates wait out a busy sync client instead of failing.** A file OneDrive or Dropbox refuses for a moment while it syncs is retried, as a file another program has open already was. An update whose files are all in place is kept even if noting it fails, and the update's steps and failures are now in the log.
 

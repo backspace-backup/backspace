@@ -1200,7 +1200,8 @@ only those files has no vault, and the first save asks for a password.
   a tick or untick above clears the picks below it). Inside a source, each
   unticked folder is one exclusion; a partly ticked one is looked into, so a
   rule never names a folder that holds something ticked. `PickerExclusions`
-  writes them from the drive letter (`C:/…/`, never `?:`, glob characters
+  writes them from the drive letter (`C:/…/`, never `?:`; on macOS and Linux
+  from the top, `/home/me/…/`, U331; glob characters
   escaped, `$$` for `$`), checked with `FilterTranslator`, in a marked block kept
   last in the Filters text (`MoveToEnd`, also after `MergeIntoFilters` and
   `WithGroup`): restic goes by the last matching rule, so no `!` rule above
