@@ -33,6 +33,9 @@ public sealed class S130_AutomaticUpdates : ScenarioBase
     protected override async Task RunAsync(ScenarioContext ctx)
     {
         App.QuitRequested = false;
+        // Scenarios share the preferences: S62 skips 99.0.0, which an automatic
+        // update rightly leaves alone.
+        ServiceLocator.Config.Update(c => c.Preferences.SkippedUpdateVersion = "");
         Assert.True(ServiceLocator.Config.Current.Preferences.InstallUpdatesAutomatically); // on by default
         Assert.Equal("Weekly", new Backspace.Models.AppPreferences().UpdateCheckFrequency); // checked weekly by default (owner, 5 December)
         var running = new List<string> { "«local_c» backup" };
@@ -58,7 +61,7 @@ public sealed class S130_AutomaticUpdates : ScenarioBase
 
             // The automatic check finds 99.0.0: it waits for the backup, asking nothing.
             await updates.CheckAsync(manual: false);
-            Assert.True(ctx.Driver.WaitFor(() => updates.IsWaitingForWork, 5000), "The automatic update did not start waiting.");
+            Assert.True(ctx.Driver.WaitFor(() => updates.IsWaitingForWork, 5000), "The automatic update did not start waiting: " + updates.Status);
             Assert.Equal("Waiting for «local_c» backup to finish. Backspace then restarts to 99.0.0 by itself.", updates.Status);
             Assert.Equal("Stop it and restart now", updates.RestartNowLabel);
 
