@@ -188,7 +188,9 @@ internal static class DesktopSchedule
             if (record is not null)
                 AppLogger.For(nameof(DesktopSchedule)).Information("Scheduled {Kind} for {Name}: {Status}", plan.Kind, backup.Name, record.Status);
             // Completed: not run again for a condition that began after it (U185).
-            if (record?.Status is Models.BackupRunStatus.Success or Models.BackupRunStatus.Warning) ScheduleLoop.ReportCompleted();
+            if (record?.Status is Models.BackupRunStatus.Success or Models.BackupRunStatus.Warning && !record.CutShort) ScheduleLoop.ReportCompleted();
+            // Stopped for an update: resumed after it, like a run Quit cut short (U322).
+            if (record?.Interrupted == true) ScheduleLoop.ReportInterrupted();
             // Network destinations it left waiting run once the network allows (U226).
             ScheduledRuns.ReportWaiting(record);
         }

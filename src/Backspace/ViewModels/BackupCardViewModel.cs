@@ -916,8 +916,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             .OrderByDescending(r => r.StartedUtc).ThenByDescending(r => r.EndedUtc).ToList();
         // A run you stopped is not an outcome (U242): the status is the last
         // completed run's; the card says it was stopped, in neutral words.
-        var latest = ended.FirstOrDefault(r => !r.StoppedByYou);
-        var stopped = ended.FirstOrDefault() is { StoppedByYou: true } last
+        var latest = ended.FirstOrDefault(r => !r.StoppedByYou && !r.Interrupted);
+        var stopped = ended.FirstOrDefault(r => !r.Interrupted) is { StoppedByYou: true } last
             && (latest is null || last.StartedUtc >= latest.StartedUtc) ? last : null;
         var useHistory = latest is not null && latest.StartedUtc >= (saved.LastRunStartUtc ?? DateTime.MinValue)
             && latest.EndedUtc >= (saved.LastRunEndUtc ?? DateTime.MinValue);
@@ -948,7 +948,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         {
             _quiet = (summary ?? "", skippedAt, saved.SkipGraceEndsAt(stored) ?? now, status == BackupRunStatus.Skipped);
             if (status == BackupRunStatus.Warning) status = BackupRunStatus.Success;
-            else if (useHistory && ended.FirstOrDefault(r => !r.StoppedByYou && r.StartedUtc < latest!.StartedUtc
+            else if (useHistory && ended.FirstOrDefault(r => !r.StoppedByYou && !r.Interrupted && r.StartedUtc < latest!.StartedUtc
                 && r.Status is BackupRunStatus.Success or BackupRunStatus.Warning) is { } good)
             {
                 (status, end, summary) = (good.Status, good.EndedUtc, good.Summary);

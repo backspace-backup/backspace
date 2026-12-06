@@ -158,8 +158,10 @@ internal static class CheckTiming
         TimeSpan? longestRun = null)
     {
         if (check.Schedule is not { } schedule) return null;
-        var backedUp = history.Where(r => r.BackupId == backup.Id && r.Kind == RunKind.Backup && !r.StoppedByYou && r.EndedUtc is not null
-            && r.Status is BackupRunStatus.Success or BackupRunStatus.Warning).Max(r => r.EndedUtc);
+        // Only a backup that ran to its end: one stopped for an update after
+        // its first source made a data check start in the middle of a first
+        // backup (U321, owner 5 December 2026).
+        var backedUp = history.Where(r => r.BackupId == backup.Id && r.Complete).Max(r => r.EndedUtc);
         if (backedUp is not { } after) return null;
         var latest = BackupCheckHistory.Entries(backup, history).FirstOrDefault(e => BackupCheckHistory.Answers(check.Kind, e.Depth));
         var attempt = history.Where(r => r.BackupId == backup.Id && r.Kind == RunKind.Check && r.EndedUtc is not null
@@ -303,6 +305,8 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         public bool WaitingNeedsChange;
         /// <summary>Why the run did not start, when the runner said.</summary>
         public string? NotStarted;
+        /// <summary>Stopped to be resumed: for an update (U322).</summary>
+        public bool Interrupted;
     }
 
     /// <summary>Called by a backup run: these network destinations wait for
@@ -342,6 +346,20 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
     {
         if (Outcome.Value is { } box) box.Completed = true;
     }
+
+    /// <summary>Called by a backup run stopped to be resumed: Backspace
+    /// stopping for an update (U322). Its slot stays marked, as when Quit
+    /// cuts it short, and the schedule resumes it at the next start.</summary>
+    internal static void ReportInterrupted()
+    {
+        if (Outcome.Value is { } box) box.Interrupted = true;
+    }
+
+    /// <summary>Backspace stops for an update (U322, owner 5 December 2026: a
+    /// data check started the moment the backup stopped for the update, and
+    /// the update waited for it): nothing new starts until it restarts, or
+    /// until you choose not to update after all.</summary>
+    internal static volatile bool HeldForUpdate;
     // Guards the saved state file and the two dictionaries: parallel runs end
     // on their own threads.
     private readonly object _sync = new();
@@ -398,6 +416,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         // Settings unreadable or not yet approved: an unusual state, looked at
         // again each minute rather than once a day.
         if (options.Plans() is not { } plans) return RetrySleep;
+        if (HeldForUpdate) return RetrySleep;
         var parallel = Math.Max(1, options.MaxParallel?.Invoke() ?? 1);
         ScheduleState state;
         DateTime now;
@@ -654,7 +673,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             // Backspace itself stopping (Quit, Windows shutting down or
             // restarting) cut the run short: it stays marked, and is resumed
             // when the schedule starts again, a resume included.
-            else if (stop.IsCancellationRequested && after.Entries.GetValueOrDefault(plan.Key) is { } cut
+            else if ((stop.IsCancellationRequested || outcome.Interrupted) && after.Entries.GetValueOrDefault(plan.Key) is { } cut
                 && (cut.RunningSlotUtc is not null || cut.Resuming))
                 after.Set(plan.Key, cut with { RunningSlotUtc = cut.RunningSlotUtc ?? cut.NextUtc, Resuming = false });
             else

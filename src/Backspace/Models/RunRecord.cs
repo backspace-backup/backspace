@@ -72,14 +72,44 @@ public sealed class RunRecord
     /// <summary>The reason a Stop you pressed gives the run.</summary>
     public const string StoppedByYouReason = "Stopped by you";
 
+    /// <summary>A backup stopped before every source and destination had its
+    /// turn: by you, an update, Quit, Windows shutting down (U321). It is no
+    /// complete backup, even when a source it finished makes it a warning:
+    /// checks don't follow it, and it doesn't end a first backup.</summary>
+    public bool CutShort { get; set; }
+
+    /// <summary>The reasons a run cut short to be resumed starts with.</summary>
+    public const string InterruptedReason = "Interrupted";
+
+    /// <summary>The reason a backup stopped for an update gives the run.</summary>
+    public const string InterruptedForUpdateReason = "Interrupted for an update";
+
+    /// <summary>A backup that ran to its end, every source and destination
+    /// having had its turn, and stored what it read (successful, or with
+    /// warnings). Records written before 1.1.96 have no
+    /// <see cref="CutShort"/>: a source skipped because the run was stopped
+    /// says so in its summary.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Complete => Kind == RunKind.Backup && EndedUtc is not null && !StoppedByYou && !CutShort && !Interrupted
+        && Status is BackupRunStatus.Success or BackupRunStatus.Warning
+        && !Warnings.Any(w => w.StartsWith("Backup stopped before", StringComparison.Ordinal))
+        && !Cells.Any(c => c.Status == BackupRunStatus.Skipped && c.WaitingFor is null && c.Summary is { } s
+            && (s.Contains("stopped", StringComparison.OrdinalIgnoreCase) || s.Contains("interrupted", StringComparison.OrdinalIgnoreCase)
+                || s.Contains("cancel", StringComparison.OrdinalIgnoreCase) || s.Contains("manually", StringComparison.OrdinalIgnoreCase)
+                || s.Contains("quit", StringComparison.OrdinalIgnoreCase) || s.Contains("paused", StringComparison.OrdinalIgnoreCase)));
+
     /// <summary>Nothing to do, so nothing was saved (a check or cleanup of a
     /// backup that has stored nothing yet, U257). Not kept in any file.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool NotRecorded { get; set; }
 
     /// <summary>The worker stopped before it could report (recovered by the
-    /// service, U282): the run did not finish, which says nothing about the
-    /// backup's health.</summary>
+    /// service, U282), or the run was cut short to be resumed by itself:
+    /// Backspace stopping for an update, the background service stopping
+    /// (U322, owner 5 December 2026: "it should not show any warning, just
+    /// resume the ongoing backup"). The run did not finish, which says
+    /// nothing about the backup's health: like a stop you pressed, it is
+    /// not an outcome.</summary>
     public bool Interrupted { get; set; }
 
     /// <summary>Short human-readable summary ("1,234 new, 56 MB uploaded in 2m 11s").</summary>
