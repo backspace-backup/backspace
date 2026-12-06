@@ -253,14 +253,23 @@ public sealed partial class BackupOrchestrator
         // after its scheduled check and cleanup ran against a drive with no
         // backup on it). They wait for the first backup, and nothing is
         // recorded, so Backup health stays neutral.
+        // A scheduled check or cleanup waits until the first backup has run to
+        // its end (U321, owner 5 December 2026: "definitely not do a check if
+        // the first backup didn't even succeed"); one you start yourself only
+        // needs something stored.
         bool storedSomething;
-        try { storedSomething = RestorableRuns.Any(backup, _logs); }
+        try
+        {
+            storedSomething = ChecksStartedByOwner.Value || oneOff
+                ? RestorableRuns.Any(backup, _logs)
+                : RestorableRuns.FirstBackupDone(backup, _logs);
+        }
         catch (Exception ex) { _log.Warning(ex, "Could not read {Backup}'s history; {Action} runs", backup.Name, action); storedSomething = true; }
         if (!storedSomething)
         {
-            _log.Information("{Action} for {Backup} waits for its first backup: nothing is stored yet", action, backup.Name);
+            _log.Information("{Action} for {Backup} waits for its first backup to finish", action, backup.Name);
             aggregate.Status = BackupRunStatus.Skipped;
-            aggregate.Summary = $"{action} waits for this backup's first backup: nothing is stored yet.";
+            aggregate.Summary = $"{action} waits until this backup's first backup has finished.";
             aggregate.EndedUtc = DateTime.UtcNow;
             aggregate.NotRecorded = true;
             return aggregate;

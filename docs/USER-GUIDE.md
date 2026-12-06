@@ -983,8 +983,14 @@ run yet"), in grey, then in orange if it still hasn't passed a day after the
 first backup (calmly while the backup's drive is away within its grace period,
 and never for a backup with automatic backups off).
 
+Scheduled checks and cleanups wait until the backup's first backup has run to
+its end, every source and destination having had its turn: a first backup
+stopped after its first source has stored something, but no check runs on it
+yet. A check you start yourself with **Verify** only needs something stored.
+
 A scheduled check also runs right after its backup's next successful run, in
-the backup's own turn, instead of waiting for its next time, when its last run didn't finish
+the backup's own turn, instead of waiting for its next time (a backup stopped
+before every source and destination had its turn doesn't count), when its last run didn't finish
 (stopped, skipped, cut short), didn't pass, or it is overdue: once per backup,
 whatever it finds, so a check that keeps failing doesn't run in a loop. Its
 scheduled time stays as it is. And a check that passed less than half its
@@ -1145,7 +1151,18 @@ update downloads, then Backspace restarts into it once no backup, check,
 cleanup or restore runs (here or in the background service), no backup is
 mounted and its window is closed, and reopens in the tray (the menu bar on
 macOS). It works the same on Windows, macOS and Linux. While it waits,
-App updates says what it waits for and offers **Restart now**. A skipped
+App updates says what it waits for and offers **Restart now**.
+
+When work runs as you install an update, Backspace asks: **Restart when done**
+(the default), **Stop it and restart now**, or **Not now**. Stopping
+interrupts a backup rather than stopping it: it shows no warning, and it
+resumes by itself once Backspace has restarted, going on from the sources it
+had finished. Nothing new starts while Backspace stops for the update (the
+background service stops too, as the update itself would stop it). With
+**Restart when done**, once what it waited for has ended, work that started
+meanwhile (a data check after the backup, another scheduled backup) is
+interrupted the same way instead of waited for. **Cancel the restart** lets
+everything go on, the background service included. A skipped
 version isn't installed. With the option off, or after a check you start, read
 the release notes, skip a version, or download and restart when you're ready. Installation waits for
 active work, verifies the complete Windows bundle and keeps the portable

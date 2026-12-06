@@ -38,6 +38,8 @@ public sealed class S109_UpdateWhileWorkRuns : ScenarioBase
         var asked = new List<(IReadOnlyList<string> Running, string Version)>();
         var choice = WindowsUpdateViewModel.BusyChoice.WhenFinished;
         var stops = 0;
+        var resumed = 0;
+        updates.ResumeWork = () => resumed++;
         updates.RunningWork = () => running;
         updates.AskWhenBusy = (r, v) => { asked.Add((r, v)); return Task.FromResult(choice); };
         updates.StopWork = () => { stops++; running.Clear(); restartAllowed = true; return Task.CompletedTask; };
@@ -86,6 +88,38 @@ public sealed class S109_UpdateWhileWorkRuns : ScenarioBase
             await updates.RestartWhenPossibleAsync("99.0.0");
             Assert.False(updates.IsWaitingForWork);
             Assert.Equal("Backspace 99.0.0 is downloaded. «local_c» backup is still running: choose Download and restart when you're ready; it won't download again.", updates.Status);
+
+            // U320 (owner, 5 December 2026, on Christine's computer): Restart
+            // when done (the default), then "Stop it and restart now" in
+            // Settings. The backup stops and Backspace restarts, the first time.
+            running.Clear(); running.Add("«Christine» backup in the background"); restartAllowed = false; restarts = 0; stops = 0;
+            choice = WindowsUpdateViewModel.BusyChoice.WhenFinished;
+            await updates.RestartWhenPossibleAsync("99.0.0");
+            Assert.True(updates.IsWaitingForWork);
+            Assert.Equal("Stop it and restart now", updates.RestartNowLabel);
+            await updates.StopAndUpdateCommand.ExecuteAsync(null);
+            Assert.Equal(1, stops);
+            Assert.True(ctx.Driver.WaitFor(() => !updates.IsWaitingForWork, 5000), "It did not restart after Stop it and restart now.");
+
+            // Restart when done: the backup ends and a data check starts at
+            // once (U321). The update doesn't wait for the check: it stops it
+            // (it resumes after the update) and restarts.
+            running.Clear(); running.Add("«Christine» backup in the background"); restartAllowed = false; restarts = 0; stops = 0;
+            await updates.RestartWhenPossibleAsync("99.0.0");
+            Assert.True(updates.IsWaitingForWork);
+            await Task.Delay(300);
+            Assert.Equal(0, stops); // still the backup it waits for: nothing stopped
+            running.Clear(); running.Add("«Christine» check in the background");
+            Assert.True(ctx.Driver.WaitFor(() => !updates.IsWaitingForWork, 5000), "It waited for the check that started after the backup.");
+            Assert.Equal(1, stops);
+
+            // Don't wait: what the stop held back goes on.
+            running.Clear(); running.Add("«Christine» backup in the background"); restartAllowed = false; resumed = 0;
+            await updates.RestartWhenPossibleAsync("99.0.0");
+            Assert.True(updates.IsWaitingForWork);
+            updates.CancelWaitingCommand.Execute(null);
+            Assert.False(updates.IsWaitingForWork);
+            Assert.Equal(1, resumed);
 
             // The question itself.
             var dialog = new UpdateBusyWindow("99.0.0", new[] { "«local_c» backup in the background", "«local_d» check in the background" });

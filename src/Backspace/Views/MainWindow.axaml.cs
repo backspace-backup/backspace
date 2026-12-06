@@ -526,26 +526,70 @@ public partial class MainWindow : Window
         return items.Distinct().ToList();
     }
 
-    /// <summary>Stops what runs, for an update (U238): this app's work and the
-    /// background service's runs, then waits up to a minute for them to end.</summary>
+    /// <summary>Stops what runs, for an update (U238), then waits up to a
+    /// minute for it to end. A backup is interrupted, not stopped (U322,
+    /// owner 5 December 2026: "it should not show any warning, just resume
+    /// the ongoing backup"): it resumes by itself once Backspace restarts,
+    /// going on from the sources it had finished (U314). Nothing new starts
+    /// meanwhile: a data check started the moment the backup stopped, and
+    /// the update waited for it. The background service is stopped as the
+    /// update itself stops it, which interrupts its runs the same way.</summary>
     internal static async System.Threading.Tasks.Task StopWorkForUpdateAsync()
     {
-        CancelEverything("Stopped for an update");
+        ScheduleLoop.HeldForUpdate = true;
+        CancelEverything(RunRecord.InterruptedForUpdateReason);
 #if WINDOWS
-        if (ServiceLocator.BackgroundActivity is { } monitor && monitor.Current is { } activity)
+        if (OperatingSystem.IsWindows() && ServiceHasRunningTasks()
+            && Services.Platform.Windows.SystemService.ForCopy(AppContext.BaseDirectory.TrimEnd('\\')) is { } system)
         {
-            var runs = activity.Runs is { Length: > 0 } list ? list : [activity];
-            foreach (var run in runs.Where(r => r.State is "starting" or "running" && r.RunId is not null))
+            try
             {
-                using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
-                try { await monitor.CancelAsync(run.RunId!, timeout.Token); }
-                catch (Exception ex) { AppLogger.For<MainWindow>().Warning(ex, "Could not stop a background run for the update"); }
+                await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.SystemService.StopAndWait(system.ServiceName, TimeSpan.FromSeconds(90)));
+                _serviceStoppedForUpdate = true;
+                AppLogger.For<MainWindow>().Information("The background service stopped for the update; its backups resume after it");
+            }
+            catch (Exception ex)
+            {
+                // Not stopped: its runs are stopped one by one instead.
+                AppLogger.For<MainWindow>().Warning(ex, "Could not stop the background service for the update; stopping its runs");
+                if (ServiceLocator.BackgroundActivity is { } monitor && monitor.Current is { } activity)
+                {
+                    var runs = activity.Runs is { Length: > 0 } list ? list : [activity];
+                    foreach (var run in runs.Where(r => r.State is "starting" or "running" && r.RunId is not null))
+                    {
+                        using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+                        try { await monitor.CancelAsync(run.RunId!, timeout.Token); }
+                        catch (Exception cancel) { AppLogger.For<MainWindow>().Warning(cancel, "Could not stop a background run for the update"); }
+                    }
+                }
             }
         }
 #endif
         var deadline = DateTime.UtcNow.AddMinutes(1);
         while (HasAnyRunningOperation() && DateTime.UtcNow < deadline)
             await System.Threading.Tasks.Task.Delay(250);
+    }
+
+    private static volatile bool _serviceStoppedForUpdate;
+
+    /// <summary>You chose not to update after all, once work had stopped
+    /// for it (U322): the schedule goes on, and the background service the
+    /// update stopped starts again, resuming what it interrupted.</summary>
+    internal static void ResumeAfterUpdateAbandoned()
+    {
+        if (!ScheduleLoop.HeldForUpdate && !_serviceStoppedForUpdate) return;
+        ScheduleLoop.HeldForUpdate = false;
+#if WINDOWS
+        if (OperatingSystem.IsWindows() && _serviceStoppedForUpdate)
+        {
+            _serviceStoppedForUpdate = false;
+            _ = System.Threading.Tasks.Task.Run(() =>
+            {
+                try { Services.Platform.Windows.SystemService.Start(Services.Platform.Windows.SystemService.ForCopy(AppContext.BaseDirectory.TrimEnd('\\'))!.ServiceName, TimeSpan.FromSeconds(60)); }
+                catch (Exception ex) { AppLogger.For<MainWindow>().Warning(ex, "Could not start the background service again after the update was cancelled"); }
+            });
+        }
+#endif
     }
 
     internal static void CancelEverything(string reason = "User quit Backspace")

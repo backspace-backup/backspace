@@ -56,6 +56,25 @@ public static class RestorableRuns
         return runs.Where(r => r.BackupId != backup.Id || r.StartedUtc > cutoff);
     }
 
+    /// <summary>The backup's first backup ran to its end, every source and
+    /// destination having had its turn (U321): what scheduled checks and
+    /// cleanups wait for. A first backup stopped after its first source has
+    /// stored something, but isn't done. The recorded last complete backup
+    /// (<see cref="Backup.LastSuccessUtc"/>) counts too.</summary>
+    public static bool FirstBackupDone(Backup backup, IEnumerable<RunRecord> history)
+        => backup.LastSuccessUtc is not null || SinceErase(backup, history).Any(r => r.BackupId == backup.Id && r.Complete);
+
+    public static bool FirstBackupDone(Backup backup, LogStore logs)
+    {
+        if (backup.LastSuccessUtc is not null) return true;
+        try { return FirstBackupDone(backup, logs.LoadHistoryByBackupId(backup.Id)); }
+        catch (Exception ex)
+        {
+            AppLogger.For(nameof(RestorableRuns)).Warning(ex, "Run history unavailable for {Backup}", backup.Name);
+            return true;
+        }
+    }
+
     /// <summary>Reads the merged history (this app's and the background
     /// service's) when the settings alone don't show a success.</summary>
     public static bool Any(Backup backup, LogStore logs)

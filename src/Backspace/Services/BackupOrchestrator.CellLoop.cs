@@ -582,7 +582,18 @@ public sealed partial class BackupOrchestrator
         // Time spent queued behind other backups is not working time (U173).
         if (info is not null && ReferenceEquals(info.Record, final)) final.QueuedFor = info.QueuedFor;
         final.Summary = BuildSummary(final, orchestratorReason, backup, _config.Current);
-        final.StoppedByYou = final.Status == BackupRunStatus.Skipped && orchestratorReason == RunRecord.StoppedByYouReason;
+        // Stopped before every source and destination had its turn (U321):
+        // no complete backup, even with a source it finished.
+        final.CutShort = !passCompleted;
+        // A stop you pressed, or one to resume by itself (an update, the
+        // service stopping), is not an outcome (U242, U322), even when a
+        // source it finished makes it a warning; a failure stays one.
+        final.StoppedByYou = (final.Status == BackupRunStatus.Skipped || final.CutShort && final.Status != BackupRunStatus.Failed)
+            && orchestratorReason == RunRecord.StoppedByYouReason;
+        final.Interrupted = (final.Status == BackupRunStatus.Skipped || final.CutShort && final.Status != BackupRunStatus.Failed)
+            && orchestratorReason?.StartsWith(RunRecord.InterruptedReason, StringComparison.Ordinal) == true;
+        if (final.Interrupted && final.Status != BackupRunStatus.Skipped)
+            final.Summary = "Interrupted; it resumes by itself · " + final.Summary;
         // Checks after each backup run as their own entries once the backup
         // has ended (RunChecksAfterBackupAsync, U179).
 
