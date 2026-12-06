@@ -666,8 +666,36 @@ public sealed partial class ResticEngine
             try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return path; }
         }
-        return string.Equals(Normal(stored), Normal(sourcePath),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        var (a, b) = (Normal(stored), Normal(sourcePath));
+        if (string.Equals(a, b, StringComparison.Ordinal)) return true;
+        if (!string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return false;
+        if (OperatingSystem.IsWindows()) return true;
+        // U331: macOS's disks (and some Linux ones) don't tell names apart by
+        // case either: the folder decides, as found on the disk.
+        return ActualPath(a) is { } real && string.Equals(real, ActualPath(b), StringComparison.Ordinal);
+    }
+
+    /// <summary>The path as the disk spells it: each name as listed in its
+    /// folder (the one spelled exactly so, or the only one differing by case);
+    /// null when a folder isn't there.</summary>
+    internal static string? ActualPath(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrEmpty(root)) return null;
+            var real = root;
+            foreach (var name in path[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var entries = Directory.EnumerateFileSystemEntries(real).Select(Path.GetFileName).ToList();
+                var match = entries.FirstOrDefault(e => string.Equals(e, name, StringComparison.Ordinal))
+                    ?? (entries.Where(e => string.Equals(e, name, StringComparison.OrdinalIgnoreCase)).ToList() is { Count: 1 } one && Directory.Exists(Path.Combine(real, name)) ? one[0] : null);
+                if (match is null) return null;
+                real = Path.Combine(real, match);
+            }
+            return real;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
     /// <summary>The plan's latest snapshot, the backup's parent: <c>restic snapshots --json --tag plan:&lt;id&gt;,created-by:backspace</c>,

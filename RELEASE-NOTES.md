@@ -4,6 +4,8 @@
 
 - **On macOS and Linux, folders can be unticked inside a ticked one.** Unticking a folder there said Backspace couldn't leave it out; the rule now names it from the top of the computer's folders.
 
+- **On macOS, a folder re-added with its name spelled in another case keeps its history,** as on Windows: macOS's disks don't tell names apart by case, and its earlier backups were removed as if it had left the backup.
+
 - **The list of a backup's largest files shows clean paths on macOS and Linux** ("profile/Videos", not "profile//Videos"). In a narrow window, the summary moves below the folder's path and **Exclude this folder** instead of covering the button.
 
 - **A thread snapshot of a frozen window can no longer hang.** It gives up after a minute; on macOS it never finished, and the watch for a frozen window stopped with it.
