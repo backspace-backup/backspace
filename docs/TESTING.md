@@ -713,7 +713,10 @@ are listed between the "windows-only tests" markers of
 `Backspace.Tests.csproj` and left out there. The "Cross-platform tests"
 workflow (`cross-platform-tests.yml`) runs the suite on GitHub's
 `windows-latest`, `ubuntu-latest` and `macos-latest` runners after every push to main, on demand and every Monday (U246; a release never waits for it), and
-keeps the results and scenario screenshots as artifacts. Screenshots are
+keeps the results and scenario screenshots as artifacts. A failed test fails
+the run (U331: the step was allowed to fail, so a green run hid 11 failures on
+Linux and an aborted macOS run). Its `filter` input runs only some tests.
+Screenshots are
 compared with their references on Windows only: the references are Windows
 renders.
 

@@ -121,7 +121,9 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
                 var source = group[0].SourcePath;
                 if (result is null) { missing.Add(source); continue; }
                 var prefix = source.Replace('\\', '/').TrimEnd('/');
-                all.AddRange(result.Files.Select(f => f with { Path = prefix + "/" + f.Path }));
+                // TrimStart: on macOS and Linux a listed path starts with "/", which
+                // showed as "profile//Videos" (U331).
+                all.AddRange(result.Files.Select(f => f with { Path = prefix + "/" + f.Path.TrimStart('/') }));
                 if (result.PreviousId is null) missing.Add(source + " (first backup: every file is new)");
             }
             _sources = cells.Select(g => g[0].SourcePath).ToList();

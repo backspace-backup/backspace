@@ -11,13 +11,13 @@
       <TextBlock Classes="page-subtitle" Text="{Binding Subtitle}"/>
     </StackPanel>
 
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,10,*,Auto" Margin="0,14,0,10">
-      <Button Grid.Column="0" Classes="ghost" Content="Up" Command="{Binding UpCommand}" IsEnabled="{Binding CanGoUp}"
+    <Grid Grid.Row="1" Name="Header" ColumnDefinitions="Auto,10,*,Auto" RowDefinitions="Auto,Auto" Margin="0,14,0,10">
+      <Button Grid.Column="0" Name="UpButton" Classes="ghost" Content="Up" Command="{Binding UpCommand}" IsEnabled="{Binding CanGoUp}"
               ToolTip.Tip="Back to the folder that holds this one"/>
       <!-- U178: the folder's exclusion sits right after its path; a long
            path is trimmed first, so the button always stays in view. -->
       <DockPanel Grid.Column="2" HorizontalAlignment="Left" Margin="0,0,16,0">
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+        <StackPanel Name="HeaderActions" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
           <Button Name="ExcludeFolder" Classes="ghost" Content="Exclude this folder" Command="{Binding ExcludeFolderCommand}"
                   IsVisible="{Binding CanExclude}" IsEnabled="{Binding !IsConfirmingExclude}"
                   ToolTip.Tip="Leave this folder out of this backup's next runs"/>

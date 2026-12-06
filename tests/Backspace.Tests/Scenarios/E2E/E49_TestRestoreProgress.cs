@@ -93,10 +93,20 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
         }
         async Task Intermediate(ActiveRestoreSession session)
         {
+            // What was seen, and when: on GitHub's Windows machines this check
+            // failed twice in three runs with nothing in between (U331).
+            var seen = new System.Collections.Generic.List<string>();
+            void Note()
+            {
+                var now = $"{session.BytesRestored:N0}/{session.TotalBytes:N0}";
+                if (seen.Count == 0 || !seen[^1].EndsWith(" " + now, StringComparison.Ordinal))
+                    seen.Add($"{(DateTime.UtcNow - session.StartedUtc).TotalSeconds:0.0}s {now}");
+            }
             while (session.IsRunning && (session.BytesRestored == 0 || session.BytesRestored >= session.TotalBytes))
-            { await Task.Delay(10, deadline.Token); ctx.Driver.Pump(); } // fast disks finish in a few steps
+            { Note(); await Task.Delay(10, deadline.Token); ctx.Driver.Pump(); } // fast disks finish in a few steps
+            Note();
             Assert.True(session.IsRunning, $"Ended after {(DateTime.UtcNow - session.StartedUtc).TotalSeconds:0.0} s, {session.BytesRestored:N0} of {session.TotalBytes:N0} bytes seen: "
-                + (session.ErrorMessage ?? session.Detail));
+                + (session.ErrorMessage ?? session.Detail) + "; progress seen: " + string.Join(", ", seen));
             Assert.InRange(session.PercentComplete, 0.00001, 0.99999);
         }
         TestRestoreJournal Latest() => Directory.GetFiles(Path.Combine(AppPaths.ConfigRoot, "test-restores"), "*.json")

@@ -20,6 +20,9 @@ namespace Backspace.Services;
 internal static class UiStallWatchdog
 {
     internal static TimeSpan StallAfter = TimeSpan.FromSeconds(8);
+
+    /// <summary>The longest a snapshot may take.</summary>
+    internal static TimeSpan SnapshotLimit = TimeSpan.FromSeconds(60);
     private static long _lastBeat = Environment.TickCount64;
     private static int _started;
     private static bool _dumped;
@@ -78,8 +81,24 @@ internal static class UiStallWatchdog
             Directory.CreateDirectory(folder);
             foreach (var old in Directory.EnumerateFiles(folder, "window-stall-*.dmp")) { try { File.Delete(old); } catch (IOException) { } }
             var path = Path.Combine(folder, $"window-stall-{DateTime.Now:yyyyMMdd-HHmmss}.dmp");
-            new Microsoft.Diagnostics.NETCore.Client.DiagnosticsClient(Environment.ProcessId)
-                .WriteDump(Microsoft.Diagnostics.NETCore.Client.DumpType.Triage, path);
+            // Bounded (U331): on macOS the runtime's dump helper never
+            // finished, which held this thread, and its watch, for good.
+            using var limit = new CancellationTokenSource(SnapshotLimit);
+            var writing = new Microsoft.Diagnostics.NETCore.Client.DiagnosticsClient(Environment.ProcessId)
+                .WriteDumpAsync(Microsoft.Diagnostics.NETCore.Client.DumpType.Triage, path, false, limit.Token);
+            try
+            {
+                if (!writing.Wait(SnapshotLimit + TimeSpan.FromSeconds(5)))
+                {
+                    AppLogger.For(nameof(UiStallWatchdog)).Information("No thread snapshot of the stall: the runtime did not finish one in {Seconds:F0} s", SnapshotLimit.TotalSeconds);
+                    return null;
+                }
+            }
+            catch (AggregateException ex) when (ex.InnerException is OperationCanceledException)
+            {
+                AppLogger.For(nameof(UiStallWatchdog)).Information("No thread snapshot of the stall: the runtime did not finish one in {Seconds:F0} s", SnapshotLimit.TotalSeconds);
+                return null;
+            }
             // Said only when the file is there: the owner's log of 27 November
             // 2026 named a snapshot that had not been written.
             if (File.Exists(path))

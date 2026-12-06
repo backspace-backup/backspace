@@ -16,7 +16,14 @@ public sealed class UiStallSnapshotTests
     {
         using var workspace = new TempWorkspace();
         var folder = Path.Combine(workspace.Root, "logs");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         var path = UiStallWatchdog.TrySnapshot(folder);
+        // U331: never longer than its limit (on macOS the runtime's dump helper
+        // never finished, and held the whole test run for 15 minutes).
+        Assert.True(watch.Elapsed < UiStallWatchdog.SnapshotLimit + TimeSpan.FromSeconds(10), $"The snapshot took {watch.Elapsed}.");
+        // macOS: the runtime can't snapshot itself there (GitHub's machines); it
+        // gives up in time, saying so in the log.
+        if (OperatingSystem.IsMacOS() && path is null) return;
         Assert.NotNull(path);
         Assert.True(new FileInfo(path!).Length > 10_000, "a triage dump of this process");
         // The next one replaces it.
