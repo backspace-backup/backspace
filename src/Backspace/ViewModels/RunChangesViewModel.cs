@@ -52,6 +52,9 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
     private string Relative(string path)
     {
         if (_top is null) return path;
+        // The tree's paths have no leading "/"; a macOS or Linux file's does,
+        // which showed as "profile//Videos" (U331).
+        path = path.TrimStart('/');
         var rest = path.Length > _top.Path.Length ? path[(_top.Path.Length + (_top.Path.Length > 0 ? 1 : 0))..] : "";
         return (_top.Name + (rest.Length > 0 ? "/" + rest : "")).Replace('/', System.IO.Path.DirectorySeparatorChar);
     }
@@ -121,8 +124,6 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
                 var source = group[0].SourcePath;
                 if (result is null) { missing.Add(source); continue; }
                 var prefix = source.Replace('\\', '/').TrimEnd('/');
-                // TrimStart: on macOS and Linux a listed path starts with "/", which
-                // showed as "profile//Videos" (U331).
                 all.AddRange(result.Files.Select(f => f with { Path = prefix + "/" + f.Path.TrimStart('/') }));
                 if (result.PreviousId is null) missing.Add(source + " (first backup: every file is new)");
             }

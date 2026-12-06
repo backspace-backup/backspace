@@ -102,6 +102,11 @@ public sealed class S95_ExcludeFolderFromChanges : ScenarioBase
         await ctx.Driver.PumpAsync(300);
         var exclude = (Button)window.FindDescendantByName("ExcludeFolder")!;
 
+        // U331: the largest files' folders read "profile/Videos" on macOS and
+        // Linux too, not "profile//Videos".
+        Assert.Contains(vm.LargestFiles, r => r.Folder == Path.Combine("profile", "Videos"));
+        Assert.DoesNotContain(vm.LargestFiles, r => r.Folder.Contains(new string(Path.DirectorySeparatorChar, 2), StringComparison.Ordinal));
+
         // At the top of the source: nothing to exclude (that is the source itself).
         Assert.Equal("profile", vm.Location);
         Assert.False(exclude.IsEffectivelyVisible);
