@@ -170,6 +170,33 @@ internal sealed class BackupLiveProgress
     /// say backed up").</summary>
     internal bool FirstBackup { get; set; }
 
+    /// <summary>How far earlier, interrupted attempts at this first backup
+    /// read (bytes): restic reads the files in the same order, so up to there
+    /// the data is stored already and read again without upload (U315).</summary>
+    internal long StoredBefore { get; set; }
+
+    /// <summary>The pace of new data (bytes read a second) an earlier attempt
+    /// measured, until this one has measured five minutes of its own.</summary>
+    internal double? NewDataPaceBefore { get; set; }
+
+    /// <summary>The pace of new data this attempt measured over at least five
+    /// minutes, for the next attempt.</summary>
+    internal double? NewDataPace { get; private set; }
+
+    /// <summary>Told at most once a minute how far this first backup read and
+    /// its pace of new data, so an attempt cut short, even by a crash, leaves
+    /// them for the next (U315).</summary>
+    internal Action<long, double?>? Reached { get; set; }
+    private DateTime _reachedSaved;
+    private bool _rereading;
+    private (DateTime At, long Bytes)? _previous;
+    private long _newBytes;
+    private TimeSpan _newTime;
+
+    /// <summary>Reading again what an interrupted attempt stored (U315): the
+    /// line says so, and the whole backup's pace leaves it out.</summary>
+    internal const string RereadingText = "reading again what was already stored";
+
     /// <summary>New and changed files named as they were backed up (U285).</summary>
     internal long NamedFiles { get; set; }
 
@@ -227,6 +254,9 @@ internal sealed class BackupLiveProgress
 
         long? sent = null;
         double? rate = null;
+        // Whether new data is being sent, once the amount sent has been
+        // watched for a whole FlowWindow; null when it can't be told.
+        bool? sending = null;
         try { sent = _sentBytes?.Invoke(); } catch (Exception) { }
         if (sent is { } stored)
         {
@@ -235,6 +265,7 @@ internal sealed class BackupLiveProgress
             _flow.Enqueue((nowUtc, stored));
             while (_flow.Count > 2 && nowUtc - _flow.ElementAt(1).At >= FlowWindow) _flow.Dequeue();
             var flowing = stored - _flow.Peek().Bytes >= FlowBytes || Continuous(nowUtc);
+            if (nowUtc - _flow.Peek().At >= FlowWindow - TimeSpan.FromSeconds(15)) sending = flowing;
             if (flowing && _sent.Peek() is var from && nowUtc > from.At && stored > from.Bytes)
                 rate = (stored - from.Bytes) / (nowUtc - from.At).TotalSeconds;
         }
@@ -244,19 +275,63 @@ internal sealed class BackupLiveProgress
         // are read at hundreds of MB/s, new data at the upload's pace, and
         // local_c said "about 23 min left" with 89 GB to upload at about
         // 5 MB/s (4 November 2026).
-        if (sample.BytesDone > 0) { _recent.Enqueue((nowUtc, sample.BytesDone)); _long.Enqueue((nowUtc, sample.BytesDone)); }
+        // A first backup after an interrupted one first reads again what that
+        // one stored, at the disk's pace, then new data at the upload's (U315,
+        // owner, 5 December 2026: D:\ resumed at 19% said "about 29m left" for
+        // 504 GB to Google Drive). The time left counts the two apart: what
+        // is stored ahead at the pace of reading it, the rest at the pace of
+        // new data, never the one for the other.
+        var rereading = FirstBackup && (sample.BytesDone < StoredBefore || sending == false);
+        _rereading = rereading;
+        // The pace of new data counts only the time and bytes spent on it: a
+        // clock that stops while stored data is read again.
+        // Once the amount sent can be watched, only while new data is sent.
+        var countsAsNew = !rereading && (!FirstBackup || sending == true || sent is null);
+        if (_previous is { } previous && sample.BytesDone >= previous.Bytes && countsAsNew)
+        {
+            _newBytes += sample.BytesDone - Math.Max(previous.Bytes, Math.Min(StoredBefore, sample.BytesDone));
+            _newTime += nowUtc - previous.At;
+        }
+        _previous = (nowUtc, sample.BytesDone);
+        if (sample.BytesDone > 0)
+        {
+            _recent.Enqueue((nowUtc, sample.BytesDone));
+            if (countsAsNew && _newBytes > 0) _long.Enqueue((DateTime.MinValue + _newTime, _newBytes));
+        }
         // Keep one sample at least a window old as the starting point.
         while (_recent.Count > 2 && nowUtc - _recent.ElementAt(1).At >= PaceWindow) _recent.Dequeue();
-        while (_long.Count > 2 && nowUtc - _long.ElementAt(1).At >= FirstBackupPaceWindow) _long.Dequeue();
+        while (_long.Count > 2 && _long.Last().At - _long.ElementAt(1).At >= FirstBackupPaceWindow) _long.Dequeue();
         TimeSpan? left = null;
         if (FirstBackup)
         {
-            // Everything read is new (or, after an interruption, partly stored
-            // already): no change is coming that the long pace would miss, so
-            // the steady pace beats the latest burst or lull.
-            if (!counting && _long.Count >= 2 && _long.Peek() is var start && nowUtc - start.At >= TimeSpan.FromSeconds(10)
-                && sample.BytesDone > start.Bytes && sample.TotalBytes > sample.BytesDone)
-                left = TimeSpan.FromSeconds((sample.TotalBytes - sample.BytesDone) / ((sample.BytesDone - start.Bytes) / (nowUtc - start.At).TotalSeconds));
+            // New data: no change is coming that the long pace would miss, so
+            // the steady pace over half an hour beats the latest burst or lull.
+            // Until five minutes of it are measured, the pace an earlier
+            // attempt measured on new data, if any.
+            double? measured = _long.Count >= 2 && _long.Peek() is var start && _long.Last().At - start.At >= TimeSpan.FromSeconds(10)
+                && _long.Last().Bytes > start.Bytes
+                ? (_long.Last().Bytes - start.Bytes) / (_long.Last().At - start.At).TotalSeconds : null;
+            var measuredLong = measured is not null && _long.Last().At - _long.Peek().At >= TimeSpan.FromMinutes(5);
+            var newPace = measuredLong ? measured : NewDataPaceBefore ?? measured;
+            if (measuredLong) NewDataPace = measured;
+            if (!counting && sample.TotalBytes > sample.BytesDone && newPace is > 0 and var pace)
+            {
+                var storedAhead = Math.Max(0, StoredBefore - sample.BytesDone);
+                var seconds = (sample.TotalBytes - Math.Max(sample.BytesDone, StoredBefore)) / pace;
+                if (storedAhead > 0)
+                {
+                    // Read again at the pace of the last minutes.
+                    var reread = _recent.Count >= 2 && _recent.Peek() is var from && nowUtc - from.At >= TimeSpan.FromSeconds(10) && sample.BytesDone > from.Bytes
+                        ? (sample.BytesDone - from.Bytes) / (nowUtc - from.At).TotalSeconds : (double?)null;
+                    seconds = reread is > 0 and var r ? seconds + storedAhead / r : double.NaN;
+                }
+                if (!double.IsNaN(seconds)) left = TimeSpan.FromSeconds(Math.Max(0, seconds));
+            }
+            if (Reached is { } reached && nowUtc - _reachedSaved >= TimeSpan.FromMinutes(1))
+            {
+                _reachedSaved = nowUtc;
+                try { reached(Math.Max(sample.BytesDone, StoredBefore), NewDataPace); } catch (Exception) { }
+            }
         }
         else if (!counting && _recent.Count >= 2 && _recent.Peek() is var first && nowUtc - first.At >= TimeSpan.FromSeconds(10)
             && sample.BytesDone > first.Bytes && sample.TotalBytes > sample.BytesDone)
@@ -276,7 +351,14 @@ internal sealed class BackupLiveProgress
         long expected = 0;
         try { expected = _expectedBytes(); } catch (Exception) { }
         if (PlanLine(sample, counting || ownTotals, nowUtc, sent, rate) is { } planned) return Finishing(planned);
-        return Finishing(Format(sample, counting, expected, sent, rate, Smoothed(left, nowUtc), ownTotals, FirstBackup));
+        var line = Format(sample, counting, expected, sent, rate, Smoothed(left, nowUtc), ownTotals, FirstBackup);
+        if (_rereading)
+        {
+            // Said before the time left: "… · reading again what was already stored · about 9h left".
+            var at = line.IndexOf(" · about ", StringComparison.Ordinal);
+            line = at < 0 ? line + " · " + RereadingText : line[..at] + " · " + RereadingText + line[at..];
+        }
+        return Finishing(line);
     }
 
     /// <summary>Everything is read but restic still sends the last data and

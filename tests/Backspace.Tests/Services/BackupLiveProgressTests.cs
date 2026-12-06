@@ -513,4 +513,69 @@ public sealed class BackupLiveProgressTests
         var later = WorstRatio(firstBackup: false);
         Assert.True(later > 3, $"The test's pace doesn't vary enough to show anything ({later:0.00}x, first {first:0.00}x).");
     }
+    /// <summary>U315 (owner, 5 December 2026): D:\ resumed after an interrupted
+    /// first backup to Google Drive read its stored part again at the disk's
+    /// pace and said "about 29m left" for 504 GB. Read again, stored data
+    /// goes at the disk's pace; the rest at the pace of new data.</summary>
+    [Fact]
+    public void A_resumed_first_backup_counts_the_stored_part_apart_from_new_data()
+    {
+        const long gb = 1L << 30, mb = 1L << 20;
+        long total = 622 * gb, sent = 0, done = 0;
+        var live = new BackupLiveProgress(() => total, () => sent)
+            { EmitEvery = TimeSpan.FromSeconds(10), Smoothing = TimeSpan.Zero, FirstBackup = true, StoredBefore = 100 * gb, NewDataPaceBefore = 5.0 * mb };
+        var reached = new System.Collections.Generic.List<(long Bytes, double? Pace)>();
+        live.Reached = (b, p) => reached.Add((b, p));
+        var t = new DateTime(2026, 12, 5, 20, 0, 0, DateTimeKind.Utc);
+        string? line = null;
+        // Stored data read again at 300 MB/s, nothing sent: 60 GB in.
+        for (var step = 0; done < 60 * gb; step++)
+        {
+            done += 3000 * mb; t = t.AddSeconds(10);
+            line = live.NextStatus(new BackupLiveProgress.Sample(100.0 * done / total, total, done, 40_000, step), t) ?? line;
+        }
+        Assert.Contains(BackupLiveProgress.RereadingText, line);
+        // 40 GB at 300 MB/s (2 min), then 522 GB at 5 MB/s: about 29h 40m, not minutes.
+        var left = BackupLiveProgress.LeftOf(line!)!.Value;
+        Assert.InRange(left.TotalHours, 29, 31);
+        // New data from 100 GB on, read and sent at 5 MB/s for 20 minutes.
+        done = 100 * gb;
+        for (var step = 0; step < 120; step++)
+        {
+            done += 50 * mb; sent += 50 * mb; t = t.AddSeconds(10);
+            line = live.NextStatus(new BackupLiveProgress.Sample(100.0 * done / total, total, done, 40_000, 1000 + step), t) ?? line;
+        }
+        Assert.DoesNotContain(BackupLiveProgress.RereadingText, line);
+        Assert.InRange(BackupLiveProgress.LeftOf(line!)!.Value.TotalHours, 28, 30); // ~516 GB at 5 MB/s
+        // How far it read and its pace are kept for the next attempt.
+        Assert.True(reached.Last().Bytes >= 105 * gb);
+        Assert.InRange(reached.Last().Pace ?? 0, 4.5 * mb, 5.5 * mb);
+    }
+
+    /// <summary>Christine's copy: an attempt before 1.1.95 recorded nothing.
+    /// Stored data read again with nothing sent shows no time left (not the
+    /// disk's pace); once new data is sent, its pace.</summary>
+    [Fact]
+    public void Data_read_again_without_upload_never_sets_the_pace()
+    {
+        const long gb = 1L << 30, mb = 1L << 20;
+        long total = 622 * gb, sent = 0, done = 0;
+        var live = new BackupLiveProgress(() => total, () => sent) { EmitEvery = TimeSpan.FromSeconds(10), Smoothing = TimeSpan.Zero, FirstBackup = true };
+        var t = new DateTime(2026, 12, 5, 20, 0, 0, DateTimeKind.Utc);
+        string? line = null;
+        for (var step = 0; step < 60; step++) // 10 minutes at 300 MB/s, nothing sent
+        {
+            done += 3000 * mb; t = t.AddSeconds(10);
+            line = live.NextStatus(new BackupLiveProgress.Sample(100.0 * done / total, total, done, 40_000, step), t) ?? line;
+        }
+        Assert.Contains(BackupLiveProgress.RereadingText, line);
+        Assert.Null(BackupLiveProgress.LeftOf(line!));
+        for (var step = 0; step < 120; step++) // then 20 minutes of new data at 5 MB/s
+        {
+            done += 50 * mb; sent += 50 * mb; t = t.AddSeconds(10);
+            line = live.NextStatus(new BackupLiveProgress.Sample(100.0 * done / total, total, done, 40_000, 100 + step), t) ?? line;
+        }
+        var remaining = (total - done) / (5.0 * mb) / 3600;
+        Assert.InRange(BackupLiveProgress.LeftOf(line!)!.Value.TotalHours, remaining * 0.9, remaining * 1.1);
+    }
 }

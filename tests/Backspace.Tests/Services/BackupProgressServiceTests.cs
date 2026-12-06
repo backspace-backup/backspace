@@ -392,4 +392,40 @@ public class BackupProgressServiceTests
         svc.ReportLine("b1", @"D:\", "Drive", "[progress] 18.0% · Backing up · 1,000 of ~5,000 files backed up (112 of ~622 GB) · about 3h left");
         Assert.InRange(svc.Snapshot("b1")!.OverallPercent, 34, 35);
     }
+    [Fact]
+    public void Data_read_again_is_no_pace_for_the_sources_to_come()
+    {
+        // U315 (owner, 5 December 2026): a resumed first backup reads again
+        // what was stored at the disk's pace; the sources to come go at the
+        // pace of new data, never that one.
+        var clock = new DateTime(2026, 12, 5, 9, 0, 0, DateTimeKind.Utc);
+        var real = BackupProgressService.UtcNow;
+        BackupProgressService.UtcNow = () => clock;
+        try
+        {
+            const long gb = 1L << 30;
+            var svc = new BackupProgressService();
+            svc.RegisterRunCells("b1", [@"C:\", @"D:\"], ["Drive"], new System.Collections.Generic.Dictionary<string, long> { [@"C:\"] = 100 * gb, [@"D:\"] = 300 * gb });
+            svc.ReportCellStarted("b1", @"C:\", "Drive");
+            // 60 GB read again in 10 minutes.
+            for (var m = 1; m <= 10; m++)
+            {
+                clock = clock.AddMinutes(1);
+                svc.ReportLine("b1", @"C:\", "Drive", $"[progress] {6 * m}.0% · Backing up · 1 of ~2 files backed up ({6 * m} of ~100 GB) · " + BackupLiveProgress.RereadingText + " · about 8h left");
+            }
+            Assert.Equal("60 of ~400 GB", svc.Snapshot("b1")!.Whole); // no pace for D:\ yet
+            // Then new data, 1 GB a minute for 30 minutes.
+            for (var m = 1; m <= 30; m++)
+            {
+                clock = clock.AddMinutes(1);
+                svc.ReportLine("b1", @"C:\", "Drive", $"[progress] {60 + m}.0% · Backing up · 1 of ~2 files backed up ({60 + m} of ~100 GB) · about 1h left");
+            }
+            // C:\ says 1h; D:\ 300 GB at 1 GB a minute, 5h more: 6h (with the 60 GB read again in the pace, about 3h).
+            var whole = svc.Snapshot("b1")!.Whole;
+            var left = BackupLiveProgress.LeftOf(whole)!.Value;
+            Assert.InRange(left.TotalHours, 5.8, 6.2);
+            Assert.StartsWith("90 of ~400 GB", whole);
+        }
+        finally { BackupProgressService.UtcNow = real; }
+    }
 }
