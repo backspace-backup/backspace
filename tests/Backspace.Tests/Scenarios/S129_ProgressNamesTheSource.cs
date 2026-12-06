@@ -61,6 +61,9 @@ public sealed class S129_ProgressNamesTheSource : ScenarioBase
             const long gb = 1L << 30;
             var progress = ServiceLocator.Progress;
             progress.RegisterRunCells(both.Id, [c, d], [dest.Name], new Dictionary<string, long> { [c] = 141 * gb, [d] = 839 * gb });
+            // Each source's files, counted as the backup starts (U324).
+            progress.LearnSourceFiles(both.Id, c, 446_896);
+            progress.LearnSourceFiles(both.Id, d, 32_330);
             progress.ReportCellStarted(both.Id, c, dest.Name);
             card.SetRunning();
             // An hour in, 92 GB done: about 1.5 GB a minute.
@@ -83,9 +86,10 @@ public sealed class S129_ProgressNamesTheSource : ScenarioBase
             Assert.Equal(65.2, card.Sources.Single(s => s.Path == c).PercentComplete, 1);
             // The line: the whole backup. Which source runs shows above it.
             // 49 GB of C:\ in 23 min, then 839 GB at 1.5 GB a minute: about 9h 30m.
-            Assert.Matches(@"^92 of ~980 GB · about 9h [23]\dm left$", card.ProgressCardLine);
+            // U324: the files of all sources and their size (no speed: none said).
+            Assert.Matches(@"^355,372 of ~479,226 files backed up · 92 of ~980 GB · about 9h [23]\dm left$", card.ProgressCardLine);
             // The hover keeps the source's own figures too.
-            Assert.Contains("All sources: 92 of ~980 GB\nabout 9h", card.ProgressTooltip);
+            Assert.Contains("All sources: 355,372 of ~479,226 files backed up\n92 of ~980 GB\nabout 9h", card.ProgressTooltip);
             Assert.Contains("\n" + shortC + " (source 1 of 2)\n", card.ProgressTooltip);
             Assert.Contains("(92 of ~141 GB)", card.ProgressTooltip);
             // One source: nothing to add up.
@@ -93,16 +97,19 @@ public sealed class S129_ProgressNamesTheSource : ScenarioBase
             Assert.DoesNotContain("source 1 of", single.ProgressDetail);
             Assert.StartsWith("355,372 of ~446,896 files backed up", single.ProgressCardLine);
             ctx.Snapshot(host, "progress of the whole backup",
-                "Christine's card (C:\\ 141 GB at 65% and D:\\ 839 GB at 0%) while C:\\ is backed up: 9% beside the bar, and \"92 of ~980 GB · about 9h 30m left\" under it; Documents (one folder) shows its own line.");
+                "Christine's card (C:\\ 141 GB at 65% and D:\\ 839 GB at 0%) while C:\\ is backed up: 9% beside the bar, and \"355,372 of ~479,226 files backed up · 92 of ~980 GB · about 9h 30m left\" under it; Documents (one folder) shows its own line.");
 
             // The second source in progress: C:\ done, D:\ under way.
             clock = clock.AddMinutes(25);
             progress.ReportCellEnded(both.Id, c, dest.Name, success: true);
             progress.ReportCellStarted(both.Id, d, dest.Name);
             clock = clock.AddMinutes(10);
-            progress.ReportLine(both.Id, d, dest.Name, BackupLiveProgress.Prefix + "3.0% · Backing up · 1,200 of ~32,330 files backed up (25 of ~839 GB) · about 9h left");
+            progress.ReportLine(both.Id, d, dest.Name, BackupLiveProgress.Prefix + "3.0% · Backing up · 1,200 of ~32,330 files backed up (25 of ~839 GB) · 12 GB of new data uploaded, 25 MB/s · about 9h left");
             await ctx.Driver.PumpAsync(300);
-            Assert.Matches(@"^166 of ~980 GB · about (8h 59m|9h) left$", card.ProgressCardLine);
+            // Only D:\ left: its own time left (U325), and the upload's speed (U324).
+            Assert.Equal("448,096 of ~479,226 files backed up · 166 of ~980 GB · 25 MB/s · about 9h left", card.ProgressCardLine);
+            ctx.Snapshot(host, "only the last source left",
+                "Christine's card with C:\\ done and D:\\ at 3%: \"448,096 of ~479,226 files backed up · 166 of ~980 GB · 25 MB/s · about 9h left\" under the bar, the same time left as D:\\'s own.");
             Assert.StartsWith(BackupCardViewModel.ShortPath(d) + " (source 2 of 2) · ", card.ProgressDetail);
             Assert.InRange(card.OverallPercent, 16.5, 17.3);
             host.Close();

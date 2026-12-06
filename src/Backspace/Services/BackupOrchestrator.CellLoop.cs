@@ -127,8 +127,10 @@ public sealed partial class BackupOrchestrator
             // 2026: Christine's card fell back to C:\'s own line, "about 8m
             // left", D:\'s 622 GB unknown) is counted now in the background,
             // seconds for a drive, as the backup counts its running source.
+            // Its files are counted too, for the whole backup's files line
+            // (U324): the count the card shows, else counted now.
             var rules = SourceSizeRules.For(backup);
-            foreach (var src in sources.Where(s => !weights.ContainsKey(s)))
+            foreach (var src in sources)
             {
                 var path = src;
                 _ = Task.Run(() =>
@@ -140,6 +142,7 @@ public sealed partial class BackupOrchestrator
                         var entry = cache.Read(SizeEstimateCache.Key(path, rules), SizeEstimateCache.ShownFor)
                             ?? cache.CountOrReuse(path, rules, SizeEstimateCache.FreshFor, TimeSpan.FromMinutes(3), ct);
                         if (entry is { Bytes: > 0 }) _progress.LearnSourceWeight(backup.Id, path, entry.Bytes);
+                        if (entry is { Files: > 0 }) _progress.LearnSourceFiles(backup.Id, path, entry.Files);
                     }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { _log.Debug(ex, "Could not count {Source} for the whole backup's progress", path); }
                 }, CancellationToken.None);
