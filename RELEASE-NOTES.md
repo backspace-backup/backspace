@@ -1,16 +1,16 @@
 ## What's new in 1.1.95
 
-- **A realistic time left when a first backup resumes.** It first reads again what the interrupted attempt stored, fast and without upload, and said "about 29m left" for 504 GB to Google Drive. That part now counts at the disk's pace and the rest at the pace of new data (the line says "reading again what was already stored"); the drives still to come use the pace of new data too.
+- **A realistic time left when a first backup resumes.** It first reads again what the interrupted attempt stored, fast and without upload, and said "about 29m left" for 504 GB to Google Drive. That part now counts at the disk's pace and the rest at the pace of new data (the line says "reading again what was already stored"); the sources still to come use the pace of new data too.
 
 ### From 1.1.94
 
-- **The bar of a backup of several drives matches their sizes.** With C:\ (146 GB) done and D:\ (622 GB) at 19%, it said 51% instead of 34%: the background service running the backup didn't use the size the card showed for D:\, so each drive counted the same, and the bar never went back below what it had shown.
+- **The bar of a backup of several sources matches their sizes.** With C:\ (146 GB) done and D:\ (622 GB) at 19%, it said 51% instead of 34%: the background service running the backup didn't use the size the card showed for D:\, so each source counted the same, and the bar never went back below what it had shown.
 
 ### From 1.1.93
 
-- **A backup cut short goes on where it stopped.** A drive it had already finished isn't backed up again: the backup goes straight to the next one (until its next scheduled time).
+- **A backup cut short goes on where it stopped.** A source it had already finished isn't backed up again: the backup goes straight to the next one (until its next scheduled time).
 
-- **A first backup of several drives shows the whole backup's line** ("92 of ~980 GB · about 9h 30m left") from the start. Run by the background service, it showed the running drive's own line and time left instead, because the other drive's size wasn't known yet: it is now counted as the backup starts.
+- **A first backup of several sources shows the whole backup's line** ("92 of ~980 GB · about 9h 30m left") from the start. Run by the background service, it showed the running source's own line and time left instead, because another source's size wasn't known yet: it is now counted as the backup starts.
 
 ### From 1.1.92
 
@@ -22,7 +22,7 @@
 
 - **Links are told apart from OneDrive and Dropbox files** when updating: links (junctions, symbolic links) are refused with their own message.
 
-- **A shorter progress line for a backup of several drives**: "92 of ~980 GB · about 9h 30m left". The drive in progress is the one not yet at 100% above it.
+- **A shorter progress line for a backup of several sources**: "92 of ~980 GB · about 9h 30m left". The source in progress is the one not yet at 100% above it.
 
 - **Updates are checked weekly by default** (monthly before). A copy that already has a saved choice keeps it.
 
@@ -30,9 +30,9 @@
 
 ### From 1.1.90
 
-- **The progress of a backup of several drives is the whole backup's.** The line under the bar says what is done of all the drives and the time left for all of them ("92 of ~980 GB in all · about 9h 30m left · now C:\ (source 1 of 2)"), and the percentage weighs each drive by its size. Each drive's own percentage stays beside it.
+- **The progress of a backup of several sources is the whole backup's.** The line under the bar says what is done of all the sources and the time left for all of them ("92 of ~980 GB in all · about 9h 30m left · now C:\ (source 1 of 2)"), and the percentage weighs each source by its size. Each source's own percentage stays beside it.
 
-- **A file with a percentage in its name no longer moves the progress bar.** A file named "100%_Opaque.myb" set a drive to 100% while it was still being backed up, and the backup stayed at 50% for hours.
+- **A file with a percentage in its name no longer moves the progress bar.** A file named "100%_Opaque.myb" set a source to 100% while it was still being backed up, and the backup stayed at 50% for hours.
 
 - **Updates install themselves on macOS and Linux too**, as on Windows.
 
@@ -48,7 +48,7 @@
 
 - **A steadier time left on a first backup**, from the pace of the last half hour: it no longer swings between hours and days.
 
-- **The progress of a backup of several drives says which one is in progress** ("C:\ (source 1 of 2)"), so its sizes no longer read as the whole backup's.
+- **The progress of a backup of several sources says which one is in progress** ("C:\ (source 1 of 2)"), so its sizes no longer read as the whole backup's.
 
 ### From 1.1.88
 

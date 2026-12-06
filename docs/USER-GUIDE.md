@@ -397,8 +397,8 @@ resumes again; one ended by a crash or a power loss doesn't, so a backup
 that brings the computer down doesn't start at every launch: the next
 scheduled time is the next try (or, with automatic backups off, your next
 Run now), and you are notified. **Stop** ends a backup
-without resuming it. A backup of several folders or drives goes on where it stopped: a folder or
-drive it had finished isn't backed up again, until the backup's next scheduled
+without resuming it. A backup of several sources goes on where it stopped: a source it had
+finished isn't backed up again, until the backup's next scheduled
 time (or a day later with automatic backups off); its history says "Already
 backed up at 22:14 by the run cut short".
 
@@ -738,7 +738,7 @@ sources and the time left for all of them, for example "92 of ~980 GB · about
 9h 30m left". That time left is the running source's own estimate plus the sources
 still to come at the pace of new data over the last half hour. The bar's percentage weighs
 each source by its size (the last backup's, or the estimate; on a first backup,
-counted as it starts, seconds for a drive). The bar never goes back, except
+counted as it starts, usually in seconds). The bar never goes back, except
 when a size becomes known or is corrected: then it shows the true share at
 once. Hovering the bar
 shows the source's own files, sizes and time left too. Only progress counts
