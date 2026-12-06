@@ -50,6 +50,24 @@ public sealed class S62_WindowsUpdates : ScenarioBase
         Assert.True(updates.Skipped);
         Assert.EndsWith("skipped, automatic checks won’t mention it", updates.UpdateTitle);
         Assert.True(updates.DownloadAndRestartCommand.CanExecute(null));
+        // U326: a failed Download and restart says why. The owner's 1.1.89 in
+        // Dropbox failed after its download and showed nothing: a plain status
+        // hides while an update is offered. Here the restart itself fails.
+        updates.UsePrepared(new WindowsUpdatePackage.Plan { Version = "99.0.0", Root = ctx.RootDir, Work = ctx.RootDir });
+        Click(updates.DownloadAndRestartCommand);
+        for (var i = 0; i < 100 && updates.IsBusy; i++) await Settle();
+        Assert.Equal("The update was not installed. No restart expected", updates.Status);
+        Assert.True(updates.ShowsStatus);
+        var statusText = view.FindControl<TextBlock>("UpdateStatusText")!;
+        Assert.True(statusText.IsEffectivelyVisible);
+        Assert.Equal(updates.Status, statusText.Text);
+        card.BringIntoView(); await Settle();
+        ctx.Snapshot(window, "failed-update-says-why", "Download and restart failed (simulated): the card says \"The update was not installed.\" and why, in a warning, instead of showing nothing.");
+        // A new check clears the warning.
+        Click(updates.CheckNowCommand);
+        for (var i = 0; i < 100 && updates.IsBusy; i++) await Settle();
+        Assert.False(updates.StatusIsWarning);
+        updates.UsePrepared(null!);
         var frequency = card.GetVisualDescendants().OfType<ComboBox>().Single();
         frequency.Focus();
         // Weekly by default (U317): two steps down to Never.
