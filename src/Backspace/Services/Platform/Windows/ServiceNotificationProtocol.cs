@@ -79,7 +79,7 @@ internal sealed class ServiceNotificationProtocol(ServiceNotificationQueue queue
         await BackupServicePipe.WriteMessageAsync(pipe, bytes, TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
         var reply = await BackupServicePipe.ReadResponseAsync(pipe, TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
         if (reply.Length > 128 * 1024) throw new InvalidDataException();
-        var response = JsonSerializer.Deserialize<Response>(reply, ServiceRunAuthorization.Json) ?? throw new InvalidDataException();
+        var response = JsonSerializer.Deserialize<Response>(reply, ServiceRunAuthorization.Tolerant) ?? throw new InvalidDataException();
         if (response.Version != 1 || response.Error is not null) throw new IOException("Background notifications could not be read; pending alerts were retained.");
         if (response.Claim is { } claim)
         {

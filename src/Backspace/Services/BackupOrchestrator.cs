@@ -119,6 +119,27 @@ public sealed partial class BackupOrchestrator
     /// seconds, not minutes — the wider suite was burning ~85s per
     /// failed cell × 13 cells / retry-able scenario before this knob.
     /// </summary>
+    /// <summary>Times one source and destination goes on after the computer
+    /// slept during it (U330), before failures count again: a laptop closed
+    /// and opened many times during one long first backup.</summary>
+    private const int MaxWakeRetries = 50;
+
+    /// <summary>Tests: how long a wake waits for the network at most, and
+    /// how long it lets the connection settle.</summary>
+    internal static TimeSpan WakeNetworkWait = TimeSpan.FromMinutes(15), WakeSettle = TimeSpan.FromSeconds(10);
+    internal static Func<bool> WakeNetworkAvailable = ScheduleConditions.NetworkAvailable;
+
+    /// <summary>After a wake (U330): waits for a network, at most
+    /// <see cref="WakeNetworkWait"/>, then lets Wi-Fi and the destination's
+    /// sign-in settle. A destination still unreachable then fails as usual.</summary>
+    private static async Task WaitAfterWakeAsync(CancellationToken ct)
+    {
+        var until = DateTime.UtcNow + WakeNetworkWait;
+        while (!WakeNetworkAvailable() && DateTime.UtcNow < until)
+            await Task.Delay(TimeSpan.FromSeconds(Math.Min(2, Math.Max(0.01, WakeSettle.TotalSeconds))), ct);
+        await Task.Delay(WakeSettle, ct);
+    }
+
     private static TimeSpan[] BuildCellRetryBackoffs()
     {
         var fast = string.Equals(

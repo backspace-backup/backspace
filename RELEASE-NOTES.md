@@ -1,4 +1,12 @@
-## What's new in 1.1.97
+## What's new in 1.1.98
+
+- **Updates no longer get stuck on an older version.** A copy could neither quit nor install an update while its background service ran a newer version: it refused the service's progress report because of a field it didn't know. The app and the service now read each other's reports across versions, and a failed **Download and restart** says why instead of doing nothing.
+
+- **An update that worked is kept.** When an update was cut short after all its files were in place, the next start put the previous version back. It now finishes the update instead. An update undone halfway stops the background service first, so the service no longer runs on a file replaced under it.
+
+- **A laptop that sleeps or hibernates during a backup goes on with it.** If the connection broke while it slept, the backup waits for the network to come back and continues, without counting a failure. The time asleep no longer counts toward a scheduled run's time limit.
+
+### From 1.1.97
 
 - **The whole backup's line says the files again, and the speed.** A backup of several sources showed only "265 of ~768 GB · about 1d 14h left". It now reads "321,000 of ~458,000 files backed up · 264 of ~768 GB · 5.1 MB/s · about 1d 4h left", on the card and on hover: the files and the size of all sources, the upload's speed while data is sent, and the time left.
 

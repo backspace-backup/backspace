@@ -20,6 +20,16 @@ internal static class ServiceRunAuthorization
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
+    /// <summary>What one version reads that another may have written: the
+    /// service's replies and activity read by the app, the service's own
+    /// records, and the saved settings. The app and its service run different
+    /// versions while an update is installed or rolled back, and a field the
+    /// newer one added must not stop the older one (U328, the owner's copy,
+    /// 5 December 2026: 1.1.89 could neither quit nor update because the 1.1.91
+    /// service's progress had a new "whole" field). Requests to the service
+    /// stay strict.</summary>
+    internal static readonly JsonSerializerOptions Tolerant = new(Json) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip };
+
     internal sealed record AuthorizedRun(string Revision, Backup Backup, AppConfig Configuration, RunKind Kind);
 
     internal static void RejectDuplicateProperties(ReadOnlySpan<byte> bytes)

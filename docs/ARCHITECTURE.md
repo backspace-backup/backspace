@@ -297,11 +297,16 @@ restore, at 3 AM; Easy mode shows them as `BackupCheck.Sentence`.
 
 Settings saved before U179 hold one check (`checkSchedule`,
 `checkReadDataSample`, `checkRestoreFiles`, `restoreCheckOptions`). They still
-load in the app and in the service's strict reader (`Unmapped` disallowed):
+load in the app and in the service's reader of the settings:
 `Backup.OnDeserialized` converts them with `BackupCheck.FromLegacy` when the
 JSON has no `checks`, and they are never written again. A data sample replaces
 the structure check rather than adding to it, since restic's
 `--read-data-subset` check includes the structure check.
+
+Requests to the background service are read strictly (`ServiceRunAuthorization.Json`: unknown fields and
+duplicates refused). What one version reads that another may have written (the service's replies and
+activity, its own records, the saved settings) uses `ServiceRunAuthorization.Tolerant`, which passes over
+unknown fields: the app and its service run different versions while an update is installed or undone (U328).
 
 `SchedulePlan.From` makes one plan per scheduled check, keyed
 `<backup>/Check/<check id>`, in run order (structure, data sample, full read,

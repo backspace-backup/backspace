@@ -77,7 +77,7 @@ internal static class ServiceActivity
     internal static Progress ParseProgress(byte[] bytes, string backupId)
     {
         if (bytes.Length > MaximumBytes) throw new InvalidDataException();
-        var progress = JsonSerializer.Deserialize<Progress>(bytes, ServiceRunAuthorization.Json) ?? throw new InvalidDataException();
+        var progress = JsonSerializer.Deserialize<Progress>(bytes, ServiceRunAuthorization.Tolerant) ?? throw new InvalidDataException();
         Validate(progress, backupId);
         return progress;
     }
@@ -109,7 +109,7 @@ internal static class ServiceActivity
     internal static Snapshot Parse(byte[] bytes)
     {
         if (bytes.Length > MaximumBytes) throw new InvalidDataException();
-        var value = JsonSerializer.Deserialize<Snapshot>(bytes, ServiceRunAuthorization.Json) ?? throw new InvalidDataException();
+        var value = JsonSerializer.Deserialize<Snapshot>(bytes, ServiceRunAuthorization.Tolerant) ?? throw new InvalidDataException();
         Check(value);
         if (value.Runs is { } runs)
         {
@@ -161,7 +161,7 @@ internal static class ServiceActivity
         // A Stop waits its turn instead of giving up after 3 seconds (U224).
         using var pipe = await BackupServicePipe.ConnectAsync(binding.ServiceName + "-runs", binding.ServiceSid, TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
         await BackupServicePipe.WriteMessageAsync(pipe, Encode(new ServiceHostRequest(1, "cancel", RunId: runId)), TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
-        var reply = JsonSerializer.Deserialize<ServiceScheduledRun.Response>(await BackupServicePipe.ReadResponseAsync(pipe, TimeSpan.FromSeconds(15), token).ConfigureAwait(false), ServiceRunAuthorization.Json);
+        var reply = JsonSerializer.Deserialize<ServiceScheduledRun.Response>(await BackupServicePipe.ReadResponseAsync(pipe, TimeSpan.FromSeconds(15), token).ConfigureAwait(false), ServiceRunAuthorization.Tolerant);
         if (reply is null || reply.Version != 1 || reply.Error is not (null or "not-running"))
             throw new IOException("The background backup has not confirmed the stop request.");
     }
