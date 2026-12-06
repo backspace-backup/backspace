@@ -417,13 +417,19 @@ internal static class WindowsUpdatePackage
             // Launcher exceptions roll the entire bundle back, including files
             // added by this version. Previous files are retained after success.
             launch(Path.Combine(plan.Root, plan.ExeName));
-            plan.State = "Installed"; SavePlan(plan);
         }
         catch
         {
             RollBack(plan);
             throw;
         }
+        // Every new file is in place: the update worked. Failing to note it
+        // must not undo it (U329: the owner's 1.1.91 had installed, and its
+        // unfinished record had it undone); the next start notes it instead.
+        plan.State = "Installed";
+        try { SavePlan(plan); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { AppLogger.For("WindowsUpdatePackage").Warning(ex, "Backspace {Version} is installed; its record is completed at the next start", plan.Version); }
     }
 
     internal static void RollBack(Plan plan)

@@ -210,6 +210,34 @@ public sealed class WindowsUpdateTests
         Assert.Equal("RolledBack", plan.State);
     }
 
+    /// <summary>U329 (owner, 6 December 2026): an update whose every file is in
+    /// place worked; failing to note it afterwards must not undo it.</summary>
+    [Fact]
+    public void An_update_whose_record_cannot_be_saved_after_every_file_is_in_place_is_kept()
+    {
+        using var ws = new TempWorkspace(); var root = ws.Sub("app"); var plan = Prepare(root);
+        // The last move done, the update's folder disappears: its record can't be written.
+        WindowsUpdatePackage.Install(plan, _ => { }, n => { if (n == 8) Directory.Delete(plan.Work, true); });
+        foreach (var name in new[] { "Backspace.exe", "restic.exe", "rclone.exe" })
+            Assert.Equal("MZnew " + name, File.ReadAllText(Path.Combine(root, name)));
+        Assert.True(File.Exists(Path.Combine(root, "new-library.dll")));
+        Assert.Equal("Installed", plan.State);
+    }
+
+    /// <summary>U329: a sync client's file refused for a moment (its provider
+    /// busy or restarting) is retried like a file another program holds; a
+    /// corrupt or unsupported one is not.</summary>
+    [Fact]
+    public void A_cloud_file_busy_for_a_moment_is_retried()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        static IOException Win32(int code) => new("Injected", unchecked((int)0x80070000) | code);
+        foreach (var busy in new[] { 362, 388, 391, 393, 397, 404, 426 })
+            Assert.True(FileReplacementErrors.CanRetry(Win32(busy)), busy.ToString());
+        foreach (var not in new[] { 2, 3, 363, 376, 379, 1176 })
+            Assert.False(FileReplacementErrors.CanRetry(Win32(not)), not.ToString());
+    }
+
     [Fact]
     public void Failed_launch_restores_old_files_and_later_recovery_cannot_overwrite_a_newer_installation()
     {

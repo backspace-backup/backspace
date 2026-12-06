@@ -7,16 +7,22 @@ namespace Backspace.Services;
 /// Whether the computer slept or hibernated, without relying on a
 /// notification (U330, owner, 5 December 2026: "if someone hibernates his
 /// laptop, it should not cause a running backup to fail. Make sure it just
-/// resumes normally upon restart"). Windows keeps two clocks since it started:
-/// one that also counts the time asleep (GetTickCount64) and one that doesn't
-/// (QueryUnbiasedInterruptTime). Their difference grows by exactly the time
-/// asleep. Elsewhere both clocks skip sleep, so nothing is ever seen asleep and
-/// a run behaves as before.
+/// resumes normally upon restart"; 6 December: "make sure it works equally well
+/// on linux and macos"). Each system keeps two clocks since it started: one that
+/// also counts the time asleep and one that doesn't. Their difference grows by
+/// exactly the time asleep.
+/// <list type="bullet">
+/// <item>Windows: GetTickCount64 and QueryUnbiasedInterruptTime.</item>
+/// <item>Linux: CLOCK_BOOTTIME and CLOCK_MONOTONIC.</item>
+/// <item>macOS: CLOCK_MONOTONIC (counts sleep there) and CLOCK_UPTIME_RAW.</item>
+/// </list>
+/// Should a clock be unreadable, both fall back to one clock: nothing is seen
+/// asleep, and failures are retried as before.
 /// </summary>
 internal static class SleepWake
 {
     /// <summary>Time since start, sleep and hibernation included.</summary>
-    internal static Func<TimeSpan> WithSleep = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
+    internal static Func<TimeSpan> WithSleep = DefaultWithSleep;
 
     /// <summary>Time since start the computer was awake.</summary>
     internal static Func<TimeSpan> Awake = DefaultAwake;
@@ -37,11 +43,53 @@ internal static class SleepWake
 
     private static TimeSpan Asleep() => WithSleep() - Awake();
 
-    private static TimeSpan DefaultAwake()
+    /// <summary>Both of this system's clocks can be read.</summary>
+    internal static bool NativeClocks =>
+        OperatingSystem.IsWindows() ? QueryUnbiasedInterruptTime(out _)
+        : OperatingSystem.IsLinux() ? Unix(LinuxBoottime) is not null && Unix(LinuxMonotonic) is not null
+        : OperatingSystem.IsMacOS() && Unix(MacMonotonic) is not null && Unix(MacUptimeRaw) is not null;
+
+    private const int LinuxMonotonic = 1, LinuxBoottime = 7, MacMonotonic = 6, MacUptimeRaw = 8;
+
+    internal static TimeSpan DefaultWithSleep()
     {
-        if (OperatingSystem.IsWindows() && QueryUnbiasedInterruptTime(out var ticks)) return TimeSpan.FromTicks((long)ticks);
+        if (OperatingSystem.IsLinux() && Unix(LinuxBoottime) is { } linux) return linux;
+        if (OperatingSystem.IsMacOS() && Unix(MacMonotonic) is { } mac) return mac;
         return TimeSpan.FromMilliseconds(Environment.TickCount64);
     }
+
+    internal static TimeSpan DefaultAwake()
+    {
+        if (OperatingSystem.IsWindows() && QueryUnbiasedInterruptTime(out var ticks)) return TimeSpan.FromTicks((long)ticks);
+        // Both from the same source, or neither: a pair mixing two sources
+        // would see a difference that isn't sleep.
+        if (OperatingSystem.IsLinux() && Unix(LinuxBoottime) is not null && Unix(LinuxMonotonic) is { } linux) return linux;
+        if (OperatingSystem.IsMacOS() && Unix(MacMonotonic) is not null && Unix(MacUptimeRaw) is { } mac) return mac;
+        return OperatingSystem.IsWindows() ? TimeSpan.FromMilliseconds(Environment.TickCount64) : DefaultWithSleep();
+    }
+
+    private static TimeSpan? Unix(int clock)
+    {
+        try
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                var ns = clock_gettime_nsec_np(clock);
+                return ns == 0 ? null : TimeSpan.FromTicks((long)(ns / 100));
+            }
+            return clock_gettime(clock, out var t) == 0 ? TimeSpan.FromTicks((long)t.Seconds * TimeSpan.TicksPerSecond + (long)t.Nanoseconds / 100) : null;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return null; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Timespec { public nint Seconds; public nint Nanoseconds; }
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int clock_gettime(int clock, out Timespec time);
+
+    [DllImport("libc")]
+    private static extern ulong clock_gettime_nsec_np(int clock);
 
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
