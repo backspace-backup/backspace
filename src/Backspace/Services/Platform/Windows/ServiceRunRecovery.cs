@@ -34,7 +34,7 @@ internal sealed class ServiceRunRecovery(string directory, LogStore logs, Servic
         if (!File.Exists(path)) return null;
         using var file = FileAccessRetry.Get(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), path);
         if (file.Length is <= 0 or > 32 * 1024) throw new InvalidDataException("Invalid retained background-run context.");
-        var context = JsonSerializer.Deserialize<Context>(file, ServiceRunAuthorization.Json) ?? throw new InvalidDataException();
+        var context = JsonSerializer.Deserialize<Context>(file, ServiceRunAuthorization.Tolerant) ?? throw new InvalidDataException();
         Validate(context);
         if (context.HostRunId != hostRunId) throw new InvalidDataException("The retained record belongs to another run.");
         return context;

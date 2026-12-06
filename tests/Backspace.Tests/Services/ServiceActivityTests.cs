@@ -27,6 +27,24 @@ public sealed class ServiceActivityTests
         Assert.Equal("private-run.log", run.LogPath); Assert.Equal("private-cell.log", run.Cells[0].LogPath);
     }
 
+    /// <summary>U328 (the owner's copy, 5 December 2026): the 1.1.91 service's
+    /// progress had a "whole" field 1.1.89 didn't know; 1.1.89 refused it, and
+    /// could then neither quit nor update. A field a newer version adds is
+    /// passed over; a request to the service with one is still refused.</summary>
+    [Fact]
+    public void A_newer_service_s_extra_fields_are_read_by_an_older_app()
+    {
+        var progress = new BackupProgressService();
+        progress.RegisterRunCells("b", ["C:\\Docs"], ["Drive"]);
+        progress.ReportCellStarted("b", "C:\\Docs", "Drive");
+        var activity = ServiceActivity.Capture("b", progress, "", null);
+        static byte[] Newer(byte[] bytes) => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes).Insert(1, "\"addedLater\":{\"files\":3},"));
+        Assert.Single(ServiceActivity.ParseProgress(Newer(ServiceActivity.Encode(activity)), "b").Sources);
+        var snapshot = new ServiceActivity.Snapshot(1, Guid.NewGuid().ToString("N"), "running", "b", "backup", DateTime.UtcNow, activity);
+        Assert.Equal("b", ServiceActivity.Parse(Newer(ServiceActivity.Encode(snapshot))).BackupId);
+        Assert.ThrowsAny<Exception>(() => ServiceHostRequest.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"command\":\"activity\",\"addedLater\":1}")));
+    }
+
     /// <summary>U256 (owner, 16 November 2026: "Cannot reach the background
     /// backup service" after the night's checks and cleanups). A finished check
     /// or cleanup reports no live result; the service read it back from its

@@ -17,7 +17,7 @@ internal static class ServiceConfigurationComparison
         if (source.Length is <= 0 or > ServiceRunAuthorization.MaximumApprovalBytes)
             throw new InvalidDataException("The saved backup settings could not be checked.");
         SkipByteOrderMark(source);
-        return JsonSerializer.Deserialize<AppConfig>(source, ServiceRunAuthorization.Json)
+        return JsonSerializer.Deserialize<AppConfig>(source, ServiceRunAuthorization.Tolerant)
             ?? throw new InvalidDataException("The saved backup settings are missing.");
     }
 

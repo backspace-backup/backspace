@@ -51,7 +51,7 @@ internal sealed class ServiceNotificationQueue(string directory, Func<DateTime>?
         if (!File.Exists(_path)) return new(1, new());
         using var file = FileAccessRetry.Get(() => new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), _path);
         if (file.Length is <= 0 or > 8 * 1024 * 1024) throw new InvalidDataException("The pending notification file needs attention; it was retained.");
-        var state = JsonSerializer.Deserialize<State>(file, ServiceRunAuthorization.Json) ?? throw new InvalidDataException();
+        var state = JsonSerializer.Deserialize<State>(file, ServiceRunAuthorization.Tolerant) ?? throw new InvalidDataException();
         if (state.Version != 1 || state.Pending is null) throw new InvalidDataException();
         foreach (var notice in state.Pending) Validate(notice);
         if (state.Pending.Select(n => n.Id).Distinct().Count() != state.Pending.Count) throw new InvalidDataException();

@@ -661,6 +661,7 @@ public sealed partial class BackupOrchestrator
         // unchanged; tolerable failures fast-skip as before.
         DateTime? transientDeadline = null;
         const int TransientBudgetSeconds = 60;
+        var wakeRetries = 0;
 
         for (int attempt = 0; attempt < CellRetryBackoffs.Length; attempt++)
         {
@@ -674,6 +675,7 @@ public sealed partial class BackupOrchestrator
             }
 
             cell.AttemptsMade = attempt + 1;
+            var asleep = SleepWake.Now();
             // Stamp every attempt in the cell log so the user has a
             // breadcrumb of progress while the operation runs (the
             // engine's own LineWritten only fires on operation-event
@@ -718,6 +720,22 @@ public sealed partial class BackupOrchestrator
             }
             catch (Exception ex)
             {
+                // The computer slept or hibernated during this attempt (U330):
+                // its connections broke, and the destination may not be back
+                // yet. Not a failure: once the network is back, it goes on, as
+                // a run cut short does, without using up its tries.
+                if (SleepWake.SleptSince(asleep) is var slept && slept > TimeSpan.Zero && wakeRetries < MaxWakeRetries)
+                {
+                    wakeRetries++;
+                    _log.Information(ex, "Cell {Src}→{Dest}: the computer slept {Slept} during this attempt; it goes on once the network is back",
+                        sourcePath, dest.Name, slept);
+                    lineSink?.Invoke($"[orchestrator] the computer slept for {slept.TotalMinutes:F0} min during this attempt; going on once the network is back ({ex.Message})");
+                    try { await WaitAfterWakeAsync(ct); }
+                    catch (OperationCanceledException) { break; }
+                    transientDeadline = null;
+                    attempt--; // this try doesn't count
+                    continue;
+                }
                 // Single classifier-driven catch. Order matters here:
                 //   1. Tolerable wins first because
                 //      EngineUnreachableDestinationException is both
