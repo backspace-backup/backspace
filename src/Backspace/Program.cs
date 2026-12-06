@@ -236,10 +236,11 @@ internal static class Program
                 catch (Exception ex) { enginesStopped = false; AppLogger.For("Program").Warning(ex, "Engine teardown failed"); }
                 ServiceLocator.Updates?.Dispose();
             }
-            AppLogger.Shutdown();
             scheduledSession?.Dispose();
             updateRuntimeLease?.Dispose();
+            // Logged until the update is applied: its failures were lost (U329).
             WindowsUpdateRuntime.ApplyPendingAfterExit(enginesStopped);
+            AppLogger.Shutdown();
         }
     }
 

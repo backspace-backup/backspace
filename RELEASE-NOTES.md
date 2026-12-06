@@ -1,4 +1,10 @@
-## What's new in 1.1.98
+## What's new in 1.1.99
+
+- **Updates wait out a busy sync client instead of failing.** A file OneDrive or Dropbox refuses for a moment while it syncs is retried, as a file another program has open already was. An update whose files are all in place is kept even if noting it fails, and the update's steps and failures are now in the log.
+
+- **Sleep and hibernation are recognised on macOS and Linux too.** A backup the computer slept through waits for the network and goes on there as on Windows.
+
+### From 1.1.98
 
 - **Updates no longer get stuck on an older version.** A copy could neither quit nor install an update while its background service ran a newer version: it refused the service's progress report because of a field it didn't know. The app and the service now read each other's reports across versions, and a failed **Download and restart** says why instead of doing nothing.
 
