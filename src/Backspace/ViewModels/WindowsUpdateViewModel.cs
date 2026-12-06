@@ -222,7 +222,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     internal async Task CheckAsync(bool manual)
     {
         if (IsBusy || _disposed) return;
-        IsBusy = true; Status = "Checking GitHub for updates…"; _lastAttempt = DateTime.UtcNow;
+        IsBusy = true; Status = "Checking GitHub for updates…"; StatusIsWarning = false; _lastAttempt = DateTime.UtcNow;
         HasUpdate = false; _release = null; Notes = ""; AvailableVersion = ""; Skipped = false;
         _operation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         try
@@ -285,8 +285,16 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             StatusIsWarning = false;
             await RestartWhenPossibleAsync(release.Version.ToString());
         }
-        catch (OperationCanceledException) { Status = "Download cancelled. Your installed version has not changed."; }
-        catch (Exception ex) { Status = "The update was not installed. " + ex.Message; }
+        // Said as a warning (U326): while an update is offered, a plain status
+        // hides once the button is free again, so a failure looked like
+        // nothing happening (the owner's 1.1.89 in Dropbox, 5 December 2026).
+        catch (OperationCanceledException) { Status = "Download cancelled. Your installed version has not changed."; StatusIsWarning = true; }
+        catch (Exception ex)
+        {
+            Status = "The update was not installed. " + ex.Message;
+            StatusIsWarning = true;
+            AppLogger.For<WindowsUpdateViewModel>().Warning(ex, "The update to Backspace {Version} failed", release.Version);
+        }
         finally { _operation?.Dispose(); _operation = null; IsDownloading = false; IsBusy = false; ScheduleNext(); }
     }
     /// <summary>An update an automatic check found (U317): downloaded, then
@@ -311,10 +319,11 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             _automatic = true;
             StartWaiting(release.Version.ToString());
         }
-        catch (OperationCanceledException) { Status = "Download cancelled. Your installed version has not changed."; }
+        catch (OperationCanceledException) { Status = "Download cancelled. Your installed version has not changed."; StatusIsWarning = true; }
         catch (Exception ex)
         {
             Status = "The update was not installed. " + ex.Message;
+            StatusIsWarning = true;
             AppLogger.For<WindowsUpdateViewModel>().Warning(ex, "The automatic update of Backspace {Version} failed", release.Version);
         }
         finally { _operation?.Dispose(); _operation = null; IsDownloading = false; IsBusy = false; }

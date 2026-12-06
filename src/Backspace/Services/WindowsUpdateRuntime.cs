@@ -214,8 +214,12 @@ internal static class WindowsUpdateRuntime
         }
     }
 
+    /// <summary>Tests: what starts instead of a process.</summary>
+    internal static Action<string, string[]?>? LaunchOverride;
+
     internal static void Launch(string exe, string[]? args = null, bool separateFromRecoveryConsole = false)
     {
+        if (LaunchOverride is { } launch) { launch(exe, args); return; }
         if (OperatingSystem.IsMacOS() && Directory.Exists(exe))
         {
             // Backspace.app opens through macOS, like a double-click (U245).
@@ -345,8 +349,14 @@ internal static class WindowsUpdateRuntime
             var plan = ReadPlan(planPath);
             if (plan.ServiceUpdate) throw new IOException("This update needs background-service recovery so its registration and file permissions stay consistent.");
             using var gate = TryExclusive(plan.Root) ?? throw new IOException("Close other Backspace processes before recovery.");
-            if (plan.State is "Installing" or "Installed") WindowsUpdatePackage.RollBack(plan);
+            string? system = null;
+            if (plan.State is "Installing" or "Installed")
+            {
+                system = StopServiceForRecovery(plan.Root); // U327
+                WindowsUpdatePackage.RollBack(plan);
+            }
             WriteResult(plan.Root, "The previous application files were restored. Your settings were not changed.", false);
+            StartServiceAfterRecovery(system);
             Launch(Path.Combine(plan.Root, plan.ExeName), separateFromRecoveryConsole: true);
             return 0;
         }
@@ -397,12 +407,48 @@ internal static class WindowsUpdateRuntime
             // Read again after acquiring the gate: it may just have committed.
             plan = ReadPlan(path);
             if (plan.State != "Installing") continue;
+            // The background service runs this Backspace.exe and holds no gate:
+            // replaced under it, it went on with the newer code and failed to
+            // load the parts it hadn't loaded yet (U327, the owner's copy,
+            // 5 December 2026). Stopped first, it starts again on the files put back.
+            var system = StopServiceForRecovery(root);
             WindowsUpdatePackage.RollBack(plan);
             WriteResult(root, "An interrupted update was rolled back. Your settings and backups were preserved.", false);
+            StartServiceAfterRecovery(system);
             Launch(Path.Combine(root, plan.ExeName), args);
             return true;
         }
         return false;
+    }
+
+    /// <summary>Stops this copy's background service before its files are put
+    /// back (U327); null when it has none or it could not be looked up.</summary>
+    private static string? StopServiceForRecovery(string root)
+    {
+        if (RecoveryServiceOverride is { } service) return service.Stop(root);
+#if WINDOWS
+        try
+        {
+            if (Platform.Windows.SystemService.ForCopy(root) is not { } system) return null;
+            Platform.Windows.SystemService.StopAndWait(system.ServiceName, TimeSpan.FromSeconds(90));
+            return system.ServiceName;
+        }
+        catch (Exception ex) { AppLogger.For(nameof(WindowsUpdateRuntime)).Warning(ex, "Could not stop the background service before restoring the previous files"); }
+#endif
+        return null;
+    }
+
+    /// <summary>Tests: the background service's stop and start.</summary>
+    internal static (Func<string, string?> Stop, Action<string?> Start)? RecoveryServiceOverride;
+
+    private static void StartServiceAfterRecovery(string? serviceName)
+    {
+        if (RecoveryServiceOverride is { } service) { service.Start(serviceName); return; }
+#if WINDOWS
+        if (serviceName is null) return;
+        try { Platform.Windows.SystemService.Start(serviceName, TimeSpan.FromSeconds(60)); }
+        catch (Exception ex) { AppLogger.For(nameof(WindowsUpdateRuntime)).Warning(ex, "The background service starts with the reopened app instead"); }
+#endif
     }
 
     internal static void WriteResult(string root, string message, bool success)

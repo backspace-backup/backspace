@@ -367,6 +367,35 @@ public sealed class WindowsUpdateTests
         using var writer = WindowsUpdateRuntime.TryExclusive(root); Assert.NotNull(writer);
     }
 
+    /// <summary>U327 (the owner's copy, 5 December 2026): an update cut short
+    /// left the new Backspace.exe, which the background service then ran; the
+    /// next start put the previous one back under the running service, which
+    /// failed to load what it hadn't loaded yet. The service now stops before
+    /// the files are put back, and starts again after.</summary>
+    [Fact]
+    public void Startup_rollback_stops_the_background_service_first_and_starts_it_after()
+    {
+        PlatformTest.WindowsOnly("Windows update recovery");
+        using var ws = new TempWorkspace(); var root = ws.Sub("app"); var plan = Prepare(root);
+        WindowsUpdatePackage.Install(plan, _ => { });
+        plan.State = "Installing"; WindowsUpdatePackage.SavePlan(plan); // cut short
+        var exe = Path.Combine(root, "Backspace.exe");
+        var steps = new List<string>();
+        WindowsUpdateRuntime.RecoveryServiceOverride = (
+            r => { steps.Add("stop, the exe is " + File.ReadAllText(exe)); return "Backspace-test"; },
+            name => steps.Add("start " + name + ", the exe is " + File.ReadAllText(exe)));
+        WindowsUpdateRuntime.LaunchOverride = (path, _) => steps.Add("launch");
+        try { Assert.True(WindowsUpdateRuntime.RecoverInterruptedBeforeStartup(root, [])); }
+        finally { WindowsUpdateRuntime.RecoveryServiceOverride = null; WindowsUpdateRuntime.LaunchOverride = null; }
+        Assert.Equal(new[] { "stop, the exe is MZnew Backspace.exe", "start Backspace-test, the exe is old Backspace.exe", "launch" }, steps);
+        // Without an interrupted update: no service is touched.
+        steps.Clear();
+        WindowsUpdateRuntime.RecoveryServiceOverride = (r => { steps.Add("stop"); return null; }, _ => steps.Add("start"));
+        try { Assert.False(WindowsUpdateRuntime.RecoverInterruptedBeforeStartup(root, [])); }
+        finally { WindowsUpdateRuntime.RecoveryServiceOverride = null; }
+        Assert.Empty(steps);
+    }
+
     [Fact]
     public void Recovery_launcher_encodes_unicode_and_shell_metacharacters_as_data()
     {
