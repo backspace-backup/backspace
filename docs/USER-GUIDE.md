@@ -380,7 +380,7 @@ storage) are still taken one backup at a time.
 
 Backspace doesn't keep the computer awake or hold back restarts, including
 those Windows Update schedules: when to sleep or restart stays your choice
-and Windows'. When the computer sleeps or hibernates, a backup pauses and
+and Windows'. When the computer sleeps or hibernates (on Windows, macOS or Linux), a backup pauses and
 carries on when it wakes. If its connection broke meanwhile, it waits for the
 network to come back (up to 15 minutes) and goes on, without counting a
 failure; the time asleep doesn't count toward a scheduled run's time limit
@@ -1184,7 +1184,9 @@ account can't add files to, or a Backspace.exe it can't move), and the log
 records it. A failed **Download and restart** says why in App updates. An
 update interrupted after all its files were in place is finished when
 Backspace next starts, not undone; one interrupted halfway is undone, with the
-background service stopped meanwhile. The app and its background service can
+background service stopped meanwhile. A file a sync client (OneDrive,
+Dropbox) refuses for a moment while it syncs is retried, like a file another
+program has open, and each update’s steps and failures are in the log. The app and its background service can
 briefly run different versions during an update; each reads what the other
 reports, even fields added in a newer version.
 

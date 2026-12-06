@@ -86,6 +86,28 @@ public sealed class SleepWakeTests : IDisposable
         Assert.True(SleepWake.SleptSince(mark) > TimeSpan.FromMinutes(39));
     }
 
+    /// <summary>U330 (owner, 6 December 2026): "make sure it works equally well on
+    /// linux and macos". Each system's two clocks are read (the cross-platform
+    /// workflow runs this on Windows, macOS and Linux), not one clock twice,
+    /// which would see no sleep.</summary>
+    [Fact]
+    public void This_system_s_two_clocks_are_read()
+    {
+        Assert.True(SleepWake.NativeClocks, "This system's clock pair could not be read: a sleep would go unseen.");
+        var (with, awake) = (SleepWake.DefaultWithSleep(), SleepWake.DefaultAwake());
+        Assert.True(with > TimeSpan.Zero && awake > TimeSpan.Zero);
+        Assert.True(awake <= with + TimeSpan.FromSeconds(1), $"Awake {awake} is longer than with sleep {with}.");
+        Thread.Sleep(300);
+        var advanced = SleepWake.DefaultAwake() - awake;
+        Assert.InRange(advanced, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(10));
+        if (OperatingSystem.IsLinux())
+        {
+            // /proc/uptime counts time asleep, like CLOCK_BOOTTIME.
+            var uptime = double.Parse(File.ReadAllText("/proc/uptime").Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.InRange((SleepWake.DefaultWithSleep() - TimeSpan.FromSeconds(uptime)).Duration(), TimeSpan.Zero, TimeSpan.FromSeconds(2));
+        }
+    }
+
     public class SleepingEngine : DispatchProxy
     {
         private readonly InMemoryBackupEngine _other = new();

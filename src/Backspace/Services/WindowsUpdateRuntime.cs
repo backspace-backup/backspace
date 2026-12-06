@@ -184,12 +184,19 @@ internal static class WindowsUpdateRuntime
             installed = true;
             message = "Updated to Backspace " + plan.Version + ". Your settings and backups were preserved.";
         }
-        catch (Exception ex) { message = ex.Message; }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+            // Logged: 1.1.89 kept the reason only in its result, which the next
+            // start replaced, so why the owner's update stuck was lost (U329).
+            AppLogger.For(nameof(WindowsUpdateRuntime)).Warning(ex, "The update to Backspace {Version} did not install ({State})", plan.Version, plan.State);
+        }
         if (plan.State == "Installing")
         {
             WriteResult(plan.Root, "The update could not finish or restore every file. Open \"Recover Backspace\" in " + plan.Work + ". " + message, false);
             return; // Never start a partially replaced bundle.
         }
+        if (installed) AppLogger.For(nameof(WindowsUpdateRuntime)).Information("Updated to Backspace {Version}", plan.Version);
         WriteResult(plan.Root, message, installed);
 #if WINDOWS
         if (system is not null)
