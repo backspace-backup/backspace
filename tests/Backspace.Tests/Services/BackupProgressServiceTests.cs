@@ -428,4 +428,63 @@ public class BackupProgressServiceTests
         }
         finally { BackupProgressService.UtcNow = real; }
     }
+
+    [Fact]
+    public void The_whole_line_says_the_files_the_size_the_speed_and_the_time_left()
+    {
+        // U324 (owner, 5 December 2026): "show total progress (files processed
+        // vs total files, and size processed vs total size, speed if
+        // meaningful so we can see if it has stalled or is abnormally slow,
+        // time left)". 1.1.95 said only "265 of ~768 GB · about 1d 14h left".
+        var clock = new DateTime(2026, 12, 5, 9, 0, 0, DateTimeKind.Utc);
+        var real = BackupProgressService.UtcNow;
+        BackupProgressService.UtcNow = () => clock;
+        try
+        {
+            const long gb = 1L << 30;
+            var svc = new BackupProgressService();
+            svc.RegisterRunCells("b1", [@"C:\", @"D:\"], ["Google Drive"], new System.Collections.Generic.Dictionary<string, long> { [@"C:\"] = 146 * gb, [@"D:\"] = 622 * gb });
+            // C:'s files known from Backspace's count; D:'s from its own line.
+            svc.LearnSourceFiles("b1", @"C:\", 281_000);
+            svc.ReportCellStarted("b1", @"C:\", "Google Drive");
+            svc.ReportCellEnded("b1", @"C:\", "Google Drive", success: true);
+            svc.ReportCellStarted("b1", @"D:\", "Google Drive");
+            clock = clock.AddMinutes(1);
+            svc.ReportLine("b1", @"D:\", "Google Drive", "[progress] 19.0% · Backing up · 40,000 of 177,000 files backed up (118 of 622 GB) · 20 GB of new data uploaded, 5.1 MB/s · about 1d 4h left");
+            var whole = svc.Snapshot("b1")!.Whole;
+            Assert.StartsWith("321,000 of ~458,000 files backed up · 264 of ~768 GB · 5.1 MB/s · about 1d 4h left", whole);
+            // Nothing sent (data read again): no speed, rather than a wrong one.
+            clock = clock.AddMinutes(1);
+            svc.ReportLine("b1", @"D:\", "Google Drive", "[progress] 19.5% · Backing up · 41,000 of 177,000 files backed up (121 of 622 GB) · " + BackupLiveProgress.RereadingText + " · about 1d 4h left");
+            Assert.DoesNotContain("/s", svc.Snapshot("b1")!.Whole);
+            Assert.StartsWith("322,000 of ~458,000 files", svc.Snapshot("b1")!.Whole);
+        }
+        finally { BackupProgressService.UtcNow = real; }
+    }
+
+    [Fact]
+    public void The_whole_time_left_is_the_last_source_s_own_once_only_it_is_left()
+    {
+        // U325 (owner, 5 December 2026): with only D: left, the whole said
+        // 1d 14h and D: 1d 13h: the whole eased D:'s already eased estimate again.
+        var clock = new DateTime(2026, 12, 5, 9, 0, 0, DateTimeKind.Utc);
+        var real = BackupProgressService.UtcNow;
+        BackupProgressService.UtcNow = () => clock;
+        try
+        {
+            const long gb = 1L << 30;
+            var svc = new BackupProgressService();
+            svc.RegisterRunCells("b1", [@"C:\", @"D:\"], ["Drive"], new System.Collections.Generic.Dictionary<string, long> { [@"C:\"] = 146 * gb, [@"D:\"] = 622 * gb });
+            svc.ReportCellStarted("b1", @"C:\", "Drive");
+            svc.ReportCellEnded("b1", @"C:\", "Drive", success: true);
+            svc.ReportCellStarted("b1", @"D:\", "Drive");
+            foreach (var hours in new[] { 40, 38, 37 })
+            {
+                clock = clock.AddMinutes(1);
+                svc.ReportLine("b1", @"D:\", "Drive", $"[progress] 20.0% · Backing up · 1 of ~2 files backed up (124 of ~622 GB) · about 1d {hours - 24}h left");
+                Assert.Equal(TimeSpan.FromHours(hours), BackupLiveProgress.LeftOf(svc.Snapshot("b1")!.Whole));
+            }
+        }
+        finally { BackupProgressService.UtcNow = real; }
+    }
 }

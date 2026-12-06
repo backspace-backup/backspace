@@ -186,6 +186,18 @@ public sealed class BackupProgressService
     /// known at its start (a first backup run by the background service,
     /// U315): the whole backup's line needs every source's size. A size
     /// already known (measured, or from a progress line) is kept.</summary>
+    public void LearnSourceFiles(string backupId, string sourcePath, long files)
+    {
+        if (files <= 0 || !_state.TryGetValue(backupId, out var p)) return;
+        lock (p.Gate)
+        {
+            if (p.SourceFiles.TryGetValue(sourcePath, out var known) && known > 0) return;
+            p.SourceFiles[sourcePath] = files;
+            p.RecomputeOverall();
+        }
+        Raise(backupId);
+    }
+
     public void LearnSourceWeight(string backupId, string sourcePath, long bytes)
     {
         if (bytes <= 0 || !_state.TryGetValue(backupId, out var p)) return;
@@ -731,6 +743,11 @@ public sealed class BackupProgressService
         /// </summary>
         public Dictionary<string, long> SourceWeightBytes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Each source's file count, for the whole backup's line
+        /// (U324): counted by the backup (a progress line's total), else
+        /// Backspace's own count of the source.</summary>
+        public Dictionary<string, long> SourceFiles { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>Private mutator gate. Locking on the
         /// <see cref="BackupProgress"/> instance itself (the prior
         /// pattern) was a public-type-lock hazard: any external
@@ -890,14 +907,40 @@ public sealed class BackupProgressService
             if (Sources.Count < 2) return;
             double total = 0, done = 0, waiting = 0;
             SourceProgress? running = null;
+            // The files too (U324, owner 5 December 2026: "show total progress
+            // (files processed vs total files, and size processed vs total
+            // size, speed if meaningful ..., time left)").
+            long filesDone = 0, filesTotal = 0;
+            var filesKnown = true;
+            string? verb = null;
             foreach (var s in Sources.Values)
             {
                 if (!SourceWeightBytes.TryGetValue(s.SourcePath, out var size) || size <= 0) return;
                 total += size;
                 done += size * Math.Clamp(s.PercentComplete, 0, 100) / 100;
                 var ended = s.Cells.Count > 0 && s.Cells.Values.All(c => c.Ended);
-                if (s.Cells.Values.Any(c => c.IsRunning)) running ??= s;
+                var isRunning = s.Cells.Values.Any(c => c.IsRunning);
+                if (isRunning) running ??= s;
                 else if (!ended) waiting += size * (1 - Math.Clamp(s.PercentComplete, 0, 100) / 100);
+                var line = (isRunning ? s.Cells.Values.FirstOrDefault(c => c.IsRunning)?.Detail : null) ?? "";
+                var counted = BackupLiveProgress.FilesOf(line);
+                if (counted is { } f)
+                {
+                    verb ??= f.Verb;
+                    if (f.Exact) SourceFiles[s.SourcePath] = f.Total;
+                    var sourceTotal = Math.Max(f.Total, SourceFiles.GetValueOrDefault(s.SourcePath));
+                    if (sourceTotal <= 0) filesKnown = false;
+                    filesDone += Math.Min(f.Done, sourceTotal);
+                    filesTotal += sourceTotal;
+                }
+                else if (SourceFiles.TryGetValue(s.SourcePath, out var files) && files > 0)
+                {
+                    filesTotal += files;
+                    if (ended || s.PercentComplete >= 100) filesDone += files;
+                    else if (!isRunning) filesDone += (long)(files * Math.Clamp(s.PercentComplete, 0, 100) / 100);
+                    else filesKnown = false; // running, its count not said yet
+                }
+                else filesKnown = false;
             }
             // A size learned or corrected changes what "done" means: the pace starts again.
             if (total != _wholeTotal) { _wholePace.Clear(); _wholeTotal = total; _wholePrevious = null; _wholeNewDone = 0; _wholeNewTime = TimeSpan.Zero; }
@@ -923,24 +966,32 @@ public sealed class BackupProgressService
                 : BackupLiveProgress.LeftOf(running.Cells.Values.FirstOrDefault(c => c.IsRunning)?.Detail ?? "");
             if (runningLeft is { } current)
             {
-                if (waiting <= 0) left = current;
+                // Only the sources to come are eased here: the running
+                // source's time left is already eased by its own line, and
+                // easing it again made the whole say 1d 14h while D:\, the
+                // only source left, said 1d 13h (U325).
+                double? rest = null;
+                if (waiting <= 0) { rest = 0; _wholeShown = null; }
                 else if (_wholePace.Count >= 2 && _wholePace.Peek() is var first && _wholePace.Last() is var last
                     && last.At - first.At >= TimeSpan.FromMinutes(1) && last.Done > first.Done)
-                    left = current + TimeSpan.FromSeconds(waiting / ((last.Done - first.Done) / (last.At - first.At).TotalSeconds));
-            }
-            if (left is { } estimate)
-            {
-                var seconds = estimate.TotalSeconds;
-                if (_wholeShown is { } shown && now > shown.At)
                 {
-                    var before = Math.Max(0, shown.Seconds - (now - shown.At).TotalSeconds);
-                    seconds = before + (1 - Math.Exp(-(now - shown.At).TotalSeconds / BackupLiveProgress.LeftSmoothing.TotalSeconds)) * (seconds - before);
+                    var seconds = waiting / ((last.Done - first.Done) / (last.At - first.At).TotalSeconds);
+                    if (_wholeShown is { } shown && now > shown.At)
+                        seconds = shown.Seconds + (1 - Math.Exp(-(now - shown.At).TotalSeconds / BackupLiveProgress.LeftSmoothing.TotalSeconds)) * (seconds - shown.Seconds);
+                    _wholeShown = (now, seconds);
+                    rest = seconds;
                 }
-                _wholeShown = (now, seconds);
-                left = TimeSpan.FromSeconds(seconds);
+                if (rest is { } r) left = current + TimeSpan.FromSeconds(r);
             }
-            Whole = BackupLiveProgress.Of((long)done, (long)total, estimated: true)
-                + (left is { } l && l < TimeSpan.FromDays(30) ? " · " + BackupLiveProgress.TimeLeft(l) : "");
+            var parts = new List<string>();
+            if (filesKnown && filesTotal > 0)
+                parts.Add($"{filesDone.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} of ~{filesTotal.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} files {verb ?? "checked"}");
+            parts.Add(BackupLiveProgress.Of((long)done, (long)total, estimated: true));
+            // The upload's speed, while data is sent: a stall or an unusually
+            // slow upload shows (U324).
+            if (BackupLiveProgress.SpeedOf(running?.Cells.Values.FirstOrDefault(c => c.IsRunning)?.Detail ?? "") is { } speed) parts.Add(speed);
+            if (left is { } l && l < TimeSpan.FromDays(30)) parts.Add(BackupLiveProgress.TimeLeft(l));
+            Whole = string.Join(" · ", parts);
         }
 
         internal BackupProgress Clone()
@@ -980,6 +1031,7 @@ public sealed class BackupProgressService
             // Carry weights into the snapshot so Snapshot()-consumers
             // can reproduce the same Overall calc if they want to.
             foreach (var (k, v) in SourceWeightBytes) c.SourceWeightBytes[k] = v;
+            foreach (var (k, v) in SourceFiles) c.SourceFiles[k] = v;
             return c;
         }
     }

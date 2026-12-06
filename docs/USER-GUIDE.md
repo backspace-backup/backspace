@@ -733,10 +733,14 @@ no longer swings it from hours to days and back. Once the source is listed,
 its size next to the folder is the size counted by this run. A backup of
 several folders or drives backs them up one after the other. Each source's
 own percentage is beside it, so the one in progress is the one not yet at
-100%; the line under the bar is the whole backup's: what is done of all the
-sources and the time left for all of them, for example "92 of ~980 GB · about
-9h 30m left". That time left is the running source's own estimate plus the sources
-still to come at the pace of new data over the last half hour. The bar's percentage weighs
+100%; the line under the bar is the whole backup's: the files and the size
+done of all the sources, the upload's speed while data is sent, and the time
+left for all of them, for example "321,000 of ~458,000 files backed up · 264
+of ~768 GB · 5.1 MB/s · about 1d 4h left". The files show once every source's
+count is known (counted as the backup starts, like the sizes). That time left
+is the running source's own estimate plus the sources still to come at the
+pace of new data over the last half hour; once only one source is left, it is
+that source's own. The bar's percentage weighs
 each source by its size (the last backup's, or the estimate; on a first backup,
 counted as it starts, usually in seconds). The bar never goes back, except
 when a size becomes known or is corrected: then it shows the true share at

@@ -1,4 +1,10 @@
-## What's new in 1.1.96
+## What's new in 1.1.97
+
+- **The whole backup's line says the files again, and the speed.** A backup of several sources showed only "265 of ~768 GB · about 1d 14h left". It now reads "321,000 of ~458,000 files backed up · 264 of ~768 GB · 5.1 MB/s · about 1d 4h left", on the card and on hover: the files and the size of all sources, the upload's speed while data is sent, and the time left.
+
+- **With one source left, the whole backup's time left is that source's.** It eased the source's estimate a second time, and said 1d 14h while the source said 1d 13h.
+
+### From 1.1.96
 
 - **Stopping work to install an update interrupts it, and nothing else starts.** "Stop it and restart now" stopped a first backup after its first source, and a data check started at once: the update waited for the check, and the backup showed "Stopped by you" with a warning. Now the backup is interrupted, with no warning, and resumes by itself after the update, going on from the sources it had finished; nothing new starts meanwhile. With "Restart when done", work that starts once the awaited work has ended is interrupted the same way instead of waited for.
 

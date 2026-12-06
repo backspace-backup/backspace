@@ -587,6 +587,27 @@ internal sealed class BackupLiveProgress
         return ParseBytes(m.Groups["total"].Value);
     }
 
+    /// <summary>The files a progress line says: "88,211 of 109,320 files
+    /// checked" (exact), "of ~109,320" (Backspace's own count) or "of
+    /// 109,320+" (still counting); Total is 0 when none is said yet.</summary>
+    internal static (long Done, long Total, bool Exact, string Verb)? FilesOf(string detail)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(detail ?? "",
+            @"(?<done>[0-9,]+) (?:of (?<own>~?)(?<total>[0-9,]+)(?<plus>\+)? )?files (?<verb>checked|backed up)");
+        if (!m.Success) return null;
+        static long N(string text) => long.Parse(text.Replace(",", ""), CultureInfo.InvariantCulture);
+        var total = m.Groups["total"].Success ? N(m.Groups["total"].Value) : 0;
+        return (N(m.Groups["done"].Value), total, total > 0 && m.Groups["own"].Value.Length == 0 && !m.Groups["plus"].Success, m.Groups["verb"].Value);
+    }
+
+    /// <summary>The upload's speed a progress line says ("1.7 MB/s"), while
+    /// new data is sent; null otherwise.</summary>
+    internal static string? SpeedOf(string detail)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(detail ?? "", @"of new data uploaded, (?<speed>[0-9][0-9.]* (?:B|KB|MB|GB|TB)/s)");
+        return m.Success ? m.Groups["speed"].Value : null;
+    }
+
     /// <summary>The time left a progress line says, as <see cref="TimeLeft"/> wrote it.</summary>
     internal static TimeSpan? LeftOf(string detail)
     {
