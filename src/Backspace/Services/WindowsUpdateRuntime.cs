@@ -407,6 +407,16 @@ internal static class WindowsUpdateRuntime
             // Read again after acquiring the gate: it may just have committed.
             plan = ReadPlan(path);
             if (plan.State != "Installing") continue;
+            // Every new file already in place: the update worked and only its
+            // record was left unfinished. It is finished, not undone (U329, the
+            // owner's copy, 5 December 2026: 1.1.91 was installed and ran the
+            // backups, and the next start put 1.1.89 back).
+            if (NewFilesInPlace(plan))
+            {
+                plan.State = "Installed"; WindowsUpdatePackage.SavePlan(plan);
+                WriteResult(root, "Updated to Backspace " + plan.Version + ". Your settings and backups were preserved.", true);
+                continue;
+            }
             // The background service runs this Backspace.exe and holds no gate:
             // replaced under it, it went on with the newer code and failed to
             // load the parts it hadn't loaded yet (U327, the owner's copy,
@@ -419,6 +429,24 @@ internal static class WindowsUpdateRuntime
             return true;
         }
         return false;
+    }
+
+    /// <summary>Each file of the update is in the app's folder, byte for byte
+    /// the one downloaded and checked.</summary>
+    private static bool NewFilesInPlace(WindowsUpdatePackage.Plan plan)
+    {
+        if (plan.Files.Count == 0) return false;
+        try
+        {
+            return plan.Files.All(f =>
+            {
+                var target = Path.Combine(plan.Root, f.Name);
+                return File.Exists(target) && new FileInfo(target).Length == f.Size
+                    && WindowsUpdatePackage.Hash(target).Equals(f.Sha256, StringComparison.OrdinalIgnoreCase);
+            });
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>Stops this copy's background service before its files are put

@@ -380,8 +380,11 @@ storage) are still taken one backup at a time.
 
 Backspace doesn't keep the computer awake or hold back restarts, including
 those Windows Update schedules: when to sleep or restart stays your choice
-and Windows'. When the computer sleeps, a backup pauses and carries on when
-it wakes. A backup cut short instead (by a restart, Windows shutting down, a
+and Windows'. When the computer sleeps or hibernates, a backup pauses and
+carries on when it wakes. If its connection broke meanwhile, it waits for the
+network to come back (up to 15 minutes) and goes on, without counting a
+failure; the time asleep doesn't count toward a scheduled run's time limit
+either. A backup cut short instead (by a restart, Windows shutting down, a
 power loss, a crash, an update of Backspace or Quit) starts again by itself
 when Backspace runs again, even with "Run missed backups as soon as possible" off. What it had
 already stored is reused, except what it sent in its last few minutes: the
@@ -1178,7 +1181,12 @@ junction) offer a manual download instead; a folder kept by OneDrive or
 Dropbox updates like any other. When Backspace can't replace its file, App
 updates says what Windows refused (a read-only Backspace.exe, a folder this
 account can't add files to, or a Backspace.exe it can't move), and the log
-records it.
+records it. A failed **Download and restart** says why in App updates. An
+update interrupted after all its files were in place is finished when
+Backspace next starts, not undone; one interrupted halfway is undone, with the
+background service stopped meanwhile. The app and its background service can
+briefly run different versions during an update; each reads what the other
+reports, even fields added in a newer version.
 
 ## Portability
 

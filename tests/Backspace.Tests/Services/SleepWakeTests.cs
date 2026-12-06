@@ -1,0 +1,132 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using Backspace.Models;
+using Backspace.Services;
+using Backspace.Tests.TestHelpers;
+using Xunit;
+
+namespace Backspace.Tests.Services;
+
+/// <summary>U330 (owner, 5 December 2026): "if someone hibernates his laptop,
+/// it should not cause a running backup to fail. Make sure it just resumes
+/// normally upon restart." The computer's sleep is simulated with the two
+/// clocks SleepWake compares; the engine fails the way restic does when its
+/// connection broke during the sleep.</summary>
+[Collection(nameof(SleepWakeTests))]
+public sealed class SleepWakeTests : IDisposable
+{
+    private static TimeSpan _asleep;
+    private readonly Func<TimeSpan> _withSleep = SleepWake.WithSleep;
+    private readonly Func<bool> _network = BackupOrchestrator.WakeNetworkAvailable;
+    private readonly TimeSpan _settle = BackupOrchestrator.WakeSettle;
+
+    public SleepWakeTests()
+    {
+        _asleep = TimeSpan.Zero;
+        SleepWake.WithSleep = () => SleepWake.Awake() + _asleep;
+        BackupOrchestrator.WakeSettle = TimeSpan.FromMilliseconds(20);
+    }
+
+    public void Dispose()
+    {
+        SleepWake.WithSleep = _withSleep;
+        BackupOrchestrator.WakeNetworkAvailable = _network;
+        BackupOrchestrator.WakeSettle = _settle;
+    }
+
+    [Theory]
+    // Unreachable once awake: before, the source was skipped at once.
+    [InlineData("dial tcp: connection refused")]
+    // Any other failure: before, it used up its tries.
+    [InlineData("Fatal: unable to save snapshot: connection reset by peer")]
+    public async Task A_backup_the_computer_slept_through_goes_on_once_the_network_is_back(string failure)
+    {
+        using var workspace = new TempWorkspace();
+        var (config, logs, backup) = Setup(workspace);
+        var looks = 0;
+        BackupOrchestrator.WakeNetworkAvailable = () => ++looks > 2; // Wi-Fi back on the third look
+        var engine = DispatchProxy.Create<IBackupEngine, SleepingEngine>();
+        var sleeping = (SleepingEngine)(object)engine;
+        sleeping.Failure = failure;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var run = await Orchestrator(config, logs, engine).RunBackupAsync(backup, deadline.Token);
+
+        Assert.Equal(BackupRunStatus.Success, run.Status);
+        Assert.Equal(2, sleeping.Calls); // the cut attempt, then the one that finished
+        Assert.Equal(1, Assert.Single(run.Cells).AttemptsMade); // the sleep used no try
+        Assert.True(looks >= 3); // it waited for the network
+        Assert.Equal(BackupRunStatus.Success, config.Current.Backups.Single().LastRunStatus);
+    }
+
+    [Fact]
+    public async Task Without_sleep_the_same_failure_is_handled_as_before()
+    {
+        using var workspace = new TempWorkspace();
+        var (config, logs, backup) = Setup(workspace);
+        var engine = DispatchProxy.Create<IBackupEngine, SleepingEngine>();
+        var sleeping = (SleepingEngine)(object)engine;
+        sleeping.Failure = "dial tcp: connection refused";
+        sleeping.Sleeps = false;
+        var run = await Orchestrator(config, logs, engine).RunBackupAsync(backup, default);
+        Assert.Equal(BackupRunStatus.Skipped, run.Status);
+        Assert.Equal(1, sleeping.Calls);
+    }
+
+    [Fact]
+    public void A_few_seconds_between_the_clocks_is_not_sleep()
+    {
+        var mark = SleepWake.Now();
+        _asleep = TimeSpan.FromSeconds(3);
+        Assert.Equal(TimeSpan.Zero, SleepWake.SleptSince(mark));
+        _asleep = TimeSpan.FromMinutes(40);
+        Assert.True(SleepWake.SleptSince(mark) > TimeSpan.FromMinutes(39));
+    }
+
+    public class SleepingEngine : DispatchProxy
+    {
+        private readonly InMemoryBackupEngine _other = new();
+        public string Failure { get; set; } = "";
+        public bool Sleeps { get; set; } = true;
+        public int Calls { get; private set; }
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (method!.Name != nameof(IBackupEngine.BackupPruneCheckAsync)) return method.Invoke(_other, args);
+            if (++Calls == 1)
+            {
+                if (Sleeps) _asleep += TimeSpan.FromHours(2); // hibernated during the upload
+                var cut = new RunRecord { Status = BackupRunStatus.Failed, Summary = Failure };
+                cut.Errors.Add(Failure);
+                return Task.FromResult(cut);
+            }
+            return Task.FromResult(new RunRecord { Status = BackupRunStatus.Success, Summary = "done" });
+        }
+    }
+
+    private static (ConfigStore Config, LogStore Logs, Backup Backup) Setup(TempWorkspace workspace)
+    {
+        var config = new ConfigStore(); config.Load();
+        var destination = new Destination { Name = "Disposable repository", Kind = DestinationKind.LocalFolder,
+            PathOrSubpath = workspace.Sub("repository"), Encrypted = false };
+        var backup = new Backup { Name = "Laptop", AbortOnMeteredNetwork = false, UseVss = false,
+            VssDisabledAcknowledged = true, CheckSchedule = new(), PruneSchedule = new(),
+            SourcePaths = { workspace.Sub("source") }, Targets = { new() { DestinationId = destination.Id, StorageName = "default" } } };
+        File.WriteAllText(Path.Combine(backup.SourcePaths.Single(), "notes.txt"), "Backed up across a hibernation.");
+        config.Update(c => { c.Backups.Add(backup); c.Destinations.Add(destination);
+            c.Notifications.OnSuccess = new(); c.Notifications.OnSkipped = new(); c.Notifications.OnFailure = new(); });
+        return (config, new LogStore(), backup);
+    }
+
+    private static BackupOrchestrator Orchestrator(ConfigStore config, LogStore logs, IBackupEngine engine)
+    {
+        var secrets = new SecretsStore();
+        return new(config, secrets, engine, logs, new HealthcheckService(config, secrets), new MailService(config, secrets),
+            new NotificationService(config), new BackupProgressService());
+    }
+}
+
+[CollectionDefinition(nameof(SleepWakeTests), DisableParallelization = true)]
+public sealed class SleepWakeTestsCollection;

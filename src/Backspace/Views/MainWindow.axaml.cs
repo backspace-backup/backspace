@@ -498,7 +498,10 @@ public partial class MainWindow : Window
     private static bool ServiceHasRunningTasks()
     {
         try { return new SessionTaskControl().HasRunningTasks; }
-        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException)
+        // Any failure (U328): a reply this version can't read crashed Quit and
+        // silently blocked Download and restart. An update stops the service
+        // anyway, and its runs resume after.
+        catch (Exception ex)
         {
             AppLogger.For<MainWindow>().Warning(ex, "Could not ask the background service about running tasks");
             return false;

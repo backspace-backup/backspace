@@ -522,14 +522,16 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
     internal static IDisposable StopAfter(CancellationTokenSource run, TimeSpan limit)
     {
         var watch = new CancellationTokenSource();
-        var deadline = DateTime.UtcNow + limit;
+        // Awake time (U330): a laptop hibernated over the weekend does not
+        // use up a run's time limit while it sleeps.
+        var started = SleepWake.Awake();
         _ = Task.Run(async () =>
         {
             try
             {
                 while (true)
                 {
-                    var left = deadline - DateTime.UtcNow;
+                    var left = limit - (SleepWake.Awake() - started);
                     if (left <= TimeSpan.Zero) { try { run.Cancel(); } catch (ObjectDisposedException) { } return; }
                     await Task.Delay(left < TimeSpan.FromDays(1) ? left : TimeSpan.FromDays(1), watch.Token).ConfigureAwait(false);
                 }

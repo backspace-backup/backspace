@@ -378,7 +378,9 @@ public sealed class WindowsUpdateTests
         PlatformTest.WindowsOnly("Windows update recovery");
         using var ws = new TempWorkspace(); var root = ws.Sub("app"); var plan = Prepare(root);
         WindowsUpdatePackage.Install(plan, _ => { });
-        plan.State = "Installing"; WindowsUpdatePackage.SavePlan(plan); // cut short
+        // Cut short before its last file was in place.
+        File.Move(Path.Combine(root, "new-library.dll"), Path.Combine(plan.Work, "incoming", "new-library.dll"));
+        plan.State = "Installing"; WindowsUpdatePackage.SavePlan(plan);
         var exe = Path.Combine(root, "Backspace.exe");
         var steps = new List<string>();
         WindowsUpdateRuntime.RecoveryServiceOverride = (
@@ -394,6 +396,30 @@ public sealed class WindowsUpdateTests
         try { Assert.False(WindowsUpdateRuntime.RecoverInterruptedBeforeStartup(root, [])); }
         finally { WindowsUpdateRuntime.RecoveryServiceOverride = null; }
         Assert.Empty(steps);
+    }
+
+    /// <summary>U329 (the owner's copy, 5 December 2026): the update to 1.1.91
+    /// put every file in place but its record stayed unfinished (undoing it in
+    /// Dropbox failed too); 1.1.91 ran the backups, and the next start put
+    /// 1.1.89 back. An update whose files are all in place is finished instead.</summary>
+    [Fact]
+    public void Startup_finishes_an_update_whose_files_are_all_in_place_instead_of_undoing_it()
+    {
+        PlatformTest.WindowsOnly("Windows update recovery");
+        using var ws = new TempWorkspace(); var root = ws.Sub("app"); var plan = Prepare(root);
+        WindowsUpdatePackage.Install(plan, _ => { });
+        plan.State = "Installing"; WindowsUpdatePackage.SavePlan(plan); // its record left unfinished
+        var steps = new List<string>();
+        WindowsUpdateRuntime.RecoveryServiceOverride = (r => { steps.Add("stop"); return "Backspace-test"; }, _ => steps.Add("start"));
+        WindowsUpdateRuntime.LaunchOverride = (_, _) => steps.Add("launch");
+        try { Assert.False(WindowsUpdateRuntime.RecoverInterruptedBeforeStartup(root, [])); } // starts on
+        finally { WindowsUpdateRuntime.RecoveryServiceOverride = null; WindowsUpdateRuntime.LaunchOverride = null; }
+        Assert.Empty(steps);
+        Assert.Equal("MZnew Backspace.exe", File.ReadAllText(Path.Combine(root, "Backspace.exe")));
+        Assert.Equal("MZnew new-library.dll", File.ReadAllText(Path.Combine(root, "new-library.dll")));
+        Assert.Equal("Installed", WindowsUpdateRuntime.ReadPlan(Path.Combine(plan.Work, "plan.json")).State);
+        Assert.Contains("Updated to Backspace 99.0.0", File.ReadAllText(Path.Combine(WindowsUpdateRuntime.UpdatesFolder(root), "result.json")));
+        // One file missing is the case undone, as before (the test above).
     }
 
     [Fact]

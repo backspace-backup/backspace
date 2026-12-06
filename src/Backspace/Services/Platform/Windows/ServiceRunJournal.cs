@@ -67,7 +67,7 @@ internal sealed class ServiceRunJournal(string dataDirectory)
     private static bool IsTerminal(string state) => state is "completed" or "failed" or "failed-to-start" or "interrupted";
     private static ServiceScheduledRun.Response Parse(byte[] bytes)
     {
-        var result = JsonSerializer.Deserialize<ServiceScheduledRun.Response>(bytes, ServiceRunAuthorization.Json)
+        var result = JsonSerializer.Deserialize<ServiceScheduledRun.Response>(bytes, ServiceRunAuthorization.Tolerant)
             ?? throw new InvalidDataException("Missing run receipt.");
         if (result.Version != 1 || result.Error is not null
             || (result.RunId is not null && !Guid.TryParseExact(result.RunId, "N", out _)))

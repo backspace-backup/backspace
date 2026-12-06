@@ -79,7 +79,7 @@ internal static class ServiceScheduledRun
             await BackupServicePipe.WriteMessageAsync(pipe,
                 JsonSerializer.SerializeToUtf8Bytes(message, ServiceRunAuthorization.Json), ExchangeTimeout, token).ConfigureAwait(false);
             var bytes = await BackupServicePipe.ReadResponseAsync(pipe, ExchangeTimeout, token).ConfigureAwait(false);
-            return JsonSerializer.Deserialize<Response>(bytes, ServiceRunAuthorization.Json)
+            return JsonSerializer.Deserialize<Response>(bytes, ServiceRunAuthorization.Tolerant)
                 ?? throw new InvalidDataException("The backup service returned an empty status.");
         }, delay: NextChangeAsync,
             cancellation, outcome => finishedLine = (
