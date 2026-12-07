@@ -71,7 +71,9 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         var restoreIcon = main.GetVisualDescendants().OfType<PathIcon>()
             .Single(icon => icon.Classes.Contains("active-restore-icon"));
         var offsets = new System.Collections.Generic.List<double>();
-        for (var frame = 0; frame < 40; frame++)
+        // Up to 160 frames: a busy machine (GitHub's Windows) can take longer
+        // to start the animation than a desktop.
+        for (var frame = 0; frame < 160 && (offsets.Count < 40 || offsets.Max() - offsets.Min() <= 1); frame++)
         {
             await Task.Delay(25, deadline.Token);
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -80,7 +82,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         }
         Assert.True(offsets.Max() - offsets.Min() > 1, "The real restore must animate the sidebar arrow.");
         ctx.Report.RecordNote("Actual restore icon motion", "A real, bandwidth-limited restore produced rendered vertical offsets from " +
-            offsets.Min().ToString("F2") + " to " + offsets.Max().ToString("F2") + " pixels across 40 frames.");
+            offsets.Min().ToString("F2") + " to " + offsets.Max().ToString("F2") + " pixels across " + offsets.Count + " frames.");
         ctx.Snapshot(main, "selected files restore in progress", "Two scattered files restored with the production 1 MiB/s limit. The displayed byte progress comes from real restic output.");
         ctx.Report.RecordNote("Real intermediate progress", $"Observed {live.BytesRestored:N0} of {live.TotalBytes:N0} bytes before completion.");
         var result = await run;
