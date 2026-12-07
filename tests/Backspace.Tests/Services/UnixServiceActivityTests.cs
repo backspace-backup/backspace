@@ -48,28 +48,50 @@ public sealed class UnixServiceActivityTests
             Orchestrator = new BackupOrchestrator(Config, secrets, Engine, Logs, new HealthcheckService(Config, secrets),
                 new MailService(Config, secrets), new NotificationService(Config), Progress);
             // The helper's folder, owner only, as the root helper leaves it.
-            UnixFileSnapshots.RunDirectoryOverride = Workspace.Sub("run");
+            UnixFileSnapshots.RunDirectoryOverride = ShortRunDirectory();
             var folder = Path.Combine(UnixFileSnapshots.RunDirectoryOverride, "socket");
             Directory.CreateDirectory(folder);
             File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             _program = UnixServiceActivity.Program;
             UnixServiceActivity.Program = Path.Combine(Workspace.Sub("app"), "Backspace");
-            Server = new UnixServiceActivity.Server(UnixServiceActivity.Program, Orchestrator, Progress, Engine, Logs, Config);
-            var until = DateTime.UtcNow.AddSeconds(20);
-            while (!UnixServiceActivity.Reachable() && DateTime.UtcNow < until) Thread.Sleep(50);
-            Assert.True(UnixServiceActivity.Reachable(), "The service's socket did not appear.");
+            try
+            {
+                Server = new UnixServiceActivity.Server(UnixServiceActivity.Program, Orchestrator, Progress, Engine, Logs, Config);
+                var until = DateTime.UtcNow.AddSeconds(20);
+                while (!UnixServiceActivity.Reachable() && DateTime.UtcNow < until) Thread.Sleep(50);
+                Assert.True(UnixServiceActivity.Reachable(), "The service's socket did not appear.");
+            }
+            catch
+            {
+                // Never leave the override to the tests that follow.
+                Dispose();
+                throw;
+            }
         }
 
         public void Dispose()
         {
-            Server.Dispose();
-            UnixFileSnapshots.RunDirectoryOverride = null;
+            Server?.Dispose();
+            ResetRunDirectory();
             UnixServiceActivity.Program = _program;
             Workspace.Dispose();
         }
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    /// <summary>A socket path is at most 104 bytes on macOS (108 on Linux):
+    /// the temporary folder there (/var/folders/…) is too long for it, as
+    /// /run/backspace-… is not. The tests' run folder is under /tmp.</summary>
+    private static string ShortRunDirectory()
+        => Directory.CreateDirectory(Path.Combine("/tmp", "bs-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+
+    private static void ResetRunDirectory()
+    {
+        if (UnixFileSnapshots.RunDirectoryOverride is { } run && run.StartsWith("/tmp/bs-", StringComparison.Ordinal))
+            try { Directory.Delete(run, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        UnixFileSnapshots.RunDirectoryOverride = null;
+    }
 
     private static async Task<ServiceActivity.Snapshot> UntilAsync(Func<ServiceActivity.Snapshot, bool> done, string what)
     {
@@ -171,7 +193,7 @@ public sealed class UnixServiceActivityTests
         if (OperatingSystem.IsWindows()) Assert.Skip("The macOS and Linux service.");
         using var ws = new TempWorkspace("u332-stale");
         var previous = UnixServiceActivity.Program;
-        UnixFileSnapshots.RunDirectoryOverride = ws.Sub("run");
+        UnixFileSnapshots.RunDirectoryOverride = ShortRunDirectory();
         try
         {
             UnixServiceActivity.Program = Path.Combine(ws.Sub("app"), "Backspace");
@@ -185,7 +207,7 @@ public sealed class UnixServiceActivityTests
             Assert.True(UnixServiceActivity.Reachable());
             await Assert.ThrowsAsync<UnixServiceActivity.NotReachedException>(() => UnixServiceActivity.StartAsync("b", default, null, Token));
         }
-        finally { UnixFileSnapshots.RunDirectoryOverride = null; UnixServiceActivity.Program = previous; }
+        finally { ResetRunDirectory(); UnixServiceActivity.Program = previous; }
     }
 
     [Fact]

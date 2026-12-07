@@ -88,6 +88,13 @@ public sealed class E66_CheckLogsAndRunPicker(ITestOutputHelper output) : Backup
         Assert.Contains("--- cell outcome ---", restoreLog);
 
         // U231: the left-over lock is a warning, then "trying again"; never an error.
+        // restic may itself see that the killed process is gone and pass its
+        // lock over (GitHub's Windows machine, 7 December 2026): then there
+        // is nothing to warn about, and still no error.
+        Assert.DoesNotContain(dataLog.Split('\n'), l => l.Contains("\terror\t", StringComparison.Ordinal));
+        if (!dataLog.Contains("exit code 11", StringComparison.Ordinal))
+            ctx.Report.RecordNote("Left-over lock", "restic passed the killed process's lock over by itself; the check ran without a warning or an error.");
+        else {
         Assert.Contains("[backspace] The repository is locked. Removing locks left by operations that no longer run", dataLog);
         var lockLines = dataLog.Split('\n').Where(l => l.Contains("exit code 11", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(lockLines);
@@ -101,6 +108,7 @@ public sealed class E66_CheckLogsAndRunPicker(ITestOutputHelper output) : Backup
         var lockShown = shown.First(l => l.Text.Contains("exit code 11", StringComparison.Ordinal));
         Assert.Equal(ConsoleLineKind.Warning, lockShown.Kind);
         Assert.NotNull(lockShown.Time);
+        }
 
         // Verbose off, whatever an earlier test left in the shared settings:
         // the assertions below are about what a plain log shows.

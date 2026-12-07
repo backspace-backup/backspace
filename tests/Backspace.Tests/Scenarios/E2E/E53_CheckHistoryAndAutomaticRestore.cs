@@ -204,7 +204,17 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
     private static void Click(Window window, Control control)
     {
         control.BringIntoView(); window.UpdateLayout(); Screenshots.ScreenshotDiffTests.SettleInitialTransitions(window);
-        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        // A row's button can be between layouts right after its list changed
+        // (seen on GitHub's Mac): let the window settle until it is placed.
+        Point? placed = null;
+        for (var attempt = 0; attempt < 20 && placed is null; attempt++)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            placed = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window);
+        }
+        Assert.True(placed.HasValue, $"The {control.GetType().Name} to click is not placed in its window.");
+        var point = placed!.Value;
         window.MouseDown(point, MouseButton.Left); window.MouseUp(point, MouseButton.Left);
     }
 }
