@@ -267,9 +267,11 @@ public sealed partial class ResticEngine
         try
         {
             var session = await Platform.Unix.UnixFileSnapshots.OpenAsync(program!, sourcePath, ct).ConfigureAwait(false);
-            Announce(session.Snapshotted
-                ? "[setup] Snapshot on: files are read from a snapshot taken as the backup started, so a file that changes meanwhile is saved as it was."
-                : "[setup] " + UnixSnapshotNotPossible, lineSink);
+            // A snapshot that failed says why below, not that none was possible.
+            if (session.Snapshotted || session.Errors.Count == 0)
+                Announce(session.Snapshotted
+                    ? "[setup] Snapshot on: files are read from a snapshot taken as the backup started, so a file that changes meanwhile is saved as it was."
+                    : "[setup] " + UnixSnapshotNotPossible, lineSink);
             foreach (var note in session.Notes) Announce("[setup] " + note, lineSink);
             foreach (var error in session.Errors) Announce("[backspace] " + error, lineSink);
             return (session, session.Errors.Count > 0 ? string.Join(" ", session.Errors) : null);

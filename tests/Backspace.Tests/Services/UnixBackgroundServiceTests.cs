@@ -105,7 +105,8 @@ public sealed class UnixBackgroundServiceTests
         // A stand-in for the program: says who and what it runs as, then
         // starts Backspace's real service host on the test settings.
         File.WriteAllText(exe, "#!/bin/sh\n" +
-            $"{{ id -un; echo \"$HOME\"; echo \"$1\"; grep CapAmb /proc/self/status 2>/dev/null; }} > '{record}'\n" +
+            // The service only: the snapshot helper (root, U338) runs it too.
+            $"[ \"$1\" = {UnixBackgroundService.Argument} ] && {{ id -un; echo \"$HOME\"; echo \"$1\"; grep CapAmb /proc/self/status 2>/dev/null; }} > '{record}'\n" +
             $"BACKSPACE_CONFIG_ROOT='{ws.ConfigRoot}' DOTNET_ROOT='{Path.GetDirectoryName(dotnet)}' '{dotnet}' '{dll}' \"$@\"\n");
         File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
             | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);

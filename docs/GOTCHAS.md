@@ -354,7 +354,12 @@ Sharp edges:
   only `/` for them. The snapshot (`tmutil localsnapshot`, mounted read-only
   with `mount_apfs -s`) holds them at the same path below its mount. Snapshots
   are named by the second, so the helper makes at most one a second; macOS also
-  removes local snapshots by itself after a day.
+  removes local snapshots by itself after a day. GitHub's macOS machines can't
+  make one (tmutil answers "RPC version wrong", as root too): there the tests
+  check that the run warns with tmutil's answer and saves the files as they
+  are, and the APFS snapshot tests skip and say why.
+- **The socket** is made under another name, given to the owner, then renamed:
+  a backup that connected while it was still root's was refused.
 - **Leftovers.** At start the helper unmounts what is mounted below its `mnt`
   folder; leftover btrfs and LVM snapshots carry its prefix (`bs<hash>-`) and
   are removed the next time it snapshots that filesystem.

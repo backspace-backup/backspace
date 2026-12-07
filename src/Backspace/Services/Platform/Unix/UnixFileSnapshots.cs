@@ -346,10 +346,14 @@ internal static class UnixFileSnapshots
             File.SetUnixFileMode(socketDir, (UnixFileMode)0b111_000_000);
             Check(Cmd("chown", owner, socketDir), "chown");
             using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            listener.Bind(new UnixDomainSocketEndPoint(SocketPath(executable)));
-            Check(Cmd("chown", owner, SocketPath(executable)), "chown");
-            File.SetUnixFileMode(SocketPath(executable), (UnixFileMode)0b110_000_000);
+            // Made under another name and given to the owner before it appears
+            // under its own: a client never finds it still root's.
+            var making = SocketPath(executable) + ".new";
+            listener.Bind(new UnixDomainSocketEndPoint(making));
+            Check(Cmd("chown", owner, making), "chown");
+            File.SetUnixFileMode(making, (UnixFileMode)0b110_000_000);
             listener.Listen(16);
+            File.Move(making, SocketPath(executable));
             log($"Snapshot helper listening for {owner} at {SocketPath(executable)}");
             var serving = new List<Task>();
             try
