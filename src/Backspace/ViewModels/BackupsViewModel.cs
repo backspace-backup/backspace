@@ -1157,12 +1157,16 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         if (!_conditionWaits.TryAdd(card.Id, wait)) { wait.Dispose(); return null; }
         // Kept in Backspace.config: it still starts after a restart (U226).
         QueuedManualRuns.Add(new(card.Id, checks?.Select(c => c.Id).ToArray(), decision.WaiveBattery, decision.WaiveMetered, sinceUtc ?? DateTime.UtcNow));
+        var ended = false;
         try
         {
             var since = (sinceUtc ?? DateTime.UtcNow).ToLocalTime();
             IReadOnlyList<ManualRunConditions.Condition> held = [];
             void Say()
             {
+                // A Say posted while the wait was ending runs after it ended:
+                // it would put "Run now anyway" back on a running card.
+                if (ended) return;
                 var waiting = blocking();
                 if (waiting.Count == 0) return;
                 card.SetQueuedReason($"waiting for {string.Join(" and ", waiting.Select(ManualRunConditions.Awaited))} since {since:HH:mm}; it starts by itself");
@@ -1179,6 +1183,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 if (b.Count > 0) OnUiThread(Say);
                 return b;
             }, wait.Stop.Token, wait.Anyway.Task);
+            ended = true;
             card.RunAnywayTip = "";
             card.SetQueuedReason("");
             if (held.Count > 0) _log.Information("Run now anyway: {Name} starts without waiting for {Conditions}", card.Snapshot.Name, string.Join(", ", held));
@@ -1186,6 +1191,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         }
         catch (OperationCanceledException)
         {
+            ended = true;
             card.RunAnywayTip = "";
             card.EndQueuedWait();
             return null;

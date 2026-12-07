@@ -321,8 +321,11 @@ public sealed class UnixFileSnapshotsTests
             // The captured output ends with a line break of its own.
             Assert.Equal("as it was", dumped.Output.TrimEnd('\n'));
             var snapshots = await rig.ResticAsync("snapshots", "--json", id);
-            Assert.Contains(System.Text.Json.JsonSerializer.Serialize(rig.Source), snapshots.Output);
-            Assert.DoesNotContain(UnixFileSnapshots.MountRoot(helper.Program), snapshots.Output);
+            // Recorded under the source's own path, not the snapshot's (only
+            // its exclusions name the snapshot folder).
+            var paths = System.Text.Json.JsonDocument.Parse(snapshots.Output).RootElement[0].GetProperty("paths")
+                .EnumerateArray().Select(p => p.GetString()).ToArray();
+            Assert.Equal(new[] { rig.Source.TrimEnd('/') }, paths);
             Assert.Equal("changed during the backup", File.ReadAllText(Path.Combine(rig.Source, "notes.txt")));
         }
         finally
