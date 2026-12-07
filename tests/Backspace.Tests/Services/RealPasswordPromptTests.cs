@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -40,9 +41,14 @@ public sealed class RealPasswordPromptTests
         var password = Password!;
         using var ws = new TempWorkspace("u332-pkexec");
         var proof = Path.Combine(ws.Root, "whoami.txt");
-        using var agent = TextAgent.Start(Environment.ProcessId);
+        TextAgent? started = null;
+        await Guard(async () =>
+        {
+        Stage("starting polkit's text agent");
+        using var agent = started = TextAgent.Start(Environment.ProcessId);
         try
         {
+            Stage("agent started; running the root step");
             // The agent asks; the password is typed when it does.
             var typing = agent.AnswerAsync(password, Token);
             await agent.Within(UnixBackgroundService.RunElevatedAsync($"id -u > '{proof}'; chmod 644 '{proof}'", mac: false), proof);
@@ -55,6 +61,7 @@ public sealed class RealPasswordPromptTests
             File.WriteAllText(Path.Combine(Evidence, "u332-linux-polkit-prompt.txt"),
                 "The polkit text agent's prompt as Backspace's pkexec step asked for the password (password not shown):\n\n" + agent.Transcript);
         }
+        }, () => started?.Transcript ?? "(not started)");
     }
 
     [Fact]
@@ -64,17 +71,26 @@ public sealed class RealPasswordPromptTests
         if (Password is null) Assert.Skip("Set BACKSPACE_PROMPT_PASSWORD (GitHub's workflow does) to answer the real prompt.");
         using var ws = new TempWorkspace("u332-pkexec-wrong");
         var proof = Path.Combine(ws.Root, "never.txt");
-        var agent = TextAgent.Start(Environment.ProcessId);
+        TextAgent? agent = null;
+        await Guard(async () =>
+        {
+        Stage("starting polkit's text agent");
+        agent = TextAgent.Start(Environment.ProcessId);
         try
         {
+            Stage("agent started; running the root step");
             var elevated = UnixBackgroundService.RunElevatedAsync($"touch '{proof}'", mac: false);
             await agent.AnswerAsync("not-the-password", Token);
+            Stage("wrong password typed");
             // polkit's agent refuses the password and asks again, as a
             // desktop prompt does; the user then closes it.
             await agent.WaitForAsync(t => t.Contains("AUTHENTICATION FAILED", StringComparison.Ordinal) || TextAgent.Prompts(t) > 1, Token);
+            Stage("refused; closing the agent");
             var transcript = agent.Transcript;
             agent.Dispose();
+            Stage("agent closed; waiting for the root step to end");
             var error = await Assert.ThrowsAnyAsync<Exception>(() => agent.Within(elevated, proof));
+            Stage("root step ended: " + error.GetType().Name);
             Assert.True(error is IOException or OperationCanceledException, error + "\n" + transcript);
             Assert.False(File.Exists(proof));
             File.WriteAllText(Path.Combine(Evidence, "u332-linux-polkit-wrong-password.txt"),
@@ -82,6 +98,7 @@ public sealed class RealPasswordPromptTests
                 + "\n\nWhat Backspace said: " + error.Message + "\nThe root step's file exists: " + File.Exists(proof) + "\n");
         }
         finally { agent.Dispose(); }
+        }, () => agent?.Transcript ?? "(not started)");
     }
 
     /// <summary>U333 (owner: "Backspace should take care of everything like on
@@ -95,6 +112,10 @@ public sealed class RealPasswordPromptTests
         if (Password is null) Assert.Skip("Set BACKSPACE_PROMPT_PASSWORD (GitHub's workflow does) to answer the real prompt.");
         if (Run("sudo", "-n", "true").Code != 0) Assert.Skip("Removing FUSE first needs passwordless sudo (GitHub's runners).");
         var password = Password!;
+        TextAgent? started = null;
+        await Guard(async () =>
+        {
+        Stage("removing FUSE");
         var removed = Run("sudo", "-n", "sh", "-c", "DEBIAN_FRONTEND=noninteractive apt-get remove -y fuse3");
         try
         {
@@ -110,8 +131,10 @@ public sealed class RealPasswordPromptTests
             // Install: the question, then the system's password prompt.
             var asked = 0;
             registry.RequestInstallConsent = () => { asked++; return Task.FromResult(true); };
-            using var agent = TextAgent.Start(Environment.ProcessId);
+            Stage("not now answered; starting polkit's text agent");
+            using var agent = started = TextAgent.Start(Environment.ProcessId);
             var typing = agent.AnswerAsync(password, Token);
+            Stage("installing");
             var outcome = await agent.Within(registry.InstallFuseAsync("b", Token), "apt-get");
             File.WriteAllText(Path.Combine(Evidence, "u333-linux-fuse-install-prompt.txt"),
                 "FUSE removed, then installed by Backspace's first Mount: the polkit prompt it answered (password not shown):\n\n" + agent.Transcript);
@@ -127,6 +150,7 @@ public sealed class RealPasswordPromptTests
             if (UnixSnapshotMountRegistry.Missing() is not null)
                 Run("sudo", "-n", "sh", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y fuse3");
         }
+        }, () => started?.Transcript ?? "(not started)");
     }
 
     [Fact]
@@ -191,6 +215,32 @@ public sealed class RealPasswordPromptTests
         => Run("/usr/bin/osascript", "-e", "tell application \"System Events\"\ntell process \"SecurityAgent\"\n" + lines + "\nend tell\nend tell");
 
     private static (int Code, string Output) Run(string program, params string[] args) => UnixBackgroundService.Run(program, args, TimeSpan.FromMinutes(5));
+
+    private static readonly object StageGate = new();
+    private static string StagesFile => Path.Combine(Evidence, "u332-linux-prompt-stages.txt");
+
+    /// <summary>Each step, with the time, in a file kept with the run's results.</summary>
+    private static void Stage(string what)
+    {
+        lock (StageGate) File.AppendAllText(StagesFile, $"{DateTime.UtcNow:HH:mm:ss.f}  {TestContext.Current.Test?.TestDisplayName}: {what}\n");
+    }
+
+    /// <summary>The test's body off the test's thread, given six minutes: a
+    /// call stuck anywhere fails the test with its steps, the agent's
+    /// terminal and the processes involved, instead of hanging the run
+    /// (GitHub's Linux machine, twice on 7 December 2026).</summary>
+    private static async Task Guard(Func<Task> body, Func<string> transcript)
+    {
+        var running = Task.Run(body);
+        try { await running.WaitAsync(TimeSpan.FromMinutes(6)); }
+        catch (TimeoutException)
+        {
+            var processes = Run("/bin/ps", "-eo", "pid,ppid,stat,etime,args").Output;
+            Run("sudo", "-n", "pkill", "-x", "pkexec");
+            throw new Xunit.Sdk.XunitException("Stuck after six minutes. Steps:\n" + (File.Exists(StagesFile) ? File.ReadAllText(StagesFile) : "(none)")
+                + "\npolkit's text agent showed:\n" + transcript() + "\nProcesses:\n" + string.Join("\n", processes.Split('\n').Where(l => l.Contains("pk", StringComparison.Ordinal) || l.Contains("script", StringComparison.Ordinal) || l.Contains("polkit", StringComparison.Ordinal))));
+        }
+    }
 
     /// <summary>polkit's text agent for one process, on a terminal of its own
     /// (script(1)), which this test reads and types into.</summary>
