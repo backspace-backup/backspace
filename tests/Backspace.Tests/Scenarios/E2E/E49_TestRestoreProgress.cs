@@ -52,6 +52,10 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
         Environment.SetEnvironmentVariable("RESTIC_PACK_SIZE", "4");
         try { Assert.Equal(BackupRunStatus.Success, (await RunBackupViaUiAsync(ctx, backup, backupsView, default)).Status); }
         finally { Environment.SetEnvironmentVariable("RESTIC_PACK_SIZE", packSize); }
+        // 19 MB in 4 MiB packs: at least four. Two would mean the pack size
+        // never reached restic, and the sample's progress could jump (U331).
+        var packs = Directory.GetFiles(Path.Combine(destination.PathOrSubpath, "data"), "*", SearchOption.AllDirectories);
+        Assert.True(packs.Length >= 4, $"{packs.Length} packs: " + string.Join(", ", packs.Select(f => new FileInfo(f).Length.ToString("N0"))));
         await ctx.Driver.PumpAsync(200);
         // A backup without check entries (U179) says so on its card.
         var label = main.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "No checks set up");
@@ -124,6 +128,17 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
             .Where(j => j.BackupId == backup.Id).OrderByDescending(j => j.StartedUtc).First();
 
         var first = await Start(false);
+        // Every step of the first check's progress, kept in the output (U331).
+        var steps = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var sampler = Task.Run(async () =>
+        {
+            long last = -1;
+            while (first.IsRunning)
+            {
+                if (first.BytesRestored != last) { last = first.BytesRestored; steps.Enqueue($"{(DateTime.UtcNow - first.StartedUtc).TotalSeconds:0.0}s {last:N0}/{first.TotalBytes:N0}"); }
+                await Task.Delay(20);
+            }
+        });
         await Intermediate(first);
         Assert.Equal(NavItem.Backups, vm.SelectedNav);
         var firstCard = vm.Backups.Cards.Single(c => c.Id == backup.Id);
@@ -131,6 +146,8 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
         Assert.True(main.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "StopButton").IsEffectivelyVisible);
         ctx.Snapshot(main, "real-sample-progress", "The test restore runs on the card: under Backup health with its bar and step below the sources, and Stop. Restores doesn't list it.");
         await first.Completion.WaitAsync(deadline.Token); await Settled(); await ctx.Driver.PumpAsync(150);
+        await sampler;
+        Output.WriteLine("The first check's progress: " + string.Join(", ", steps));
         Assert.True(first.Status == RestoreTerminalStatus.Success, $"{first.Status}: {string.Join(" | ", Latest().Cells.Single().Results.Where(r => r.Status != FileVerifyStatus.Recovered).Take(3).Select(r => r.Path + ": " + r.Detail))}");
         var firstJournal = Latest();
         Assert.Equal(75, firstJournal.Cells.Single().Results.Count);
