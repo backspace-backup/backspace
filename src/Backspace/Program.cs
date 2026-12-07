@@ -400,11 +400,18 @@ internal static class Program
         }
     }
 
-    public static AppBuilder BuildAvaloniaApp() =>
-        ConfigureDesktopPlatform(AppBuilder.Configure<App>()
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        var builder = AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
-            .LogToTrace());
+            .LogToTrace();
+        // macOS and Linux: text not given a font is drawn in the bundled one
+        // too, not the system's (U336).
+        if (Views.BundledFonts.Used)
+            builder = builder.With(new Avalonia.Media.FontManagerOptions { DefaultFamilyName = Views.BundledFonts.Text });
+        return ConfigureDesktopPlatform(builder);
+    }
 
     /// <summary>Use the Windows redirection compositor. The bundled Avalonia
     /// WinUI/DirectComposition render timers can spin while an empty window is

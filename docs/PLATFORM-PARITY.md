@@ -136,6 +136,7 @@ history when they end.
 | `ViewModels/ManualRunConditions.cs` | 2 | Looks every 15 seconds instead of waiting for Windows' power and network notifications |
 | `ViewModels/SettingsViewModel.cs` | 8 | Sign-in start paths with case; Remove from this computer through `UnixPcRemoval` (U339) |
 | `ViewModels/WindowsUpdateViewModel.cs` | 2 | Updates on all three; the macOS wording names the menu bar |
+| `Views/BundledFonts.cs` | 1 | Selawik and Cascadia Mono, bundled, instead of the system's fonts; Windows keeps Segoe UI Variable (U336) |
 | `Views/DisplayClock.cs` | 1 | Windows rendering fix; not needed |
 | `Views/FrameLoop.cs` | 2 | Windows rendering fix; not needed |
 | `Views/MainWindow.axaml.cs` | 8 | Updates don't stop a service (U332); the snapshots-off warning worded for APFS, btrfs and LVM (U338) |

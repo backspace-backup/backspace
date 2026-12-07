@@ -48,7 +48,11 @@ public partial class App : Application
         try { _startupTaskResume?.Cancel(); } catch (ObjectDisposedException) { }
     }
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        BundledFonts.Apply(Resources);
+    }
 
     private TrayWindowHost? _windowHost;
 
