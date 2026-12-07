@@ -58,6 +58,12 @@ internal static class Program
         }
         if (args.Length == 2 && args[0] == Services.LocalFilesRemoval.ForgetArgument)
             return int.TryParse(args[1], out var parent) ? Services.LocalFilesRemoval.ForgetLocalFiles(parent) : 2;
+        // The macOS and Linux background service (U332).
+        if (args.Length == 1 && args[0] == Services.Platform.Unix.UnixBackgroundService.Argument && !OperatingSystem.IsWindows())
+        {
+            try { return Services.Platform.Unix.UnixBackgroundService.Host(); }
+            catch (Exception ex) { Console.Error.WriteLine("The background service could not start: " + ex.Message); return 4; }
+        }
 #if WINDOWS
         if (args.Length > 0 && args[0] == Services.Platform.Windows.SystemService.HostArgument)
         {

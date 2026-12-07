@@ -33,7 +33,6 @@ What macOS and Linux don't have yet. Each is a Review desk record.
 
 | Gap | Windows | macOS and Linux now |
 |---|---|---|
-| Background service (U332) | Backups run in a system service, before sign-in and for folders this account can't read | The app runs them, started at sign-in (LaunchAgent, XDG autostart) |
 | Snapshots of open files (U338) | Windows shadow copies | Files are read as they are (APFS, btrfs and LVM snapshots not used) |
 
 ## Register
@@ -42,12 +41,16 @@ Every source file that branches on the system, its number of branches
 (`#if WINDOWS`, `OperatingSystem.IsWindows/IsMacOS/IsLinux()`,
 `PlatformInfo.IsWindows/IsMacOS/IsLinux`), and what macOS and Linux do. Files
 under `Services/Platform/Windows/` are the Windows side of these and are not
-listed.
+listed. Where a line says "no service" (U332), it means the Windows service's own
+channels: its pipes, data folder, logs and activity. The macOS and Linux
+background service is the same program reading the same settings folder
+(`UnixBackgroundService`), so it needs none of them; its runs appear in the
+history when they end.
 
 | File | Branches | macOS and Linux |
 |---|---|---|
 | `App.axaml.cs` | 14 | No background service, WinFsp or service notifications (gaps U332, U333) |
-| `Program.cs` | 9 | macOS: moved out of App Translocation; update recovery and service command lines are Windows only (no service: U332) |
+| `Program.cs` | 10 | macOS: moved out of App Translocation; update recovery and the Windows service command lines are Windows only; the macOS and Linux background service host (U332) |
 | `Services/AppLogger.cs` | 1 | The terminal is inherited; Windows allocates a console |
 | `Services/AppPaths.cs` | 1 | The settings folder is made private to the account (Unix file mode) |
 | `Services/BackupLiveProgress.cs` | 1 | Paths are already Unix paths |
@@ -59,7 +62,7 @@ listed.
 | `Services/ConfigStore.cs` | 1 | Paths compared with case |
 | `Services/CrossProcessGate.cs` | 3 | A named mutex instead of a semaphore |
 | `Services/DesktopBackupRun.cs` | 2 | Runs in the app (no service: U332) |
-| `Services/DesktopSchedule.cs` | 8 | The app's own schedule; sign-in start set up per system |
+| `Services/DesktopSchedule.cs` | 9 | The app's own schedule; sign-in start set up per system; the window leaves the schedules to the background service when it runs this copy (U332) |
 | `Services/DownloadsRelocation.cs` | 15 | Each system's Downloads and Documents folders, alerts and program bundle |
 | `Services/DriveRepositoryGuard.cs` | 2 | Drive letters don't exist; a missing drive's folder is not there |
 | `Services/DropboxAuthProbe.cs` | 1 | The probe's file private to the account |
@@ -81,6 +84,8 @@ listed.
 | `Services/Platform/Unix/MacDataless.cs` | 1 | macOS only: the SF_DATALESS flag of File Provider files (U334) |
 | `Services/Platform/Unix/MacNetworkPath.cs` | 1 | macOS only: the Network framework's expensive and constrained flags (U335) |
 | `Services/Platform/Unix/UnixPcRemoval.cs` | 1 | Wording for macOS or Linux; the same steps on both (U339) |
+| `Services/Platform/Unix/UnixBackgroundService.cs` | 4 | systemd service on Linux, launch daemon on macOS (U332) |
+| `Services/Platform/Unix/UnixSessionReader.cs` | 7 | Linux login sessions; the macOS login window (U332) |
 | `Services/Platform/Unix/UnixShellIntegration.cs` | 4 | Finder Quick Action on macOS; GNOME Files, Dolphin, Nemo and Caja entries on Linux (U336) |
 | `Services/Platform/Unix/UnixSnapshotMountRegistry.cs` | 7 | macOS: its WebDAV client; Linux: rclone through FUSE (U333) |
 | `Services/Platform/Unix/UnixSounds.cs` | 2 | afplay on macOS; the freedesktop sound theme on Linux (U337) |
@@ -94,7 +99,7 @@ listed.
 | `Services/SecretsStore.cs` | 2 | The vault private to the account |
 | `Services/ServiceLocator.cs` | 5 | Snapshot mounts through `UnixSnapshotMountRegistry` (U333); no service activity (U332) |
 | `Services/ServiceMeasuredSizes.cs` | 2 | No service sizes (U332) |
-| `Services/SessionTaskControl.cs` | 9 | No service (U332); sign-in sessions not read |
+| `Services/SessionTaskControl.cs` | 12 | Quit pauses the sign-in session there too, read by `UnixSessionReader` (U332) |
 | `Services/ShellIntegrationService.cs` | 13 | Finder Quick Action and Linux file-manager entries (`UnixShellIntegration`, U336) |
 | `Services/SignInStart.cs` | 5 | macOS: a LaunchAgent; Linux: XDG autostart |
 | `Services/SingleInstanceCoordinator.cs` | 3 | The mutex name without `Local\`; paths with case |
@@ -119,7 +124,7 @@ listed.
 | `Services/WindowsUpdatePackage.cs` | 9 | The macOS app bundle and the Linux program, checked and replaced |
 | `Services/WindowsUpdateRuntime.cs` | 13 | Installs in place, the macOS bundle as a whole; no recovery launcher needed |
 | `ViewModels/AdministratorAccessChoice.cs` | 1 | Not offered: no service (U332) |
-| `ViewModels/BackgroundBackupViewModel.cs` | 2 | Says the service is Windows only (U332) |
+| `ViewModels/BackgroundBackupViewModel.cs` | 6 | The background service set up with a password prompt; says what it does there (U332) |
 | `ViewModels/BackupCardViewModel.cs` | 8 | Mount opens in Finder or the file manager (U333); no service runs (U332) |
 | `ViewModels/BackupEditorViewModel.cs` | 5 | Online-only option on macOS, not on Linux (none there, U334); no shadow-copy option or warning (U338); rule examples from `/` |
 | `ViewModels/BackupsViewModel.cs` | 8 | No administrator access or service runs (U332) |

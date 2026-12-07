@@ -11,7 +11,15 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     internal const string RunAllTheTime = "Allow administrator access";
     private readonly IBackgroundBackupSetup _setup;
     private long _generation;
-    public bool Supported => OperatingSystem.IsWindows();
+    public bool Supported => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
+    /// <summary>Who asks for approval: Windows, or a password prompt on macOS
+    /// and Linux (U332).</summary>
+    private static string Approve => OperatingSystem.IsWindows() ? "Windows asks for approval." : OperatingSystem.IsMacOS() ? "macOS asks for your password." : "The system asks for your password.";
+    public string RemoveHint => Approve + " Your backups, history and sign-ins are kept.";
+    private static bool Win => OperatingSystem.IsWindows();
+    internal static string OnTitle => Win ? "Files in use are included" : "Backups run even when you're signed out";
+    internal static string OffTitle => Win ? "Files that are open may be skipped" : "Backups run only while you're signed in";
+    private static string PromptStep => Win ? "Approve the Windows prompt" : "Enter your password when asked";
     [ObservableProperty] private string _title = "Checking administrator access…";
     [ObservableProperty] private string _detail = "";
     /// <summary>"ok" once files in use are included, otherwise "warn".</summary>
@@ -66,9 +74,10 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
         if (SetupOverride is { } setupOverride) return setupOverride();
 #if WINDOWS
         return new Services.Platform.Windows.WindowsBackgroundBackupSetup();
-#else
-        return new UnavailableBackgroundBackupSetup();
 #endif
+        if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && Environment.ProcessPath is { } executable)
+            return new Services.Platform.Unix.UnixBackgroundBackupSetup(executable);
+        return new UnavailableBackgroundBackupSetup();
     }
 
     [RelayCommand]
@@ -89,10 +98,10 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
             var applying = state.State == BackgroundBackupState.ChangesPending && _applyFailure is null;
             Title = state.State switch
             {
-                BackgroundBackupState.Ready => "Files in use are included",
-                BackgroundBackupState.ChangesPending => applying ? "Files in use are included" : "Your latest changes aren't applied yet",
+                BackgroundBackupState.Ready => OnTitle,
+                BackgroundBackupState.ChangesPending => applying ? OnTitle : "Your latest changes aren't applied yet",
                 BackgroundBackupState.SetupPending => "Setup isn't finished",
-                _ => "Files that are open may be skipped",
+                _ => OffTitle,
             };
             StatusClass = state.State == BackgroundBackupState.Ready || applying ? "ok" : "warn";
             IsOn = state.State is BackgroundBackupState.Ready or BackgroundBackupState.ChangesPending;
@@ -111,13 +120,13 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
                 _ => RunAllTheTime,
             };
             ActionHint = state.State == BackgroundBackupState.Off
-                ? "Windows asks you to approve this once."
-                : HasAction && state.State != BackgroundBackupState.ChangesPending ? "Windows asks for administrator approval." : "";
+                ? (Win ? "Windows asks you to approve this once." : OperatingSystem.IsMacOS() ? "macOS asks for your password once." : "The system asks for your password once.")
+                : HasAction && state.State != BackgroundBackupState.ChangesPending ? (Win ? "Windows asks for administrator approval." : Approve) : "";
         }
         catch (Exception ex)
         {
             if (generation != _generation) return;
-            Title = "Files that are open may be skipped";
+            Title = OffTitle;
             StatusClass = "warn";
             Detail = "Backspace could not check its administrator access: " + ex.Message;
             HasAction = false;
@@ -183,7 +192,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
         }
         IsBusy = true; Error = ""; ActionHint = ""; LastApplyCancelled = false; ++_generation;
         Title = "Setting up…";
-        Detail = "Approve the Windows prompt to continue.";
+        Detail = PromptStep + " to continue.";
         try { await _setup.ApplyAsync(); }
         catch (OperationCanceledException ex) { Error = ex.Message; LastApplyCancelled = true; }
         catch (Exception ex) { Error = ex.Message; }
@@ -195,7 +204,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     {
         IsBusy = true; Error = ""; ++_generation;
         Title = "Removing access…";
-        Detail = "Approve the Windows prompt. Your backups, history and sign-ins are kept.";
+        Detail = PromptStep + ". Your backups, history and sign-ins are kept.";
         string? failure = null;
         try { await _setup.RemoveAsync(); }
         catch (Exception ex) { failure = ex.Message; }
