@@ -251,7 +251,9 @@ internal static class UnixBackgroundService
             if (p is null) return (-1, "");
             var output = p.StandardOutput.ReadToEndAsync();
             var error = p.StandardError.ReadToEndAsync();
-            if (!p.WaitForExit(limit)) { try { p.Kill(true); } catch (InvalidOperationException) { } return (-1, "timed out"); }
+            // pkexec runs as root: killing it can be refused (EPERM), which must
+            // not turn a timeout into a crash.
+            if (!p.WaitForExit(limit)) { try { p.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } return (-1, "timed out"); }
             p.WaitForExit();
             return (p.ExitCode, output.Result + error.Result);
         }

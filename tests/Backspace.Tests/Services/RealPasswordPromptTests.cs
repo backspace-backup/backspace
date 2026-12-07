@@ -45,7 +45,7 @@ public sealed class RealPasswordPromptTests
         {
             // The agent asks; the password is typed when it does.
             var typing = agent.AnswerAsync(password, Token);
-            await UnixBackgroundService.RunElevatedAsync($"id -u > '{proof}'; chmod 644 '{proof}'", mac: false);
+            await agent.Within(UnixBackgroundService.RunElevatedAsync($"id -u > '{proof}'; chmod 644 '{proof}'", mac: false), proof);
             await typing.WaitAsync(TimeSpan.FromSeconds(10), Token);
             Assert.Equal("0", File.ReadAllText(proof).Trim());
             Assert.Contains("Password:", agent.Transcript);
@@ -64,13 +64,24 @@ public sealed class RealPasswordPromptTests
         if (Password is null) Assert.Skip("Set BACKSPACE_PROMPT_PASSWORD (GitHub's workflow does) to answer the real prompt.");
         using var ws = new TempWorkspace("u332-pkexec-wrong");
         var proof = Path.Combine(ws.Root, "never.txt");
-        using var agent = TextAgent.Start(Environment.ProcessId);
-        // polkit asks three times; each answer is wrong.
-        var typing = agent.AnswerAsync("not-the-password", Token, times: 3);
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => UnixBackgroundService.RunElevatedAsync($"touch '{proof}'", mac: false));
-        Assert.True(error is IOException or OperationCanceledException, error.ToString());
-        Assert.False(File.Exists(proof));
-        _ = typing;
+        var agent = TextAgent.Start(Environment.ProcessId);
+        try
+        {
+            var elevated = UnixBackgroundService.RunElevatedAsync($"touch '{proof}'", mac: false);
+            await agent.AnswerAsync("not-the-password", Token);
+            // polkit's agent refuses the password and asks again, as a
+            // desktop prompt does; the user then closes it.
+            await agent.WaitForAsync(t => t.Contains("AUTHENTICATION FAILED", StringComparison.Ordinal) || TextAgent.Prompts(t) > 1, Token);
+            var transcript = agent.Transcript;
+            agent.Dispose();
+            var error = await Assert.ThrowsAnyAsync<Exception>(() => agent.Within(elevated, proof));
+            Assert.True(error is IOException or OperationCanceledException, error + "\n" + transcript);
+            Assert.False(File.Exists(proof));
+            File.WriteAllText(Path.Combine(Evidence, "u332-linux-polkit-wrong-password.txt"),
+                "A wrong password typed into polkit's prompt, then the prompt closed (password not shown):\n\n" + transcript
+                + "\n\nWhat Backspace said: " + error.Message + "\nThe root step's file exists: " + File.Exists(proof) + "\n");
+        }
+        finally { agent.Dispose(); }
     }
 
     /// <summary>U333 (owner: "Backspace should take care of everything like on
@@ -101,7 +112,7 @@ public sealed class RealPasswordPromptTests
             registry.RequestInstallConsent = () => { asked++; return Task.FromResult(true); };
             using var agent = TextAgent.Start(Environment.ProcessId);
             var typing = agent.AnswerAsync(password, Token);
-            var outcome = await registry.InstallFuseAsync("b", Token);
+            var outcome = await agent.Within(registry.InstallFuseAsync("b", Token), "apt-get");
             File.WriteAllText(Path.Combine(Evidence, "u333-linux-fuse-install-prompt.txt"),
                 "FUSE removed, then installed by Backspace's first Mount: the polkit prompt it answered (password not shown):\n\n" + agent.Transcript);
             Assert.Null(outcome);
@@ -132,10 +143,20 @@ public sealed class RealPasswordPromptTests
         await Task.Delay(TimeSpan.FromSeconds(4), Token);
         Run("/usr/sbin/screencapture", "-x", shot);
         Assert.False(elevated.IsCompleted, "The step ended before the password was given: " + (elevated.Exception?.GetBaseException().Message ?? "no prompt?"));
-        // Typed into the focused password field, then Return (System Events
-        // needs the accessibility access GitHub's macOS images grant).
-        var typed = Run("/usr/bin/osascript", "-e",
-            $"tell application \"System Events\" to keystroke \"{password}\"", "-e", "tell application \"System Events\" to keystroke return");
+        // The dialog opens on its password field, its user name filled in.
+        // GitHub's account has no known password, so the workflow made a
+        // second administrator: back to the name, replaced, then the
+        // password and Return (System Events needs the accessibility access
+        // GitHub's macOS images grant).
+        var user = Environment.GetEnvironmentVariable("BACKSPACE_PROMPT_USER");
+        var keys = new System.Collections.Generic.List<string>();
+        if (!string.IsNullOrEmpty(user))
+            keys.AddRange(["-e", "tell application \"System Events\" to keystroke tab using shift down",
+                "-e", "tell application \"System Events\" to keystroke \"a\" using command down",
+                "-e", $"tell application \"System Events\" to keystroke \"{user}\"",
+                "-e", "tell application \"System Events\" to keystroke tab"]);
+        keys.AddRange(["-e", $"tell application \"System Events\" to keystroke \"{password}\"", "-e", "tell application \"System Events\" to keystroke return"]);
+        var typed = Run("/usr/bin/osascript", [.. keys]);
         if (typed.Code != 0)
         {
             Run("/usr/bin/pkill", "-f", "with administrator privileges");
@@ -199,28 +220,43 @@ public sealed class RealPasswordPromptTests
             return agent;
         }
 
-        /// <summary>Types the password each time the agent asks for it.</summary>
-        public async Task AnswerAsync(string password, CancellationToken token, int times = 1)
+        /// <summary>Types the password when the agent asks for it.</summary>
+        public async Task AnswerAsync(string password, CancellationToken token)
         {
-            var answered = 0;
-            var asked = 0;
-            while (answered < times)
+            await WaitForAsync(t => Prompts(t) > 0, token);
+            await _process.StandardInput.WriteAsync(password + "\n");
+            await _process.StandardInput.FlushAsync(token);
+        }
+
+        /// <summary>Waits up to two minutes for the agent's terminal to show
+        /// something; a failure quotes what it showed.</summary>
+        public async Task WaitForAsync(Func<string, bool> shown, CancellationToken token)
+        {
+            var until = DateTime.UtcNow.AddMinutes(2);
+            while (!shown(Transcript))
             {
-                var count = CountPrompts();
-                if (count > asked)
-                {
-                    asked = count;
-                    await _process.StandardInput.WriteAsync(password + "\n");
-                    await _process.StandardInput.FlushAsync(token);
-                    answered++;
-                }
+                if (DateTime.UtcNow > until)
+                    throw new Xunit.Sdk.XunitException("polkit's text agent never showed what was expected. Its terminal:\n" + Transcript);
                 await Task.Delay(100, token);
             }
         }
 
-        private int CountPrompts()
+        /// <summary>The root step, given three minutes; if it hangs the
+        /// failure quotes the agent's terminal, and the step is stopped.</summary>
+        public async Task Within(Task step, string marker) => await Within(Task.Run(async () => { await step; return (string?)null; }), marker);
+
+        public async Task<T> Within<T>(Task<T> step, string marker)
         {
-            var text = Transcript;
+            try { return await step.WaitAsync(TimeSpan.FromMinutes(3)); }
+            catch (TimeoutException)
+            {
+                RealPasswordPromptTests.Run("sudo", "-n", "pkill", "-f", marker);
+                throw new Xunit.Sdk.XunitException("The root step was still waiting after three minutes. polkit's text agent showed:\n" + Transcript);
+            }
+        }
+
+        public static int Prompts(string text)
+        {
             var count = 0;
             for (var i = text.IndexOf("Password:", StringComparison.Ordinal); i >= 0; i = text.IndexOf("Password:", i + 1, StringComparison.Ordinal)) count++;
             return count;

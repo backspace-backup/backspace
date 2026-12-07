@@ -278,6 +278,9 @@ service result on the card and health banner; S69 renders progress and an
 interrupted connection. These headless scenarios use controlled replies. The
 separate VM activity probe checks actual worker output, stored final results,
 and a delayed Stop request against a newer worker.
+The card and Activity & logs scenarios for the service's runs (S69, S71, S83,
+S91, S102, S107) run on macOS and Linux too, since those screens follow either
+service through the same `BackgroundServiceActivity`.
 `UnixServiceActivityTests` (macOS and Linux, U332) runs the real socket
 server and client: Run now in the service with its live output, a second
 start refused as busy, Stop, the command line's backup and check with their

@@ -103,7 +103,9 @@ public class NoOverlapTests
                 var tVisible = Intersects(tRect, tClip);
                 if (!bVisible || !tVisible) continue;
 
-                if (Intersects(bRect, tRect))
+                // Compare what is on screen: text scrolled partly under a
+                // footer is cut off at its viewport's edge.
+                if (Intersects(IntersectRects(bRect, bClip), IntersectRects(tRect, tClip)))
                 {
                     failures.Add(
                         $"Button «{LabelOf(button)}» at {bRect} overlaps TextBlock «{Truncate(text.Text!)}» at {tRect}.");

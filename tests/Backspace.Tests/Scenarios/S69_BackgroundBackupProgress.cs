@@ -4,7 +4,9 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Backspace.Models;
 using Backspace.Services;
+#if WINDOWS
 using Backspace.Services.Platform.Windows;
+#endif
 using Backspace.ViewModels;
 using Backspace.Views;
 using Xunit;
