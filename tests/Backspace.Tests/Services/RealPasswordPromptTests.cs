@@ -282,7 +282,19 @@ public sealed class RealPasswordPromptTests
         /// <summary>Types the password when the agent asks for it.</summary>
         public async Task AnswerAsync(string password, CancellationToken token)
         {
-            await WaitForAsync(t => Prompts(t) > 0, token);
+            await WaitForAsync(t => Prompts(t) > 0 || t.Contains("Choose identity", StringComparison.Ordinal), token);
+            // Several administrators (GitHub's image has two): polkit asks
+            // which one, as a desktop prompt offers a list. This account.
+            if (Transcript.Contains("Choose identity", StringComparison.Ordinal) && Prompts(Transcript) == 0)
+            {
+                var choice = System.Text.RegularExpressions.Regex.Match(Transcript,
+                    @"^\s*(\d+)\.\s+(?:.*\()?" + System.Text.RegularExpressions.Regex.Escape(Environment.UserName) + @"\)?\s*$",
+                    System.Text.RegularExpressions.RegexOptions.Multiline);
+                if (!choice.Success) throw new Xunit.Sdk.XunitException("This account isn't among polkit's choices:\n" + Transcript);
+                await _process.StandardInput.WriteAsync(choice.Groups[1].Value + "\n");
+                await _process.StandardInput.FlushAsync(token);
+                await WaitForAsync(t => Prompts(t) > 0, token);
+            }
             await _process.StandardInput.WriteAsync(password + "\n");
             await _process.StandardInput.FlushAsync(token);
         }
