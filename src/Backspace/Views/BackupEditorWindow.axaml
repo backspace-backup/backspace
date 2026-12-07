@@ -526,11 +526,11 @@
                   <StackPanel Grid.Column="4" Spacing="6">
                     <TextBlock Classes="label-caps" Text="{x:Static vm:BackupEditorViewModel.SystemOptionsHeading}"/>
                     <CheckBox Name="UseVssCheck" IsChecked="{Binding UseVss}" IsVisible="{x:Static vm:BackupEditorViewModel.OffersShadowCopy}"
-                              Content="Use Windows snapshots (VSS)"
+                              Content="{x:Static vm:BackupEditorViewModel.SnapshotLabel}"
                               Foreground="{DynamicResource BS.Brush.FgPrimary}">
                       <ToolTip.Tip>
                         <TextBlock MaxWidth="360" TextWrapping="Wrap"
-                                   Text="Recommended. Read files from a consistent Windows snapshot, including files held open by other apps. Windows asks for administrator permission when needed. NAS folders and some filesystems do not support snapshots."/>
+                                   Text="{x:Static vm:BackupEditorViewModel.SnapshotTip}"/>
                       </ToolTip.Tip>
                     </CheckBox>
                     <CheckBox IsChecked="{Binding ExcludeCloudFiles}" IsVisible="{x:Static vm:BackupEditorViewModel.HasCloudOnlyFiles}"
@@ -554,9 +554,9 @@
                         BorderBrush="{DynamicResource BS.Brush.Warn}" BorderThickness="1" CornerRadius="8" Padding="16">
                   <StackPanel Spacing="8">
                     <TextBlock FontWeight="SemiBold" FontSize="16" Text="Open or locked files may be missing from this backup" TextWrapping="Wrap"/>
-                    <TextBlock TextWrapping="Wrap" Text="Windows snapshots are off. Files in use may be skipped, and files changing during the backup may not form a consistent copy. Keep snapshots on whenever the source supports them. If Windows denies permission, approve its administrator prompt or ask your administrator for access."/>
+                    <TextBlock TextWrapping="Wrap" Text="{x:Static vm:BackupEditorViewModel.SnapshotsOffText}"/>
                     <CheckBox Name="VssLimitationAcknowledgement" IsChecked="{Binding VssDisabledAcknowledged}">
-                      <TextBlock TextWrapping="Wrap" Text="I cannot use Windows snapshots for this backup and accept these limitations."/>
+                      <TextBlock TextWrapping="Wrap" Text="{x:Static vm:BackupEditorViewModel.SnapshotsOffAcknowledgement}"/>
                     </CheckBox>
                   </StackPanel>
                 </Border>

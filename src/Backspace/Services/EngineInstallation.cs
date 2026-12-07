@@ -119,9 +119,10 @@ internal static class EngineInstallation
         (OperatingSystem.IsMacOS() ? "darwin" : "linux", OperatingSystem.IsMacOS() ? "osx" : "linux",
          System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "amd64");
 
-    /// <summary>On Linux and macOS (U245): restic's official build of the
-    /// pinned version, published compressed alone (.bz2), and rclone's
-    /// official archive. Backspace's own restic build is Windows only.</summary>
+    /// <summary>On Linux and macOS (U245): Backspace's own restic build for
+    /// this system and processor (U338: its patch 0005 reads open files from a
+    /// filesystem snapshot), else restic's official build of the pinned version,
+    /// published compressed alone (.bz2); and rclone's official archive.</summary>
     internal static (string Url, string? Entry) Origin(Manifest manifest, string name, (string Restic, string Rclone, string Arch) unix)
     {
         if (Environment.GetEnvironmentVariable("BACKSPACE_ENGINE_SOURCE") is { Length: > 0 } source)
@@ -137,6 +138,8 @@ internal static class EngineInstallation
                 => ($"https://github.com/restic/restic/releases/download/{v}/restic_{v[1..]}_windows_amd64.zip", $"restic_{v[1..]}_windows_amd64.exe"),
             "rclone.exe" when Pinned("rclone") is { } v
                 => ($"https://downloads.rclone.org/{v}/rclone-{v}-windows-amd64.zip", $"rclone-{v}-windows-amd64/rclone.exe"),
+            "restic" when Pinned("resticBackspace") is { } b
+                => ($"https://github.com/backspace-backup/backspace/releases/download/engine-restic-{b}/restic_{b[1..]}_{unix.Restic}_{unix.Arch}.zip", $"restic_{b[1..]}_{unix.Restic}_{unix.Arch}"),
             "restic" when Pinned("restic") is { } v
                 => ($"https://github.com/restic/restic/releases/download/{v}/restic_{v[1..]}_{unix.Restic}_{unix.Arch}.bz2", null),
             "rclone" when Pinned("rclone") is { } v

@@ -1,7 +1,8 @@
-# Builds Backspace's Windows restic (official release + engine/restic/patches)
-# and publishes it as the release engine-restic-<resticBackspace>. Run by hand
-# when engine-versions.json or the patches change. See engine/restic/README.md.
-name: Build restic for Windows
+# Builds Backspace's restic (official release + engine/restic/patches) for
+# Windows, Linux and macOS and publishes it as the release
+# engine-restic-<resticBackspace>. Run by hand when engine-versions.json or the
+# patches change. See engine/restic/README.md.
+name: Build restic
 
 on:
   workflow_dispatch:
@@ -10,7 +11,24 @@ permissions:
   contents: write
 
 jobs:
+  # The patched packages' tests on Linux and macOS too (patch 0005 is used there).
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - name: Test
+        shell: pwsh
+        run: ./engine/restic/build.ps1 -TestOnly
+
   build:
+    needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +48,7 @@ jobs:
           $tag = "engine-restic-$build"
           $version = $build.Substring(1)
           $notes = @"
-          restic $version for Backspace on Windows: the official restic $((Get-Content src/Backspace/engine-versions.json -Raw | ConvertFrom-Json).restic) source with the patches in engine/restic/patches at commit $env:GITHUB_SHA, built by this workflow (run $env:GITHUB_RUN_ID) with Go 1.26.4.
+          restic $version for Backspace on Windows, Linux and macOS: the official restic $((Get-Content src/Backspace/engine-versions.json -Raw | ConvertFrom-Json).restic) source with the patches in engine/restic/patches at commit $env:GITHUB_SHA, built by this workflow (run $env:GITHUB_RUN_ID) with Go 1.26.4.
 
           Why and when it goes away: engine/restic/README.md. Upstream proposal: https://github.com/restic/restic/pull/22165
 
@@ -39,4 +57,4 @@ jobs:
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) { throw "$tag already exists: raise resticBackspace for a new build" }
           # A prerelease never becomes "latest", which Backspace's update check reads.
-          gh release create $tag --prerelease --latest=false --title "restic $version (Windows, for Backspace)" --notes $notes --target $env:GITHUB_SHA @((Get-ChildItem out/*.zip, out/*.sha256, engine/restic/patches/*.patch).FullName)
+          gh release create $tag --prerelease --latest=false --title "restic $version (for Backspace)" --notes $notes --target $env:GITHUB_SHA @((Get-ChildItem out/*.zip, out/*.sha256, engine/restic/patches/*.patch).FullName)

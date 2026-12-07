@@ -14,7 +14,7 @@
       <StackPanel Grid.Column="2" Spacing="6">
         <TextBlock Classes="body" FontWeight="SemiBold" Text="Include files that are in use"/>
         <TextBlock Classes="helper" Margin="0" TextWrapping="Wrap"
-                   Text="Some apps keep their files open while they run. Backspace needs administrator access to back those up too. It also lets backups run when nobody is signed in."/>
+                   Text="{x:Static vm:AdministratorAccessChoice.Explanation}"/>
         <CheckBox x:Name="AllowAdministratorAccess" IsChecked="{Binding Allow}" FontWeight="SemiBold"
                   Content="Allow administrator access (recommended)"/>
         <TextBlock x:Name="AdministratorAccessHint" Classes="helper" Margin="28,-4,0,0" TextWrapping="Wrap" Text="{Binding Hint}"/>

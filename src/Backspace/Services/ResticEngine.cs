@@ -200,6 +200,8 @@ public sealed partial class ResticEngine : IBackupEngine
     /// <summary>What a backup starts from, like the opening lines of a
     /// Duplicacy log (U115): the previous backup, the exclusion rules and
     /// whether a shadow copy is used.</summary>
+    internal const string SnapshotOffLine = "[setup] Snapshot off: a file that changes while the backup reads it may be saved half-written.";
+
     internal static IEnumerable<string> SetupLines(Backup backup, string sourcePath, Destination destination, (string Id, DateTime When)? previous)
     {
         yield return "[setup] " + (previous is { } p
@@ -209,9 +211,14 @@ public sealed partial class ResticEngine : IBackupEngine
         static string N(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         yield return $"[setup] {N(rules)} exclusion rule{(rules == 1 ? "" : "s")} loaded"
             + (!Services.Platform.PlatformInfo.IsLinux && backup.ExcludeCloudFiles ? "; files kept only in the cloud are skipped." : ".");
-        yield return Services.Platform.PlatformInfo.IsWindows && backup.UseVss
-            ? "[setup] Shadow copy on: open and locked files are read from a snapshot of the drive."
-            : "[setup] Shadow copy off: files another program keeps locked may be skipped.";
+        if (Services.Platform.PlatformInfo.IsWindows)
+            yield return backup.UseVss
+                ? "[setup] Shadow copy on: open and locked files are read from a snapshot of the drive."
+                : "[setup] Shadow copy off: files another program keeps locked may be skipped.";
+        // macOS and Linux (U338): the snapshot's own line follows once it is taken.
+        else if (!backup.UseVss)
+            yield return SnapshotOffLine;
+
     }
 
     /// <summary>What a backup does before restic's first progress (U252,

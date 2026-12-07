@@ -82,16 +82,18 @@ the fix must be released, bundled and tested before removing protections.
 
 **Next-agent reminder — check whether Backspace still needs its own restic,
 on 12 January 2027 and at each restic upgrade.** Backspace's
-Windows restic carries four patches (engine/restic/README.md): 0001 is
+restic (every system since 1.3.0) carries five patches (engine/restic/README.md): 0001 is
 restic PR #22165 (faster exclusion matching, U137), 0002 is restic
 PR #22134 (two `**` in one rule, restic issue #22131, U151), 0003 is restic
-PR #22231 (Dropbox placeholders as cloud files, U168, U279) and 0004 (restore
-without saved security descriptors, U219) is not proposed upstream. Check
+PR #22231 (Dropbox placeholders as cloud files, U168, U279); 0004 (restore
+without saved security descriptors, U219) and 0005 (`--snapshot-map`, reading
+macOS and Linux snapshots under the source's paths, U338) are not proposed
+upstream. Check
 whether each PR has merged and whether a stable restic release contains it.
-When a release contains them all (0004 or an equivalent option included),
+When a release contains them all (0004 and 0005 or equivalent options included),
 follow "When to remove it" in engine/restic/README.md:
-pin that release, drop `resticBackspace` and the patches, make Simulate use
-the fixed matching on every platform (`FilterTranslator.ResticMatch`),
+pin that release, drop `resticBackspace` and the patches, keep Simulate's
+fixed matching (`FilterTranslator.ResticMatch`) only if that release has it,
 and run the filter parity scenario (E57). Record the check and its date in
 U151 (and U137 for 0001). This is an instruction for the next agent, not a
 ChatGPT task or other scheduled automation: no scheduler job.

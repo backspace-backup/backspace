@@ -320,13 +320,46 @@ delivery and outside the per-status daily human-alert cap. Use the exact
 `ping_url` returned by management/verification for self-hosted services;
 a bare legacy UUID still means the public hc-ping.com endpoint.
 
-## macOS / Linux untested
+## macOS and Linux are tested on GitHub
 
-The cross-platform TFM compiles and the platform abstractions
-(login-item start, AES-GCM keyfile, `geteuid`) are in place, but
-the suite has **not been exercised** on either OS. Expect papercuts the
-first time someone tries — treat any Unix path as untested until it has
-a CI run against it.
+The "Cross-platform tests" workflow runs the whole suite on Windows, macOS
+and Linux after every push (docs/PLATFORM-PARITY.md). A change counts as
+tested on a system only once that system's job passed.
+
+## Snapshots of open files on macOS and Linux (U338)
+
+`UnixFileSnapshots`: a root helper (`Backspace --snapshot-helper <owner>
+<program>`) is set up beside the background service, by the same password
+prompt. A backup connects to its socket (`/run/backspace-<hash>/socket`,
+`/private/var/run/…` on macOS, a folder only the owner can open), asks for its
+source and keeps the connection open while restic reads; the helper removes the
+snapshot when the connection closes, so a crashed backup leaves nothing. restic
+gets one `--snapshot-map SOURCE=TARGET` per snapshot (engine/restic patch 0005).
+Sharp edges:
+
+- **btrfs nested subvolumes are empty folders in a snapshot.** Each subvolume
+  below the source is snapshotted too (`btrfs subvolume list -o`, up to 100).
+  The subvolume holding a path is its highest folder with the same device
+  number. Snapshots are made in the filesystem's top level (subvolid 5),
+  mounted for the session, in `.backspace-snapshots`; where the top level is
+  itself the source that folder shows, so restic excludes it.
+- **Other disks mounted inside the source** are empty folders in the snapshot:
+  each gets its own snapshot or is mapped to itself (read as it is).
+- **LVM needs free space in the volume group** (thin volumes don't): half of it
+  holds what changes while the backup reads. Without it, the run warns and reads
+  files as they are. ext4 without LVM (Ubuntu's default) has no snapshots at all:
+  the run says so and is not a warning.
+- **macOS firmlinks.** `/Users`, `/Applications`, `/private/var` and the other
+  entries of `/usr/share/firmlinks` are on the data volume, but `mount` lists
+  only `/` for them. The snapshot (`tmutil localsnapshot`, mounted read-only
+  with `mount_apfs -s`) holds them at the same path below its mount. Snapshots
+  are named by the second, so the helper makes at most one a second; macOS also
+  removes local snapshots by itself after a day.
+- **Leftovers.** At start the helper unmounts what is mounted below its `mnt`
+  folder; leftover btrfs and LVM snapshots carry its prefix (`bs<hash>-`) and
+  are removed the next time it snapshots that filesystem.
+- **The file listing** Backspace makes for progress and "what changed" reads
+  the live source, not the snapshot.
 
 ## `NumericUpDown.Value` is `decimal?`
 
@@ -596,9 +629,9 @@ Left out (`LeftOutAnalyzer`), the size estimates, the change listing and test-re
 completeness read the text with `FilterTranslator` on full paths, restic's
 semantics. A rule with two or more `**` is matched with restic's own steps
 (`FilterTranslator.ResticMatch`), so it leaves in exactly what restic leaves
-in: with the fixed loop bound on Windows, where Backspace's restic carries
-the upstream fix (`engine/restic/patches/0002`), and official restic's bound
-elsewhere (below). On Windows a rule starting with
+in: with the fixed loop bound, as Backspace's restic carries the upstream fix
+(`engine/restic/patches/0002`) on every system since 1.3.0 (official
+restic's bound is below). On Windows a rule starting with
 `/` matches nothing in restic (a path starts with its drive); Left out
 lists such rules (`RulesMatchingNothing`) without changing them. The
 environment is this process's; the background service's restic gets the
@@ -623,7 +656,7 @@ On local_c's 273 rules this was 93% of the time to walk C:\ (330 µs a path;
 restic's own `internal/filter` code timed on 743,491 real paths, 4 November
 2026). Patterns such as `C:/**/*.tmp` cost the most.
 
-On Windows the fix is Backspace's restic build
+The fix is Backspace's restic build
 ([engine/restic/README.md](../engine/restic/README.md)), which skips a rule when
 the path lacks text the rule needs, inside restic and with restic's own result.
 Backspace passes the rules to restic as written. A rule-list rewrite (1.1.10
@@ -635,7 +668,7 @@ again:
   `a`, `!b`, `a` must keep the last `a` (`WithoutRepeats`), not the first.
 - "Obvious" simplifications are wrong at the edges: official restic's loop
   bound `i <= len(strs)-len(parts)+1` counts each later `**` as one component
-  (restic issue 22131, fixed by pull request 22134 and in Backspace's Windows
+  (restic issue 22131, fixed by pull request 22134 and in Backspace's
   restic, whose bound adds one per `**`), so with official restic
   `C:/**/*/**/node_modules/*` does **not** match `C:\a\node_modules\x` (but
   does match `C:\a\node_modules\x\y`).

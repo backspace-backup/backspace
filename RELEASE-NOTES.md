@@ -1,4 +1,8 @@
-## What's new in 1.2.1
+## What's new in 1.3.0
+
+- **On a Mac and on Linux, files that change during a backup are saved whole.** As Windows' shadow copies do, a backup now reads its files from a read-only snapshot of the disk taken as it starts, so a file an app is writing is saved as it was, never half-written. On a Mac it is an APFS snapshot, like Time Machine's; on Linux a btrfs snapshot (Fedora's and openSUSE's default) or an LVM snapshot. The snapshot is deleted when the backup ends, and the backup keeps your files' own paths and history. It needs administrator access: **Finish setup** in **Settings → Administrator access** asks for your password once more to add the snapshot helper. Disks without snapshots (ext4 without LVM, Ubuntu's default) are read as they are, and the backup's log says so.
+
+### From 1.2.1
 
 - **On a Mac and on Linux, an external drive is known by its name.** The destination asked for a Windows drive letter and saved the folder under C:\ there. It now asks only for the drive's name, which picking a folder on it fills in, finds the drive wherever the system mounts it (/Volumes, /media, /run/media or /mnt), and skips backups while it isn't plugged in.
 
@@ -21,7 +25,6 @@
 - **A backup's options show only what applies to this computer.** The Windows snapshot option no longer shows on macOS and Linux, nor the online-only option on Linux, where neither did anything.
 
 ### From 1.1.100
-
 
 - **On macOS and Linux, "Run only while on AC power" works.** The computer was never seen on battery there, so the box did nothing. On Linux, "Run only while on an unmetered connection" works too, from NetworkManager; on macOS, which doesn't tell programs, the box is greyed and says why.
 
@@ -154,7 +157,6 @@
 - **A backup in which no file changed says only "No file changed".**
 
 ### From 1.1.83
-
 
 - **What this backup added** no longer lists files that were already backed up but missed by the backup before, and shows what each file uploaded and the total uploaded next to the files' sizes.
 
@@ -391,15 +393,12 @@ A review of the whole app found and fixed these:
 - **If the window ever stops responding for 8 seconds,** Backspace notes it in its log with a small snapshot of what it was doing, so the cause can be found.
 - The taskbar button gets Backspace's icon again once the window appears (it could come up without one).
 
-
 - **Fixed: the window didn't show runs of the background service and Stop did nothing** (since 1.1.41). Its first request to the service was refused, so it never learned what the service was running. Cards show those runs' progress again, and Stop stops them.
 - **In-app updates on Linux and macOS:** Settings › App updates downloads the new version for your system, checks it, replaces the program (or Backspace.app) and restarts, as on Windows. Rolls back if the new version can't start.
-
 
 - **Linux and macOS downloads (beta).** Each release now also offers Backspace for Linux (x64 and ARM) and for Macs (Apple silicon and Intel). Each is one program with .NET included; on a Mac it's Backspace.app. Like on Windows, its settings live beside it, and restic and rclone are downloaded from their own projects and checked on first use. Macs: Backspace isn't notarized by Apple yet, so the first time, right-click Backspace and choose **Open**. Please tell us what works and what doesn't.
 - **A backup you start with Run now belongs to the background service,** like a scheduled one: it goes on if the app closes unexpectedly, and only a stop you ask for ends it. The app no longer checks on it on a timer; the service says when something changes.
 - **Restore asks two clear questions:** "Where should the files be restored?" (to the original folder where they came from, or to another folder) and "How should they be restored?".
-
 
 - **Restore's last step is redone:** "Where should the files go?" (back where they came from, or another folder, its field shown only once chosen), then "How": **Replace files already there**, **Keep files in their folders** and **Keep the files' permissions**, each with one line saying what it does as set. Beside Restore: what you're about to bring back.
 - **A restored file that replaces one already there keeps its own creation date** on Windows (it took the replaced file's). Modified dates were always exact.
@@ -407,7 +406,6 @@ A review of the whole app found and fixed these:
 - **The app no longer asks the background service for news on a timer:** the service tells it when something changes. Hidden, only a run's start and end wake the app; alerts show when a run ends or when you unlock the computer.
 - **The tray icon is sharp at every display scale.**
 - Linux and macOS: the whole automated test suite passes there (the Windows-only parts aside). Restore checks compare every unchanged file with its original, and names with a colon restore. Nobody has used the app there yet.
-
 
 - **Every check keeps a log**, named after it, that says what it does, step by step, and how it ended, last. A restore check's list of every file checked shows with **Verbose**. A lock left by an operation that no longer runs is a warning, followed by "trying again", not an error.
 - **Open live log** on a running check picks it, even while Activity & logs showed another backup. The header names it ("local_d · Restore check … (2 of 2)") and the console shows its own output.
@@ -421,13 +419,10 @@ A review of the whole app found and fixed these:
 - The window asks the background service for its activity every second while shown and less often when hidden; the service answers several requests at once.
 - Linux and macOS: backups could not start (a lock Windows has and they don't); restores into temporary folders were refused on macOS. Both fixed.
 
-
 - A check waiting its turn says just "Data check · queued" under Backup health; hovering it gives the reason.
-
 
 - A check of a backup with a local drive and a cloud destination checks the drive even offline or on a metered connection; the cloud part waits for the next backup there.
 - A running check shows just its name beside the turning icon, such as "Data check (1 of 2) · 7 min".
-
 
 - **Checks in three families**, each answering one question: **Structure check** (is the backup complete?), **Data check**, of a sample or all data (is the stored data intact?), and **Restore check** (can your files come back?). Full data read is now a data check with **All data** ticked.
 - **Two conditions:** **Run only while on AC power** and **Run only while on an unmetered connection**. Each waits, stops if it no longer holds, and runs again as soon as it does. A missed run always runs as soon as possible, and there is no internet setting any more.
@@ -435,7 +430,6 @@ A review of the whole app found and fixed these:
 - Each check follows its backup's conditions, or has its own (untick **Same conditions as the backup**).
 - **Stop** reaches the background service while several backups run (it could fail with "The stop request could not be confirmed").
 - Restore checks started with Verify are no longer labelled "Automatic".
-
 
 - **Verify** replaces Test restore on each card. It runs the backup's own checks now, ticked with their latest result, or another check once: a structure check, a data sample, a test restore or a full data read.
 - **Test restores are checks.** Scheduled or started with Verify, a test restore shows on its card with its progress and **Stop**, and takes its destination in turn like other checks: two of one destination no longer run at once. **Restores** lists only restores of your files. Pause is gone.
@@ -448,23 +442,18 @@ A review of the whole app found and fixed these:
 - Healthchecks.io: a start sends nothing unless a setting changed; the key's result is a green or red notice.
 - The attention banner with failures shows only "N backups need attention" and the backups' names. **Settings › Simultaneous backups** says what its limits cover.
 
-
 - **Schedules wake on events (Windows):** instead of looking every minute, the schedule sleeps until the next backup is due and wakes when the computer switches between AC and battery, wakes from sleep, gains or loses a network, a connection becomes metered or not, or settings change. A look once a day catches anything missed.
 - Everything left over from the former Backrest engine is gone.
-
 
 - **Healthchecks.io:** each backup gets two checks, one for its backups and one for its checks. Each expects a success within the backup's quiet skipped-run alerts period, with a grace of 3, 7 or 14 days, and follows changes to the backup's settings. Backspace's checks get every integration of your project, email included. Removing a backup removes its checks. Settings shows in green when the key works, in red what is wrong.
 - **Simultaneous backups** (formerly "Backups at once"): it counts backups only; checks and cleanup run alone on a destination; restores you start aren't counted.
 - A running check's bar and step now sit below the sources, like a backup's progress. A test restore started from the card shows its progress there too.
 
-
 - Double-clicking the tray icon right after Backspace started at sign-in could open two windows; it now opens one.
-
 
 - **Attention banner:** when several backups need attention for different reasons, it shows only "N backups need attention" and the backups' names; hovering a name says why.
 - **Quieter log:** without Verbose, a restic command that worked adds no lines; one that failed or was stopped shows its command line and how it ended.
 - A scheduled run that completed is no longer repeated when the computer goes on battery or a metered connection right after it.
-
 
 - **A running check shows under Backup health.** The tile shows a turning icon and a short name, such as "Checking · Structure + data sample (1 of 2) · 7 min". Below it, a bar follows the check's progress, and a line names the current step, such as "Reading the data sample · 20 of 64 packs". Hovering shows everything about the check: its full name, the destination, its progress, what it does and its latest result. Last backup keeps showing the last backup's result during the check.
 - A backup that hasn't stored anything yet now says "No checks yet: nothing backed up so far".
@@ -474,5 +463,4 @@ A review of the whole app found and fixed these:
 Also included from 1.1.30: the sidebar no longer flashes on hover in the dark theme. From 1.1.29: More is greyed out while a backup runs, menus have a new look, and the running line on the card is one line. From 1.1.28: a lock left by a stopped check no longer fails the next backups.
 
 **Full Changelog**: https://github.com/backspace-backup/backspace/compare/v1.1.30...v1.1.48
-
 

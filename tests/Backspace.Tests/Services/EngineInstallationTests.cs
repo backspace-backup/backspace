@@ -190,19 +190,22 @@ public sealed class EngineInstallationTests
             EngineInstallation.Origin(new EngineInstallation.Manifest("1.1.0", new Dictionary<string, string>(), true), "restic.exe"));
     }
 
-    /// <summary>U245: Linux and macOS releases fetch restic's official .bz2
-    /// and rclone's official archive for the computer's system and processor;
-    /// Backspace's own restic build stays Windows only.</summary>
+    /// <summary>U245: Linux and macOS releases fetch rclone's official archive
+    /// for the computer's system and processor. restic is Backspace's own build
+    /// for that system and processor (U338), restic's official .bz2 without one.</summary>
     [Fact]
     public void Linux_and_macOS_engines_come_from_their_projects_for_the_system_and_processor()
     {
         var manifest = new EngineInstallation.Manifest("1.2.0", new Dictionary<string, string>(), true,
             new Dictionary<string, string> { ["restic"] = "v0.19.1", ["resticBackspace"] = "v0.19.1-backspace.5", ["rclone"] = "v1.74.1" });
-        Assert.Equal(("https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_linux_amd64.bz2", (string?)null),
+        Assert.Equal(("https://github.com/backspace-backup/backspace/releases/download/engine-restic-v0.19.1-backspace.5/restic_0.19.1-backspace.5_linux_amd64.zip", "restic_0.19.1-backspace.5_linux_amd64"),
             EngineInstallation.Origin(manifest, "restic", ("linux", "linux", "amd64")));
+        var official = manifest with { Engines = new() { ["restic"] = "v0.19.1", ["rclone"] = "v1.74.1" } };
+        Assert.Equal(("https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_linux_amd64.bz2", (string?)null),
+            EngineInstallation.Origin(official, "restic", ("linux", "linux", "amd64")));
         Assert.Equal(("https://downloads.rclone.org/v1.74.1/rclone-v1.74.1-linux-amd64.zip", "rclone-v1.74.1-linux-amd64/rclone"),
             EngineInstallation.Origin(manifest, "rclone", ("linux", "linux", "amd64")));
-        Assert.Equal(("https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_darwin_arm64.bz2", (string?)null),
+        Assert.Equal(("https://github.com/backspace-backup/backspace/releases/download/engine-restic-v0.19.1-backspace.5/restic_0.19.1-backspace.5_darwin_arm64.zip", "restic_0.19.1-backspace.5_darwin_arm64"),
             EngineInstallation.Origin(manifest, "restic", ("darwin", "osx", "arm64")));
         Assert.Equal(("https://downloads.rclone.org/v1.74.1/rclone-v1.74.1-osx-arm64.zip", "rclone-v1.74.1-osx-arm64/rclone"),
             EngineInstallation.Origin(manifest, "rclone", ("darwin", "osx", "arm64")));

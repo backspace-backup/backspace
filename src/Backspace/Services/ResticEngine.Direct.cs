@@ -78,10 +78,18 @@ public sealed partial class ResticEngine
         if (previous is null) ResumeFirstBackup(liveProgress, planId, ct);
         liveProgress.Reading = () => snapshotTurn?.Dispose();
         liveProgress.HeldBack = () => snapshotTurn?.Dispose();
+        // macOS and Linux (U338): a snapshot of the source from the helper,
+        // held until restic has read it.
+        if (backup.UseVss && !Platform.PlatformInfo.IsWindows) preparation.Step("Taking a snapshot of " + sourcePath);
+        var (unixSnapshot, snapshotWarning) = backup.UseVss && !Platform.PlatformInfo.IsWindows
+            ? await OpenUnixSnapshotAsync(sourcePath, lineSink, ct).ConfigureAwait(false)
+            : (null, null);
+        using var unixSnapshotHeld = unixSnapshot;
         var resticStarted = DateTime.UtcNow;
         var (terminalStatus, details, summary) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,
-            previous?.Id, liveProgress, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink).ConfigureAwait(false);
+            previous?.Id, liveProgress, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink, unixSnapshot?.Flags).ConfigureAwait(false);
         snapshotTurn?.Dispose();
+        unixSnapshot?.Dispose();
         // Windows deleted the shadow copy while restic read it (owner, 2
         // December 2026: local_c's backup "with warnings" had read 471,669 of
         // about 680,000 files when Windows removed it, as its storage could
@@ -213,8 +221,10 @@ public sealed partial class ResticEngine
             }
         }
         var stats = summary is null ? ((int New, int Changed, long Added)?)null : BackupLiveProgress.StatsOf(summary);
+        if (snapshotWarning is not null && status == BackupRunStatus.Success) status = BackupRunStatus.Warning;
         return new RunRecord
         {
+            Warnings = snapshotWarning is null || status == BackupRunStatus.Failed ? new() : new() { snapshotWarning },
             BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup,
             StartedUtc = started, EndedUtc = DateTime.UtcNow, Status = status,
             FilesNew = stats?.New ?? 0, FilesModified = stats?.Changed ?? 0, BytesUploaded = stats?.Added ?? 0,
@@ -240,11 +250,49 @@ public sealed partial class ResticEngine
 
     /// <summary>restic's backup itself, with its live progress, and what it
     /// came to (status, display message).</summary>
+    /// <summary>macOS and Linux (U338): asks the root helper for a snapshot
+    /// of the source. Says in the log what is read from it and what as it is;
+    /// a snapshot that should have worked and didn't is the run's warning.</summary>
+    private async Task<(Platform.Unix.UnixFileSnapshots.Session? Session, string? Warning)> OpenUnixSnapshotAsync(
+        string sourcePath, Action<string>? lineSink, CancellationToken ct)
+    {
+        var program = Platform.Unix.UnixFileSnapshots.Program;
+        if (!Platform.Unix.UnixFileSnapshots.Reachable(program))
+        {
+            // Without the helper the orchestrator already said what to do
+            // where a snapshot is possible; elsewhere there is none to take.
+            Announce("[setup] " + UnixSnapshotNotPossible, lineSink);
+            return (null, null);
+        }
+        try
+        {
+            var session = await Platform.Unix.UnixFileSnapshots.OpenAsync(program!, sourcePath, ct).ConfigureAwait(false);
+            Announce(session.Snapshotted
+                ? "[setup] Snapshot on: files are read from a snapshot taken as the backup started, so a file that changes meanwhile is saved as it was."
+                : "[setup] " + UnixSnapshotNotPossible, lineSink);
+            foreach (var note in session.Notes) Announce("[setup] " + note, lineSink);
+            foreach (var error in session.Errors) Announce("[backspace] " + error, lineSink);
+            return (session, session.Errors.Count > 0 ? string.Join(" ", session.Errors) : null);
+        }
+        catch (IOException ex)
+        {
+            var warning = "Backspace couldn't take a snapshot, so files were read as they are: " + ex.Message;
+            Announce("[backspace] " + warning, lineSink);
+            return (null, warning);
+        }
+    }
+
+    internal static string UnixSnapshotNotPossible => Platform.PlatformInfo.IsMacOS
+        ? "No snapshot: this disk isn't APFS, so files are read as they are."
+        : "No snapshot: snapshots need btrfs or LVM, so files are read as they are.";
+
     private async Task<(string Status, string Details, ResticBackupSummary? Summary)> RunDirectBackupAsync(string restic, string repoId,
         ResticRepository repository, Backup backup, string sourcePath, string planId, string? parentId, BackupLiveProgress liveProgress,
-        Action<int> onStarted, CancellationToken ct, Action<string>? lineSink)
+        Action<int> onStarted, CancellationToken ct, Action<string>? lineSink, IEnumerable<string>? snapshotFlags = null)
     {
-        var command = new ResticCommand(restic, repository, BackupArguments(sourcePath), BackupTrailing(backup, planId, parentId)) { ProgressFps = 2 };
+        var trailing = BackupTrailing(backup, planId, parentId);
+        if (snapshotFlags is not null) trailing.InsertRange(0, snapshotFlags);
+        var command = new ResticCommand(restic, repository, BackupArguments(sourcePath), trailing) { ProgressFps = 2 };
         ResticBackupSummary? summary = null;
         BackupLiveProgress.Sample? lastSample = null;
         // A backup whose counts (files and bytes found, files and bytes done)

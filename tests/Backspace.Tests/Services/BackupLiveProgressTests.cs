@@ -414,9 +414,14 @@ public sealed class BackupLiveProgressTests
         Assert.Equal("[setup] No completed backup of this folder in «Google Drive» yet: every file is read; what an interrupted attempt already stored isn't sent again.", first[0]);
         // The rules of the text, exactly as restic reads them (U151).
         Assert.StartsWith("[setup] 2 exclusion rules loaded", first[1]);
-        Assert.Equal(OperatingSystem.IsWindows()
-            ? "[setup] Shadow copy on: open and locked files are read from a snapshot of the drive."
-            : "[setup] Shadow copy off: files another program keeps locked may be skipped.", first[2]);
+        // macOS and Linux (U338): the snapshot's line comes once it is taken.
+        if (OperatingSystem.IsWindows())
+            Assert.Equal("[setup] Shadow copy on: open and locked files are read from a snapshot of the drive.", first[2]);
+        else Assert.Equal(2, first.Count);
+        backup.UseVss = false;
+        Assert.Equal(OperatingSystem.IsWindows() ? "[setup] Shadow copy off: files another program keeps locked may be skipped." : ResticEngine.SnapshotOffLine,
+            ResticEngine.SetupLines(backup, @"C:\Users\me", destination, null).Last());
+        backup.UseVss = true;
         var when = new DateTime(2026, 11, 3, 18, 40, 0, DateTimeKind.Utc);
         var next = ResticEngine.SetupLines(backup, @"C:\Users\me", destination, ("abcdef0123456789", when)).First();
         Assert.Equal($"[setup] Previous backup to «Google Drive»: {when.ToLocalTime():yyyy-MM-dd HH:mm}, snapshot abcdef01. Only changes are sent.", next);

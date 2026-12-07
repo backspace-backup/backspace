@@ -21,15 +21,18 @@ public sealed partial class AdministratorAccessChoice : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Hint))] private bool _allow = true;
 
     public string Hint => Allow
-        ? "Windows asks you to approve this once, when you save."
+        ? (OperatingSystem.IsWindows() ? "Windows asks you to approve this once, when you save." : "Your password is asked once, when you save.")
         : "Files that are open when a backup runs may be skipped. You can allow access later from Your backups.";
+
+    public static string Explanation => OperatingSystem.IsWindows()
+        ? "Some apps keep their files open while they run. Backspace needs administrator access to back those up too. It also lets backups run when nobody is signed in."
+        : "Some apps change their files while they run. Backspace needs administrator access to read them from a snapshot, so they are saved whole. It also lets backups run when nobody is signed in.";
 
     public AdministratorAccessChoice() : this(() => new BackgroundBackupViewModel()) { }
     internal AdministratorAccessChoice(Func<BackgroundBackupViewModel> create) => _create = create;
 
     public async Task RefreshAsync()
     {
-        if (!OperatingSystem.IsWindows()) { Offered = false; return; }
         try
         {
             _access ??= _create();
