@@ -50,7 +50,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 
 | File | Branches | macOS and Linux |
 |---|---|---|
-| `App.axaml.cs` | 12 | The background service's alerts shown by the window (`UnixServiceNotifications`) and its runs read as they end (U332); no WinFsp (U333) |
+| `App.axaml.cs` | 12 | The background service's alerts shown by the window (`UnixServiceNotifications`) and the settings its runs save read again as each ends (U332); no WinFsp (U333) |
 | `Program.cs` | 12 | macOS: moved out of App Translocation; update recovery is Windows only; the command line's runs go through the background service on all three (U332), which hosts the snapshot helper beside it (U338) |
 | `Services/AppLogger.cs` | 1 | The terminal is inherited; Windows allocates a console |
 | `Services/AppPaths.cs` | 1 | The settings folder is made private to the account (Unix file mode) |
@@ -122,11 +122,11 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/VssElevationCoordinator.cs` | 2 | The per-run Windows helper; macOS and Linux snapshots come from the root helper instead (U338) |
 | `Services/VssElevationPolicy.cs` | 6 | A run needs the snapshot helper where the disk has snapshots (btrfs, ZFS, LVM, APFS); its warning says files may be saved half-written (U338) |
 | `Services/WebDav/DirectorySnapshotTreeProvider.cs` | 1 | Names compared with case |
-| `Services/WebDav/MountedSnapshotRegistry.cs` | 1 | Not offered (gap U333) |
-| `Services/WinFsp/WinFspInstaller.cs` | 1 | Not offered (gap U333) |
-| `Services/WinFsp/WinFspMountCoordinator.cs` | 1 | Not offered (gap U333) |
-| `Services/WinFsp/WinFspNativeLoader.cs` | 1 | Not offered (gap U333) |
-| `Services/WinFsp/WinFspRuntimeDetector.cs` | 2 | Not offered (gap U333) |
+| `Services/WebDav/MountedSnapshotRegistry.cs` | 1 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |
+| `Services/WinFsp/WinFspInstaller.cs` | 1 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |
+| `Services/WinFsp/WinFspMountCoordinator.cs` | 1 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |
+| `Services/WinFsp/WinFspNativeLoader.cs` | 1 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |
+| `Services/WinFsp/WinFspRuntimeDetector.cs` | 2 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |
 | `Services/WindowsShadowCopyLoss.cs` | 1 | Windows deleting a shadow copy; btrfs, ZFS, LVM and APFS snapshots stay until the backup ends (U338) |
 | `Services/WindowsUpdatePackage.cs` | 9 | The macOS app bundle and the Linux program, checked and replaced |
 | `Services/WindowsUpdateRuntime.cs` | 13 | Installs in place, the macOS bundle as a whole; no recovery launcher needed |
