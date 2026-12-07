@@ -231,6 +231,11 @@ internal static class UnixBackgroundService
             throw new OperationCanceledException("Nothing was changed: the password prompt was cancelled.");
         if (code == 127 && !mac && ElevateOverride is null && !File.Exists("/usr/bin/pkexec"))
             throw new IOException("The background service needs pkexec (polkit) to ask for your password, and it isn't installed.");
+        if (code == 127 && !mac && ElevateOverride is null && output.Contains("authentication agent", StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Nothing was changed: no password prompt could be shown, as this session has no polkit authentication agent. Sign in to a desktop session and try again.");
+        // pkexec: 127 when polkit refused, after a wrong password too.
+        if (code == 127 && !mac && ElevateOverride is null)
+            throw new IOException("Nothing was changed: the password wasn't accepted, or this account isn't allowed to make administrator changes.");
         throw new IOException("The background service could not be changed: " + (output.Trim().Length > 0 ? output.Trim() : "exit code " + code));
     }
 
