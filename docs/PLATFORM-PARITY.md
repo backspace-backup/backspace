@@ -126,7 +126,7 @@ history when they end.
 | `ViewModels/AdministratorAccessChoice.cs` | 1 | Not offered: no service (U332) |
 | `ViewModels/BackgroundBackupViewModel.cs` | 6 | The background service set up with a password prompt; says what it does there (U332) |
 | `ViewModels/BackupCardViewModel.cs` | 8 | Mount opens in Finder or the file manager (U333); no service runs (U332) |
-| `ViewModels/BackupEditorViewModel.cs` | 5 | Online-only option on macOS, not on Linux (none there, U334); no shadow-copy option or warning (U338); rule examples from `/` |
+| `ViewModels/BackupEditorViewModel.cs` | 6 | Online-only option on macOS, not on Linux (none there, U334); no shadow-copy option or warning (U338); rule examples from `/`; the recommended groups of Windows' own files hidden there (they are empty), the caches group described as it is there |
 | `ViewModels/BackupsViewModel.cs` | 8 | No administrator access or service runs (U332) |
 | `ViewModels/DestinationEditorViewModel.cs` | 3 | No mapped drive letters or service (U332) |
 | `ViewModels/LogsViewModel.cs` | 7 | No service runs (U332) |

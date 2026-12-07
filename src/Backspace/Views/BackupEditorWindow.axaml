@@ -1030,7 +1030,7 @@
                   <StackPanel Spacing="8">
                     <TextBlock Classes="section-title" Text="Recommended exclusions" Margin="0"/>
 
-                    <StackPanel Spacing="2">
+                    <StackPanel Spacing="2" IsVisible="{x:Static vm:BackupEditorViewModel.HasEssentials}">
                       <Grid ColumnDefinitions="*,12,Auto">
                         <CheckBox IsChecked="{Binding RecExcludeEssentials}" Name="EssentialsGroup"
                                   Foreground="{DynamicResource BS.Brush.FgPrimary}">
@@ -1046,7 +1046,7 @@
                       <ContentControl Margin="28,0,0,0" Content="{Binding EssentialsState}" ContentTemplate="{StaticResource GroupRules}"/>
                     </StackPanel>
 
-                    <StackPanel Spacing="2">
+                    <StackPanel Spacing="2" IsVisible="{x:Static vm:BackupEditorViewModel.HasWindowsSystemFiles}">
                       <Grid ColumnDefinitions="*,12,Auto">
                         <CheckBox IsChecked="{Binding RecExcludeWindowsSystem}" Name="WindowsSystemGroup"
                                   Foreground="{DynamicResource BS.Brush.FgPrimary}">
@@ -1069,7 +1069,7 @@
                           <StackPanel Spacing="1">
                             <TextBlock Text="App caches and temporary files" FontWeight="SemiBold"/>
                             <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource BS.Brush.FgSecondary}"
-                                       Text="Browser caches, GPU and shader caches, Windows temp folders, *.tmp, node_modules, .DS_Store and similar files apps rebuild by themselves."/>
+                                       Text="{x:Static vm:BackupEditorViewModel.CachesDescription}"/>
                           </StackPanel>
                         </CheckBox>
                         <ContentControl Grid.Column="2" Name="CachesStatus" VerticalAlignment="Top"
