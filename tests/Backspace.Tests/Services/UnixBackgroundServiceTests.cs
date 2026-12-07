@@ -26,7 +26,8 @@ public sealed class UnixBackgroundServiceTests
         Assert.Contains("User=bob\n", unit);
         Assert.Contains("Environment=\"HOME=/home/bob\"\n", unit);
         // systemd's own escapes: % and $ doubled, the quote kept.
-        Assert.Contains("ExecStart=\"/opt/Bob's 100%% $$Apps/Backspace\" --background-service\n", unit);
+        // The path as an argument of sh: systemd refuses it as the program.
+        Assert.Contains("ExecStart=/bin/sh -c \"exec \\\"$$1\\\" --background-service\" backspace \"/opt/Bob's 100%% $$Apps/Backspace\"\n", unit);
         Assert.Contains("AmbientCapabilities=CAP_DAC_READ_SEARCH\n", unit);
         Assert.Contains("Restart=always\n", unit);
         Assert.Contains("WantedBy=multi-user.target", unit);

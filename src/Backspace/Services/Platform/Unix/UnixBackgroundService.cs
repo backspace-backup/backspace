@@ -59,7 +59,9 @@ internal static class UnixBackgroundService
         "Type=simple\n" +
         "User=" + user + "\n" +
         "Environment=" + SystemdQuote("HOME=" + home) + "\n" +
-        "ExecStart=" + SystemdQuote(executable) + " " + Argument + "\n" +
+        // Through sh: systemd refuses a program path with a quote or other
+        // special characters, but not an argument. exec keeps one process.
+        "ExecStart=/bin/sh -c \"exec \\\"$$1\\\" " + Argument + "\" backspace " + SystemdQuote(executable) + "\n" +
         // Reads every file, as Windows' backup privilege does.
         "AmbientCapabilities=CAP_DAC_READ_SEARCH\n" +
         // Exits after an update so the new version starts.
@@ -103,7 +105,7 @@ internal static class UnixBackgroundService
            && Definition(executable, OperatingSystem.IsMacOS()) is { } text && RunsThis(text, executable, OperatingSystem.IsMacOS());
 
     internal static bool RunsThis(string definition, string executable, bool mac)
-        => definition.Contains(mac ? "<string>" + SecurityElement.Escape(executable) + "</string>" : "ExecStart=" + SystemdQuote(executable) + " ", StringComparison.Ordinal);
+        => definition.Contains(mac ? "<string>" + SecurityElement.Escape(executable) + "</string>" : "\" backspace " + SystemdQuote(executable) + "\n", StringComparison.Ordinal);
 
     internal static string InstallScript(string executable, string user, string home, bool mac)
     {
