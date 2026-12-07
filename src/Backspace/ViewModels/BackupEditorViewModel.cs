@@ -56,6 +56,11 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     private bool _useVss;
     [ObservableProperty] private bool _vssDisabledAcknowledged;
     public bool ShowVssWarning => OperatingSystem.IsWindows() && !UseVss;
+    /// <summary>The system options: shadow copies (Windows), online-only files
+    /// (Windows and macOS, U334). Linux has no online-only placeholders.</summary>
+    public static string SystemOptionsHeading => OperatingSystem.IsWindows() ? "WINDOWS BEHAVIOR" : "FILES";
+    public static bool OffersShadowCopy => OperatingSystem.IsWindows();
+    public static bool HasCloudOnlyFiles => !OperatingSystem.IsLinux();
 
     /// <summary>U331: whether this computer says a connection is metered; where
     /// it doesn't (macOS, Linux without NetworkManager) the box is greyed and

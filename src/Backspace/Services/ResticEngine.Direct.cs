@@ -131,8 +131,8 @@ public sealed partial class ResticEngine
         // count them (U168): this run's own listing of the source does. ARM64
         // builds run official restic, which reports Dropbox's as errors.
         long cloudOnlySkipped = 0;
-        if (backup.ExcludeCloudFiles && Platform.PlatformInfo.IsWindows
-            && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.Arm64
+        if (backup.ExcludeCloudFiles && (Platform.PlatformInfo.IsMacOS || Platform.PlatformInfo.IsWindows
+            && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.Arm64)
             && terminalStatus is TerminalStatus.Success or TerminalStatus.Warning
             && await changes.CloudOnlySkippedListAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false) is { Count: > 0 } skipped)
         {

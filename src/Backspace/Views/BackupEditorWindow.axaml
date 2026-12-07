@@ -524,8 +524,8 @@
                     <TextBlock Classes="helper" Text="0 = unlimited"/>
                   </StackPanel>
                   <StackPanel Grid.Column="4" Spacing="6">
-                    <TextBlock Classes="label-caps" Text="WINDOWS BEHAVIOR"/>
-                    <CheckBox Name="UseVssCheck" IsChecked="{Binding UseVss}"
+                    <TextBlock Classes="label-caps" Text="{x:Static vm:BackupEditorViewModel.SystemOptionsHeading}"/>
+                    <CheckBox Name="UseVssCheck" IsChecked="{Binding UseVss}" IsVisible="{x:Static vm:BackupEditorViewModel.OffersShadowCopy}"
                               Content="Use Windows snapshots (VSS)"
                               Foreground="{DynamicResource BS.Brush.FgPrimary}">
                       <ToolTip.Tip>
@@ -533,13 +533,13 @@
                                    Text="Recommended. Read files from a consistent Windows snapshot, including files held open by other apps. Windows asks for administrator permission when needed. NAS folders and some filesystems do not support snapshots."/>
                       </ToolTip.Tip>
                     </CheckBox>
-                    <CheckBox IsChecked="{Binding ExcludeCloudFiles}"
+                    <CheckBox IsChecked="{Binding ExcludeCloudFiles}" IsVisible="{x:Static vm:BackupEditorViewModel.HasCloudOnlyFiles}"
                               Content="Skip cloud-only placeholders"
                               Foreground="{DynamicResource BS.Brush.FgPrimary}">
                       <ToolTip.Tip>
                         <StackPanel MaxWidth="380" Spacing="6">
                           <TextBlock TextWrapping="Wrap" FontWeight="SemiBold"
-                                     Text="Skip OneDrive / Dropbox / iCloud files that are online-only (not downloaded to this PC)."/>
+                                     Text="Skip OneDrive / Dropbox / iCloud files that are online-only (not downloaded to this computer)."/>
                           <TextBlock TextWrapping="Wrap"
                                      Text="Turning this off makes Backspace read online-only files during backup. Your cloud provider may download them and keep them on this computer. Backing up 200 GB of online-only files could therefore use 200 GB of extra disk space until you make those files online-only again."/>
                           <TextBlock TextWrapping="Wrap" FontStyle="Italic"

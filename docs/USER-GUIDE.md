@@ -632,11 +632,14 @@ settings. On macOS and Linux the profile rules start at `/home/*/` or
 ## Files kept only in the cloud
 
 Dropbox, OneDrive and Google Drive can keep a file "online-only": it appears in
-the folder, but its content stays in the cloud until you open it. On Windows,
-**Skip cloud-only placeholders** (on by default, in the backup's Windows
-options) leaves those files out of the backup without opening them, so nothing
-is downloaded. Backspace recognises them by the marks Windows puts on such a
-file (a placeholder marked offline, or downloaded when opened or read). An
+the folder, but its content stays in the cloud until you open it (iCloud Drive
+too, on a Mac). On Windows and macOS, **Skip cloud-only placeholders** (on by
+default, in the backup's options) leaves those files out of the backup without
+opening them, so nothing is downloaded. Backspace recognises them by the marks
+the system puts on such a file: on Windows a placeholder marked offline, or
+downloaded when opened or read; on macOS a "dataless" file of a cloud app
+(File Provider). Linux cloud apps don't make such files, so the option isn't
+shown there. An
 ordinary file that some program merely marked offline is backed up: its
 content is on this computer. Online-only files are not errors and do
 not turn the backup into a warning; the run's log and the **Last backup** hover
