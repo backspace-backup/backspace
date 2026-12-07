@@ -15,6 +15,9 @@ using Xunit;
 
 namespace Backspace.Tests.Scenarios;
 
+/// <summary>Snapshots of open files and their warning. On every system since
+/// U338 (owner, 7 December 2026: "Go for both"): Windows shadow copies, APFS
+/// snapshots on macOS, btrfs and LVM snapshots on Linux.</summary>
 [Collection(ScenarioCollection.Name)]
 public sealed class S64_VssProtection : ScenarioBase
 {
@@ -23,7 +26,6 @@ public sealed class S64_VssProtection : ScenarioBase
 
     protected override async Task RunAsync(ScenarioContext ctx)
     {
-        if (!OperatingSystem.IsWindows()) ctx.Skip("Windows only: VSS");
         var destination = new Destination { Name = "Local archive", Kind = DestinationKind.LocalFolder,
             PathOrSubpath = ctx.MakeLocalDestination("archive") };
         var backup = new Backup { Name = "Family documents", SourcePaths = { ctx.MakeSource("documents", 74, 1024) },
@@ -42,12 +44,17 @@ public sealed class S64_VssProtection : ScenarioBase
         vm.IsAdvancedOpen = true;
         ctx.Driver.Pump();
         var snapshots = editor.FindControl<CheckBox>("UseVssCheck")!;
+        Assert.True(snapshots.IsVisible);
+        Assert.Equal(OperatingSystem.IsWindows() ? "Use Windows snapshots (VSS)" : OperatingSystem.IsMacOS() ? "Use APFS snapshots" : "Use snapshots (btrfs, LVM)", snapshots.Content);
+        snapshots.BringIntoView(); ctx.Driver.Pump();
+        ctx.Snapshot(editor, "snapshot-option",
+            "The backup's options: the snapshot box, ticked, named for this system (Windows snapshots, APFS on a Mac, btrfs and LVM on Linux).");
         Pointer(editor, snapshots);
         Assert.False(vm.UseVss);
         Assert.True(vm.ShowVssWarning);
         Click(editor, "Save");
         Assert.False(saving.IsCompleted);
-        Assert.Contains("accept the locked-file limitation", vm.SummaryError);
+        Assert.Contains(BackupEditorViewModel.SnapshotsOffSaveError, vm.SummaryError);
         var acknowledgement = editor.FindControl<CheckBox>("VssLimitationAcknowledgement")!;
         acknowledgement.BringIntoView(); ctx.Driver.Pump();
         ctx.Snapshot(editor, "snapshots-off-requires-acceptance",
