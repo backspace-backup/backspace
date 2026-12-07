@@ -73,6 +73,51 @@ public sealed class RealPasswordPromptTests
         _ = typing;
     }
 
+    /// <summary>U333 (owner: "Backspace should take care of everything like on
+    /// Windows"): with FUSE removed, the first Mount asks, then installs it
+    /// with the package manager after the real password prompt, and mounting
+    /// works. "Not now" installs nothing.</summary>
+    [Fact]
+    public async Task Linux_FUSE_is_installed_on_the_first_Mount_after_asking_and_the_password_prompt()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("Linux only: macOS mounts with its own WebDAV client.");
+        if (Password is null) Assert.Skip("Set BACKSPACE_PROMPT_PASSWORD (GitHub's workflow does) to answer the real prompt.");
+        if (Run("sudo", "-n", "true").Code != 0) Assert.Skip("Removing FUSE first needs passwordless sudo (GitHub's runners).");
+        var password = Password!;
+        var removed = Run("sudo", "-n", "sh", "-c", "DEBIAN_FRONTEND=noninteractive apt-get remove -y fuse3");
+        try
+        {
+            Assert.True(removed.Code == 0, removed.Output);
+            Assert.NotNull(UnixSnapshotMountRegistry.Missing());
+            var registry = new UnixSnapshotMountRegistry { OpenFileManager = false };
+
+            // Not now: nothing installed.
+            registry.RequestInstallConsent = () => Task.FromResult(false);
+            Assert.Contains("Click Mount again", await registry.InstallFuseAsync("b", Token));
+            Assert.NotNull(UnixSnapshotMountRegistry.Missing());
+
+            // Install: the question, then the system's password prompt.
+            var asked = 0;
+            registry.RequestInstallConsent = () => { asked++; return Task.FromResult(true); };
+            using var agent = TextAgent.Start(Environment.ProcessId);
+            var typing = agent.AnswerAsync(password, Token);
+            var outcome = await registry.InstallFuseAsync("b", Token);
+            File.WriteAllText(Path.Combine(Evidence, "u333-linux-fuse-install-prompt.txt"),
+                "FUSE removed, then installed by Backspace's first Mount: the polkit prompt it answered (password not shown):\n\n" + agent.Transcript);
+            Assert.Null(outcome);
+            Assert.Equal(1, asked);
+            Assert.Null(UnixSnapshotMountRegistry.Missing());
+            Assert.Contains("Password:", agent.Transcript);
+            await typing.WaitAsync(TimeSpan.FromSeconds(10), Token);
+        }
+        finally
+        {
+            // Whatever happened, the machine keeps FUSE for the other tests.
+            if (UnixSnapshotMountRegistry.Missing() is not null)
+                Run("sudo", "-n", "sh", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y fuse3");
+        }
+    }
+
     [Fact]
     public async Task Mac_the_authorization_dialog_is_answered_and_the_step_runs_as_root()
     {
@@ -120,7 +165,7 @@ public sealed class RealPasswordPromptTests
         Assert.False(File.Exists(proof));
     }
 
-    private static (int Code, string Output) Run(string program, params string[] args) => UnixBackgroundService.Run(program, args, TimeSpan.FromSeconds(30));
+    private static (int Code, string Output) Run(string program, params string[] args) => UnixBackgroundService.Run(program, args, TimeSpan.FromMinutes(5));
 
     /// <summary>polkit's text agent for one process, on a terminal of its own
     /// (script(1)), which this test reads and types into.</summary>

@@ -56,10 +56,10 @@ jobs:
         if: runner.os == 'Linux'
         run: command -v fusermount3 || (sudo apt-get update && sudo apt-get install -y fuse3)
 
-      # Snapshots of open files (U338) are tested on btrfs and LVM disk images.
-      - name: btrfs and LVM for the snapshot tests
+      # Snapshots of open files (U338) are tested on btrfs, ZFS and LVM disk images.
+      - name: btrfs, ZFS and LVM for the snapshot tests
         if: runner.os == 'Linux'
-        run: (command -v mkfs.btrfs && command -v lvcreate) || (sudo apt-get update && sudo apt-get install -y btrfs-progs lvm2)
+        run: (command -v mkfs.btrfs && command -v lvcreate && command -v zpool) || (sudo apt-get update && sudo apt-get install -y btrfs-progs lvm2 zfsutils-linux)
 
       # Administrator access asks for the password with the system's own
       # prompt (U332): the account gets one for this run, and the tests answer

@@ -241,13 +241,59 @@ public sealed class UnixFileSnapshotsTests
         }
     }
 
+    /// <summary>U338 (owner: "Make sure you're using the SOTA equivalent of
+    /// VSS that other backup software are using"): ZFS, as zfs-auto-snapshot
+    /// and Sanoid snapshot it. A pool on a disk image, with a dataset nested
+    /// inside the source: both are read as they were.</summary>
+    [Fact]
+    public async Task Linux_zfs_a_file_changed_after_the_snapshot_is_read_as_it_was_and_the_snapshot_goes()
+    {
+        if (!OperatingSystem.IsLinux() || !CanSudo) Assert.Skip("Linux runners with passwordless sudo only.");
+        if (UnixBackgroundService.Run("sudo", "-n", "sh", "-c", "command -v zpool && modprobe zfs").Code != 0) Assert.Skip("ZFS isn't available on this runner.");
+        using var ws = new TempWorkspace("u338-zfs");
+        var source = Path.Combine(ws.Root, "data");
+        Directory.CreateDirectory(source);
+        var image = Path.Combine(ws.Root, "pool.img");
+        var pool = "bstest" + Guid.NewGuid().ToString("N")[..6];
+        var made = Sudo($"set -e; truncate -s 300M {Q(image)}; zpool create -m {Q(source)} {pool} {Q(image)}; zfs create {pool}/inner; " +
+                        $"chown {Environment.UserName} {Q(source)} {Q(Path.Combine(source, "inner"))}");
+        try
+        {
+            Assert.True(made.Code == 0, "ZFS pool: " + made.Output);
+            File.WriteAllText(Path.Combine(source, "notes.txt"), "before");
+            File.WriteAllText(Path.Combine(source, "inner", "deep.txt"), "inner before");
+            using var helper = new RootHelper(Path.Combine(ws.Root, "app"));
+            Assert.True(UnixFileSnapshots.Possible(source));
+            string target, innerTarget;
+            using (var session = await UnixFileSnapshots.OpenAsync(helper.Program, source, TestContext.Current.CancellationToken))
+            {
+                Assert.Empty(session.Errors);
+                Assert.True(session.Snapshotted, string.Join(" | ", session.Notes));
+                target = session.Maps.Single(m => m.Source == source).Target;
+                innerTarget = session.Maps.Single(m => m.Source == Path.Combine(source, "inner")).Target;
+                Assert.Contains("/.zfs/snapshot/", target);
+                File.WriteAllText(Path.Combine(source, "notes.txt"), "after");
+                File.WriteAllText(Path.Combine(source, "inner", "deep.txt"), "inner after");
+                Assert.Equal("before", File.ReadAllText(Path.Combine(target, "notes.txt")));
+                Assert.Equal("inner before", File.ReadAllText(Path.Combine(innerTarget, "deep.txt")));
+                Assert.ThrowsAny<IOException>(() => File.WriteAllText(Path.Combine(target, "notes.txt"), "x"));
+            }
+            var until = DateTime.UtcNow.AddSeconds(30);
+            string Snapshots() => UnixBackgroundService.Run("sudo", "-n", "zfs", "list", "-H", "-t", "snapshot", "-o", "name", "-r", pool).Output;
+            while (Snapshots().Contains("@bs", StringComparison.Ordinal) && DateTime.UtcNow < until)
+                await Task.Delay(200, TestContext.Current.CancellationToken);
+            Assert.DoesNotContain("@bs", Snapshots());
+        }
+        finally { Sudo($"zpool destroy -f {pool}; rm -f {Q(image)}"); }
+    }
+
     [Fact]
     public async Task Linux_a_disk_without_snapshots_is_read_as_it_is_and_says_so()
     {
         if (!OperatingSystem.IsLinux() || !CanSudo) Assert.Skip("Linux runners with passwordless sudo only.");
         using var ws = new TempWorkspace("u338-ext4");
         var mount = UnixFileSnapshots.LinuxMount.Containing(UnixFileSnapshots.LinuxMount.Read(), UnixFileSnapshots.RealPath(ws.Root))!;
-        if (mount.Type == "btrfs" || UnixFileSnapshots.IsLvm(mount.Source)) Assert.Skip("This runner's disk has snapshots.");
+        if (mount.Type is "btrfs" or "zfs" || UnixFileSnapshots.IsLvm(mount.Source)) Assert.Skip("This runner's disk has snapshots.");
         Assert.False(UnixFileSnapshots.Possible(ws.Root));
         using var helper = new RootHelper(Path.Combine(ws.Root, "app"));
         using var session = await UnixFileSnapshots.OpenAsync(helper.Program, ws.Root, TestContext.Current.CancellationToken);

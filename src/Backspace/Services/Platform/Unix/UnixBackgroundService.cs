@@ -317,7 +317,7 @@ internal sealed class UnixBackgroundBackupSetup(string executable) : IBackground
         ? "The background service runs your scheduled backups whether or not you're logged in, and backups read open files from an APFS snapshot. " +
           "Give Backspace Full Disk Access (System Settings, Privacy & Security) so it can read Documents, Desktop and Mail."
         : "The background service runs your scheduled backups whether or not you're signed in, and reads every file on this computer. " +
-          "Backups read open files from a snapshot where the disk has them (btrfs, or LVM with free space).";
+          "Backups read open files from a snapshot where the disk has them (btrfs, ZFS, or LVM with free space).";
 
     public Task<BackgroundBackupStatus> InspectAsync() => Task.Run(() =>
     {

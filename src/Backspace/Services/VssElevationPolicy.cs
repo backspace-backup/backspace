@@ -63,7 +63,7 @@ public static class VssElevationPolicy
 
     /// <summary>For one source. On macOS and Linux (U338) a snapshot needs the
     /// root helper set up with administrator access, where the source's disk
-    /// has snapshots at all (btrfs, LVM, APFS): elsewhere nothing is missing.</summary>
+    /// has snapshots at all (btrfs, ZFS, LVM, APFS): elsewhere nothing is missing.</summary>
     public static Decision Evaluate(Backup backup, string sourcePath)
     {
         if (PlatformInfo.IsWindows || !backup.UseVss) return Evaluate(backup);

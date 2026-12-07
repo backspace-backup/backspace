@@ -20,9 +20,13 @@ namespace Backspace.Services.Platform.Unix;
 /// taken as it starts, so a file that changes meanwhile is saved whole, as it was.
 /// <list type="bullet">
 /// <item>Linux: a btrfs snapshot of the subvolume (Fedora's and openSUSE's
-/// default), or an LVM snapshot of the logical volume (ext4, xfs). Other
-/// filesystems (ext4 without LVM, Ubuntu's default) have none: their files are
-/// read as they are, and the run says so.</item>
+/// default), a ZFS snapshot of the dataset (Ubuntu's ZFS install, Proxmox,
+/// NixOS), or an LVM snapshot of the logical volume (ext4, xfs). These are
+/// what Linux backup tools use (Timeshift and Snapper: btrfs and LVM;
+/// zfs-auto-snapshot and Sanoid: ZFS). ext4 without LVM, Ubuntu's default,
+/// has none: snapshotting it takes a kernel module (Veeam's blksnap, Datto's
+/// dattobd), which Backspace doesn't install. Its files are read as they are,
+/// and the run says so.</item>
 /// <item>macOS: an APFS snapshot (as Time Machine makes) of the volume.</item>
 /// </list>
 /// Making and mounting snapshots needs root: a small helper, this same program
@@ -169,7 +173,7 @@ internal static class UnixFileSnapshots
                 var real = RealPath(path);
                 var mount = LinuxMount.Containing(LinuxMount.Read(), real);
                 if (mount is null) return false;
-                if (mount.Type == "btrfs") return true;
+                if (mount.Type is "btrfs" or "zfs") return true;
                 return mount.Type is "ext4" or "ext3" or "ext2" or "xfs" && IsLvm(mount.Source);
             }
             if (OperatingSystem.IsMacOS())
@@ -479,6 +483,7 @@ internal static class UnixFileSnapshots
         private Root? LinuxRoot(LinuxMount mount, string real, Context c)
         {
             if (mount.Type == "btrfs") return Btrfs(mount, real, c);
+            if (mount.Type == "zfs") return Zfs(mount, c);
             if (mount.Type is "ext4" or "ext3" or "ext2" or "xfs")
             {
                 if (!IsLvm(mount.Source))
@@ -614,6 +619,40 @@ internal static class UnixFileSnapshots
             c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
             c.Made[key] = dir;
             return new Root(mount.MountPoint, dir + (mount.Root == "/" ? "" : mount.Root), []);
+        }
+
+        /// <summary>A ZFS snapshot of the dataset mounted here, read where ZFS
+        /// shows it: the dataset's hidden .zfs/snapshot folder, mounted on
+        /// first access and read-only. Datasets mounted inside the source are
+        /// mounts of their own, each snapshotted in turn.</summary>
+        private Root? Zfs(LinuxMount mount, Context c)
+        {
+            var dataset = mount.Source;
+            var key = "zfs:" + dataset;
+            if (c.Made.TryGetValue(key, out var done)) return done is null ? null : new Root(mount.MountPoint, done, []);
+            RemoveZfsLeftovers(dataset);
+            var name = _prefix + "-" + c.Next();
+            Check(Cmd("zfs", "snapshot", dataset + "@" + name), "zfs snapshot");
+            c.Undo.Push(("zfs " + dataset + "@" + name, () => Cmd("zfs", "destroy", dataset + "@" + name)));
+            var shown = Path.Combine(mount.MountPoint, ".zfs", "snapshot", name);
+            if (!Directory.Exists(shown)) throw new IOException($"the snapshot {dataset}@{name} doesn't show at {shown}");
+            c.Made[key] = shown;
+            return new Root(mount.MountPoint, shown + (mount.Root == "/" ? "" : mount.Root), []);
+        }
+
+        private void RemoveZfsLeftovers(string dataset)
+        {
+            var list = Cmd("zfs", "list", "-H", "-t", "snapshot", "-o", "name", "-d", "1", dataset);
+            if (list.Code != 0) return;
+            foreach (var line in list.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var at = line.IndexOf('@');
+                if (at < 0 || !line[(at + 1)..].StartsWith(_prefix + "-", StringComparison.Ordinal)) continue;
+                var rest = line[(at + 1 + _prefix.Length + 1)..];
+                if (_active.Any(a => rest.StartsWith(a + "-", StringComparison.Ordinal))) continue;
+                var (code, output) = Cmd("zfs", "destroy", line);
+                log(code == 0 ? "Removed a leftover snapshot " + line : "A leftover snapshot couldn't be removed: " + output.Trim());
+            }
         }
 
         private void RemoveLvmLeftovers()

@@ -283,6 +283,15 @@ server and client: Run now in the service with its live output, a second
 start refused as busy, Stop, the command line's backup and check with their
 printed output, a stale socket falling back to the window, and the alerts the
 service saves shown once by the window.
+`RealPasswordPromptTests` answers the systems' own password prompts on
+GitHub's runners, whose account gets a password for the run
+(`BACKSPACE_PROMPT_PASSWORD`): on Linux polkit's text agent asks for pkexec
+(no desktop agent there), a wrong password changes nothing, and with FUSE
+removed the first Mount installs it after asking; on macOS the authorization
+dialog of osascript "with administrator privileges" is screenshotted, typed
+into, and cancelled with Escape. E74 measures the macOS and Linux mount with
+E65's data and limits (6,000 files, a 512 MiB copy at 40 MB/s with listings
+meanwhile), comparing every byte with the originals.
 
 `RestoreComparisonOptionsTests` checks persisted opt-in comparison, a locked
 original that is not read when comparison is off, and missing/wrong-sized
