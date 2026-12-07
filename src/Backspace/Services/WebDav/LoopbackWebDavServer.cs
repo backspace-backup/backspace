@@ -46,6 +46,12 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
         _listener.Prefixes.Add($"http://127.0.0.1:{Port}{_prefix}");
     }
 
+    /// <summary>The requests being answered now, with when they began, in
+    /// every server of this process: what a stuck mount was waiting for.</summary>
+    internal static string[] InFlight() => _inFlight.Select(p => $"{p.Value:HH:mm:ss.f} {p.Key.Item2}").OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(long, string), DateTime> _inFlight = new();
+    private static long _requests;
+
     public int Port { get; }
     public string Secret { get; }
     /// <summary>http://127.0.0.1:port/secret/</summary>
@@ -81,6 +87,8 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
     private async Task HandleAsync(HttpListenerContext context, CancellationToken ct)
     {
         var response = context.Response;
+        var key = (Interlocked.Increment(ref _requests), context.Request.HttpMethod + " " + context.Request.Url?.AbsolutePath);
+        _inFlight[key] = DateTime.UtcNow;
         try
         {
             response.Headers["DAV"] = "1";
@@ -122,6 +130,7 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
         finally
         {
             try { response.Close(); } catch (Exception) { }
+            _inFlight.TryRemove(key, out _);
         }
     }
 
