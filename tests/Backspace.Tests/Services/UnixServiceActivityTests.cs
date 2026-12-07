@@ -177,9 +177,11 @@ public sealed class UnixServiceActivityTests
             UnixServiceActivity.Program = Path.Combine(ws.Sub("app"), "Backspace");
             var path = UnixServiceActivity.SocketPath(UnixServiceActivity.Program);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            // Bound, then closed without removing it: a crashed service.
-            using (var dead = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
-                dead.Bind(new UnixDomainSocketEndPoint(path));
+            // Bound but not listening: what a crashed service leaves (connecting
+            // is refused). Disposing a bound socket removes its file in .NET,
+            // so it stays open while the window tries it.
+            using var dead = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            dead.Bind(new UnixDomainSocketEndPoint(path));
             Assert.True(UnixServiceActivity.Reachable());
             await Assert.ThrowsAsync<UnixServiceActivity.NotReachedException>(() => UnixServiceActivity.StartAsync("b", default, null, Token));
         }

@@ -76,7 +76,10 @@ jobs:
             echo "$USER:$pw" | sudo chpasswd
             sudo usermod -aG sudo "$USER"
           else
-            sudo dscl . -passwd "/Users/$USER" "$pw"
+            # The runner account has no password anyone knows (dscl wants the old
+            # one): a second administrator, typed into the dialog by name.
+            sudo sysadminctl -addUser bsprompt -fullName "Backspace prompt test" -password "$pw" -admin
+            echo "BACKSPACE_PROMPT_USER=bsprompt" >> "$GITHUB_ENV"
           fi
           echo "BACKSPACE_PROMPT_PASSWORD=$pw" >> "$GITHUB_ENV"
 

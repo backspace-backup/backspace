@@ -7,7 +7,9 @@ using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Backspace.Models;
 using Backspace.Services;
+#if WINDOWS
 using Backspace.Services.Platform.Windows;
+#endif
 using Backspace.Tests.TestHelpers;
 using Backspace.ViewModels;
 using Backspace.Views;
