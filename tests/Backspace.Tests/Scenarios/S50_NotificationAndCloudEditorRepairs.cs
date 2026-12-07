@@ -194,10 +194,12 @@ public sealed class S51_OneDriveEditorLoopback : ScenarioBase
         ctx.Snapshot(window, "onedrive-denied-consent-is-visible", "Denying consent clears the busy state and displays a sign-in refusal; it never claims the account connected.");
         denied = false;
         discoveredDriveType = "business";
+        var refused = vm.AuthStatus;
         Assert.True(ctx.Driver.ClickButton(window, "Connect to OneDrive"));
-        deadline = DateTime.UtcNow.AddSeconds(5);
-        // Under load the attempt may not have started yet: wait for its outcome.
-        while ((vm.AuthBusy || string.IsNullOrEmpty(vm.AuthStatus)) && DateTime.UtcNow < deadline) await ctx.Driver.PumpAsync(50);
+        deadline = DateTime.UtcNow.AddSeconds(10);
+        // Under load the attempt may not have started yet: wait for its own
+        // outcome, not the refusal still shown from the attempt before (GitHub's Mac).
+        while ((vm.AuthBusy || vm.AuthStatus == refused) && DateTime.UtcNow < deadline) await ctx.Driver.PumpAsync(50);
         Assert.False(vm.AuthOk); Assert.False(vm.AuthBusy);
         Assert.Contains("personal Microsoft account", vm.AuthStatus);
         Assert.Null(vm.Working.OneDriveDriveId);

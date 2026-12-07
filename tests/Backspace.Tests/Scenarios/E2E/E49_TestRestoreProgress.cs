@@ -105,6 +105,16 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
             while (session.IsRunning && (session.BytesRestored == 0 || session.BytesRestored >= session.TotalBytes))
             { Note(); await Task.Delay(10, deadline.Token); ctx.Driver.Pump(); } // fast disks finish in a few steps
             Note();
+            if (!session.IsRunning)
+            {
+                // What restic itself reported, from the check's log (U331).
+                await Settled();
+                var record = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Where(r => r.Kind == RunKind.Check).MaxBy(r => r.StartedUtc);
+                var lines = record?.LogPath is { } log && File.Exists(log)
+                    ? File.ReadAllLines(log).Where(l => l.Contains("[progress]", StringComparison.Ordinal) || l.Contains("restore", StringComparison.OrdinalIgnoreCase)).Take(40)
+                    : ["(no log)"];
+                seen.Add("\nthe check's log:\n" + string.Join("\n", lines));
+            }
             Assert.True(session.IsRunning, $"Ended after {(DateTime.UtcNow - session.StartedUtc).TotalSeconds:0.0} s, {session.BytesRestored:N0} of {session.TotalBytes:N0} bytes seen: "
                 + (session.ErrorMessage ?? session.Detail) + "; progress seen: " + string.Join(", ", seen));
             Assert.InRange(session.PercentComplete, 0.00001, 0.99999);
