@@ -61,6 +61,13 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     public static string SystemOptionsHeading => OperatingSystem.IsWindows() ? "WINDOWS BEHAVIOR" : "FILES";
     public static bool OffersShadowCopy => OperatingSystem.IsWindows();
     public static bool HasCloudOnlyFiles => !OperatingSystem.IsLinux();
+    /// <summary>Essentials and Windows system files are Windows' own files:
+    /// empty groups elsewhere, so not shown there.</summary>
+    public static bool HasEssentials => RecommendedFilters.EssentialPatterns.Count > 0;
+    public static bool HasWindowsSystemFiles => RecommendedFilters.WindowsSystemPatterns.Count > 0;
+    public static string CachesDescription => OperatingSystem.IsWindows()
+        ? "Browser caches, GPU and shader caches, Windows temp folders, *.tmp, node_modules, .DS_Store and similar files apps rebuild by themselves."
+        : "GPU and shader caches, *.tmp, node_modules, npm, NuGet, Gradle and Go caches, .DS_Store and similar files apps rebuild by themselves.";
 
     /// <summary>U331: whether this computer says a connection is metered; where
     /// it doesn't (macOS, Linux without NetworkManager) the box is greyed and
