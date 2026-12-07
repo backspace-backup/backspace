@@ -97,6 +97,18 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
             if (!raw.StartsWith(_prefix.TrimEnd('/'), StringComparison.Ordinal)) { response.StatusCode = 404; return; }
             var relative = Uri.UnescapeDataString(raw[Math.Min(raw.Length, _prefix.Length - 1)..]).Trim('/');
             if (relative.Split('/').Any(part => part is ".." or ".")) { response.StatusCode = 400; return; }
+            // A request's body (PROPFIND's XML) is read before answering: on
+            // macOS and Linux .NET's own HTTP server leaves an unread body in
+            // the connection, and the client's next request on it may never
+            // be answered. A body over 1 MiB is no WebDAV a mount sends.
+            if (context.Request.HasEntityBody)
+            {
+                var buffer = new byte[16384];
+                long total = 0;
+                int read;
+                while ((read = await context.Request.InputStream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                    if ((total += read) > 1 << 20) { response.StatusCode = 413; return; }
+            }
             switch (context.Request.HttpMethod)
             {
                 case "OPTIONS":

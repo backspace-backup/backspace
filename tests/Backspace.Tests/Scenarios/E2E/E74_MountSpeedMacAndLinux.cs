@@ -51,33 +51,41 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
         _clock.Restart();
         var rcloneLog = Path.Combine(Path.GetDirectoryName(_stages)!, "e74-rclone-linux.log");
         if (OperatingSystem.IsLinux()) { File.WriteAllText(rcloneLog, ""); UnixSnapshotMountRegistry.RcloneLogFile = rcloneLog; }
+        // A watchdog on a thread of its own: when the measuring stops moving,
+        // the test's continuations may not run at all (on GitHub's Linux
+        // machine an 8-minute WaitAsync never fired). It writes what it finds
+        // to a file kept with the results, then frees the mounted folder so
+        // the stuck call fails and the tests after this one run.
+        var stuckFile = Path.Combine(Path.GetDirectoryName(_stages)!, $"e74-stuck-{(OperatingSystem.IsMacOS() ? "macos" : "linux")}.txt");
+        File.Delete(stuckFile);
+        using var finished = new ManualResetEventSlim();
+        var watchdog = new Thread(() =>
+        {
+            if (finished.Wait(TimeSpan.FromMinutes(7))) return;
+            ThreadPool.GetAvailableThreads(out var workers, out var io);
+            ThreadPool.GetMaxThreads(out var maxWorkers, out _);
+            var log = File.Exists(rcloneLog) ? File.ReadAllLines(rcloneLog) : [];
+            File.WriteAllText(stuckFile, "E74 stopped moving. Its stages:\n" + File.ReadAllText(_stages)
+                + "\nRequests the WebDAV server was still answering:\n" + string.Join("\n", Backspace.Services.WebDav.LoopbackWebDavServer.InFlight())
+                + $"\nMaintenance: active {ServiceLocator.Maintenance.IsActive}, readers {ServiceLocator.Maintenance.HasReaders}, blocked {ServiceLocator.Maintenance.IsBlocked}, shutting down {ServiceLocator.Maintenance.IsShuttingDown}"
+                + $"\nThread pool: {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} work items waiting, {ThreadPool.CompletedWorkItemCount} done, {maxWorkers - workers} workers busy"
+                + "\nThe app log's last lines:\n" + AppLogTail()
+                + "\nrclone's last log lines:\n" + string.Join("\n", log.Skip(Math.Max(0, log.Length - 40))) + "\n");
+            foreach (var folder in Directory.Exists(UnixSnapshotMountRegistry.MountsRoot) ? Directory.GetDirectories(UnixSnapshotMountRegistry.MountsRoot) : [])
+                if (OperatingSystem.IsLinux()) UnixBackgroundService.Run("fusermount3", "-uz", folder);
+                else UnixBackgroundService.Run("/sbin/umount", "-f", folder);
+            if (OperatingSystem.IsLinux()) UnixBackgroundService.Run("pkill", "-f", "rclone mount :webdav:");
+        }) { IsBackground = true, Name = "E74 watchdog" };
+        watchdog.Start();
         try
         {
-            // Off the window's thread, so a file call stuck in the mounted
-            // folder fails the test with the stage it reached instead of
-            // hanging the run.
-            var measuring = Task.Run(() => MeasureAsync(ctx, fixture));
-            // Under the run's 15 minutes without output (GitHub's Mac measures in 4).
-            try { await measuring.WaitAsync(TimeSpan.FromMinutes(8)); }
-            catch (TimeoutException)
-            {
-                var waiting = string.Join("\n", Backspace.Services.WebDav.LoopbackWebDavServer.InFlight());
-                var log = File.Exists(rcloneLog) ? File.ReadAllLines(rcloneLog) : [];
-                // Free the stuck folder, so the tests after this one run.
-                foreach (var folder in Directory.Exists(UnixSnapshotMountRegistry.MountsRoot) ? Directory.GetDirectories(UnixSnapshotMountRegistry.MountsRoot) : [])
-                    if (OperatingSystem.IsLinux()) UnixBackgroundService.Run("fusermount3", "-uz", folder);
-                    else UnixBackgroundService.Run("/sbin/umount", "-f", folder);
-                if (OperatingSystem.IsLinux()) UnixBackgroundService.Run("pkill", "-f", "rclone mount :webdav:");
-                // The stuck call then fails, and the test releases what it holds.
-                await Task.WhenAny(measuring, Task.Delay(TimeSpan.FromSeconds(30)));
-                Assert.Fail("E74 stopped moving. Its stages:\n" + File.ReadAllText(_stages)
-                    + "\nRequests the WebDAV server was still answering:\n" + (waiting.Length > 0 ? waiting : "(none)")
-                    + $"\nMaintenance: active {ServiceLocator.Maintenance.IsActive}, readers {ServiceLocator.Maintenance.HasReaders}, blocked {ServiceLocator.Maintenance.IsBlocked}, shutting down {ServiceLocator.Maintenance.IsShuttingDown}"
-                    + "\nThe app log's last lines:\n" + AppLogTail()
-                    + "\nrclone's last log lines:\n" + string.Join("\n", log.Skip(Math.Max(0, log.Length - 60))));
-            }
+            await Task.Run(() => MeasureAsync(ctx, fixture));
         }
-        finally { UnixSnapshotMountRegistry.MountsRoot = mounts; UnixSnapshotMountRegistry.RcloneLogFile = null; }
+        catch (Exception) when (File.Exists(stuckFile))
+        {
+            Assert.Fail(File.ReadAllText(stuckFile));
+        }
+        finally { finished.Set(); UnixSnapshotMountRegistry.MountsRoot = mounts; UnixSnapshotMountRegistry.RcloneLogFile = null; }
     }
 
     private static string AppLogTail()
