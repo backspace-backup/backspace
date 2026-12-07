@@ -47,7 +47,15 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         ServiceLocator.Config.Update(c => { c.Destinations.Add(dest); c.Backups.Add(backup); });
         var view = new BackupsView { DataContext = new BackupsViewModel() };
         ctx.Driver.Show(new Window { Width = 1100, Height = 760, Content = view });
-        Assert.Equal(BackupRunStatus.Success, (await RunBackupViaUiAsync(ctx, backup, view, default)).Status);
+        // restic downloads a whole pack, then writes its blobs: progress moves
+        // a pack at a time. Small packs (4 MiB, restic's least) make the
+        // restore's progress move in steps; with 16 MiB packs downloaded side
+        // by side under the limit, it could jump from nothing to all
+        // (GitHub's Windows machine, 7 December 2026).
+        var packSize = Environment.GetEnvironmentVariable("RESTIC_PACK_SIZE");
+        Environment.SetEnvironmentVariable("RESTIC_PACK_SIZE", "4");
+        try { Assert.Equal(BackupRunStatus.Success, (await RunBackupViaUiAsync(ctx, backup, view, default)).Status); }
+        finally { Environment.SetEnvironmentVariable("RESTIC_PACK_SIZE", packSize); }
         var revision = (await ServiceLocator.Revisions.ListRevisionsAsync(backup, source, dest, "default", default))[0].Number;
         backup.BandwidthLimitKBps = 1024; // The production per-backup limit, not a synthetic progress source.
         var main = ctx.Driver.Show(new MainWindow { DataContext = new MainWindowViewModel { SelectedNav = NavItem.ActiveRestores } });
