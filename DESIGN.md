@@ -99,6 +99,12 @@ and Bold faces, so the wordmark and page titles do not depend on installed
 fonts. Body text and controls use native Windows families. The older Fraunces
 variable asset is retained but is not selected by the current design.
 
+macOS and Linux look the same (U336): Segoe UI can't be shipped with an app,
+so there body text, card titles and controls use the bundled **Selawik**,
+Microsoft's open-source stand-in for Segoe UI (same widths and line heights),
+and logs and rules the bundled **Cascadia Mono**, the same file Windows uses
+(`Views/BundledFonts.cs`; both SIL Open Font License, `Assets/Fonts/*-OFL.txt`).
+
 | Role | Family | Notes |
 |---|---|---|
 | Large page headings and wordmark | **Manrope** | Bundled static Bold face; open shapes and a compact, distinct silhouette. |
