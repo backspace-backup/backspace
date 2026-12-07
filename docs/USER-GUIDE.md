@@ -520,15 +520,16 @@ read-only snapshot of the source's disk, and the backup reads the files from
 it: a file that changes while the backup runs is saved whole, as it was when
 the backup started. The backup keeps the files' own paths, and the snapshot is
 deleted when the backup ends. The backup's **Use APFS snapshots** (macOS) or
-**Use snapshots (btrfs, LVM)** (Linux) option, on by default, turns this on.
+**Use snapshots (btrfs, ZFS, LVM)** (Linux) option, on by default, turns this on.
 
 - **macOS:** an APFS snapshot of the volume, like Time Machine's local
   snapshots. Every Mac disk formatted APFS has them; other disks (exFAT, for
   example) are read as they are.
-- **Linux:** a btrfs snapshot (Fedora's and openSUSE's default) or an LVM
-  snapshot (ext4 or xfs on LVM, with some space left unallocated in the volume
-  group). ext4 without LVM, Ubuntu's default, has no snapshots: its files are
-  read as they are.
+- **Linux:** a btrfs snapshot (Fedora's and openSUSE's default), a ZFS
+  snapshot (Ubuntu's ZFS install, Proxmox, NixOS) or an LVM snapshot (ext4 or
+  xfs on LVM, with some space left unallocated in the volume group). ext4
+  without LVM, Ubuntu's default, has no snapshots: its files are read as they
+  are.
 
 The backup's log says which it was. Without administrator access, a backup
 whose disk has snapshots ends with a warning that names the fix.
@@ -973,8 +974,9 @@ apps, compare them with your current copies, or drag files out.
 - **macOS**: a volume named after the backup, mounted by macOS's own WebDAV
   client (Backspace serves the backup to this Mac only). Nothing to install.
 - **Linux**: a folder mounted through FUSE by the rclone Backspace ships
-  with. Most desktops have FUSE; if not, Backspace says to install the
-  `fuse3` package.
+  with. Most desktops have FUSE; if not, the first Mount asks, then installs
+  it (the `fuse3` package) with your system's package manager, and Linux asks
+  for your password, as Windows does for WinFsp.
 
 On macOS and Linux the folder is in Backspace's own folder
 (`mounts/<backup name>`) and opens by itself; the card shows where.

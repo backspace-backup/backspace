@@ -21,8 +21,10 @@ namespace Backspace.Services.Platform.Unix;
 /// <item>macOS: its own WebDAV client (<c>mount_webdav</c>); nothing to
 /// install. The volume shows in Finder's sidebar.</item>
 /// <item>Linux: the bundled rclone mounts it through FUSE (the fuse3 package,
-/// installed on most desktops; Backspace says what to install when it
-/// isn't).</item>
+/// installed on most desktops). When it isn't, Backspace installs it with the
+/// system's package manager after asking, as Windows installs WinFsp (U333;
+/// owner: "Backspace should take care of everything like on Windows"); the
+/// system asks for the password.</item>
 /// </list>
 /// The folder is in this account's Backspace folder (mounts/&lt;backup&gt;)
 /// and opens in the file manager. Quit unmounts it, as on Windows.
@@ -66,6 +68,49 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
 
     /// <summary>Opens the file manager at the mount, or not (tests).</summary>
     public bool OpenFileManager { get; set; } = true;
+
+    /// <summary>Asks before installing FUSE, as Windows asks before WinFsp.</summary>
+    public Func<Task<bool>>? RequestInstallConsent { get; set; }
+
+    /// <summary>Test-only: runs the install instead of the password prompt.</summary>
+    internal static Func<string, Task>? InstallOverride;
+
+    /// <summary>The root step that installs FUSE with this distribution's
+    /// package manager; null when there is none Backspace knows.</summary>
+    internal static string? FuseInstallScript()
+    {
+        if (!OperatingSystem.IsLinux()) return null;
+        if (UnixSounds.OnPath("apt-get"))
+            return "export DEBIAN_FRONTEND=noninteractive; apt-get install -y fuse3 || { apt-get update && apt-get install -y fuse3; }";
+        if (UnixSounds.OnPath("dnf")) return "dnf install -y fuse3";
+        if (UnixSounds.OnPath("zypper")) return "zypper --non-interactive install fuse3";
+        if (UnixSounds.OnPath("pacman")) return "pacman -S --noconfirm --needed fuse3";
+        if (UnixSounds.OnPath("apk")) return "apk add fuse3";
+        return null;
+    }
+
+    /// <summary>Installs FUSE after asking; null once it can mount, else why not.</summary>
+    internal async Task<string?> InstallFuseAsync(string backupId, CancellationToken ct)
+    {
+        if (FuseInstallScript() is not { } script) return Missing();
+        Report(backupId, "Installing FUSE");
+        if (RequestInstallConsent is { } prompt)
+        {
+            bool ok;
+            try { ok = await prompt().WaitAsync(ct).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _log.Warning(ex, "The FUSE install question failed; treated as Not now"); ok = false; }
+            if (!ok) return "Opening a backup as a folder needs FUSE. Click Mount again whenever you're ready and accept the install.";
+        }
+        try
+        {
+            if (InstallOverride is { } install) await install(script).ConfigureAwait(false);
+            else await UnixBackgroundService.RunElevatedAsync(script, mac: false).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return "FUSE wasn't installed: the password prompt was cancelled. Click Mount again to try again."; }
+        catch (IOException ex) { return "FUSE couldn't be installed: " + ex.Message; }
+        _log.Information("FUSE installed on the first Mount");
+        return Missing();
+    }
 
     /// <summary>Where mounts go; tests point it elsewhere.</summary>
     internal static string MountsRoot = Path.Combine(LocalFilesRemoval.LocalFolder, "mounts");
@@ -137,7 +182,7 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
             return File.Exists("/sbin/mount_webdav") ? null : "macOS's WebDAV client (/sbin/mount_webdav) is missing on this Mac.";
         if (OperatingSystem.IsLinux())
             return UnixSounds.OnPath("fusermount3") || UnixSounds.OnPath("fusermount") ? null
-                : "Opening a backup as a folder needs FUSE. Install the fuse3 package (for example: sudo apt install fuse3), then click Mount again.";
+                : "Opening a backup as a folder needs FUSE (the fuse3 package), and Backspace doesn't know this system's package manager. Install fuse3, then click Mount again.";
         return "Not available on this system.";
     }
 
@@ -152,7 +197,7 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
             }
             if (_byBackupId.TryRemove(backup.Id, out var stale)) await stale.DisposeAsync().ConfigureAwait(false);
         }
-        if (Missing() is { } missing) return MountResult.Failed(missing);
+        if (Missing() is not null && await InstallFuseAsync(backup.Id, ct).ConfigureAwait(false) is { } missing) return MountResult.Failed(missing);
         if (backup.SourcePaths.Count == 0 || backup.Targets.Count == 0)
             return MountResult.Failed("Add a source folder and destination before mounting.");
         var target = backup.Targets[0];

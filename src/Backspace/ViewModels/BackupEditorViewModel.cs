@@ -60,15 +60,15 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     /// (Windows and macOS, U334). Linux has no online-only placeholders.</summary>
     public static string SystemOptionsHeading => OperatingSystem.IsWindows() ? "WINDOWS BEHAVIOR" : "FILES";
     /// <summary>Snapshots of open files: Windows' shadow copies, APFS on macOS,
-    /// btrfs and LVM on Linux (U338).</summary>
+    /// btrfs, ZFS and LVM on Linux (U338).</summary>
     public static bool OffersShadowCopy => true;
     public static string SnapshotLabel => OperatingSystem.IsWindows() ? "Use Windows snapshots (VSS)"
-        : OperatingSystem.IsMacOS() ? "Use APFS snapshots" : "Use snapshots (btrfs, LVM)";
+        : OperatingSystem.IsMacOS() ? "Use APFS snapshots" : "Use snapshots (btrfs, ZFS, LVM)";
     public static string SnapshotTip => OperatingSystem.IsWindows()
         ? "Recommended. Read files from a consistent Windows snapshot, including files held open by other apps. Windows asks for administrator permission when needed. NAS folders and some filesystems do not support snapshots."
         : OperatingSystem.IsMacOS()
         ? "Recommended. Read files from an APFS snapshot taken as the backup starts, so a file that changes meanwhile is saved whole. Needs administrator access (the background service). Disks that aren't APFS are read as they are."
-        : "Recommended. Read files from a btrfs or LVM snapshot taken as the backup starts, so a file that changes meanwhile is saved whole. Needs administrator access (the background service). Disks without snapshots (ext4 without LVM) are read as they are.";
+        : "Recommended. Read files from a btrfs, ZFS or LVM snapshot taken as the backup starts, so a file that changes meanwhile is saved whole. Needs administrator access (the background service). Disks without snapshots (ext4 without LVM) are read as they are.";
     public static string SnapshotsOffText => OperatingSystem.IsWindows()
         ? "Windows snapshots are off. Files in use may be skipped, and files changing during the backup may not form a consistent copy. Keep snapshots on whenever the source supports them. If Windows denies permission, approve its administrator prompt or ask your administrator for access."
         : "Snapshots are off. A file changing during the backup may be saved half-written. Keep snapshots on: disks without them are read as they are anyway.";

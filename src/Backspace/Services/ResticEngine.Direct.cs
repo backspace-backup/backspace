@@ -286,7 +286,7 @@ public sealed partial class ResticEngine
 
     internal static string UnixSnapshotNotPossible => Platform.PlatformInfo.IsMacOS
         ? "No snapshot: this disk isn't APFS, so files are read as they are."
-        : "No snapshot: snapshots need btrfs or LVM, so files are read as they are.";
+        : "No snapshot: snapshots need btrfs, ZFS or LVM, so files are read as they are.";
 
     private async Task<(string Status, string Details, ResticBackupSummary? Summary)> RunDirectBackupAsync(string restic, string repoId,
         ResticRepository repository, Backup backup, string sourcePath, string planId, string? parentId, BackupLiveProgress liveProgress,

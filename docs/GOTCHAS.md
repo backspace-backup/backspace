@@ -249,8 +249,9 @@ disposable repository, then verifies that every remaining file is unchanged.
 
 The production mount path uses `WinFspMountCoordinator` and a custom
 read-only filesystem, not the former WebDAV mount implementation.
-It requires the WinFSP runtime on Windows. On macOS / Linux the matching
-path will need a FUSE-backed implementation. In-app snapshot browsing is
+It requires the WinFSP runtime on Windows. On macOS and Linux the same tree
+is served over WebDAV on 127.0.0.1 and mounted by the system
+(`UnixSnapshotMountRegistry`, E74). In-app snapshot browsing is
 a separate feature and does not require a mounted drive.
 
 Mounted-file caches are separated by destination, source and immutable snapshot
@@ -343,6 +344,9 @@ Sharp edges:
   number. Snapshots are made in the filesystem's top level (subvolid 5),
   mounted for the session, in `.backspace-snapshots`; where the top level is
   itself the source that folder shows, so restic excludes it.
+- **ZFS snapshots are read where ZFS shows them**: the dataset's hidden
+  `.zfs/snapshot/<name>` folder, mounted by ZFS on first access. Datasets
+  mounted inside the source are mounts of their own, each snapshotted in turn.
 - **Other disks mounted inside the source** are empty folders in the snapshot:
   each gets its own snapshot or is mapped to itself (read as it is).
 - **LVM needs free space in the volume group** (thin volumes don't): half of it
@@ -361,7 +365,7 @@ Sharp edges:
 - **The socket** is made under another name, given to the owner, then renamed:
   a backup that connected while it was still root's was refused.
 - **Leftovers.** At start the helper unmounts what is mounted below its `mnt`
-  folder; leftover btrfs and LVM snapshots carry its prefix (`bs<hash>-`) and
+  folder; leftover btrfs, ZFS and LVM snapshots carry its prefix (`bs<hash>-`) and
   are removed the next time it snapshots that filesystem.
 - **The file listing** Backspace makes for progress and "what changed" reads
   the live source, not the snapshot.

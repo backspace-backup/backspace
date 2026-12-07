@@ -117,4 +117,95 @@ public sealed class LoopbackWebDavServerTests
         }
         Assert.False(UnixSnapshotMountRegistry.IsMountPoint(folder));
     }
+
+    /// <summary>U333 (owner: "Make sure that the solution you've found as
+    /// alternative for WinFSP is at least as fast and reliable"): on GitHub's
+    /// Mac, macOS's WebDAV client against its NFS client (rclone serving NFS
+    /// from the same tree, mounted with mount_nfs, without and then with
+    /// root): the time to the first megabyte and to the whole of a 256 MiB
+    /// file, and whether each reads back byte for byte. Measures; the figures
+    /// go in artifacts/screenshots/u333-macos-mount-probe.txt.</summary>
+    [Fact]
+    public async Task Mac_webdav_and_nfs_clients_compared()
+    {
+        if (!OperatingSystem.IsMacOS()) Assert.Skip("macOS only.");
+        var (ws, root) = Tree();
+        using var _ = ws;
+        var big = Path.Combine(root, "film.bin");
+        var data = new byte[256 << 20];
+        new Random(333).NextBytes(data);
+        File.WriteAllBytes(big, data);
+        var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
+        var report = new StringBuilder($"256 MiB file, served by Backspace's WebDAV server on 127.0.0.1 ({DateTime.UtcNow:u})\n\n");
+        await using var server = new LoopbackWebDavServer(new DirectorySnapshotTreeProvider(root));
+        server.Start();
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+
+        static (double First, double Whole, bool Same) Read(string path, string expected)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
+            using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            var buffer = new byte[1 << 20];
+            double first = -1;
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                if (first < 0) first = clock.Elapsed.TotalSeconds;
+                hash.AppendData(buffer, 0, read);
+            }
+            return (first, clock.Elapsed.TotalSeconds, Convert.ToHexString(hash.GetHashAndReset()) == expected);
+        }
+
+        // macOS's WebDAV client, as Backspace mounts it.
+        var dav = Path.Combine(ws.Root, "dav");
+        Directory.CreateDirectory(dav);
+        await UnixSnapshotMountRegistry.MountAsync(server.Url, dav, "Probe", cancel.Token);
+        try
+        {
+            var (first, whole, same) = Read(Path.Combine(dav, "film.bin"), expected);
+            report.AppendLine($"WebDAV (mount_webdav, as you): first MiB after {first:F2} s, whole file {whole:F2} s ({256 / whole:F0} MiB/s), identical: {same}");
+            Assert.True(same);
+        }
+        finally { UnixSnapshotMountRegistry.Unmount(dav); }
+
+        // NFS: rclone serves the same WebDAV tree as NFS on 127.0.0.1.
+        var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        var start = new System.Diagnostics.ProcessStartInfo(Backspace.Services.AppPaths.RcloneBinary) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
+        foreach (var a in new[] { "serve", "nfs", ":webdav:", "--webdav-url", server.Url, "--addr", "127.0.0.1:" + port, "--read-only",
+                     "--vfs-cache-mode", "off", "--dir-cache-time", "1000h", "--config", "", "--log-level", "ERROR" })
+            start.ArgumentList.Add(a);
+        using var rclone = System.Diagnostics.Process.Start(start)!;
+        var errors = rclone.StandardError.ReadToEndAsync();
+        await Task.Delay(2000, cancel.Token);
+        if (rclone.HasExited) report.AppendLine("NFS: rclone serve nfs exited: " + await errors);
+        else
+        {
+            foreach (var asRoot in new[] { false, true })
+            {
+                var nfs = Path.Combine(ws.Root, asRoot ? "nfs-root" : "nfs");
+                Directory.CreateDirectory(nfs);
+                var options = $"port={port},mountport={port},tcp,vers=3,nolocks,rdonly,soft,timeo=600";
+                var (code, output) = asRoot
+                    ? UnixBackgroundService.Run("sudo", "-n", "/sbin/mount_nfs", "-o", options, "127.0.0.1:/", nfs)
+                    : UnixBackgroundService.Run("/sbin/mount_nfs", "-o", options, "127.0.0.1:/", nfs);
+                var who = asRoot ? "with root (sudo)" : "as you";
+                if (code != 0) { report.AppendLine($"NFS (mount_nfs, {who}): could not mount ({code}): {output.Trim()}"); continue; }
+                try
+                {
+                    var (first, whole, same) = Read(Path.Combine(nfs, "film.bin"), expected);
+                    report.AppendLine($"NFS (mount_nfs, {who}): first MiB after {first:F2} s, whole file {whole:F2} s ({256 / whole:F0} MiB/s), identical: {same}");
+                }
+                finally { UnixBackgroundService.Run(asRoot ? "sudo" : "/sbin/umount", asRoot ? new[] { "-n", "/sbin/umount", "-f", nfs } : new[] { "-f", nfs }); }
+            }
+            rclone.Kill();
+        }
+        var text = report.ToString();
+        var evidence = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "artifacts", "screenshots")).FullName;
+        File.WriteAllText(Path.Combine(evidence, "u333-macos-mount-probe.txt"), text);
+        TestContext.Current.SendDiagnosticMessage(text);
+    }
 }

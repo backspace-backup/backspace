@@ -209,6 +209,19 @@ public partial class App : Application
                         cancelLabel: "Not now");
             }
 #endif
+            // Linux (U333): FUSE, installed the same way when it's missing.
+            if (ServiceLocator.SnapshotMounts is Services.Platform.Unix.UnixSnapshotMountRegistry unixRegistry)
+                unixRegistry.RequestInstallConsent = () =>
+                    DestructiveConfirmWindow.ShowConfirmAsync(
+                        desktop.MainWindow!,
+                        title: "One-time install needed",
+                        subtitle:
+                            "Mount needs FUSE, the part of Linux that lets Backspace show your backup as a " +
+                            "regular folder. Backspace installs it (the fuse3 package) with your system's " +
+                            "package manager; Linux will ask for your password. After this, Mount works " +
+                            "every time.",
+                        confirmLabel: "Install",
+                        cancelLabel: "Not now");
 
             // Cleanup on shutdown — both branches run regardless of
             // why we're closing (user clicked X, OS asked us to quit,
