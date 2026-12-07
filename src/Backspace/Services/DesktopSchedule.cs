@@ -14,12 +14,15 @@ namespace Backspace.Services;
 /// Without the background service it runs due backups in this process, so
 /// they run while Backspace runs and stop when it quits. With the service, it
 /// only makes sure the service is running. Started by the desktop app, never
-/// by tests or command-line runs.</summary>
+/// by tests or command-line runs. On macOS and Linux the background service
+/// is this same loop in a windowless copy of the program (U332).</summary>
 internal static class DesktopSchedule
 {
     private static ScheduleLoop? _loop;
     private static readonly CancellationTokenSource _stop = new();
-    internal static string StatePath => Path.Combine(AppPaths.ConfigRoot, "schedule-state.json");
+    /// <summary>This process is the macOS or Linux background service.</summary>
+    internal static bool IsBackgroundService { get; private set; }
+    internal static string StatePath => Path.Combine(AppPaths.ConfigRoot, IsBackgroundService ? "schedule-state-service.json" : "schedule-state.json");
 
     internal static bool ServiceOwnsSchedules
     {
@@ -29,8 +32,18 @@ internal static class DesktopSchedule
             if (OperatingSystem.IsWindows())
                 return Platform.Windows.ServiceScheduleRegistration.OwnsSchedules(AppContext.BaseDirectory.TrimEnd('\\'));
 #endif
+            if (!IsBackgroundService && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()))
+                return Platform.Unix.UnixBackgroundService.OwnsSchedules(Environment.ProcessPath);
             return false;
         }
+    }
+
+    /// <summary>The macOS and Linux background service: every schedule,
+    /// no window, no sign-in entry.</summary>
+    internal static void StartBackgroundService()
+    {
+        IsBackgroundService = true;
+        Start();
     }
 
     internal static void Start()
@@ -75,6 +88,7 @@ internal static class DesktopSchedule
     private static void Housekeeping()
     {
         var log = AppLogger.For(nameof(DesktopSchedule));
+        if (IsBackgroundService) return;
         ApplySignInStart();
 #if WINDOWS
         if (!OperatingSystem.IsWindows()) return;
@@ -93,6 +107,7 @@ internal static class DesktopSchedule
     /// restores (U306) sets nothing up to start.</summary>
     private static void ApplySignInStart()
     {
+        if (IsBackgroundService) return;
         try
         {
             var executable = Environment.ProcessPath;
@@ -114,6 +129,7 @@ internal static class DesktopSchedule
         // A frozen copy: settings can change while a run is starting.
         var config = JsonSerializer.Deserialize<AppConfig>(JsonSerializer.Serialize(ServiceLocator.Config.Current))!;
         var plans = SchedulePlan.From(config);
+        if (IsBackgroundService) return plans;
         // With the service on, the tray app keeps only what the service cannot run.
         return ServiceOwnsSchedules ? plans.Where(p => !ServiceRuns(p.Backup, config)).ToList() : plans;
     }

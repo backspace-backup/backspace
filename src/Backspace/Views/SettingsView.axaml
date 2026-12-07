@@ -65,7 +65,7 @@
             </StackPanel>
             <Button Grid.Column="4" x:Name="RemoveAutomaticBackups" Classes="ghost" Content="Remove access" VerticalAlignment="Top"
                     Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}"
-                    ToolTip.Tip="Windows asks for approval. Your backups, history and sign-ins are kept."/>
+                    ToolTip.Tip="{Binding RemoveHint}"/>
           </Grid>
           <Border Classes="notice warn" IsVisible="{Binding Error, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}">
             <TextBlock x:Name="ScheduledBackupsError" Classes="body" TextWrapping="Wrap" Foreground="{DynamicResource BS.Brush.WarnLightFg}" Text="{Binding Error}"/>

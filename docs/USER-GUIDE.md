@@ -119,8 +119,9 @@ folder and Backspace opens its Restore page on it.
   signed in and Backspace is in the tray. Before you sign in and after you
   sign out, nothing runs.
 - **With administrator access**, Backspace's background service keeps the
-  schedule. It starts with Windows, so backups also run before anyone signs
-  in. The tray icon appears when you sign in. Backups to an external drive
+  schedule. It starts with the computer, so backups also run before anyone
+  signs in (on macOS and Linux too: see
+  [On macOS and Linux](#on-macos-and-linux)). The tray icon appears when you sign in. Backups to an external drive
   run in the service too, whenever the drive is plugged in, and are skipped
   while it is not. Backups to a network share run in the service too: it
   runs as Windows itself, so it cannot use your mapped drive letters or the
@@ -476,6 +477,33 @@ happens twice, the run warns and says to give shadow copies more space
 Access to network shares and encrypted source files depends on the account
 that runs the backup. See
 [unattended Windows access](GOTCHAS.md#unattended-windows-access).
+
+### On macOS and Linux
+
+**Settings → Administrator access** sets up the same background service:
+**Allow administrator access** asks for your password once (macOS's own
+prompt; on Linux, the system's, through polkit). It runs the portable
+Backspace itself, from wherever you keep it, as your own account, with the
+settings beside it: nothing is copied. From then on your scheduled backups run
+whether or not you are signed in or Backspace is open, and the window leaves
+the schedules to it.
+
+- **Linux:** a systemd service that starts with the computer. It may read
+  every file, whatever its permissions, as Windows' backup rights do.
+- **macOS:** a launch daemon that starts with the Mac. macOS keeps
+  Documents, Desktop, Mail and other protected folders from it until you give
+  Backspace **Full Disk Access** (System Settings → Privacy & Security).
+
+Quit pauses it for your sign-in session, as on Windows; logging out,
+restarting or opening Backspace resumes it. Changing your backups asks nothing:
+it reads the saved settings. After Backspace updates itself, the service
+restarts on the new version between runs. **Remove access** asks for your
+password once and removes it; **Remove Backspace from this computer** removes
+it too.
+
+Its runs appear in the history when they end; the window doesn't show their
+progress while they run. It doesn't take snapshots of open files yet:
+files are read as they are.
 
 ## Filters
 

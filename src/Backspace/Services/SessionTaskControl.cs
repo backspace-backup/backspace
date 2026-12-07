@@ -8,8 +8,8 @@ using System.Threading.Tasks;
 
 namespace Backspace.Services;
 
-/// <summary>Explicit Quit pauses this account's tasks for its current Windows
-/// sign-in session. The scheduler remains enabled for sign-out and reboot.
+/// <summary>Explicit Quit pauses this account's tasks for its current
+/// sign-in session (on macOS and Linux too since U332). The scheduler remains enabled for sign-out and reboot.
 /// The state lock orders task admission against Quit; the shared run handle
 /// stays held until the scheduled process has stopped its engine.</summary>
 public sealed class SessionTaskControl
@@ -29,7 +29,9 @@ public sealed class SessionTaskControl
         return Platform.Windows.ServicePortableLayout.IsPortableConfig(root, AppPaths.ConfigRoot) ? Platform.Windows.SystemService.ForCopy(root) : null;
     }
 #endif
-    public const string PausedMessage = "Backspace was quit for this Windows sign-in session. Open Backspace to resume tasks, or sign out of Windows.";
+    public static string PausedMessage => OperatingSystem.IsWindows()
+        ? "Backspace was quit for this Windows sign-in session. Open Backspace to resume tasks, or sign out of Windows."
+        : "Backspace was quit for this sign-in session. Open Backspace to resume tasks, or log out.";
 
     public SessionTaskControl() : this(AppPaths.ConfigRoot, CreateSessionReader()) { _resolveService = true; }
     internal SessionTaskControl(string root, IInteractiveSessionReader sessions, bool externallyCheckedSession = false)
@@ -46,6 +48,8 @@ public sealed class SessionTaskControl
 #if WINDOWS
         if (OperatingSystem.IsWindows()) return new Platform.Windows.WindowsInteractiveSessionReader();
 #endif
+        // Quit pauses the background service on macOS and Linux too (U332).
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) return new Platform.Unix.UnixSessionReader();
         return new UnsupportedSessionReader();
     }
 
@@ -99,6 +103,9 @@ public sealed class SessionTaskControl
         }
 #endif
         if (!_sessions.Supported) return null;
+        // Started outside any sign-in session (a Linux test runner): nothing
+        // to pause, as before U332.
+        if (!OperatingSystem.IsWindows() && _sessions.Current() is null) return null;
         var session = _sessions.Current()
             ?? throw new InvalidOperationException("Windows could not identify your sign-in session. Backspace cannot safely save the task pause.");
         return PauseForSession(session, force, ct);

@@ -1,5 +1,7 @@
 ## What's new in 1.2.0
 
+- **On a Mac and on Linux, backups run even when you're not signed in.** **Settings → Administrator access** sets up Backspace's background service with your password, once: a launch daemon on a Mac, a systemd service on Linux, running the portable Backspace itself as your account. Scheduled backups then run before you sign in, after you log out and while Backspace is closed; on Linux it reads every file, as Windows' backup rights do. On a Mac, give Backspace Full Disk Access for Documents and Desktop. Quit pauses it until you log out or open Backspace, as on Windows.
+
 - **On a Mac and on Linux, a backup opens as a folder.** **Mount** shows the revisions you choose read-only, as a drive does on Windows: in Finder on a Mac, through macOS's own WebDAV client (nothing to install), and in the file manager on Linux, through FUSE. **Open in Finder** or **Open folder** opens it again; quitting removes it.
 
 - **Right-click a file to restore an older version, on every system.** Finder has **Restore an older version (Backspace)** under Quick Actions; GNOME Files (under Scripts), Dolphin, Nemo and Caja have it on Linux. **Settings → Startup and tray** turns it on or off, on Windows too.
@@ -10,7 +12,7 @@
 
 - **Alerts play the system's sound on macOS and Linux,** as on Windows.
 
-- **Remove Backspace from this computer, on macOS and Linux too.** Settings removes the sign-in entry, the right-click entries and Backspace's local folder, then quits; your settings and backups stay.
+- **Remove Backspace from this computer, on macOS and Linux too.** Settings removes the background service, the sign-in entry, the right-click entries and Backspace's local folder, then quits; your settings and backups stay.
 
 - **A backup's options show only what applies to this computer.** The Windows snapshot option no longer shows on macOS and Linux, nor the online-only option on Linux, where neither did anything.
 
