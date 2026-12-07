@@ -65,7 +65,20 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             ThreadPool.GetAvailableThreads(out var workers, out var io);
             ThreadPool.GetMaxThreads(out var maxWorkers, out _);
             var log = File.Exists(rcloneLog) ? File.ReadAllLines(rcloneLog) : [];
-            File.WriteAllText(stuckFile, "E74 stopped moving. Its stages:\n" + File.ReadAllText(_stages)
+            // What each restic still running is waiting on: its kernel stack
+            // (a wait in FUSE shows there), open files and system calls.
+            var restics = new System.Text.StringBuilder();
+            if (OperatingSystem.IsLinux())
+                foreach (var line in UnixBackgroundService.Run("/usr/bin/pgrep", "-a", "restic").Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var pid = line.Split(' ')[0];
+                    restics.AppendLine().AppendLine(line)
+                        .Append("wchan: ").AppendLine(UnixBackgroundService.Run("sudo", "-n", "cat", $"/proc/{pid}/wchan").Output)
+                        .Append("kernel stacks: ").AppendLine(UnixBackgroundService.Run("sudo", "-n", "sh", "-c", $"for t in /proc/{pid}/task/*; do echo $t; cat $t/stack; done").Output)
+                        .Append("open files: ").AppendLine(UnixBackgroundService.Run("sudo", "-n", "ls", "-l", $"/proc/{pid}/fd").Output)
+                        .Append("system calls (3 s): ").AppendLine(UnixBackgroundService.Run("sudo", "-n", "timeout", "3", "strace", "-f", "-p", pid).Output);
+                }
+            File.WriteAllText(stuckFile, "restic processes:" + (restics.Length > 0 ? restics.ToString() : " none") + "\n\n" + "E74 stopped moving. Its stages:\n" + File.ReadAllText(_stages)
                 + "\nRequests the WebDAV server was still answering:\n" + string.Join("\n", Backspace.Services.WebDav.LoopbackWebDavServer.InFlight())
                 + $"\nMaintenance: active {ServiceLocator.Maintenance.IsActive}, readers {ServiceLocator.Maintenance.HasReaders}, blocked {ServiceLocator.Maintenance.IsBlocked}, shutting down {ServiceLocator.Maintenance.IsShuttingDown}"
                 + $"\nThread pool: {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} work items waiting, {ThreadPool.CompletedWorkItemCount} done, {maxWorkers - workers} workers busy"
