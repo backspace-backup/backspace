@@ -1149,7 +1149,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     public bool CanUninstallWinFsp => OperatingSystem.IsWindows();
     public string RemoveFromPcTitle => OperatingSystem.IsWindows() ? "Remove Backspace from this PC" : "Remove Backspace from this computer";
     public string RemoveFromPcButton => OperatingSystem.IsWindows() ? "Remove from this PC…" : "Remove from this computer…";
-    public string RemoveFromPcHelper => "Removes the background service, the sign-in entry, the right-click menu entry and Backspace's engines and caches, then quits. Your settings, saved sign-ins and backups are kept.";
+    public string RemoveFromPcHelper => "Removes the background service (if set up), the sign-in entry, the right-click menu entry and Backspace's engines and caches, then quits. Your settings, saved sign-ins and backups are kept.";
     public string RemoveFromPcSummary =>
 #if WINDOWS
         OperatingSystem.IsWindows() ? Services.Platform.Windows.WindowsPcRemoval.Summary :

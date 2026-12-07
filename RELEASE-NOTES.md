@@ -1,4 +1,21 @@
-## What's new in 1.1.100
+## What's new in 1.2.0
+
+- **On a Mac and on Linux, a backup opens as a folder.** **Mount** shows the revisions you choose read-only, as a drive does on Windows: in Finder on a Mac, through macOS's own WebDAV client (nothing to install), and in the file manager on Linux, through FUSE. **Open in Finder** or **Open folder** opens it again; quitting removes it.
+
+- **Right-click a file to restore an older version, on every system.** Finder has **Restore an older version (Backspace)** under Quick Actions; GNOME Files (under Scripts), Dolphin, Nemo and Caja have it on Linux. **Settings → Startup and tray** turns it on or off, on Windows too.
+
+- **On a Mac, files kept only in the cloud are skipped without downloading them.** iCloud Drive, Dropbox, OneDrive and Google Drive files that are only in the cloud were read by a backup, which downloaded each one. They are now left out as on Windows, and the run says how many and which.
+
+- **On a Mac, "Run only on an unmetered connection" works.** A phone's hotspot, a cellular connection or a network with Low Data Mode on counts as metered.
+
+- **Alerts play the system's sound on macOS and Linux,** as on Windows.
+
+- **Remove Backspace from this computer, on macOS and Linux too.** Settings removes the sign-in entry, the right-click entries and Backspace's local folder, then quits; your settings and backups stay.
+
+- **A backup's options show only what applies to this computer.** The Windows snapshot option no longer shows on macOS and Linux, nor the online-only option on Linux, where neither did anything.
+
+### From 1.1.100
+
 
 - **On macOS and Linux, "Run only while on AC power" works.** The computer was never seen on battery there, so the box did nothing. On Linux, "Run only while on an unmetered connection" works too, from NetworkManager; on macOS, which doesn't tell programs, the box is greyed and says why.
 

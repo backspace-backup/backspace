@@ -2,6 +2,15 @@
 
 Every release needs an agent-completed checklist for its exact commit. Automated tests cannot judge whether explanations and screenshots are accurate; the agent must inspect them and record specific findings. No human approval is required by this process.
 
+## Version numbers
+
+A release with a new feature (something people can do that they couldn't, or a
+setting that does something new) raises the middle number and resets the last:
+1.1.100 to 1.2.0. A release of fixes and polish only raises the last number:
+1.2.0 to 1.2.1. The first number is kept for a change that breaks existing
+setups. The owner asked for this on 7 December 2026 (U340): "When there is a
+feature change it makes sense to bump minor version number".
+
 ## Prepare and record the checks
 
 1. Finish the changes, run the relevant tests, review the documentation and screenshots, and commit any corrections.
