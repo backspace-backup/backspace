@@ -48,8 +48,8 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
 
     /// <summary>The requests being answered now, with when they began, in
     /// every server of this process: what a stuck mount was waiting for.</summary>
-    internal static string[] InFlight() => _inFlight.Select(p => $"{p.Value:HH:mm:ss.f} {p.Key.Item2}").OrderBy(s => s, StringComparer.Ordinal).ToArray();
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(long, string), DateTime> _inFlight = new();
+    internal static string[] InFlight() => _inFlight.Select(p => $"{p.Value.Started:HH:mm:ss.f} {p.Key.Item2} — {p.Value.Step}").OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(long, string), (DateTime Started, string Step)> _inFlight = new();
     private static long _requests;
 
     public int Port { get; }
@@ -88,7 +88,9 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
     {
         var response = context.Response;
         var key = (Interlocked.Increment(ref _requests), context.Request.HttpMethod + " " + context.Request.Url?.AbsolutePath);
-        _inFlight[key] = DateTime.UtcNow;
+        var started = DateTime.UtcNow;
+        _inFlight[key] = (started, "received");
+        MountTrace.Begin(step => { if (_inFlight.ContainsKey(key)) _inFlight[key] = (started, $"{step} ({DateTime.UtcNow:HH:mm:ss.f})"); });
         try
         {
             response.Headers["DAV"] = "1";
@@ -246,7 +248,9 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
         response.ContentLength64 = length;
         if (context.Request.HttpMethod == "HEAD" || length == 0) return;
 
+        MountTrace.Note("opening");
         await using var source = await _provider.OpenAsync(relative, ct).ConfigureAwait(false);
+        MountTrace.Note("opened; waiting for its first bytes");
         if (start > 0)
         {
             if (source.CanSeek) source.Seek(start, SeekOrigin.Begin);
@@ -258,6 +262,7 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
         {
             var read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), ct).ConfigureAwait(false);
             if (read == 0) break;
+            MountTrace.Note("sending");
             await response.OutputStream.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             left -= read;
         }
