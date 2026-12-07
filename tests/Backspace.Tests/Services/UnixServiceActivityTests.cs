@@ -1,0 +1,219 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+using Backspace.Models;
+using Backspace.Services;
+using Backspace.Services.Platform.Unix;
+using Backspace.Tests.TestHelpers;
+using Xunit;
+
+namespace Backspace.Tests.Services;
+
+/// <summary>U332 (owner, 7 December 2026: "This is not feature parity! Please
+/// be more thorough!"): the macOS and Linux background service answers the
+/// window on a socket, as the Windows service does on its pipes. Its run
+/// shows with its progress and live output, Stop stops it, Run now and the
+/// command line run in it, and its alerts are saved for the window to show.
+/// The real server and client talk over a real socket here; only the engine
+/// is the in-memory stand-in.</summary>
+[Collection("UnixFileSnapshots")]
+public sealed class UnixServiceActivityTests
+{
+    private sealed class Rig : IDisposable
+    {
+        public readonly TempWorkspace Workspace = new("u332-service");
+        public readonly InMemoryBackupEngine Engine = new();
+        public readonly ConfigStore Config = new();
+        public readonly LogStore Logs = new();
+        public readonly BackupProgressService Progress = new();
+        public readonly BackupOrchestrator Orchestrator;
+        public readonly UnixServiceActivity.Server Server;
+        public readonly Backup Backup;
+        private readonly string? _program;
+
+        public Rig()
+        {
+            Config.Load();
+            var secrets = new SecretsStore();
+            var destination = new Destination { Name = "Disk", Kind = DestinationKind.LocalFolder, PathOrSubpath = Workspace.Sub("repository") };
+            var source = Workspace.Sub("source");
+            File.WriteAllText(Path.Combine(source, "notes.txt"), "hello");
+            Backup = new Backup { Name = "Documents", UseVss = false, VssDisabledAcknowledged = true, AbortOnMeteredNetwork = false,
+                SourcePaths = { source }, Targets = { new() { DestinationId = destination.Id } }, LastSuccessUtc = DateTime.UtcNow.AddDays(-1) };
+            Config.Update(c => { c.Backups.Add(Backup); c.Destinations.Add(destination);
+                c.Notifications.OnSuccess = new(); c.Notifications.OnFailure = new(); c.Notifications.OnSkipped = new(); });
+            Orchestrator = new BackupOrchestrator(Config, secrets, Engine, Logs, new HealthcheckService(Config, secrets),
+                new MailService(Config, secrets), new NotificationService(Config), Progress);
+            // The helper's folder, owner only, as the root helper leaves it.
+            UnixFileSnapshots.RunDirectoryOverride = Workspace.Sub("run");
+            var folder = Path.Combine(UnixFileSnapshots.RunDirectoryOverride, "socket");
+            Directory.CreateDirectory(folder);
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            _program = UnixServiceActivity.Program;
+            UnixServiceActivity.Program = Path.Combine(Workspace.Sub("app"), "Backspace");
+            Server = new UnixServiceActivity.Server(UnixServiceActivity.Program, Orchestrator, Progress, Engine, Logs, Config);
+            var until = DateTime.UtcNow.AddSeconds(20);
+            while (!UnixServiceActivity.Reachable() && DateTime.UtcNow < until) Thread.Sleep(50);
+            Assert.True(UnixServiceActivity.Reachable(), "The service's socket did not appear.");
+        }
+
+        public void Dispose()
+        {
+            Server.Dispose();
+            UnixFileSnapshots.RunDirectoryOverride = null;
+            UnixServiceActivity.Program = _program;
+            Workspace.Dispose();
+        }
+    }
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static async Task<ServiceActivity.Snapshot> UntilAsync(Func<ServiceActivity.Snapshot, bool> done, string what)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        var activity = await UnixServiceActivity.ReadAsync(deadline.Token);
+        while (!done(activity))
+        {
+            try { activity = await UnixServiceActivity.WaitAsync(activity.Sequence, stateOnly: false, deadline.Token); }
+            catch (OperationCanceledException) when (!Token.IsCancellationRequested) { Assert.Fail("Timed out waiting for " + what + "; last state " + activity.State); }
+        }
+        return activity;
+    }
+
+    [Fact]
+    public async Task Run_now_runs_in_the_service_shows_its_live_output_and_Stop_stops_it()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("The macOS and Linux service; Windows has its own (S69, S71, S107).");
+        using var rig = new Rig();
+        var release = new TaskCompletionSource();
+        rig.Engine.HoldBackup = async (_, ct) =>
+        {
+            rig.Engine.RaiseLineWritten("u332 live line from the service");
+            await release.Task.WaitAsync(ct);
+        };
+        // The window's monitor, as the card and Activity & logs use it.
+        var monitor = UnixServiceActivity.ForDesktop();
+        Assert.NotNull(monitor);
+        var changed = 0;
+        BackgroundServiceActivity.ActivityChanged += Count;
+        void Count() => Interlocked.Increment(ref changed);
+        try
+        {
+            monitor!.StartPolling();
+            Assert.Null(await UnixServiceActivity.StartAsync(rig.Backup.Id, default, null, Token));
+            // Asked again while it runs: refused, not run twice.
+            Assert.Equal("busy", await UnixServiceActivity.StartAsync(rig.Backup.Id, default, null, Token));
+
+            var running = await UntilAsync(a => ServiceActivity.ForBackup(a, rig.Backup.Id)?.Progress?.TranscriptTail.Contains("u332 live line") == true, "the live line");
+            var mine = ServiceActivity.ForBackup(running, rig.Backup.Id)!;
+            Assert.Equal("running", mine.State);
+            Assert.Equal("backup", mine.Operation);
+            Assert.True(ServiceActivity.AnyRunning(running));
+            Assert.True(UnixServiceActivity.AnyRunning());
+            // The window's monitor sees the same run.
+            var until = DateTime.UtcNow.AddSeconds(20);
+            while (ServiceActivity.ForBackup(monitor.Current, rig.Backup.Id)?.RunId != mine.RunId && DateTime.UtcNow < until) await Task.Delay(50, Token);
+            Assert.Equal(mine.RunId, ServiceActivity.ForBackup(monitor.Current, rig.Backup.Id)?.RunId);
+            Assert.True(Volatile.Read(ref changed) > 0, "ActivityChanged (alerts, tray, history) never fired.");
+
+            // Stop, as the card's Stop button sends it.
+            await UnixServiceActivity.CancelAsync(mine.RunId!, Token);
+            var ended = await UntilAsync(a => ServiceActivity.ForBackup(a, rig.Backup.Id) is { State: "completed" or "failed" }, "the run's end");
+            var result = ServiceActivity.ForBackup(ended, rig.Backup.Id)!.Progress?.Result;
+            Assert.NotNull(result);
+            Assert.NotEqual(BackupRunStatus.Success, result!.Status);
+            Assert.False(UnixServiceActivity.AnyRunning());
+            // Its record is in the shared history the window reads.
+            Assert.Contains(rig.Logs.LoadHistoryByBackupId(rig.Backup.Id), r => r.Id == result.Id);
+        }
+        finally
+        {
+            BackgroundServiceActivity.ActivityChanged -= Count;
+            release.TrySetResult();
+            monitor?.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task The_command_line_runs_a_backup_and_a_check_in_the_service_and_prints_their_output()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("The macOS and Linux service; Windows has its own (ServiceCommandLineRunTests).");
+        using var rig = new Rig();
+        var output = new StringWriter();
+        var code = await UnixServiceActivity.RunFromCommandLineAsync("documents", "backup", output, Token);
+        var text = output.ToString();
+        Assert.True(code == 0, text);
+        Assert.Contains("=== Documents :: backup ===", text);
+        Assert.Contains("[fake] uploading chunks", text);
+        Assert.Contains(rig.Engine.Calls, c => c.StartsWith("BackupPruneCheck(Documents", StringComparison.Ordinal));
+
+        output = new StringWriter();
+        code = await UnixServiceActivity.RunFromCommandLineAsync("Documents", "check", output, Token);
+        Assert.True(code == 0, output.ToString());
+        Assert.Contains("=== Documents :: check ===", output.ToString());
+        Assert.Contains(rig.Engine.Calls, c => c.StartsWith("RunCheckOnly(Documents", StringComparison.Ordinal));
+
+        // A name that matches nothing: 2, and nothing runs.
+        var calls = rig.Engine.Calls.Count;
+        output = new StringWriter();
+        Assert.Equal(2, await UnixServiceActivity.RunFromCommandLineAsync("Nope", "backup", output, Token));
+        Assert.Contains("No backup named 'Nope' found.", output.ToString());
+        Assert.Equal(calls, rig.Engine.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_socket_left_by_a_stopped_service_is_not_reached_so_the_window_runs_the_backup_itself()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("The macOS and Linux service.");
+        using var ws = new TempWorkspace("u332-stale");
+        var previous = UnixServiceActivity.Program;
+        UnixFileSnapshots.RunDirectoryOverride = ws.Sub("run");
+        try
+        {
+            UnixServiceActivity.Program = Path.Combine(ws.Sub("app"), "Backspace");
+            var path = UnixServiceActivity.SocketPath(UnixServiceActivity.Program);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Bound, then closed without removing it: a crashed service.
+            using (var dead = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
+                dead.Bind(new UnixDomainSocketEndPoint(path));
+            Assert.True(UnixServiceActivity.Reachable());
+            await Assert.ThrowsAsync<UnixServiceActivity.NotReachedException>(() => UnixServiceActivity.StartAsync("b", default, null, Token));
+        }
+        finally { UnixFileSnapshots.RunDirectoryOverride = null; UnixServiceActivity.Program = previous; }
+    }
+
+    [Fact]
+    public async Task The_services_alerts_are_saved_and_the_window_shows_each_once()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("The macOS and Linux service; Windows has its own (S72, ServiceNotificationTests).");
+        using var ws = new TempWorkspace("u332-alerts");
+        // The service's side: no desktop, so its alert is saved.
+        var config = new ConfigStore(); config.Load();
+        var service = new NotificationService(config);
+        var queue = UnixServiceNotifications.Queue();
+        service.DurableDelivery = notice => { queue.Add(notice); return Task.CompletedTask; };
+        await service.NotifyAsync("Backup failed", "Documents could not reach Disk.", NotificationSeverity.Failure);
+
+        // The window's side shows it, then it is gone.
+        var shown = new System.Collections.Generic.List<BackgroundNotification>();
+        using var window = new UnixServiceNotifications(UnixServiceNotifications.Queue(), (notice, _) => { shown.Add(notice); return Task.CompletedTask; }, () => true);
+        Assert.True(await window.DeliverOneAsync(Token));
+        Assert.False(await window.DeliverOneAsync(Token));
+        var alert = Assert.Single(shown);
+        Assert.Equal("Backup failed", alert.Title);
+        Assert.Equal(NotificationSeverity.Failure, alert.Severity);
+        Assert.True(alert.Toast);
+
+        // While the window can't show it (quitting), it stays saved.
+        queue.Add(alert with { Id = Guid.NewGuid().ToString("N") });
+        using var quitting = new UnixServiceNotifications(UnixServiceNotifications.Queue(), (notice, _) => { shown.Add(notice); return Task.CompletedTask; }, () => false);
+        Assert.False(await quitting.DeliverOneAsync(Token));
+        Assert.Single(shown);
+        Assert.True(await window.DeliverOneAsync(Token));
+        Assert.Equal(2, shown.Count);
+    }
+}

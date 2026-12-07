@@ -66,42 +66,53 @@ public sealed class LogStore
 
     public void RefreshBackgroundHistory(string backupId)
     {
-#if WINDOWS
-        if (string.IsNullOrEmpty(backupId) || ServiceInstallation() is not { } installation) return;
+        if (string.IsNullOrEmpty(backupId) || ServiceLogsRoot() is not { } logs) return;
         // The service's files are read on every load (U138): tell the views
         // only when they changed since this backup last looked.
-        var signature = ServiceFilesSignature(installation);
+        var signature = ServiceFilesSignature(logs);
         if (signature.Length == 0 || _seenServiceFiles.TryGetValue(backupId, out var seen) && seen == signature) return;
         _seenServiceFiles[backupId] = signature;
         System.Threading.Tasks.Task.Run(() =>
         {
             try { HistoryRefreshed?.Invoke(backupId); } catch { /* views reload on their own next refresh */ }
         });
-#endif
     }
 
+    /// <summary>Where the background service records its runs. On macOS and
+    /// Linux (U332) it runs as you with the same settings folder, so its
+    /// history is this one, written by another process.</summary>
+    private string? ServiceLogsRoot()
+    {
 #if WINDOWS
+        if (OperatingSystem.IsWindows())
+            return ServiceInstallation() is { } installation
+                ? Path.Combine(Platform.Windows.SystemService.DataDirectoryFor(installation), "logs", "engine")
+                : null;
+#endif
+        if (OperatingSystem.IsWindows() || _explicitServiceInstallation is not null || Platform.Unix.UnixBackgroundService.IsHost) return null;
+        return EngineLogsRoot;
+    }
+
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _seenServiceFiles = new(StringComparer.Ordinal);
 
     /// <summary>When and how large the service's history files are, all
     /// backups together: it changes whenever the service records a run.</summary>
-    private (DateTime At, string Installation, string Value) _lastSignature;
+    private (DateTime At, string Logs, string Value) _lastSignature;
 
-    private string ServiceFilesSignature(string installation)
+    private string ServiceFilesSignature(string logs)
     {
         // Every card asks on the same tick: look once for all of them.
         var last = _lastSignature;
-        if (DateTime.UtcNow - last.At < TimeSpan.FromSeconds(1) && last.Installation == installation && last.Value is not null) return last.Value;
-        var value = ReadServiceFilesSignature(installation);
-        _lastSignature = (DateTime.UtcNow, installation, value);
+        if (DateTime.UtcNow - last.At < TimeSpan.FromSeconds(1) && last.Logs == logs && last.Value is not null) return last.Value;
+        var value = ReadServiceFilesSignature(logs);
+        _lastSignature = (DateTime.UtcNow, logs, value);
         return value;
     }
 
-    private static string ReadServiceFilesSignature(string installation)
+    private static string ReadServiceFilesSignature(string logs)
     {
         try
         {
-            var logs = Path.Combine(Platform.Windows.SystemService.DataDirectoryFor(installation), "logs", "engine");
             if (!Directory.Exists(logs)) return "";
             var parts = new System.Text.StringBuilder();
             foreach (var directory in Directory.EnumerateDirectories(logs).Order(StringComparer.OrdinalIgnoreCase))
@@ -114,7 +125,6 @@ public sealed class LogStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
     }
-#endif
 
     /// <summary>Every transcript has its own identity even when operations
     /// start in the same second or source folders share their final name.</summary>

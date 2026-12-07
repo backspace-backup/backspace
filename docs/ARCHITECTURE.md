@@ -897,6 +897,20 @@ only those files has no vault, and the first save asks for a password.
    Who runs the loop: `DesktopSchedule` in the tray app, in process, through
    the orchestrator like Run now, unless the background service owns the
    schedule; then `SystemBackupService` runs it with the saved settings.
+   On macOS and Linux that service is `UnixBackgroundService` (a launch
+   daemon or systemd unit running this copy as its owner, with read access
+   to every file): it runs the loop in process with the same settings
+   folder, so history, sizes and locks are shared rather than copied. The
+   window reaches it through `UnixServiceActivity`, a socket beside the
+   snapshot helper's in the owner-only folder: the same activity snapshots,
+   `activity-wait` / `state-wait`, Stop by run ID, Run now (`start`) and the
+   command line's `--run` / `--check` / `--prune` (`select`, then `start`) as
+   the Windows pipes. A socket left by a stopped service refuses the
+   connection (`NotReachedException`), and the window runs the backup itself.
+   Its alerts are saved in `ServiceNotificationQueue` in the settings folder
+   and shown by the window (`UnixServiceNotifications`) when a run starts or
+   ends and when it opens. After an update it interrupts its runs and exits;
+   the system starts the new version, which resumes them.
    Quit stops the tray app, so nothing runs until it starts again. The app
    starts at sign-in through the person's own entry (`SignInStart`: the
    HKCU Run value on Windows, a LaunchAgent on macOS, an XDG autostart file on

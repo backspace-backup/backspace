@@ -188,18 +188,19 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         Avalonia.Threading.Dispatcher.UIThread.Post(() => { QueueCutShortRuns(); _ = ResumeQueuedRunsAsync(); }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
-    /// <summary>True when one Windows approval would fix something: access
-    /// is off, or setup, removal or the latest changes are unfinished.</summary>
+    /// <summary>True when one approval (Windows' prompt, or the password
+    /// prompt on macOS and Linux) would fix something: access is off, or
+    /// setup, removal or the latest changes are unfinished.</summary>
     private async Task<bool> AdministratorAccessActionableAsync()
     {
-        if (!OperatingSystem.IsWindows()) return false;
         try { await AdministratorAccess.RefreshAsync(); }
         catch (Exception ex) { _log.Debug(ex, "Administrator access status unavailable"); return false; }
         return AdministratorAccess.HasAction && AdministratorAccess.StatusClass == "warn";
     }
 
-    /// <summary>With administrator access on, the background service runs
-    /// the settings it was last given. Apply saved changes to it right away,
+    /// <summary>With administrator access on, the Windows service runs
+    /// the settings it was last given (the macOS and Linux one reads them as
+    /// they are saved, U332). Apply saved changes to it right away,
     /// without a Windows prompt (U043, 31 October 2026): in the flow that
     /// made the change and after any other saved change. A run in progress
     /// delays it; Backspace tries again a minute later. Never turns access on.</summary>
@@ -287,9 +288,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         var card = Cards.FirstOrDefault(c => c.Id == backupId);
         if (card is null) return;
         card.ApplyVerifyState(card.Snapshot);
-#if WINDOWS
         card.OnBackgroundHistoryRefreshed();
-#endif
     });
 
     private void OnConfigChanged(object? sender, EventArgs e)
@@ -880,7 +879,6 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// <summary>Stops a run its conditions no longer allow, saying why (U226).</summary>
     private async Task StopForConditionAsync(BackupCardViewModel card, string reason)
     {
-#if WINDOWS
         if (card.BackgroundRunId is string backgroundRun && ServiceLocator.BackgroundActivity is { } activity)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -888,7 +886,6 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             catch (Exception ex) { _log.Warning(ex, "The background run of {Name} could not be stopped for its conditions", card.Snapshot.Name); }
             return;
         }
-#endif
         ServiceLocator.Orchestrator.CancelRun(card.Id, reason);
         await Task.CompletedTask;
     }
@@ -912,7 +909,6 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     private async Task CancelRun(BackupCardViewModel card)
     {
         if (card is null) return;
-#if WINDOWS
         if (card.BackgroundRunId is string backgroundRun && ServiceLocator.BackgroundActivity is { } activity)
         {
             try
@@ -928,7 +924,6 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             }
             return;
         }
-#endif
         // Stamp the cancel reason so the run's final Summary reads
         // "Manually skipped · skipped in 1m 12s" instead of the
         // previous generic "Skipped in 1m 12s" / "drive unplugged or

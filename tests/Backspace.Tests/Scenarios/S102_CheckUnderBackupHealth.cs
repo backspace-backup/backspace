@@ -149,7 +149,7 @@ public sealed class S102_CheckUnderBackupHealth : ScenarioBase
         var cardC = Card(localC);
         var runId = Guid.NewGuid().ToString("N");
         var jobStart = DateTime.UtcNow.AddMinutes(-20);
-        var running = new Backspace.Services.Platform.Windows.ServiceActivity.Snapshot(1, runId, "running", localC.Id, "backup", jobStart,
+        var running = new Backspace.Services.ServiceActivity.Snapshot(1, runId, "running", localC.Id, "backup", jobStart,
             new(localC.Id, 60, "", [], []));
         cardC.ApplyBackgroundActivity(running, null);
         await ctx.Driver.PumpAsync(100);
@@ -159,7 +159,7 @@ public sealed class S102_CheckUnderBackupHealth : ScenarioBase
             Status = BackupRunStatus.Success, Summary = "12.5 MB uploaded" });
         var checking = running with { Progress = running.Progress! with { Activity = "Data check (1 GiB sample) (1 of 2)",
             ActivityStep = "Checking the snapshots · 3 of 40 snapshots", ActivityWhere = "Google Drive", ActivityPercent = 14.5 } };
-        cardC.ApplyBackgroundActivity(Backspace.Services.Platform.Windows.ServiceActivity.Parse(Backspace.Services.Platform.Windows.ServiceActivity.Encode(checking)), null);
+        cardC.ApplyBackgroundActivity(Backspace.Services.ServiceActivity.Parse(Backspace.Services.ServiceActivity.Encode(checking)), null);
         for (var i = 0; i < 100 && !cardC.LastRunLabel.Contains("12.5 MB", StringComparison.Ordinal); i++) await ctx.Driver.PumpAsync(20);
         Assert.True(cardC.IsChecking);
         Assert.False(cardC.ShowsRunInLastBackup);
@@ -171,8 +171,8 @@ public sealed class S102_CheckUnderBackupHealth : ScenarioBase
         Assert.Equal("Stopping the check…", cardC.CheckStepLine);
         Assert.Contains("12.5 MB uploaded", cardC.LastRunLabel);
         // An out-of-range share is refused by the activity report's checks.
-        Assert.Throws<System.IO.InvalidDataException>(() => Backspace.Services.Platform.Windows.ServiceActivity.Parse(
-            Backspace.Services.Platform.Windows.ServiceActivity.Encode(checking with { Progress = checking.Progress! with { ActivityPercent = 140 } })));
+        Assert.Throws<System.IO.InvalidDataException>(() => Backspace.Services.ServiceActivity.Parse(
+            Backspace.Services.ServiceActivity.Encode(checking with { Progress = checking.Progress! with { ActivityPercent = 140 } })));
         // U205: a test restore you start (Test restore on the card) shows
         // the same way: under Backup health, with its bar and step below.
         var cardDrop = Card(localD);

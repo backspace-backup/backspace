@@ -42,27 +42,28 @@ Every source file that branches on the system, its number of branches
 (`#if WINDOWS`, `OperatingSystem.IsWindows/IsMacOS/IsLinux()`,
 `PlatformInfo.IsWindows/IsMacOS/IsLinux`), and what macOS and Linux do. Files
 under `Services/Platform/Windows/` are the Windows side of these and are not
-listed. Where a line says "no service" (U332), it means the Windows service's own
-channels: its pipes, data folder, logs and activity. The macOS and Linux
-background service is the same program reading the same settings folder
-(`UnixBackgroundService`), so it needs none of them; its runs appear in the
-history when they end.
+listed. The macOS and Linux background service is the same program reading
+the same settings folder (`UnixBackgroundService`): it shares the settings,
+history and locks the Windows service keeps in its own folder, and the window
+reaches it through a socket (`UnixServiceActivity`) for what the Windows
+pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 
 | File | Branches | macOS and Linux |
 |---|---|---|
-| `App.axaml.cs` | 14 | No background service, WinFsp or service notifications (gaps U332, U333) |
-| `Program.cs` | 11 | macOS: moved out of App Translocation; update recovery and the Windows service command lines are Windows only; the macOS and Linux background service host (U332) and its snapshot helper (U338) |
+| `App.axaml.cs` | 12 | The background service's alerts shown by the window (`UnixServiceNotifications`) and its runs read as they end (U332); no WinFsp (U333) |
+| `Program.cs` | 12 | macOS: moved out of App Translocation; update recovery is Windows only; the command line's runs go through the background service on all three (U332), which hosts the snapshot helper beside it (U338) |
 | `Services/AppLogger.cs` | 1 | The terminal is inherited; Windows allocates a console |
 | `Services/AppPaths.cs` | 1 | The settings folder is made private to the account (Unix file mode) |
 | `Services/BackupLiveProgress.cs` | 1 | Paths are already Unix paths |
 | `Services/BackupOrchestrator.CellLoop.cs` | 3 | Snapshots off need the same confirmation, worded for APFS, btrfs and LVM; without administrator access a run reads files as they are and says so, never prompting (U338) |
+| `Services/BackgroundServiceActivity.cs` | 3 | The service's activity through its socket (`UnixServiceActivity`), as through the Windows pipe (U332) |
 | `Services/BackupScheduler.cs` | 6 | AC power and metered from `UnixConditions`; the schedule looks every minute instead of waiting for Windows' notifications |
 | `Services/BackupVerifier.cs` | 2 | Paths compared with case |
 | `Services/CloudFileBehavior.cs` | 1 | No online-only detection (gap U334) |
 | `Services/ComputerClaim.cs` | 4 | Linux: machine-id; macOS: IOPlatformUUID and the computer name |
 | `Services/ConfigStore.cs` | 1 | Paths compared with case |
 | `Services/CrossProcessGate.cs` | 3 | A named mutex instead of a semaphore |
-| `Services/DesktopBackupRun.cs` | 2 | Runs in the app (no service: U332) |
+| `Services/DesktopBackupRun.cs` | 3 | Run now goes through the background service on all three (U332): its socket on macOS and Linux; run here when it isn't running |
 | `Services/DesktopSchedule.cs` | 9 | The app's own schedule; sign-in start set up per system; the window leaves the schedules to the background service when it runs this copy (U332) |
 | `Services/DownloadsRelocation.cs` | 15 | Each system's Downloads and Documents folders, alerts and program bundle |
 | `Services/DriveRepositoryGuard.cs` | 2 | Drive letters don't exist; a missing drive's folder is not there |
@@ -73,8 +74,8 @@ history when they end.
 | `Services/FileReplacementErrors.cs` | 1 | Locks are advisory: nothing to wait for |
 | `Services/FilterTranslator.cs` | 3 | Rules match with case, rooted at `/`; two `**` match as Backspace's restic does, on every system (U338) |
 | `Services/KillOnExitJobObject.cs` | 2 | No job object; `OwnedProcessRegistry` ends what an earlier run left |
-| `Services/LogStore.cs` | 6 | No service logs to merge (U332); paths compared with case |
-| `Services/MaintenanceCoordinator.cs` | 1 | No service lock folder (U332) |
+| `Services/LogStore.cs` | 7 | The service writes the same history folder: read again when it changes (U332); paths compared with case |
+| `Services/MaintenanceCoordinator.cs` | 1 | The service shares this settings folder, so this lock (U332) |
 | `Services/MeteredNetworkWatchdog.cs` | 4 | Linux: NetworkManager; macOS: the Network framework (expensive or Low Data Mode, `MacNetworkPath`); looked at every minute |
 | `Services/NotificationService.cs` | 5 | System alert sounds: afplay on macOS, the freedesktop theme on Linux (`UnixSounds`); the window shows as on Windows |
 | `Services/OwnedProcessRegistry.cs` | 2 | The program path from the process itself |
@@ -87,6 +88,8 @@ history when they end.
 | `Services/Platform/Unix/UnixDrives.cs` | 3 | Where macOS and Linux mount external drives (U341) |
 | `Services/Platform/Unix/UnixPcRemoval.cs` | 1 | Wording for macOS or Linux; the same steps on both (U339) |
 | `Services/Platform/Unix/UnixBackgroundService.cs` | 4 | systemd service on Linux, launch daemon on macOS (U332), each with its root snapshot helper (U338) |
+| `Services/Platform/Unix/UnixServiceActivity.cs` | 1 | The service's socket: activity, live log, Stop, Run now and the command line (U332) |
+| `Services/Platform/Unix/UnixServiceNotifications.cs` | 1 | The service's alerts, saved for the window to show (U332) |
 | `Services/Platform/Unix/UnixFileSnapshots.cs` | 7 | The snapshot helper: btrfs and LVM on Linux, APFS on macOS (U338) |
 | `Services/Platform/Unix/UnixSessionReader.cs` | 7 | Linux login sessions; the macOS login window (U332) |
 | `Services/Platform/Unix/UnixShellIntegration.cs` | 4 | Finder Quick Action on macOS; GNOME Files, Dolphin, Nemo and Caja entries on Linux (U336) |
@@ -100,18 +103,19 @@ history when they end.
 | `Services/ResticUriResolver.cs` | 2 | An external drive is found by its name under `/Volumes`, `/media`, `/run/media` or `/mnt` (`UnixDrives`, U341) |
 | `Services/RestoreOutputTransaction.cs` | 5 | Paths compared with case |
 | `Services/SecretsStore.cs` | 2 | The vault private to the account |
-| `Services/ServiceLocator.cs` | 5 | Snapshot mounts through `UnixSnapshotMountRegistry` (U333); no service activity (U332) |
-| `Services/ServiceMeasuredSizes.cs` | 2 | No service sizes (U332) |
-| `Services/SessionTaskControl.cs` | 12 | Quit pauses the sign-in session there too, read by `UnixSessionReader` (U332) |
+| `Services/ServiceLocator.cs` | 3 | Snapshot mounts through `UnixSnapshotMountRegistry` (U333); the service's activity from `UnixServiceActivity` (U332) |
+| `Services/ServiceActivity.cs` | 1 | Paths compared with case |
+| `Services/ServiceMeasuredSizes.cs` | 2 | The service saves sizes in these same settings, read as its run ends (U332) |
+| `Services/SessionTaskControl.cs` | 13 | Quit pauses the sign-in session there too, read by `UnixSessionReader`; asks about the service's runs through its socket (U332) |
 | `Services/ShellIntegrationService.cs` | 13 | Finder Quick Action and Linux file-manager entries (`UnixShellIntegration`, U336) |
 | `Services/SignInStart.cs` | 5 | macOS: a LaunchAgent; Linux: XDG autostart |
 | `Services/SingleInstanceCoordinator.cs` | 3 | The mutex name without `Local\`; paths with case |
 | `Services/SleepWake.cs` | 10 | Each system's two clocks (U330) |
-| `Services/SnapshotReaders.cs` | 1 | No service lock folder (U332) |
+| `Services/SnapshotReaders.cs` | 1 | The service shares the machine lock folder (U332) |
 | `Services/StateFileLock.cs` | 2 | Paths compared with case; any lock error waits |
-| `Services/TaskSchedulerService.cs` | 5 | The app's own schedule (no service: U332) |
+| `Services/TaskSchedulerService.cs` | 6 | The background service's schedule when it runs this copy, else the app's own (U332) |
 | `Services/UpdateChecker.cs` | 1 | Installs where it can; otherwise says an update is out |
-| `Services/VaultGate.cs` | 1 | No service to unlock (U332) |
+| `Services/VaultGate.cs` | 1 | The service reads the same saved keys as you: nothing to hand over (U332) |
 | `Services/VaultKeyCache.cs` | 3 | The file key store, private to the account |
 | `Services/VolumeDetector.cs` | 1 | No drive letters; the drive is the mounted folder named after it (U341) |
 | `Services/TreeWalk.cs` | 1 | macOS: a dataless file is listed as online-only, as on Windows (U334); Linux has none |
@@ -128,17 +132,16 @@ history when they end.
 | `Services/WindowsUpdateRuntime.cs` | 13 | Installs in place, the macOS bundle as a whole; no recovery launcher needed |
 | `ViewModels/AdministratorAccessChoice.cs` | 2 | Offered as on Windows; the password prompt instead of Windows' approval (U338) |
 | `ViewModels/BackgroundBackupViewModel.cs` | 6 | The background service set up with a password prompt; says what it does there (U332) |
-| `ViewModels/BackupCardViewModel.cs` | 8 | Mount opens in Finder or the file manager (U333); no service runs (U332) |
+| `ViewModels/BackupCardViewModel.cs` | 2 | Mount opens in Finder or the file manager (U333) |
 | `ViewModels/BackupEditorViewModel.cs` | 11 | Online-only option on macOS, not on Linux (none there, U334); the snapshot option and its warning worded for APFS, btrfs and LVM (U338); rule examples from `/`; the recommended groups of Windows' own files hidden there (they are empty), the caches group described as it is there |
-| `ViewModels/BackupsViewModel.cs` | 7 | The administrator-access warning as on Windows (U338); no Windows service runs (U332) |
-| `ViewModels/DestinationEditorViewModel.cs` | 6 | No mapped drive letters or service (U332); an external drive is known by its name, no letter box (U341) |
-| `ViewModels/LogsViewModel.cs` | 7 | No service runs (U332) |
+| `ViewModels/BackupsViewModel.cs` | 3 | The administrator-access warning as on Windows (U338) |
+| `ViewModels/DestinationEditorViewModel.cs` | 6 | No mapped drive letters; the service runs as you, so it needs no separate share sign-in (U332); an external drive is known by its name, no letter box (U341) |
 | `ViewModels/ManualRunConditions.cs` | 2 | Looks every 15 seconds instead of waiting for Windows' power and network notifications |
 | `ViewModels/SettingsViewModel.cs` | 8 | Sign-in start paths with case; Remove from this computer through `UnixPcRemoval` (U339) |
 | `ViewModels/WindowsUpdateViewModel.cs` | 2 | Updates on all three; the macOS wording names the menu bar |
 | `Views/BundledFonts.cs` | 1 | Selawik and Cascadia Mono, bundled, instead of the system's fonts; Windows keeps Segoe UI Variable (U336) |
 | `Views/DisplayClock.cs` | 1 | Windows rendering fix; not needed |
 | `Views/FrameLoop.cs` | 2 | Windows rendering fix; not needed |
-| `Views/MainWindow.axaml.cs` | 8 | Updates don't stop a service (U332); the snapshots-off warning worded for APFS, btrfs and LVM (U338) |
+| `Views/MainWindow.axaml.cs` | 7 | An update restarts the service itself, which interrupts its runs and resumes them (U332); the snapshots-off warning worded for APFS, btrfs and LVM (U338) |
 | `Views/NoWhiteFlash.cs` | 1 | Windows rendering fix; not needed |
 | `Views/RetainedFrames.cs` | 1 | Windows rendering fix; not needed |

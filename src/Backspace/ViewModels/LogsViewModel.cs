@@ -78,11 +78,9 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
 
     private RunRecord? _serviceRun;
     private bool _disposed;
-#if WINDOWS
-    private Services.Platform.Windows.BackgroundServiceActivity? _backgroundActivity;
+    private Services.BackgroundServiceActivity? _backgroundActivity;
     private string? _clearedServiceRun;
     private long _clearedServiceThrough;
-#endif
 
     /// <summary>True when the unified log pane should display the live
     /// tail buffer rather than a stored per-run log file. We surface
@@ -317,11 +315,9 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     public void ShowLive(string backupId)
     {
         SelectBackupById(backupId);
-#if WINDOWS
         // The service's run of this backup, not of the backup shown before
         // (U229: the running check was missing, so "Pick a run" stayed blank).
         UpdateServiceRun();
-#endif
         ReloadHistoryForSelected();
         SelectedRun = History.FirstOrDefault(r => r is { Status: BackupRunStatus.Running, EndedUtc: null });
         // Not listed yet (the service reports it within a second): picked
@@ -422,15 +418,12 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         // can show / hide a synthetic Running entry the moment a
         // restore wizard or test-restore drill begins/ends.
         ServiceLocator.Activity.RunningChanged += OnActivityRunningChanged;
-#if WINDOWS
         AttachBackgroundActivity(ServiceLocator.BackgroundActivity);
-#endif
     }
 
-#if WINDOWS
-    internal LogsViewModel(Services.Platform.Windows.BackgroundServiceActivity activity) : this() => AttachBackgroundActivity(activity);
+    internal LogsViewModel(Services.BackgroundServiceActivity activity) : this() => AttachBackgroundActivity(activity);
 
-    private void AttachBackgroundActivity(Services.Platform.Windows.BackgroundServiceActivity? activity)
+    private void AttachBackgroundActivity(Services.BackgroundServiceActivity? activity)
     {
         if (_backgroundActivity is not null) _backgroundActivity.Changed -= OnBackgroundActivityChanged;
         _backgroundActivity = activity;
@@ -456,7 +449,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         // The selected backup's run when several run at once (U156).
         var selectedId = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Name == SelectedBackup)?.Id;
         var current = selectedId is null ? _backgroundActivity?.Current
-            : Services.Platform.Windows.ServiceActivity.ForBackup(_backgroundActivity?.Current, selectedId);
+            : Services.ServiceActivity.ForBackup(_backgroundActivity?.Current, selectedId);
         var oldId = _serviceRun?.Id; var oldStatus = _serviceRun?.Status;
         var tail = current?.Progress?.TranscriptTail ?? "";
         // The transcript is the end of a longer one: its first line may be cut.
@@ -501,7 +494,6 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         else _serviceRun = null;
         return oldId != _serviceRun?.Id || oldStatus != _serviceRun?.Status;
     }
-#endif
 
     /// <summary>Turns the background service's transcript into console lines,
     /// reusing those it shares with the previous transcript (it is a sliding
@@ -741,9 +733,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     public void Dispose()
     {
         _disposed = true;
-#if WINDOWS
         if (_backgroundActivity is not null) _backgroundActivity.Changed -= OnBackgroundActivityChanged;
-#endif
         System.Threading.Interlocked.Increment(ref _logLoadGen);
         AppNavigator.RunDetailsRequested -= SelectRunById;
         AppNavigator.LiveRequested -= ShowLive;
@@ -1191,9 +1181,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
 
     partial void OnSelectedBackupChanged(string? value)
     {
-#if WINDOWS
         if (!string.IsNullOrEmpty(value) && _backgroundActivity is not null) UpdateServiceRun();
-#endif
         History.Clear();
         if (string.IsNullOrEmpty(value))
         {
@@ -1409,10 +1397,8 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ClearLive()
     {
-#if WINDOWS
         _clearedServiceRun = _backgroundActivity?.Current?.RunId;
         _clearedServiceThrough = _backgroundActivity?.Current?.Progress?.TranscriptEnd ?? 0;
-#endif
         _serviceRaw = new(); _serviceObjects = new(); _serviceErrorLine = null;
         _serviceParser = new ConsoleLogParser();
         // Clear both the shown lines AND the backing buffer;

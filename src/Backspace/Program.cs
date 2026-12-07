@@ -145,6 +145,25 @@ internal static class Program
                 // Names the command and, when the service did not start, why (U180).
                 catch (Exception ex) { Console.Error.WriteLine(Services.Platform.Windows.ServiceCommandLineRun.Failure(operation, ex)); return 4; }
 #endif
+                // macOS and Linux (U332): through the background service too,
+                // which reads every file and shows the run in the window.
+                if (!OperatingSystem.IsWindows() && !Services.Platform.Unix.UnixBackgroundService.IsHost
+                    && Services.Platform.Unix.UnixServiceActivity.Reachable())
+                {
+                    var unixOperation = initialMode == RunMode.PruneOne ? "prune" : initialMode == RunMode.CheckOne ? "check" : "backup";
+                    try
+                    {
+                        return Services.Platform.Unix.UnixServiceActivity.RunFromCommandLineAsync(ParseMode(args).BackupName,
+                            unixOperation, Console.Out, CancellationToken.None).GetAwaiter().GetResult();
+                    }
+                    // Its socket is left but nothing answers: run it here.
+                    catch (Services.Platform.Unix.UnixServiceActivity.NotReachedException) { }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine($"The background service could not run the {unixOperation}: {ex.Message}");
+                        return 4;
+                    }
+                }
                 // Admit before loading secrets, starting engines or checking for
                 // updates. The shared lease survives engine disposal in finally.
                 if (!new SessionTaskControl().TryBeginUnattended(out scheduledSession, () =>

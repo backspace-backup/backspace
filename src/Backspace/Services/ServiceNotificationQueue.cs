@@ -5,9 +5,11 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 
-namespace Backspace.Services.Platform.Windows;
+namespace Backspace.Services;
 
-/// <summary>Private service state beside the executable. A short delivery lease
+/// <summary>Alerts the background service saved for the window: beside the
+/// Windows service's own state, or in the settings folder the macOS and Linux
+/// service shares with the window (U332). A short delivery lease
 /// prevents two signed-in desktops from presenting the same pending alert.</summary>
 internal sealed class ServiceNotificationQueue(string directory, Func<DateTime>? clock = null)
 {
@@ -51,7 +53,7 @@ internal sealed class ServiceNotificationQueue(string directory, Func<DateTime>?
         if (!File.Exists(_path)) return new(1, new());
         using var file = FileAccessRetry.Get(() => new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), _path);
         if (file.Length is <= 0 or > 8 * 1024 * 1024) throw new InvalidDataException("The pending notification file needs attention; it was retained.");
-        var state = JsonSerializer.Deserialize<State>(file, ServiceRunAuthorization.Tolerant) ?? throw new InvalidDataException();
+        var state = JsonSerializer.Deserialize<State>(file, ServiceJson.Tolerant) ?? throw new InvalidDataException();
         if (state.Version != 1 || state.Pending is null) throw new InvalidDataException();
         foreach (var notice in state.Pending) Validate(notice);
         if (state.Pending.Select(n => n.Id).Distinct().Count() != state.Pending.Count) throw new InvalidDataException();
@@ -62,7 +64,7 @@ internal sealed class ServiceNotificationQueue(string directory, Func<DateTime>?
 
     private void Save(State state)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(state, ServiceRunAuthorization.Json);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(state, ServiceJson.Strict);
         if (bytes.Length > 8 * 1024 * 1024) throw new IOException("Pending desktop alerts are full. Open Backspace to receive them; previous alerts were retained.");
         WriteRecord(_path, bytes);
     }

@@ -278,6 +278,11 @@ service result on the card and health banner; S69 renders progress and an
 interrupted connection. These headless scenarios use controlled replies. The
 separate VM activity probe checks actual worker output, stored final results,
 and a delayed Stop request against a newer worker.
+`UnixServiceActivityTests` (macOS and Linux, U332) runs the real socket
+server and client: Run now in the service with its live output, a second
+start refused as busy, Stop, the command line's backup and check with their
+printed output, a stale socket falling back to the window, and the alerts the
+service saves shown once by the window.
 
 `RestoreComparisonOptionsTests` checks persisted opt-in comparison, a locked
 original that is not read when comparison is off, and missing/wrong-sized

@@ -13,12 +13,7 @@ namespace Backspace.Services.Platform.Windows;
 internal static class ServiceRunAuthorization
 {
     internal const int MaximumApprovalBytes = 1024 * 1024;
-    internal static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
-    };
+    internal static readonly JsonSerializerOptions Json = ServiceJson.Strict;
 
     /// <summary>What one version reads that another may have written: the
     /// service's replies and activity read by the app, the service's own
@@ -28,7 +23,7 @@ internal static class ServiceRunAuthorization
     /// 5 December 2026: 1.1.89 could neither quit nor update because the 1.1.91
     /// service's progress had a new "whole" field). Requests to the service
     /// stay strict.</summary>
-    internal static readonly JsonSerializerOptions Tolerant = new(Json) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip };
+    internal static readonly JsonSerializerOptions Tolerant = ServiceJson.Tolerant;
 
     internal sealed record AuthorizedRun(string Revision, Backup Backup, AppConfig Configuration, RunKind Kind);
 

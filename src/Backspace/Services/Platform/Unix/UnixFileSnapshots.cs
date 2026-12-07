@@ -341,10 +341,15 @@ internal static class UnixFileSnapshots
             Directory.CreateDirectory(mnt);
             File.SetUnixFileMode(mnt, (UnixFileMode)0b111_101_101);
             UnmountLeftovers(mnt);
-            if (Directory.Exists(socketDir)) Directory.Delete(socketDir, recursive: true);
+            // Kept when there: the background service's own socket is beside
+            // this one (U332). Made the owner's, only theirs, each time.
+            if (File.GetAttributes(run).HasFlag(FileAttributes.ReparsePoint)) throw new IOException(run + " is a link");
+            if (Directory.Exists(socketDir) && new DirectoryInfo(socketDir).LinkTarget is not null) Directory.Delete(socketDir);
             Directory.CreateDirectory(socketDir);
-            File.SetUnixFileMode(socketDir, (UnixFileMode)0b111_000_000);
             Check(Cmd("chown", owner, socketDir), "chown");
+            File.SetUnixFileMode(socketDir, (UnixFileMode)0b111_000_000);
+            foreach (var stale in new[] { SocketPath(executable), SocketPath(executable) + ".new" })
+                if (File.Exists(stale)) File.Delete(stale);
             using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             // Made under another name and given to the owner before it appears
             // under its own: a client never finds it still root's.

@@ -42,6 +42,11 @@ internal sealed class AppScheduler : IScheduler
         if (OperatingSystem.IsWindows() && ServiceOwns(exePath, out var root))
             return Platform.Windows.ServiceScheduleRegistration.Inspect(root, exePath, backup.Id);
 #endif
+        // macOS and Linux (U332): as on Windows, the background service.
+        if (!OperatingSystem.IsWindows() && Platform.Unix.UnixBackgroundService.OwnsSchedules(exePath))
+            return Platform.Unix.UnixBackgroundService.Running(exePath)
+                ? new(ScheduleReadiness.Ready, "The background service runs this backup on schedule.")
+                : new(ScheduleReadiness.Attention, "The background service isn't running. Open Settings → Administrator access.");
         return new(ScheduleReadiness.Ready, "Runs on schedule while Backspace is running.");
     }
 
