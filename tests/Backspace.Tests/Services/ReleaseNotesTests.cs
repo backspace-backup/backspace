@@ -62,8 +62,10 @@ public sealed class ReleaseNotesTests
         Assert.True(top.Success, "RELEASE-NOTES.md starts with this version's heading");
         var latest = new Version(int.Parse(top.Groups[1].Value), int.Parse(top.Groups[2].Value), int.Parse(top.Groups[3].Value));
 
-        // Installed one version behind: only the latest version's changes.
-        var oneBehind = ReleaseNotes.Since(notes, new Version(latest.Major, latest.Minor, latest.Build - 1));
+        // Installed one version behind (the first "From" heading): only the latest version's changes.
+        var previous = System.Text.RegularExpressions.Regex.Match(notes, @"^### From (\d+)\.(\d+)\.(\d+)", System.Text.RegularExpressions.RegexOptions.Multiline);
+        Assert.True(previous.Success);
+        var oneBehind = ReleaseNotes.Since(notes, new Version(int.Parse(previous.Groups[1].Value), int.Parse(previous.Groups[2].Value), int.Parse(previous.Groups[3].Value)));
         Assert.StartsWith("## What's new in " + latest, oneBehind);
         Assert.Contains("- **", oneBehind);
         Assert.DoesNotContain("### From", oneBehind);

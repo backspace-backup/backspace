@@ -106,6 +106,17 @@ public sealed class UnixFileSnapshotsTests
     private static bool CanSudo => !OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CI") == "true"
         && UnixBackgroundService.Run("sudo", "-n", "true").Code == 0;
 
+    /// <summary>macOS: why this Mac can't make a Time Machine snapshot, or
+    /// null. GitHub's macOS machines answer tmutil "RPC version wrong", as root
+    /// too: there the APFS tests can't run, and say so.</summary>
+    private static readonly Lazy<string?> MacNoSnapshots = new(() =>
+    {
+        var made = Sudo("tmutil localsnapshot");
+        var date = System.Text.RegularExpressions.Regex.Match(made.Output, @"\d{4}-\d{2}-\d{2}-\d{6}");
+        if (made.Code == 0 && date.Success) { Sudo("tmutil deletelocalsnapshots " + date.Value); return null; }
+        return "This Mac can't make Time Machine snapshots: tmutil localsnapshot answered " + made.Output.Trim().ReplaceLineEndings(" ");
+    });
+
     private static (int Code, string Output) Sudo(string script)
         => UnixBackgroundService.Run("sudo", ["-n", "/bin/sh", "-c", script], TimeSpan.FromMinutes(3));
 
@@ -137,8 +148,8 @@ public sealed class UnixFileSnapshotsTests
 
         public void Dispose()
         {
-            Sudo("pkill -TERM -f " + Q(UnixFileSnapshots.HelperArgument + " " + Environment.UserName + " " + Program));
-            if (!_process.WaitForExit(30_000)) Sudo("pkill -KILL -f " + Q(Program));
+            Sudo("pkill -TERM -f -- " + Q(UnixFileSnapshots.HelperArgument + " " + Environment.UserName + " " + Program));
+            if (!_process.WaitForExit(30_000)) Sudo("pkill -KILL -f -- " + Q(Program));
             _process.Dispose();
         }
     }
@@ -250,6 +261,7 @@ public sealed class UnixFileSnapshotsTests
     public async Task Mac_apfs_a_file_changed_after_the_snapshot_is_read_as_it_was_and_the_snapshot_goes()
     {
         if (!OperatingSystem.IsMacOS() || !CanSudo) Assert.Skip("Mac runners with passwordless sudo only.");
+        if (MacNoSnapshots.Value is { } why) Assert.Skip(why);
         using var ws = new TempWorkspace("u338-apfs");
         var source = Path.Combine(ws.Root, "data");
         Directory.CreateDirectory(source);
@@ -277,6 +289,7 @@ public sealed class UnixFileSnapshotsTests
     public async Task A_backup_with_snapshots_saves_the_file_as_it_was_when_the_backup_started()
     {
         if (OperatingSystem.IsWindows() || !CanSudo) Assert.Skip("macOS and Linux runners with passwordless sudo only.");
+        if (OperatingSystem.IsMacOS() && MacNoSnapshots.Value is { } why) Assert.Skip(why);
         Action? unmount = null;
         await using var rig = new ResticRig("u338-backup", source =>
         {
@@ -305,7 +318,8 @@ public sealed class UnixFileSnapshotsTests
             Assert.Contains(rig.Ran("backup").Single().Command.Trailing, a => a == "--snapshot-map");
             var id = MaintenanceRecords.RememberedSnapshot(rig.PlanId)!;
             var dumped = await rig.ResticAsync("dump", id, rig.Source.TrimEnd('/') + "/notes.txt");
-            Assert.Equal("as it was", dumped.Output);
+            // The captured output ends with a line break of its own.
+            Assert.Equal("as it was", dumped.Output.TrimEnd('\n'));
             var snapshots = await rig.ResticAsync("snapshots", "--json", id);
             Assert.Contains(System.Text.Json.JsonSerializer.Serialize(rig.Source), snapshots.Output);
             Assert.DoesNotContain(UnixFileSnapshots.MountRoot(helper.Program), snapshots.Output);
@@ -315,6 +329,38 @@ public sealed class UnixFileSnapshotsTests
         {
             UnixFileSnapshots.Program = saved;
             unmount?.Invoke();
+        }
+    }
+
+    /// <summary>A Mac whose snapshot fails (GitHub's): the helper is reached
+    /// and answers why, the backup saves the files as they are, and the run
+    /// is a warning that says so, not "this disk isn't APFS".</summary>
+    [Fact]
+    public async Task Mac_a_snapshot_that_fails_makes_the_run_a_warning_and_the_files_are_still_saved()
+    {
+        if (!OperatingSystem.IsMacOS() || !CanSudo) Assert.Skip("Mac runners with passwordless sudo only.");
+        if (MacNoSnapshots.Value is null) Assert.Skip("This Mac makes snapshots: the backup test above covers it.");
+        await using var rig = new ResticRig("u338-mac-fails", source => File.WriteAllText(Path.Combine(source, "notes.txt"), "as it is"));
+        var saved = UnixFileSnapshots.Program;
+        try
+        {
+            using var helper = new RootHelper(rig.Workspace.Sub("app"));
+            UnixFileSnapshots.Program = helper.Program;
+            Assert.True(UnixFileSnapshots.Possible(rig.Source));
+            rig.Backup.UseVss = true;
+            var run = await rig.Engine.BackupPruneCheckAsync(rig.Backup, rig.Source, rig.Destination, "default", TestContext.Current.CancellationToken, rig.Log.Enqueue);
+            var log = string.Join("\n", rig.Log);
+            Assert.True(run.Status == BackupRunStatus.Warning, run.Summary + "\n" + log);
+            Assert.Contains(run.Warnings, w => w.Contains("tmutil", StringComparison.Ordinal));
+            Assert.DoesNotContain(ResticEngine.UnixSnapshotNotPossible, log);
+            Assert.DoesNotContain(rig.Ran("backup").Single().Command.Trailing, a => a == "--snapshot-map");
+            var id = MaintenanceRecords.RememberedSnapshot(rig.PlanId)!;
+            var dumped = await rig.ResticAsync("dump", id, rig.Source.TrimEnd('/') + "/notes.txt");
+            Assert.Equal("as it is", dumped.Output.TrimEnd('\n'));
+        }
+        finally
+        {
+            UnixFileSnapshots.Program = saved;
         }
     }
 }
