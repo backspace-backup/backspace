@@ -115,6 +115,15 @@ public sealed class UnixBackgroundServiceTests
         {
             Assert.Equal(BackgroundBackupState.Off, (await setup.InspectAsync()).State);
             Assert.False(UnixBackgroundService.OwnsSchedules(exe));
+            if (OperatingSystem.IsLinux())
+            {
+                // systemd's own reading of the unit, named so it is found.
+                var unit = Path.Combine(ws.Root, UnixBackgroundService.Name(exe) + ".service");
+                File.WriteAllText(unit, UnixBackgroundService.Unit(exe, Environment.UserName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+                var verify = UnixBackgroundService.Run("systemd-analyze", "verify", unit);
+                Assert.True(verify.Code == 0 && !verify.Output.Contains(UnixBackgroundService.Name(exe), StringComparison.Ordinal),
+                    "systemd-analyze: " + verify.Output);
+            }
             await setup.ApplyAsync();
             Assert.True(UnixBackgroundService.OwnsSchedules(exe));
             var deadline = DateTime.UtcNow.AddSeconds(90);

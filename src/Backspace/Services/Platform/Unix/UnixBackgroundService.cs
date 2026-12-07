@@ -38,12 +38,13 @@ internal static class UnixBackgroundService
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(executable)))[..10].ToLowerInvariant();
 
     /// <summary>One service per copy of Backspace, named for where it is.</summary>
-    internal static string Name(string executable) => OperatingSystem.IsMacOS()
+    internal static string Name(string executable) => Name(executable, OperatingSystem.IsMacOS());
+    internal static string Name(string executable, bool mac) => mac
         ? "app.backspace.service." + Hash(executable) : "backspace-" + Hash(executable);
 
     internal static string DefinitionPath(string executable, bool mac) => mac
-        ? "/Library/LaunchDaemons/" + Name(executable) + ".plist"
-        : "/etc/systemd/system/" + Name(executable) + ".service";
+        ? "/Library/LaunchDaemons/" + Name(executable, mac) + ".plist"
+        : "/etc/systemd/system/" + Name(executable, mac) + ".service";
 
     /// <summary>systemd's quoting: backslash and quote escaped; % and $ doubled.</summary>
     internal static string SystemdQuote(string value)
@@ -75,7 +76,7 @@ internal static class UnixBackgroundService
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
             "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" +
             "<plist version=\"1.0\">\n<dict>\n" +
-            "\t<key>Label</key>\n\t<string>" + X(Name(executable)) + "</string>\n" +
+            "\t<key>Label</key>\n\t<string>" + X(Name(executable, mac: true)) + "</string>\n" +
             "\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>" + X(executable) + "</string>\n\t\t<string>" + Argument + "</string>\n\t</array>\n" +
             "\t<key>UserName</key>\n\t<string>" + X(user) + "</string>\n" +
             "\t<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>HOME</key>\n\t\t<string>" + X(home) + "</string>\n\t</dict>\n" +
@@ -111,22 +112,22 @@ internal static class UnixBackgroundService
         var write = $"printf %s '{content}' | base64 --decode > '{path}.new'\n";
         return mac
             ? "set -e\n" +
-              $"launchctl bootout system/{Name(executable)} 2>/dev/null || true\n" + write +
+              $"launchctl bootout system/{Name(executable, mac)} 2>/dev/null || true\n" + write +
               $"chown root:wheel '{path}.new'\nchmod 644 '{path}.new'\nmv -f '{path}.new' '{path}'\n" +
               $"launchctl bootstrap system '{path}'\n"
             : "set -e\n" + write +
               $"chmod 644 '{path}.new'\nmv -f '{path}.new' '{path}'\n" +
               "systemctl daemon-reload\n" +
-              $"systemctl enable {Name(executable)}.service\n" +
-              $"systemctl restart {Name(executable)}.service\n";
+              $"systemctl enable {Name(executable, mac)}.service\n" +
+              $"systemctl restart {Name(executable, mac)}.service\n";
     }
 
     internal static string RemoveScript(string executable, bool mac)
     {
         var path = DefinitionPath(executable, mac);
         return mac
-            ? $"launchctl bootout system/{Name(executable)} 2>/dev/null || true\nrm -f '{path}'\n"
-            : $"systemctl disable --now {Name(executable)}.service 2>/dev/null || true\nrm -f '{path}'\nsystemctl daemon-reload\n";
+            ? $"launchctl bootout system/{Name(executable, mac)} 2>/dev/null || true\nrm -f '{path}'\n"
+            : $"systemctl disable --now {Name(executable, mac)}.service 2>/dev/null || true\nrm -f '{path}'\nsystemctl daemon-reload\n";
     }
 
     /// <summary>Whether it is running now.</summary>
