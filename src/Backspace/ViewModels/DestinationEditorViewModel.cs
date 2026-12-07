@@ -1791,7 +1791,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         // shouldn't.
         if (Kind == DestinationKind.ExternalDrive)
         {
-            Working.ExpectedDriveLetter = string.IsNullOrWhiteSpace(ExpectedDriveLetter) ? null : ExpectedDriveLetter.Trim();
+            // No letters on macOS and Linux (U341): one kept from Windows is dropped.
+            Working.ExpectedDriveLetter = string.IsNullOrWhiteSpace(ExpectedDriveLetter) || !UsesDriveLetters ? null : ExpectedDriveLetter.Trim();
             Working.ExpectedVolumeLabel = string.IsNullOrWhiteSpace(ExpectedVolumeLabel) ? null : ExpectedVolumeLabel.Trim();
         }
         else

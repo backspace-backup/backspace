@@ -30,11 +30,13 @@ public class EditorInteractionTests
         ResetConfig();
 
         var working = new Destination();
+        // No drive letters on macOS and Linux (U341): the drive's folder instead.
+        var path = OperatingSystem.IsWindows() ? @"M:\Backspace" : Backspace.Services.Platform.Unix.UnixDrives.DefaultRoot("My Passport") + "Backspace";
         using var vm = new DestinationEditorViewModel(working, isNew: true)
         {
             Name = "Backup drive",
             Kind = DestinationKind.ExternalDrive,
-            PathOrSubpath = @"M:\Backspace",
+            PathOrSubpath = path,
             ExpectedDriveLetter = "M:",
             ExpectedVolumeLabel = "My Passport",
             Encrypted = true,
@@ -46,8 +48,8 @@ public class EditorInteractionTests
         Assert.NotNull(saved);
         Assert.Equal("Backup drive", saved!.Name);
         Assert.Equal(DestinationKind.ExternalDrive, saved.Kind);
-        Assert.Equal(@"M:\Backspace", saved.PathOrSubpath);
-        Assert.Equal("M:", saved.ExpectedDriveLetter);
+        Assert.Equal(path, saved.PathOrSubpath);
+        Assert.Equal(OperatingSystem.IsWindows() ? "M:" : null, saved.ExpectedDriveLetter);
         Assert.Equal("My Passport", saved.ExpectedVolumeLabel);
         Assert.True(saved.Encrypted);
         Assert.NotNull(saved.StoragePasswordRef);
