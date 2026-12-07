@@ -287,6 +287,11 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
         {
             var start = new ProcessStartInfo(AppPaths.RcloneBinary) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
             foreach (var a in new[] { "mount", ":webdav:", folder, "--webdav-url", url, "--read-only", "--dir-cache-time", "1000h",
+                         // A revision never changes: its whole folder list is read
+                         // in the background as it mounts, and the kernel keeps
+                         // what it learned (first walk of 6,000 files took 3.3 s
+                         // folder by folder on GitHub's Linux machine).
+                         "--vfs-refresh", "--attr-timeout", "1h",
                          "--volname", volumeName, "--config", "" })
                 start.ArgumentList.Add(a);
             if (RcloneLogFile is { } log) { start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("DEBUG"); start.ArgumentList.Add("--log-file"); start.ArgumentList.Add(log); }
