@@ -140,14 +140,10 @@ public sealed class NotificationService
 
     private static void PlaySoundFor(NotificationSeverity s)
     {
-        // System.Media.SystemSounds is a Windows-only assembly — its
-        // type is forwarded to System.Windows.Extensions, which we only
-        // reference on the Windows TFM. Cross-platform desktop tone-
-        // playback is surprisingly ugly (no portable BCL surface). Skip
-        // silently off-Windows; the visual notification still fires,
-        // and the alert window's accent-bar plus optional sticky-
-        // topmost behaviour cover the same "demand attention" intent.
-        if (!PlatformInfo.IsWindows) return;
+        // System.Media.SystemSounds is a Windows-only assembly (forwarded
+        // to System.Windows.Extensions, referenced on the Windows TFM only).
+        // macOS and Linux play their own system sounds (U337).
+        if (!PlatformInfo.IsWindows) { Platform.Unix.UnixSounds.PlayFor(s); return; }
 #if WINDOWS
         Platform.Windows.WindowsSystemSounds.PlayFor(s);
 #endif

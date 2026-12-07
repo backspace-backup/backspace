@@ -565,8 +565,8 @@
             <WrapPanel IsVisible="{Binding MountedDrive, Converter={x:Static vm:NotEmpty.To}}">
               <TextBlock FontSize="12" Foreground="{DynamicResource BS.Brush.FgSecondary}" VerticalAlignment="Center"
                          Margin="0,0,12,0" TextWrapping="Wrap" Text="{Binding MountedLine}"/>
-              <Button Classes="row-action" Content="Open in Explorer" Command="{Binding OpenMountedDriveCommand}"
-                      ToolTip.Tip="Open the mounted drive in File Explorer."/>
+              <Button Classes="row-action" Content="{Binding OpenMountedLabel}" Command="{Binding OpenMountedDriveCommand}"
+                      ToolTip.Tip="Open the mounted backup."/>
             </WrapPanel>
             <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding MountError, Converter={x:Static vm:NotEmpty.To}}">
               <TextBlock FontSize="12" Foreground="{DynamicResource BS.Brush.Danger}" TextWrapping="Wrap"

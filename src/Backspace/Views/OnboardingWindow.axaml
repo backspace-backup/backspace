@@ -375,13 +375,13 @@
 
                 <CheckBox IsChecked="{Binding InstallShellExtension}"
                           IsVisible="{Binding IsShellExtensionAvailable}"
-                          Content="Add 'Restore an older version' to the Windows right-click menu"
+                          Content="{Binding ShellExtensionLabel}"
                           FontWeight="SemiBold"
                           Foreground="{DynamicResource BS.Brush.FgPrimary}"
                           Margin="0,4,0,0"/>
                 <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
                            IsVisible="{Binding IsShellExtensionAvailable}"
-                           Text="So you can right-click a file in Explorer and pull back an older version without opening this app first. You can change this later in Settings."/>
+                           Text="So you can right-click a file and pull back an older version without opening this app first. You can change this later in Settings, Startup and tray."/>
               </StackPanel>
             </Border>
 

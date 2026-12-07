@@ -110,6 +110,11 @@ Backspace works like Dropbox and other sync apps. It starts when you sign in
 and sits in the tray, and its schedules run while it does. You can turn this
 off in **Settings → Startup and tray**.
 
+The same place has **Restore an older version** in the right-click menu: in
+Explorer on Windows, under Quick Actions in Finder on a Mac, and in GNOME
+Files (under Scripts), Dolphin, Nemo and Caja on Linux. Right-click a file or
+folder and Backspace opens its Restore page on it.
+
 - **Without administrator access**, backups run on schedule while you are
   signed in and Backspace is in the tray. Before you sign in and after you
   sign out, nothing runs.
@@ -266,9 +271,9 @@ then runs again as soon as it is.
   for a minute. A shorter switch (a loose plug, a dock, a power blip)
   doesn't stop it, and its log notes that it carried on.
 - **Run only while on an unmetered connection**: the same for a metered
-  connection (a phone's hotspot, a capped mobile plan). On Linux the answer
-  comes from NetworkManager; macOS doesn't tell programs whether a connection
-  is metered, so there the box is greyed and says why. It concerns only the
+  connection (a phone's hotspot, a capped mobile plan). On macOS a hotspot,
+  a cellular connection or Low Data Mode counts; on Linux the answer comes
+  from NetworkManager (without it the box is greyed and says why). It concerns only the
   backup's cloud and network destinations (cloud, SFTP, S3, a network share):
   a destination on this computer (a folder or an external drive) never waits
   for the network. A network share reached through a VPN such as Tailscale
@@ -898,12 +903,22 @@ Restore checks don't show it; they check copies in Backspace's own folder.
 **Browse snapshot** on a backup card walks the snapshot's tree inline, without
 starting a restore.
 
-**Mount** opens the snapshot as a read-only drive in File Explorer through the
-WinFsp filesystem. Open files in your usual apps, compare them with your
-current copies, or drag files out. Mounting needs the WinFsp driver: Backspace
-checks for it and asks for administrator approval to install it when it's
-missing. Backspace itself stays portable, and normal restores don't need the
-driver.
+**Mount** opens the snapshot as a read-only drive: in File Explorer on Windows,
+in Finder on a Mac, in the file manager on Linux. Open files in your usual
+apps, compare them with your current copies, or drag files out.
+
+- **Windows**: a drive letter, through the WinFsp filesystem. Mounting needs
+  the WinFsp driver: Backspace checks for it and asks for administrator
+  approval to install it when it's missing. Backspace itself stays portable,
+  and normal restores don't need the driver.
+- **macOS**: a volume named after the backup, mounted by macOS's own WebDAV
+  client (Backspace serves the backup to this Mac only). Nothing to install.
+- **Linux**: a folder mounted through FUSE by the rclone Backspace ships
+  with. Most desktops have FUSE; if not, Backspace says to install the
+  `fuse3` package.
+
+On macOS and Linux the folder is in Backspace's own folder
+(`mounts/<backup name>`) and opens by itself; the card shows where.
 
 Mount first asks which revision the drive should show. The backup's
 revisions are listed newest first with their date, time and, when the
@@ -929,7 +944,8 @@ revision of the same folder, or the bar keeps moving without a percentage
 while that revision is read.
 After that, browsing the drive is instant, because a snapshot never changes.
 When the drive is ready, Explorer opens it and the card says **Mounted as Z:**
-and which revision it shows, with **Open in Explorer**. A file is downloaded
+and which revision it shows, with **Open in Explorer** (**Open in Finder** on a
+Mac, **Open folder** on Linux). A file is downloaded
 only when it's used: opened, previewed, or shown as a thumbnail. Copying a
 file out of the drive works like copying from a slow network share: the copy
 starts as soon as the first bytes arrive and its progress bar follows the
@@ -945,7 +961,9 @@ changing its password say they have to wait. Backups keep running: they only
 add a new snapshot, and the drive keeps showing the one it opened.
 
 Backspace removes the drive when you unmount or quit; if Backspace stops any
-other way, Windows removes it with it. Closing the window to the tray keeps
+other way, Windows removes it with it (on macOS and Linux the folder
+stays but can no longer be read, and Backspace removes it the next time it
+mounts that backup). Closing the window to the tray keeps
 the drive, like backups keep running.
 
 ## Checks and Verify
@@ -1114,7 +1132,9 @@ drive is back and backed up to.
 ## Alerts, email and Healthchecks.io
 
 - **Alerts**: a notification and a sound for failures, which can bypass Focus
-  Assist. Choose per event (success, skipped, failure) in Settings.
+  Assist. Choose per event (success, skipped, failure) in Settings. The sound is
+  the system's own alert: Windows' sounds, macOS's (Basso for a failure), or
+  the desktop's sound theme on Linux.
 - **Email**: optional, through [Resend](https://resend.com) or Mailgun, using
   the provider's HTTP API and an API key.
 - **Healthchecks.io**: paste your API key and Backspace creates and names one
@@ -1145,11 +1165,14 @@ dialog.
 
 ## Metered networks
 
-On Windows, if your laptop switches to a metered connection mid-backup, the run
-stops cleanly instead of eating your data plan. The same guard covers
-standalone prune and check runs; the interruption and any completed work are
-recorded in **Activity & logs**. The option is hidden on macOS and Linux, which
-don't expose this signal.
+If your laptop switches to a metered connection mid-backup, the run stops
+cleanly instead of eating your data plan. The same guard covers standalone
+prune and check runs; the interruption and any completed work are recorded in
+**Activity & logs**. What counts as metered is what the system says: on
+Windows, a connection set as metered; on macOS, a phone's hotspot or cellular
+connection, or a network with Low Data Mode on; on Linux, NetworkManager's
+answer (set per connection, or guessed for a phone's hotspot). On Linux
+without NetworkManager the option is greyed, with the reason.
 
 ## App updates
 
@@ -1305,6 +1328,12 @@ apps may use it. Backspace then quits; `Backspace.exe`, your settings and your
 backups stay, so deleting that folder removes the rest. This computer's key to
 your saved passwords goes too: if you open Backspace here again, it asks for
 their password once.
+
+On a Mac or Linux it is **Remove Backspace from this computer**: the sign-in
+entry, the right-click entries (Finder's Quick Action, or the GNOME Files,
+Dolphin, Nemo and Caja entries) and Backspace's local folder
+(`~/Library/Application Support/Backspace` on a Mac,
+`~/.local/share/Backspace` on Linux), the same way.
 
 ## Importing from Duplicacy
 

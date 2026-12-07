@@ -51,6 +51,11 @@ jobs:
         if: runner.os == 'Linux'
         run: command -v jq || (sudo apt-get update && sudo apt-get install -y jq)
 
+      # Opening a backup as a folder (U333) mounts through FUSE, as on a desktop.
+      - name: FUSE for the mount tests
+        if: runner.os == 'Linux'
+        run: command -v fusermount3 || (sudo apt-get update && sudo apt-get install -y fuse3)
+
       - name: Build the tests (fetches this platform's restic and rclone)
         env:
           GITHUB_TOKEN: ${{ github.token }}

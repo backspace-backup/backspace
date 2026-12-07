@@ -85,6 +85,20 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             if (value) c.Preferences.ShowTrayIcon = true;
         });
     }
+    /// <summary>"Restore an older version" in the file manager's right-click
+    /// menu, on every system (U336).</summary>
+    [ObservableProperty] private bool _rightClickRestore = ShellIntegrationService.IsInstalled();
+    [ObservableProperty] private string _rightClickRestoreDetail = "";
+    public string RightClickRestoreLabel => "Restore an older version from " + ShellIntegrationService.MenuName;
+    partial void OnRightClickRestoreChanged(bool value)
+    {
+        if (_suspendAutoSave) return;
+        var ok = value ? ShellIntegrationService.Install() : ShellIntegrationService.Uninstall();
+        RightClickRestoreDetail = ok ? "" : value
+            ? "Backspace could not add the entry; Activity & logs says why."
+            : "Backspace could not remove the entry; Activity & logs says why.";
+    }
+
     partial void OnStartAtSignInChanged(bool value)
     {
         OnPropertyChanged(nameof(QuitBehaviorExplanation));
@@ -1129,15 +1143,18 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     //     (href="#"). Both /signup/ and /accounts/signup/ return 405,
     //     so the homepage is the only sane destination.
 
-    // ---- Remove Backspace from this PC (U101) ----
+    // ---- Remove Backspace from this computer (U101; macOS and Linux U339) ----
 
-    public bool CanRemoveFromPc => OperatingSystem.IsWindows();
+    public bool CanRemoveFromPc => true;
+    public bool CanUninstallWinFsp => OperatingSystem.IsWindows();
+    public string RemoveFromPcTitle => OperatingSystem.IsWindows() ? "Remove Backspace from this PC" : "Remove Backspace from this computer";
+    public string RemoveFromPcButton => OperatingSystem.IsWindows() ? "Remove from this PC…" : "Remove from this computer…";
+    public string RemoveFromPcHelper => "Removes the background service, the sign-in entry, the right-click menu entry and Backspace's engines and caches, then quits. Your settings, saved sign-ins and backups are kept.";
     public string RemoveFromPcSummary =>
 #if WINDOWS
-        Services.Platform.Windows.WindowsPcRemoval.Summary;
-#else
-        "";
+        OperatingSystem.IsWindows() ? Services.Platform.Windows.WindowsPcRemoval.Summary :
 #endif
+        Services.Platform.Unix.UnixPcRemoval.Summary;
     [ObservableProperty] private bool _alsoUninstallWinFsp;
     [ObservableProperty] private string _removeFromPcStatus = "";
     [ObservableProperty] private bool _removingFromPc;
@@ -1145,30 +1162,32 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task RemoveFromPc()
     {
-#if WINDOWS
         if (RemovingFromPc || SettingsOwner() is not { } owner) return;
-        if (!await Views.DestructiveConfirmWindow.ShowConfirmAsync(owner, "Remove Backspace from this PC?",
-                RemoveFromPcSummary, "Remove from this PC", "Keep")) return;
+        if (!await Views.DestructiveConfirmWindow.ShowConfirmAsync(owner, RemoveFromPcTitle + "?",
+                RemoveFromPcSummary, RemoveFromPcButton.TrimEnd('…'), "Keep")) return;
         RemovingFromPc = true;
         try
         {
-            await Services.Platform.Windows.WindowsPcRemoval.RunAsync(AppContext.BaseDirectory.TrimEnd('\\'), AlsoUninstallWinFsp,
-                BackgroundBackupViewModel.DefaultSetup(), text => Avalonia.Threading.Dispatcher.UIThread.Post(() => RemoveFromPcStatus = text));
+            Action<string> progress = text => Avalonia.Threading.Dispatcher.UIThread.Post(() => RemoveFromPcStatus = text);
+#if WINDOWS
+            if (OperatingSystem.IsWindows())
+                await Services.Platform.Windows.WindowsPcRemoval.RunAsync(AppContext.BaseDirectory.TrimEnd('\\'), AlsoUninstallWinFsp,
+                    BackgroundBackupViewModel.DefaultSetup(), progress);
+            else
+#endif
+                await Services.Platform.Unix.UnixPcRemoval.RunAsync(Environment.ProcessPath!, BackgroundBackupViewModel.DefaultSetup(), progress);
             RemoveFromPcStatus = "Removed. Backspace is quitting.";
-            Services.Platform.Windows.WindowsPcRemoval.StartForgettingLocalFiles();
+            LocalFilesRemoval.StartForgettingLocalFiles();
             App.QuitRequested = true;
             if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.Shutdown();
         }
         catch (OperationCanceledException ex) { RemoveFromPcStatus = ex.Message.Length > 0 ? ex.Message : "Cancelled. Nothing more was removed."; }
         catch (Exception ex)
         {
-            AppLogger.For<SettingsViewModel>().Warning(ex, "Removing Backspace from this PC did not finish");
+            AppLogger.For<SettingsViewModel>().Warning(ex, "Removing Backspace from this computer did not finish");
             RemoveFromPcStatus = "Not finished: " + ex.Message + " Try again; what was already removed stays removed.";
         }
         finally { RemovingFromPc = false; }
-#else
-        await Task.CompletedTask;
-#endif
     }
 
     private static Avalonia.Controls.Window? SettingsOwner()

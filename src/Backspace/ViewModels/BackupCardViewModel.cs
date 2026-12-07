@@ -80,9 +80,12 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
 
     public bool IsMounting => MountProgress is not null;
     public string MountActionLabel => IsMounting ? "Mounting…" : MountedDrive is null ? "Mount" : "Unmount";
-    public string MountTooltip => IsMounting ? "Mounting the revisions you chose. The drive opens in Explorer when it is ready."
+    /// <summary>Explorer, Finder or the file manager (U333).</summary>
+    internal static string FileManager => Services.Platform.PlatformInfo.IsWindows ? "Explorer" : Services.Platform.PlatformInfo.IsMacOS ? "Finder" : "the file manager";
+    public string OpenMountedLabel => Services.Platform.PlatformInfo.IsWindows ? "Open in Explorer" : Services.Platform.PlatformInfo.IsMacOS ? "Open in Finder" : "Open folder";
+    public string MountTooltip => IsMounting ? $"Mounting the revisions you chose. It opens in {FileManager} when it is ready."
         : MountedDrive is null
-        ? HasRestorableRun ? "Choose a revision, then browse it as a read-only drive in Explorer." : NothingToRestoreTooltip
+        ? HasRestorableRun ? $"Choose a revision, then browse it read-only in {FileManager}." : NothingToRestoreTooltip
         : $"Unmount {MountedDrive}. Your snapshots stay safely in the backup.";
     /// <summary>Mount needs something stored; Unmount is always possible,
     /// even while a backup runs (it only adds a new snapshot, U159).</summary>
@@ -1657,9 +1660,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// Explorer" button so it disappears on macOS / Linux entirely
     /// rather than rendering a disabled action with no obvious
     /// reason.</summary>
-    public bool CanMountSnapshot =>
-        Services.Platform.PlatformInfo.IsWindows
-        && _mountRegistry is not null;
+    public bool CanMountSnapshot => _mountRegistry is not null;
 
     private void OnMountChanged(string backupId)
     {

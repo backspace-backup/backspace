@@ -177,22 +177,15 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     /// surfaces an existing manual reset (rare, mostly informational).
     /// </summary>
     [ObservableProperty] private DateTime? _skipNotificationGraceResetUtc;
-    /// <summary>Defaults to true on Windows: in user research most
-    /// people want "right-click → restore" available without going
-    /// hunting in Settings. They can untick if they don't want shell
-    /// integration. False on macOS / Linux because the underlying
-    /// integration isn't supported there yet — the wizard hides the
-    /// checkbox via <see cref="IsShellExtensionAvailable"/> on those
-    /// platforms.</summary>
+    /// <summary>Defaults to true: most people want "right-click → restore"
+    /// without going hunting in Settings. Explorer on Windows, Finder on
+    /// macOS, the file managers on Linux (U336).</summary>
     [ObservableProperty] private bool _installShellExtension = ShellIntegrationService.IsSupportedOnThisPlatform;
 
-    /// <summary>
-    /// Drives <c>IsVisible</c> on the "Add right-click restore" checkbox
-    /// in <see cref="Views.OnboardingWindow"/>. False off-Windows so the
-    /// option doesn't dangle in the UI on platforms where ticking it
-    /// has no effect.
-    /// </summary>
+    /// <summary>Drives <c>IsVisible</c> on the "Add right-click restore"
+    /// checkbox in <see cref="Views.OnboardingWindow"/>.</summary>
     public bool IsShellExtensionAvailable => ShellIntegrationService.IsSupportedOnThisPlatform;
+    public string ShellExtensionLabel => "Add 'Restore an older version' to " + ShellIntegrationService.MenuName;
 
     // ---- runtime ----
     [ObservableProperty] private bool _saveBusy;

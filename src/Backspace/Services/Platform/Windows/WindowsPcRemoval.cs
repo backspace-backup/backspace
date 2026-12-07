@@ -20,11 +20,6 @@ namespace Backspace.Services.Platform.Windows;
 /// </summary>
 internal static class WindowsPcRemoval
 {
-    internal const string ForgetArgument = "--forget-local-files";
-
-    internal static string LocalFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Backspace");
-
     /// <summary>What is removed, for the confirmation.</summary>
     internal const string Summary =
         "Backspace removes what it added to Windows:\n" +
@@ -55,30 +50,6 @@ internal static class WindowsPcRemoval
             progress("Uninstalling WinFsp…");
             UninstallWinFsp();
         }
-    }
-
-    /// <summary>Started as Backspace quits: waits for it, then deletes
-    /// %LOCALAPPDATA%\Backspace (engines, caches, locks). Backspace
-    /// recreates it when opened again.</summary>
-    internal static void StartForgettingLocalFiles()
-    {
-        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
-        start.ArgumentList.Add(ForgetArgument);
-        start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        using var _ = Process.Start(start);
-    }
-
-    internal static int ForgetLocalFiles(int parentId)
-    {
-        try { using var parent = Process.GetProcessById(parentId); parent.WaitForExit(120_000); }
-        catch (ArgumentException) { /* Already gone. */ }
-        var folder = LocalFolder;
-        for (var attempt = 0; attempt < 20 && Directory.Exists(folder); attempt++)
-        {
-            try { Directory.Delete(folder, recursive: true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(1000); }
-        }
-        return Directory.Exists(folder) ? 4 : 0;
     }
 
     /// <summary>The WinFsp driver for mounting backups as drives. Other apps
