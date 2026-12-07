@@ -237,6 +237,8 @@ public sealed class RealPasswordPromptTests
         {
             var processes = Run("/bin/ps", "-eo", "pid,ppid,stat,etime,args").Output;
             Run("sudo", "-n", "pkill", "-x", "pkexec");
+            // The agent too, or the next test can't register its own for this process.
+            Run("pkill", "-f", "pkttyagent --process " + Environment.ProcessId);
             throw new Xunit.Sdk.XunitException("Stuck after six minutes. Steps:\n" + (File.Exists(StagesFile) ? File.ReadAllText(StagesFile) : "(none)")
                 + "\npolkit's text agent showed:\n" + transcript() + "\nProcesses:\n" + string.Join("\n", processes.Split('\n').Where(l => l.Contains("pk", StringComparison.Ordinal) || l.Contains("script", StringComparison.Ordinal) || l.Contains("polkit", StringComparison.Ordinal))));
         }
@@ -270,7 +272,10 @@ public sealed class RealPasswordPromptTests
             var agent = new TextAgent(Process.Start(start)!);
             // Registered with polkit before anything asks.
             Thread.Sleep(3000);
-            Assert.False(agent._process.HasExited, "pkttyagent didn't start: " + agent.Transcript + agent._process.StandardError.ReadToEnd());
+            // Its error output is read only once it has ended: reading it
+            // while it runs waits for ever (this hung GitHub's Linux run).
+            if (agent._process.HasExited)
+                Assert.Fail("pkttyagent didn't start: " + agent.Transcript + agent._process.StandardError.ReadToEnd());
             return agent;
         }
 

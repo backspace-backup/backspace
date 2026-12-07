@@ -57,7 +57,8 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             // folder fails the test with the stage it reached instead of
             // hanging the run.
             var measuring = Task.Run(() => MeasureAsync(ctx, fixture));
-            try { await measuring.WaitAsync(TimeSpan.FromMinutes(12)); }
+            // Under the run's 15 minutes without output (GitHub's Mac measures in 4).
+            try { await measuring.WaitAsync(TimeSpan.FromMinutes(8)); }
             catch (TimeoutException)
             {
                 var waiting = string.Join("\n", Backspace.Services.WebDav.LoopbackWebDavServer.InFlight());
@@ -71,10 +72,25 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
                 await Task.WhenAny(measuring, Task.Delay(TimeSpan.FromSeconds(30)));
                 Assert.Fail("E74 stopped moving. Its stages:\n" + File.ReadAllText(_stages)
                     + "\nRequests the WebDAV server was still answering:\n" + (waiting.Length > 0 ? waiting : "(none)")
+                    + $"\nMaintenance: active {ServiceLocator.Maintenance.IsActive}, readers {ServiceLocator.Maintenance.HasReaders}, blocked {ServiceLocator.Maintenance.IsBlocked}, shutting down {ServiceLocator.Maintenance.IsShuttingDown}"
+                    + "\nThe app log's last lines:\n" + AppLogTail()
                     + "\nrclone's last log lines:\n" + string.Join("\n", log.Skip(Math.Max(0, log.Length - 60))));
             }
         }
         finally { UnixSnapshotMountRegistry.MountsRoot = mounts; UnixSnapshotMountRegistry.RcloneLogFile = null; }
+    }
+
+    private static string AppLogTail()
+    {
+        try
+        {
+            var latest = new DirectoryInfo(AppPaths.AppLogsDir).GetFiles().OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
+            if (latest is null) return "(none)";
+            using var stream = new FileStream(latest.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var lines = new StreamReader(stream).ReadToEnd().Split('\n');
+            return string.Join("\n", lines.Skip(Math.Max(0, lines.Length - 60)));
+        }
+        catch (Exception ex) { return "(unreadable: " + ex.Message + ")"; }
     }
 
     private string _stages = "";
