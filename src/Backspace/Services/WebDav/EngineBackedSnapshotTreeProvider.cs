@@ -299,7 +299,9 @@ public sealed class EngineBackedSnapshotTreeProvider : ISnapshotTreeProvider, ID
     private async Task<T> WithReadLeaseAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken ct)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+        MountTrace.Note("waiting for maintenance to allow reading");
         using var lease = await ServiceLocator.Maintenance.AcquireReadAsync(linked.Token, linked.Cancel).ConfigureAwait(false);
+        MountTrace.Note("reading allowed");
         return await operation(linked.Token).ConfigureAwait(false);
     }
 

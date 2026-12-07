@@ -711,11 +711,16 @@ public sealed partial class ResticEngine : IBackupEngine
     {
         var relative = NormalizeRestoreRelativePath(fileRelativePath);
         if (relative.Length == 0) throw new InvalidOperationException("No file named.");
+        WebDav.MountTrace.Note("finding the snapshot");
         var snapshot = await ResolveSnapshotIdAsync(
             backup, sourcePath, destination, storageName, revision, ct, expectedSnapshotId).ConfigureAwait(false);
+        WebDav.MountTrace.Note("checking the destination");
         await new CloudDestinationPreflight(_secrets).CheckAsync(destination, ct).ConfigureAwait(false);
         // Reads without a repository lock: keep cleanup out meanwhile (U159).
-        using var reading = await SnapshotReaders.HoldAsync(destination, storageName, SnapshotReaders.Kind.Restore, null, ct).ConfigureAwait(false);
+        WebDav.MountTrace.Note("holding the destination against cleanup");
+        using var reading = await SnapshotReaders.HoldAsync(destination, storageName, SnapshotReaders.Kind.Restore,
+            waiting => WebDav.MountTrace.Note("holding the destination against cleanup: " + waiting), ct).ConfigureAwait(false);
+        WebDav.MountTrace.Note("restic dump running");
         var srcPrefix = SourcePathToSnapshotPrefix(sourcePath);
         var path = "/" + (srcPrefix.Length > 0 ? srcPrefix + "/" : "") + relative;
         FileDumpStarted?.Invoke(path);
