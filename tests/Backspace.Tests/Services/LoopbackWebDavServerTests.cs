@@ -68,6 +68,43 @@ public sealed class LoopbackWebDavServerTests
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"http://127.0.0.1:{server.Port}/notes.txt")).StatusCode);
     }
 
+    /// <summary>U333: on GitHub's Linux machine the first file read through
+    /// the mount got no answer. A client sends PROPFIND with an XML body,
+    /// then its next request on the same connection: both are answered.</summary>
+    [Fact]
+    public async Task A_request_after_a_propfind_with_a_body_on_the_same_connection_is_answered()
+    {
+        var (ws, _) = Tree();
+        using var _ws = ws;
+        await using var server = new LoopbackWebDavServer(new DirectorySnapshotTreeProvider(Path.Combine(ws.Root, "tree")));
+        server.Start();
+        using var client = new System.Net.Sockets.TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, TestContext.Current.CancellationToken);
+        var stream = client.GetStream();
+        stream.ReadTimeout = 10_000;
+        var xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:propfind xmlns:D=\"DAV:\"><D:allprop/></D:propfind>";
+        var propfind = $"PROPFIND /{server.Secret}/ HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nDepth: 1\r\nContent-Type: application/xml\r\nContent-Length: {Encoding.UTF8.GetByteCount(xml)}\r\n\r\n{xml}";
+        var get = $"GET /{server.Secret}/notes.txt HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nRange: bytes=0-134217727\r\n\r\n";
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(propfind), TestContext.Current.CancellationToken);
+        var seen = new StringBuilder();
+        var buffer = new byte[65536];
+        async Task Until(string text)
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!seen.ToString().Contains(text, StringComparison.Ordinal))
+            {
+                var read = await stream.ReadAsync(buffer, limit.Token);
+                if (read == 0) break;
+                seen.Append(Encoding.UTF8.GetString(buffer, 0, read));
+            }
+            Assert.Contains(text, seen.ToString());
+        }
+        await Until("</D:multistatus>");
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(get), TestContext.Current.CancellationToken);
+        await Until("hello");
+        Assert.Contains("206", seen.ToString()[seen.ToString().LastIndexOf("HTTP/1.1", StringComparison.Ordinal)..]);
+    }
+
     [Theory]
     [InlineData("bytes=0-0", 10, 0, 0)]
     [InlineData("bytes=5-", 10, 5, 9)]
