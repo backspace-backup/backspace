@@ -79,7 +79,7 @@
                  starts with the letter, or with \ when any letter will do. -->
             <StackPanel Spacing="10" IsVisible="{Binding ShowVolumeMatch}">
               <TextBlock Classes="helper" TextWrapping="Wrap"
-                         Text="How Backspace recognises this drive. The drive's name is enough: Windows can give a removable drive a different letter each time. Add a letter only to require both. Picking a folder fills in its drive's name."/>
+                         Text="{x:Static vm:DestinationEditorViewModel.VolumeMatchHelp}"/>
               <!-- U116: both fields are shown, so a letter kept from an
                    import is visible and can be cleared. -->
               <Grid ColumnDefinitions="*,16,140">
@@ -87,7 +87,7 @@
                   <TextBlock Classes="label-caps" Text="DRIVE NAME (VOLUME LABEL)"/>
                   <TextBox x:Name="DriveNameBox" Text="{Binding ExpectedVolumeLabel}" PlaceholderText="e.g. My Passport"/>
                 </StackPanel>
-                <StackPanel Grid.Column="2" Spacing="6">
+                <StackPanel Grid.Column="2" Spacing="6" IsVisible="{x:Static vm:DestinationEditorViewModel.UsesDriveLetters}">
                   <TextBlock Classes="label-caps" Text="LETTER (OPTIONAL)"/>
                   <TextBox x:Name="DriveLetterBox" Text="{Binding ExpectedDriveLetter}" PlaceholderText="Any" MaxLength="3"/>
                 </StackPanel>

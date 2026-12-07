@@ -69,6 +69,14 @@ public static class ResticUriResolver
                 throw new System.IO.IOException("Expected external drive is not mounted: " + d.ExpectedVolumeLabel);
             path = RebaseDrivePath(path, mounted.MountedRoot);
         }
+        // macOS and Linux: the drive is found by its name wherever it is
+        // mounted this time (U341).
+        else if (d.Kind == DestinationKind.ExternalDrive && !OperatingSystem.IsWindows() && !string.IsNullOrWhiteSpace(d.ExpectedVolumeLabel))
+        {
+            var root = Platform.Unix.UnixDrives.Root(d.ExpectedVolumeLabel)
+                ?? throw new System.IO.IOException("Expected external drive is not mounted: " + d.ExpectedVolumeLabel);
+            path = root + Platform.Unix.UnixDrives.Split(path).Folder;
+        }
         // Preserve a drive root: C:\ is absolute, whereas C: is relative
         // to the process's current directory on that drive.
         if (!(path.Length == 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is ('\\' or '/')))

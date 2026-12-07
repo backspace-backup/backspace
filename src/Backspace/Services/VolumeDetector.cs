@@ -45,8 +45,16 @@ public static class VolumeDetector
         // let the orchestrator proceed with the rest of the path
         // verification (the destination path itself is canonicalised
         // by the resolver).
+        // macOS and Linux have no letters: a drive is the folder named after
+        // it where the system mounts it (U341). Without a name, nothing to check.
         if (!OperatingSystem.IsWindows())
-            return new(Verdict.Mounted, "Drive-letter / volume-label checks are Windows-only");
+        {
+            if (string.IsNullOrWhiteSpace(expectedVolumeLabel))
+                return new(Verdict.Mounted, "Drive letters don't apply on this system");
+            return Platform.Unix.UnixDrives.Root(expectedVolumeLabel) is { } root
+                ? new(Verdict.Mounted, $"Found the drive '{expectedVolumeLabel}' at {root}", root)
+                : new(Verdict.DriveNotAttached, $"No drive named '{expectedVolumeLabel}' is mounted");
+        }
 
         // If only a label is requested, scan all drives for it.
         if (string.IsNullOrWhiteSpace(expectedDriveLetter))
