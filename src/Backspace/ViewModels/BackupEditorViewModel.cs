@@ -62,7 +62,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     /// says why, instead of doing nothing.</summary>
     public static bool CanTellMetered => Services.MeteredNetworkWatchdog.IsSupportedOnThisPlatform;
     public static bool CannotTellMetered => !CanTellMetered;
-    public const string MeteredUnknown = "This computer doesn't tell programs whether a connection is metered (macOS, or Linux without NetworkManager), so Backspace can't wait for an unmetered one here.";
+    public const string MeteredUnknown = "This computer doesn't tell programs whether a connection is metered (Linux without NetworkManager), so Backspace can't wait for an unmetered one here.";
     partial void OnUseVssChanged(bool value) => VssDisabledAcknowledged = false;
     [ObservableProperty] private bool _excludeCloudFiles;
     [ObservableProperty] private string _keepPolicy;

@@ -12,10 +12,9 @@ namespace Backspace.Services.WebDav;
 /// <c>ISnapshotMountRegistry?</c> regardless of whether the
 /// concrete <see cref="MountedSnapshotRegistry"/> is present.
 ///
-/// macOS / Linux builds leave the property null because no mount
-/// implementation exists yet on those platforms; the UI binds
-/// IsVisible to a per-card flag so the "Mount" button just isn't
-/// rendered.
+/// Windows: <c>MountedSnapshotRegistry</c> (WinFsp). macOS and Linux:
+/// <see cref="Platform.Unix.UnixSnapshotMountRegistry"/> (loopback WebDAV
+/// mounted by the system, U333).
 /// </summary>
 public interface ISnapshotMountRegistry
 {

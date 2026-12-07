@@ -66,4 +66,18 @@ public sealed class UnixConditionsTests
         if (OperatingSystem.IsWindows()) { Assert.Null(onBattery); return; }
         Assert.NotNull(onBattery);
     }
+
+    /// <summary>U335: macOS answers through its Network framework (the
+    /// callback block built by hand); GitHub's Mac is on an ordinary wired
+    /// connection, so not metered, and the answer says why.</summary>
+    [Fact]
+    public void Macos_says_whether_the_connection_is_metered()
+    {
+        if (!OperatingSystem.IsMacOS()) { Assert.Null(MacNetworkPath.Metered()); return; }
+        Assert.False(UnixConditions.Metered());
+        Assert.True(UnixConditions.CanTellMetered);
+        Assert.Equal("an ordinary connection", MacNetworkPath.Detail);
+        // Asked again, the running monitor answers at once.
+        Assert.False(MacNetworkPath.Metered());
+    }
 }

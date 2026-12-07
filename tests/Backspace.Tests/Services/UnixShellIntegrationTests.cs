@@ -1,0 +1,131 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using Backspace.Services.Platform.Unix;
+using Backspace.Tests.TestHelpers;
+using Xunit;
+
+namespace Backspace.Tests.Services;
+
+/// <summary>U336 (owner, 7 December 2026: "Address ALL the gaps"): no
+/// right-click "Restore an older version" on macOS and Linux. Each entry is
+/// run here the way its file manager runs it, with a stand-in Backspace that
+/// writes down the arguments it got.</summary>
+public sealed class UnixShellIntegrationTests
+{
+    private static string Run(string program, string workingDirectory, params string[] args)
+    {
+        var start = new ProcessStartInfo(program) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = workingDirectory };
+        foreach (var a in args) start.ArgumentList.Add(a);
+        return Start(start);
+    }
+
+    private static string Start(ProcessStartInfo start)
+    {
+        using var p = Process.Start(start)!;
+        var output = p.StandardOutput.ReadToEndAsync();
+        var error = p.StandardError.ReadToEndAsync();
+        Assert.True(p.WaitForExit(60_000), "timed out");
+        return output.Result + error.Result;
+    }
+
+    /// <summary>A stand-in Backspace, in a folder with a quote and a space in
+    /// its name, that records its arguments one per line.</summary>
+    private static (string Executable, string Record) StandIn(TempWorkspace ws)
+    {
+        var folder = Path.Combine(ws.Root, "Bob's Apps");
+        Directory.CreateDirectory(folder);
+        var record = Path.Combine(ws.Root, "args.txt");
+        var exe = Path.Combine(folder, "Backspace");
+        File.WriteAllText(exe, $"#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{record}'\n");
+        File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return (exe, record);
+    }
+
+    [Fact]
+    public void Linux_entries_are_written_removed_and_pass_the_chosen_file()
+    {
+        using var ws = new TempWorkspace("shell-linux");
+        var saved = UnixShellIntegration.Home;
+        try
+        {
+            UnixShellIntegration.Home = Path.Combine(ws.Root, "home");
+            var exe = OperatingSystem.IsWindows() ? @"/opt/Bob's Apps/Backspace" : StandIn(ws).Executable;
+            Assert.False(UnixShellIntegration.IsInstalled(mac: false));
+            UnixShellIntegration.Install(exe, mac: false);
+            Assert.True(UnixShellIntegration.IsInstalled(mac: false));
+            foreach (var entry in UnixShellIntegration.Entries(mac: false)) Assert.True(File.Exists(entry), entry);
+
+            var dolphin = File.ReadAllText(UnixShellIntegration.DolphinMenu);
+            Assert.Contains("Exec=\"" + exe + "\" --restore-prompt %f", dolphin);
+            Assert.Contains("Name=Restore an older version (Backspace)", dolphin);
+            Assert.Contains("Exec=\"" + exe + "\" --restore-prompt %F", File.ReadAllText(UnixShellIntegration.NemoAction));
+            Assert.Equal("\"a\\$b\\\"c\"", UnixShellIntegration.DesktopQuote("a$b\"c"));
+
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.True(File.GetUnixFileMode(UnixShellIntegration.NautilusScript).HasFlag(UnixFileMode.UserExecute));
+                Assert.True(File.GetUnixFileMode(UnixShellIntegration.DolphinMenu).HasFlag(UnixFileMode.UserExecute));
+                var record = Path.Combine(ws.Root, "args.txt");
+                // GNOME Files: the selection, one path per line, in its variable.
+                var chosen = Path.Combine(ws.Root, "My \"Tax\" $files", "2025.pdf");
+                var start = new ProcessStartInfo(UnixShellIntegration.NautilusScript) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = ws.Root };
+                start.Environment["NAUTILUS_SCRIPT_SELECTED_FILE_PATHS"] = chosen + "\n" + Path.Combine(ws.Root, "other.txt") + "\n";
+                Start(start);
+                Assert.Equal(["--restore-prompt", chosen], File.ReadAllLines(record));
+                // Nothing selected: the folder the window shows.
+                File.Delete(record);
+                Run(UnixShellIntegration.CajaScript, ws.Root);
+                Assert.Equal(["--restore-prompt", ws.Root], File.ReadAllLines(record));
+            }
+
+            // Something else of the person's in the same folder stays.
+            var mine = Path.Combine(Path.GetDirectoryName(UnixShellIntegration.NautilusScript)!, "my own script");
+            File.WriteAllText(mine, "#!/bin/sh\n");
+            Assert.True(UnixShellIntegration.Uninstall(mac: false));
+            foreach (var entry in UnixShellIntegration.Entries(mac: false)) Assert.False(File.Exists(entry), entry);
+            Assert.True(File.Exists(mine));
+        }
+        finally { UnixShellIntegration.Home = saved; }
+    }
+
+    /// <summary>The Finder Quick Action: on GitHub's Mac, plutil accepts both
+    /// files and Automator itself runs the workflow with a chosen file, which
+    /// reaches Backspace as --restore-prompt and the path.</summary>
+    [Fact]
+    public void Macos_quick_action_runs_with_the_chosen_file()
+    {
+        using var ws = new TempWorkspace("shell-mac");
+        var saved = UnixShellIntegration.Home;
+        try
+        {
+            UnixShellIntegration.Home = Path.Combine(ws.Root, "home");
+            var exe = OperatingSystem.IsWindows() ? "/Applications/Bob's Apps/Backspace.app/Contents/MacOS/Backspace" : StandIn(ws).Executable;
+            UnixShellIntegration.Install(exe, mac: true);
+            var contents = Path.Combine(UnixShellIntegration.MacWorkflow, "Contents");
+            Assert.EndsWith(Path.Combine("Library", "Services", "Restore an older version (Backspace).workflow"), UnixShellIntegration.MacWorkflow);
+            var info = File.ReadAllText(Path.Combine(contents, "Info.plist"));
+            Assert.Contains("<string>Restore an older version (Backspace)</string>", info);
+            Assert.Contains("<string>public.item</string>", info);
+            var document = File.ReadAllText(Path.Combine(contents, "document.wflow"));
+            Assert.Contains("com.apple.Automator.servicesMenu", document);
+            // The quote in "Bob's Apps" survives the shell and the XML.
+            Assert.Contains("Bob&apos;\\&apos;&apos;s Apps", document);
+
+            if (OperatingSystem.IsMacOS())
+            {
+                Assert.Contains("OK", Run("plutil", ws.Root, "-lint", Path.Combine(contents, "Info.plist")));
+                Assert.Contains("OK", Run("plutil", ws.Root, "-lint", Path.Combine(contents, "document.wflow")));
+                var chosen = Path.Combine(ws.Root, "Tax 2025.pdf");
+                File.WriteAllText(chosen, "");
+                var output = Run("/usr/bin/automator", ws.Root, "-i", chosen, UnixShellIntegration.MacWorkflow);
+                var record = Path.Combine(ws.Root, "args.txt");
+                Assert.True(File.Exists(record), "Automator didn't run the step: " + output);
+                Assert.Equal(["--restore-prompt", chosen], File.ReadAllLines(record));
+            }
+            Assert.True(UnixShellIntegration.Uninstall(mac: true));
+            Assert.False(Directory.Exists(UnixShellIntegration.MacWorkflow));
+        }
+        finally { UnixShellIntegration.Home = saved; }
+    }
+}

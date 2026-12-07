@@ -1,31 +1,27 @@
+using System;
 using Backspace.Services.Platform;
 
 namespace Backspace.Services;
 
 /// <summary>
-/// Cross-platform shell-integration facade. On Windows, registers the
-/// "Restore an older version with Backspace" right-click verb under
-/// HKCU. On macOS / Linux the file-manager extension story is per-host
-/// (Finder Quick Actions, Nautilus / Dolphin / Thunar plugins) and
-/// outside the scope of v1 — this class returns false from
-/// <see cref="IsInstalled"/>, <see cref="Install"/>, and
-/// <see cref="Uninstall"/> so the UI naturally hides the offer.
+/// "Restore an older version (Backspace)" in the file manager's right-click
+/// menu. Windows: a verb under HKCU for Explorer. macOS: a Finder Quick
+/// Action; Linux: GNOME Files, Dolphin, Nemo and Caja entries (U336,
+/// <see cref="Platform.Unix.UnixShellIntegration"/>). All per-user, no
+/// administrator needed.
 /// </summary>
 public static class ShellIntegrationService
 {
-    /// <summary>
-    /// True iff the current platform supports installing a shell
-    /// integration. Drives whether onboarding/settings show the
-    /// "Add right-click restore" toggle at all.
-    /// </summary>
-    public static bool IsSupportedOnThisPlatform => PlatformInfo.IsWindows;
+    /// <summary>Every system Backspace runs on has a right-click entry.</summary>
+    public static bool IsSupportedOnThisPlatform => true;
 
     public static bool IsInstalled()
     {
 #if WINDOWS
         if (PlatformInfo.IsWindows) return Platform.Windows.WindowsShellIntegration.IsInstalled();
 #endif
-        return false;
+        if (PlatformInfo.IsWindows) return false;
+        return Platform.Unix.UnixShellIntegration.IsInstalled();
     }
 
     public static bool Install()
@@ -33,7 +29,18 @@ public static class ShellIntegrationService
 #if WINDOWS
         if (PlatformInfo.IsWindows) return Platform.Windows.WindowsShellIntegration.Install();
 #endif
-        return false;
+        if (PlatformInfo.IsWindows) return false;
+        try
+        {
+            if (Environment.ProcessPath is not { Length: > 0 } executable) return false;
+            Platform.Unix.UnixShellIntegration.Install(executable);
+            return true;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            AppLogger.For(nameof(ShellIntegrationService)).Warning(ex, "Could not add the right-click entry");
+            return false;
+        }
     }
 
     public static bool Uninstall()
@@ -41,17 +48,19 @@ public static class ShellIntegrationService
 #if WINDOWS
         if (PlatformInfo.IsWindows) return Platform.Windows.WindowsShellIntegration.Uninstall();
 #endif
-        return false;
+        if (PlatformInfo.IsWindows) return false;
+        try { return Platform.Unix.UnixShellIntegration.Uninstall(); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            AppLogger.For(nameof(ShellIntegrationService)).Warning(ex, "Could not remove the right-click entry");
+            return false;
+        }
     }
 
     /// <summary>
     /// Idempotent sweep of stale shell-integration verbs from previous
-    /// Backspace dev builds (the "Backspace, no icon" entry users
-    /// reported) and from the predecessor app Duplimate (whose
-    /// "DuplimateRestore" verb is still registered under HKCU on
-    /// upgraded installs). Run unconditionally on app startup so the
-    /// user doesn't have to actively reinstall the integration to
-    /// get the stale entries removed.
+    /// Backspace dev builds and from the predecessor app Duplimate, on
+    /// Windows. Nothing older exists to sweep on macOS and Linux.
     /// </summary>
     public static void CleanLegacyEntries()
     {
@@ -59,4 +68,9 @@ public static class ShellIntegrationService
         if (PlatformInfo.IsWindows) Platform.Windows.WindowsShellIntegration.CleanLegacyEntries();
 #endif
     }
+
+    /// <summary>The menu's name on this system, for the settings.</summary>
+    public static string MenuName => PlatformInfo.IsWindows ? "Explorer's right-click menu"
+        : PlatformInfo.IsMacOS ? "Finder's right-click menu (Quick Actions)"
+        : "the file manager's right-click menu (GNOME Files, Dolphin, Nemo, Caja)";
 }

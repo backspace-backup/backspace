@@ -151,6 +151,10 @@ public static class ServiceLocator
         if (OperatingSystem.IsWindows())
             SnapshotMounts = new WebDav.MountedSnapshotRegistry();
 #endif
+        // macOS and Linux: the same tree over loopback WebDAV, mounted by the
+        // system (U333).
+        if (!OperatingSystem.IsWindows())
+            SnapshotMounts = new Platform.Unix.UnixSnapshotMountRegistry();
 
         Initialized = true;
 #if WINDOWS

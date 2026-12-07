@@ -34,13 +34,8 @@ What macOS and Linux don't have yet. Each is a Review desk record.
 | Gap | Windows | macOS and Linux now |
 |---|---|---|
 | Background service (U332) | Backups run in a system service, before sign-in and for folders this account can't read | The app runs them, started at sign-in (LaunchAgent, XDG autostart) |
-| Opening a backup as a drive (U333) | WinFsp mount | Not offered |
 | Online-only cloud files (U334) | Skipped without downloading (Backspace's restic) | macOS File Provider files are read, which downloads them |
-| Metered connection on macOS (U335) | Detected | Linux: NetworkManager's answer. macOS: the box is greyed with the reason |
-| Explorer right-click menu (U336) | "Back up with Backspace" | Not offered (Finder, Files) |
-| Alert sounds (U337) | System sounds | Silent; the notification still shows |
 | Snapshots of open files (U338) | Windows shadow copies | Files are read as they are (APFS, btrfs and LVM snapshots not used) |
-| Remove from this computer (U339) | Settings removes the service, tasks and files | Not offered |
 
 ## Register
 
@@ -77,13 +72,18 @@ listed.
 | `Services/KillOnExitJobObject.cs` | 2 | No job object; `OwnedProcessRegistry` ends what an earlier run left |
 | `Services/LogStore.cs` | 6 | No service logs to merge (U332); paths compared with case |
 | `Services/MaintenanceCoordinator.cs` | 1 | No service lock folder (U332) |
-| `Services/MeteredNetworkWatchdog.cs` | 4 | Linux: NetworkManager, looked at every minute; macOS: not available (gap U335) |
-| `Services/NotificationService.cs` | 5 | No sounds (gap U337); the window shows as on Windows |
+| `Services/MeteredNetworkWatchdog.cs` | 4 | Linux: NetworkManager; macOS: the Network framework (expensive or Low Data Mode, `MacNetworkPath`); looked at every minute |
+| `Services/NotificationService.cs` | 5 | System alert sounds: afplay on macOS, the freedesktop theme on Linux (`UnixSounds`); the window shows as on Windows |
 | `Services/OwnedProcessRegistry.cs` | 2 | The program path from the process itself |
 | `Services/PickerExclusions.cs` | 1 | Rules name a folder from `/` (U331) |
 | `Services/Platform/PlatformInfo.cs` | 3 | Where the system is named |
 | `Services/Platform/Unix/FileKeySecretsEncryption.cs` | 4 | The macOS and Linux key storage itself |
-| `Services/Platform/Unix/UnixConditions.cs` | 3 | AC power and metered connection on macOS and Linux (U331) |
+| `Services/Platform/Unix/UnixConditions.cs` | 6 | AC power and metered connection on macOS and Linux (U331, U335) |
+| `Services/Platform/Unix/MacNetworkPath.cs` | 1 | macOS only: the Network framework's expensive and constrained flags (U335) |
+| `Services/Platform/Unix/UnixPcRemoval.cs` | 1 | Wording for macOS or Linux; the same steps on both (U339) |
+| `Services/Platform/Unix/UnixShellIntegration.cs` | 4 | Finder Quick Action on macOS; GNOME Files, Dolphin, Nemo and Caja entries on Linux (U336) |
+| `Services/Platform/Unix/UnixSnapshotMountRegistry.cs` | 7 | macOS: its WebDAV client; Linux: rclone through FUSE (U333) |
+| `Services/Platform/Unix/UnixSounds.cs` | 2 | afplay on macOS; the freedesktop sound theme on Linux (U337) |
 | `Services/RcloneConfigBuilder.cs` | 2 | The file private to the account |
 | `Services/RecommendedFilters.cs` | 2 | The recommended rules in each system's folders |
 | `Services/ResticEngine.Direct.cs` | 5 | No shadow copies (U338) or online-only count (U334) |
@@ -92,10 +92,10 @@ listed.
 | `Services/ResticUriResolver.cs` | 1 | A drive is a folder under `/Volumes` or `/media`, not a label to look up |
 | `Services/RestoreOutputTransaction.cs` | 5 | Paths compared with case |
 | `Services/SecretsStore.cs` | 2 | The vault private to the account |
-| `Services/ServiceLocator.cs` | 4 | No snapshot mounts (U333) or service activity (U332) |
+| `Services/ServiceLocator.cs` | 5 | Snapshot mounts through `UnixSnapshotMountRegistry` (U333); no service activity (U332) |
 | `Services/ServiceMeasuredSizes.cs` | 2 | No service sizes (U332) |
 | `Services/SessionTaskControl.cs` | 9 | No service (U332); sign-in sessions not read |
-| `Services/ShellIntegrationService.cs` | 9 | Not offered (gap U336) |
+| `Services/ShellIntegrationService.cs` | 13 | Finder Quick Action and Linux file-manager entries (`UnixShellIntegration`, U336) |
 | `Services/SignInStart.cs` | 5 | macOS: a LaunchAgent; Linux: XDG autostart |
 | `Services/SingleInstanceCoordinator.cs` | 3 | The mutex name without `Local\`; paths with case |
 | `Services/SleepWake.cs` | 10 | Each system's two clocks (U330) |
@@ -119,14 +119,14 @@ listed.
 | `Services/WindowsUpdateRuntime.cs` | 13 | Installs in place, the macOS bundle as a whole; no recovery launcher needed |
 | `ViewModels/AdministratorAccessChoice.cs` | 1 | Not offered: no service (U332) |
 | `ViewModels/BackgroundBackupViewModel.cs` | 2 | Says the service is Windows only (U332) |
-| `ViewModels/BackupCardViewModel.cs` | 7 | No service runs (U332) or mounts (U333) |
+| `ViewModels/BackupCardViewModel.cs` | 8 | Mount opens in Finder or the file manager (U333); no service runs (U332) |
 | `ViewModels/BackupEditorViewModel.cs` | 2 | No shadow-copy warning (U338); rule examples from `/` |
 | `ViewModels/BackupsViewModel.cs` | 8 | No administrator access or service runs (U332) |
 | `ViewModels/DestinationEditorViewModel.cs` | 3 | No mapped drive letters or service (U332) |
 | `ViewModels/LogsViewModel.cs` | 7 | No service runs (U332) |
 | `ViewModels/MainWindowViewModel.cs` | 1 | No shadow-copy warning (U338) |
 | `ViewModels/ManualRunConditions.cs` | 2 | Looks every 15 seconds instead of waiting for Windows' power and network notifications |
-| `ViewModels/SettingsViewModel.cs` | 4 | Sign-in start paths with case; Remove from this computer not offered (gap U339) |
+| `ViewModels/SettingsViewModel.cs` | 8 | Sign-in start paths with case; Remove from this computer through `UnixPcRemoval` (U339) |
 | `ViewModels/WindowsUpdateViewModel.cs` | 2 | Updates on all three; the macOS wording names the menu bar |
 | `Views/DisplayClock.cs` | 1 | Windows rendering fix; not needed |
 | `Views/FrameLoop.cs` | 2 | Windows rendering fix; not needed |

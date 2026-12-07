@@ -138,6 +138,14 @@
                        Text="{Binding StartAtSignInDetail}"/>
           </StackPanel>
           <StackPanel Spacing="4">
+            <CheckBox x:Name="RightClickRestoreBox" IsChecked="{Binding RightClickRestore}"
+                      Content="{Binding RightClickRestoreLabel}"/>
+            <TextBlock Classes="helper" TextWrapping="Wrap" Margin="28,0,0,0"
+                       Text="Right-click a file or folder to pick an older version of it to restore, without opening Backspace first."/>
+            <TextBlock Classes="helper" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource BS.Brush.Danger}"
+                       Text="{Binding RightClickRestoreDetail}" IsVisible="{Binding RightClickRestoreDetail, Converter={x:Static vm:NotEmpty.To}}"/>
+          </StackPanel>
+          <StackPanel Spacing="4">
             <CheckBox IsChecked="{Binding MinimizeToTrayOnClose}"
                       Content="When I close the window, keep Backspace running in the tray"/>
             <TextBlock Classes="helper" TextWrapping="Wrap" Margin="28,0,0,0"
@@ -847,13 +855,13 @@
 
       <Border Classes="settings-card" Padding="20" IsVisible="{Binding CanRemoveFromPc}">
         <StackPanel Spacing="12">
-          <TextBlock Classes="section-title" Text="Remove Backspace from this PC" Margin="0"/>
+          <TextBlock Classes="section-title" Text="{Binding RemoveFromPcTitle}" Margin="0"/>
           <TextBlock Classes="helper" TextWrapping="Wrap"
-                     Text="Removes the background service, the sign-in entry, the Explorer menu entry and Backspace's engines and caches, then quits. Your settings, saved sign-ins and backups are kept."/>
-          <CheckBox IsChecked="{Binding AlsoUninstallWinFsp}"
+                     Text="{Binding RemoveFromPcHelper}"/>
+          <CheckBox IsChecked="{Binding AlsoUninstallWinFsp}" IsVisible="{Binding CanUninstallWinFsp}"
                     Content="Also uninstall WinFsp, the driver that mounts backups as drives (other apps may use it)"/>
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <Button Classes="danger" Content="Remove from this PC…" Command="{Binding RemoveFromPcCommand}"
+            <Button Classes="danger" Content="{Binding RemoveFromPcButton}" Command="{Binding RemoveFromPcCommand}"
                     IsEnabled="{Binding !RemovingFromPc}"/>
             <TextBlock Classes="helper" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding RemoveFromPcStatus}"
                        IsVisible="{Binding RemoveFromPcStatus, Converter={x:Static vm:NotEmpty.To}}"/>

@@ -56,9 +56,9 @@ internal static class Program
             catch (Exception ex) { Console.Error.WriteLine("Starting in the tray although the Quit state could not be checked: " + ex.Message); }
             StartedInBackground = true;
         }
+        if (args.Length == 2 && args[0] == Services.LocalFilesRemoval.ForgetArgument)
+            return int.TryParse(args[1], out var parent) ? Services.LocalFilesRemoval.ForgetLocalFiles(parent) : 2;
 #if WINDOWS
-        if (args.Length == 2 && args[0] == Services.Platform.Windows.WindowsPcRemoval.ForgetArgument)
-            return int.TryParse(args[1], out var parent) ? Services.Platform.Windows.WindowsPcRemoval.ForgetLocalFiles(parent) : 2;
         if (args.Length > 0 && args[0] == Services.Platform.Windows.SystemService.HostArgument)
         {
             if (args.Length != 2) return 2;

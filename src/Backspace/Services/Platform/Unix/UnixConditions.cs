@@ -15,9 +15,9 @@ namespace Backspace.Services.Platform.Unix;
 /// <item>Power, Linux: the power supplies the kernel lists
 /// (<c>/sys/class/power_supply</c>); macOS: <c>pmset -g ps</c>.</item>
 /// <item>Metered, Linux: NetworkManager's own answer (its <c>Metered</c>
-/// property, set by the person or guessed from a phone's hotspot). macOS
-/// doesn't tell programs outside its own frameworks; there, and on Linux
-/// without NetworkManager, the box is greyed with the reason
+/// property, set by the person or guessed from a phone's hotspot); macOS: its
+/// Network framework (an expensive or constrained path, <see cref="MacNetworkPath"/>).
+/// On Linux without NetworkManager the box is greyed with the reason
 /// (<see cref="CanTellMetered"/>).</item>
 /// </list>
 /// Null means "can't be told": treated as plugged in and unmetered.
@@ -67,6 +67,7 @@ internal static class UnixConditions
     /// doesn't say.</summary>
     internal static bool? Metered()
     {
+        if (OperatingSystem.IsMacOS()) return MacNetworkPath.Metered();
         if (!OperatingSystem.IsLinux()) return null;
         return Run("dbus-send", "--system", "--print-reply", "--reply-timeout=3000", "--dest=org.freedesktop.NetworkManager",
             "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties.Get",
@@ -109,6 +110,8 @@ internal static class UnixConditions
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }
     }
 
+    private static string Why() => OperatingSystem.IsMacOS() ? "macOS says: " + MacNetworkPath.Detail : "NetworkManager says the connection is metered";
+
     /// <summary>The metered watch of a running backup: a look every
     /// <see cref="MeteredNetworkWatchdog.PollWhenUnmeteredSeconds"/>, as on
     /// Windows between its notifications.</summary>
@@ -118,14 +121,15 @@ internal static class UnixConditions
         while (!ct.IsCancellationRequested)
         {
             var now = Metered() ?? false;
-            host.RaiseStatus(now ? "NetworkManager: metered" : "NetworkManager: not metered");
+            var source = OperatingSystem.IsMacOS() ? "macOS: " + MacNetworkPath.Detail : now ? "NetworkManager: metered" : "NetworkManager: not metered";
+            host.RaiseStatus(source);
             if (now != last)
             {
                 last = now;
                 if (now)
                 {
-                    host.Logger.Warning("Metered network detected — backup will be aborted: {Detail}", "NetworkManager says the connection is metered");
-                    host.RaiseMeteredDetected("NetworkManager says the connection is metered");
+                    host.Logger.Warning("Metered network detected — backup will be aborted: {Detail}", Why());
+                    host.RaiseMeteredDetected(Why());
                 }
             }
             try { await Task.Delay(TimeSpan.FromSeconds(now ? host.PollWhenMeteredSeconds : host.PollWhenUnmeteredSeconds), ct).ConfigureAwait(false); }
