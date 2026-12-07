@@ -52,6 +52,15 @@ want one), then the folder on it, which starts with the letter (`M:\`) or with
 `\` when any letter will do. **Browse** refuses a folder on another drive than
 the one named, or on another letter than the one set. Its suggested name shows
 the drive as Windows does: `External - \Backup\Backspace (My Passport)`.
+
+On a Mac and on Linux, drives have no letters: a drive is the folder named
+after it where the system mounts it (`/Volumes` on a Mac; `/media`,
+`/run/media` or `/mnt` on Linux). The destination asks for the drive's name
+only, which picking a folder on it fills in, and Backspace finds the drive by
+that name wherever it is mounted. While it isn't plugged in, its backups are
+skipped and say so; nothing is written to a folder of that name on the
+computer's own disk.
+
 Every password field has an eye that shows what you typed or pasted.
 
 Backspace never starts a backup over on the wrong drive or network share. The

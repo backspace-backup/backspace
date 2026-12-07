@@ -83,6 +83,7 @@ history when they end.
 | `Services/Platform/Unix/UnixConditions.cs` | 6 | AC power and metered connection on macOS and Linux (U331, U335) |
 | `Services/Platform/Unix/MacDataless.cs` | 1 | macOS only: the SF_DATALESS flag of File Provider files (U334) |
 | `Services/Platform/Unix/MacNetworkPath.cs` | 1 | macOS only: the Network framework's expensive and constrained flags (U335) |
+| `Services/Platform/Unix/UnixDrives.cs` | 3 | Where macOS and Linux mount external drives (U341) |
 | `Services/Platform/Unix/UnixPcRemoval.cs` | 1 | Wording for macOS or Linux; the same steps on both (U339) |
 | `Services/Platform/Unix/UnixBackgroundService.cs` | 4 | systemd service on Linux, launch daemon on macOS (U332) |
 | `Services/Platform/Unix/UnixSessionReader.cs` | 7 | Linux login sessions; the macOS login window (U332) |
@@ -94,7 +95,7 @@ history when they end.
 | `Services/ResticEngine.Direct.cs` | 5 | Online-only files counted on macOS (U334); no shadow copies (U338) |
 | `Services/ResticEngine.cs` | 14 | Paths compared with case; online-only files skipped on macOS (U334); no shadow-copy flags (U338); files private to the account |
 | `Services/ResticRunner.cs` | 8 | restic is stopped with signals instead of a console break and job object |
-| `Services/ResticUriResolver.cs` | 1 | A drive is a folder under `/Volumes` or `/media`, not a label to look up |
+| `Services/ResticUriResolver.cs` | 2 | An external drive is found by its name under `/Volumes`, `/media`, `/run/media` or `/mnt` (`UnixDrives`, U341) |
 | `Services/RestoreOutputTransaction.cs` | 5 | Paths compared with case |
 | `Services/SecretsStore.cs` | 2 | The vault private to the account |
 | `Services/ServiceLocator.cs` | 5 | Snapshot mounts through `UnixSnapshotMountRegistry` (U333); no service activity (U332) |
@@ -110,7 +111,7 @@ history when they end.
 | `Services/UpdateChecker.cs` | 1 | Installs where it can; otherwise says an update is out |
 | `Services/VaultGate.cs` | 1 | No service to unlock (U332) |
 | `Services/VaultKeyCache.cs` | 3 | The file key store, private to the account |
-| `Services/VolumeDetector.cs` | 1 | No drive letters or labels to check |
+| `Services/VolumeDetector.cs` | 1 | No drive letters; the drive is the mounted folder named after it (U341) |
 | `Services/TreeWalk.cs` | 1 | macOS: a dataless file is listed as online-only, as on Windows (U334); Linux has none |
 | `Services/VssElevationCoordinator.cs` | 2 | No shadow copies (U338) |
 | `Services/VssElevationPolicy.cs` | 4 | No shadow copies (U338) |
@@ -128,7 +129,7 @@ history when they end.
 | `ViewModels/BackupCardViewModel.cs` | 8 | Mount opens in Finder or the file manager (U333); no service runs (U332) |
 | `ViewModels/BackupEditorViewModel.cs` | 6 | Online-only option on macOS, not on Linux (none there, U334); no shadow-copy option or warning (U338); rule examples from `/`; the recommended groups of Windows' own files hidden there (they are empty), the caches group described as it is there |
 | `ViewModels/BackupsViewModel.cs` | 8 | No administrator access or service runs (U332) |
-| `ViewModels/DestinationEditorViewModel.cs` | 3 | No mapped drive letters or service (U332) |
+| `ViewModels/DestinationEditorViewModel.cs` | 6 | No mapped drive letters or service (U332); an external drive is known by its name, no letter box (U341) |
 | `ViewModels/LogsViewModel.cs` | 7 | No service runs (U332) |
 | `ViewModels/MainWindowViewModel.cs` | 1 | No shadow-copy warning (U338) |
 | `ViewModels/ManualRunConditions.cs` | 2 | Looks every 15 seconds instead of waiting for Windows' power and network notifications |

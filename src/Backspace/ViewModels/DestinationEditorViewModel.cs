@@ -340,12 +340,23 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     private bool _syncingDrivePath;
 
     /// <summary>What the folder starts with: the letter's root ("M:\") when
-    /// a letter is set, otherwise "\": whatever letter the drive gets.</summary>
-    public string DriveRootLabel => LetterRoot() ?? "\\";
+    /// a letter is set, otherwise "\": whatever letter the drive gets.
+    /// On macOS and Linux, the folder the drive is mounted at (U341).</summary>
+    public string DriveRootLabel => UsesDriveLetters ? LetterRoot() ?? "\\" : StorageRoot();
+
+    /// <summary>Drives have letters on Windows only; on macOS and Linux a
+    /// drive is known by its name (U341).</summary>
+    public static bool UsesDriveLetters => OperatingSystem.IsWindows();
+    public static string VolumeMatchHelp => UsesDriveLetters
+        ? "How Backspace recognises this drive. The drive's name is enough: Windows can give a removable drive a different letter each time. Add a letter only to require both. Picking a folder fills in its drive's name."
+        : OperatingSystem.IsMacOS()
+            ? "How Backspace recognises this drive: by its name, as Finder shows it under Locations. Picking a folder fills it in. Backups wait while the drive isn't plugged in."
+            : "How Backspace recognises this drive: by its name, wherever the system mounts it (/media, /run/media or /mnt). Picking a folder fills it in. Backups wait while the drive isn't plugged in.";
 
     /// <summary>"M:\" for a letter typed as m, M:, M:\ or M; null without one.</summary>
     private string? LetterRoot()
     {
+        if (!UsesDriveLetters) return null;
         var l = (ExpectedDriveLetter ?? "").Trim().TrimEnd('\\', '/').TrimEnd(':');
         return l.Length == 1 && char.IsAsciiLetter(l[0]) ? char.ToUpperInvariant(l[0]) + ":\\" : null;
     }
@@ -353,6 +364,10 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// <summary>The drive root the saved path starts with.</summary>
     private string StorageRoot()
     {
+        if (!UsesDriveLetters)
+            return string.IsNullOrWhiteSpace(ExpectedVolumeLabel)
+                ? _driveRoot ?? "/"
+                : Services.Platform.Unix.UnixDrives.Root(ExpectedVolumeLabel) ?? Services.Platform.Unix.UnixDrives.DefaultRoot(ExpectedVolumeLabel);
         if (LetterRoot() is { } letter) return letter;
         if (_driveRoot is { Length: > 0 } root) return root;
         if (!string.IsNullOrWhiteSpace(ExpectedVolumeLabel)
@@ -364,6 +379,11 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     private static (string? Root, string Folder) SplitDrivePath(string? path)
     {
         var p = (path ?? "").Trim();
+        if (!UsesDriveLetters)
+        {
+            var (root, _, folder) = Services.Platform.Unix.UnixDrives.Split(p);
+            return (root, folder);
+        }
         if (p.Length >= 2 && char.IsAsciiLetter(p[0]) && p[1] == ':')
             return (char.ToUpperInvariant(p[0]) + ":\\", p[2..].TrimStart('\\', '/').TrimEnd('\\', '/'));
         return (null, p.TrimStart('\\', '/').TrimEnd('\\', '/'));
@@ -586,6 +606,9 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         get
         {
             var label = ExpectedVolumeLabel?.Trim();
+            if (!UsesDriveLetters)
+                return string.IsNullOrEmpty(label) ? "Add the drive's name so Backspace can recognise it."
+                    : $"Backs up to the drive named “{label}”, wherever it is mounted.";
             var letter = string.IsNullOrWhiteSpace(ExpectedDriveLetter) ? null : ExpectedDriveLetter.Trim().TrimEnd('\\', ':').ToUpperInvariant() + ":";
             return (string.IsNullOrEmpty(label), letter is null) switch
             {
@@ -602,6 +625,12 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         OnPropertyChanged(nameof(VolumeMatchSummary));
         RefreshSuggestedName();
         if (!string.IsNullOrWhiteSpace(value)) DriveHasNoName = false;
+        // The drive's folder follows its name on macOS and Linux (U341).
+        if (!UsesDriveLetters && Kind == DestinationKind.ExternalDrive)
+        {
+            OnPropertyChanged(nameof(DriveRootLabel));
+            SyncPathFromDrive();
+        }
     }
     partial void OnExpectedDriveLetterChanged(string? value)
     {
@@ -632,6 +661,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// it isn't ready. Tests stand in a drive without a name.</summary>
     internal static Func<string, string?> VolumeLabelReader = root =>
     {
+        // macOS and Linux: the folder the drive is mounted at is its name (U341).
+        if (!UsesDriveLetters) return Services.Platform.Unix.UnixDrives.Split(root).Name;
         var drive = new System.IO.DriveInfo(root);
         return drive.IsReady ? drive.VolumeLabel : null;
     };
@@ -650,7 +681,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     {
         try
         {
-            var root = System.IO.Path.GetPathRoot(path);
+            var root = UsesDriveLetters ? System.IO.Path.GetPathRoot(path) : SplitDrivePath(path).Root;
             if (string.IsNullOrEmpty(root)) return;
             // UNC paths (\\server\share) aren't volumes with labels.
             if (root.StartsWith(@"\\")) return;
@@ -788,7 +819,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     internal string? PickedOnAnotherDrive(string path)
     {
         var (root, _) = SplitDrivePath(path);
-        if (root is null) return "Pick a folder on a drive (a path that starts with its letter).";
+        if (root is null) return UsesDriveLetters ? "Pick a folder on a drive (a path that starts with its letter)."
+            : OperatingSystem.IsMacOS() ? "Pick a folder on an external drive (under /Volumes)." : "Pick a folder on an external drive (under /media, /run/media or /mnt).";
         if (LetterRoot() is { } letter && !string.Equals(letter, root, StringComparison.OrdinalIgnoreCase))
             return $"This folder is on {root.TrimEnd('\\')}, but the drive's letter is set to {letter.TrimEnd('\\')}. Pick a folder on {letter.TrimEnd('\\')}, or clear the letter.";
         var label = ExpectedVolumeLabel?.Trim();
@@ -1386,7 +1418,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         {
             if (string.IsNullOrWhiteSpace(ExpectedVolumeLabel) && LetterRoot() is null)
             {
-                PathError = "Enter the drive's name (or its letter), so Backspace can recognise the drive.";
+                PathError = UsesDriveLetters ? "Enter the drive's name (or its letter), so Backspace can recognise the drive." : "Enter the drive's name, so Backspace can recognise the drive.";
                 errors.Add("The drive's name or letter is required.");
             }
             else if (string.IsNullOrWhiteSpace(DriveFolder))

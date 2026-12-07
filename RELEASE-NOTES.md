@@ -1,4 +1,8 @@
-## What's new in 1.2.0
+## What's new in 1.2.1
+
+- **On a Mac and on Linux, an external drive is known by its name.** The destination asked for a Windows drive letter and saved the folder under C:\ there. It now asks only for the drive's name, which picking a folder on it fills in, finds the drive wherever the system mounts it (/Volumes, /media, /run/media or /mnt), and skips backups while it isn't plugged in.
+
+### From 1.2.0
 
 - **On a Mac and on Linux, backups run even when you're not signed in.** **Settings → Administrator access** sets up Backspace's background service with your password, once: a launch daemon on a Mac, a systemd service on Linux, running the portable Backspace itself as your account. Scheduled backups then run before you sign in, after you log out and while Backspace is closed; on Linux it reads every file, as Windows' backup rights do. On a Mac, give Backspace Full Disk Access for Documents and Desktop. Quit pauses it until you log out or open Backspace, as on Windows.
 
