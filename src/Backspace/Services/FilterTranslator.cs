@@ -246,12 +246,12 @@ public static class FilterTranslator
     ///
     /// <para>Official restic uses n = 1, so a later <c>**</c> counts as one
     /// name and the first one is tried on too few folders (restic issue
-    /// 22131). Backspace's Windows restic carries the upstream fix
-    /// (engine/restic/patches/0002), n = the number of <c>**</c>; Linux and
-    /// macOS run official restic.</para>
+    /// 22131). Backspace's restic carries the upstream fix
+    /// (engine/restic/patches/0002), n = the number of <c>**</c>, on every
+    /// system since U338 (Linux and macOS ran official restic before).</para>
     /// </summary>
     internal static bool ResticMatch(IReadOnlyList<PatternPart> parts, IReadOnlyList<string> names, bool ignoreCase)
-        => ResticMatch(parts, names, ignoreCase, Platform.PlatformInfo.IsWindows);
+        => ResticMatch(parts, names, ignoreCase, fixedBound: true);
 
     internal static bool ResticMatch(IReadOnlyList<PatternPart> parts, IReadOnlyList<string> names, bool ignoreCase, bool fixedBound)
     {

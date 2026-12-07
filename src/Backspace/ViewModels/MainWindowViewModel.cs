@@ -40,8 +40,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             if (!_disposed) RefreshProtection();
         });
 
-    private void RefreshProtection() => HasLimitedProtection = OperatingSystem.IsWindows()
-        && ServiceLocator.Config.Current.Backups.Any(b => !b.UseVss);
+    private void RefreshProtection() => HasLimitedProtection =
+        ServiceLocator.Config.Current.Backups.Any(b => !b.UseVss);
 
     public BackupsViewModel Backups { get; }
 

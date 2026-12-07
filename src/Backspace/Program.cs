@@ -64,6 +64,12 @@ internal static class Program
             try { return Services.Platform.Unix.UnixBackgroundService.Host(); }
             catch (Exception ex) { Console.Error.WriteLine("The background service could not start: " + ex.Message); return 4; }
         }
+        // Its snapshot helper, as root (U338): the owner, then the program it serves.
+        if (args.Length == 3 && args[0] == Services.Platform.Unix.UnixFileSnapshots.HelperArgument && !OperatingSystem.IsWindows())
+        {
+            try { return Services.Platform.Unix.UnixFileSnapshots.Host(args[1], args[2]); }
+            catch (Exception ex) { Console.Error.WriteLine("The snapshot helper could not start: " + ex.Message); return 4; }
+        }
 #if WINDOWS
         if (args.Length > 0 && args[0] == Services.Platform.Windows.SystemService.HostArgument)
         {

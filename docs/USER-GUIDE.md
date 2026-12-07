@@ -423,7 +423,8 @@ time (or a day later with automatic backups off); its history says "Already
 backed up at 22:14 by the run cut short".
 
 On macOS and Linux, Backspace starts as a login item and keeps the schedule
-the same way while you are logged in (untested).
+the same way while you are logged in, or its background service runs it
+([On macOS and Linux](#on-macos-and-linux)).
 
 ## Administrator access and files in use
 
@@ -511,8 +512,26 @@ password once and removes it; **Remove Backspace from this computer** removes
 it too.
 
 Its runs appear in the history when they end; the window doesn't show their
-progress while they run. It doesn't take snapshots of open files yet:
-files are read as they are.
+progress while they run.
+
+**Snapshots of open files.** The same password also sets up a small helper
+that runs as root beside the service. When a backup starts, it takes a
+read-only snapshot of the source's disk, and the backup reads the files from
+it: a file that changes while the backup runs is saved whole, as it was when
+the backup started. The backup keeps the files' own paths, and the snapshot is
+deleted when the backup ends. The backup's **Use APFS snapshots** (macOS) or
+**Use snapshots (btrfs, LVM)** (Linux) option, on by default, turns this on.
+
+- **macOS:** an APFS snapshot of the volume, like Time Machine's local
+  snapshots. Every Mac disk formatted APFS has them; other disks (exFAT, for
+  example) are read as they are.
+- **Linux:** a btrfs snapshot (Fedora's and openSUSE's default) or an LVM
+  snapshot (ext4 or xfs on LVM, with some space left unallocated in the volume
+  group). ext4 without LVM, Ubuntu's default, has no snapshots: its files are
+  read as they are.
+
+The backup's log says which it was. Without administrator access, a backup
+whose disk has snapshots ends with a warning that names the fix.
 
 ## Filters
 

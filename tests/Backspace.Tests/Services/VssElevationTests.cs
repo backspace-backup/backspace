@@ -33,7 +33,8 @@ public class VssElevationTests
         Assert.Contains("Allow administrator access", VssElevationPolicy.SkippedWithoutAccessWarning);
         Assert.Contains("Try again", VssElevationPolicy.SkippedPendingApprovalWarning);
         // The test host is not an activated service copy.
-        Assert.Equal(VssElevationPolicy.SkippedWithoutAccessWarning, VssElevationPolicy.SkippedWarning());
+        Assert.Equal(OperatingSystem.IsWindows() ? VssElevationPolicy.SkippedWithoutAccessWarning : VssElevationPolicy.SkippedWithoutAccessWarningUnix, VssElevationPolicy.SkippedWarning());
+        Assert.Contains("Allow administrator access", VssElevationPolicy.SkippedWithoutAccessWarningUnix);
         Assert.DoesNotContain("VSS", VssElevationPolicy.SkippedWithoutAccessWarning);
     }
 

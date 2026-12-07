@@ -1,10 +1,11 @@
-# Backspace's Windows restic build
+# Backspace's restic build
 
-On Windows, Backspace runs restic built from the official release named in
+Backspace runs restic built from the official release named in
 `src/Backspace/engine-versions.json` (`restic`), with the patches in `patches/`
 applied. Its version reads `<version>-backspace.<n>` (`resticBackspace`), for
-example `restic 0.19.1-backspace.1`. Other platforms use the official restic
-release unchanged.
+example `restic 0.19.1-backspace.1`. Windows has used it since U137; Linux and
+macOS since 1.3.0 (U338), for patch 0005. Windows on ARM64 still uses the
+official release.
 
 ## Why
 
@@ -22,8 +23,8 @@ with two or more `**`: restic tried the first one on too few folders, so
 `C:/**/*/**/node_modules/*` left `C:/a/node_modules/x` in
 (https://github.com/restic/restic/issues/22131). It backports the upstream
 fix https://github.com/restic/restic/pull/22134 (U151, 7 November 2026).
-Backspace's Simulate, Count and estimates follow the fixed matching on Windows
-and the official one elsewhere.
+Backspace's Simulate, Count and estimates follow the fixed matching on every
+system (Linux and macOS ran the official build before 1.3.0).
 
 `0003-fs-treat-offline-and-recall-on-open-files-as-online-only.patch` makes
 `--exclude-cloud-files` skip Dropbox's online-only files quietly (U168,
@@ -69,31 +70,53 @@ permissions. Its test restores a file and a folder with each test descriptor
 and checks they get the descriptor of a new item in the same folder.
 Upstream restic has no option to skip them; not proposed upstream yet.
 
+`0005-backup-read-mapped-folders-from-a-filesystem-snapshot.patch` adds
+`--snapshot-map SOURCE=TARGET` to `restic backup`: the files below SOURCE are
+read from TARGET, a filesystem snapshot mounted elsewhere, and the snapshot
+records the paths below SOURCE (U338, 7 December 2026). It is what
+`--use-fs-snapshot` does with Windows shadow copies (`fs.LocalVss`), for any
+snapshot: Backspace's root helper takes btrfs and LVM snapshots on Linux and
+APFS snapshots on macOS, mounts them read-only and passes one map per mounted
+snapshot. The most specific map applies, and mapping a folder to itself reads
+it as it is (a disk without snapshots mounted inside the source). A `=` or `\`
+in a path is written `\=` or `\\`. The wrapper changes only which path is
+opened; the archiver names every file from the source path, so the history and
+the parent snapshot continue as before. Its tests: the parsing and the
+longest-prefix choice, reading from the mapped folder, and a backup whose
+snapshot lists only the source's paths and holds the mapped folder's content.
+Not proposed upstream yet.
+
 ## When to remove it
 
-When a restic release contains all four changes (or, for 0004, an option to
-restore without the saved security descriptors): set `restic` to that release,
-delete `resticBackspace` and the patches, and Windows uses the official release
+When a restic release contains all five changes (or, for 0004, an option to
+restore without the saved security descriptors; for 0005, a way to back up a
+snapshot under the original paths): set `restic` to that release, delete
+`resticBackspace` and the patches, and every system uses the official release
 again. Until then, a restic upgrade means rebasing the patches onto the new
 tag, running the filter, fs and archiver tests, building a new
 `-backspace.<n>` and checking it as any engine upgrade (docs/GOTCHAS.md,
 "Engine upgrades require a compatibility check"). A new build also needs
-`src/Backspace/Assets/restic.exe` deleted locally, so the next build fetches it.
+`src/Backspace/Assets/restic.exe` (`restic` on Linux and macOS) deleted
+locally, so the next build fetches it.
 
 ## How it is built and fetched
 
 `build.ps1` clones the official tag from github.com/restic/restic, applies the
-patches, sets the version, runs restic's filter, fs and archiver tests (they
-need an elevated runner: symbolic links, shadow copies) and builds with
-`go build -trimpath -ldflags '-s -w'` (CGO off). The workflow
-`.github/workflows/build-restic.yml` runs it and publishes
-`restic_<version>_windows_amd64.zip` (plus its SHA-256 and the patches) as the
-GitHub release `engine-restic-<resticBackspace>` of this repository.
+patches, sets the version, runs restic's filter, fs and archiver tests (on
+Windows they need an elevated runner: symbolic links, shadow copies) and the
+snapshot-map backup test, and builds with `go build -trimpath -ldflags '-s -w'`
+(CGO off) for Windows (amd64), Linux and macOS (amd64 and arm64). The workflow
+`.github/workflows/build-restic.yml` first runs the same tests on Linux and
+macOS (`build.ps1 -TestOnly`), then publishes `restic_<version>_<os>_<arch>.zip`
+for each (plus their SHA-256 and the patches) as the GitHub release
+`engine-restic-<resticBackspace>` of this repository.
 
-- Builds: `src/Backspace/fetch-engines.ps1` downloads that asset.
+- Builds: `src/Backspace/fetch-engines.ps1` (Windows) and
+  `src/Backspace/fetch-engines.sh` (Linux, macOS) download that asset.
 - Installed copies: `EngineInstallation` downloads it into
-  `%LOCALAPPDATA%\Backspace\bin` when missing, checked against the SHA-256 built
-  into Backspace.exe, as for the other engines.
+  `%LOCALAPPDATA%\Backspace\bin` (on Linux and macOS, the
+  local application data folder .NET names there) when missing, checked against the SHA-256 built into
+  Backspace, as for the other engines.
 
 They are published as prereleases, so the update check (which reads the
 latest release) never sees them. The `engine-restic-*` releases must stay published: Backspace versions that

@@ -55,11 +55,29 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(ShowVssWarning))]
     private bool _useVss;
     [ObservableProperty] private bool _vssDisabledAcknowledged;
-    public bool ShowVssWarning => OperatingSystem.IsWindows() && !UseVss;
+    public bool ShowVssWarning => !UseVss;
     /// <summary>The system options: shadow copies (Windows), online-only files
     /// (Windows and macOS, U334). Linux has no online-only placeholders.</summary>
     public static string SystemOptionsHeading => OperatingSystem.IsWindows() ? "WINDOWS BEHAVIOR" : "FILES";
-    public static bool OffersShadowCopy => OperatingSystem.IsWindows();
+    /// <summary>Snapshots of open files: Windows' shadow copies, APFS on macOS,
+    /// btrfs and LVM on Linux (U338).</summary>
+    public static bool OffersShadowCopy => true;
+    public static string SnapshotLabel => OperatingSystem.IsWindows() ? "Use Windows snapshots (VSS)"
+        : OperatingSystem.IsMacOS() ? "Use APFS snapshots" : "Use snapshots (btrfs, LVM)";
+    public static string SnapshotTip => OperatingSystem.IsWindows()
+        ? "Recommended. Read files from a consistent Windows snapshot, including files held open by other apps. Windows asks for administrator permission when needed. NAS folders and some filesystems do not support snapshots."
+        : OperatingSystem.IsMacOS()
+        ? "Recommended. Read files from an APFS snapshot taken as the backup starts, so a file that changes meanwhile is saved whole. Needs administrator access (the background service). Disks that aren't APFS are read as they are."
+        : "Recommended. Read files from a btrfs or LVM snapshot taken as the backup starts, so a file that changes meanwhile is saved whole. Needs administrator access (the background service). Disks without snapshots (ext4 without LVM) are read as they are.";
+    public static string SnapshotsOffText => OperatingSystem.IsWindows()
+        ? "Windows snapshots are off. Files in use may be skipped, and files changing during the backup may not form a consistent copy. Keep snapshots on whenever the source supports them. If Windows denies permission, approve its administrator prompt or ask your administrator for access."
+        : "Snapshots are off. A file changing during the backup may be saved half-written. Keep snapshots on: disks without them are read as they are anyway.";
+    public static string SnapshotsOffAcknowledgement => OperatingSystem.IsWindows()
+        ? "I cannot use Windows snapshots for this backup and accept these limitations."
+        : "I cannot use snapshots for this backup and accept these limitations.";
+    public static string SnapshotsOffSaveError => OperatingSystem.IsWindows()
+        ? "Windows snapshots are off. Enable them, or accept the locked-file limitation in Advanced settings before saving."
+        : "Snapshots are off. Enable them, or accept the limitation in Advanced settings before saving.";
     public static bool HasCloudOnlyFiles => !OperatingSystem.IsLinux();
     /// <summary>Essentials and Windows system files are Windows' own files:
     /// empty groups elsewhere, so not shown there.</summary>
@@ -1663,7 +1681,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         var errors = new List<string>();
 
         if (ShowVssWarning && !VssDisabledAcknowledged)
-            errors.Add("Windows snapshots are off. Enable them, or accept the locked-file limitation in Advanced settings before saving.");
+            errors.Add(SnapshotsOffSaveError);
 
         if (SourcePaths.Count == 0)
         {

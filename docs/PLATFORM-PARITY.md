@@ -31,9 +31,10 @@ it doesn't. Never a setting that is shown and silently does nothing.
 
 What macOS and Linux don't have yet. Each is a Review desk record.
 
-| Gap | Windows | macOS and Linux now |
-|---|---|---|
-| Snapshots of open files (U338) | Windows shadow copies | Files are read as they are (APFS, btrfs and LVM snapshots not used) |
+None at the moment. The last one, snapshots of open files (U338), was closed
+in 1.3.0: APFS snapshots on macOS, btrfs and LVM snapshots on Linux. A disk
+without snapshots there (ext4 without LVM, exFAT) is read as it is, and the
+run says so, as on Windows for a disk without shadow copies.
 
 ## Register
 
@@ -50,11 +51,11 @@ history when they end.
 | File | Branches | macOS and Linux |
 |---|---|---|
 | `App.axaml.cs` | 14 | No background service, WinFsp or service notifications (gaps U332, U333) |
-| `Program.cs` | 10 | macOS: moved out of App Translocation; update recovery and the Windows service command lines are Windows only; the macOS and Linux background service host (U332) |
+| `Program.cs` | 11 | macOS: moved out of App Translocation; update recovery and the Windows service command lines are Windows only; the macOS and Linux background service host (U332) and its snapshot helper (U338) |
 | `Services/AppLogger.cs` | 1 | The terminal is inherited; Windows allocates a console |
 | `Services/AppPaths.cs` | 1 | The settings folder is made private to the account (Unix file mode) |
 | `Services/BackupLiveProgress.cs` | 1 | Paths are already Unix paths |
-| `Services/BackupOrchestrator.CellLoop.cs` | 1 | No shadow-copy confirmation (gap U338) |
+| `Services/BackupOrchestrator.CellLoop.cs` | 3 | Snapshots off need the same confirmation, worded for APFS, btrfs and LVM; without administrator access a run reads files as they are and says so, never prompting (U338) |
 | `Services/BackupScheduler.cs` | 6 | AC power and metered from `UnixConditions`; the schedule looks every minute instead of waiting for Windows' notifications |
 | `Services/BackupVerifier.cs` | 2 | Paths compared with case |
 | `Services/CloudFileBehavior.cs` | 1 | No online-only detection (gap U334) |
@@ -70,7 +71,7 @@ history when they end.
 | `Services/EngineInstallation.cs` | 4 | No `.exe`; each system's restic and rclone downloads, made executable |
 | `Services/FileAccessRetry.cs` | 1 | Locks are advisory: nothing to wait for |
 | `Services/FileReplacementErrors.cs` | 1 | Locks are advisory: nothing to wait for |
-| `Services/FilterTranslator.cs` | 4 | Rules match with case, rooted at `/` |
+| `Services/FilterTranslator.cs` | 3 | Rules match with case, rooted at `/`; two `**` match as Backspace's restic does, on every system (U338) |
 | `Services/KillOnExitJobObject.cs` | 2 | No job object; `OwnedProcessRegistry` ends what an earlier run left |
 | `Services/LogStore.cs` | 6 | No service logs to merge (U332); paths compared with case |
 | `Services/MaintenanceCoordinator.cs` | 1 | No service lock folder (U332) |
@@ -85,15 +86,16 @@ history when they end.
 | `Services/Platform/Unix/MacNetworkPath.cs` | 1 | macOS only: the Network framework's expensive and constrained flags (U335) |
 | `Services/Platform/Unix/UnixDrives.cs` | 3 | Where macOS and Linux mount external drives (U341) |
 | `Services/Platform/Unix/UnixPcRemoval.cs` | 1 | Wording for macOS or Linux; the same steps on both (U339) |
-| `Services/Platform/Unix/UnixBackgroundService.cs` | 4 | systemd service on Linux, launch daemon on macOS (U332) |
+| `Services/Platform/Unix/UnixBackgroundService.cs` | 4 | systemd service on Linux, launch daemon on macOS (U332), each with its root snapshot helper (U338) |
+| `Services/Platform/Unix/UnixFileSnapshots.cs` | 7 | The snapshot helper: btrfs and LVM on Linux, APFS on macOS (U338) |
 | `Services/Platform/Unix/UnixSessionReader.cs` | 7 | Linux login sessions; the macOS login window (U332) |
 | `Services/Platform/Unix/UnixShellIntegration.cs` | 4 | Finder Quick Action on macOS; GNOME Files, Dolphin, Nemo and Caja entries on Linux (U336) |
 | `Services/Platform/Unix/UnixSnapshotMountRegistry.cs` | 7 | macOS: its WebDAV client; Linux: rclone through FUSE (U333) |
 | `Services/Platform/Unix/UnixSounds.cs` | 2 | afplay on macOS; the freedesktop sound theme on Linux (U337) |
 | `Services/RcloneConfigBuilder.cs` | 2 | The file private to the account |
 | `Services/RecommendedFilters.cs` | 2 | The recommended rules in each system's folders |
-| `Services/ResticEngine.Direct.cs` | 5 | Online-only files counted on macOS (U334); no shadow copies (U338) |
-| `Services/ResticEngine.cs` | 14 | Paths compared with case; online-only files skipped on macOS (U334); no shadow-copy flags (U338); files private to the account |
+| `Services/ResticEngine.Direct.cs` | 8 | Online-only files counted on macOS (U334); a snapshot from the root helper, passed to restic as `--snapshot-map` (U338) |
+| `Services/ResticEngine.cs` | 14 | Paths compared with case; online-only files skipped on macOS (U334); snapshots go through `--snapshot-map`, not the shadow-copy flags; a "Snapshot off" line when off (U338); files private to the account |
 | `Services/ResticRunner.cs` | 8 | restic is stopped with signals instead of a console break and job object |
 | `Services/ResticUriResolver.cs` | 2 | An external drive is found by its name under `/Volumes`, `/media`, `/run/media` or `/mnt` (`UnixDrives`, U341) |
 | `Services/RestoreOutputTransaction.cs` | 5 | Paths compared with case |
@@ -113,30 +115,29 @@ history when they end.
 | `Services/VaultKeyCache.cs` | 3 | The file key store, private to the account |
 | `Services/VolumeDetector.cs` | 1 | No drive letters; the drive is the mounted folder named after it (U341) |
 | `Services/TreeWalk.cs` | 1 | macOS: a dataless file is listed as online-only, as on Windows (U334); Linux has none |
-| `Services/VssElevationCoordinator.cs` | 2 | No shadow copies (U338) |
-| `Services/VssElevationPolicy.cs` | 4 | No shadow copies (U338) |
+| `Services/VssElevationCoordinator.cs` | 2 | The per-run Windows helper; macOS and Linux snapshots come from the root helper instead (U338) |
+| `Services/VssElevationPolicy.cs` | 6 | A run needs the snapshot helper where the disk has snapshots (btrfs, LVM, APFS); its warning says files may be saved half-written (U338) |
 | `Services/WebDav/DirectorySnapshotTreeProvider.cs` | 1 | Names compared with case |
 | `Services/WebDav/MountedSnapshotRegistry.cs` | 1 | Not offered (gap U333) |
 | `Services/WinFsp/WinFspInstaller.cs` | 1 | Not offered (gap U333) |
 | `Services/WinFsp/WinFspMountCoordinator.cs` | 1 | Not offered (gap U333) |
 | `Services/WinFsp/WinFspNativeLoader.cs` | 1 | Not offered (gap U333) |
 | `Services/WinFsp/WinFspRuntimeDetector.cs` | 2 | Not offered (gap U333) |
-| `Services/WindowsShadowCopyLoss.cs` | 1 | No shadow copies (U338) |
+| `Services/WindowsShadowCopyLoss.cs` | 1 | Windows deleting a shadow copy; btrfs, LVM and APFS snapshots stay until the backup ends (U338) |
 | `Services/WindowsUpdatePackage.cs` | 9 | The macOS app bundle and the Linux program, checked and replaced |
 | `Services/WindowsUpdateRuntime.cs` | 13 | Installs in place, the macOS bundle as a whole; no recovery launcher needed |
-| `ViewModels/AdministratorAccessChoice.cs` | 1 | Not offered: no service (U332) |
+| `ViewModels/AdministratorAccessChoice.cs` | 2 | Offered as on Windows; the password prompt instead of Windows' approval (U338) |
 | `ViewModels/BackgroundBackupViewModel.cs` | 6 | The background service set up with a password prompt; says what it does there (U332) |
 | `ViewModels/BackupCardViewModel.cs` | 8 | Mount opens in Finder or the file manager (U333); no service runs (U332) |
-| `ViewModels/BackupEditorViewModel.cs` | 6 | Online-only option on macOS, not on Linux (none there, U334); no shadow-copy option or warning (U338); rule examples from `/`; the recommended groups of Windows' own files hidden there (they are empty), the caches group described as it is there |
-| `ViewModels/BackupsViewModel.cs` | 8 | No administrator access or service runs (U332) |
+| `ViewModels/BackupEditorViewModel.cs` | 11 | Online-only option on macOS, not on Linux (none there, U334); the snapshot option and its warning worded for APFS, btrfs and LVM (U338); rule examples from `/`; the recommended groups of Windows' own files hidden there (they are empty), the caches group described as it is there |
+| `ViewModels/BackupsViewModel.cs` | 7 | The administrator-access warning as on Windows (U338); no Windows service runs (U332) |
 | `ViewModels/DestinationEditorViewModel.cs` | 6 | No mapped drive letters or service (U332); an external drive is known by its name, no letter box (U341) |
 | `ViewModels/LogsViewModel.cs` | 7 | No service runs (U332) |
-| `ViewModels/MainWindowViewModel.cs` | 1 | No shadow-copy warning (U338) |
 | `ViewModels/ManualRunConditions.cs` | 2 | Looks every 15 seconds instead of waiting for Windows' power and network notifications |
 | `ViewModels/SettingsViewModel.cs` | 8 | Sign-in start paths with case; Remove from this computer through `UnixPcRemoval` (U339) |
 | `ViewModels/WindowsUpdateViewModel.cs` | 2 | Updates on all three; the macOS wording names the menu bar |
 | `Views/DisplayClock.cs` | 1 | Windows rendering fix; not needed |
 | `Views/FrameLoop.cs` | 2 | Windows rendering fix; not needed |
-| `Views/MainWindow.axaml.cs` | 6 | Updates don't stop a service (U332) |
+| `Views/MainWindow.axaml.cs` | 8 | Updates don't stop a service (U332); the snapshots-off warning worded for APFS, btrfs and LVM (U338) |
 | `Views/NoWhiteFlash.cs` | 1 | Windows rendering fix; not needed |
 | `Views/RetainedFrames.cs` | 1 | Windows rendering fix; not needed |

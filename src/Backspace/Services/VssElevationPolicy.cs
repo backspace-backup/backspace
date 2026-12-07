@@ -36,10 +36,15 @@ public static class VssElevationPolicy
     internal const string SkippedPendingApprovalWarning =
         "Files that other apps had open may have been skipped, because your latest changes weren't applied to the background service yet. Open Settings → Administrator access and choose Try again to include them.";
 
+    /// <summary>macOS and Linux (U338): no locks there, but no snapshot either.</summary>
+    internal const string SkippedWithoutAccessWarningUnix =
+        "Files were read without a snapshot, so a file that changed during the backup may be saved half-written, because Backspace doesn't have administrator access. To use snapshots, click the orange badge at the bottom of the sidebar and choose Allow administrator access.";
+
     /// <summary>The warning for a run that could not use VSS, naming the fix
     /// that applies to this copy.</summary>
     internal static string SkippedWarning()
     {
+        if (!PlatformInfo.IsWindows) return SkippedWithoutAccessWarningUnix;
 #if WINDOWS
         if (Platform.Windows.ServiceCommandLineRun.IsActive(System.AppContext.BaseDirectory.TrimEnd('\\')))
             return SkippedPendingApprovalWarning;
@@ -54,6 +59,19 @@ public static class VssElevationPolicy
         var copy = System.Text.Json.JsonSerializer.Deserialize<Backup>(System.Text.Json.JsonSerializer.Serialize(backup))!;
         copy.UseVss = false;
         return copy;
+    }
+
+    /// <summary>For one source. On macOS and Linux (U338) a snapshot needs the
+    /// root helper set up with administrator access, where the source's disk
+    /// has snapshots at all (btrfs, LVM, APFS): elsewhere nothing is missing.</summary>
+    public static Decision Evaluate(Backup backup, string sourcePath)
+    {
+        if (PlatformInfo.IsWindows || !backup.UseVss) return Evaluate(backup);
+        if (Platform.Unix.UnixFileSnapshots.Reachable(Platform.Unix.UnixFileSnapshots.Program))
+            return new Decision(false, "the snapshot helper is set up");
+        return Platform.Unix.UnixFileSnapshots.Possible(sourcePath)
+            ? new Decision(true, "a snapshot needs administrator access")
+            : new Decision(false, "this disk has no snapshots");
     }
 
     public static Decision Evaluate(Backup backup)

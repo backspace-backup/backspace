@@ -56,6 +56,11 @@ jobs:
         if: runner.os == 'Linux'
         run: command -v fusermount3 || (sudo apt-get update && sudo apt-get install -y fuse3)
 
+      # Snapshots of open files (U338) are tested on btrfs and LVM disk images.
+      - name: btrfs and LVM for the snapshot tests
+        if: runner.os == 'Linux'
+        run: (command -v mkfs.btrfs && command -v lvcreate) || (sudo apt-get update && sudo apt-get install -y btrfs-progs lvm2)
+
       - name: Build the tests (fetches this platform's restic and rclone)
         env:
           GITHUB_TOKEN: ${{ github.token }}

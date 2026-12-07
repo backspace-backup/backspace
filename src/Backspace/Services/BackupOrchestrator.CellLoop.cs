@@ -67,13 +67,18 @@ public sealed partial class BackupOrchestrator
             return final;
         }
 
-        if (_engine is ResticEngine && OperatingSystem.IsWindows()
+        // On every system since U338: macOS and Linux snapshots too.
+        if (_engine is ResticEngine
             && !backup.UseVss && !backup.VssDisabledAcknowledged)
         {
             final.EndedUtc = DateTime.UtcNow;
             final.Status = BackupRunStatus.Failed;
-            final.Summary = "Backup stopped: Windows snapshots are disabled without your confirmation.";
-            final.Errors.Add("Open this backup’s Advanced settings. Enable Windows snapshots, or explicitly accept that open and locked files may be missing.");
+            final.Summary = OperatingSystem.IsWindows()
+                ? "Backup stopped: Windows snapshots are disabled without your confirmation."
+                : "Backup stopped: snapshots are disabled without your confirmation.";
+            final.Errors.Add(OperatingSystem.IsWindows()
+                ? "Open this backup’s Advanced settings. Enable Windows snapshots, or explicitly accept that open and locked files may be missing."
+                : "Open this backup’s Advanced settings. Enable snapshots, or explicitly accept that files changing during the backup may be saved half-written.");
             return final;
         }
 
@@ -684,8 +689,10 @@ public sealed partial class BackupOrchestrator
 
             try
             {
-                var needsElevation = _engine is ResticEngine && VssElevationPolicy.Evaluate(backup).RequiresElevation;
-                var skipVss = needsElevation && !VssElevationPolicy.PromptAllowed;
+                var needsElevation = _engine is ResticEngine && VssElevationPolicy.Evaluate(backup, sourcePath).RequiresElevation;
+                // macOS and Linux never prompt per run (U338): access is the background service's.
+                var unixSkip = needsElevation && !OperatingSystem.IsWindows();
+                var skipVss = needsElevation && (!VssElevationPolicy.PromptAllowed || unixSkip);
                 var skippedWarning = skipVss ? VssElevationPolicy.SkippedWarning() : "";
                 if (skipVss) lineSink?.Invoke("[orchestrator] " + skippedWarning);
                 lastRun = needsElevation && !skipVss

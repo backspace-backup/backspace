@@ -24,7 +24,8 @@ namespace Backspace.Services.Platform.Unix;
 /// </list>
 /// It is the portable program itself, with the settings beside it: nothing
 /// is copied elsewhere. Setting it up and removing it are each one password
-/// prompt (pkexec on Linux, macOS's administrator prompt).
+/// prompt (pkexec on Linux, macOS's administrator prompt). A snapshot helper runs
+/// as root beside it (U338, <see cref="UnixFileSnapshots"/>).
 /// </summary>
 internal static class UnixBackgroundService
 {
@@ -45,6 +46,14 @@ internal static class UnixBackgroundService
     internal static string DefinitionPath(string executable, bool mac) => mac
         ? "/Library/LaunchDaemons/" + Name(executable, mac) + ".plist"
         : "/etc/systemd/system/" + Name(executable, mac) + ".service";
+
+    /// <summary>The snapshot helper (U338), which runs as root beside the service.</summary>
+    internal static string HelperName(string executable, bool mac) => mac
+        ? "app.backspace.snapshots." + Hash(executable) : "backspace-" + Hash(executable) + "-snapshots";
+
+    internal static string HelperDefinitionPath(string executable, bool mac) => mac
+        ? "/Library/LaunchDaemons/" + HelperName(executable, mac) + ".plist"
+        : "/etc/systemd/system/" + HelperName(executable, mac) + ".service";
 
     /// <summary>systemd's quoting: backslash and quote escaped; % and $ doubled.</summary>
     internal static string SystemdQuote(string value)
@@ -90,6 +99,41 @@ internal static class UnixBackgroundService
             "</dict>\n</plist>\n";
     }
 
+    /// <summary>The snapshot helper's unit: root, for this copy and its owner.</summary>
+    internal static string HelperUnit(string executable, string user) =>
+        "[Unit]\n" +
+        "Description=Backspace snapshots (" + Path.GetDirectoryName(executable)!.Replace("%", "%%") + ")\n\n" +
+        "[Service]\n" +
+        "Type=simple\n" +
+        "Environment=\"HOME=/root\"\n" +
+        "ExecStart=/bin/sh -c \"exec \\\"$$1\\\" " + UnixFileSnapshots.HelperArgument + " \\\"$$2\\\" \\\"$$1\\\"\" backspace " + SystemdQuote(executable) + " " + SystemdQuote(user) + "\n" +
+        "Restart=always\n" +
+        "RestartSec=10\n\n" +
+        "[Install]\n" +
+        "WantedBy=multi-user.target\n";
+
+    internal static string HelperPlist(string executable, string user)
+    {
+        static string X(string s) => SecurityElement.Escape(s);
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" +
+            "<plist version=\"1.0\">\n<dict>\n" +
+            "\t<key>Label</key>\n\t<string>" + X(HelperName(executable, mac: true)) + "</string>\n" +
+            "\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>" + X(executable) + "</string>\n\t\t<string>" + UnixFileSnapshots.HelperArgument +
+            "</string>\n\t\t<string>" + X(user) + "</string>\n\t\t<string>" + X(executable) + "</string>\n\t</array>\n" +
+            "\t<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>HOME</key>\n\t\t<string>/var/root</string>\n\t</dict>\n" +
+            "\t<key>RunAtLoad</key>\n\t<true/>\n" +
+            "\t<key>KeepAlive</key>\n\t<true/>\n" +
+            "\t<key>ThrottleInterval</key>\n\t<integer>10</integer>\n" +
+            "</dict>\n</plist>\n";
+    }
+
+    internal static string? HelperDefinition(string executable, bool mac)
+    {
+        try { return File.ReadAllText(HelperDefinitionPath(executable, mac)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>What it runs, read back from its definition: null when there
     /// is none.</summary>
     internal static string? Definition(string executable, bool mac)
@@ -109,36 +153,55 @@ internal static class UnixBackgroundService
 
     internal static string InstallScript(string executable, string user, string home, bool mac)
     {
-        var path = DefinitionPath(executable, mac);
-        var content = Convert.ToBase64String(Encoding.UTF8.GetBytes(mac ? Plist(executable, user, home) : Unit(executable, user, home)));
-        var write = $"printf %s '{content}' | base64 --decode > '{path}.new'\n";
-        return mac
-            ? "set -e\n" +
-              $"launchctl bootout system/{Name(executable, mac)} 2>/dev/null || true\n" + write +
-              $"chown root:wheel '{path}.new'\nchmod 644 '{path}.new'\nmv -f '{path}.new' '{path}'\n" +
-              $"launchctl bootstrap system '{path}'\n"
-            : "set -e\n" + write +
-              $"chmod 644 '{path}.new'\nmv -f '{path}.new' '{path}'\n" +
-              "systemctl daemon-reload\n" +
-              $"systemctl enable {Name(executable, mac)}.service\n" +
-              $"systemctl restart {Name(executable, mac)}.service\n";
+        // The service, then the snapshot helper beside it (U338).
+        var parts = new[]
+        {
+            (Name: Name(executable, mac), Path: DefinitionPath(executable, mac), Text: mac ? Plist(executable, user, home) : Unit(executable, user, home)),
+            (Name: HelperName(executable, mac), Path: HelperDefinitionPath(executable, mac), Text: mac ? HelperPlist(executable, user) : HelperUnit(executable, user)),
+        };
+        var script = new StringBuilder("set -e\n");
+        foreach (var (name, path, text) in parts)
+        {
+            var content = Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
+            if (mac) script.Append($"launchctl bootout system/{name} 2>/dev/null || true\n");
+            script.Append($"printf %s '{content}' | base64 --decode > '{path}.new'\n");
+            if (mac) script.Append($"chown root:wheel '{path}.new'\n");
+            script.Append($"chmod 644 '{path}.new'\nmv -f '{path}.new' '{path}'\n");
+            if (mac) script.Append($"launchctl bootstrap system '{path}'\n");
+        }
+        if (!mac)
+        {
+            script.Append("systemctl daemon-reload\n");
+            foreach (var (name, _, _) in parts)
+                script.Append($"systemctl enable {name}.service\nsystemctl restart {name}.service\n");
+        }
+        return script.ToString();
     }
 
     internal static string RemoveScript(string executable, bool mac)
     {
-        var path = DefinitionPath(executable, mac);
-        return mac
-            ? $"launchctl bootout system/{Name(executable, mac)} 2>/dev/null || true\nrm -f '{path}'\n"
-            : $"systemctl disable --now {Name(executable, mac)}.service 2>/dev/null || true\nrm -f '{path}'\nsystemctl daemon-reload\n";
+        var script = new StringBuilder();
+        foreach (var (name, path) in new[] { (Name(executable, mac), DefinitionPath(executable, mac)), (HelperName(executable, mac), HelperDefinitionPath(executable, mac)) })
+            script.Append(mac
+                ? $"launchctl bootout system/{name} 2>/dev/null || true\nrm -f '{path}'\n"
+                : $"systemctl disable --now {name}.service 2>/dev/null || true\nrm -f '{path}'\n");
+        if (!mac) script.Append("systemctl daemon-reload\n");
+        return script.ToString();
     }
 
     /// <summary>Whether it is running now.</summary>
-    internal static bool Running(string executable)
+    internal static bool Running(string executable) => Running(executable + " " + Argument);
+
+    /// <summary>Whether this copy's snapshot helper is running.</summary>
+    internal static bool HelperRunning(string executable)
+        => Running(executable + " " + UnixFileSnapshots.HelperArgument + " ", requireEnd: false);
+
+    private static bool Running(string command, bool requireEnd = true)
     {
         var (code, output) = Run("/bin/ps", "-axww", "-o", "command=");
         if (code != 0) return false;
         foreach (var line in output.Split('\n'))
-            if (line.TrimEnd().EndsWith(executable + " " + Argument, StringComparison.Ordinal)) return true;
+            if (requireEnd ? line.TrimEnd().EndsWith(command, StringComparison.Ordinal) : line.Contains(command, StringComparison.Ordinal)) return true;
         return false;
     }
 
@@ -171,7 +234,7 @@ internal static class UnixBackgroundService
 
     internal static (int Code, string Output) Run(string program, params string[] args) => Run(program, args, TimeSpan.FromSeconds(20));
 
-    private static (int Code, string Output) Run(string program, string[] args, TimeSpan limit)
+    internal static (int Code, string Output) Run(string program, string[] args, TimeSpan limit)
     {
         try
         {
@@ -227,9 +290,10 @@ internal sealed class UnixBackgroundBackupSetup(string executable) : IBackground
         "With access on, a background service runs them even before you sign in, and reads every file on this computer.";
 
     internal static string ReadyDetail => Mac
-        ? "The background service runs your scheduled backups whether or not you're logged in. " +
+        ? "The background service runs your scheduled backups whether or not you're logged in, and backups read open files from an APFS snapshot. " +
           "Give Backspace Full Disk Access (System Settings, Privacy & Security) so it can read Documents, Desktop and Mail."
-        : "The background service runs your scheduled backups whether or not you're signed in, and reads every file on this computer.";
+        : "The background service runs your scheduled backups whether or not you're signed in, and reads every file on this computer. " +
+          "Backups read open files from a snapshot where the disk has them (btrfs, or LVM with free space).";
 
     public Task<BackgroundBackupStatus> InspectAsync() => Task.Run(() =>
     {
@@ -241,6 +305,14 @@ internal sealed class UnixBackgroundBackupSetup(string executable) : IBackground
         if (!UnixBackgroundService.Running(executable))
             return new BackgroundBackupStatus(BackgroundBackupState.SetupPending,
                 "The background service is set up but isn't running. Finish setup to start it.", CanRemove: true);
+        // U338: the snapshot helper beside it, added in 1.3.0.
+        if (UnixBackgroundService.HelperDefinition(executable, Mac) is not { } helper
+            || !helper.Contains(Mac ? "<string>" + SecurityElement.Escape(executable) + "</string>" : "backspace " + UnixBackgroundService.SystemdQuote(executable) + " ", StringComparison.Ordinal))
+            return new BackgroundBackupStatus(BackgroundBackupState.SetupPending,
+                "Snapshots of open files need one more approval. Finish setup to add them.", CanRemove: true);
+        if (!UnixBackgroundService.HelperRunning(executable))
+            return new BackgroundBackupStatus(BackgroundBackupState.SetupPending,
+                "The snapshot helper is set up but isn't running. Finish setup to start it.", CanRemove: true);
         return new BackgroundBackupStatus(BackgroundBackupState.Ready, ReadyDetail, CanRemove: true);
     });
 

@@ -1,10 +1,12 @@
-# Builds Backspace's Windows restic: the official restic release named in
+# Builds Backspace's restic: the official restic release named in
 # src/Backspace/engine-versions.json ("restic"), with the patches in
-# engine/restic/patches applied, reported as "<version>-backspace.<n>".
+# engine/restic/patches applied, reported as "<version>-backspace.<n>", for
+# Windows, Linux and macOS (U338: Linux and macOS need patch 0005).
 # Used by .github/workflows/build-restic.yml; also runs locally with Go and Git.
+#   -TestOnly  apply the patches and run the tests on this system, build nothing.
 param(
     [string] $OutDir = (Join-Path $PSScriptRoot 'out'),
-    [string] $Arch = 'amd64'
+    [switch] $TestOnly
 )
 $ErrorActionPreference = 'Stop'
 if (-not [IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path (Get-Location).Path $OutDir }
@@ -14,6 +16,14 @@ $tag = $versions.restic                      # e.g. v0.19.1
 $build = $versions.resticBackspace           # e.g. v0.19.1-backspace.1
 if (-not $build -or -not $build.StartsWith($tag + '-backspace.')) { throw "engine-versions.json: resticBackspace ($build) must be $tag-backspace.<n>" }
 $version = $build.Substring(1)
+# Every system and processor Backspace runs on.
+$targets = @(
+    @{ Os = 'windows'; Arch = 'amd64' },
+    @{ Os = 'linux';   Arch = 'amd64' },
+    @{ Os = 'linux';   Arch = 'arm64' },
+    @{ Os = 'darwin';  Arch = 'amd64' },
+    @{ Os = 'darwin';  Arch = 'arm64' }
+)
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('restic-build-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 try {
@@ -32,24 +42,31 @@ try {
         $marked = $text -replace ('const Version = "' + [regex]::Escape($tag.Substring(1)) + '"'), ('const Version = "' + $version + '"')
         if ($marked -eq $text) { throw "could not set the version in $global" }
         [IO.File]::WriteAllText($global, $marked)
-        # The packages the patches change. The fs and archiver tests make
-        # symbolic links and shadow copies: they need an elevated runner.
+        # The packages the patches change. On Windows the fs and archiver
+        # tests make symbolic links and shadow copies: they need an elevated runner.
         go test ./internal/filter/ ./internal/fs/ ./internal/archiver/
         if ($LASTEXITCODE -ne 0) { throw 'restic tests failed' }
-        $env:CGO_ENABLED = '0'; $env:GOOS = 'windows'; $env:GOARCH = $Arch
+        go test ./cmd/restic/ -run 'TestBackupSnapshotMap'
+        if ($LASTEXITCODE -ne 0) { throw 'restic snapshot map test failed' }
+        if ($TestOnly) { return }
         New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-        $name = "restic_${version}_windows_$Arch"
-        $exe = Join-Path $OutDir "$name.exe"
-        go build -trimpath -ldflags '-s -w' -o $exe ./cmd/restic
-        if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
+        $env:CGO_ENABLED = '0'
+        foreach ($t in $targets) {
+            $env:GOOS = $t.Os; $env:GOARCH = $t.Arch
+            $name = "restic_${version}_$($t.Os)_$($t.Arch)"
+            $exe = Join-Path $OutDir ($name + $(if ($t.Os -eq 'windows') { '.exe' } else { '' }))
+            go build -trimpath -ldflags '-s -w' -o $exe ./cmd/restic
+            if ($LASTEXITCODE -ne 0) { throw "go build failed for $name" }
+            $zip = Join-Path $OutDir "$name.zip"
+            if (Test-Path $zip) { Remove-Item $zip }
+            Compress-Archive -Path $exe -DestinationPath $zip
+            $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            Set-Content -Path "$zip.sha256" -Value "$hash  $name.zip" -Encoding ascii
+            Write-Host "Built $zip ($hash)"
+        }
+        Remove-Item Env:GOOS, Env:GOARCH
     }
     finally { Pop-Location }
-    $zip = Join-Path $OutDir "$name.zip"
-    if (Test-Path $zip) { Remove-Item $zip }
-    Compress-Archive -Path $exe -DestinationPath $zip
-    $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -Path "$zip.sha256" -Value "$hash  $name.zip" -Encoding ascii
-    & $exe version
-    Write-Host "Built $zip ($hash)"
+    if ($env:OS -eq 'Windows_NT' -and -not $TestOnly) { & (Join-Path $OutDir "restic_${version}_windows_amd64.exe") version }
 }
 finally { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }

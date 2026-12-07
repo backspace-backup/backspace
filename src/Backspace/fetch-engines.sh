@@ -125,11 +125,23 @@ if [[ ! -f "$RESTIC_OUT" ]]; then
     tmpdir="$(mktemp -d)"
     trap 'rm -rf "$tmpdir"' EXIT
 
-    archive="$tmpdir/restic.bz2"
-    fetch_github_asset "restic/restic" \
-        "^restic_[0-9.]+_${OS_RESTIC}_${ARCH_RESTIC}\\.bz2\$" \
-        "$archive" "$RESTIC_VERSION"
-    bunzip2 -c "$archive" > "$RESTIC_OUT"
+    # Backspace's own restic build (engine/restic/README.md; U338: patch 0005
+    # reads open files from a filesystem snapshot), else the official one.
+    RESTIC_BACKSPACE="$(jq -r '.resticBackspace // empty' "$versions")"
+    if [[ -n "$RESTIC_BACKSPACE" ]]; then
+        name="restic_${RESTIC_BACKSPACE#v}_${OS_RESTIC}_${ARCH_RESTIC}"
+        archive="$tmpdir/restic.zip"
+        fetch_github_asset "backspace-backup/backspace" \
+            "^${name//./\\.}\\.zip\$" \
+            "$archive" "engine-restic-$RESTIC_BACKSPACE"
+        unzip -p "$archive" "$name" > "$RESTIC_OUT"
+    else
+        archive="$tmpdir/restic.bz2"
+        fetch_github_asset "restic/restic" \
+            "^restic_[0-9.]+_${OS_RESTIC}_${ARCH_RESTIC}\\.bz2\$" \
+            "$archive" "$RESTIC_VERSION"
+        bunzip2 -c "$archive" > "$RESTIC_OUT"
+    fi
     chmod 0755 "$RESTIC_OUT"
     echo "[fetch-engines] Wrote $RESTIC_OUT"
     rm -rf "$tmpdir"; trap - EXIT

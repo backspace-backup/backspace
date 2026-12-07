@@ -55,7 +55,7 @@ public sealed class E59_VerboseFileList : BackupE2EBase
             Assert.True(first.Status is BackupRunStatus.Success or BackupRunStatus.Warning, string.Join(" | ", first.Errors));
             var firstLog = File.ReadAllText(first.LogPath);
             Assert.Contains("[setup] No completed backup of this folder in «Local»", firstLog);
-            Assert.Contains("[setup] Shadow copy off", firstLog);
+            Assert.Contains(OperatingSystem.IsWindows() ? "[setup] Shadow copy off" : ResticEngine.SnapshotOffLine, firstLog);
             Assert.Matches(@"\[recap\] .* · snapshot [0-9a-f]{8}", firstLog);
             // A first backup lists every file, with its full path.
             var expectedFiles = Directory.GetFiles(source, "*", SearchOption.AllDirectories);
