@@ -521,12 +521,10 @@ public partial class MainWindow : Window
         if (ServiceLocator.ActiveRestores.HasRunning) items.Add("a restore");
         if (ServiceLocator.SnapshotMounts?.HasPendingOperations == true) items.Add("a snapshot being mounted");
         if (ServiceLocator.Maintenance.IsActive || ServiceLocator.Maintenance.HasReaders) items.Add("storage maintenance");
-#if WINDOWS
         var activity = ServiceLocator.BackgroundActivity?.Current;
         var runs = activity?.Runs is { Length: > 0 } list ? list : activity is null ? [] : [activity];
         foreach (var run in runs.Where(r => r.State is "starting" or "running" or "stopping" && r.BackupId is not null))
             items.Add(Name(run.BackupId!) + (run.Operation switch { "check" => " check", "prune" => " cleanup", _ => " backup" }) + " in the background");
-#endif
         if (items.Count == 0 && ServiceHasRunningTasks()) items.Add("work in the background");
         return items.Distinct().ToList();
     }

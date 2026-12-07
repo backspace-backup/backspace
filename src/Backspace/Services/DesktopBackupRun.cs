@@ -63,6 +63,30 @@ internal static class DesktopBackupRun
             }
         }
 #endif
+        // macOS and Linux (U332): the background service runs it too, reading
+        // every file as its scheduled runs do; the card follows it.
+        if (!OperatingSystem.IsWindows() && Platform.Unix.UnixServiceActivity.Reachable())
+        {
+            try { return await RunInUnixServiceAsync(backup, ct, queued, waived, onlyTargets).ConfigureAwait(false); }
+            catch (OperationCanceledException) { throw; }
+            // Its socket is left but the service is not running: never
+            // reached, so it runs here, as with access off.
+            catch (Platform.Unix.UnixServiceActivity.NotReachedException ex) when (!ct.IsCancellationRequested)
+            {
+                AppLogger.For(nameof(DesktopBackupRun)).Warning(ex, "The background service isn't running; {Backup} runs in the window", backup.Name);
+            }
+            catch (Exception ex)
+            {
+                // The start may have reached the service, so never retry here.
+                AppLogger.For(nameof(DesktopBackupRun)).Warning(ex, "The background service could not run {Backup}", backup.Name);
+                return new RunRecord
+                {
+                    BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup,
+                    StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow, Status = BackupRunStatus.Failed,
+                    Summary = "The background service could not run this backup: " + ex.Message,
+                };
+            }
+        }
         BackupOrchestrator.ConditionsWaived.Value = waived;
         // Cut short by a restart, a crash or Windows shutting down, it is
         // resumed at the next start; Quit resumes it too (U312).
@@ -70,5 +94,44 @@ internal static class DesktopBackupRun
         using var running = DesktopRunMarker.Begin(AppPaths.ConfigRoot, backup.Id, keep: () => App.QuitRequested || ScheduleLoop.HeldForUpdate);
         try { return await ServiceLocator.Orchestrator.RunBackupAsync(ScheduledRuns.ForTargets(backup, onlyTargets), ct).ConfigureAwait(false); }
         finally { BackupOrchestrator.ConditionsWaived.Value = default; }
+    }
+
+    /// <summary>Asks the macOS and Linux service to run it and waits for its
+    /// end, saying "Queued: …" meanwhile; null once it ran (its result arrives
+    /// through the background activity, as on Windows).</summary>
+    private static async Task<RunRecord?> RunInUnixServiceAsync(Backup backup, CancellationToken ct, Action<string>? queued,
+        WaivedConditions waived, System.Collections.Generic.IReadOnlyList<string>? onlyTargets)
+    {
+        var refused = await Platform.Unix.UnixServiceActivity.StartAsync(backup.Id, waived, onlyTargets, ct).ConfigureAwait(false);
+        if (refused is not null)
+            return new RunRecord
+            {
+                BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup,
+                StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow, Status = BackupRunStatus.Skipped,
+                Summary = refused == "busy" ? "Skipped: this backup is already running in the background service." : "Nothing was started: " + refused,
+            };
+        BackgroundServiceActivity.Poke();
+        string? runId = null;
+        var activity = await Platform.Unix.UnixServiceActivity.ReadAsync(ct).ConfigureAwait(false);
+        var lastQueued = "";
+        while (true)
+        {
+            var mine = ServiceActivity.ForBackup(activity, backup.Id);
+            var going = mine is { BackupId: not null } && mine.BackupId == backup.Id && mine.State is "starting" or "running" or "stopping";
+            if (going) runId ??= mine!.RunId;
+            // Ended (or ended before it was seen): its result is in the activity.
+            if (!going) break;
+            var reason = going ? mine!.Progress?.Queued ?? "" : "";
+            if (reason != lastQueued) { lastQueued = reason; queued?.Invoke(reason); }
+            try { activity = await Platform.Unix.UnixServiceActivity.WaitAsync(activity.Sequence, stateOnly: false, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested && runId is not null)
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                await Platform.Unix.UnixServiceActivity.CancelAsync(runId, limit.Token).ConfigureAwait(false);
+                throw;
+            }
+        }
+        if (lastQueued.Length > 0) queued?.Invoke("");
+        return null;
     }
 }

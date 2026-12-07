@@ -190,13 +190,15 @@ internal static class UnixBackgroundService
     }
 
     /// <summary>Whether it is running now.</summary>
-    internal static bool Running(string executable) => Running(executable + " " + Argument);
+    internal static bool Running(string executable) => CommandRunning(executable + " " + Argument);
 
     /// <summary>Whether this copy's snapshot helper is running.</summary>
     internal static bool HelperRunning(string executable)
-        => Running(executable + " " + UnixFileSnapshots.HelperArgument + " ", requireEnd: false);
+        => CommandRunning(executable + " " + UnixFileSnapshots.HelperArgument + " ", requireEnd: false);
 
-    private static bool Running(string command, bool requireEnd = true)
+    // Its own name: as Running(string, bool = true), Running(executable)
+    // called itself until the stack overflowed (GitHub's Mac, 7 December).
+    private static bool CommandRunning(string command, bool requireEnd = true)
     {
         var (code, output) = Run("/bin/ps", "-axww", "-o", "command=");
         if (code != 0) return false;
@@ -251,11 +253,17 @@ internal static class UnixBackgroundService
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return (127, ex.Message); }
     }
 
+    /// <summary>True in the service host itself.</summary>
+    internal static bool IsHost { get; private set; }
+
     /// <summary>The service itself: runs this copy's schedules with no
     /// window until the system stops it. After Backspace updates itself it
-    /// exits between runs, and the system starts the new version.</summary>
+    /// interrupts its runs and exits; the system starts the new version,
+    /// which resumes them.</summary>
+
     internal static int Host()
     {
+        IsHost = true;
         ServiceLocator.InitializeCore();
         var log = AppLogger.For(nameof(UnixBackgroundService));
         var executable = Environment.ProcessPath ?? "";
@@ -265,11 +273,22 @@ internal static class UnixBackgroundService
         using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, c => { c.Cancel = true; stop.Set(); });
         DateTime Stamp() { try { return File.GetLastWriteTimeUtc(executable); } catch (IOException) { return default; } }
         var started = Stamp();
+        // No desktop here: alerts are saved for the window to show (U332).
+        var alerts = UnixServiceNotifications.Queue();
+        ServiceLocator.Notifier.DurableDelivery = notice => { alerts.Add(notice); return Task.CompletedTask; };
         DesktopSchedule.StartBackgroundService();
+        // The window follows its runs, stops them and asks it to run (U332).
+        using var activity = new UnixServiceActivity.Server(executable, ServiceLocator.Orchestrator, ServiceLocator.Progress,
+            ServiceLocator.Engine, ServiceLocator.Logs, ServiceLocator.Config);
         while (!stop.Wait(TimeSpan.FromSeconds(30)))
         {
-            if (Stamp() == started || ServiceLocator.Orchestrator.AnyRunning) continue;
+            if (Stamp() == started) continue;
+            // As the Windows service stopped by an update (U322): its runs
+            // are interrupted, not stopped, and resume in the new version.
             log.Information("Backspace was updated; the background service restarts with the new version");
+            ScheduleLoop.HeldForUpdate = true;
+            foreach (var id in ServiceLocator.Orchestrator.SnapshotRunningBackupIds())
+                ServiceLocator.Orchestrator.CancelRun(id, Models.RunRecord.InterruptedForUpdateReason);
             break;
         }
         DesktopSchedule.Stop();

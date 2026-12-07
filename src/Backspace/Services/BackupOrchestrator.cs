@@ -422,6 +422,8 @@ public sealed partial class BackupOrchestrator
     {
         // A check or cleanup you stop is not a result either (U242).
         if (reason == RunRecord.StoppedByYouReason) StopsByYou.Mark(backupId);
+        // A check of it running on its own (scheduled, or after the backup).
+        if (!_runningRuns.ContainsKey(backupId)) CancelChecks(backupId);
         if (_runningRuns.TryGetValue(backupId, out var info))
         {
             // First-writer-wins for the reason so a user-clicked Stop
@@ -584,8 +586,13 @@ public sealed partial class BackupOrchestrator
     /// <param name="automatic">True for a run its schedule started (the
     /// service's or the app's own), false for Run now and the command line.
     /// The run's history says which (U173).</param>
+    /// <summary>The backup whose run is going on in this flow: its engine
+    /// lines are its own in the macOS and Linux service's live output (U332).</summary>
+    internal static readonly AsyncLocal<string?> LineOwner = new();
+
     public async Task<RunRecord> RunBackupAsync(Backup backup, CancellationToken ct, bool automatic = false)
     {
+        LineOwner.Value = backup.Id;
         _checksAfterBackup.AddOrUpdate(backup.Id, 1, (_, count) => count + 1);
         try
         {

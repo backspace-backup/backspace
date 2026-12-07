@@ -40,9 +40,9 @@ public static class ServiceLocator
     public static BackupVerifier Verifier { get; private set; } = default!;
     public static TestRestoreService TestRestores { get; private set; } = default!;
     public static BackupProgressService Progress { get; private set; } = default!;
-#if WINDOWS
-    internal static Platform.Windows.BackgroundServiceActivity? BackgroundActivity { get; private set; }
-#endif
+    /// <summary>What the background service does, for the window (U332: on
+    /// macOS and Linux too).</summary>
+    internal static BackgroundServiceActivity? BackgroundActivity { get; private set; }
     public static RunActivityTracker Activity { get; private set; } = default!;
     public static MaintenanceCoordinator Maintenance { get; private set; } = default!;
 
@@ -157,9 +157,7 @@ public static class ServiceLocator
             SnapshotMounts = new Platform.Unix.UnixSnapshotMountRegistry();
 
         Initialized = true;
-#if WINDOWS
-        BackgroundActivity = Platform.Windows.BackgroundServiceActivity.ForDesktop();
-#endif
+        BackgroundActivity = BackgroundServiceActivity.ForDesktop();
     }
 
     /// <summary>

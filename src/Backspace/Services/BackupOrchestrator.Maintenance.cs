@@ -27,8 +27,11 @@ public sealed partial class BackupOrchestrator
     /// covering the whole fan-out so Activity &amp; Logs shows a
     /// single "Prune ran Sunday 03:00" row, with the per-cell
     /// outcomes folded into the aggregate status.</summary>
-    public Task<RunRecord> RunPruneAsync(Backup backup, CancellationToken ct)
-        => RunStandaloneMaintenanceAsync(backup, RunKind.Prune, check: null, ct);
+    public async Task<RunRecord> RunPruneAsync(Backup backup, CancellationToken ct)
+    {
+        LineOwner.Value = backup.Id;
+        return await RunStandaloneMaintenanceAsync(backup, RunKind.Prune, check: null, ct).ConfigureAwait(false);
+    }
 
     /// <summary>Every check of the backup, one after another, in run order
     /// (the command line's --check). A backup without checks gets a structure
@@ -68,6 +71,30 @@ public sealed partial class BackupOrchestrator
     /// <param name="onlyTargets">Only these destinations (after a backup,
     /// U174); null for all.</param>
     public async Task<RunRecord> RunCheckAsync(Backup backup, BackupCheck check, CancellationToken ct, IReadOnlyCollection<BackupTarget>? onlyTargets = null)
+    {
+        // Stop on the card stops it too (CancelRun), wherever it was started:
+        // a check the macOS and Linux service runs is stopped from the window
+        // through it (U332).
+        LineOwner.Value = backup.Id;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var stops = _checkStops.GetOrAdd(backup.Id, _ => new System.Collections.Concurrent.ConcurrentDictionary<CancellationTokenSource, byte>());
+        stops[stop] = 0;
+        try { return await RunOneCheckAsync(backup, check, stop.Token, onlyTargets).ConfigureAwait(false); }
+        finally { stops.TryRemove(stop, out _); }
+    }
+
+    /// <summary>The checks of each backup running now, to stop them.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<CancellationTokenSource, byte>> _checkStops = new(StringComparer.Ordinal);
+
+    /// <summary>Stops the checks of this backup running now; true when there was one.</summary>
+    internal bool CancelChecks(string backupId)
+    {
+        if (!_checkStops.TryGetValue(backupId, out var stops) || stops.IsEmpty) return false;
+        foreach (var stop in stops.Keys) try { stop.Cancel(); } catch (ObjectDisposedException) { }
+        return true;
+    }
+
+    private async Task<RunRecord> RunOneCheckAsync(Backup backup, BackupCheck check, CancellationToken ct, IReadOnlyCollection<BackupTarget>? onlyTargets)
     {
         var queue = _checkQueues.GetOrAdd(backup.Id, _ => new SemaphoreSlim(1, 1));
         var asked = DateTime.UtcNow;

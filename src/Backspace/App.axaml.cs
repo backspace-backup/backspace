@@ -39,9 +39,8 @@ public partial class App : Application
     private DispatcherTimer? _trayPauseTimer;
     private readonly System.Threading.CancellationTokenSource _removalRetry = new();
     private static System.Threading.CancellationTokenSource? _startupTaskResume;
-#if WINDOWS
-    private Services.Platform.Windows.BackgroundServiceNotifications? _backgroundNotifications;
-#endif
+    /// <summary>Alerts of the background service's runs, shown here (U332 on macOS and Linux).</summary>
+    private IDisposable? _backgroundNotifications;
 
     internal static void CancelPendingStartupTaskResume()
     {
@@ -163,12 +162,20 @@ public partial class App : Application
             AttachDesktopWindows(desktop);
             WarmUpEditor();
 #if WINDOWS
-            _backgroundNotifications = Services.Platform.Windows.BackgroundServiceNotifications.Start(ServiceLocator.Notifier);
+            if (OperatingSystem.IsWindows())
+                _backgroundNotifications = Services.Platform.Windows.BackgroundServiceNotifications.Start(ServiceLocator.Notifier);
 #endif
+            if (!OperatingSystem.IsWindows())
+                _backgroundNotifications = Services.Platform.Unix.UnixServiceNotifications.Start(ServiceLocator.Notifier);
             AppStatus.Changed += _ => Dispatcher.UIThread.Post(ApplyTrayStatus);
-#if WINDOWS
-            Services.Platform.Windows.BackgroundServiceActivity.ActivityChanged += () => Dispatcher.UIThread.Post(RefreshTrayStatus);
-#endif
+            Services.BackgroundServiceActivity.ActivityChanged += () => Dispatcher.UIThread.Post(RefreshTrayStatus);
+            // macOS and Linux (U332): the service saves its runs in these same
+            // settings (sizes measured, last results): read them as a run ends.
+            if (!OperatingSystem.IsWindows())
+                Services.BackgroundServiceActivity.ActivityChanged += () => Dispatcher.UIThread.Post(() =>
+                {
+                    if (desktop.MainWindow?.DataContext is ViewModels.MainWindowViewModel main) _ = main.RefreshExternalStateAsync();
+                });
             TaskSchedulerService.Changed += () => Dispatcher.UIThread.Post(RefreshTrayStatus);
             // A check's result changes the Backups tab's banner, so the menu too (U258).
             ServiceLocator.Logs.RunAppended += _ => Dispatcher.UIThread.Post(RefreshTrayStatus);
@@ -229,10 +236,8 @@ public partial class App : Application
             desktop.Exit += (_, __) =>
             {
                 DesktopSchedule.Stop();
-#if WINDOWS
                 ServiceLocator.BackgroundActivity?.Dispose();
                 _backgroundNotifications?.Dispose();
-#endif
                 _windowHost?.Dispose();
                 _removalRetry.Cancel();
                 if (ForceQuitRequested) return;
@@ -547,21 +552,19 @@ public partial class App : Application
             desktop.MainWindow = window;
             if (window is not null) window.Activated += (_, _) => RefreshTrayStatus();
             else if (QuitRequested) desktop.Shutdown();
-#if WINDOWS
             // How often the window asks the background service (U224).
             if (window is not null)
             {
-                void Shown() => Services.Platform.Windows.BackgroundServiceActivity.WindowShown =
+                void Shown() => Services.BackgroundServiceActivity.WindowShown =
                     window.IsVisible && window.WindowState != WindowState.Minimized;
                 window.PropertyChanged += (_, e) =>
                 {
                     if (e.Property == Visual.IsVisibleProperty || e.Property == Window.WindowStateProperty) Shown();
                 };
-                window.Closed += (_, _) => Services.Platform.Windows.BackgroundServiceActivity.WindowShown = false;
+                window.Closed += (_, _) => Services.BackgroundServiceActivity.WindowShown = false;
                 Shown();
             }
-            else Services.Platform.Windows.BackgroundServiceActivity.WindowShown = false;
-#endif
+            else Services.BackgroundServiceActivity.WindowShown = false;
 
         });
         if (!Program.StartedInBackground) _windowHost.GetOrCreate();
@@ -620,12 +623,8 @@ public partial class App : Application
     /// badge of its previous run on the tray icon).</summary>
     private static bool ServiceRunning()
     {
-#if WINDOWS
-        try { return Services.Platform.Windows.ServiceActivity.AnyRunning(ServiceLocator.BackgroundActivity?.Current); }
+        try { return Services.ServiceActivity.AnyRunning(ServiceLocator.BackgroundActivity?.Current); }
         catch (Exception) { return false; }
-#else
-        return false;
-#endif
     }
 
     internal async void RefreshTrayStatus()

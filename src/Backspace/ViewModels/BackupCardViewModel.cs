@@ -96,11 +96,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     public string Id { get; }
     public Backup Snapshot { get; private set; }
     private readonly LogStore _logs;
-#if WINDOWS
-    private readonly Services.Platform.Windows.BackgroundServiceActivity? _backgroundActivity;
+    private readonly Services.BackgroundServiceActivity? _backgroundActivity;
     internal string? BackgroundRunId { get; private set; }
     private string? _lastBackgroundResult;
-#endif
     [ObservableProperty] private BackupRunStatus _displayedRunStatus;
     [ObservableProperty] private DateTime? _displayedRunEndUtc;
 
@@ -701,14 +699,12 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         _showProgress = showProgress;
         Apply(b);
         if (ServiceLocator.Orchestrator.IsRunning(b.Id)) SetRunning();
-#if WINDOWS
         _backgroundActivity = ServiceLocator.BackgroundActivity;
         if (_backgroundActivity is not null)
         {
             _backgroundActivity.Changed += OnBackgroundActivity;
             OnBackgroundActivity();
         }
-#endif
 
         // If the orchestrator's maintenance gate is currently held
         // (Erase / Wipe / Prune in progress), stamp the
@@ -1303,9 +1299,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // recreated backup with the same name lands here). Cheap
         // guard, no-op when alive.
         if (_disposed) return;
-#if WINDOWS
         if (BackgroundRunId is not null && !ServiceLocator.Orchestrator.IsRunning(Id)) return;
-#endif
         var snap = ServiceLocator.Progress.Snapshot(Id);
         ApplyCheckActivity(snap);
         if (snap is null)
@@ -1378,9 +1372,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// state again. The background service's runs come through its activity.</summary>
     private void ApplyCheckActivity(BackupProgressService.BackupProgress? snap)
     {
-#if WINDOWS
         if (BackgroundRunId is not null) return;
-#endif
         var activity = snap?.Activity ?? "";
         if (activity.Length > 0)
         {
@@ -1410,14 +1402,13 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// thread posting to a defunct VM after Dispose ran.</summary>
     private volatile bool _disposed;
 
-#if WINDOWS
     private void OnBackgroundActivity() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
     {
         if (!_disposed && _backgroundActivity is not null)
-            ApplyBackgroundActivity(Services.Platform.Windows.ServiceActivity.ForBackup(_backgroundActivity.Current, Id), _backgroundActivity.Error);
+            ApplyBackgroundActivity(Services.ServiceActivity.ForBackup(_backgroundActivity.Current, Id), _backgroundActivity.Error);
     });
 
-    internal void ApplyBackgroundActivity(Services.Platform.Windows.ServiceActivity.Snapshot? activity, string? error)
+    internal void ApplyBackgroundActivity(Services.ServiceActivity.Snapshot? activity, string? error)
     {
         if (_disposed || ServiceLocator.Orchestrator.IsRunning(Id)) return;
         // The service reports one run at a time. When it has moved on to
@@ -1512,15 +1503,12 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     {
         if (_awaitingBackgroundResult && BackgroundRunId is null && !ServiceLocator.Orchestrator.IsRunning(Id)) ShowLatestBackgroundResult();
     }
-#endif
 
     public void Dispose()
     {
         _disposed = true;
         UpdateElapsedTimer();
-#if WINDOWS
         if (_backgroundActivity is not null) _backgroundActivity.Changed -= OnBackgroundActivity;
-#endif
         if (_mountRegistry is not null) _mountRegistry.Changed -= OnMountChanged;
         if (_progressHandler is not null)
             ServiceLocator.Progress.Updated -= _progressHandler;

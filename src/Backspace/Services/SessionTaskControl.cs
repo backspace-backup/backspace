@@ -188,6 +188,8 @@ public sealed class SessionTaskControl
 #if WINDOWS
             if (SystemService() is { Activated: true } system && SystemServiceRunning(system)) return true;
 #endif
+            // The macOS and Linux service (U332).
+            if (!OperatingSystem.IsWindows() && Platform.Unix.UnixServiceActivity.AnyRunning()) return true;
             if (!_sessions.Supported || !Directory.Exists(Path.GetDirectoryName(_runsPath))) return false;
             // Serialize this momentary exclusive probe with new task admission;
             // otherwise a task could mistake the probe for a real file conflict.
@@ -208,8 +210,8 @@ public sealed class SessionTaskControl
     {
         if (Platform.Windows.SystemService.Status(system.ServiceName) != System.ServiceProcess.ServiceControllerStatus.Running) return false;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var activity = Platform.Windows.ServiceActivity.ReadAsync(system.Binding, timeout.Token).GetAwaiter().GetResult();
-        return Platform.Windows.ServiceActivity.AnyRunning(activity);
+        var activity = ServiceActivity.ReadAsync(system.Binding, timeout.Token).GetAwaiter().GetResult();
+        return ServiceActivity.AnyRunning(activity);
     }
 #endif
 
