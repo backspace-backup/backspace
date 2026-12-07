@@ -143,27 +143,26 @@ public sealed class RealPasswordPromptTests
         await Task.Delay(TimeSpan.FromSeconds(4), Token);
         Run("/usr/sbin/screencapture", "-x", shot);
         Assert.False(elevated.IsCompleted, "The step ended before the password was given: " + (elevated.Exception?.GetBaseException().Message ?? "no prompt?"));
-        // The dialog opens on its password field, its user name filled in.
-        // GitHub's account has no known password, so the workflow made a
-        // second administrator: back to the name, replaced, then the
-        // password and Return (System Events needs the accessibility access
-        // GitHub's macOS images grant).
-        var user = Environment.GetEnvironmentVariable("BACKSPACE_PROMPT_USER");
-        var keys = new System.Collections.Generic.List<string>();
-        if (!string.IsNullOrEmpty(user))
-            keys.AddRange(["-e", "tell application \"System Events\" to keystroke tab using shift down",
-                "-e", "tell application \"System Events\" to keystroke \"a\" using command down",
-                "-e", $"tell application \"System Events\" to keystroke \"{user}\"",
-                "-e", "tell application \"System Events\" to keystroke tab"]);
-        keys.AddRange(["-e", $"tell application \"System Events\" to keystroke \"{password}\"", "-e", "tell application \"System Events\" to keystroke return"]);
-        var typed = Run("/usr/bin/osascript", [.. keys]);
-        if (typed.Code != 0)
+        // The authorization dialog reads keys through secure input, which
+        // refuses keystrokes a script sends (they went to another window on
+        // GitHub's Mac). Its fields are filled through the accessibility
+        // interface instead, as a screen reader would. GitHub's account has
+        // no known password, so the workflow made a second administrator,
+        // whose name replaces the one filled in.
+        try
         {
-            Run("/usr/bin/pkill", "-f", "with administrator privileges");
-            Assert.Skip("The dialog appeared (screenshot " + shot + ") but this machine doesn't let a test type into it: " + typed.Output.Trim());
+            var user = Environment.GetEnvironmentVariable("BACKSPACE_PROMPT_USER");
+            var (code, output) = Dialog(!string.IsNullOrEmpty(user)
+                ? $"set value of text field 1 of window 1 to \"{user}\"\nset value of text field 2 of window 1 to \"{password}\""
+                : $"set value of text field 1 of window 1 to \"{password}\"");
+            Assert.True(code == 0, "The dialog's fields could not be filled: " + output + "\nIts contents: " + Dialog("get entire contents of window 1").Output);
+            Run("/usr/sbin/screencapture", "-x", Path.Combine(Evidence, "u332-macos-password-dialog-filled.png"));
+            (code, output) = Dialog("click button \"OK\" of window 1");
+            Assert.True(code == 0, "The dialog's OK could not be clicked: " + output);
+            await elevated.WaitAsync(TimeSpan.FromSeconds(60), Token);
+            Assert.Equal("0", File.ReadAllText(proof).Trim());
         }
-        await elevated.WaitAsync(TimeSpan.FromSeconds(60), Token);
-        Assert.Equal("0", File.ReadAllText(proof).Trim());
+        finally { Run("/usr/bin/pkill", "-f", "with administrator privileges"); }
     }
 
     [Fact]
@@ -175,16 +174,21 @@ public sealed class RealPasswordPromptTests
         var proof = Path.Combine(ws.Root, "never.txt");
         var elevated = UnixBackgroundService.RunElevatedAsync($"touch '{proof}'", mac: true);
         await Task.Delay(TimeSpan.FromSeconds(4), Token);
-        // Escape is the dialog's Cancel.
-        var typed = Run("/usr/bin/osascript", "-e", "tell application \"System Events\" to key code 53");
-        if (typed.Code != 0)
+        try
         {
-            Run("/usr/bin/pkill", "-f", "with administrator privileges");
-            Assert.Skip("This machine doesn't let a test press keys in the dialog: " + typed.Output.Trim());
+            var (code, output) = Dialog("click button \"Cancel\" of window 1");
+            Assert.True(code == 0, "The dialog's Cancel could not be clicked: " + output + "\nIts contents: " + Dialog("get entire contents of window 1").Output);
+            var error = await Assert.ThrowsAsync<OperationCanceledException>(() => elevated.WaitAsync(TimeSpan.FromSeconds(60), Token));
+            Assert.Contains("cancelled", error.Message);
+            Assert.False(File.Exists(proof));
         }
-        await Assert.ThrowsAsync<OperationCanceledException>(() => elevated.WaitAsync(TimeSpan.FromSeconds(60), Token));
-        Assert.False(File.Exists(proof));
+        finally { Run("/usr/bin/pkill", "-f", "with administrator privileges"); }
     }
+
+    /// <summary>Runs AppleScript lines against the authorization dialog
+    /// (SecurityAgent's window) through System Events.</summary>
+    private static (int Code, string Output) Dialog(string lines)
+        => Run("/usr/bin/osascript", "-e", "tell application \"System Events\"\ntell process \"SecurityAgent\"\n" + lines + "\nend tell\nend tell");
 
     private static (int Code, string Output) Run(string program, params string[] args) => UnixBackgroundService.Run(program, args, TimeSpan.FromMinutes(5));
 
