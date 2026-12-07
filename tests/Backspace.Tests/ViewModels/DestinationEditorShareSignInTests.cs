@@ -10,7 +10,10 @@ namespace Backspace.Tests.ViewModels;
 /// name and password. The destination editor asks for them when the share is
 /// saved, so the "service can't reach it" case is settled before any run.
 /// Without the service they stay optional: the window uses the person's own
-/// Windows sign-in.</summary>
+/// Windows sign-in. In the scenarios' collection: the setting it changes is
+/// read by Run now, and a scenario running meanwhile (E68) would take its
+/// backup for the service's.</summary>
+[Collection(Backspace.Tests.Scenarios.ScenarioCollection.Name)]
 public sealed class DestinationEditorShareSignInTests
 {
     private static DestinationEditorViewModel Share(string? user, string password) => new(new Destination(), isNew: true)
