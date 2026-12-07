@@ -1,6 +1,14 @@
 ## What's new in 1.3.0
 
-- **On a Mac and on Linux, files that change during a backup are saved whole.** As Windows' shadow copies do, a backup now reads its files from a read-only snapshot of the disk taken as it starts, so a file an app is writing is saved as it was, never half-written. On a Mac it is an APFS snapshot, like Time Machine's; on Linux a btrfs snapshot (Fedora's and openSUSE's default) or an LVM snapshot. The snapshot is deleted when the backup ends, and the backup keeps your files' own paths and history. It needs administrator access: **Finish setup** in **Settings → Administrator access** asks for your password once more to add the snapshot helper. Disks without snapshots (ext4 without LVM, Ubuntu's default) are read as they are, and the backup's log says so.
+- **On a Mac and on Linux, files that change during a backup are saved whole.** As Windows' shadow copies do, a backup now reads its files from a read-only snapshot of the disk taken as it starts, so a file an app is writing is saved as it was, never half-written. On a Mac it is an APFS snapshot, like Time Machine's; on Linux a btrfs snapshot (Fedora's and openSUSE's default), an LVM snapshot or a ZFS snapshot. The snapshot is deleted when the backup ends, and the backup keeps your files' own paths and history. It needs administrator access: **Finish setup** in **Settings → Administrator access** asks for your password once more to add the snapshot helper. Disks without snapshots (ext4 without LVM, Ubuntu's default) are read as they are, and the backup's log says so.
+
+- **On a Mac and on Linux, the background service's runs show live in the window.** A scheduled run in the service shows on its card with its progress and live output in **Activity & logs**, as on Windows; **Stop** stops it, **Run now** runs in it, and its alerts appear in the window with their sound.
+
+- **On Linux, Mount installs FUSE itself.** If FUSE isn't there, the first **Mount** offers to install it with your system's package manager and password prompt, as Windows installs WinFsp.
+
+- **Mounted backups are faster and steadier on a Mac and on Linux.** On Linux the whole folder list is read as the backup mounts, so browsing it doesn't wait folder by folder; the first file read through a Linux mount could wait for ever and now answers in half a second.
+
+- **On a Mac and on Linux, Backspace uses the same look of type as on Windows.** Text is drawn in Selawik, Microsoft's open stand-in for Windows' Segoe UI, and logs and rules in Cascadia Mono, the font Windows uses, both included with Backspace.
 
 ### From 1.2.1
 
