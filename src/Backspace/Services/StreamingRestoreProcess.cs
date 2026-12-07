@@ -29,6 +29,9 @@ internal static class StreamingRestoreProcess
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.RedirectStandardOutput = true;
+        // Its own input, closed at once: an inherited one (a terminal, or a
+        // test runner's pipe) is never read by restic or rclone by mistake.
+        start.RedirectStandardInput = true;
         start.RedirectStandardError = true;
         start.StandardOutputEncoding = Encoding.UTF8;
         start.StandardErrorEncoding = Encoding.UTF8;
@@ -62,6 +65,7 @@ internal static class StreamingRestoreProcess
         try
         {
             if (!process.Start()) throw new IOException($"The {operationName} process could not start.");
+            try { process.StandardInput.Close(); } catch (IOException) { }
             started = true;
             // A very short-lived process may have already exited successfully.
             if (!KillOnExitJobObject.TryAssign(process) && !process.HasExited)
@@ -102,6 +106,9 @@ internal static class StreamingRestoreProcess
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.RedirectStandardOutput = true;
+        // Its own input, closed at once: an inherited one (a terminal, or a
+        // test runner's pipe) is never read by restic or rclone by mistake.
+        start.RedirectStandardInput = true;
         start.RedirectStandardError = true;
         start.StandardErrorEncoding = Encoding.UTF8;
         using var process = new Process { StartInfo = start };
@@ -133,6 +140,7 @@ internal static class StreamingRestoreProcess
         try
         {
             if (!process.Start()) throw new IOException($"The {operationName} process could not start.");
+            try { process.StandardInput.Close(); } catch (IOException) { }
             started = true;
             if (!KillOnExitJobObject.TryAssign(process) && !process.HasExited)
                 throw new IOException($"Windows could not attach the {operationName} process to Backspace's lifetime. The operation was stopped.");

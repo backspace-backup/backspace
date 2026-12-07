@@ -65,20 +65,20 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             ThreadPool.GetAvailableThreads(out var workers, out var io);
             ThreadPool.GetMaxThreads(out var maxWorkers, out _);
             var log = File.Exists(rcloneLog) ? File.ReadAllLines(rcloneLog) : [];
-            // What each restic still running is waiting on: its kernel stack
-            // (a wait in FUSE shows there), open files and system calls.
-            var restics = new System.Text.StringBuilder();
+            // What each restic still running is waiting on: its state, kernel
+            // stacks (a wait in FUSE shows there) and open files, appended as
+            // found, so a step that sticks still leaves what came before.
+            void Add(string text) { try { File.AppendAllText(stuckFile, text + "\n"); } catch (IOException) { } }
+            Add("E74 stopped moving. The WebDAV requests still unanswered:\n" + string.Join("\n", Backspace.Services.WebDav.LoopbackWebDavServer.InFlight()));
             if (OperatingSystem.IsLinux())
                 foreach (var line in UnixBackgroundService.Run("/usr/bin/pgrep", "-a", "restic").Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 {
                     var pid = line.Split(' ')[0];
-                    restics.AppendLine().AppendLine(line)
-                        .Append("wchan: ").AppendLine(UnixBackgroundService.Run("sudo", "-n", "cat", $"/proc/{pid}/wchan").Output)
-                        .Append("kernel stacks: ").AppendLine(UnixBackgroundService.Run("sudo", "-n", "sh", "-c", $"for t in /proc/{pid}/task/*; do echo $t; cat $t/stack; done").Output)
-                        .Append("open files: ").AppendLine(UnixBackgroundService.Run("sudo", "-n", "ls", "-l", $"/proc/{pid}/fd").Output)
-                        .Append("system calls (3 s): ").AppendLine(UnixBackgroundService.Run("sudo", "-n", "timeout", "3", "strace", "-f", "-p", pid).Output);
+                    Add("restic: " + line);
+                    Add(UnixBackgroundService.Run("sudo", "-n", "timeout", "-s", "KILL", "5", "sh", "-c",
+                        $"grep -E '^(State|Threads)' /proc/{pid}/status; echo wchan: $(cat /proc/{pid}/wchan); for t in /proc/{pid}/task/*; do echo $t $(cat $t/wchan); cat $t/stack; done; ls -l /proc/{pid}/fd").Output);
                 }
-            File.WriteAllText(stuckFile, "restic processes:" + (restics.Length > 0 ? restics.ToString() : " none") + "\n\n" + "E74 stopped moving. Its stages:\n" + File.ReadAllText(_stages)
+            File.AppendAllText(stuckFile, "\nIts stages:\n" + File.ReadAllText(_stages)
                 + "\nRequests the WebDAV server was still answering:\n" + string.Join("\n", Backspace.Services.WebDav.LoopbackWebDavServer.InFlight())
                 + $"\nMaintenance: active {ServiceLocator.Maintenance.IsActive}, readers {ServiceLocator.Maintenance.HasReaders}, blocked {ServiceLocator.Maintenance.IsBlocked}, shutting down {ServiceLocator.Maintenance.IsShuttingDown}"
                 + $"\nThread pool: {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} work items waiting, {ThreadPool.CompletedWorkItemCount} done, {maxWorkers - workers} workers busy"
