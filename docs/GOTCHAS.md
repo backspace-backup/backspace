@@ -244,7 +244,7 @@ Temporary sharing errors and unrecognized output keep their existing retry
 behavior. The real-engine regression removes only the configuration of its own
 disposable repository, then verifies that every remaining file is unchanged.
 
-## Mounted snapshot browsing is Windows-only today
+## Mounted snapshots: WinFsp on Windows, WebDAV on macOS and Linux
 
 
 The production mount path uses `WinFspMountCoordinator` and a custom
@@ -253,6 +253,16 @@ It requires the WinFSP runtime on Windows. On macOS and Linux the same tree
 is served over WebDAV on 127.0.0.1 and mounted by the system
 (`UnixSnapshotMountRegistry`, E74). In-app snapshot browsing is
 a separate feature and does not require a mounted drive.
+
+On Linux, Backspace's own process must never hold a file of its mount open
+(tests included). A file read through the mount starts a restic; starting
+any program closes the parent's open files in the child (close-on-exec), the
+kernel sends rclone a FUSE flush for the mounted file, and rclone holds that
+flush until the read in progress ends: the read waits for the restic that
+cannot start. E74 reads the mount through `cat`, as a file manager or
+editor would, which has no such loop. The server reads each request's body
+before answering (.NET's HTTP server on Unix otherwise leaves it in the
+connection), and restic and rclone get their own closed input.
 
 Mounted-file caches are separated by destination, source and immutable snapshot
 ID. A revision number is only a display position and can change after retention;

@@ -65,29 +65,23 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             ThreadPool.GetAvailableThreads(out var workers, out var io);
             ThreadPool.GetMaxThreads(out var maxWorkers, out _);
             var log = File.Exists(rcloneLog) ? File.ReadAllLines(rcloneLog) : [];
-            // What each restic still running is waiting on: its state, kernel
-            // stacks (a wait in FUSE shows there) and open files, appended as
-            // found, so a step that sticks still leaves what came before.
+            // Appended as found, so a step that sticks still leaves what came before.
             void Add(string text) { try { File.AppendAllText(stuckFile, text + "\n"); } catch (IOException) { } }
             Add("E74 stopped moving. The WebDAV requests still unanswered:\n" + string.Join("\n", Backspace.Services.WebDav.LoopbackWebDavServer.InFlight()));
+            Add("\nIts stages:\n" + File.ReadAllText(_stages));
+            Add($"Maintenance: active {ServiceLocator.Maintenance.IsActive}, readers {ServiceLocator.Maintenance.HasReaders}, blocked {ServiceLocator.Maintenance.IsBlocked}, shutting down {ServiceLocator.Maintenance.IsShuttingDown}"
+                + $"\nThread pool: {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} work items waiting, {ThreadPool.CompletedWorkItemCount} done, {maxWorkers - workers} workers busy");
+            // Read from /proc here, starting no program: if starting one is
+            // what sticks, this still shows where each thread waits.
+            if (OperatingSystem.IsLinux()) Add(ProcessesWaiting());
+            Add("rclone's last log lines:\n" + string.Join("\n", log.Skip(Math.Max(0, log.Length - 40))));
+            Add("The app log's last lines:\n" + AppLogTail());
+            // Stopping rclone (no program started) ends any FUSE call waiting on it.
             if (OperatingSystem.IsLinux())
-                foreach (var line in UnixBackgroundService.Run("/usr/bin/pgrep", "-a", "restic").Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var pid = line.Split(' ')[0];
-                    Add("restic: " + line);
-                    Add(UnixBackgroundService.Run("sudo", "-n", "timeout", "-s", "KILL", "5", "sh", "-c",
-                        $"grep -E '^(State|Threads)' /proc/{pid}/status; echo wchan: $(cat /proc/{pid}/wchan); for t in /proc/{pid}/task/*; do echo $t $(cat $t/wchan); cat $t/stack; done; ls -l /proc/{pid}/fd").Output);
-                }
-            File.AppendAllText(stuckFile, "\nIts stages:\n" + File.ReadAllText(_stages)
-                + "\nRequests the WebDAV server was still answering:\n" + string.Join("\n", Backspace.Services.WebDav.LoopbackWebDavServer.InFlight())
-                + $"\nMaintenance: active {ServiceLocator.Maintenance.IsActive}, readers {ServiceLocator.Maintenance.HasReaders}, blocked {ServiceLocator.Maintenance.IsBlocked}, shutting down {ServiceLocator.Maintenance.IsShuttingDown}"
-                + $"\nThread pool: {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} work items waiting, {ThreadPool.CompletedWorkItemCount} done, {maxWorkers - workers} workers busy"
-                + "\nThe app log's last lines:\n" + AppLogTail()
-                + "\nrclone's last log lines:\n" + string.Join("\n", log.Skip(Math.Max(0, log.Length - 40))) + "\n");
+                foreach (var rclone in Process.GetProcessesByName("rclone")) using (rclone) try { rclone.Kill(); } catch (Exception) { }
             foreach (var folder in Directory.Exists(UnixSnapshotMountRegistry.MountsRoot) ? Directory.GetDirectories(UnixSnapshotMountRegistry.MountsRoot) : [])
                 if (OperatingSystem.IsLinux()) UnixBackgroundService.Run("fusermount3", "-uz", folder);
                 else UnixBackgroundService.Run("/sbin/umount", "-f", folder);
-            if (OperatingSystem.IsLinux()) UnixBackgroundService.Run("pkill", "-f", "rclone mount :webdav:");
         }) { IsBackground = true, Name = "E74 watchdog" };
         watchdog.Start();
         try
@@ -99,6 +93,37 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             Assert.Fail(File.ReadAllText(stuckFile));
         }
         finally { finished.Set(); UnixSnapshotMountRegistry.MountsRoot = mounts; UnixSnapshotMountRegistry.RcloneLogFile = null; }
+    }
+
+    /// <summary>This process's threads and its child processes, each with
+    /// its state and the kernel function it waits in, read from /proc.</summary>
+    private static string ProcessesWaiting()
+    {
+        static string Read(string path) { try { return File.ReadAllText(path).Trim(); } catch (Exception ex) { return "(" + ex.GetType().Name + ")"; } }
+        static string State(string stat) { var close = stat.LastIndexOf(')'); return close < 0 ? stat : stat[(close + 2)..].Split(' ')[0]; }
+        var self = Environment.ProcessId;
+        var lines = new List<string> { "This process's threads not running or sleeping in futex/epoll:" };
+        foreach (var task in Directory.GetDirectories($"/proc/{self}/task"))
+        {
+            var wchan = Read(task + "/wchan");
+            var state = State(Read(task + "/stat"));
+            if (state == "R" || wchan is "futex_wait_queue" or "futex_wait_queue_me" or "do_epoll_wait" or "ep_poll" or "0") continue;
+            lines.Add($"  {Path.GetFileName(task)} {Read(task + "/comm")} {state} {wchan} syscall {Read(task + "/syscall")}");
+        }
+        lines.Add("Its child processes:");
+        foreach (var dir in Directory.GetDirectories("/proc"))
+        {
+            if (!int.TryParse(Path.GetFileName(dir), out var pid)) continue;
+            var stat = Read(dir + "/stat");
+            var close = stat.LastIndexOf(')');
+            if (close < 0) continue;
+            var fields = stat[(close + 2)..].Split(' ');
+            if (fields.Length < 2 || fields[1] != self.ToString()) continue;
+            lines.Add($"  {pid} {Read(dir + "/comm")} {fields[0]} {Read(dir + "/wchan")}");
+            foreach (var task in Directory.Exists(dir + "/task") ? Directory.GetDirectories(dir + "/task") : [])
+                lines.Add($"    {Path.GetFileName(task)} {State(Read(task + "/stat"))} {Read(task + "/wchan")}");
+        }
+        return string.Join("\n", lines);
     }
 
     private static string AppLogTail()
@@ -181,12 +206,12 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             var walked = walk.Elapsed;
             Assert.Equal(6000, everything);
             var read = Stopwatch.StartNew();
-            Assert.Equal("version one", File.ReadAllText(Path.Combine(root, "area 07", "topic 3", "note 05.txt")));
+            Assert.Equal("version one", ReadMountedText(Path.Combine(root, "area 07", "topic 3", "note 05.txt")));
             var firstRead = read.Elapsed;
             var sibling = Path.Combine(root, "area 07", "topic 3", "note 06.txt");
-            Assert.StartsWith("area 7 topic 3 note 6", File.ReadAllText(sibling));
+            Assert.StartsWith("area 7 topic 3 note 6", ReadMountedText(sibling));
             var again = Stopwatch.StartNew();
-            Assert.StartsWith("area 7 topic 3 note 6", File.ReadAllText(sibling));
+            Assert.StartsWith("area 7 topic 3 note 6", ReadMountedText(sibling));
             var siblingRead = again.Elapsed;
             // Every byte of 300 files, compared with the originals.
             Stage("walked and read; comparing 300 files");
@@ -196,7 +221,7 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
                     foreach (var f in new[] { 0, 7, 13, 18, 19 })
                     {
                         var relative = Path.Combine($"area {a:D2}", $"topic {b}", $"note {f:D2}.txt");
-                        Assert.Equal(File.ReadAllBytes(Path.Combine(source, relative)), File.ReadAllBytes(Path.Combine(root, relative)));
+                        Assert.Equal(File.ReadAllBytes(Path.Combine(source, relative)), ReadMounted(Path.Combine(root, relative)));
                         compared++;
                     }
 
@@ -220,7 +245,7 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             var during = await fixture.Engine.BackupPruneCheckAsync(backup, source, destination, "default", ct);
             Assert.Equal(BackupRunStatus.Success, during.Status);
             Assert.Contains("Cleanup waits: a snapshot of this backup is mounted as a drive.", during.Summary);
-            Assert.Equal("version one", File.ReadAllText(Path.Combine(root, "area 07", "topic 3", "note 05.txt")));
+            Assert.Equal("version one", ReadMountedText(Path.Combine(root, "area 07", "topic 3", "note 05.txt")));
             ctx.Report.RecordNote("While mounted", $"A backup into the same destination succeeded and said: \"{during.Summary}\". The folder still read \"version one\".");
         }
         finally { Stage("unmounting"); await registry.DisposeAllAsync(); Stage("unmounted"); }
@@ -306,7 +331,7 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             lister.Start();
             await Task.Run(async () =>
             {
-                await using var input = new FileStream(Path.Combine(root, "film.bin"), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
+                await using var input = OpenMounted(Path.Combine(root, "film.bin"));
                 await using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20);
                 var buffer = new byte[1 << 20];
                 int read;
@@ -344,6 +369,65 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             Assert.True(opens.Max() < 100, $"Opening another file during the copy took {opens.Max():F1} ms.");
         }
         finally { Stage("unmounting"); await registry.DisposeAllAsync(); Stage("unmounted"); }
+    }
+
+    /// <summary>A file in the mounted folder, read as another program would.
+    /// On Linux a separate program reads it: while this process holds a file
+    /// of the mount open, a program it starts closes its copy of that file on
+    /// starting (close-on-exec), the kernel then waits for rclone's FUSE
+    /// "flush", and rclone holds the flush until the read in progress ends,
+    /// which waits for that very program (the restic serving the read). The
+    /// file manager or an editor reading the mount is a separate program, as
+    /// here, and has no such loop.</summary>
+    private static Stream OpenMounted(string path)
+    {
+        if (!OperatingSystem.IsLinux()) return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
+        var start = new ProcessStartInfo("/bin/cat") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true };
+        start.ArgumentList.Add("--");
+        start.ArgumentList.Add(path);
+        var cat = Process.Start(start)!;
+        cat.StandardInput.Close();
+        return new ProcessOutput(cat);
+    }
+
+    private static byte[] ReadMounted(string path)
+    {
+        using var input = OpenMounted(path);
+        using var copy = new MemoryStream();
+        input.CopyTo(copy);
+        return copy.ToArray();
+    }
+
+    private static string ReadMountedText(string path) => System.Text.Encoding.UTF8.GetString(ReadMounted(path));
+
+    /// <summary>cat's output; disposing it checks that cat read the whole file.</summary>
+    private sealed class ProcessOutput(Process process) : Stream
+    {
+        private readonly Stream _data = process.StandardOutput.BaseStream;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count) => _data.Read(buffer, offset, count);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => _data.ReadAsync(buffer, ct);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => _data.ReadAsync(buffer, offset, count, ct);
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                using (process)
+                {
+                    process.WaitForExit();
+                    if (process.ExitCode != 0) throw new IOException($"cat exited with {process.ExitCode}.");
+                }
+            }
+            base.Dispose(disposing);
+        }
     }
 
     private static string Sha256(string path)
