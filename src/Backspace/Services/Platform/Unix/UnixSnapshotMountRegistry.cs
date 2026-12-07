@@ -280,7 +280,9 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
             if (OperatingSystem.IsMacOS())
             {
                 var (code, output) = RunAsync("/sbin/mount", CancellationToken.None).GetAwaiter().GetResult();
-                return code == 0 && output.Split('\n').Any(l => l.Contains(" on " + full + " (", StringComparison.Ordinal));
+                // /var and /tmp are links to /private/...: mount lists the real path.
+                return code == 0 && output.Split('\n').Any(l => l.Contains(" on " + full + " (", StringComparison.Ordinal)
+                    || l.Contains(" on /private" + full + " (", StringComparison.Ordinal));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

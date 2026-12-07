@@ -26,6 +26,9 @@ internal static class TreeWalk
     /// Backspace's restic (<see cref="CloudFileBehavior.IsCloudOnly(FileAttributes)"/>, U168).</summary>
     public static bool IsCloudOnly(FileAttributes attributes) => CloudFileBehavior.IsCloudOnly(attributes);
 
+    /// <summary>On macOS each listed file's flags are read for SF_DATALESS (U334).</summary>
+    private static readonly bool MarkDataless = OperatingSystem.IsMacOS();
+
     // Hidden and system files are part of a backup, so nothing is
     // skipped by attribute (the default would skip both).
     private static readonly EnumerationOptions Options = new()
@@ -58,8 +61,14 @@ internal static class TreeWalk
         try
         {
             return new FileSystemEnumerable<Entry>(dir,
-                (ref FileSystemEntry e) => new Entry(e.ToFullPath(), e.IsDirectory, e.IsDirectory ? 0 : e.Length,
-                    (e.Attributes & FileAttributes.ReparsePoint) != 0, e.Attributes, e.LastWriteTimeUtc.UtcDateTime),
+                (ref FileSystemEntry e) =>
+                {
+                    var full = e.ToFullPath();
+                    // macOS: a File Provider file kept only in the cloud (U334).
+                    var attributes = MarkDataless && !e.IsDirectory ? Platform.Unix.MacDataless.Mark(full, e.Attributes) : e.Attributes;
+                    return new Entry(full, e.IsDirectory, e.IsDirectory ? 0 : e.Length,
+                        (e.Attributes & FileAttributes.ReparsePoint) != 0, attributes, e.LastWriteTimeUtc.UtcDateTime);
+                },
                 Options).ToList();
         }
         catch (UnauthorizedAccessException) { return null; }

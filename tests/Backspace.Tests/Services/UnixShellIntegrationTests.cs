@@ -76,7 +76,10 @@ public sealed class UnixShellIntegrationTests
                 // Nothing selected: the folder the window shows.
                 File.Delete(record);
                 Run(UnixShellIntegration.CajaScript, ws.Root);
-                Assert.Equal(["--restore-prompt", ws.Root], File.ReadAllLines(record));
+                // The shell's pwd is the real path: /var is /private/var on macOS.
+                var got = File.ReadAllLines(record);
+                Assert.Equal("--restore-prompt", got[0]);
+                Assert.Contains(got[1], new[] { ws.Root, "/private" + ws.Root });
             }
 
             // Something else of the person's in the same folder stays.

@@ -34,7 +34,6 @@ What macOS and Linux don't have yet. Each is a Review desk record.
 | Gap | Windows | macOS and Linux now |
 |---|---|---|
 | Background service (U332) | Backups run in a system service, before sign-in and for folders this account can't read | The app runs them, started at sign-in (LaunchAgent, XDG autostart) |
-| Online-only cloud files (U334) | Skipped without downloading (Backspace's restic) | macOS File Provider files are read, which downloads them |
 | Snapshots of open files (U338) | Windows shadow copies | Files are read as they are (APFS, btrfs and LVM snapshots not used) |
 
 ## Register
@@ -79,6 +78,7 @@ listed.
 | `Services/Platform/PlatformInfo.cs` | 3 | Where the system is named |
 | `Services/Platform/Unix/FileKeySecretsEncryption.cs` | 4 | The macOS and Linux key storage itself |
 | `Services/Platform/Unix/UnixConditions.cs` | 6 | AC power and metered connection on macOS and Linux (U331, U335) |
+| `Services/Platform/Unix/MacDataless.cs` | 1 | macOS only: the SF_DATALESS flag of File Provider files (U334) |
 | `Services/Platform/Unix/MacNetworkPath.cs` | 1 | macOS only: the Network framework's expensive and constrained flags (U335) |
 | `Services/Platform/Unix/UnixPcRemoval.cs` | 1 | Wording for macOS or Linux; the same steps on both (U339) |
 | `Services/Platform/Unix/UnixShellIntegration.cs` | 4 | Finder Quick Action on macOS; GNOME Files, Dolphin, Nemo and Caja entries on Linux (U336) |
@@ -86,8 +86,8 @@ listed.
 | `Services/Platform/Unix/UnixSounds.cs` | 2 | afplay on macOS; the freedesktop sound theme on Linux (U337) |
 | `Services/RcloneConfigBuilder.cs` | 2 | The file private to the account |
 | `Services/RecommendedFilters.cs` | 2 | The recommended rules in each system's folders |
-| `Services/ResticEngine.Direct.cs` | 5 | No shadow copies (U338) or online-only count (U334) |
-| `Services/ResticEngine.cs` | 13 | Paths compared with case; no shadow-copy flags (U338); files private to the account |
+| `Services/ResticEngine.Direct.cs` | 5 | Online-only files counted on macOS (U334); no shadow copies (U338) |
+| `Services/ResticEngine.cs` | 14 | Paths compared with case; online-only files skipped on macOS (U334); no shadow-copy flags (U338); files private to the account |
 | `Services/ResticRunner.cs` | 8 | restic is stopped with signals instead of a console break and job object |
 | `Services/ResticUriResolver.cs` | 1 | A drive is a folder under `/Volumes` or `/media`, not a label to look up |
 | `Services/RestoreOutputTransaction.cs` | 5 | Paths compared with case |
@@ -106,6 +106,7 @@ listed.
 | `Services/VaultGate.cs` | 1 | No service to unlock (U332) |
 | `Services/VaultKeyCache.cs` | 3 | The file key store, private to the account |
 | `Services/VolumeDetector.cs` | 1 | No drive letters or labels to check |
+| `Services/TreeWalk.cs` | 1 | macOS: a dataless file is listed as online-only, as on Windows (U334); Linux has none |
 | `Services/VssElevationCoordinator.cs` | 2 | No shadow copies (U338) |
 | `Services/VssElevationPolicy.cs` | 4 | No shadow copies (U338) |
 | `Services/WebDav/DirectorySnapshotTreeProvider.cs` | 1 | Names compared with case |
@@ -120,7 +121,7 @@ listed.
 | `ViewModels/AdministratorAccessChoice.cs` | 1 | Not offered: no service (U332) |
 | `ViewModels/BackgroundBackupViewModel.cs` | 2 | Says the service is Windows only (U332) |
 | `ViewModels/BackupCardViewModel.cs` | 8 | Mount opens in Finder or the file manager (U333); no service runs (U332) |
-| `ViewModels/BackupEditorViewModel.cs` | 2 | No shadow-copy warning (U338); rule examples from `/` |
+| `ViewModels/BackupEditorViewModel.cs` | 5 | Online-only option on macOS, not on Linux (none there, U334); no shadow-copy option or warning (U338); rule examples from `/` |
 | `ViewModels/BackupsViewModel.cs` | 8 | No administrator access or service runs (U332) |
 | `ViewModels/DestinationEditorViewModel.cs` | 3 | No mapped drive letters or service (U332) |
 | `ViewModels/LogsViewModel.cs` | 7 | No service runs (U332) |

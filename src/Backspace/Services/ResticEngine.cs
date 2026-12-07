@@ -208,7 +208,7 @@ public sealed partial class ResticEngine : IBackupEngine
         var rules = FilterTranslator.ReadRules(backup.FiltersText).Count;
         static string N(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         yield return $"[setup] {N(rules)} exclusion rule{(rules == 1 ? "" : "s")} loaded"
-            + (Services.Platform.PlatformInfo.IsWindows && backup.ExcludeCloudFiles ? "; files kept only in the cloud are skipped." : ".");
+            + (!Services.Platform.PlatformInfo.IsLinux && backup.ExcludeCloudFiles ? "; files kept only in the cloud are skipped." : ".");
         yield return Services.Platform.PlatformInfo.IsWindows && backup.UseVss
             ? "[setup] Shadow copy on: open and locked files are read from a snapshot of the drive."
             : "[setup] Shadow copy off: files another program keeps locked may be skipped.";
@@ -1765,6 +1765,10 @@ public sealed partial class ResticEngine : IBackupEngine
             if (backup.ExcludeCloudFiles)
                 flags.Add("--exclude-cloud-files");
         }
+        // macOS: official restic skips File Provider files kept only in the
+        // cloud (SF_DATALESS) with the same flag (U334). Linux has no such files.
+        else if (Services.Platform.PlatformInfo.IsMacOS && backup.ExcludeCloudFiles)
+            flags.Add("--exclude-cloud-files");
         // Bandwidth throttling. Restic exposes --limit-upload (KiB/s)
         // and --limit-download as global flags accepted either before
         // or after the subcommand. The model field is KB/s, restic
