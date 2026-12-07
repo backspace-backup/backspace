@@ -49,6 +49,8 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             $"e74-stages-{(OperatingSystem.IsMacOS() ? "macos" : "linux")}.txt");
         File.WriteAllText(_stages, "");
         _clock.Restart();
+        var rcloneLog = Path.Combine(Path.GetDirectoryName(_stages)!, "e74-rclone-linux.log");
+        if (OperatingSystem.IsLinux()) { File.WriteAllText(rcloneLog, ""); UnixSnapshotMountRegistry.RcloneLogFile = rcloneLog; }
         try
         {
             // Off the window's thread, so a file call stuck in the mounted
@@ -56,9 +58,23 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             // hanging the run.
             var measuring = Task.Run(() => MeasureAsync(ctx, fixture));
             try { await measuring.WaitAsync(TimeSpan.FromMinutes(12)); }
-            catch (TimeoutException) { Assert.Fail("E74 stopped moving. Its stages:\n" + File.ReadAllText(_stages)); }
+            catch (TimeoutException)
+            {
+                var waiting = string.Join("\n", Backspace.Services.WebDav.LoopbackWebDavServer.InFlight());
+                var log = File.Exists(rcloneLog) ? File.ReadAllLines(rcloneLog) : [];
+                // Free the stuck folder, so the tests after this one run.
+                foreach (var folder in Directory.Exists(UnixSnapshotMountRegistry.MountsRoot) ? Directory.GetDirectories(UnixSnapshotMountRegistry.MountsRoot) : [])
+                    if (OperatingSystem.IsLinux()) UnixBackgroundService.Run("fusermount3", "-uz", folder);
+                    else UnixBackgroundService.Run("/sbin/umount", "-f", folder);
+                if (OperatingSystem.IsLinux()) UnixBackgroundService.Run("pkill", "-f", "rclone mount :webdav:");
+                // The stuck call then fails, and the test releases what it holds.
+                await Task.WhenAny(measuring, Task.Delay(TimeSpan.FromSeconds(30)));
+                Assert.Fail("E74 stopped moving. Its stages:\n" + File.ReadAllText(_stages)
+                    + "\nRequests the WebDAV server was still answering:\n" + (waiting.Length > 0 ? waiting : "(none)")
+                    + "\nrclone's last log lines:\n" + string.Join("\n", log.Skip(Math.Max(0, log.Length - 60))));
+            }
         }
-        finally { UnixSnapshotMountRegistry.MountsRoot = mounts; }
+        finally { UnixSnapshotMountRegistry.MountsRoot = mounts; UnixSnapshotMountRegistry.RcloneLogFile = null; }
     }
 
     private string _stages = "";

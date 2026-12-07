@@ -287,11 +287,15 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
         {
             var start = new ProcessStartInfo(AppPaths.RcloneBinary) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
             foreach (var a in new[] { "mount", ":webdav:", folder, "--webdav-url", url, "--read-only", "--dir-cache-time", "1000h",
-                         "--volname", volumeName, "--config", "", "--log-level", "ERROR" })
+                         "--volname", volumeName, "--config", "" })
                 start.ArgumentList.Add(a);
+            if (RcloneLogFile is { } log) { start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("DEBUG"); start.ArgumentList.Add("--log-file"); start.ArgumentList.Add(log); }
+            else { start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("ERROR"); }
             rclone = Process.Start(start) ?? throw new IOException("rclone did not start.");
-            var errors = rclone.StandardError.ReadToEndAsync(ct);
-            _ = rclone.StandardOutput.ReadToEndAsync(ct);
+            // Read for as long as rclone runs, not just while mounting: a pipe
+            // left full would stall it.
+            var errors = rclone.StandardError.ReadToEndAsync(CancellationToken.None);
+            _ = rclone.StandardOutput.ReadToEndAsync(CancellationToken.None);
             var mountedAt = DateTime.UtcNow;
             while (!IsMountPoint(folder))
             {
@@ -303,6 +307,9 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
         if (!IsMountPoint(folder)) throw new IOException("The system reported the mount, but the folder doesn't show it.");
         return rclone;
     }
+
+    /// <summary>Tests: rclone's full log goes to this file.</summary>
+    internal static string? RcloneLogFile;
 
     internal static void Unmount(string folder)
     {
