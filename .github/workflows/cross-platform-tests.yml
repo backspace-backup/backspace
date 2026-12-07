@@ -61,6 +61,25 @@ jobs:
         if: runner.os == 'Linux'
         run: (command -v mkfs.btrfs && command -v lvcreate) || (sudo apt-get update && sudo apt-get install -y btrfs-progs lvm2)
 
+      # Administrator access asks for the password with the system's own
+      # prompt (U332): the account gets one for this run, and the tests answer
+      # that real prompt (RealPasswordPromptTests). Linux: polkit's admin group
+      # and its text agent, as GitHub's machine has no desktop agent.
+      - name: A password for the real password prompts
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          pw="bs$(openssl rand -hex 12)"
+          echo "::add-mask::$pw"
+          if [ "$RUNNER_OS" = Linux ]; then
+            command -v pkttyagent && command -v pkexec || (sudo apt-get update && sudo apt-get install -y pkexec polkitd)
+            echo "$USER:$pw" | sudo chpasswd
+            sudo usermod -aG sudo "$USER"
+          else
+            sudo dscl . -passwd "/Users/$USER" "$pw"
+          fi
+          echo "BACKSPACE_PROMPT_PASSWORD=$pw" >> "$GITHUB_ENV"
+
       - name: Build the tests (fetches this platform's restic and rclone)
         env:
           GITHUB_TOKEN: ${{ github.token }}
