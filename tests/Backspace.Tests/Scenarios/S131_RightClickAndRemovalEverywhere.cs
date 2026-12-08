@@ -62,6 +62,18 @@ public sealed class S131_RightClickAndRemovalEverywhere : ScenarioBase
             {
                 box.IsChecked = false; ctx.Driver.Pump();
                 Assert.False(UnixShellIntegration.IsInstalled());
+
+                // U349 (owner, 8 December 2026): the first backup's setup added
+                // the entry while Settings was already open, and Settings still
+                // showed it off. The setup's own call, with this Settings open:
+                Assert.True(Backspace.Services.ShellIntegrationService.Install());
+                ctx.Driver.Pump();
+                Assert.True(box.IsChecked);
+                Assert.True(UnixShellIntegration.IsInstalled());
+                Assert.True(Backspace.Services.ShellIntegrationService.Uninstall());
+                ctx.Driver.Pump();
+                Assert.False(box.IsChecked);
+                Assert.False(UnixShellIntegration.IsInstalled());
             }
 
             var title = host.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == vm.RemoveFromPcTitle);

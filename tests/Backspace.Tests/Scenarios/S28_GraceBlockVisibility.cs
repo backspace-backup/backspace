@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -50,6 +51,24 @@ public sealed class S28_GraceBlockVisibility : ScenarioBase
         var days = easyWin.FindControl<NumericUpDown>("GraceDays")!;
         days.Value = 14;
         ctx.Driver.Pump();
+        Assert.Equal(14, easyVm.SkipNotificationGraceDays);
+        // U348 (owner, 8 December 2026): letters typed here were taken, and the
+        // arrows could show 10.0. Letters are refused; the arrows show 10.
+        var daysText = days.GetVisualDescendants().OfType<TextBox>().First();
+        daysText.Focus(); ctx.Driver.Pump();
+        daysText.CaretIndex = daysText.Text?.Length ?? 0;
+        foreach (var key in new[] { "d", "a", "y", "s" }) easyWin.KeyTextInput(key);
+        ctx.Driver.Pump();
+        Assert.Equal("14", daysText.Text);
+        days.Value = 9; ctx.Driver.Pump();
+        days.GetVisualDescendants().OfType<ButtonSpinner>().First()
+            .RaiseEvent(new SpinEventArgs(Spinner.SpinEvent, SpinDirection.Increase));
+        ctx.Driver.Pump();
+        Assert.Equal("10", daysText.Text);
+        Assert.Equal(10, easyVm.SkipNotificationGraceDays);
+        ctx.Snapshot(easyWin, "grace days take digits only",
+            "Quiet skipped-run alerts for… after typing \"days\" into the field (refused) and pressing the up arrow from 9: it reads 10, not 10.0 (U348).");
+        days.Value = 14; ctx.Driver.Pump();
         Assert.Equal(14, easyVm.SkipNotificationGraceDays);
         Assert.Null(easyVm.SkipNotificationGraceResetUtc);
         Assert.True(ctx.Driver.ClickButton(easyWin, "Reset grace period"));

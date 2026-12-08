@@ -61,8 +61,10 @@ public sealed class S121_MoveOutOfDownloads : ScenarioBase
             var window = new DownloadsMoveWindow(recommended);
             var answer = window.ShowDialog<DownloadsMoveWindow.Choice>(owner);
             await ctx.Driver.PumpAsync(300);
+            // What happens to the folder, said under it (U346).
+            Assert.Equal("Backspace makes this folder, “Backspace”, and moves into it with its settings.", window.WhereText);
             ctx.Snapshot(window, "move out of downloads",
-                "\"Move Backspace out of Downloads?\", one sentence why, a card with a folder icon reading Documents › Backspace (full path under it) and Change…, \"Only Backspace moves. You won't be asked again.\", then Keep it here and Move Backspace.");
+                "\"Move Backspace out of Downloads?\", one sentence why, a card with a folder icon reading Documents › Backspace (full path under it) and Change…, under it \"Backspace makes this folder, “Backspace”, and moves into it with its settings.\", \"Only Backspace moves. You won't be asked again.\", then Keep it here and Move Backspace.");
             window.Close();
             await ctx.Driver.PumpAsync(100);
             Assert.Equal(DownloadsMoveWindow.Choice.Keep, await answer); // Closing counts as keeping it.
@@ -80,8 +82,21 @@ public sealed class S121_MoveOutOfDownloads : ScenarioBase
             Assert.True(ctx.Driver.ClickButton(window, "Change…"));
             await ctx.Driver.PumpAsync(300);
             Assert.Equal(Path.Combine(empty, "Backspace"), window.Target);
+            Assert.Equal("Backspace makes a folder named “Backspace” inside the folder you chose, and moves into it with its settings.", window.WhereText);
             ctx.Snapshot(window, "another folder chosen",
-                "The card now reads Backspace with the chosen Apps\\Backspace path under it (a Backspace folder inside the chosen one, because it was not empty).");
+                "The card now reads Backspace with the chosen Apps\\Backspace path under it, and the line under it says \"Backspace makes a folder named “Backspace” inside the folder you chose, and moves into it with its settings.\" (the chosen folder was not empty, U346).");
+            // An empty folder is used as it is, and the line says so.
+            var emptyToo = Directory.CreateDirectory(Path.Combine(ctx.RootDir, "Tools")).FullName;
+            window.PickFolderForTests = () => emptyToo;
+            Assert.True(ctx.Driver.ClickButton(window, "Change…"));
+            await ctx.Driver.PumpAsync(200);
+            Assert.Equal(emptyToo, window.Target);
+            Assert.Equal("Backspace moves into this folder, “Tools”, with its settings. Nothing else in it changes.", window.WhereText);
+            ctx.Snapshot(window, "empty folder chosen",
+                "An empty folder (Tools) chosen: the card reads Tools, and the line says \"Backspace moves into this folder, “Tools”, with its settings. Nothing else in it changes.\" (U346).");
+            window.PickFolderForTests = () => empty;
+            Assert.True(ctx.Driver.ClickButton(window, "Change…"));
+            await ctx.Driver.PumpAsync(200);
             Assert.True(ctx.Driver.ClickButton(window, "Move Backspace"));
             await ctx.Driver.PumpAsync(100);
             Assert.Equal(DownloadsMoveWindow.Choice.Move, await answer);

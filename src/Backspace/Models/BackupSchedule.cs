@@ -374,6 +374,23 @@ public sealed class BackupSchedule
         }
     }
 
+    /// <summary>
+    /// U350 (owner, 8 December 2026: a backup every two days, created and
+    /// run at 4 pm, still said "Next: tonight 20:00"; "it should run the
+    /// first backup just like if it was the first scheduled one"). A first
+    /// complete backup that started on the day of a days-or-weeks schedule's
+    /// next time, before that time, stands for it: the calendar then counts
+    /// from that day, so the next run is a full step later. True when it
+    /// moved <see cref="StartDate"/>.
+    /// </summary>
+    public bool TakeFirstSlot(DateTime runStartLocal)
+    {
+        if (Frequency != ScheduleFrequency.Custom || CustomUnit == ScheduleUnit.Hours) return false;
+        if (ComputeNextFire(runStartLocal) is not { } slot || slot.Date != runStartLocal.Date) return false;
+        StartDate = slot.Date.Add(CustomStep);
+        return true;
+    }
+
     private static string HumaniseAbsolute(DateTime when, DateTime now)
     {
         var date = when.Date;
