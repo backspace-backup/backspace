@@ -62,7 +62,7 @@ public sealed class E68_StoppedByYou(ITestOutputHelper output) : BackupE2EBase(o
 
         var history = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).OrderByDescending(r => r.StartedUtc).ToList();
         Assert.Equal(2, history.Count);
-        Assert.True(history[0].StoppedByYou);
+        Assert.True(history[0].StoppedByYou, $"The stopped run was recorded as {history[0].Status}, interrupted {history[0].Interrupted}, cut short {history[0].CutShort}: \"{history[0].Summary}\"");
         Assert.Equal(BackupRunStatus.Skipped, history[0].Status);
         Assert.StartsWith("Stopped by you", history[0].Summary);
         Assert.False(history[1].StoppedByYou);
