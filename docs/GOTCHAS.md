@@ -249,7 +249,7 @@ disposable repository, then verifies that every remaining file is unchanged.
 
 The production mount path uses `WinFspMountCoordinator` and a custom
 read-only filesystem, not the former WebDAV mount implementation.
-It requires the WinFSP runtime on Windows. On macOS and Linux the same tree
+It requires the WinFSP runtime on Windows. `WinFspNativeLoader` never runs WinFsp.Net's type initializer before the runtime's DLL is loaded: a type initializer that fails stays failed for the life of the process, so checking it at startup on a computer without WinFsp made the first Mount after installing it fail until a restart (U342). On macOS and Linux the same tree
 is served over WebDAV on 127.0.0.1 and mounted by the system
 (`UnixSnapshotMountRegistry`, E74). In-app snapshot browsing is
 a separate feature and does not require a mounted drive.

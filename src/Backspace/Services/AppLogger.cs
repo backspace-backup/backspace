@@ -151,6 +151,36 @@ public static class AppLogger
         // alive even if a future runtime config flips
         // ThrowUnobservedTaskExceptions back on).
         WireUnobservedTaskExceptionHandler();
+        WireUnhandledExceptionHandler();
+        // How the previous session of this log folder ended (U343).
+        if (System.Threading.Interlocked.Exchange(ref _sessionChecked, 1) == 0)
+        {
+            var logDir = AppPaths.AppLogsDir;
+            _ = System.Threading.Tasks.Task.Run(() => PreviousSession.Begin(logDir, Log.ForContext("SourceContext", nameof(PreviousSession))));
+        }
+    }
+
+    private static int _sessionChecked;
+    private static int _unhandledHandlerInstalled;
+
+    /// <summary>An error nothing caught ends the process: say so in the log,
+    /// with the error, and flush the log's queue first (its lines are written
+    /// in the background and would otherwise be lost with the process, U343).</summary>
+    private static void WireUnhandledExceptionHandler()
+    {
+        if (System.Threading.Interlocked.Exchange(ref _unhandledHandlerInstalled, 1) != 0)
+            return;
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            try
+            {
+                Log.Fatal(args.ExceptionObject as Exception,
+                    "Backspace stopped on an error it couldn't handle: {Error}", (args.ExceptionObject as Exception)?.Message ?? args.ExceptionObject?.ToString());
+                if (args.IsTerminating)
+                    (System.Threading.Interlocked.Exchange(ref _log, Logger.None) as IDisposable)?.Dispose();
+            }
+            catch { /* the process is ending */ }
+        };
     }
 
     private static int _unobservedTaskHandlerInstalled;
@@ -214,6 +244,7 @@ public static class AppLogger
     {
         try
         {
+            PreviousSession.End();
             Log.Information("Shutting down.");
             // Same swap-and-grace pattern as Initialize. Concurrent
             // threads still mid-write through `AppLogger.For<T>()

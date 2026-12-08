@@ -58,9 +58,14 @@ public static class WinFspRuntimeDetector
     /// bit-rotted version we hardcoded.</summary>
     public const string InstallUrl = "https://github.com/winfsp/winfsp/releases/latest";
 
+    /// <summary>Tests: the install folder to report instead of the
+    /// registry's ("" for not installed).</summary>
+    internal static string? InstallDirOverride { get; set; }
+
     [SupportedOSPlatform("windows")]
     private static string? ReadInstallDir()
     {
+        if (InstallDirOverride is { } overridden) return overridden.Length == 0 ? null : overridden;
         using var root = RegistryKey.OpenBaseKey(
             RegistryHive.LocalMachine, RegistryView.Registry32);
         using var key = root.OpenSubKey(@"Software\WinFsp", writable: false);

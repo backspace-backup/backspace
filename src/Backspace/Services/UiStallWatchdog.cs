@@ -61,7 +61,19 @@ internal static class UiStallWatchdog
             if (reported) continue;
             reported = true;
             AppLogger.For(nameof(UiStallWatchdog)).Warning("The window has not responded for {Seconds:F0} s", silent.TotalSeconds);
-            if (!_dumped) { _dumped = true; TrySnapshot(); }
+            if (!_dumped)
+            {
+                _dumped = true;
+                // Loading the snapshot library can fail outright: a Backspace.exe
+                // replaced on disk while this one runs no longer holds it (the
+                // owner's crash of 5 December 2026, during an update). A failed
+                // snapshot must never end the program (U343).
+                try { TrySnapshot(); }
+                catch (Exception ex) when (ex is FileNotFoundException or FileLoadException or BadImageFormatException)
+                {
+                    AppLogger.For(nameof(UiStallWatchdog)).Information("No thread snapshot of the stall: {Error}", ex.Message);
+                }
+            }
         }
     }
 
@@ -73,6 +85,9 @@ internal static class UiStallWatchdog
     /// connection (TEMPORARY, U296: .NET 10's createdump no longer accepts a
     /// process to capture, so none was ever saved; removed once the freezes are
     /// explained).</summary>
+    // Never inlined: the library is loaded when this method is compiled,
+    // inside the caller's try.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     internal static string? TrySnapshot(string? folder = null)
     {
         try
