@@ -20,6 +20,7 @@ internal sealed class DownloadsMoveWindow : Window
     private readonly TextBlock _place;
     private readonly TextBlock _path;
     private readonly TextBlock _error;
+    private readonly TextBlock _where;
 
     /// <summary>Where Backspace moves to when the person chooses Move.</summary>
     internal string Target { get; private set; }
@@ -67,6 +68,10 @@ internal sealed class DownloadsMoveWindow : Window
         var card = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 14), Child = row };
         card[!Border.BackgroundProperty] = new DynamicResourceExtension("BS.Brush.AccentTint");
 
+        // What happens to the folder, said plainly (U346, owner 8 December
+        // 2026: "it isn't clear if it'll create a backspace subfolder").
+        _where = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        _where[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("BS.Brush.FgSecondary");
         _error = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false };
         _error[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("BS.Brush.Danger");
         var note = new TextBlock { Text = "Only Backspace moves. You won't be asked again.", FontSize = 12 };
@@ -86,19 +91,28 @@ internal sealed class DownloadsMoveWindow : Window
             Children =
             {
                 new StackPanel { Spacing = 6, Children = { title, why } },
-                card,
+                new StackPanel { Spacing = 6, Children = { card, _where } },
                 _error,
                 note,
                 new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10,
                     Children = { keep, move } },
             },
         };
-        Show(recommended);
+        Show(recommended, null);
     }
 
-    private void Show(string folder)
+    /// <summary>The line under the folder (tests read it).</summary>
+    internal string WhereText => _where.Text ?? "";
+
+    private void Show(string folder, string? chosen)
     {
         Target = folder;
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
+        _where.Text = chosen is not null && !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), DownloadsRelocation.PathComparison)
+            ? $"Backspace makes a folder named “{name}” inside the folder you chose, and moves into it with its settings."
+            : Directory.Exists(folder)
+                ? $"Backspace moves into this folder, “{name}”, with its settings. Nothing else in it changes."
+                : $"Backspace makes this folder, “{name}”, and moves into it with its settings.";
         _place.Text = Friendly(folder);
         _path.Text = folder;
         ToolTip.SetTip(_path, folder);
@@ -125,7 +139,7 @@ internal sealed class DownloadsMoveWindow : Window
             return;
         }
         _error.IsVisible = false;
-        Show(target);
+        Show(target, chosen);
     }
 
     /// <summary>"Documents › Backspace" for a folder in Documents; the

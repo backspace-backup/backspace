@@ -51,6 +51,7 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
         BundledFonts.Apply(Resources);
+        Views.NumericInput.Install();
     }
 
     private TrayWindowHost? _windowHost;

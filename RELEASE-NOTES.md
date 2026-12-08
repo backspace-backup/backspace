@@ -14,6 +14,14 @@
 
 - **A first backup cut short no longer turns Backup health orange.** When an update, Quit or Stop ends a backup's very first run after some of its sources, its checks wait for that first backup to finish instead of warning, and Backup health says "Its first backup hasn't finished yet". The next run resumes it.
 
+- **A backup every few days counts its first run.** A backup made and run before its first scheduled time that day (every 2 days at 20:00, run at 16:00) no longer runs again that evening: the next run is a full step later.
+
+- **Number fields take numbers only.** Letters typed or pasted into a number field (such as "Quiet skipped-run alerts for… days") are refused, and the arrows show 10, never 10.0.
+
+- **Settings shows the right-click entry you chose while adding your first backup.** It could read off while the entry was there.
+
+- **Moving Backspace out of Downloads says what happens to the folder.** Under the folder, a line says whether Backspace makes a Backspace folder inside the one you chose or moves straight into it.
+
 - **A crash leaves a trace.** If Backspace stops on an error, its log now says so with the error, and if a session ended abruptly (a crash, or ended from Task Manager), the next start writes what Windows, macOS or Linux recorded about it to the log. A failed snapshot of a frozen window can no longer end Backspace.
 
 ### From 1.2.1

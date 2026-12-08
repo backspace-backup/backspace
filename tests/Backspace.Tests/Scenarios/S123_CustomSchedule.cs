@@ -82,5 +82,34 @@ public sealed class S123_CustomSchedule : ScenarioBase
         Assert.Contains("(Every 3 days)", card.NextRunLabel);
         ctx.Snapshot(host, "card says when",
             "The local_c card reads \"Next: … (Every 3 days)\".");
+
+        // U350 (owner, 8 December 2026): every two days, made at 16:00 and run
+        // at once, still said "Next: tonight 20:00". The first backup stands
+        // for the first scheduled one: the next is two days later.
+        var soon = DateTime.Now.AddMinutes(90);
+        // It needs a time later today: not within 90 minutes of midnight.
+        if (soon.Date != DateTime.Today) return;
+        var timeToday = new TimeSpan(soon.Hour, soon.Minute, 0);
+        ServiceLocator.Config.Update(cfg =>
+        {
+            var b = cfg.Backups.Single(x => x.Id == backup.Id);
+            b.Schedule.CustomEvery = 2;
+            b.Schedule.TimeOfDay = timeToday;
+            b.Schedule.StartDate = DateTime.Today;
+        });
+        await ctx.Driver.PumpAsync(300);
+        var today = ServiceLocator.Config.Current.Backups.Single(x => x.Id == backup.Id).Schedule;
+        Assert.Equal(DateTime.Today.Add(timeToday), today.ComputeNextFire(DateTime.Now));
+        await main.Backups.RunNowCommand.ExecuteAsync(card);
+        for (var i = 0; i < 200 && card.IsRunning; i++) await ctx.Driver.PumpAsync(50);
+        await ctx.Driver.PumpAsync(300);
+        var moved = ServiceLocator.Config.Current.Backups.Single(x => x.Id == backup.Id);
+        Assert.NotNull(moved.LastSuccessUtc);
+        Assert.Equal(DateTime.Today.AddDays(2), moved.Schedule.StartDate);
+        Assert.Equal(DateTime.Today.AddDays(2).Add(timeToday), moved.Schedule.ComputeNextFire(DateTime.Now));
+        Assert.Equal(moved.Schedule.DescribeNextRun(DateTime.Now), card.NextRunLabel);
+        Assert.DoesNotContain(today.DescribeNextRun(DateTime.Now), card.NextRunLabel);
+        ctx.Snapshot(host, "first backup stands for today's run",
+            "Every 2 days at a time later today, run at once after it was made: once the backup ends the card's Next is two days from now at that time, not later today (U350).");
     }
 }

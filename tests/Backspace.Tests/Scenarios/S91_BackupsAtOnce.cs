@@ -55,6 +55,11 @@ public sealed class S91_BackupsAtOnce : ScenarioBase
         var release = new System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource>();
         TaskCompletionSource Gate(string name) => release.GetOrAdd(name, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
         engine.HoldBackup = (b, ct) => Gate(b.Name).Task.WaitAsync(ct);
+        // This test's calls only: the engine is shared, and an earlier
+        // test's local_c (S89) made "local_c started" true before this
+        // local_c had started, so local_d took the destination first.
+        var before = engine.Calls.Count;
+        string[] Calls() => engine.Calls.Skip(before).ToArray();
         using var listVm = new BackupsViewModel();
         var host = new Window { Width = 1100, Height = 900, Content = new BackupsView { DataContext = listVm } };
         ctx.Driver.Show(host);
@@ -68,19 +73,19 @@ public sealed class S91_BackupsAtOnce : ScenarioBase
                 // What each card and the engine said, if it never came (macOS, 8 December 2026).
                 Assert.True(condition(), what + ": " + string.Join("; ", new[] { localC, localD, photos }.Select(b =>
                     $"{b.Name} queued {Card(b).IsQueued}, running {Card(b).IsActuallyRunning}, \"{Card(b).LastRunLabel}\" \"{Card(b).LastRunDetail}\""))
-                    + "; engine: " + string.Join(", ", engine.Calls));
+                    + "; engine: " + string.Join(", ", Calls()));
             }
 
             // In the window: Run now on local_c, then local_d (same destination),
             // then photos (another destination).
             runC = listVm.RunNowCommand.ExecuteAsync(Card(localC));
-            await Until(() => engine.Calls.Any(c => c.Contains("(local_c,")), "local_c started");
+            await Until(() => Calls().Any(c => c.Contains("(local_c,")), "local_c started");
             runD = listVm.RunNowCommand.ExecuteAsync(Card(localD));
             await Until(() => Card(localD).IsQueued, "local_d is queued");
             Assert.Equal("Queued", Card(localD).LastRunLabel);
             Assert.Equal("Queued: waiting for local_c (same destination)", Card(localD).LastRunDetail);
             runP = listVm.RunNowCommand.ExecuteAsync(Card(photos));
-            await Until(() => engine.Calls.Any(c => c.Contains("(photos,")), "photos runs alongside local_c");
+            await Until(() => Calls().Any(c => c.Contains("(photos,")), "photos runs alongside local_c");
             Assert.False(Card(photos).IsQueued);
             Assert.True(Card(localC).IsActuallyRunning);
             var summary = host.GetVisualDescendants().OfType<Border>().Where(b => b.Name == "BackupSummary")

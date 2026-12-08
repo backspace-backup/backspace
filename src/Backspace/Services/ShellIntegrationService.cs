@@ -24,7 +24,25 @@ public static class ShellIntegrationService
         return Platform.Unix.UnixShellIntegration.IsInstalled();
     }
 
+    /// <summary>The entry was added or removed, from anywhere: Settings
+    /// shows what the first backup's setup chose (U349).</summary>
+    public static event Action? Changed;
+
     public static bool Install()
+    {
+        var ok = InstallCore();
+        Changed?.Invoke();
+        return ok;
+    }
+
+    public static bool Uninstall()
+    {
+        var ok = UninstallCore();
+        Changed?.Invoke();
+        return ok;
+    }
+
+    private static bool InstallCore()
     {
 #if WINDOWS
         if (PlatformInfo.IsWindows) return Platform.Windows.WindowsShellIntegration.Install();
@@ -43,7 +61,7 @@ public static class ShellIntegrationService
         }
     }
 
-    public static bool Uninstall()
+    private static bool UninstallCore()
     {
 #if WINDOWS
         if (PlatformInfo.IsWindows) return Platform.Windows.WindowsShellIntegration.Uninstall();

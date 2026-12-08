@@ -630,9 +630,21 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         // a captured-lambda subscription would be unremovable and
         // would root this VM for the rest of the process.
         ServiceLocator.Config.Changed += OnConfigChanged;
+        ShellIntegrationService.Changed += OnShellIntegrationChanged;
         SecretsStore.StateChanged += OnVaultStateChanged;
         RefreshVaultStatus();
     }
+
+    /// <summary>The right-click entry added by the first backup's setup
+    /// (U349: Settings still showed it off), or removed elsewhere.</summary>
+    private void OnShellIntegrationChanged() => OnUiThread(() =>
+    {
+        if (_disposed) return;
+        var wasSuspended = _suspendAutoSave;
+        _suspendAutoSave = true;
+        try { RightClickRestore = ShellIntegrationService.IsInstalled(); }
+        finally { _suspendAutoSave = wasSuspended; }
+    });
 
     // ---- saved passwords (U153) ----
     [ObservableProperty] private string _vaultStatus = "";
@@ -733,6 +745,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         _disposed = true;
         _savedTimer?.Stop();
         ServiceLocator.Config.Changed -= OnConfigChanged;
+        ShellIntegrationService.Changed -= OnShellIntegrationChanged;
         SecretsStore.StateChanged -= OnVaultStateChanged;
         BackgroundBackups.PropertyChanged -= OnBackgroundAccessChanged;
         _autoSaveDebouncer.Dispose();
@@ -768,6 +781,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         Accent = cfg.Preferences.Accent;
         MinimizeToTrayOnClose = cfg.Preferences.MinimizeToTrayOnClose;
         StartAtSignIn = cfg.Preferences.StartAtSignIn;
+        RightClickRestore = ShellIntegrationService.IsInstalled(); // What the system has (U349).
         RefreshStartAtSignInDetail();
         LogRetentionDays = Math.Max(1, cfg.Logging.RetentionDays);
         BackupsPerDestination = (cfg.Limits ?? new BackupLimits()).PerDestinationClamped;

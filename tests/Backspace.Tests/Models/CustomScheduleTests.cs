@@ -117,4 +117,33 @@ public sealed class CustomScheduleTests
         Assert.Equal(FormattableString.Invariant($"Daily|{TimeSpan.FromHours(20).Ticks}|127|4"),
             new SchedulePlan(backup, ScheduledTaskKind.Backup, daily).Timing);
     }
+    /// <summary>U350 (owner, 8 December 2026): every two days at 20:00, made
+    /// and run at 16:00, still said "Next: tonight 20:00"; the first backup
+    /// should stand for the first scheduled one.</summary>
+    [Fact]
+    public void A_first_backup_run_before_the_first_time_that_day_stands_for_it()
+    {
+        var s = Every(2, ScheduleUnit.Days, At(8, 0));
+        Assert.Equal(At(8, 20), s.ComputeNextFire(At(8, 16, 5)));
+        Assert.True(s.TakeFirstSlot(At(8, 16)));
+        Assert.Equal(At(10, 0), s.StartDate);
+        Assert.Equal(At(10, 20), s.ComputeNextFire(At(8, 16, 5)));
+        Assert.Equal(At(12, 20), s.ComputeNextFire(At(10, 20, 1)));
+
+        // Not when the first time is another day (a start day chosen later),
+        // nor once that day's time has passed (the run was the catch-up),
+        // nor for an hourly calendar or a daily schedule.
+        var later = Every(2, ScheduleUnit.Days, At(9, 0));
+        Assert.False(later.TakeFirstSlot(At(8, 16)));
+        Assert.Equal(At(9, 0), later.StartDate);
+        var passed = Every(2, ScheduleUnit.Days, At(8, 0));
+        Assert.False(passed.TakeFirstSlot(At(8, 21)));
+        Assert.Equal(At(8, 0), passed.StartDate);
+        Assert.False(Every(6, ScheduleUnit.Hours, At(8, 0)).TakeFirstSlot(At(8, 16)));
+        Assert.False(new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = TimeSpan.FromHours(20) }.TakeFirstSlot(At(8, 16)));
+        // Weeks: the next one is a week (times the step) later.
+        var weekly = Every(1, ScheduleUnit.Weeks, At(8, 0));
+        Assert.True(weekly.TakeFirstSlot(At(8, 9)));
+        Assert.Equal(At(15, 20), weekly.ComputeNextFire(At(8, 9, 30)));
+    }
 }

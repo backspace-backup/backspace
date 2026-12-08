@@ -247,6 +247,7 @@ public sealed partial class BackupOrchestrator
             }
         }
 
+        var tookFirstSlot = false;
         _config.UpdateQuiet(cfg =>
         {
             var b = cfg.Backups.FirstOrDefault(x => x.Id == backup.Id);
@@ -270,6 +271,14 @@ public sealed partial class BackupOrchestrator
             // the date of the last complete backup.
             if ((record.Status is BackupRunStatus.Success or BackupRunStatus.Warning) && !HasIncompleteBackupCoverage(backup, record))
             {
+                // The first complete backup, run before the schedule's first
+                // time that day, is that run (U350).
+                if (b.LastSuccessUtc is null && record.Kind == RunKind.Backup
+                    && b.Schedule.TakeFirstSlot(record.StartedUtc.ToLocalTime()))
+                {
+                    tookFirstSlot = true;
+                    _log.Information("{Name}: its first backup stands for today's scheduled run; next on {Next:yyyy-MM-dd}", b.Name, b.Schedule.StartDate);
+                }
                 b.LastSuccessUtc = record.EndedUtc ?? DateTime.UtcNow;
             }
             if (freshSizes is not null)
@@ -284,6 +293,9 @@ public sealed partial class BackupOrchestrator
                 foreach (var k in stale) b.SourceLastSizeBytes.Remove(k);
             }
         });
+        // The schedulers (this window's and the service's) and the card's
+        // "Next" read the moved calendar.
+        if (tookFirstSlot) _config.Save();
     }
 
     /// <summary>Everything that ran succeeded; the rest waits for the network (U226).</summary>
