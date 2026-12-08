@@ -74,6 +74,31 @@ public sealed class CheckOverdueTests
         Assert.Empty(CheckOverdue.DueAfter(backup, plugged, history, Destinations));
     }
 
+    /// <summary>U344 (owner, 8 December 2026: "the health checks show a
+    /// warning waiting for the Destination even though backup never completed
+    /// fully. Only one of the two sources"): a backup cut short after a source,
+    /// by an update, Quit or you, reaches no destination: the waiting check
+    /// runs after the backup that completes.</summary>
+    [Fact]
+    public void A_backup_cut_short_after_a_source_runs_no_waiting_check()
+    {
+        var backup = Backup();
+        var history = new List<RunRecord>
+        {
+            Run(backup, RunKind.Check, T0, BackupRunStatus.Warning, Cell(_drive, BackupRunStatus.Skipped, unavailable: true), Cell(_cloud, BackupRunStatus.Success)),
+        };
+        foreach (var cut in new[] { (Action<RunRecord>)(r => r.Interrupted = true), r => r.CutShort = true, r => r.StoppedByYou = true })
+        {
+            var partial = Run(backup, RunKind.Backup, T0.AddDays(1), BackupRunStatus.Warning, Cell(_drive, BackupRunStatus.Success), Cell(_cloud, BackupRunStatus.Success));
+            cut(partial);
+            Assert.Empty(CheckOverdue.Reached(backup, partial, Destinations));
+            Assert.Empty(CheckOverdue.DueAfter(backup, partial, history, Destinations));
+        }
+        // The same backup run to its end: due.
+        var whole = Run(backup, RunKind.Backup, T0.AddDays(2), BackupRunStatus.Success, Cell(_drive, BackupRunStatus.Success), Cell(_cloud, BackupRunStatus.Success));
+        Assert.NotEmpty(CheckOverdue.DueAfter(backup, whole, history, Destinations));
+    }
+
     [Fact]
     public void A_check_that_failed_for_another_reason_or_ran_never_adds_a_run()
     {

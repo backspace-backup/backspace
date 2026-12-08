@@ -216,7 +216,7 @@ public static class BackupCheckHistory
     /// <param name="firstBackupUtc">When the backup's first successful backup
     /// ended (U283); the backup's creation when not known.</param>
     public static BackupCheckState State(Backup backup, IReadOnlyList<BackupCheckEntry> entries, DateTime nowUtc, bool nothingStored = false,
-        bool quietSkip = false, DateTime? firstBackupUtc = null)
+        bool quietSkip = false, DateTime? firstBackupUtc = null, bool firstBackupDone = true)
     {
         var kinds = KindLines(backup, entries, nowUtc);
         // The text, then the checks it does not name (U282).
@@ -261,7 +261,9 @@ public static class BackupCheckHistory
                 ? $"{BackupCheck.Name(pending[0].Kind)} not {(ran ? "passed" : "run")} yet"
                 : $"{pending.Count} checks not {(ran ? "passed" : "run")} yet";
             var due = (firstBackupUtc ?? backup.CreatedUtc) + FirstChecksDue;
-            var late = nowUtc >= due && backup.Enabled && !quietSkip && !backup.IsQuietSkip(backup.LastRunStatus, false, nowUtc);
+            // Not before the first backup has run to its end: the checks
+            // wait for it (U344: a first backup cut short by an update).
+            var late = firstBackupDone && nowUtc >= due && backup.Enabled && !quietSkip && !backup.IsQuietSkip(backup.LastRunStatus, false, nowUtc);
             var why = "Each check runs once right after the first backup; the tile turns green once every check has passed."
                 + (late ? $" {(pending.Count == 1 ? "This one was" : "These were")} due within a day of the first backup." : "");
             return new(label, late ? "stale" : "never", "",

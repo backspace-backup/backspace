@@ -1070,15 +1070,19 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     internal bool MissedSchedule => _missed && !IsRunning;
 
     /// <summary>What the Backups tab's banner reads from this card (U258).</summary>
-    internal CardHealth Health => new(VerifyClass, DisplayedRunStatus, DisplayedRunEndUtc ?? Snapshot.LastRunEndUtc, MissedSchedule, NotBackedUpYet, _checksPending);
+    internal CardHealth Health => new(VerifyClass, DisplayedRunStatus, DisplayedRunEndUtc ?? Snapshot.LastRunEndUtc, MissedSchedule, NotBackedUpYet, _checksPending,
+        // Started, stored a source, but cut short (U344): not "hasn't run yet".
+        FirstBackupUnfinished: _displayedRunStoredSomething && !RestorableRuns.FirstBackupDone(Snapshot, _checkRuns));
 
     /// <summary>A check has not passed yet (U283).</summary>
     private bool _checksPending;
 
     /// <summary>When the first backup that stored something ended (U283):
     /// the day every check should have passed by counts from it.</summary>
+    /// <summary>When the first backup ran to its end: one cut short after a
+    /// source (by you, an update, Quit) is no first backup (U321, U344).</summary>
     private DateTime? FirstBackupUtc() => _checkRuns
-        .Where(r => r.Kind == RunKind.Backup && r.EndedUtc is not null && !r.NotRecorded && r.Status is BackupRunStatus.Success or BackupRunStatus.Warning)
+        .Where(r => r.Complete && !r.NotRecorded)
         .Select(r => r.EndedUtc).Min();
 
     /// <summary>Under "Stopped by you": the last completed run (U242).</summary>
@@ -1124,8 +1128,10 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     public void RefreshCheckAge()
     {
         if (_checkHistoryReadFailed) return;
+        // Checks wait for the first backup to run to its end (U321, U344).
+        var firstBackupDone = RestorableRuns.FirstBackupDone(Snapshot, _checkRuns);
         var state = BackupCheckHistory.State(Snapshot, _checkEntries, DateTime.UtcNow, nothingStored: !HasRestorableRun,
-            quietSkip: _quiet is { Skipped: true }, firstBackupUtc: FirstBackupUtc());
+            quietSkip: _quiet is { Skipped: true }, firstBackupUtc: FirstBackupUtc(), firstBackupDone: firstBackupDone);
         // A check that waits for its drive says so calmly (U174); within
         // the quiet period, with every check passed, it says nothing (U289,
         // owner 30 November 2026: "Within grace period if we have at least one
@@ -1133,7 +1139,11 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // A check skipped because its destination was away is no warning
         // either while every check has passed and none is overdue: the hover
         // says it waits.
-        if (ServiceLocator.Config?.Current is { } config && CheckOverdue.For(Snapshot, _checkRuns, config.Destinations) is { Count: > 0 } waiting)
+        // Not before the first backup has run to its end: checks wait for it
+        // and don't run, so none waits for a destination either (U344, owner
+        // 8 December 2026: "the health checks show a warning waiting for the
+        // Destination even though backup never completed fully").
+        if (firstBackupDone && ServiceLocator.Config?.Current is { } config && CheckOverdue.For(Snapshot, _checkRuns, config.Destinations) is { Count: > 0 } waiting)
             state = state.Tone == "ok"
                 ? state with { Details = CheckOverdue.State(Snapshot, waiting).Details + "\n\n" + state.Details }
                 : CheckOverdue.Shown(state, Snapshot, waiting);
