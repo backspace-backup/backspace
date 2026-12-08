@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -108,11 +109,13 @@ internal sealed class DownloadsMoveWindow : Window
     {
         Target = folder;
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
-        _where.Text = chosen is not null && !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), DownloadsRelocation.PathComparison)
-            ? $"Backspace makes a folder named “{name}” inside the folder you chose, and moves into it with its settings."
-            : Directory.Exists(folder)
-                ? $"Backspace moves into this folder, “{name}”, with its settings. Nothing else in it changes."
-                : $"Backspace makes this folder, “{name}”, and moves into it with its settings.";
+        // What happens to the folder, said plainly (U346): a folder you chose
+        // is used as it is, never with a Backspace folder made inside it.
+        _where.Text = !Directory.Exists(folder)
+            ? $"Backspace makes this folder, “{name}”, and moves into it with its settings."
+            : Directory.EnumerateFileSystemEntries(folder).Any()
+                ? $"Backspace moves straight into “{name}”: {DownloadsRelocation.ProgramName} and its {AppPaths.AppFolderName} folder go beside what is already there. No Backspace folder is made, and nothing else in it changes."
+                : $"Backspace moves straight into this empty folder, “{name}”, with its {AppPaths.AppFolderName} folder. No Backspace folder is made inside it.";
         _place.Text = Friendly(folder);
         _path.Text = folder;
         ToolTip.SetTip(_path, folder);
@@ -132,14 +135,16 @@ internal sealed class DownloadsMoveWindow : Window
             chosen = picks.Count == 0 ? null : Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(picks[0]);
         }
         if (chosen is null) return;
-        if (DownloadsRelocation.TargetFor(chosen) is not { } target)
+        var target = DownloadsRelocation.TargetFor(chosen);
+        var refused = target is null ? "That folder is in Downloads too. Choose another one." : DownloadsRelocation.Taken(target);
+        if (refused is not null)
         {
-            _error.Text = "That folder is in Downloads too. Choose another one.";
+            _error.Text = refused;
             _error.IsVisible = true;
             return;
         }
         _error.IsVisible = false;
-        Show(target, chosen);
+        Show(target!, chosen);
     }
 
     /// <summary>"Documents › Backspace" for a folder in Documents; the

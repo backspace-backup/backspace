@@ -49,12 +49,14 @@ public sealed class S121_MoveOutOfDownloads : ScenarioBase
             Assert.Equal(Path.Combine(profile, "Documents", "Backspace"), recommended);
             Assert.Equal("Documents › Backspace", DownloadsMoveWindow.Friendly(recommended));
 
-            // A chosen folder: as it is when empty, a Backspace folder inside
-            // it otherwise; never Downloads.
+            // A chosen folder is used as it is, empty or not (owner, 8 December
+            // 2026, U346: "if user picks folder we should not create a
+            // Backspace subfolder"); never Downloads.
             var empty = Directory.CreateDirectory(Path.Combine(ctx.RootDir, "Apps")).FullName;
             Assert.Equal(empty, DownloadsRelocation.TargetFor(empty));
             File.WriteAllText(Path.Combine(empty, "other.txt"), "x");
-            Assert.Equal(Path.Combine(empty, "Backspace"), DownloadsRelocation.TargetFor(empty));
+            Assert.Equal(empty, DownloadsRelocation.TargetFor(empty));
+            Assert.Null(DownloadsRelocation.Taken(empty));
             Assert.Null(DownloadsRelocation.TargetFor(Path.Combine(downloads, "Sub")));
 
             var owner = ctx.Driver.Show(new Window { Width = 400, Height = 300 });
@@ -81,26 +83,34 @@ public sealed class S121_MoveOutOfDownloads : ScenarioBase
             window.PickFolderForTests = () => empty;
             Assert.True(ctx.Driver.ClickButton(window, "Change…"));
             await ctx.Driver.PumpAsync(300);
-            Assert.Equal(Path.Combine(empty, "Backspace"), window.Target);
-            Assert.Equal("Backspace makes a folder named “Backspace” inside the folder you chose, and moves into it with its settings.", window.WhereText);
+            Assert.Equal(empty, window.Target);
+            var program = DownloadsRelocation.ProgramName;
+            Assert.Equal($"Backspace moves straight into “Apps”: {program} and its Backspace.config folder go beside what is already there. No Backspace folder is made, and nothing else in it changes.", window.WhereText);
             ctx.Snapshot(window, "another folder chosen",
-                "The card now reads Backspace with the chosen Apps\\Backspace path under it, and the line under it says \"Backspace makes a folder named “Backspace” inside the folder you chose, and moves into it with its settings.\" (the chosen folder was not empty, U346).");
+                "The card reads Apps with its own path under it (no Backspace folder added), and the line under it says Backspace moves straight into “Apps”, its program and Backspace.config folder going beside what is already there, with no Backspace folder made (the chosen folder was not empty, U346).");
+            // A folder that already has Backspace settings is refused on the spot.
+            var taken = Directory.CreateDirectory(Path.Combine(ctx.RootDir, "Taken", "Backspace.config")).Parent!.FullName;
+            window.PickFolderForTests = () => taken;
+            Assert.True(ctx.Driver.ClickButton(window, "Change…"));
+            await ctx.Driver.PumpAsync(200);
+            Assert.Equal(empty, window.Target);
+            Assert.Equal("That folder already has Backspace settings. Choose another one.", DownloadsRelocation.Taken(taken));
             // An empty folder is used as it is, and the line says so.
             var emptyToo = Directory.CreateDirectory(Path.Combine(ctx.RootDir, "Tools")).FullName;
             window.PickFolderForTests = () => emptyToo;
             Assert.True(ctx.Driver.ClickButton(window, "Change…"));
             await ctx.Driver.PumpAsync(200);
             Assert.Equal(emptyToo, window.Target);
-            Assert.Equal("Backspace moves into this folder, “Tools”, with its settings. Nothing else in it changes.", window.WhereText);
+            Assert.Equal("Backspace moves straight into this empty folder, “Tools”, with its Backspace.config folder. No Backspace folder is made inside it.", window.WhereText);
             ctx.Snapshot(window, "empty folder chosen",
-                "An empty folder (Tools) chosen: the card reads Tools, and the line says \"Backspace moves into this folder, “Tools”, with its settings. Nothing else in it changes.\" (U346).");
+                "An empty folder (Tools) chosen: the card reads Tools, and the line says \"Backspace moves straight into this empty folder, “Tools”, with its Backspace.config folder. No Backspace folder is made inside it.\" (U346).");
             window.PickFolderForTests = () => empty;
             Assert.True(ctx.Driver.ClickButton(window, "Change…"));
             await ctx.Driver.PumpAsync(200);
             Assert.True(ctx.Driver.ClickButton(window, "Move Backspace"));
             await ctx.Driver.PumpAsync(100);
             Assert.Equal(DownloadsMoveWindow.Choice.Move, await answer);
-            Assert.Equal(Path.Combine(empty, "Backspace"), window.Target);
+            Assert.Equal(empty, window.Target);
             owner.Close();
         }
         finally { Environment.SetEnvironmentVariable(DownloadsRelocation.ProfileVariable, previous); }
