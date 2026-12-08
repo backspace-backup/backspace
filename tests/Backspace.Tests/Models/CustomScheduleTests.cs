@@ -132,7 +132,7 @@ public sealed class CustomScheduleTests
 
         // Not when the first time is another day (a start day chosen later),
         // nor once that day's time has passed (the run was the catch-up),
-        // nor for an hourly calendar or a daily schedule.
+        // nor for an hourly calendar.
         var later = Every(2, ScheduleUnit.Days, At(9, 0));
         Assert.False(later.TakeFirstSlot(At(8, 16)));
         Assert.Equal(At(9, 0), later.StartDate);
@@ -140,10 +140,39 @@ public sealed class CustomScheduleTests
         Assert.False(passed.TakeFirstSlot(At(8, 21)));
         Assert.Equal(At(8, 0), passed.StartDate);
         Assert.False(Every(6, ScheduleUnit.Hours, At(8, 0)).TakeFirstSlot(At(8, 16)));
-        Assert.False(new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = TimeSpan.FromHours(20) }.TakeFirstSlot(At(8, 16)));
         // Weeks: the next one is a week (times the step) later.
         var weekly = Every(1, ScheduleUnit.Weeks, At(8, 0));
         Assert.True(weekly.TakeFirstSlot(At(8, 9)));
         Assert.Equal(At(15, 20), weekly.ComputeNextFire(At(8, 9, 30)));
+    }
+
+    /// <summary>U350 (owner, 8 December 2026): "daily backup should behave the
+    /// same way": a daily backup made and run at 4 pm does not run again at
+    /// 8 pm that day.</summary>
+    [Fact]
+    public void A_daily_or_weekly_first_backup_stands_for_that_days_run()
+    {
+        var daily = new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = TimeSpan.FromHours(20) };
+        Assert.Equal(At(8, 20), daily.ComputeNextFire(At(8, 16, 5)));
+        Assert.True(daily.TakeFirstSlot(At(8, 16)));
+        Assert.Equal(At(9, 20), daily.ComputeNextFire(At(8, 16, 5)));
+        Assert.Equal(At(10, 20), daily.ComputeNextFire(At(9, 20, 1)));
+        // Not after that day's time (the 8 pm run already happened or was missed).
+        var late = new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = TimeSpan.FromHours(20) };
+        Assert.False(late.TakeFirstSlot(At(8, 21)));
+        Assert.Equal(At(9, 20), late.ComputeNextFire(At(8, 21, 5)));
+        Assert.Null(late.StartDate);
+
+        // Weekly on that day and three days later: the next is the later day.
+        var day = At(8, 0).DayOfWeek;
+        var weekly = new BackupSchedule { Frequency = ScheduleFrequency.Weekly, TimeOfDay = TimeSpan.FromHours(20),
+            WeeklyDaysBitmask = (1 << (int)day) | (1 << (((int)day + 3) % 7)) };
+        Assert.True(weekly.TakeFirstSlot(At(8, 16)));
+        Assert.Equal(At(11, 20), weekly.ComputeNextFire(At(8, 16, 5)));
+
+        // Hourly schedules keep their times.
+        var hourly = new BackupSchedule { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 4, TimeOfDay = TimeSpan.Zero };
+        Assert.False(hourly.TakeFirstSlot(At(8, 9)));
+        Assert.Null(hourly.StartDate);
     }
 }

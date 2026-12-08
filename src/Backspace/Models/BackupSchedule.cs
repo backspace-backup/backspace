@@ -74,7 +74,10 @@ public sealed class BackupSchedule
     /// <summary>For <see cref="ScheduleFrequency.Custom"/>: the day the
     /// count starts from (local date; its time is ignored). The first run is
     /// on this day at <see cref="TimeOfDay"/>, then every
-    /// <see cref="CustomEvery"/> units. Null counts from today.</summary>
+    /// <see cref="CustomEvery"/> units. Null counts from today.
+    /// For daily, weekly, monthly and yearly schedules: the first day they may
+    /// run, set when a first backup stood for that day's run (U350). A day
+    /// already past changes nothing. Hourly schedules ignore it.</summary>
     public DateTime? StartDate { get; set; }
 
     /// <summary>The longest custom interval offered: a year, in any unit.</summary>
@@ -305,6 +308,10 @@ public sealed class BackupSchedule
     /// </summary>
     public DateTime? ComputeNextFire(DateTime now)
     {
+        // A first backup stood for today's run (U350): nothing before that day.
+        if (Frequency is not (ScheduleFrequency.Custom or ScheduleFrequency.Hourly)
+            && StartDate is { } start && start.Date > now.Date)
+            now = DateTime.SpecifyKind(start.Date, now.Kind);
         switch (Frequency)
         {
             case ScheduleFrequency.Daily:
@@ -377,17 +384,20 @@ public sealed class BackupSchedule
     /// <summary>
     /// U350 (owner, 8 December 2026: a backup every two days, created and
     /// run at 4 pm, still said "Next: tonight 20:00"; "it should run the
-    /// first backup just like if it was the first scheduled one"). A first
-    /// complete backup that started on the day of a days-or-weeks schedule's
-    /// next time, before that time, stands for it: the calendar then counts
-    /// from that day, so the next run is a full step later. True when it
-    /// moved <see cref="StartDate"/>.
+    /// first backup just like if it was the first scheduled one"; and the
+    /// same for a daily backup). A first complete backup that started on the
+    /// day of the schedule's next time, before that time, stands for it: a
+    /// custom calendar then counts from that day, so the next run is a full
+    /// step later; a daily, weekly, monthly or yearly schedule next runs on a
+    /// later day. Hourly schedules are left alone. True when it moved
+    /// <see cref="StartDate"/>.
     /// </summary>
     public bool TakeFirstSlot(DateTime runStartLocal)
     {
-        if (Frequency != ScheduleFrequency.Custom || CustomUnit == ScheduleUnit.Hours) return false;
+        if (Frequency == ScheduleFrequency.Hourly
+            || (Frequency == ScheduleFrequency.Custom && CustomUnit == ScheduleUnit.Hours)) return false;
         if (ComputeNextFire(runStartLocal) is not { } slot || slot.Date != runStartLocal.Date) return false;
-        StartDate = slot.Date.Add(CustomStep);
+        StartDate = Frequency == ScheduleFrequency.Custom ? slot.Date.Add(CustomStep) : slot.Date.AddDays(1);
         return true;
     }
 

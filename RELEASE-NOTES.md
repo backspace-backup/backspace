@@ -1,3 +1,9 @@
+## What's new in 1.3.1
+
+- **A daily backup's first run stands for that day's run.** A daily or weekly backup made and run at 16:00 for 20:00 next runs the following day, not again that evening, as custom schedules already did.
+- **Fixed: Backspace could close while a mounted backup was being unmounted.** A file still downloading from the backup when the mount was closed could end Backspace with a crash on Windows.
+- **The Windows service reads your settings while you save them.** It no longer waited a minute to see settings saved in Backspace.
+
 ## What's new in 1.3.0
 
 - **On a Mac and on Linux, files that change during a backup are saved whole.** As Windows' shadow copies do, a backup now reads its files from a read-only snapshot of the disk taken as it starts, so a file an app is writing is saved as it was, never half-written. On a Mac it is an APFS snapshot, like Time Machine's; on Linux a btrfs snapshot (Fedora's and openSUSE's default), an LVM snapshot or a ZFS snapshot. The snapshot is deleted when the backup ends, and the backup keeps your files' own paths and history. It needs administrator access: **Finish setup** in **Settings → Administrator access** asks for your password once more to add the snapshot helper. Disks without snapshots (ext4 without LVM, Ubuntu's default) are read as they are, and the backup's log says so.
