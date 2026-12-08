@@ -122,7 +122,14 @@ off in **Settings → Startup and tray**.
 The same place has **Restore an older version** in the right-click menu: in
 Explorer on Windows, under Quick Actions in Finder on a Mac, and in GNOME
 Files (under Scripts), Dolphin, Nemo and Caja on Linux. Right-click a file or
-folder and Backspace opens its Restore page on it.
+folder and Backspace lists its older versions, newest first: a file's versions
+by when it was changed, with its size, versions that didn't change between
+backups shown once; a folder's by backup. The newest version that differs from
+the file you have is picked. Choose where it goes: **beside it** under a new
+name with the version's date (for example "report (2026-12-05 14.02).docx", so
+nothing is replaced), **in place** (after a confirmation), or **in another
+folder** (with a number added if the name is taken). **Browse all files of
+this backup** opens the full restore instead. An item no backup holds says so.
 
 - **Without administrator access**, backups run on schedule while you are
   signed in and Backspace is in the tray. Before you sign in and after you

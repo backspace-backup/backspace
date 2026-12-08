@@ -1,5 +1,6 @@
-## What's new in 1.3.1
+## What's new in 1.4.0
 
+- **Restore an older version opens that file's or folder's versions.** From the right-click menu (Explorer, Finder's Quick Actions, the Linux file managers), Backspace lists the item's older versions with when each changed and its size, picks the newest one that differs from yours, and restores it beside the current one under a new name, in its place, or into another folder. It used to open the restore page asking to pick a backup from Backups.
 - **A daily backup's first run stands for that day's run.** A daily or weekly backup made and run at 16:00 for 20:00 next runs the following day, not again that evening, as custom schedules already did.
 - **Fixed: Backspace could close while a mounted backup was being unmounted.** A file still downloading from the backup when the mount was closed could end Backspace with a crash on Windows.
 - **Moving Backspace out of Downloads moves it straight into the folder you choose.** No Backspace folder is made inside it, and the line under the folder says so; a folder that already has Backspace or its settings is refused when you choose it.

@@ -200,12 +200,12 @@ public partial class MainWindow : Window
         Backspace.Program.PendingRestorePath = null;
         try
         {
-            // Stash the path on the singleton RestoreViewModel so it
-            // can auto-select the matching backup + load that file's
-            // version history. Then navigate.
+            // Navigate first: arriving on Restore starts its wizard over,
+            // which cleared the right-clicked item and left "pick a backup
+            // from Backups" (U351). Then open the item's versions.
+            AppNavigator.Go(NavItem.Restore);
             if (DataContext is ViewModels.MainWindowViewModel mvm)
                 mvm.Restore.HandleShellLaunchPath(path);
-            AppNavigator.Go(NavItem.Restore);
         }
         catch (Exception ex)
         {

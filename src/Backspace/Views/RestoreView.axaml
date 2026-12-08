@@ -83,9 +83,8 @@
 
     <!-- ============================= Header ============================= -->
     <StackPanel DockPanel.Dock="Top" Margin="32,4,32,16">
-      <TextBlock Classes="page-title" Text="Bring files back"/>
-      <TextBlock Classes="page-subtitle" MaxWidth="720"
-                 Text="Choose a backup, a date and the files you need. They are restored to the original folder where they came from, or to another folder if you’d rather not overwrite anything."/>
+      <TextBlock Classes="page-title" Text="{Binding PageTitle}"/>
+      <TextBlock Classes="page-subtitle" MaxWidth="720" Text="{Binding PageSubtitle}"/>
     </StackPanel>
 
     <Border DockPanel.Dock="Top" Classes="rule" Margin="32,0,32,0"/>
@@ -539,6 +538,95 @@
                       Command="{Binding BackCommand}"/>
               <Button Classes="primary" Content="Restore" Command="{Binding NextFromTargetCommand}"/>
             </StackPanel>
+          </Grid>
+        </StackPanel>
+
+        <!-- ============ Right-click: ONE ITEM'S VERSIONS (U351) ============
+             "Restore an older version" on a file or folder: the backups
+             that hold it, newest first, each version's size and modified
+             time, and where the picked one goes. Radios bind one way; the
+             code-behind sets the choice (see the target radios below). -->
+        <StackPanel x:Name="ItemVersionsPanel" IsVisible="{Binding IsStepItemVersions}" Spacing="12"
+                    MaxWidth="760" HorizontalAlignment="Left">
+          <StackPanel DataContext="{Binding ItemVersions}" x:DataType="vm:ItemVersionsViewModel" Spacing="12">
+            <StackPanel Spacing="2">
+              <TextBlock x:Name="ItemVersionsTitle" Classes="section-title" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Classes="dim" Text="{Binding FromLine}" TextTrimming="PrefixCharacterEllipsis"
+                         ToolTip.Tip="{Binding ItemPath}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasSeveralDestinations}">
+              <TextBlock Classes="body" Text="From" VerticalAlignment="Center"/>
+              <ComboBox ItemsSource="{Binding Destinations}" SelectedItem="{Binding SelectedDestination}" MinWidth="240">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate DataType="m:Destination">
+                    <TextBlock Text="{Binding Name}"/>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding Loading}">
+              <ProgressBar IsIndeterminate="True" Width="80" Height="4" VerticalAlignment="Center"
+                           Foreground="{DynamicResource BS.Brush.Accent}"
+                           Background="{DynamicResource BS.Brush.AccentTint}"/>
+              <TextBlock Classes="dim" Text="{Binding LoadingText}" VerticalAlignment="Center"/>
+            </StackPanel>
+            <Border Classes="callout" IsVisible="{Binding LoadError, Converter={x:Static vm:NotEmpty.To}}">
+              <TextBlock Classes="body" Text="{Binding LoadError}" TextWrapping="Wrap"
+                         Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+            </Border>
+            <Border Classes="surface" Padding="0" MinHeight="120">
+              <Grid>
+                <ListBox x:Name="ItemVersionsList" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}"
+                         Background="Transparent" BorderThickness="0" MaxHeight="300">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate DataType="vm:ItemVersionRow">
+                      <Grid ColumnDefinitions="190,*" Margin="16,7">
+                        <TextBlock Grid.Column="0" Classes="body" FontWeight="SemiBold" Text="{Binding WhenLabel}"/>
+                        <TextBlock Grid.Column="1" Classes="dim" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                           TextWrapping="Wrap" Text="{Binding NoVersionsText}" IsVisible="{Binding ShowNoVersions}"/>
+              </Grid>
+            </Border>
+
+            <TextBlock Classes="section-title" Text="Where should it go?" Margin="0,6,0,0"/>
+            <Border Classes="settings-card" Padding="20,16">
+              <StackPanel Spacing="12">
+                <StackPanel Spacing="2">
+                  <RadioButton x:Name="ItemBesideRadio" GroupName="itemPlace" IsChecked="{Binding ChoiceBeside, Mode=OneWay}"
+                               Content="{Binding BesideLabel}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                  <TextBlock Classes="dim" Margin="28,0,0,0" TextWrapping="Wrap" Text="{Binding BesideHelp}"/>
+                </StackPanel>
+                <Border Classes="rule"/>
+                <StackPanel Spacing="2">
+                  <RadioButton x:Name="ItemReplaceRadio" GroupName="itemPlace" IsChecked="{Binding ChoiceReplace, Mode=OneWay}"
+                               Content="{Binding ReplaceLabel}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                  <TextBlock Classes="dim" Margin="28,0,0,0" TextWrapping="Wrap" Text="{Binding ReplaceHelp}"/>
+                </StackPanel>
+                <Border Classes="rule"/>
+                <StackPanel Spacing="6">
+                  <RadioButton x:Name="ItemElsewhereRadio" GroupName="itemPlace" IsChecked="{Binding ChoiceElsewhere, Mode=OneWay}"
+                               Content="{Binding ElsewhereLabel}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                  <Grid ColumnDefinitions="*,Auto" Margin="28,0,0,0" IsVisible="{Binding ChoiceElsewhere}">
+                    <TextBox Grid.Column="0" Text="{Binding OtherFolder}" PlaceholderText="Choose a folder"/>
+                    <Button x:Name="ItemBrowseButton" Grid.Column="1" Classes="ghost" Content="Browse…" Margin="10,0,0,0"/>
+                  </Grid>
+                  <TextBlock Classes="dim" Margin="28,0,0,0" TextWrapping="Wrap" Text="{Binding ElsewhereHelp}"/>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+            <Button Grid.Column="0" Classes="ghost" HorizontalAlignment="Left" Content="Browse all files of this backup"
+                    Command="{Binding BrowseWholeBackupCommand}"/>
+            <Button Grid.Column="1" Classes="primary" DataContext="{Binding ItemVersions}" x:DataType="vm:ItemVersionsViewModel"
+                    Content="{Binding RestoreLabel}" Command="{Binding RestoreCommand}"/>
           </Grid>
         </StackPanel>
 

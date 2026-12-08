@@ -65,7 +65,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/CrossProcessGate.cs` | 3 | A named mutex instead of a semaphore |
 | `Services/DesktopBackupRun.cs` | 3 | Run now goes through the background service on all three (U332): its socket on macOS and Linux; run here when it isn't running |
 | `Services/DesktopSchedule.cs` | 9 | The app's own schedule; sign-in start set up per system; the window leaves the schedules to the background service when it runs this copy (U332) |
-| `Services/DownloadsRelocation.cs` | 15 | Each system's Downloads and Documents folders, alerts and program bundle |
+| `Services/DownloadsRelocation.cs` | 16 | Each system's Downloads and Documents folders, alerts and program bundle; the program's own name (Backspace.exe, Backspace.app, Backspace) when moving (U346) |
 | `Services/DriveRepositoryGuard.cs` | 2 | Drive letters don't exist; a missing drive's folder is not there |
 | `Services/DropboxAuthProbe.cs` | 1 | The probe's file private to the account |
 | `Services/DuplicacyFilterConverter.cs` | 2 | Rules from `/` instead of `?:` |
@@ -135,6 +135,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `ViewModels/BackgroundBackupViewModel.cs` | 6 | The background service set up with a password prompt; says what it does there (U332) |
 | `ViewModels/BackupCardViewModel.cs` | 2 | Mount opens in Finder or the file manager (U333) |
 | `ViewModels/BackupEditorViewModel.cs` | 11 | Online-only option on macOS, not on Linux (none there, U334); the snapshot option and its warning worded for APFS, btrfs, ZFS and LVM (U338); rule examples from `/`; the recommended groups of Windows' own files hidden there (they are empty), the caches group described as it is there |
+| `ViewModels/ItemVersionsViewModel.cs` | 1 | Right-click older versions on all three; names compared ignoring case on Windows and macOS, exactly on Linux (U351) |
 | `ViewModels/BackupsViewModel.cs` | 3 | The administrator-access warning as on Windows (U338) |
 | `ViewModels/DestinationEditorViewModel.cs` | 6 | No mapped drive letters; the service runs as you, so it needs no separate share sign-in (U332); an external drive is known by its name, no letter box (U341) |
 | `ViewModels/ManualRunConditions.cs` | 2 | Looks every 15 seconds instead of waiting for Windows' power and network notifications |
