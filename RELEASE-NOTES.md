@@ -12,6 +12,8 @@
 
 - **On Windows, Mount works right after installing WinFsp.** The first Mount on a computer without WinFsp installed it, then said Backspace couldn't load it until Backspace was restarted.
 
+- **A first backup cut short no longer turns Backup health orange.** When an update, Quit or Stop ends a backup's very first run after some of its sources, its checks wait for that first backup to finish instead of warning, and Backup health says "Its first backup hasn't finished yet". The next run resumes it.
+
 - **A crash leaves a trace.** If Backspace stops on an error, its log now says so with the error, and if a session ended abruptly (a crash, or ended from Task Manager), the next start writes what Windows, macOS or Linux recorded about it to the log. A failed snapshot of a frozen window can no longer end Backspace.
 
 ### From 1.2.1
