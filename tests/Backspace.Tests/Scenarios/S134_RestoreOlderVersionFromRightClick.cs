@@ -41,7 +41,8 @@ public sealed class S134_RestoreOlderVersionFromRightClick : ScenarioBase
         var report = Path.Combine(notes, "report.txt");
         File.WriteAllText(Path.Combine(notes, "other.txt"), "other");
         var dest = new Destination { Name = "Backup disk", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("repo") };
-        var backup = new Backup { Name = "Documents", Enabled = true, SourcePaths = { source } };
+        // Its own name: run logs outlive a scenario, and S71 and S76 pick "Documents" by name.
+        var backup = new Backup { Name = "S134 right-click", Enabled = true, SourcePaths = { source } };
         backup.Targets.Add(new BackupTarget { DestinationId = dest.Id, StorageName = "default" });
         ServiceLocator.Config.Update(cfg => { cfg.Destinations.Add(dest); cfg.Backups.Add(backup); });
 
