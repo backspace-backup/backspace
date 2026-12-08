@@ -55,10 +55,11 @@ public static class CheckOverdue
 
     /// <summary>The destinations this finished backup run reached: every one
     /// of its parts there succeeded (or warned). A failed, stopped or skipped
-    /// backup reaches none.</summary>
+    /// backup reaches none, and so does one cut short after a source (by you,
+    /// an update, Quit): it isn't a complete backup (U344).</summary>
     public static IReadOnlyList<BackupTarget> Reached(Backup backup, RunRecord backupRun, IEnumerable<Destination> destinations)
     {
-        if (backupRun.Kind != RunKind.Backup || backupRun.Status is not (BackupRunStatus.Success or BackupRunStatus.Warning))
+        if (!backupRun.Complete)
             return Array.Empty<BackupTarget>();
         var all = destinations.ToList();
         return BackupOrchestrator.DistinctTargets(backup.Targets).Where(target =>

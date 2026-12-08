@@ -10,7 +10,8 @@ namespace Backspace.ViewModels;
 /// missed.</summary>
 /// <param name="NeverBackedUp">Nothing stored a day after the backup was made (U257).</param>
 /// <param name="ChecksPending">A check has not passed yet (U283).</param>
-internal sealed record CardHealth(string? CheckTone, BackupRunStatus RunStatus, DateTime? RunEndUtc, bool Missed, bool NeverBackedUp = false, bool ChecksPending = false);
+internal sealed record CardHealth(string? CheckTone, BackupRunStatus RunStatus, DateTime? RunEndUtc, bool Missed, bool NeverBackedUp = false, bool ChecksPending = false,
+    bool FirstBackupUnfinished = false);
 
 /// <summary>A backup the banner names, with its pill's tone and why.</summary>
 internal sealed record HealthAffected(Backup Backup, string Tone, string Reason, bool Check = false);
@@ -40,6 +41,7 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
         var runningCount = 0;
         var skipped = new List<Backup>();
         var neverRun = new List<Backup>();
+        var unfinished = new HashSet<string>();
         var okCount = 0;
         DateTime? mostRecent = null;
         foreach (var b in backups)
@@ -98,7 +100,10 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
                 // the signal, not the banner. Counted so the all-ok branch
                 // does not say "All 0 backups are healthy".
                 case BackupRunStatus.Running: runningCount++;  break;
-                default: neverRun.Add(b);                      break;
+                default:
+                    neverRun.Add(b);
+                    if (facts.FirstBackupUnfinished) unfinished.Add(b.Id);
+                    break;
             }
             if (facts.RunEndUtc is DateTime t && (mostRecent is null || t > mostRecent)) mostRecent = t;
         }
@@ -157,8 +162,13 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
         }
         if (neverRun.Count > 0)
         {
-            foreach (var b in neverRun) affectedList.Add(new(b, "idle", "It hasn't run yet"));
-            return new("idle", neverRun.Count == 1 ? "1 backup hasn't run yet" : $"{neverRun.Count} backups haven't run yet",
+            // A first backup cut short after a source (U344) has run, but
+            // has not finished: it resumes at its next run.
+            foreach (var b in neverRun) affectedList.Add(new(b, "idle", unfinished.Contains(b.Id) ? "Its first backup hasn't finished yet" : "It hasn't run yet"));
+            var headline = unfinished.Count == neverRun.Count
+                ? (neverRun.Count == 1 ? "1 backup hasn't finished its first backup" : $"{neverRun.Count} backups haven't finished their first backup")
+                : neverRun.Count == 1 ? "1 backup hasn't run yet" : $"{neverRun.Count} backups haven't run yet";
+            return new("idle", headline,
                 $"Last activity: {ago}", affectedList);
         }
         if (loadingChecks > 0)
