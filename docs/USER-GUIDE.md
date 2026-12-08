@@ -144,7 +144,10 @@ A backup runs daily, weekly or every few hours at the time you set, or on a
 **Custom** schedule: **Every 3 days**, **every 2 weeks** or **every 5 hours**,
 starting on the day you pick (today by default). Custom keeps a fixed
 calendar, like the others: a run that started late, or caught up after the
-computer was off, doesn't move the next ones. The editor shows when it runs
+computer was off, doesn't move the next ones. The first backup is the
+exception: run on the start day before its time (made and run at 16:00 for
+20:00), it stands for that day's run, and the next is a full step later.
+The editor shows when it runs
 next, for example "Next: Tonight 20:00 (Every 3 days)".
 
 The tray icon's check mark means the backups ran successfully; a backup that
@@ -1288,7 +1291,8 @@ to move itself to **Documents\Backspace**. If your Documents folder is synced
 to OneDrive, Dropbox or another cloud, that's a good thing: your settings are
 kept there too, and after losing a computer you find Backspace again once the
 sync is set up. **Change…** picks another folder (a Backspace folder is made
-inside it unless it is empty), and **Keep it here** keeps it.
+inside it unless it is empty; the line under the folder says which), and
+**Keep it here** keeps it.
 Only Backspace and Backspace.config move; nothing else in Downloads is
 touched. Whatever you answer, closing the question included, it is asked
 only once. The folders are the ones your system names, in any language (a
