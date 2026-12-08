@@ -111,5 +111,28 @@ public sealed class S123_CustomSchedule : ScenarioBase
         Assert.DoesNotContain(today.DescribeNextRun(DateTime.Now), card.NextRunLabel);
         ctx.Snapshot(host, "first backup stands for today's run",
             "Every 2 days at a time later today, run at once after it was made: once the backup ends the card's Next is two days from now at that time, not later today (U350).");
+
+        // The owner, same day: "daily backup should behave the same way".
+        ServiceLocator.Config.Update(cfg =>
+        {
+            var b = cfg.Backups.Single(x => x.Id == backup.Id);
+            b.Schedule.Frequency = ScheduleFrequency.Daily;
+            b.Schedule.StartDate = null;
+            b.LastSuccessUtc = null;
+        });
+        await ctx.Driver.PumpAsync(300);
+        var daily = ServiceLocator.Config.Current.Backups.Single(x => x.Id == backup.Id).Schedule;
+        Assert.Equal(DateTime.Today.Add(timeToday), daily.ComputeNextFire(DateTime.Now));
+        await main.Backups.RunNowCommand.ExecuteAsync(card);
+        for (var i = 0; i < 200 && card.IsRunning; i++) await ctx.Driver.PumpAsync(50);
+        await ctx.Driver.PumpAsync(300);
+        var tomorrow = ServiceLocator.Config.Current.Backups.Single(x => x.Id == backup.Id);
+        Assert.NotNull(tomorrow.LastSuccessUtc);
+        Assert.Equal(DateTime.Today.AddDays(1), tomorrow.Schedule.StartDate);
+        Assert.Equal(DateTime.Today.AddDays(1).Add(timeToday), tomorrow.Schedule.ComputeNextFire(DateTime.Now));
+        Assert.Equal(tomorrow.Schedule.DescribeNextRun(DateTime.Now), card.NextRunLabel);
+        Assert.StartsWith("Tomorrow", card.NextRunLabel);
+        ctx.Snapshot(host, "daily first backup stands for today's run",
+            "Daily at a time later today, run at once after it was made: once the backup ends the card's Next is tomorrow at that time, not later today (U350).");
     }
 }

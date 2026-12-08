@@ -145,8 +145,10 @@ A backup runs daily, weekly or every few hours at the time you set, or on a
 starting on the day you pick (today by default). Custom keeps a fixed
 calendar, like the others: a run that started late, or caught up after the
 computer was off, doesn't move the next ones. The first backup is the
-exception: run on the start day before its time (made and run at 16:00 for
-20:00), it stands for that day's run, and the next is a full step later.
+exception: run on the day of its first time, before that time (made and run
+at 16:00 for 20:00), it stands for that day's run. A daily, weekly, monthly
+or custom backup then runs next on a later day, a custom one a full step
+later; a backup every few hours keeps its times.
 The editor shows when it runs
 next, for example "Next: Tonight 20:00 (Every 3 days)".
 
