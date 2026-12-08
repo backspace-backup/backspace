@@ -14,6 +14,44 @@ namespace Backspace.Tests.Services;
 
 public sealed class WinFspSnapshotFsTests
 {
+    /// <summary>U343: a laptop on 1.2.1 crashed with an access violation in
+    /// SendReadResponse. A read still downloading was cancelled by the
+    /// unmount and answered the host after WinFsp had freed it. Late answers
+    /// now stop at the unmount, and the unmount waits for one in progress.</summary>
+    [Fact]
+    public async Task A_late_read_never_answers_a_file_system_that_is_unmounted()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var fs = new WinFspSnapshotFs(new DirectorySnapshotTreeProvider(Path.GetTempPath()));
+        var buffer = Marshal.AllocHGlobal(4);
+        try
+        {
+            var sent = new List<(int Status, uint Bytes)>();
+            Assert.True(fs.Answer((s, n) => sent.Add((s, n)), [1, 2, 3, 4], buffer, 4, 0));
+            Assert.Equal([(0, 4u)], sent);
+            Assert.Equal(3, Marshal.ReadByte(buffer, 2));
+
+            // An answer in progress holds the unmount until it is sent.
+            using var answering = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            var slow = Task.Run(() => fs.Answer((_, _) => { answering.Set(); release.Wait(); }, [9], buffer, 1, 0));
+            Assert.True(answering.Wait(TimeSpan.FromSeconds(5)));
+            var unmount = Task.Run(() => fs.Unmounted(null!));
+            Assert.False(unmount.Wait(300), "the unmount went ahead while a read was being answered");
+            release.Set();
+            Assert.True(await slow);
+            await unmount.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // After the unmount, nothing is copied and nothing is sent.
+            Marshal.WriteByte(buffer, 0, 0);
+            var late = false;
+            Assert.False(fs.Answer((_, _) => late = true, [7], buffer, 1, unchecked((int)0xC0000120)));
+            Assert.False(late);
+            Assert.Equal(0, Marshal.ReadByte(buffer, 0));
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
     [Fact]
     public async Task Concurrent_reads_on_one_handle_keep_their_requested_offsets()
     {
