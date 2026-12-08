@@ -1292,9 +1292,10 @@ folder, a folder people clear out (and Windows can empty by itself), it offers
 to move itself to **Documents\Backspace**. If your Documents folder is synced
 to OneDrive, Dropbox or another cloud, that's a good thing: your settings are
 kept there too, and after losing a computer you find Backspace again once the
-sync is set up. **Change…** picks another folder (a Backspace folder is made
-inside it unless it is empty; the line under the folder says which), and
-**Keep it here** keeps it.
+sync is set up. **Change…** picks another folder, and Backspace moves straight
+into it, beside whatever is already there: no Backspace folder is made inside
+it, and the line under the folder says so. A folder that already has a
+Backspace or its settings is refused. **Keep it here** keeps it.
 Only Backspace and Backspace.config move; nothing else in Downloads is
 touched. Whatever you answer, closing the question included, it is asked
 only once. The folders are the ones your system names, in any language (a

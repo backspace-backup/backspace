@@ -204,24 +204,36 @@ internal static class DownloadsRelocation
         return string.IsNullOrEmpty(name) ? full : name;
     }
 
-    /// <summary>The folder a person chose: used as it is when empty, otherwise a
-    /// Backspace folder inside it. Null when it is in Downloads too.</summary>
+    /// <summary>The folder a person chose, used as it is: no Backspace folder
+    /// is made inside it (owner, 8 December 2026, U346: "if user picks folder
+    /// we should not create a Backspace subfolder"). Null when it is in
+    /// Downloads too.</summary>
     internal static string? TargetFor(string chosen)
     {
         var full = Normal(chosen);
-        var target = Directory.Exists(full) && Directory.EnumerateFileSystemEntries(full).Any()
-            && !string.Equals(Path.GetFileName(full), "Backspace", StringComparison.OrdinalIgnoreCase)
-            ? Path.Combine(full, "Backspace") : full;
-        return InDownloads(target, Downloads()) ? null : target;
+        return InDownloads(full, Downloads()) ? null : full;
+    }
+
+    /// <summary>The program's own file or folder: Backspace.exe on Windows,
+    /// Backspace.app on a Mac, Backspace on Linux.</summary>
+    internal static string ProgramName => OperatingSystem.IsWindows() ? "Backspace.exe" : OperatingSystem.IsMacOS() ? "Backspace.app" : "Backspace";
+
+    /// <summary>Why a folder can't take Backspace (it already has a Backspace
+    /// or its settings), or null.</summary>
+    internal static string? Taken(string target, string? name = null)
+    {
+        name ??= ProgramName;
+        var copy = Path.Combine(target, name);
+        if (File.Exists(copy) || Directory.Exists(copy)) return "That folder already has a " + name + ". Choose another one.";
+        if (Directory.Exists(Path.Combine(target, AppPaths.AppFolderName))) return "That folder already has Backspace settings. Choose another one.";
+        return null;
     }
 
     /// <summary>Refuses a folder that already has a Backspace or its settings.</summary>
     private static void CheckTarget(string target, string name)
     {
         if (InDownloads(target, Downloads())) throw new IOException("Choose a folder outside Downloads.");
-        var copy = Path.Combine(target, name);
-        if (File.Exists(copy) || Directory.Exists(copy)) throw new IOException(target + " already has a " + name + ". Choose another folder.");
-        if (Directory.Exists(Path.Combine(target, AppPaths.AppFolderName))) throw new IOException(target + " already has Backspace settings. Choose another folder.");
+        if (Taken(target, name) is { } why) throw new IOException(target + ": " + why);
     }
 
     /// <summary>Copies the program to <paramref name="target"/> and starts
@@ -364,8 +376,9 @@ internal static class DownloadsRelocation
             {
                 var chosen = AppleScript("POSIX path of (choose folder with prompt " + Quote("Choose where Backspace lives") + ")");
                 if (string.IsNullOrWhiteSpace(chosen)) continue;
-                if (TargetFor(chosen.Trim()) is { } picked) target = picked;
-                else Alert("That folder is in Downloads too", "Choose another one.");
+                if (TargetFor(chosen.Trim()) is not { } picked) Alert("That folder is in Downloads too", "Choose another one.");
+                else if (Taken(picked) is { } why) Alert("Backspace can't move there", why);
+                else target = picked;
                 continue;
             }
             try
