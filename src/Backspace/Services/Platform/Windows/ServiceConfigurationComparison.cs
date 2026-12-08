@@ -13,12 +13,27 @@ internal static class ServiceConfigurationComparison
         var path = Path.Combine(ServicePortableLayout.Config(installation), "config.json");
         // Shared for writing and deletion, so the app can still save while the
         // service reads; another program holding it is waited out (U135).
-        using var source = FileAccessRetry.Get(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), path);
+        using var source = FileAccessRetry.Get(() => OpenWhileSaved(path), path);
         if (source.Length is <= 0 or > ServiceRunAuthorization.MaximumApprovalBytes)
             throw new InvalidDataException("The saved backup settings could not be checked.");
         SkipByteOrderMark(source);
         return JsonSerializer.Deserialize<AppConfig>(source, ServiceRunAuthorization.Tolerant)
             ?? throw new InvalidDataException("The saved backup settings are missing.");
+    }
+
+    /// <summary>The app saves by replacing the file, which keeps the old one as
+    /// config.json.bak: for a moment there is no config.json. The owner's
+    /// service log of 7 December 2026 had three "Scheduled backups wait until
+    /// the saved settings can be read" warnings, each at the second Settings
+    /// saved. Read it once the save has put it back (the service reads
+    /// again every minute anyway).</summary>
+    internal static FileStream OpenWhileSaved(string path)
+    {
+        for (var waited = 0; ; waited += 50)
+        {
+            try { return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); }
+            catch (FileNotFoundException) when (waited < 5000 && File.Exists(path + ".bak")) { System.Threading.Thread.Sleep(50); }
+        }
     }
 
     /// <summary>Settings saved by an editor that writes a UTF-8 byte order mark

@@ -18,4 +18,27 @@ public sealed class ServiceConfigurationComparisonTests
         System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, "config.json"), System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(new byte[] { 0xEF, 0xBB, 0xBF }, json)));
         Assert.Equal("with-bom", Assert.Single(ServiceConfigurationComparison.ReadDesktop(ws.Root).Backups).Name);
     }
+    /// <summary>The owner's service log, 7 December 2026: "Scheduled backups
+    /// wait until the saved settings can be read" (config.json not found) at
+    /// each Settings save. Saving replaces the file and keeps config.json.bak,
+    /// so for a moment there is none; the service reads it once it is back.</summary>
+    [Fact]
+    public void Settings_being_saved_are_read_once_the_save_puts_them_back()
+    {
+        using var ws = new Backspace.Tests.TestHelpers.TempWorkspace();
+        var folder = System.IO.Directory.CreateDirectory(ServicePortableLayout.Config(ws.Root)).FullName;
+        var config = new AppConfig(); config.Backups.Add(new Backup { Id = "b", Name = "saved" });
+        var json = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(config, ServiceRunAuthorization.Json);
+        var path = System.IO.Path.Combine(folder, "config.json");
+        System.IO.File.WriteAllBytes(path + ".bak", json);
+        var save = System.Threading.Tasks.Task.Run(async () => { await System.Threading.Tasks.Task.Delay(300); System.IO.File.WriteAllBytes(path, json); });
+        Assert.Equal("saved", Assert.Single(ServiceConfigurationComparison.ReadDesktop(ws.Root).Backups).Name);
+        save.Wait();
+
+        // No save under way (no .bak): missing settings are reported at once.
+        System.IO.File.Delete(path); System.IO.File.Delete(path + ".bak");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.ThrowsAny<System.IO.IOException>(() => ServiceConfigurationComparison.ReadDesktop(ws.Root));
+        Assert.True(watch.Elapsed < System.TimeSpan.FromSeconds(2), watch.Elapsed.ToString());
+    }
 }
