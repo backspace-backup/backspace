@@ -1070,7 +1070,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     internal bool MissedSchedule => _missed && !IsRunning;
 
     /// <summary>What the Backups tab's banner reads from this card (U258).</summary>
-    internal CardHealth Health => new(VerifyClass, DisplayedRunStatus, DisplayedRunEndUtc ?? Snapshot.LastRunEndUtc, MissedSchedule, NotBackedUpYet, _checksPending,
+    // A run you stopped is activity too: "Last activity: never" read wrong after one (U344).
+    internal CardHealth Health => new(VerifyClass, DisplayedRunStatus, DisplayedRunEndUtc ?? Snapshot.LastRunEndUtc ?? _stoppedByYouAt, MissedSchedule, NotBackedUpYet, _checksPending,
         // Started, stored a source, but cut short (U344): not "hasn't run yet".
         FirstBackupUnfinished: _displayedRunStoredSomething && !RestorableRuns.FirstBackupDone(Snapshot, _checkRuns));
 

@@ -64,6 +64,7 @@ public sealed class S133_HealthAfterAFirstBackupCutShort : ScenarioBase
         Assert.Equal("idle", named.StatusClass);
         Assert.Equal("Its first backup hasn't finished yet", named.Reason);
         Assert.Equal("1 backup hasn't finished its first backup", vm.HealthHeadline);
+        Assert.Equal("Last activity: 5m ago", vm.HealthDetail);
         Assert.DoesNotContain(vm.AffectedBackups, b => b.StatusClass is "warn" or "fail");
         ctx.Snapshot(host, "first backup cut short, check not waiting",
             "A two-source first backup stopped after its first source, with an earlier data check that found the drive away: Backup health is neutral: “1 backup hasn't finished its first backup”, naming Christine, with no warning and nothing waiting for the destination. Checks start once the first backup has run to its end.");
