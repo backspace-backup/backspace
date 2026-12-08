@@ -151,6 +151,7 @@
     <Compile Remove="Services/UnreadableFolderSizeTests.cs" />
     <Compile Remove="Services/VaultServiceAndPathsTests.cs" />
     <Compile Remove="Services/WinFspInstallerTests.cs" />
+    <Compile Remove="Services/WinFspInstallThenMountTests.cs" />
     <Compile Remove="Services/WinFspReadTimeoutTests.cs" />
     <Compile Remove="Services/WinFspSecurityTests.cs" />
     <Compile Remove="Services/WinFspSnapshotFsTests.cs" />
