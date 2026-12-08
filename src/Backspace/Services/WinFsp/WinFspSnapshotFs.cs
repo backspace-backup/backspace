@@ -53,6 +53,10 @@ public sealed class WinFspSnapshotFs : FileSystemBase
 
     private FileSystemHost? _host;
     private readonly CancellationTokenSource _stopping = new();
+    // Late answers to reads take the read side; unmounting takes the write
+    // side once, so no answer reaches the host after it is freed (U343).
+    private readonly ReaderWriterLockSlim _answering = new(LockRecursionPolicy.NoRecursion);
+    private bool _gone;
 
     public WinFspSnapshotFs(ISnapshotTreeProvider provider)
     {
@@ -69,9 +73,34 @@ public sealed class WinFspSnapshotFs : FileSystemBase
         return STATUS_SUCCESS;
     }
 
+    /// <summary>The host calls this while unmounting, after its dispatcher has
+    /// stopped and before it frees its native file system. A read still
+    /// downloading may be answering at that moment: wait for it, then let no
+    /// later answer through. A laptop on 1.2.1 (7 December 2026) ended with an
+    /// access violation in SendReadResponse: a read cancelled by the unmount
+    /// answered a host that was already freed (U343).</summary>
     public override void Unmounted(object Host)
     {
         try { _stopping.Cancel(); } catch (ObjectDisposedException) { }
+        _answering.EnterWriteLock();
+        try { _gone = true; }
+        finally { _answering.ExitWriteLock(); }
+    }
+
+    /// <summary>Copies a late read into the caller's buffer and answers it,
+    /// unless the file system is unmounted: WinFsp has then completed the
+    /// request itself, and its buffer and host may be gone.</summary>
+    internal bool Answer(Action<int, uint> send, byte[] managed, IntPtr buffer, int arrived, int status)
+    {
+        _answering.EnterReadLock();
+        try
+        {
+            if (_gone) return false;
+            if (arrived > 0) Marshal.Copy(managed, 0, buffer, arrived);
+            send(status, (uint)Math.Max(arrived, 0));
+            return true;
+        }
+        finally { _answering.ExitReadLock(); }
     }
 
     /// <summary>The longest a request may wait for its answer before Windows
@@ -274,19 +303,17 @@ public sealed class WinFspSnapshotFs : FileSystemBase
             _ = Task.Run(async () =>
             {
                 var status = STATUS_UNEXPECTED_IO_ERROR;
-                uint transferred = 0;
+                var arrived = 0;
                 try
                 {
-                    var arrived = await file.ReadAsync(offset, managed.AsMemory(0, length), _stopping.Token).ConfigureAwait(false);
-                    Marshal.Copy(managed, 0, buffer, arrived);
-                    transferred = (uint)arrived;
+                    arrived = await file.ReadAsync(offset, managed.AsMemory(0, length), _stopping.Token).ConfigureAwait(false);
                     status = arrived > 0 ? STATUS_SUCCESS : STATUS_END_OF_FILE;
                 }
                 catch (OperationCanceledException) { status = STATUS_CANCELLED; }
                 catch (Exception ex) { _log.Warning(ex, "Read failed for {Path}", node.Entry.RelativePath); }
-                finally { ArrayPoolReturn(managed); }
-                try { host.SendReadResponse(hint, status, transferred); }
+                try { Answer((s, n) => host.SendReadResponse(hint, s, n), managed, buffer, status == STATUS_SUCCESS ? arrived : 0, status); }
                 catch (Exception ex) { _log.Warning(ex, "Answering a read of {Path} failed", node.Entry.RelativePath); }
+                finally { ArrayPoolReturn(managed); }
             });
             return STATUS_PENDING;
         }
