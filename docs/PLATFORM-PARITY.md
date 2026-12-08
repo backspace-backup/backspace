@@ -89,6 +89,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/Platform/Unix/UnixPcRemoval.cs` | 1 | Wording for macOS or Linux; the same steps on both (U339) |
 | `Services/Platform/Unix/UnixBackgroundService.cs` | 4 | systemd service on Linux, launch daemon on macOS (U332), each with its root snapshot helper (U338) |
 | `Services/Platform/Unix/UnixServiceActivity.cs` | 1 | The service's socket: activity, live log, Stop, Run now and the command line (U332) |
+| `Services/PreviousSession.cs` | 2 | A session that ended abruptly, with what each system recorded: Windows' Application log, macOS's crash reports, Linux's systemd-coredump (U343) |
 | `Services/Platform/Unix/UnixServiceNotifications.cs` | 1 | The service's alerts, saved for the window to show (U332) |
 | `Services/Platform/Unix/UnixFileSnapshots.cs` | 7 | The snapshot helper: btrfs, ZFS and LVM on Linux, APFS on macOS (U338) |
 | `Services/Platform/Unix/UnixSessionReader.cs` | 7 | Linux login sessions; the macOS login window (U332) |

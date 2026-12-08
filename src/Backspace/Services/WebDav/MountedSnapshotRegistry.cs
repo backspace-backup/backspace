@@ -229,6 +229,7 @@ public sealed class MountedSnapshotRegistry : ISnapshotMountRegistry
         // DLL search path; its installer doesn't add itself to PATH.
         if (!WinFspNativeLoader.EnsureRegistered())
         {
+            _log.Warning("Mount of {Backup}: WinFsp is installed but its runtime could not be loaded", backup.Name);
             return MountResult.Failed(
                 "WinFSP looks installed but Backspace couldn't add its bin folder to the DLL " +
                 "search path. Try restarting Backspace; if that doesn't help, reinstall WinFSP from " +

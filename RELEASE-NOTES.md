@@ -6,9 +6,13 @@
 
 - **On Linux, Mount installs FUSE itself.** If FUSE isn't there, the first **Mount** offers to install it with your system's package manager and password prompt, as Windows installs WinFsp.
 
-- **Mounted backups are faster and steadier on a Mac and on Linux.** On Linux the whole folder list is read as the backup mounts, so browsing it doesn't wait folder by folder; the first file read through a Linux mount could wait for ever and now answers in half a second.
+- **Mounted backups are faster and steadier on a Mac and on Linux.** On Linux the first file read through a mount could go unanswered; it now answers in half a second, and a 512 MiB file copies out as fast as on Windows while folders keep listing at once.
 
 - **On a Mac and on Linux, Backspace uses the same look of type as on Windows.** Text is drawn in Selawik, Microsoft's open stand-in for Windows' Segoe UI, and logs and rules in Cascadia Mono, the font Windows uses, both included with Backspace.
+
+- **On Windows, Mount works right after installing WinFsp.** The first Mount on a computer without WinFsp installed it, then said Backspace couldn't load it until Backspace was restarted.
+
+- **A crash leaves a trace.** If Backspace stops on an error, its log now says so with the error, and if a session ended abruptly (a crash, or ended from Task Manager), the next start writes what Windows, macOS or Linux recorded about it to the log. A failed snapshot of a frozen window can no longer end Backspace.
 
 ### From 1.2.1
 

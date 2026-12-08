@@ -64,6 +64,13 @@ public static class WinFspNativeLoader
 
     private static int _registered;
 
+    /// <summary>How often the wrapper's type initializer was checked
+    /// (tests: never while the runtime is missing, U342).</summary>
+    internal static int InitializerChecks;
+
+    /// <summary>Tests: as at startup, before any call.</summary>
+    internal static void ResetForTests() => Volatile.Write(ref _registered, 0);
+
     /// <summary>The folder embedded assets get extracted to. Public
     /// so <see cref="WinFspInstaller"/> can find the extracted MSI
     /// without re-implementing the path logic.</summary>
@@ -123,6 +130,7 @@ public static class WinFspNativeLoader
             // EnsureRegistered after the bundled installer
             // completes, at which point this step succeeds.
             var dir = WinFspRuntimeDetector.GetInstallDir();
+            var nativeLoaded = false;
             if (!string.IsNullOrEmpty(dir))
             {
                 var binDir = Path.Combine(dir, "bin");
@@ -132,6 +140,7 @@ public static class WinFspNativeLoader
                     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS);
                     AddDllDirectory(binDir);
                     var handle = NativeLibrary.Load(nativeDllPath);
+                    nativeLoaded = true;
                     SentinelWrite($"NativeLibrary.Load native runtime → 0x{handle.ToInt64():X}");
                     var shortHandle = GetModuleHandleW("winfsp-x64.dll");
                     SentinelWrite($"GetModuleHandleW('winfsp-x64.dll') → 0x{shortHandle.ToInt64():X}");
@@ -144,6 +153,16 @@ public static class WinFspNativeLoader
             else
             {
                 SentinelWrite("WinFSP runtime not installed yet — will retry after MSI install");
+            }
+            if (!nativeLoaded)
+            {
+                // Never run the wrapper's type initializer without the
+                // runtime: one that fails stays failed until Backspace
+                // restarts, so Mount failed right after installing WinFsp
+                // (U342). Not ready yet; the next call, after the install,
+                // loads the runtime and checks the initializer then.
+                Volatile.Write(ref _registered, 0);
+                return false;
             }
 
             // Step 4: verify the cctor passes by forcing it via
@@ -159,6 +178,7 @@ public static class WinFspNativeLoader
                 }
                 else
                 {
+                    Interlocked.Increment(ref InitializerChecks);
                     System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(apiType.TypeHandle);
                     SentinelWrite("Fsp.Interop.Api cctor OK");
                 }
