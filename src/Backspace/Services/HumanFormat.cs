@@ -25,6 +25,30 @@ public static class HumanFormat
         return $"{v:0.##} {u[i]}";
     }
 
+    /// <summary>A local time as a person reads it in a list of backups:
+    /// "Today 14:02", "Yesterday 09:15", "Fri 4 Dec 20:00" within the week,
+    /// "5 Nov 20:00" this year, "5 Nov 2025 20:00" before. The clock follows
+    /// the system's format (12 or 24 hours).</summary>
+    public static string When(DateTime local) => When(local, DateTime.Now);
+
+    public static string When(DateTime local, DateTime now)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        string time;
+        try { time = local.ToString(culture.DateTimeFormat.ShortTimePattern, culture).Replace(' ', ' '); }
+        catch (FormatException) { time = local.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture); }
+        var days = (now.Date - local.Date).Days;
+        var en = System.Globalization.CultureInfo.InvariantCulture;
+        return days switch
+        {
+            0 => "Today " + time,
+            1 => "Yesterday " + time,
+            > 1 and < 7 => local.ToString("ddd d MMM", en) + " " + time,
+            _ when local.Year == now.Year => local.ToString("d MMM", en) + " " + time,
+            _ => local.ToString("d MMM yyyy", en) + " " + time,
+        };
+    }
+
     /// <summary>Format a duration as the most natural pair of units
     /// (seconds; minutes+seconds; hours+minutes; days+hours), compact and
     /// without padding zeros, as everywhere in Backspace (owner, 15 November

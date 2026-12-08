@@ -1,0 +1,386 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Backspace.Models;
+using Backspace.Services;
+
+namespace Backspace.ViewModels;
+
+/// <summary>Where a version picked from the right-click entry goes (U351).</summary>
+public enum ItemPlacementChoice
+{
+    /// <summary>Beside the current one, under a new name: nothing is replaced.</summary>
+    Beside,
+    /// <summary>Where it is, replacing the current one.</summary>
+    Replace,
+    /// <summary>Into another folder, under its own name.</summary>
+    Elsewhere,
+}
+
+/// <summary>
+/// The right-click entry "Restore an older version" (U351, owner, 8 December
+/// 2026: "Right click to restore an older version should open backspace's
+/// restore menu for the selected item (file or folder), with the snapshot
+/// selector, so then people can quickly restore the file they need, in place
+/// of existing, or somewhere else or with a different name"). One file or
+/// folder, the backups that hold it, newest first, each with that version's
+/// size and modified time, and where to put the one picked.
+/// </summary>
+public sealed partial class ItemVersionsViewModel : ObservableObject
+{
+    private readonly Func<ItemVersionsViewModel, Task> _restore;
+    private CancellationTokenSource? _load;
+    private bool _userPicked;
+    private bool _choosing;
+
+    public ItemVersionsViewModel(string itemPath, Backup backup, string sourcePath, Func<ItemVersionsViewModel, Task> restore)
+    {
+        _restore = restore;
+        ItemPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(itemPath));
+        Backup = backup;
+        SourcePath = sourcePath;
+        RelativePath = Relative(sourcePath, ItemPath);
+        IsFolder = Directory.Exists(ItemPath);
+        var name = Path.GetFileName(ItemPath);
+        ItemName = string.IsNullOrEmpty(name) ? ItemPath : name;
+        foreach (var target in backup.Targets)
+            if (ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == target.DestinationId) is { } destination)
+                Destinations.Add(destination);
+        _selectedDestination = Destinations.FirstOrDefault();
+    }
+
+    public string ItemPath { get; }
+    public string ItemName { get; }
+    public Backup Backup { get; }
+    public string SourcePath { get; }
+    /// <summary>Source-relative, forward slashes; "" for the source itself.</summary>
+    public string RelativePath { get; }
+    public bool IsFolder { get; }
+
+    public string Title => $"Older versions of “{ItemName}”";
+    public string FromLine => $"{ItemPath} · backup “{Backup.Name}”";
+
+    public ObservableCollection<Destination> Destinations { get; } = new();
+    public bool HasSeveralDestinations => Destinations.Count > 1;
+    [ObservableProperty] private Destination? _selectedDestination;
+
+    public ObservableCollection<ItemVersionRow> Versions { get; } = new();
+    [ObservableProperty] private ItemVersionRow? _selectedVersion;
+    [ObservableProperty] private bool _loading;
+    [ObservableProperty] private string _loadingText = "";
+    [ObservableProperty] private string? _loadError;
+    public bool ShowNoVersions => !Loading && LoadError is null && Versions.Count == 0;
+    public string NoVersionsText => IsFolder
+        ? "No backup on this destination holds this folder yet."
+        : "No backup on this destination holds this file yet.";
+
+    [ObservableProperty] private ItemPlacementChoice _choice = ItemPlacementChoice.Beside;
+    [ObservableProperty] private string _otherFolder = "";
+
+    public bool ChoiceBeside { get => Choice == ItemPlacementChoice.Beside; set { if (value) Choice = ItemPlacementChoice.Beside; } }
+    public bool ChoiceReplace { get => Choice == ItemPlacementChoice.Replace; set { if (value) Choice = ItemPlacementChoice.Replace; } }
+    public bool ChoiceElsewhere { get => Choice == ItemPlacementChoice.Elsewhere; set { if (value) Choice = ItemPlacementChoice.Elsewhere; } }
+
+    /// <summary>The name a copy beside the current one gets.</summary>
+    public string BesideName => SelectedVersion is { } v ? CopyName(ItemName, v.NameTime, IsFolder) : CopyName(ItemName, DateTime.Now, IsFolder);
+    public string BesideLabel => $"Beside it, as “{BesideName}”";
+    public string BesideHelp => IsFolder
+        ? "Nothing is replaced: the folder as it was comes back next to the current one."
+        : "Nothing is replaced: you get both files, side by side.";
+    public string ReplaceLabel => IsFolder ? "In place, replacing what changed" : "In place, replacing the current file";
+    public string ReplaceHelp => IsFolder
+        ? "Its files come back as they were in that backup, replacing the current ones. Files added since are kept. There is no undo."
+        : "The current file is replaced by this version. There is no undo.";
+    public string ElsewhereLabel => "In another folder";
+    public string ElsewhereHelp => OtherFolder.Trim().Length == 0
+        ? $"Choose the folder; “{ItemName}” goes into it under its own name."
+        : $"“{ItemName}” goes into {OtherFolder.Trim()} (with a number added if that name is taken).";
+
+    public string RestoreLabel => Choice switch
+    {
+        ItemPlacementChoice.Replace => IsFolder ? "Restore in place" : $"Replace {ItemName}",
+        ItemPlacementChoice.Elsewhere => "Restore there",
+        _ => "Restore a copy",
+    };
+
+    public bool CanRestore => SelectedVersion is not null && SelectedDestination is not null && !Running
+        && (Choice != ItemPlacementChoice.Elsewhere || OtherFolder.Trim().Length > 0);
+    [ObservableProperty] private bool _running;
+
+    partial void OnChoiceChanged(ItemPlacementChoice value)
+    {
+        OnPropertyChanged(nameof(ChoiceBeside)); OnPropertyChanged(nameof(ChoiceReplace)); OnPropertyChanged(nameof(ChoiceElsewhere));
+        OnPropertyChanged(nameof(RestoreLabel)); OnPropertyChanged(nameof(CanRestore));
+        RestoreCommand.NotifyCanExecuteChanged();
+    }
+    partial void OnOtherFolderChanged(string value)
+    {
+        OnPropertyChanged(nameof(ElsewhereHelp)); OnPropertyChanged(nameof(CanRestore));
+        RestoreCommand.NotifyCanExecuteChanged();
+    }
+    partial void OnSelectedVersionChanged(ItemVersionRow? value)
+    {
+        // A pick in the list is the person's: a later default doesn't move it.
+        if (!_choosing && value is not null) _userPicked = true;
+        OnPropertyChanged(nameof(BesideName)); OnPropertyChanged(nameof(BesideLabel)); OnPropertyChanged(nameof(CanRestore));
+        RestoreCommand.NotifyCanExecuteChanged();
+    }
+    partial void OnRunningChanged(bool value) { OnPropertyChanged(nameof(CanRestore)); RestoreCommand.NotifyCanExecuteChanged(); }
+    partial void OnLoadingChanged(bool value) => OnPropertyChanged(nameof(ShowNoVersions));
+    partial void OnLoadErrorChanged(string? value) => OnPropertyChanged(nameof(ShowNoVersions));
+    partial void OnSelectedDestinationChanged(Destination? value) { if (value is not null) _ = LoadAsync(); }
+
+    [RelayCommand(CanExecute = nameof(CanRestore))]
+    private async Task RestoreAsync()
+    {
+        Running = true;
+        try { await _restore(this); }
+        finally { Running = false; }
+    }
+
+    /// <summary>Reads the backups that hold the item, newest first: the dates
+    /// at once, then each version's size and modified time (four backups read
+    /// at a time), then versions that didn't change are folded into the
+    /// first backup that held them.</summary>
+    public async Task LoadAsync()
+    {
+        try { _load?.Cancel(); } catch (ObjectDisposedException) { }
+        var cts = _load = new CancellationTokenSource();
+        var ct = cts.Token;
+        var destination = SelectedDestination;
+        if (destination is null) return;
+        var storage = Backup.Targets.FirstOrDefault(t => t.DestinationId == destination.Id)?.StorageName ?? "default";
+        _choosing = true;
+        Versions.Clear();
+        SelectedVersion = null;
+        _choosing = false;
+        _userPicked = false;
+        LoadError = null;
+        Loading = true;
+        LoadingText = "Reading the backups on " + destination.Name + "…";
+        OnPropertyChanged(nameof(ShowNoVersions));
+        try
+        {
+            var engine = ServiceLocator.Engine;
+            var snapshots = await engine.ListSnapshotsAsync(Backup, SourcePath, destination, storage, ct);
+            if (ct.IsCancellationRequested) return;
+            var rows = snapshots.OrderByDescending(s => s.CreatedUtc).Select(s => new ItemVersionRow(s)).ToList();
+            foreach (var row in rows) Versions.Add(row);
+            SelectDefault();
+            var (parent, name) = Split(RelativePath);
+            var done = 0;
+            using var gate = new SemaphoreSlim(4);
+            await Task.WhenAll(rows.Select(async row =>
+            {
+                await gate.WaitAsync(ct);
+                try
+                {
+                    if (RelativePath.Length == 0) { await Dispatcher.UIThread.InvokeAsync(row.SetWhole); return; }
+                    var listing = await engine.ListSnapshotDirectoryAsync(Backup, SourcePath, destination, storage,
+                        row.Revision.Number, parent, ct, row.Revision.SnapshotId);
+                    var entry = listing?.FirstOrDefault(e => string.Equals(e.Name, name,
+                        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+                    await Dispatcher.UIThread.InvokeAsync(() => row.Set(entry, Current));
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    AppLogger.For<ItemVersionsViewModel>().Warning(ex, "Reading {Item} in backup #{Number} failed", RelativePath, row.Revision.Number);
+                    await Dispatcher.UIThread.InvokeAsync(() => row.Unreadable());
+                }
+                finally
+                {
+                    gate.Release();
+                    var n = Interlocked.Increment(ref done);
+                    Dispatcher.UIThread.Post(() => { if (!ct.IsCancellationRequested) LoadingText = $"Reading the backups on {destination.Name}… {n} of {rows.Count}"; });
+                }
+            }));
+            if (ct.IsCancellationRequested) return;
+            Fold();
+            SelectDefault();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            AppLogger.For<ItemVersionsViewModel>().Warning(ex, "Listing versions of {Item} failed", ItemPath);
+            if (!ct.IsCancellationRequested) LoadError = "Backspace couldn't read the backups on " + destination.Name + ". " + ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_load, cts)) { Loading = false; OnPropertyChanged(nameof(ShowNoVersions)); }
+        }
+    }
+
+    /// <summary>The item as it is now, to tell a version that differs from it.</summary>
+    private (long Size, DateTime ModifiedUtc)? Current
+    {
+        get
+        {
+            try
+            {
+                if (IsFolder || !File.Exists(ItemPath)) return null;
+                var info = new FileInfo(ItemPath);
+                return (info.Length, info.LastWriteTimeUtc);
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+    }
+
+    /// <summary>Drops backups without the item, and folds a file's versions
+    /// that didn't change into the first backup that held them.</summary>
+    internal void Fold()
+    {
+        var picked = SelectedVersion;
+        var kept = new List<ItemVersionRow>();
+        // Oldest first: each version is kept at the first backup that held it.
+        ItemVersionRow? previous = null;
+        foreach (var row in Versions.Reverse())
+        {
+            if (row.Missing) continue;
+            if (!IsFolder && previous is not null && row.SameContentAs(previous))
+            {
+                previous.AlsoIn++;
+                if (ReferenceEquals(picked, row)) picked = previous;
+                continue;
+            }
+            kept.Add(row);
+            previous = row;
+        }
+        kept.Reverse();
+        _choosing = true;
+        try
+        {
+            Versions.Clear();
+            foreach (var row in kept) { row.Refresh(); Versions.Add(row); }
+            SelectedVersion = picked is not null && kept.Contains(picked) ? picked : null;
+        }
+        finally { _choosing = false; }
+        OnPropertyChanged(nameof(ShowNoVersions));
+    }
+
+    /// <summary>The newest version that differs from the current file, until
+    /// the person picks one.</summary>
+    private void SelectDefault()
+    {
+        if (_userPicked && SelectedVersion is not null) return;
+        _choosing = true;
+        try { SelectedVersion = Versions.FirstOrDefault(v => !v.Missing && !v.SameAsCurrent) ?? Versions.FirstOrDefault(v => !v.Missing); }
+        finally { _choosing = false; }
+    }
+
+    internal static (string Parent, string Name) Split(string relative)
+    {
+        var slash = relative.LastIndexOf('/');
+        return slash < 0 ? ("", relative) : (relative[..slash], relative[(slash + 1)..]);
+    }
+
+    internal static string Relative(string sourcePath, string itemPath)
+    {
+        var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourcePath));
+        var item = Path.TrimEndingDirectorySeparator(Path.GetFullPath(itemPath));
+        return item.Length <= source.Length ? "" : item[(source.Length + 1)..].Replace('\\', '/');
+    }
+
+    /// <summary>"report (2026-12-05 14.02).docx", "Projects (2026-12-05 20.00)":
+    /// the version's time, sortable, valid on every system.</summary>
+    internal static string CopyName(string name, DateTime localTime, bool folder)
+    {
+        var stamp = localTime.ToString("yyyy-MM-dd HH.mm", CultureInfo.InvariantCulture);
+        var extension = folder ? "" : Path.GetExtension(name);
+        var stem = extension.Length > 0 && extension.Length < name.Length ? name[..^extension.Length] : name;
+        if (extension.Length == name.Length) extension = "";
+        return $"{stem} ({stamp}){extension}";
+    }
+
+    /// <summary>The path in <paramref name="folder"/> for <paramref name="name"/>,
+    /// with " (2)", " (3)"… added when it is taken.</summary>
+    internal static string FreePath(string folder, string name, bool isFolder)
+    {
+        var path = Path.Combine(folder, name);
+        if (!File.Exists(path) && !Directory.Exists(path)) return path;
+        var extension = isFolder ? "" : Path.GetExtension(name);
+        var stem = extension.Length > 0 && extension.Length < name.Length ? name[..^extension.Length] : name;
+        for (var n = 2; ; n++)
+        {
+            path = Path.Combine(folder, $"{stem} ({n}){extension}");
+            if (!File.Exists(path) && !Directory.Exists(path)) return path;
+        }
+    }
+}
+
+/// <summary>One backup holding the item, with that version's details once read.</summary>
+public sealed partial class ItemVersionRow : ObservableObject
+{
+    public ItemVersionRow(RevisionSummary revision)
+    {
+        Revision = revision;
+        _detail = "Reading…";
+    }
+
+    public RevisionSummary Revision { get; }
+    /// <summary>A file's version reads by when it was last changed; a folder
+    /// (or a version not read yet) by when it was backed up.</summary>
+    public string WhenLabel => Size is not null && ModifiedUtc is { } modified
+        ? HumanFormat.When(modified.ToLocalTime()) : HumanFormat.When(Revision.CreatedUtc.ToLocalTime());
+    [ObservableProperty] private string _detail;
+    [ObservableProperty] private bool _sameAsCurrent;
+    public bool Missing { get; private set; }
+    public bool Known { get; private set; }
+    public long? Size { get; private set; }
+    public DateTime? ModifiedUtc { get; private set; }
+    /// <summary>Later backups that held this same version.</summary>
+    public int AlsoIn { get; set; }
+
+    /// <summary>The time a copy's name carries: the version's own modified
+    /// time for a file, the backup's for a folder.</summary>
+    public DateTime NameTime => (Size is not null && ModifiedUtc is { } modified ? modified : Revision.CreatedUtc).ToLocalTime();
+
+    internal void Set(RevisionDirEntry? entry, (long Size, DateTime ModifiedUtc)? current)
+    {
+        Known = true;
+        if (entry is null) { Missing = true; Detail = "Not in this backup"; return; }
+        Size = entry.IsDirectory ? null : entry.SizeBytes;
+        ModifiedUtc = entry.ModifiedUtc == default ? null : entry.ModifiedUtc;
+        SameAsCurrent = current is { } now && Size == now.Size && ModifiedUtc is { } m && Math.Abs((m - now.ModifiedUtc).TotalSeconds) < 2;
+        Refresh();
+    }
+
+    private bool _whole;
+
+    internal void SetWhole()
+    {
+        Known = true;
+        _whole = true;
+        Refresh();
+    }
+
+    internal void Unreadable() { Known = true; Detail = "Couldn't be read"; }
+
+    internal bool SameContentAs(ItemVersionRow other) =>
+        Known && other.Known && Size is not null && Size == other.Size && ModifiedUtc is not null && ModifiedUtc == other.ModifiedUtc;
+
+    internal void Refresh()
+    {
+        if (!Known || Missing) return;
+        var parts = new List<string>();
+        var backedUp = "backed up " + HumanFormat.When(Revision.CreatedUtc.ToLocalTime());
+        if (Size is { } size) { parts.Add(BackupLiveProgress.Bytes(size)); parts.Add(backedUp); }
+        else
+        {
+            if (_whole && Revision.FileCount > 0) parts.Add($"{Revision.FileCount:N0} files · {BackupLiveProgress.Bytes(Revision.TotalBytes)}");
+        }
+        if (SameAsCurrent) parts.Add("same as your current file");
+        if (AlsoIn > 0) parts.Add(AlsoIn == 1 ? "unchanged in 1 later backup" : $"unchanged in {AlsoIn} later backups");
+        Detail = parts.Count == 0 ? "" : char.ToUpperInvariant(parts[0][0]) + string.Join(" · ", parts)[1..];
+        OnPropertyChanged(nameof(WhenLabel));
+    }
+}

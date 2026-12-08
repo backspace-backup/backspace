@@ -26,7 +26,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 {
     // ---- wizard state ----
 
-    public enum Step { PickBackup, PickSource, PickDestination, PickRevision, PickFiles, PickTarget, Progress, Summary }
+    public enum Step { PickBackup, PickSource, PickDestination, PickRevision, PickFiles, PickTarget, Progress, Summary, ItemVersions }
     [ObservableProperty] private Step _currentStep = Step.PickBackup;
 
     // Step 1 — DEAD STATE. The wizard's only entry point is now
@@ -582,27 +582,117 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             // with a banner. We can't auto-pick, but the message
             // explains why.
             CurrentStep = Step.PickBackup;
-            SummaryLine = $"No configured backup includes {path}. Pick one to browse manually.";
+            PickBackupNoticeText = $"No backup keeps older versions of {path}. Add its folder to a backup in Backups, and its versions appear here after the next backup.";
             return;
         }
 
         SelectedBackup = match.Value.Backup;
         SelectedSourcePath = match.Value.SourcePath;
-        // Sticky shell-launch filter — applied in addition to whatever
-        // the user types in the search box. Survives any edit/clear of
-        // FileFilter; only the chip's Clear button removes it.
-        ShellLaunchFilterPath = MakeRelativeUnderSource(match.Value.SourcePath, path);
-        FileFilter = "";
+        // The item's own versions, where to put the one picked (U351).
+        ItemVersions = new ItemVersionsViewModel(path, match.Value.Backup, match.Value.SourcePath, RunItemVersionAsync);
+        CurrentStep = Step.ItemVersions;
+        _ = ItemVersions.LoadAsync();
+    }
 
-        // Default the restore target to the safe path (NOT original)
-        // so the right-click flow can't surprise-overwrite the user.
+    /// <summary>The right-click entry's view of one file or folder (U351).</summary>
+    [ObservableProperty] private ItemVersionsViewModel? _itemVersions;
+
+    public bool IsStepItemVersions => CurrentStep == Step.ItemVersions;
+
+    /// <summary>The page's title: the right-click entry is about one item.</summary>
+    public string PageTitle => IsStepItemVersions || (IsStepProgressOrSummary && ItemVersions is not null)
+        ? "Restore an older version" : "Bring files back";
+    public string PageSubtitle => IsStepItemVersions || (IsStepProgressOrSummary && ItemVersions is not null)
+        ? "Pick the version you need. It comes back beside the current one, in its place or in another folder."
+        : "Choose a backup, a date and the files you need. They are restored to the original folder where they came from, or to another folder if you’d rather not overwrite anything.";
+
+    /// <summary>Browse every file of the item's backup instead, in the full
+    /// wizard (the files of that backup, with the item's path as a filter).</summary>
+    [RelayCommand]
+    private void BrowseWholeBackup()
+    {
+        if (ItemVersions is not { } item) return;
+        ItemVersions = null;
+        ShellLaunchFilterPath = item.RelativePath.Length == 0 ? null : MakeRelativeUnderSource(item.SourcePath, item.ItemPath);
         TargetOriginalSource = false;
         CustomTargetPath = SafeRestoreTargetRoot();
-
-        // Drive past the source picker (we picked it) and into the
-        // destination + revision flow. Same code path as the manual
-        // wizard from this point on.
         _ = EnterDestinationPickerAsync();
+    }
+
+    /// <summary>Restores the version picked in <see cref="ItemVersions"/>:
+    /// beside the current item under a new name, in its place, or into
+    /// another folder (U351).</summary>
+    private async Task RunItemVersionAsync(ItemVersionsViewModel item)
+    {
+        if (item.SelectedVersion is not { } version || item.SelectedDestination is not { } destination) return;
+        var owner = OwnerWindow();
+        var storage = item.Backup.Targets.FirstOrDefault(t => t.DestinationId == destination.Id)?.StorageName ?? "default";
+        var includes = new[] { item.RelativePath };
+        var files = item.IsFolder || item.RelativePath.Length == 0 ? Array.Empty<string>() : includes;
+        SelectedBackup = item.Backup;
+        SelectedSourcePath = item.SourcePath;
+        SelectedDestination = destination;
+        SelectedStorageName = storage;
+        SelectedRevision = version.Revision;
+
+        string target;
+        string? finalPath = null;
+        var parent = Path.GetDirectoryName(item.ItemPath) ?? item.ItemPath;
+        switch (item.Choice)
+        {
+            case ItemPlacementChoice.Replace:
+                target = item.SourcePath;
+                if (owner is not null && !await DestructiveConfirmWindow.ShowConfirmAsync(owner,
+                        item.IsFolder ? $"Restore “{item.ItemName}” in place?" : $"Replace “{item.ItemName}”?",
+                        item.ReplaceHelp, item.IsFolder ? "Restore in place" : "Replace"))
+                    return;
+                break;
+            case ItemPlacementChoice.Elsewhere:
+                var folder = item.OtherFolder.Trim();
+                finalPath = ItemVersionsViewModel.FreePath(folder, item.ItemName, item.IsFolder);
+                target = folder;
+                break;
+            default:
+                finalPath = ItemVersionsViewModel.FreePath(parent, item.BesideName, item.IsFolder);
+                target = parent;
+                break;
+        }
+        if (!CanWriteInto(target))
+        {
+            if (owner is not null) await DestructiveConfirmWindow.ShowInfoAsync(owner, "Backspace can't write there", CannotWriteMessage(target));
+            return;
+        }
+        // A copy comes out in a folder of its own beside where it goes, then
+        // takes its name there: nothing already there is touched.
+        var staging = finalPath is null ? null : ItemPlacement.StagingFor(finalPath);
+        await RunRequestAsync(new RestoreRequest
+        {
+            Control = StartRestoreControl(),
+            CancelOperation = () => _cts?.Cancel(),
+            SessionOwner = this,
+            Backup = item.Backup,
+            SourcePath = item.SourcePath,
+            Destination = destination,
+            StorageName = storage,
+            Revision = version.Revision.Number,
+            SnapshotId = version.Revision.SnapshotId,
+            Files = files,
+            IncludePatterns = includes,
+            TargetPath = staging ?? target,
+            Overwrite = true,
+            PreserveStructure = true,
+            Threads = Threads,
+            FolderPermissions = !KeepPermissions,
+        }, staging is null ? null : outcome =>
+        {
+            try
+            {
+                if (outcome.TerminalStatus is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning)
+                    outcome.PlacedAs = ItemPlacement.Place(staging, item.RelativePath, finalPath!);
+            }
+            finally { ItemPlacement.Remove(staging); }
+            return Task.CompletedTask;
+        });
     }
 
     /// <summary>
@@ -1125,7 +1215,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             if (!ok) return;
         }
 
-        _currentRequest = new RestoreRequest
+        await RunRequestAsync(new RestoreRequest
         {
             Control = StartRestoreControl(),
             CancelOperation = () => _cts?.Cancel(),
@@ -1144,8 +1234,16 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             Threads = capturedThreads,
             RetryDelaysSeconds = capturedRetryDelays,
             FolderPermissions = !KeepPermissions,
-        };
+        });
+    }
 
+    /// <summary>Runs one restore with its progress, log and summary. After a
+    /// restore that came out in a folder of its own, <paramref name="place"/>
+    /// puts it where it belongs (the right-click entry's copy beside the
+    /// current one, U351).</summary>
+    private async Task RunRequestAsync(RestoreRequest request, Func<RestoreOutcome, Task>? place = null)
+    {
+        _currentRequest = request;
         TotalFiles = _currentRequest.Files.Count;
         RestoredCount = 0;
         FailedCount = 0;
@@ -1226,6 +1324,17 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             // FileFailed / FileRestored unsubscribe removed.
             await FinishRestoreControlAsync();
             restoreLease?.Dispose();
+            if (place is not null)
+            {
+                try { await place(_currentOutcome ?? new RestoreOutcome { TerminalStatus = RestoreTerminalStatus.Error }); }
+                catch (Exception ex)
+                {
+                    AppLogger.For<RestoreViewModel>().Warning(ex, "Putting the restored version in place failed");
+                    _currentOutcome ??= new RestoreOutcome();
+                    _currentOutcome.TerminalStatus = RestoreTerminalStatus.Error;
+                    _currentOutcome.ErrorMessage = ex.Message;
+                }
+            }
             IsRunning = false;
             EndInFlightRestoreRun();
         }
@@ -1708,6 +1817,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         SummaryDetails = "";
         ShellLaunchPath = null;
         ShellLaunchFilterPath = null;
+        ItemVersions = null;
         FileFilter = "";
         _currentOutcome = null;
         _currentRequest = null;
@@ -1793,7 +1903,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         {
             using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             {
-                FileName = _currentOutcome.TargetPath,
+                FileName = _currentOutcome.PlacedAs is { } placed ? Path.GetDirectoryName(placed) : _currentOutcome.TargetPath,
                 UseShellExecute = true,
             });
         }
@@ -2398,7 +2508,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         TotalFiles = _currentOutcome.TotalFiles;
         RestoredCount = _currentOutcome.RestoredCount;
         FailedCount = _currentOutcome.FailedCount;
-        SummaryLine = $"{RestoredCount} restored · {FailedCount} not restored · into {_currentOutcome.TargetPath}";
+        SummaryLine = _currentOutcome.PlacedAs is { } placed
+            ? $"Restored as “{Path.GetFileName(placed)}” in {Path.GetDirectoryName(placed)}"
+            : $"{RestoredCount} restored · {FailedCount} not restored · into {_currentOutcome.TargetPath}";
         SummaryDetails = !string.IsNullOrWhiteSpace(_currentOutcome.ErrorMessage)
             ? _currentOutcome.ErrorMessage
             : status switch
@@ -2451,7 +2563,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     /// steps ScrollViewer's IsVisible.</summary>
     public bool IsScrollableInputStep =>
         CurrentStep is Step.PickBackup or Step.PickSource or Step.PickDestination
-                    or Step.PickRevision or Step.PickTarget or Step.Summary;
+                    or Step.PickRevision or Step.PickTarget or Step.Summary or Step.ItemVersions;
 
     /// <summary>
     /// Wizard step counter. Computes the effective ordered list of
@@ -2562,6 +2674,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsStepPickTarget));
         OnPropertyChanged(nameof(IsStepProgress));
         OnPropertyChanged(nameof(IsStepSummary));
+        OnPropertyChanged(nameof(IsStepItemVersions));
+        OnPropertyChanged(nameof(PageTitle));
+        OnPropertyChanged(nameof(PageSubtitle));
         OnPropertyChanged(nameof(IsStepProgressOrSummary));
         OnPropertyChanged(nameof(IsScrollableInputStep));
         OnPropertyChanged(nameof(WizardStepLabel));

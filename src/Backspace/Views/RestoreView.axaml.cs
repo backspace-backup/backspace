@@ -30,5 +30,24 @@ public partial class RestoreView : UserControl
                 DataContext is RestoreViewModel vm)
                 vm.TargetOriginalSource = false;
         };
+        // The right-click entry's choices (U351), the same one-way way.
+        void Place(RadioButton radio, ItemPlacementChoice choice) => radio.IsCheckedChanged += (_, _) =>
+        {
+            if (radio.IsChecked == true && DataContext is RestoreViewModel { ItemVersions: { } item }) item.Choice = choice;
+        };
+        Place(ItemBesideRadio, ItemPlacementChoice.Beside);
+        Place(ItemReplaceRadio, ItemPlacementChoice.Replace);
+        Place(ItemElsewhereRadio, ItemPlacementChoice.Elsewhere);
+        ItemBrowseButton.Click += async (_, _) =>
+        {
+            if (DataContext is not RestoreViewModel { ItemVersions: { } item } || TopLevel.GetTopLevel(this) is not { } top) return;
+            var picks = await top.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
+            {
+                Title = "Choose where it goes",
+                AllowMultiple = false,
+            });
+            if (picks.Count > 0 && Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(picks[0]) is { Length: > 0 } folder)
+                item.OtherFolder = folder;
+        };
     }
 }

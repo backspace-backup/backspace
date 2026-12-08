@@ -243,6 +243,10 @@ public sealed class RestoreOutcome
     public int RevisionNumber { get; init; }
     public string TargetPath { get; init; } = "";
 
+    /// <summary>Where a version restored beside the current item, or into
+    /// another folder, ended up under its own name (U351); null otherwise.</summary>
+    public string? PlacedAs { get; set; }
+
     /// <summary>Total files the restore expected to touch. Filled from
     /// <see cref="RestoreRequest.Files"/> when present, else from the
     /// pattern count, then upgraded with restic's authoritative number
