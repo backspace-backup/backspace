@@ -41,6 +41,17 @@ jobs:
             pluginkit -e use -i "$id" || true
           done
           pluginkit -mAvvv 2>/dev/null | grep -i -A3 fuse || true
+          # First run (9 December 2026): enabled ('+'), yet mount said "No
+          # extension with fsShortName found". Open the host app once and
+          # restart FSKit's daemon and agent so they rescan their modules.
+          open -g /Library/Filesystems/macfuse.fs/Contents/Resources/macfuse.app || true
+          sleep 5
+          sudo killall fskitd || true
+          killall fskit_agent || true
+          sleep 5
+          sudo -n /usr/bin/fskitd --help 2>&1 | head -5 || true
+          ls /Library/Filesystems/macfuse.fs/Contents/Resources/ || true
+          defaults read /Library/Filesystems/macfuse.fs/Contents/Resources/macfuse.app/Contents/Extensions/io.macfuse.app.fsmodule.macfuse.appex/Contents/Info.plist 2>/dev/null | grep -i -A12 FSShortName || true
           lib=$(ls /usr/local/lib/libfuse3*.dylib 2>/dev/null | head -1)
           echo "macFUSE libfuse3: $lib"
           [ -n "$lib" ] && nm -gU "$lib" | grep -E 'fuse_(new|loop_mt|mount|loop_cfg)' || true
