@@ -1,4 +1,10 @@
-## What's new in 1.5.0
+## What's new in 1.5.1
+
+- **Fixed: a daily backup's email could be skipped.** Backspace tells you of the same result at most once a day, and counted that day as 24 hours: a backup ending a little earlier than the day before sent no email. It now counts calendar days, so each day's result is emailed. A different result, such as a failure after a success, is still told at once.
+- **Fixed: switching email from Mailgun to Resend and back kept Resend's test sender in FROM.** A sender Backspace filled in by itself is now cleared when the provider or Mailgun domain changes; an address you typed is kept.
+- **On a Mac, files in a mounted backup read several times faster.** FUSE-T now reads in 1 MiB requests.
+
+### From 1.5.0
 
 - **On a Mac and on Linux, a mounted backup is a real drive, served by Backspace itself.** As WinFsp does on Windows, Backspace now serves the backup through FUSE: libfuse on Linux, FUSE-T on a Mac (the first **Mount** offers to install it, checked before it runs). Folders list at once, files open as they download, and several reads run side by side. Where FUSE can't be used, the mount goes through WebDAV as before. On a Mac, one backup at a time is mounted through FUSE-T; another mounted meanwhile uses WebDAV.
 - **On Linux, ext4 and xfs disks get snapshots too.** Where a backup's source is on ext4 or xfs without LVM (Ubuntu's default), **Settings** offers **Install snapshot support**: one password prompt installs Veeam's open-source blksnap module, as Veeam's own Linux agent uses. Files that change during a backup are then saved whole, as on Windows. With Secure Boot on, Settings shows a one-time password and the steps to approve the module at the next restart.
