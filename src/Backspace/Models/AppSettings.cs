@@ -189,6 +189,13 @@ public sealed class AppPreferences
     /// answered (U301): it is never asked again, whatever the answer.</summary>
     public bool DownloadsMoveAnswered { get; set; }
 
+    /// <summary>The offer to install FUSE-T on a Mac was declined (U333):
+    /// mounting then goes through macOS's WebDAV client without asking again.</summary>
+    public bool FuseTDeclined { get; set; }
+
+    /// <summary>The one-time Avast tip was shown (U347).</summary>
+    public bool AvastTipShown { get; set; }
+
     /// <summary>Start this copy in the tray when the person signs in
     /// (U043). Schedules run while Backspace runs, or in the background
     /// service with administrator access, so this keeps them on time.</summary>

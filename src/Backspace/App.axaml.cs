@@ -211,6 +211,19 @@ public partial class App : Application
             }
 #endif
             // Linux (U333): FUSE, installed the same way when it's missing.
+            if (ServiceLocator.SnapshotMounts is Services.Platform.Unix.UnixSnapshotMountRegistry macRegistry && OperatingSystem.IsMacOS())
+                macRegistry.RequestFuseTConsent = () =>
+                    DestructiveConfirmWindow.ShowConfirmAsync(
+                        desktop.MainWindow!,
+                        title: "Install FUSE-T?",
+                        subtitle:
+                            "Backspace opens a backup as a folder fastest through FUSE-T, a small macOS add-on " +
+                            "that needs no kernel extension and no restart. Backspace downloads it from its " +
+                            "authors' GitHub page and macOS asks for your password. FUSE-T is free for personal " +
+                            "use; a business needs a licence from its authors. Without it, Backspace uses macOS's " +
+                            "own WebDAV client, which is slower and isn't asked about again.",
+                        confirmLabel: "Install",
+                        cancelLabel: "Use WebDAV");
             if (ServiceLocator.SnapshotMounts is Services.Platform.Unix.UnixSnapshotMountRegistry unixRegistry)
                 unixRegistry.RequestInstallConsent = () =>
                     DestructiveConfirmWindow.ShowConfirmAsync(

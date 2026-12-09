@@ -244,18 +244,33 @@ Temporary sharing errors and unrecognized output keep their existing retry
 behavior. The real-engine regression removes only the configuration of its own
 disposable repository, then verifies that every remaining file is unchanged.
 
-## Mounted snapshots: WinFsp on Windows, WebDAV on macOS and Linux
+## Mounted snapshots: WinFsp on Windows, FUSE on macOS and Linux
 
 
 The production mount path uses `WinFspMountCoordinator` and a custom
 read-only filesystem, not the former WebDAV mount implementation.
-It requires the WinFSP runtime on Windows. `WinFspNativeLoader` never runs WinFsp.Net's type initializer before the runtime's DLL is loaded: a type initializer that fails stays failed for the life of the process, so checking it at startup on a computer without WinFsp made the first Mount after installing it fail until a restart (U342). On macOS and Linux the same tree
-is served over WebDAV on 127.0.0.1 and mounted by the system
-(`UnixSnapshotMountRegistry`, E74). In-app snapshot browsing is
-a separate feature and does not require a mounted drive.
+It requires the WinFSP runtime on Windows. `WinFspNativeLoader` never runs WinFsp.Net's type initializer before the runtime's DLL is loaded: a type initializer that fails stays failed for the life of the process, so checking it at startup on a computer without WinFsp made the first Mount after installing it fail until a restart (U342). On macOS and Linux Backspace serves the same tree
+itself through FUSE (`FuseMount`, `FuseSnapshotFs`; U333): libfuse 3 on Linux,
+FUSE-T's libfuse 3 on a Mac, both loaded at run time. Linux's libfuse versions
+its symbols and from 3.17 `fuse_new` has no default version: `FuseLibrary`
+asks for each function by version with dlvsym, never by bare name. The loop
+runs with up to 64 threads (`fuse_loop_cfg_set_max_threads`, 3.12+): a read
+waits on its thread for its range to download, and libfuse's default of 10
+would let ten such reads hold up every listing. The callbacks, the operations
+table and the option strings are kept alive until the loop thread has
+returned and freed libfuse's file system; `fuse_exit` is only called under
+the same lock and never after that. A folder still in use on Linux is
+detached (`fusermount3 -uz`) and its connection ended through
+/sys/fs/fuse/connections, so unmounting never waits for another program.
+`auto_unmount` has fusermount3 unmount the folder if Backspace ends without
+doing so. When FUSE can't be used (FUSE-T declined, or a library that won't
+mount), the tree is served over WebDAV on 127.0.0.1 and mounted by macOS's
+WebDAV client or rclone, as before (`UnixSnapshotMountRegistry`, E74 checks
+both). In-app snapshot browsing is a separate feature and does not require a
+mounted drive.
 
-On Linux, Backspace's own process must never hold a file of its mount open
-(tests included). A file read through the mount starts a restic; starting
+On the WebDAV route on Linux, Backspace's own process must never hold a file
+of its mount open (tests included). A file read through the mount starts a restic; starting
 any program closes the parent's open files in the child (close-on-exec), the
 kernel sends rclone a FUSE flush for the mounted file, and rclone holds that
 flush until the read in progress ends: the read waits for the restic that

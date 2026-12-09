@@ -50,7 +50,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 
 | File | Branches | macOS and Linux |
 |---|---|---|
-| `App.axaml.cs` | 12 | The background service's alerts shown by the window (`UnixServiceNotifications`) and the settings its runs save read again as each ends (U332); no WinFsp (U333) |
+| `App.axaml.cs` | 13 | The background service's alerts shown by the window (`UnixServiceNotifications`) and the settings its runs save read again as each ends (U332); no WinFsp: the Mac asks before installing FUSE-T, Linux before installing fuse3 (U333) |
 | `Program.cs` | 12 | macOS: moved out of App Translocation; update recovery is Windows only; the command line's runs go through the background service on all three (U332), which hosts the snapshot helper beside it (U338) |
 | `Services/AppLogger.cs` | 1 | The terminal is inherited; Windows allocates a console |
 | `Services/AppPaths.cs` | 1 | The settings folder is made private to the account (Unix file mode) |
@@ -73,6 +73,8 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/FileAccessRetry.cs` | 1 | Locks are advisory: nothing to wait for |
 | `Services/FileReplacementErrors.cs` | 1 | Locks are advisory: nothing to wait for |
 | `Services/FilterTranslator.cs` | 3 | Rules match with case, rooted at `/`; two `**` match as Backspace's restic does, on every system (U338) |
+| `Services/Fuse/FuseLibrary.cs` | 3 | Linux: libfuse 3 (`struct stat` for x64 and ARM64); macOS: FUSE-T's libfuse 3; Windows mounts through WinFsp instead (U333) |
+| `Services/Fuse/FuseMount.cs` | 1 | A folder still in use: Linux ends its FUSE connection, macOS force-unmounts it (U333) |
 | `Services/KillOnExitJobObject.cs` | 2 | No job object; `OwnedProcessRegistry` ends what an earlier run left |
 | `Services/LogStore.cs` | 7 | The service writes the same history folder: read again when it changes (U332); paths compared with case |
 | `Services/MaintenanceCoordinator.cs` | 1 | The service shares this settings folder, so this lock (U332) |
@@ -94,7 +96,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/Platform/Unix/UnixFileSnapshots.cs` | 7 | The snapshot helper: btrfs, ZFS and LVM on Linux, APFS on macOS (U338) |
 | `Services/Platform/Unix/UnixSessionReader.cs` | 7 | Linux login sessions; the macOS login window (U332) |
 | `Services/Platform/Unix/UnixShellIntegration.cs` | 4 | Finder Quick Action on macOS; GNOME Files, Dolphin, Nemo and Caja entries on Linux (U336) |
-| `Services/Platform/Unix/UnixSnapshotMountRegistry.cs` | 8 | macOS: its WebDAV client; Linux: rclone through FUSE, installed after asking when missing, as WinFsp is (U333) |
+| `Services/Platform/Unix/UnixSnapshotMountRegistry.cs` | 10 | Served by Backspace through FUSE as WinFsp does on Windows (`FuseMount`): libfuse 3 on Linux, installed after asking when missing; FUSE-T on a Mac, offered on the first Mount. Without it (declined, or a library that won't mount): macOS's WebDAV client, or rclone on Linux (U333) |
 | `Services/Platform/Unix/UnixSounds.cs` | 2 | afplay on macOS; the freedesktop sound theme on Linux (U337) |
 | `Services/RcloneConfigBuilder.cs` | 2 | The file private to the account |
 | `Services/RecommendedFilters.cs` | 2 | The recommended rules in each system's folders |
