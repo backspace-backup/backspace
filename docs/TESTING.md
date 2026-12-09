@@ -296,6 +296,18 @@ into, and cancelled with Escape. E74 measures the macOS and Linux mount with
 E65's data and limits (6,000 files, a 512 MiB copy at 40 MB/s with listings
 meanwhile), comparing every byte with the originals.
 
+The settings copy kept with the backups (U355): `SettingsRecoveryCopyTests`
+pins its format and refusals (wrong password, a changed computer name or
+date, damaged and newer copies, none without a password) and the folder
+search that never opens a storage's own folders. S137 is the new computer:
+Backspace empty, Get my backups back on a drive holding two computers'
+settings, a wrong password changing nothing, the summary, the claim kept
+until Make this my computer, and the old laptop turning restore-only when it
+finds the newer claim at the destination. E75 runs two real backups and a
+restore with the copy beside the storage, and moves the copy through the
+bundled rclone (a local remote standing in for a cloud). The cloud sign-in
+itself (a browser) is not automated.
+
 `RestoreComparisonOptionsTests` checks persisted opt-in comparison, a locked
 original that is not read when comparison is off, and missing/wrong-sized
 recovered files that must still fail. E50 exercises the independent data-read

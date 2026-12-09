@@ -705,8 +705,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             VaultState.NoVault => ("Nothing is saved yet. Backspace asks you to choose a password the first time it saves one.", "Choose a password"),
             VaultState.Locked => ("Locked on this computer. Enter the password once to unlock them here.", "Enter password"),
             VaultState.Unreadable => ("They can't be opened. " + (secrets.LoadErrorMessage ?? ""), "See what to do"),
-            _ when secrets.NoPassword => ("Open on this computer. No password is set: they are only obscured, not protected.", "Set a password"),
-            _ => ("Open on this computer, protected by your password.", "Change password"),
+            _ when secrets.NoPassword => ("Open on this computer. No password is set: they are only obscured, not protected. With a password, a copy of your settings is also kept with your backups, to get them back on another computer.", "Set a password"),
+            _ => ("Open on this computer, protected by your password. An encrypted copy of your settings is kept with your backups: on another computer, Get my backups back brings them back with this password.", "Change password"),
         };
     }
 

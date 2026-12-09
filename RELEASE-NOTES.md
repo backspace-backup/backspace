@@ -1,4 +1,9 @@
-## What's new in 1.5.1
+## What's new in 1.6.0
+
+- **Get your backups back on a new computer, from the backups themselves.** After each backup, Backspace now keeps an encrypted copy of your settings beside your backups: your backups, destinations, options and saved passwords, sealed with your saved-passwords password. On a computer where Backspace starts with nothing set up (a new laptop after a theft, a reinstalled system, a borrowed computer), **Get my backups back** on the Backups page signs in to Google Drive, Dropbox, OneDrive or S3, or looks on a drive, lists the settings it finds there with their computer and date, and shows what comes back before anything changes. This computer then only restores until you choose **Make this my computer**; the old computer, if it backs up again, sees that and only restores from then on. The copy is kept only when your saved passwords have a password.
+- **The choice between getting files back and backing up from a computer says when each fits**: a borrowed or second computer, or one that replaces the old one or the same one after reinstalling its system.
+
+### From 1.5.1
 
 - **Fixed: a daily backup's email could be skipped.** The same result was told at most once per 24 hours, so a backup ending a little earlier than the day before sent no email. A backup that runs daily or less often now tells you of every run. One that runs every few hours still tells the same result once per calendar day, so repeated failures don't flood you; a different result is always told at once.
 - **Fixed: switching email from Mailgun to Resend and back kept Resend's test sender in FROM.** A sender Backspace filled in by itself is now cleared when the provider or Mailgun domain changes; an address you typed is kept.

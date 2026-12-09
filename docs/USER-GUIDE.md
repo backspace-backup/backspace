@@ -1364,6 +1364,60 @@ their original places, then choose **Make this my computer**: schedules
 resume. The first backup after that reads every file once, because restored
 files look new to it, but uploads only what changed.
 
+### When the Backspace folder is gone too
+
+After each backup, Backspace keeps an **encrypted copy of your settings with
+your backups**: a file named `backspace-settings-….bin` beside each
+destination's backup storage (in Backspace's own folder on Google Drive,
+Dropbox or OneDrive, in the bucket on S3, or in the folder on a drive). It
+holds your backups, destinations, options, your saved passwords and which
+computer backs up, all sealed with your saved-passwords password. It is kept
+only when your saved passwords have a password: without one, the copy would
+leave your backups' own password beside them. The copy is as safe as that
+password: someone who gets into your cloud account or finds the drive could
+try guesses against it on their own computer, so choose a long one. Each
+computer with its own
+settings keeps its own copy, so two computers never replace each other's.
+
+On a computer where Backspace starts with nothing set up, choose **Get my
+backups back** on the Backups page:
+
+1. Choose where your backups are: Google Drive, Dropbox, OneDrive, OneDrive
+   for work or school, a drive or folder, or S3-compatible storage. For a
+   cloud, sign in in your browser; Backspace only reads its own folder there,
+   and this sign-in is not saved. For a drive, choose the drive or a folder on
+   it: Backspace looks a few folders deep.
+2. Backspace lists the settings it found, newest first: the computer they
+   come from, when they were saved and how many backups. When several
+   computers keep settings there (yours and a family member's), choose yours.
+3. Type your **saved-passwords password** (the one in Settings → Saved
+   passwords, not your cloud account's). A wrong password changes nothing. A
+   password that opens another computer's settings in the list goes on with
+   those, and the next page names that computer.
+4. Backspace shows what comes back: the backups and destinations, and the
+   computer they're from. Nothing runs yet. **Bring back these settings** puts
+   them in place; this computer only restores until you choose.
+5. Backspace then asks **Get my files back** or **Make this my computer**,
+   as above:
+   - **Just restoring a few files on a borrowed or second laptop**: choose
+     Get my files back. Restore as usual; nothing is backed up from it, and
+     the computer that backs up carries on as before.
+   - **A new computer after the old one was lost or stolen**: choose Make this
+     my computer (after restoring your files, if you like). Backups run from
+     here; folders that aren't on this computer are asked about one by one.
+     If the old computer ever backs up again, it finds at the destination that
+     another computer took over, and from then on it only restores.
+   - **The same computer after reinstalling the system**: it counts as another
+     computer. Put your files back where they were (Get my files back, then
+     restore), then choose Make this my computer: the folders are where they
+     were, so nothing is asked.
+
+Run history comes back from the backups themselves, not from the copy. If
+Backspace finds nothing, the backups may be somewhere else, or were last made
+by a version before 1.6; you can still set up a backup and connect its
+destination again: everything backed up there can be restored. If the
+password is forgotten, the copy can't be opened by anyone, Backspace included.
+
 ### Saved passwords
 
 Storage passwords, cloud sign-ins and email or Healthchecks.io keys are kept

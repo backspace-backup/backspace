@@ -335,6 +335,48 @@ public sealed class SecretsStore
         }
     }
 
+    /// <summary>The saved-passwords file as it is on disk and its key, for the
+    /// settings copy kept with the backups (U355). Null when the vault is
+    /// locked or missing, or has no password of its own (never copied).</summary>
+    internal (byte[] VaultBytes, byte[] Key)? ExportForRecoveryCopy()
+    {
+        lock (_gate)
+        {
+            using var transaction = StateFileLock.Acquire(_path);
+            var opened = Open();
+            if (opened.State != VaultState.Unlocked || opened.Parsed!.Header.NoPassword) return null;
+            byte[] bytes;
+            try { bytes = FileAccessRetry.Get(() => File.ReadAllBytes(_path), _path); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
+            return (bytes, (byte[])opened.Key!.Clone());
+        }
+    }
+
+    /// <summary>Puts back saved passwords from a settings copy (U355) and
+    /// opens them with <paramref name="password"/>. The file they replace is
+    /// kept beside them as <c>vault.bin</c> + <paramref name="keptSuffix"/>.
+    /// False, and nothing written, when the password doesn't open them.</summary>
+    internal bool ReplaceWithRecovered(byte[] vaultBytes, string password, string keptSuffix)
+    {
+        var parsed = VaultFile.Parse(vaultBytes);
+        var key = VaultFile.Unwrap(parsed, password);
+        if (key is null) return false;
+        try { if (VaultFile.OpenBody(parsed, key) is null) return false; }
+        finally { CryptographicOperations.ZeroMemory(key); }
+        lock (_gate)
+        {
+            using var transaction = StateFileLock.Acquire(_path);
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            if (File.Exists(_path)) FileAccessRetry.Run(() => File.Copy(_path, _path + keptSuffix, overwrite: false), _path);
+            AtomicWrite(_path, vaultBytes);
+            if (_key is not null) CryptographicOperations.ZeroMemory(_key);
+            _key = null; _keyId = null;
+        }
+        var unlocked = TryUnlock(password);
+        if (!unlocked) StateChanged?.Invoke(_path);
+        return unlocked;
+    }
+
     /// <summary>Opens the vault with a key received from the app, without a
     /// password, and keeps it for this account when it opens the vault. False
     /// (nothing written) when the key or vault identity does not match.</summary>

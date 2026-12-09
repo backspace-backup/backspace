@@ -118,6 +118,20 @@ internal static class ComputerClaim
         return true;
     }
 
+    /// <summary>Another computer took over these settings: its claim was
+    /// found in the settings copy kept with the backups (U355), newer than
+    /// this folder's. This computer only restores from now on.</summary>
+    internal static void Adopt(Claim claim, string? configRoot = null)
+    {
+        var path = PathOf(configRoot);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var json = JsonSerializer.Serialize(claim, new JsonSerializerOptions { WriteIndented = true });
+        var temp = path + ".tmp";
+        FileAccessRetry.Run(() => { File.WriteAllText(temp, json); File.Move(temp, path, overwrite: true); }, path);
+        s_cache = default;
+        Changed?.Invoke();
+    }
+
     /// <summary>Claims a folder no computer was named for yet. Returns the
     /// other computer's name when another one backs up from it.</summary>
     internal static string? ClaimIfUnclaimed()

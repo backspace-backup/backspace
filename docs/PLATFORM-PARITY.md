@@ -115,6 +115,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/ServiceActivity.cs` | 1 | Paths compared with case |
 | `Services/ServiceMeasuredSizes.cs` | 2 | The service saves sizes in these same settings, read as its run ends (U332) |
 | `Services/SessionTaskControl.cs` | 13 | Quit pauses the sign-in session there too, read by `UnixSessionReader`; asks about the service's runs through its socket (U332) |
+| `Services/SettingsRecovery.cs` | 1 | The search's temporary cloud connection file private to the account (U355) |
 | `Services/ShellIntegrationService.cs` | 13 | Finder Quick Action and Linux file-manager entries (`UnixShellIntegration`, U336) |
 | `Services/SignInStart.cs` | 5 | macOS: a LaunchAgent; Linux: XDG autostart |
 | `Services/SingleInstanceCoordinator.cs` | 3 | The mutex name without `Local\`; paths with case |

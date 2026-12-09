@@ -421,6 +421,37 @@ public sealed class ConfigStore
         }
     }
 
+    /// <summary>Settings read from a settings copy kept with the backups (U355).</summary>
+    internal static AppConfig ParseRecovered(string json)
+    {
+        var config = JsonSerializer.Deserialize<AppConfig>(json, Json)
+            ?? throw new JsonException("The settings copy holds no settings.");
+        MigrateLegacyNotificationModel(config);
+        return config;
+    }
+
+    /// <summary>Replaces every setting with those brought back from a settings
+    /// copy (U355). The settings they replace are kept beside them as
+    /// <c>config.json</c> + <paramref name="keptSuffix"/>.</summary>
+    internal void ReplaceWithRecovered(AppConfig recovered, string keptSuffix)
+    {
+        lock (_writeGate)
+        {
+            using (StateFileLock.Acquire(_path))
+            {
+                if (File.Exists(_path)) FileAccessRetry.Run(() => File.Copy(_path, _path + keptSuffix, overwrite: false), _path);
+                var hash = WriteFile(recovered);
+                lock (_gate)
+                {
+                    _current = recovered;
+                    _loaded = true;
+                    _lastKnownFileHash = hash;
+                }
+            }
+        }
+        RaiseChanged();
+    }
+
     private AppConfig ReadCurrentFile()
     {
         using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read,
