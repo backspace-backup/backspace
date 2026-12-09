@@ -1,4 +1,10 @@
-## What's new in 1.4.0
+## What's new in 1.5.0
+
+- **On a Mac and on Linux, a mounted backup is a real drive, served by Backspace itself.** As WinFsp does on Windows, Backspace now serves the backup through FUSE: libfuse on Linux, FUSE-T on a Mac (the first **Mount** offers to install it, checked before it runs). Folders list at once, files open as they download, and several reads run side by side. Where FUSE can't be used, the mount goes through WebDAV as before. On a Mac, one backup at a time is mounted through FUSE-T; another mounted meanwhile uses WebDAV.
+- **On Linux, ext4 and xfs disks get snapshots too.** Where a backup's source is on ext4 or xfs without LVM (Ubuntu's default), **Settings** offers **Install snapshot support**: one password prompt installs Veeam's open-source blksnap module, as Veeam's own Linux agent uses. Files that change during a backup are then saved whole, as on Windows. With Secure Boot on, Settings shows a one-time password and the steps to approve the module at the next restart.
+- **With Avast or AVG installed, Backspace shows once how to add itself to the exceptions.** Avast's CyberCapture can hold up each new release while it analyses it; the tip gives the three steps and this Backspace's path ready to copy. Windows only.
+
+### From 1.4.0
 
 - **Restore an older version opens that file's or folder's versions.** From the right-click menu (Explorer, Finder's Quick Actions, the Linux file managers), Backspace lists the item's older versions with when each changed and its size, picks the newest one that differs from yours, and restores it beside the current one under a new name, in its place, or into another folder. It used to open the restore page asking to pick a backup from Backups.
 - **A daily backup's first run stands for that day's run.** A daily or weekly backup made and run at 16:00 for 20:00 next runs the following day, not again that evening, as custom schedules already did.
