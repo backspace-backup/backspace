@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code signing policy — Backspace</title>
+<meta name="description" content="How Backspace's Windows releases are built and signed, and who can approve a signed release.">
+<meta name="theme-color" content="#0061FF">
+<style>
+/* The app's fonts (DESIGN.md): Manrope for headings and the wordmark, the
+   native sans for text. Manrope is served from this site (SIL OFL, fonts/). */
+@font-face { font-family: "Manrope"; src: url("fonts/Manrope-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Manrope"; src: url("fonts/Manrope-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
+:root {
+    --bg:           #FBF8F2;
+    --bg-surface:   #FFFFFF;
+    --fg:           #1E1B16;
+    --fg-secondary: #5C5750;
+    --fg-dim:       #8C857A;
+    --accent:       #0061FF;
+    --accent-tint:  #E8F0FF;
+    --border:       #E6E1D6;
+}
+* { box-sizing: border-box; }
+html, body {
+    margin: 0;
+    padding: 0;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--fg);
+    background: var(--bg);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.container { max-width: 740px; margin: 0 auto; padding: 0 24px; }
+
+header.hero {
+    padding: 72px 0 32px;
+    background: radial-gradient(ellipse at top, #FFF 0%, var(--bg) 70%);
+    border-bottom: 1px solid var(--border);
+}
+header.hero .container { text-align: center; }
+header.hero h1 {
+    font-family: 'Manrope', "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-weight: 700;
+    font-size: clamp(32px, 5vw, 48px);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin: 16px 0 12px;
+}
+header.hero .tagline { color: var(--fg-secondary); margin: 0 0 8px; }
+header.hero .updated { color: var(--fg-dim); font-size: 14px; }
+
+main { padding: 48px 0 96px; }
+main h2 {
+    font-family: 'Manrope', "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-weight: 700;
+    font-size: 26px;
+    margin: 48px 0 12px;
+    letter-spacing: -0.01em;
+}
+main h2:first-child { margin-top: 0; }
+main p, main li { color: var(--fg-secondary); font-size: 16px; }
+main p { margin: 0 0 16px; }
+main ul { padding-left: 24px; margin: 0 0 16px; }
+main li { margin: 6px 0; }
+main strong { color: var(--fg); }
+main code {
+    background: var(--accent-tint);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-family: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+    font-size: 90%;
+}
+
+.tldr {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin: 0 0 32px;
+    color: var(--fg);
+}
+.tldr strong { color: var(--accent); }
+
+footer {
+    border-top: 1px solid var(--border);
+    padding: 32px 0;
+    color: var(--fg-dim);
+    font-size: 14px;
+    text-align: center;
+}
+footer a { color: var(--fg-dim); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+    <div class="container">
+        <h1>Code signing policy</h1>
+        <p class="tagline">How Backspace's Windows releases are built and signed.</p>
+        <p class="updated">Last updated 9 December 2026.</p>
+    </div>
+</header>
+
+<main>
+    <div class="container">
+
+        <div class="tldr">
+            <strong>Free code signing provided by <a href="https://about.signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>.</strong>
+            Backspace has applied for SignPath Foundation's programme for open-source
+            projects. Once it is accepted, every Windows release of Backspace is signed
+            with a certificate issued to SignPath Foundation, so Windows shows
+            "SignPath Foundation" as the publisher. Until then, releases are unsigned.
+        </div>
+
+        <h2>What is signed</h2>
+        <p>Only <code>Backspace.exe</code>, the Windows program published on
+        <a href="https://github.com/backspace-backup/backspace/releases">Backspace's GitHub releases</a>,
+        built from this project's own source code. The restic and rclone programs
+        Backspace runs are open-source programs built from their published source
+        by Backspace's release workflow; they are not signed with this certificate.</p>
+
+        <h2>How a release is built</h2>
+        <ul>
+            <li>Every release is built by GitHub Actions on GitHub's own machines, from the
+            <code>main</code> branch of <a href="https://github.com/backspace-backup/backspace">github.com/backspace-backup/backspace</a>.
+            Nothing built on a personal computer is ever signed.</li>
+            <li>The release workflow runs the project's release checklist and builds the program,
+            then sends it to SignPath for signing. SignPath checks that it came from that
+            workflow, that repository and that branch before signing it.</li>
+            <li>The build scripts and the workflow are part of the repository and reviewed like any other change.</li>
+        </ul>
+
+        <h2>Team roles</h2>
+        <ul>
+            <li><strong>Committers and reviewers:</strong> the members of the
+            <a href="https://github.com/backspace-backup">backspace-backup</a> organization on GitHub.
+            Changes from anyone else arrive as pull requests and are reviewed by a member before they are merged.</li>
+            <li><strong>Approvers:</strong> the owner of the backspace-backup organization approves each signing request.</li>
+        </ul>
+        <p>Every member uses two-factor authentication on GitHub and on SignPath.</p>
+
+        <h2>Privacy</h2>
+        <p>This program will not transfer any information to other networked systems
+        unless specifically requested by the user or the person installing or operating it.
+        It connects to the storage providers you choose, to GitHub to check for updates,
+        and to the notification services you turn on. There is no analytics or
+        automatic crash reporting. The <a href="privacy.html">privacy page</a> has the details.</p>
+
+        <h2>Reporting a problem</h2>
+        <p>If you think a signed Backspace file was not built from this project's source,
+        or anything else about signing is wrong, open an issue at
+        <a href="https://github.com/backspace-backup/backspace/issues">github.com/backspace-backup/backspace/issues</a>.</p>
+
+    </div>
+</main>
+
+<footer>
+    <div class="container">
+        <p><a href="/">Back to Backspace</a> · <a href="privacy.html">Privacy</a></p>
+    </div>
+</footer>
+
+</body>
+</html>
