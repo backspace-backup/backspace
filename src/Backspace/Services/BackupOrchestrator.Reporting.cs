@@ -60,7 +60,7 @@ public sealed partial class BackupOrchestrator
         if (backup.IsWithinNotificationDailyCap(now, record.Status))
         {
             _log.Information(
-                "Notification suppressed for {Name} ({Status}): within the 24h same-status cap (last fired {Last:o})",
+                "Notification suppressed for {Name} ({Status}): already notified of this result today (last fired {Last:o})",
                 backup.Name, record.Status, backup.LastNotificationFiredUtc);
             return;
         }

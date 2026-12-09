@@ -118,7 +118,7 @@ public class BackupGraceAndCapTests
         // notification for this backup" — never cap a first-ever fire.
         var now = new DateTime(2026, 6, 10, 12, 0, 0, DateTimeKind.Utc);
         var b = new Backup { LastNotificationFiredUtc = null, LastNotifiedStatus = null };
-        Assert.False(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed));
+        Assert.False(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed, TimeZoneInfo.Utc));
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class BackupGraceAndCapTests
             LastNotificationFiredUtc = now.AddHours(-3),
             LastNotifiedStatus = BackupRunStatus.Failed,
         };
-        Assert.True(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed));
+        Assert.True(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed, TimeZoneInfo.Utc));
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public class BackupGraceAndCapTests
             LastNotificationFiredUtc = now.AddHours(-25),
             LastNotifiedStatus = BackupRunStatus.Failed,
         };
-        Assert.False(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed));
+        Assert.False(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed, TimeZoneInfo.Utc));
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class BackupGraceAndCapTests
             LastNotificationFiredUtc = now.AddHours(-8),
             LastNotifiedStatus = BackupRunStatus.Success,
         };
-        Assert.False(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed));
+        Assert.False(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed, TimeZoneInfo.Utc));
     }
 
     [Fact]
@@ -184,6 +184,6 @@ public class BackupGraceAndCapTests
             LastNotificationFiredUtc = now.AddHours(-2),
             LastNotifiedStatus = null,
         };
-        Assert.False(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed));
+        Assert.False(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed, TimeZoneInfo.Utc));
     }
 }
