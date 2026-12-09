@@ -50,6 +50,7 @@ public class BackupGraceTests
         var b = new Backup
         {
             CreatedUtc = AnchorUtc.AddYears(-1),
+            Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 1 },
             LastSuccessUtc = AnchorUtc.AddDays(lastSuccessDeltaDays),
             SkipNotificationGraceDays = graceDays,
         };
@@ -67,6 +68,7 @@ public class BackupGraceTests
         var b = new Backup
         {
             CreatedUtc = AnchorUtc.AddYears(-1),
+            Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 1 },
             LastSuccessUtc = AnchorUtc.AddDays(-14),
             SkipNotificationGraceResetUtc = AnchorUtc.AddHours(-1),
             SkipNotificationGraceDays = 7,
@@ -99,6 +101,7 @@ public class BackupGraceTests
         var b = new Backup
         {
             CreatedUtc = AnchorUtc.AddYears(-1),
+            Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 1 },
             LastNotificationFiredUtc = hoursSinceLastFire == 0
                 ? null
                 : AnchorUtc.AddHours(-hoursSinceLastFire),
@@ -123,6 +126,7 @@ public class BackupGraceTests
         var b = new Backup
         {
             CreatedUtc = AnchorUtc.AddYears(-1),
+            Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 1 },
             LastNotificationFiredUtc = AnchorUtc.AddHours(-2), // 2h ago
             LastNotifiedStatus = null,                        // upgrade scenario
         };
@@ -143,8 +147,47 @@ public class BackupGraceTests
             LastNotificationFiredUtc = new DateTime(2026, 12, 8, 6, 55, 32, DateTimeKind.Utc),
             LastNotifiedStatus = BackupRunStatus.Success,
         };
+        Assert.Equal(ScheduleFrequency.Daily, b.Schedule.Frequency);
         Assert.False(b.IsWithinNotificationDailyCap(new DateTime(2026, 12, 9, 6, 31, 50, DateTimeKind.Utc), BackupRunStatus.Success, tenHoursBehind));
-        // A second success the same evening stays quiet.
-        Assert.True(b.IsWithinNotificationDailyCap(new DateTime(2026, 12, 8, 8, 30, 0, DateTimeKind.Utc), BackupRunStatus.Success, tenHoursBehind));
+        // Owner, 9 December 2026: yesterday's run ended after midnight (00:20
+        // on the 9th), today's at 20:31 on the 9th: the same calendar day,
+        // and it still notifies.
+        b.LastNotificationFiredUtc = new DateTime(2026, 12, 9, 10, 20, 0, DateTimeKind.Utc);
+        Assert.False(b.IsWithinNotificationDailyCap(new DateTime(2026, 12, 10, 6, 31, 0, DateTimeKind.Utc), BackupRunStatus.Success, tenHoursBehind));
+        // Weekly and every-2-days backups too.
+        b.Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Custom, CustomUnit = ScheduleUnit.Days, CustomEvery = 2 };
+        Assert.False(b.IsWithinNotificationDailyCap(new DateTime(2026, 12, 9, 10, 30, 0, DateTimeKind.Utc), BackupRunStatus.Success, tenHoursBehind));
+    }
+
+    [Theory]
+    [InlineData(ScheduleFrequency.Hourly, ScheduleUnit.Days, 1)]
+    [InlineData(ScheduleFrequency.Hourly, ScheduleUnit.Days, 4)]
+    [InlineData(ScheduleFrequency.Custom, ScheduleUnit.Hours, 6)]
+    public void A_backup_running_every_few_hours_tells_the_same_result_once_a_day(ScheduleFrequency frequency, ScheduleUnit unit, int every)
+    {
+        var b = new Backup
+        {
+            Schedule = new BackupSchedule { Frequency = frequency, HourlyInterval = every, CustomUnit = unit, CustomEvery = every },
+            LastNotificationFiredUtc = new DateTime(2026, 12, 9, 1, 0, 0, DateTimeKind.Utc),
+            LastNotifiedStatus = BackupRunStatus.Failed,
+        };
+        Assert.True(b.RunsSeveralTimesADay);
+        Assert.True(b.IsWithinNotificationDailyCap(new DateTime(2026, 12, 9, 13, 0, 0, DateTimeKind.Utc), BackupRunStatus.Failed, TimeZoneInfo.Utc));
+        // The next calendar day, or a different result, is told.
+        Assert.False(b.IsWithinNotificationDailyCap(new DateTime(2026, 12, 10, 0, 30, 0, DateTimeKind.Utc), BackupRunStatus.Failed, TimeZoneInfo.Utc));
+        Assert.False(b.IsWithinNotificationDailyCap(new DateTime(2026, 12, 9, 13, 0, 0, DateTimeKind.Utc), BackupRunStatus.Success, TimeZoneInfo.Utc));
+    }
+
+    [Theory]
+    [InlineData(ScheduleFrequency.Daily, ScheduleUnit.Days, 1)]
+    [InlineData(ScheduleFrequency.Weekly, ScheduleUnit.Days, 1)]
+    [InlineData(ScheduleFrequency.Monthly, ScheduleUnit.Days, 1)]
+    [InlineData(ScheduleFrequency.Hourly, ScheduleUnit.Days, 24)]
+    [InlineData(ScheduleFrequency.Custom, ScheduleUnit.Hours, 24)]
+    [InlineData(ScheduleFrequency.Custom, ScheduleUnit.Weeks, 1)]
+    public void A_backup_running_daily_or_less_tells_every_run(ScheduleFrequency frequency, ScheduleUnit unit, int every)
+    {
+        var b = new Backup { Schedule = new BackupSchedule { Frequency = frequency, HourlyInterval = every, CustomUnit = unit, CustomEvery = every } };
+        Assert.False(b.RunsSeveralTimesADay);
     }
 }

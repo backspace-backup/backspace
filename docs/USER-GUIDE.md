@@ -1221,9 +1221,11 @@ drive is back and backed up to.
   the desktop's sound theme on Linux.
 - **Email**: optional, through [Resend](https://resend.com) or Mailgun, using
   the provider's HTTP API and an API key.
-- **How often**: a backup tells you of the same result (alert and email) at
-  most once per day, by the computer's calendar; a different result, such as
-  a failure after a success, is always told at once.
+- **How often**: a backup that runs daily or less often tells you of every
+  run. One that runs every few hours tells you of the same result (alert and
+  email) once per day, by the computer's calendar, so an hourly backup that
+  keeps failing doesn't send 24 emails; a different result, such as a failure
+  after a success, is always told at once.
 - **Healthchecks.io**: paste your API key and Backspace creates and names one
   check per backup for you (when you save the key, and for a backup added
   later when Backspace starts). Each backup run pings its check when it
