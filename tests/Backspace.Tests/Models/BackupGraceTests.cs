@@ -78,7 +78,8 @@ public class BackupGraceTests
     // SAME status repeats are capped within 24h.
     [InlineData(0, BackupRunStatus.Failed, BackupRunStatus.Failed, false)] // never notified → cap doesn't apply
     [InlineData(1, BackupRunStatus.Failed, BackupRunStatus.Failed, true)]  // notified 1h ago, same status → cap
-    [InlineData(23, BackupRunStatus.Failed, BackupRunStatus.Failed, true)] // 23h ago, same status → still cap
+    [InlineData(11, BackupRunStatus.Failed, BackupRunStatus.Failed, true)] // earlier the same day, same status → still cap
+    [InlineData(23, BackupRunStatus.Failed, BackupRunStatus.Failed, false)]// 23h ago but yesterday → a new day, a new notification
     [InlineData(24, BackupRunStatus.Failed, BackupRunStatus.Failed, false)]// exactly 24h → cap released
     [InlineData(48, BackupRunStatus.Failed, BackupRunStatus.Failed, false)]// long past → cap released
     // STATUS TRANSITIONS always break through the cap, even within
@@ -103,7 +104,7 @@ public class BackupGraceTests
                 : AnchorUtc.AddHours(-hoursSinceLastFire),
             LastNotifiedStatus = hoursSinceLastFire == 0 ? null : lastStatus,
         };
-        Assert.Equal(expected, b.IsWithinNotificationDailyCap(AnchorUtc, newStatus));
+        Assert.Equal(expected, b.IsWithinNotificationDailyCap(AnchorUtc, newStatus, TimeZoneInfo.Utc));
     }
 
     [Fact]
@@ -125,8 +126,25 @@ public class BackupGraceTests
             LastNotificationFiredUtc = AnchorUtc.AddHours(-2), // 2h ago
             LastNotifiedStatus = null,                        // upgrade scenario
         };
-        Assert.False(b.IsWithinNotificationDailyCap(AnchorUtc, BackupRunStatus.Failed));
-        Assert.False(b.IsWithinNotificationDailyCap(AnchorUtc, BackupRunStatus.Success));
-        Assert.False(b.IsWithinNotificationDailyCap(AnchorUtc, BackupRunStatus.Skipped));
+        Assert.False(b.IsWithinNotificationDailyCap(AnchorUtc, BackupRunStatus.Failed, TimeZoneInfo.Utc));
+        Assert.False(b.IsWithinNotificationDailyCap(AnchorUtc, BackupRunStatus.Success, TimeZoneInfo.Utc));
+        Assert.False(b.IsWithinNotificationDailyCap(AnchorUtc, BackupRunStatus.Skipped, TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void A_daily_backup_ending_a_little_earlier_than_yesterday_still_notifies()
+    {
+        // Owner, 8 December 2026: success emailed after the 20:55 run
+        // on the 7th; the run on the 8th ended at 20:31, 23.6 hours later, and
+        // its email was suppressed. One per day, not one per 24 hours.
+        var tenHoursBehind = TimeZoneInfo.CreateCustomTimeZone("UTC-10", TimeSpan.FromHours(-10), "UTC-10", "UTC-10");
+        var b = new Backup
+        {
+            LastNotificationFiredUtc = new DateTime(2026, 12, 8, 6, 55, 32, DateTimeKind.Utc),
+            LastNotifiedStatus = BackupRunStatus.Success,
+        };
+        Assert.False(b.IsWithinNotificationDailyCap(new DateTime(2026, 12, 9, 6, 31, 50, DateTimeKind.Utc), BackupRunStatus.Success, tenHoursBehind));
+        // A second success the same evening stays quiet.
+        Assert.True(b.IsWithinNotificationDailyCap(new DateTime(2026, 12, 8, 8, 30, 0, DateTimeKind.Utc), BackupRunStatus.Success, tenHoursBehind));
     }
 }

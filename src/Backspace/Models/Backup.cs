@@ -553,7 +553,7 @@ public sealed class Backup : IJsonOnDeserialized
     /// notification at 17:00 after a Success at 09:00; code-review
     /// flagged it as a real silent-failure footgun).
     /// </summary>
-    public bool IsWithinNotificationDailyCap(DateTime nowUtc, BackupRunStatus newStatus)
+    public bool IsWithinNotificationDailyCap(DateTime nowUtc, BackupRunStatus newStatus, TimeZoneInfo? zone = null)
     {
         if (LastNotificationFiredUtc is not { } last) return false;
         // First fire of a NEW status always breaks through; cap only
@@ -571,7 +571,14 @@ public sealed class Backup : IJsonOnDeserialized
         // less bad than swallowing a real Failed transition.
         if (LastNotifiedStatus is not BackupRunStatus prev) return false;
         if (prev != newStatus) return false;
-        return (nowUtc - last).TotalHours < 24;
+        // One per calendar day where the computer is, not one per rolling
+        // 24 hours: a daily backup ending a few minutes earlier than the day
+        // before fell inside the window, so its daily email never came
+        // (owner, 8 December 2026: runs ended 20:31 after 20:55 the day before).
+        zone ??= TimeZoneInfo.Local;
+        var today = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), zone).Date;
+        var thatDay = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(last, DateTimeKind.Utc), zone).Date;
+        return today == thatDay && (nowUtc - last).TotalHours < 24;
     }
 }
 
