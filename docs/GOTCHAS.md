@@ -275,8 +275,10 @@ program: a second mount overwrites them and unmounting either ends the other.
 `FuseMount` therefore serves one folder through FUSE-T at a time on a Mac,
 released only once libfuse has freed it; another backup mounted meanwhile goes
 through WebDAV. FUSE-T's NFS client reads in small requests unless told
-otherwise; `rwsize=1048576` (with `nonamedattr,noatime`) is set on every Mac
-mount (`FuseTuningTests` compares options on GitHub's Mac). `backend=smb`
+otherwise; `FuseMount.MacTuning` sets a larger `rwsize` on every Mac mount.
+Larger requests read faster but make a folder listing wait behind a slow
+download (191 ms at 1 MiB in E74), so the size is a compromise
+(`FuseTuningTests` compares sizes on GitHub's Mac). `backend=smb`
 aborted the test program there: don't use it. When FUSE can't be used (FUSE-T declined, or a library that won't
 mount), the tree is served over WebDAV on 127.0.0.1 and mounted by macOS's
 WebDAV client or rclone, as before (`UnixSnapshotMountRegistry`, E74 checks
