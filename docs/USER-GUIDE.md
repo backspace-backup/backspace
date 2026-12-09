@@ -994,7 +994,8 @@ apps, compare them with your current copies, or drag files out.
   for personal use; a business needs a licence from its authors. Choose
   **Use WebDAV** instead and Backspace mounts through macOS's own WebDAV
   client, which needs nothing installed but lists folders more slowly; it
-  doesn't ask again.
+  doesn't ask again. FUSE-T serves one backup at a time: a second backup
+  mounted while the first is open goes through WebDAV.
 - **Linux**: a folder served by Backspace through FUSE. Most desktops have
   it; if not, the first Mount asks, then installs it (the `fuse3` package)
   with your system's package manager, and Linux asks for your password, as
