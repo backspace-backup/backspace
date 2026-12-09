@@ -121,6 +121,13 @@ internal sealed class FuseMount : IDisposable
     /// by fusermount3 should Backspace end without unmounting, and the
     /// kernel keeps what it read (a backup never changes while mounted).
     /// macOS (FUSE-T): read-only, with the backup's name in Finder.</summary>
+    /// <summary>Tests: more FUSE-T options, to compare them on GitHub's Mac.</summary>
+    internal static string? MacExtraOptions { get; set; }
+
+    /// <summary>Tests: how many of each call libfuse made (getattr, readdir,
+    /// open, read, access), to see what a listing costs.</summary>
+    internal static readonly long[] CallCounts = new long[5];
+
     internal static string Options(bool mac, string volumeName)
     {
         const string cache = "kernel_cache,entry_timeout=86400,attr_timeout=86400,negative_timeout=86400";
@@ -129,7 +136,8 @@ internal sealed class FuseMount : IDisposable
         var name = new StringBuilder();
         foreach (var c in volumeName) name.Append(c is ',' or '\\' or '\0' ? ' ' : c);
         var clean = name.ToString().Trim();
-        return "ro,fsname=backspace,volname=" + (clean.Length == 0 ? "Backup" : clean) + "," + cache;
+        return "ro,fsname=backspace,volname=" + (clean.Length == 0 ? "Backup" : clean) + "," + cache
+            + (string.IsNullOrEmpty(MacExtraOptions) ? "" : "," + MacExtraOptions);
     }
 
     private void Start(string volumeName)
@@ -201,6 +209,7 @@ internal sealed class FuseMount : IDisposable
 
     private int GetAttr(IntPtr path, IntPtr stat, IntPtr info)
     {
+        Interlocked.Increment(ref CallCounts[0]);
         try
         {
             var result = _fs.GetAttr(PathOf(path), out var entry);
@@ -212,12 +221,14 @@ internal sealed class FuseMount : IDisposable
 
     private int Access(IntPtr path, int mask)
     {
+        Interlocked.Increment(ref CallCounts[4]);
         try { return _fs.Access(PathOf(path), mask); }
         catch (Exception ex) { return Failed(ex); }
     }
 
     private int Open(IntPtr path, IntPtr info)
     {
+        Interlocked.Increment(ref CallCounts[2]);
         try
         {
             var result = _fs.Open(PathOf(path), Marshal.ReadInt32(info, InfoFlags), out var handle);
@@ -233,6 +244,7 @@ internal sealed class FuseMount : IDisposable
 
     private int Read(IntPtr path, IntPtr buffer, nuint size, long offset, IntPtr info)
     {
+        Interlocked.Increment(ref CallCounts[3]);
         try
         {
             var handle = (ulong)Marshal.ReadInt64(info, InfoHandle);
@@ -257,6 +269,7 @@ internal sealed class FuseMount : IDisposable
 
     private int ReadDir(IntPtr path, IntPtr buffer, IntPtr filler, long offset, IntPtr info, int flags)
     {
+        Interlocked.Increment(ref CallCounts[1]);
         try
         {
             var result = _fs.ReadDir(PathOf(path), out var children);
