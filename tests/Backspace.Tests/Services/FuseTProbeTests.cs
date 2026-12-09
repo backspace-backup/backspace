@@ -20,6 +20,8 @@ public sealed class FuseTProbeTests
     private const string Source = """
         #define FUSE_USE_VERSION 312
         #include <fuse.h>
+        // FUSE-T exports it, as Backspace binds it, but its header leaves it undeclared.
+        int fuse_loop_mt_312(struct fuse *f, struct fuse_loop_config *config);
         #include <string.h>
         #include <errno.h>
         #include <stdio.h>
