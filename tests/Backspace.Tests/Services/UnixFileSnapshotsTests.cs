@@ -300,7 +300,9 @@ public sealed class UnixFileSnapshotsTests
                     Assert.Equal("1", StorageFiles());
                 }
                 var until = DateTime.UtcNow.AddSeconds(30);
-                while (Directory.Exists(target) && DateTime.UtcNow < until) await Task.Delay(200, TestContext.Current.CancellationToken);
+                // The mount goes first, then the snapshot and its storage.
+                while ((Directory.Exists(target) || StorageFiles() != "0" || Directory.GetFiles("/dev", "vbsnap*").Length > 0) && DateTime.UtcNow < until)
+                    await Task.Delay(200, TestContext.Current.CancellationToken);
                 Assert.False(Directory.Exists(target));
                 Assert.Equal("0", StorageFiles());
                 Assert.Empty(Directory.GetFiles("/dev", "vbsnap*"));
