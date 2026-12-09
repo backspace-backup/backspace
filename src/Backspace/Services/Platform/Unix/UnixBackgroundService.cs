@@ -209,7 +209,10 @@ internal static class UnixBackgroundService
 
     /// <summary>Runs a root step after one password prompt. Cancelling the
     /// prompt is an <see cref="OperationCanceledException"/>.</summary>
-    internal static async Task RunElevatedAsync(string script, bool mac)
+    /// <param name="reason">What the Mac's password prompt says Backspace wants to do.</param>
+    /// <param name="failure">How an error message begins.</param>
+    internal static async Task RunElevatedAsync(string script, bool mac,
+        string reason = "change its background service", string failure = "The background service could not be changed")
     {
         string program; string[] args;
         if (ElevateOverride is { Length: > 0 } elevate) { program = elevate[0]; args = [.. elevate[1..], "/bin/sh", "-c", script]; }
@@ -217,7 +220,7 @@ internal static class UnixBackgroundService
         {
             var quoted = script.Replace("\\", "\\\\").Replace("\"", "\\\"");
             program = "/usr/bin/osascript";
-            args = ["-e", $"do shell script \"{quoted}\" with prompt \"Backspace wants to change its background service.\" with administrator privileges"];
+            args = ["-e", $"do shell script \"{quoted}\" with prompt \"Backspace wants to {reason}.\" with administrator privileges"];
         }
         else
         {
@@ -236,7 +239,7 @@ internal static class UnixBackgroundService
         // pkexec: 127 when polkit refused, after a wrong password too.
         if (code == 127 && !mac && ElevateOverride is null)
             throw new IOException("Nothing was changed: the password wasn't accepted, or this account isn't allowed to make administrator changes.");
-        throw new IOException("The background service could not be changed: " + (output.Trim().Length > 0 ? output.Trim() : "exit code " + code));
+        throw new IOException(failure + ": " + (output.Trim().Length > 0 ? output.Trim() : "exit code " + code));
     }
 
     internal static (int Code, string Output) Run(string program, params string[] args) => Run(program, args, TimeSpan.FromSeconds(20));

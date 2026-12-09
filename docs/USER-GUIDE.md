@@ -983,12 +983,17 @@ apps, compare them with your current copies, or drag files out.
   the WinFsp driver: Backspace checks for it and asks for administrator
   approval to install it when it's missing. Backspace itself stays portable,
   and normal restores don't need the driver.
-- **macOS**: a volume named after the backup, mounted by macOS's own WebDAV
-  client (Backspace serves the backup to this Mac only). Nothing to install.
-- **Linux**: a folder mounted through FUSE by the rclone Backspace ships
-  with. Most desktops have FUSE; if not, the first Mount asks, then installs
-  it (the `fuse3` package) with your system's package manager, and Linux asks
-  for your password, as Windows does for WinFsp.
+- **macOS**: a volume named after the backup, served by Backspace through
+  FUSE-T, a small add-on with no kernel extension and no restart. The first
+  Mount offers to install it (macOS asks for your password). FUSE-T is free
+  for personal use; a business needs a licence from its authors. Choose
+  **Use WebDAV** instead and Backspace mounts through macOS's own WebDAV
+  client, which needs nothing installed but lists folders more slowly; it
+  doesn't ask again.
+- **Linux**: a folder served by Backspace through FUSE. Most desktops have
+  it; if not, the first Mount asks, then installs it (the `fuse3` package)
+  with your system's package manager, and Linux asks for your password, as
+  Windows does for WinFsp.
 
 On macOS and Linux the folder is in Backspace's own folder
 (`mounts/<backup name>`) and opens by itself; the card shows where.

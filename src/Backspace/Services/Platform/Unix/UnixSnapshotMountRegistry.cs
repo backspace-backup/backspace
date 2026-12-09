@@ -3,9 +3,11 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Backspace.Models;
+using Backspace.Services.Fuse;
 using Backspace.Services.WebDav;
 using Serilog;
 
@@ -13,19 +15,23 @@ namespace Backspace.Services.Platform.Unix;
 
 /// <summary>
 /// Opening a backup as a drive on macOS and Linux (U333; owner, 7 December
-/// 2026: "Address ALL the gaps"). The same tree Windows shows through WinFsp
-/// (<see cref="BackupMountTreeProvider"/>: one folder per source, one per
-/// chosen revision, read before the folder appears) is served by
-/// <see cref="LoopbackWebDavServer"/> and mounted read-only by the system:
+/// 2026: "Address ALL the gaps"; 9 December: "failure is not an option"). The
+/// same tree Windows shows through WinFsp (<see cref="BackupMountTreeProvider"/>:
+/// one folder per source, one per chosen revision, read before the folder
+/// appears) is served by Backspace itself through FUSE, as WinFsp does on
+/// Windows (<see cref="FuseMount"/>):
 /// <list type="bullet">
-/// <item>macOS: its own WebDAV client (<c>mount_webdav</c>); nothing to
-/// install. The volume shows in Finder's sidebar.</item>
-/// <item>Linux: the bundled rclone mounts it through FUSE (the fuse3 package,
-/// installed on most desktops). When it isn't, Backspace installs it with the
-/// system's package manager after asking, as Windows installs WinFsp (U333;
-/// owner: "Backspace should take care of everything like on Windows"); the
-/// system asks for the password.</item>
+/// <item>Linux: libfuse 3 (the fuse3 package, installed on most desktops).
+/// When it isn't there, Backspace installs it with the system's package
+/// manager after asking, as Windows installs WinFsp (owner: "Backspace should
+/// take care of everything like on Windows"); the system asks for the
+/// password.</item>
+/// <item>macOS: FUSE-T (no kernel extension), offered on the first Mount and
+/// installed after the password.</item>
 /// </list>
+/// When FUSE can't be used (FUSE-T declined, or a library that won't mount),
+/// the tree is served by <see cref="LoopbackWebDavServer"/> instead and mounted
+/// by macOS's WebDAV client or, on Linux, the bundled rclone, as before.
 /// The folder is in this account's Backspace folder (mounts/&lt;backup&gt;)
 /// and opens in the file manager. Quit unmounts it, as on Windows.
 /// </summary>
@@ -33,20 +39,25 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
 {
     private static ILogger _log => AppLogger.For<UnixSnapshotMountRegistry>();
 
-    private sealed class Mounted(string folder, LoopbackWebDavServer server, BackupMountTreeProvider provider, IDisposable readers, Process? rclone, string description) : IAsyncDisposable
+    private sealed class Mounted(string folder, LoopbackWebDavServer? server, FuseMount? fuse, BackupMountTreeProvider provider, IDisposable readers, Process? rclone, string description) : IAsyncDisposable
     {
         public string Folder { get; } = folder;
         public string Description { get; } = description;
+        public bool ThroughFuse => fuse is not null;
         public async ValueTask DisposeAsync()
         {
-            try { Unmount(Folder); }
-            catch (Exception ex) { _log.Warning(ex, "Unmounting {Folder} failed", Folder); }
+            if (fuse is not null) await Task.Run(fuse.Dispose).ConfigureAwait(false);
+            else
+            {
+                try { Unmount(Folder); }
+                catch (Exception ex) { _log.Warning(ex, "Unmounting {Folder} failed", Folder); }
+            }
             if (rclone is not null)
             {
                 try { if (!rclone.WaitForExit(5000)) rclone.Kill(); } catch (InvalidOperationException) { }
                 rclone.Dispose();
             }
-            await server.DisposeAsync().ConfigureAwait(false);
+            if (server is not null) await server.DisposeAsync().ConfigureAwait(false);
             provider.Dispose();
             readers.Dispose();
             try { Directory.Delete(Folder); } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -71,6 +82,47 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
 
     /// <summary>Asks before installing FUSE, as Windows asks before WinFsp.</summary>
     public Func<Task<bool>>? RequestInstallConsent { get; set; }
+
+    /// <summary>Mac: asks before installing FUSE-T. A No is remembered, and
+    /// mounting then uses macOS's WebDAV client.</summary>
+    public Func<Task<bool>>? RequestFuseTConsent { get; set; }
+
+    /// <summary>Tests: false serves the WebDAV route even where FUSE works.</summary>
+    internal static bool UseFuse = true;
+
+    /// <summary>The FUSE library to mount with, installing FUSE-T on a Mac
+    /// when the person accepts; null to use the WebDAV route.</summary>
+    internal async Task<FuseLibrary?> FuseAsync(string backupId, CancellationToken ct)
+    {
+        if (!UseFuse) return null;
+        if (OperatingSystem.IsMacOS() && !FuseLibrary.Present())
+        {
+            if (ServiceLocator.Config.Current.Preferences.FuseTDeclined || RequestFuseTConsent is not { } ask) return null;
+            bool yes;
+            try { yes = await ask().WaitAsync(ct).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _log.Warning(ex, "The FUSE-T question failed; treated as Not now"); yes = false; }
+            if (!yes)
+            {
+                ServiceLocator.Config.Update(c => c.Preferences.FuseTDeclined = true);
+                _log.Information("FUSE-T declined: mounting through macOS's WebDAV client");
+                return null;
+            }
+            try { await FuseTInstaller.InstallAsync(new Progress<string>(t => Report(backupId, t)), ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { _log.Information("FUSE-T's password prompt was cancelled: mounting through WebDAV this time"); return null; }
+            catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException)
+            {
+                _log.Warning(ex, "FUSE-T could not be installed: mounting through WebDAV");
+                LastFuseNote = "FUSE-T couldn't be installed (" + ex.Message + "), so this mount uses macOS's WebDAV client.";
+                return null;
+            }
+        }
+        var library = FuseLibrary.TryLoad(out var why);
+        if (library is null) _log.Information("Mounting through WebDAV: {Why}", why);
+        return library;
+    }
+
+    /// <summary>Why the last mount didn't use FUSE, when it matters to say.</summary>
+    internal string? LastFuseNote { get; private set; }
 
     /// <summary>Test-only: runs the install instead of the password prompt.</summary>
     internal static Func<string, Task>? InstallOverride;
@@ -127,6 +179,9 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
         _byBackupId.TryGetValue(backupId, out var m) && IsMountPoint(m.Folder) ? m.Folder : null;
     public string? GetMountProgress(string backupId) => _progress.TryGetValue(backupId, out var t) ? t : null;
     public int? GetMountPercent(string backupId) => _percent.TryGetValue(backupId, out var p) ? p : null;
+    /// <summary>True when the backup is mounted through FUSE, false through WebDAV, null when not mounted.</summary>
+    internal bool? ThroughFuse(string backupId) => _byBackupId.TryGetValue(backupId, out var m) ? m.ThroughFuse : null;
+
     public string? GetMountedDescription(string backupId) =>
         GetMountedDrive(backupId) is not null && _byBackupId.TryGetValue(backupId, out var m) ? m.Description : null;
 
@@ -179,7 +234,7 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
     internal static string? Missing()
     {
         if (OperatingSystem.IsMacOS())
-            return File.Exists("/sbin/mount_webdav") ? null : "macOS's WebDAV client (/sbin/mount_webdav) is missing on this Mac.";
+            return File.Exists("/sbin/mount_webdav") || FuseLibrary.Present() ? null : "macOS's WebDAV client (/sbin/mount_webdav) is missing on this Mac.";
         if (OperatingSystem.IsLinux())
             return UnixSounds.OnPath("fusermount3") || UnixSounds.OnPath("fusermount") ? null
                 : "Opening a backup as a folder needs FUSE (the fuse3 package), and Backspace doesn't know this system's package manager. Install fuse3, then click Mount again.";
@@ -225,16 +280,34 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
                 Cleanup();
                 return MountResult.Failed("No snapshots yet. Run a backup first, then come back to mount it.");
             }
-            server = new LoopbackWebDavServer(provider);
-            server.Start();
             var folder = Path.Combine(MountsRoot, FolderName(backup.Name));
             if (IsMountPoint(folder)) Unmount(folder); // Left by a Backspace that didn't quit cleanly.
             Directory.CreateDirectory(folder);
-            Report(backup.Id, "Opening the folder");
-            var rclone = await MountAsync(server.Url, folder, backup.Name, ct).ConfigureAwait(false);
-            var mount = new Mounted(folder, server, provider, readers, rclone, selection.Describe());
+            LastFuseNote = null;
+            FuseMount? fuse = null;
+            if (await FuseAsync(backup.Id, ct).ConfigureAwait(false) is { } library)
+            {
+                Report(backup.Id, "Opening the folder");
+                try { fuse = await FuseMount.MountAsync(library, provider, folder, backup.Name, IsMountPoint, ct).ConfigureAwait(false); }
+                catch (IOException ex)
+                {
+                    // Served through WebDAV instead: the backup still opens.
+                    _log.Warning(ex, "FUSE could not mount {Backup}; serving it through WebDAV instead", backup.Name);
+                    LastFuseNote = "FUSE couldn't mount it (" + ex.Message + "), so this mount uses " + (OperatingSystem.IsMacOS() ? "macOS's WebDAV client." : "rclone.");
+                    if (IsMountPoint(folder)) Unmount(folder);
+                }
+            }
+            Process? rclone = null;
+            if (fuse is null)
+            {
+                server = new LoopbackWebDavServer(provider);
+                server.Start();
+                Report(backup.Id, "Opening the folder");
+                rclone = await MountAsync(server.Url, folder, backup.Name, ct).ConfigureAwait(false);
+            }
+            var mount = new Mounted(folder, server, fuse, provider, readers, rclone, selection.Describe());
             _byBackupId[backup.Id] = mount;
-            _log.Information("Mounted {Backup} at {Folder}", backup.Name, folder);
+            _log.Information("Mounted {Backup} at {Folder} through {Route}", backup.Name, folder, fuse is not null ? "FUSE (" + fuse.LibraryPath + ")" : "WebDAV");
             if (OpenFileManager) OpenFolder(folder);
             return MountResult.Ok(folder);
         }

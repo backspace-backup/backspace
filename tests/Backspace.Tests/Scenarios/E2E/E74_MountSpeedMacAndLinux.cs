@@ -140,6 +140,15 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
     }
 
     private string _stages = "";
+    private bool _fuse;
+
+    private static string Route(bool fuse) => (OperatingSystem.IsMacOS(), fuse) switch
+    {
+        (true, true) => "macOS (FUSE-T, served by Backspace)",
+        (true, false) => "macOS (its WebDAV client)",
+        (false, true) => "Linux (FUSE, served by Backspace)",
+        _ => "Linux (rclone through FUSE)",
+    };
     private readonly Stopwatch _clock = new();
 
     /// <summary>Each step, timed, in a file kept with the run's results.</summary>
@@ -148,10 +157,11 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
     private async Task MeasureAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
         if (OperatingSystem.IsWindows()) { ctx.Skip("Windows has E65 (WinFsp)."); return; }
+        // GitHub's Mac gets FUSE-T with Backspace's own installer (U333).
+        await Services.FuseSnapshotFsTests.InstallFuseTOnGitHubAsync();
         if (UnixSnapshotMountRegistry.Missing() is { } missing) { ctx.Skip(missing); return; }
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
         var ct = deadline.Token;
-        var system = OperatingSystem.IsMacOS() ? "macOS (its WebDAV client)" : "Linux (rclone through FUSE)";
 
         // E65's data: 6,000 files in 330 folders, three levels deep.
         var source = Path.Combine(ctx.SourcesDir, "Documents");
@@ -184,6 +194,11 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
         Assert.True(mounted.Succeeded, mounted.Message);
         var root = mounted.DriveLetter!;
         Assert.Equal(root, registry.GetMountedDrive(backup.Id));
+        _fuse = registry.ThroughFuse(backup.Id) == true;
+        var system = Route(_fuse);
+        // On GitHub's machines FUSE is there: falling back to WebDAV would be a failure.
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            Assert.True(_fuse, "Mounted through WebDAV instead of FUSE: " + registry.LastFuseNote);
         try
         {
             Assert.Equal(30, Directory.GetDirectories(root).Length);
@@ -256,7 +271,27 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
 
         Stage("cleanup after unmount done; the large copy");
         await CopyALargeFileOutAsync(ctx, fixture, system, ct);
+        if (_fuse) await WebDavStillWorksAsync(ctx, backup, ct);
         Stage("done");
+    }
+
+    /// <summary>Where FUSE can't be used (FUSE-T declined on a Mac), the
+    /// backup still opens, through the WebDAV route.</summary>
+    private async Task WebDavStillWorksAsync(ScenarioContext ctx, Backup backup, CancellationToken ct)
+    {
+        Stage("mounting through WebDAV");
+        UnixSnapshotMountRegistry.UseFuse = false;
+        var registry = new UnixSnapshotMountRegistry { OpenFileManager = false };
+        try
+        {
+            var mounted = await registry.MountForAsync(backup, ct);
+            Assert.True(mounted.Succeeded, mounted.Message);
+            Assert.False(registry.ThroughFuse(backup.Id));
+            Assert.Equal(30, Directory.GetDirectories(mounted.DriveLetter!).Length);
+            Assert.Equal("version two", ReadMountedText(Path.Combine(mounted.DriveLetter!, "area 07", "topic 3", "note 05.txt")));
+            ctx.Report.RecordNote("Without FUSE", Route(false) + ": the same backup mounted, listed and read the newest version of a file.");
+        }
+        finally { UnixSnapshotMountRegistry.UseFuse = true; await registry.DisposeAllAsync(); Stage("WebDAV route unmounted"); }
     }
 
     /// <summary>E65's large copy (U167): 512 MiB at a 40 MB/s download limit
@@ -365,7 +400,7 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             // a large file (GitHub's Mac, 7 December 2026), reported to the
             // owner, so its single slowest listing has a 1 s limit.
             Assert.True(Median(list) < 20, $"Listings during the copy took {Median(list):F1} ms (median).");
-            Assert.True(list.Max() < (OperatingSystem.IsMacOS() ? 1000 : 100), $"A listing during the copy took {list.Max():F1} ms.");
+            Assert.True(list.Max() < (OperatingSystem.IsMacOS() && !_fuse ? 1000 : 100), $"A listing during the copy took {list.Max():F1} ms.");
             Assert.True(opens.Max() < 100, $"Opening another file during the copy took {opens.Max():F1} ms.");
         }
         finally { Stage("unmounting"); await registry.DisposeAllAsync(); Stage("unmounted"); }
