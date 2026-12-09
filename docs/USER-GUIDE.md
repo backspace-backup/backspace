@@ -532,16 +532,21 @@ read-only snapshot of the source's disk, and the backup reads the files from
 it: a file that changes while the backup runs is saved whole, as it was when
 the backup started. The backup keeps the files' own paths, and the snapshot is
 deleted when the backup ends. The backup's **Use APFS snapshots** (macOS) or
-**Use snapshots (btrfs, ZFS, LVM)** (Linux) option, on by default, turns this on.
+**Use snapshots (btrfs, ZFS, LVM, blksnap)** (Linux) option, on by default, turns this on.
 
 - **macOS:** an APFS snapshot of the volume, like Time Machine's local
   snapshots. Every Mac disk formatted APFS has them; other disks (exFAT, for
   example) are read as they are.
 - **Linux:** a btrfs snapshot (Fedora's and openSUSE's default), a ZFS
   snapshot (Ubuntu's ZFS install, Proxmox, NixOS) or an LVM snapshot (ext4 or
-  xfs on LVM, with some space left unallocated in the volume group). ext4
-  without LVM, Ubuntu's default, has no snapshots: its files are read as they
-  are.
+  xfs on LVM, with some space left unallocated in the volume group). ext4 and
+  xfs without LVM, Ubuntu's and Debian's default, have no snapshots of their
+  own: where a backup's source is on one, **Settings → Administrator access**
+  offers **Install snapshot support**, which installs Veeam's open-source
+  blksnap module (the one Veeam's own backup agent uses) through your package
+  manager after one password prompt. With Secure Boot on, restart once and
+  approve the module's key in the blue screen, with the password Settings
+  shows. Until then, those files are read as they are.
 
 The backup's log says which it was. Without administrator access, a backup
 whose disk has snapshots ends with a warning that names the fix.

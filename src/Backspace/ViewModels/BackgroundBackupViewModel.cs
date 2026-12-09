@@ -29,7 +29,14 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     /// <summary>Settings opens its Administrator access section only while
     /// something needs doing or is in progress; once access is on it stays
     /// collapsed, with Remove access inside (U027, 29 October 2026).</summary>
-    public bool NeedsAttention => StatusClass != "ok" || IsBusy || !string.IsNullOrEmpty(Error) || !string.IsNullOrEmpty(ShareSignInNotice);
+    public bool NeedsAttention => StatusClass != "ok" || IsBusy || !string.IsNullOrEmpty(Error) || !string.IsNullOrEmpty(ShareSignInNotice) || !string.IsNullOrEmpty(SnapshotModuleOffer);
+    /// <summary>Linux (U338): what snapshots of ext4 and xfs without LVM need,
+    /// where a backup's source is on such a disk and blksnap isn't installed,
+    /// or the restart that finishes it. Empty hides it.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NeedsAttention))] private string _snapshotModuleOffer = "";
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(InstallSnapshotModuleCommand))] private bool _canInstallSnapshotModule;
+    /// <summary>Test-only: the module's state, in place of this computer's.</summary>
+    internal static Func<(bool Available, string? MokPassword, System.Collections.Generic.IReadOnlyList<string> Sources)>? SnapshotModuleOverride { get; set; }
     /// <summary>With access on, the network shares the service can't sign in
     /// to (U171). Empty hides it.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NeedsAttention))] private string _shareSignInNotice = "";
@@ -111,6 +118,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
             if (state.State == BackgroundBackupState.Ready) Error = "";
             CanRemove = state.CanRemove;
             ShareSignInNotice = IsOn && ServiceLocator.Config.IsLoaded ? NetworkSharePath.ServiceSignInNotice(ServiceLocator.Config.Current) : "";
+            if (!_installingModule) await RefreshSnapshotModuleAsync();
             HasAction = state.State is BackgroundBackupState.Off or BackgroundBackupState.SetupPending
                 || (state.State == BackgroundBackupState.ChangesPending && !applying);
             ActionText = state.State switch
@@ -133,6 +141,65 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
             ChangesPending = false;
             CanRemove = false;
             ActionHint = "";
+        }
+    }
+
+    private bool _installingModule;
+
+    internal static string MokSteps(string password) =>
+        "Restart the computer to finish. Secure Boot asks once whether to trust the module: in the blue screen that appears, choose Enroll MOK, Continue, Yes, "
+        + "type the password " + password + ", then Reboot. Snapshots of these sources start with the next backup after that.";
+
+    /// <summary>Linux only, and only with access on: the helper that uses the module is part of it.</summary>
+    private async Task RefreshSnapshotModuleAsync()
+    {
+        if (!OperatingSystem.IsLinux() && SnapshotModuleOverride is null) { SnapshotModuleOffer = ""; CanInstallSnapshotModule = false; return; }
+        try
+        {
+            var (available, mok, sources) = SnapshotModuleOverride is { } o ? o() : await Task.Run(() =>
+            {
+                var installed = Services.Platform.Unix.Blksnap.Available();
+                var pending = Services.Platform.Unix.BlksnapInstaller.PendingMokPassword();
+                var needing = !installed && ServiceLocator.Config.IsLoaded
+                    ? Services.Platform.Unix.BlksnapInstaller.SourcesNeedingIt(ServiceLocator.Config.Current)
+                    : (System.Collections.Generic.IReadOnlyList<string>)[];
+                return (installed, pending, needing);
+            });
+            if (mok is not null && !available) { SnapshotModuleOffer = MokSteps(mok); CanInstallSnapshotModule = false; return; }
+            if (available || sources.Count == 0 || !IsOn) { SnapshotModuleOffer = ""; CanInstallSnapshotModule = false; return; }
+            SnapshotModuleOffer = (sources.Count == 1 ? sources[0] + " is" : string.Join(", ", sources) + " are")
+                + " on ext4 or xfs without LVM, which Linux can't snapshot by itself, so files that change during a backup may be saved half-written. "
+                + "Veeam's open-source blksnap module adds snapshots to these disks, as Veeam's own backup agent does. "
+                + "Installing it adds DKMS, a compiler and this kernel's headers through your package manager, and rebuilds the module after each kernel update.";
+            CanInstallSnapshotModule = true;
+        }
+        catch (Exception ex) { AppLogger.For<BackgroundBackupViewModel>().Warning(ex, "Checking blksnap failed"); SnapshotModuleOffer = ""; CanInstallSnapshotModule = false; }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanInstallSnapshotModule))]
+    private async Task InstallSnapshotModuleAsync()
+    {
+        _installingModule = true; CanInstallSnapshotModule = false; IsBusy = true; Error = "";
+        SnapshotModuleOffer = "Installing blksnap: enter your password when asked. Building the module takes a few minutes.";
+        try
+        {
+            var outcome = await Services.Platform.Unix.BlksnapInstaller.InstallAsync();
+            AppLogger.For<BackgroundBackupViewModel>().Information("blksnap installed: loaded {Loaded}, Secure Boot approval pending {Pending}", outcome.Loaded, outcome.MokPassword is not null);
+            SnapshotModuleOffer = outcome.MokPassword is { } password ? MokSteps(password) : "";
+        }
+        catch (OperationCanceledException) { SnapshotModuleOffer = ""; }
+        catch (Exception ex)
+        {
+            AppLogger.For<BackgroundBackupViewModel>().Warning(ex, "Installing blksnap failed");
+            Error = "Snapshot support couldn't be installed: " + ex.Message;
+            SnapshotModuleOffer = "";
+        }
+        finally
+        {
+            _installingModule = false; IsBusy = false;
+            var shown = SnapshotModuleOffer;
+            await RefreshAsync();
+            if (shown.Length > 0 && SnapshotModuleOffer.Length == 0) SnapshotModuleOffer = shown;
         }
     }
 

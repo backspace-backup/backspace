@@ -25,7 +25,7 @@ public partial class MainWindow : Window
                 "Some backups cannot capture locked files",
                 OperatingSystem.IsWindows()
                     ? $"Windows snapshots are off for: {names}.\n\nOpen files may be skipped, and changing files may not form a consistent copy. Enable snapshots to restore protection. Snapshots need administrator access; if it is not on yet, the sidebar offers it. If you cannot approve that, ask your administrator.\n\nNAS folders and unsupported filesystems may require snapshots to stay off. Their source applications should be closed before backing up."
-                    : $"Snapshots are off for: {names}.\n\nA file changing during the backup may be saved half-written. Enable snapshots to restore protection. Snapshots need administrator access; if it is not on yet, the sidebar offers it.\n\nDisks without snapshots ({(OperatingSystem.IsMacOS() ? "other than APFS" : "other than btrfs, ZFS or LVM")}) are read as they are either way.",
+                    : $"Snapshots are off for: {names}.\n\nA file changing during the backup may be saved half-written. Enable snapshots to restore protection. Snapshots need administrator access; if it is not on yet, the sidebar offers it.\n\nDisks without snapshots ({(OperatingSystem.IsMacOS() ? "other than APFS" : "other than btrfs, ZFS or LVM, and ext4 or xfs until Settings installs blksnap")}) are read as they are either way.",
                 "Enable snapshots", "Keep current settings");
             if (!enable) return;
             if (affected.Any(b => ServiceLocator.Orchestrator.IsRunning(b.Id)))

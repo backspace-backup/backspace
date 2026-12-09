@@ -157,6 +157,7 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
     private async Task MeasureAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
         if (OperatingSystem.IsWindows()) { ctx.Skip("Windows has E65 (WinFsp)."); return; }
+        using var dog = Services.FuseSnapshotFsTests.Watchdog("e74", TimeSpan.FromMinutes(14));
         // GitHub's Mac gets FUSE-T with Backspace's own installer (U333).
         await Services.FuseSnapshotFsTests.InstallFuseTOnGitHubAsync();
         if (UnixSnapshotMountRegistry.Missing() is { } missing) { ctx.Skip(missing); return; }

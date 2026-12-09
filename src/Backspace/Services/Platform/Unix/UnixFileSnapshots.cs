@@ -23,10 +23,11 @@ namespace Backspace.Services.Platform.Unix;
 /// default), a ZFS snapshot of the dataset (Ubuntu's ZFS install, Proxmox,
 /// NixOS), or an LVM snapshot of the logical volume (ext4, xfs). These are
 /// what Linux backup tools use (Timeshift and Snapper: btrfs and LVM;
-/// zfs-auto-snapshot and Sanoid: ZFS). ext4 without LVM, Ubuntu's default,
-/// has none: snapshotting it takes a kernel module (Veeam's blksnap, Datto's
-/// dattobd), which Backspace doesn't install. Its files are read as they are,
-/// and the run says so.</item>
+/// zfs-auto-snapshot and Sanoid: ZFS). ext4 and xfs without LVM, Ubuntu's
+/// and Debian's default, have none of their own: they are snapshotted through
+/// Veeam's open-source blksnap kernel module (<see cref="Blksnap"/>), which
+/// Settings installs on request (<see cref="BlksnapInstaller"/>). Without it
+/// their files are read as they are, and the run says so.</item>
 /// <item>macOS: an APFS snapshot (as Time Machine makes) of the volume.</item>
 /// </list>
 /// Making and mounting snapshots needs root: a small helper, this same program
@@ -174,7 +175,7 @@ internal static class UnixFileSnapshots
                 var mount = LinuxMount.Containing(LinuxMount.Read(), real);
                 if (mount is null) return false;
                 if (mount.Type is "btrfs" or "zfs") return true;
-                return mount.Type is "ext4" or "ext3" or "ext2" or "xfs" && IsLvm(mount.Source);
+                return mount.Type is "ext4" or "ext3" or "ext2" or "xfs" && (IsLvm(mount.Source) || Blksnap.Available());
             }
             if (OperatingSystem.IsMacOS())
                 return MacMount.Containing(MacMount.Read(), RealPath(path)) is { Type: "apfs" } m && m.MountPoint != "/";
@@ -345,6 +346,7 @@ internal static class UnixFileSnapshots
             Directory.CreateDirectory(mnt);
             File.SetUnixFileMode(mnt, (UnixFileMode)0b111_101_101);
             UnmountLeftovers(mnt);
+            if (OperatingSystem.IsLinux()) RemoveBlockSnapshotsLeft();
             // Kept when there: the background service's own socket is beside
             // this one (U332). Made the owner's, only theirs, each time.
             if (File.GetAttributes(run).HasFlag(FileAttributes.ReparsePoint)) throw new IOException(run + " is a link");
@@ -486,12 +488,10 @@ internal static class UnixFileSnapshots
             if (mount.Type == "zfs") return Zfs(mount, c);
             if (mount.Type is "ext4" or "ext3" or "ext2" or "xfs")
             {
-                if (!IsLvm(mount.Source))
-                {
-                    c.Notes.Add($"{mount.MountPoint} is {mount.Type} without LVM, which has no snapshots: its files are read as they are.");
-                    return null;
-                }
-                return Lvm(mount, c);
+                if (IsLvm(mount.Source)) return Lvm(mount, c);
+                if (Blksnap.Available()) return Block(mount, c);
+                c.Notes.Add($"{mount.MountPoint} is {mount.Type} without LVM: snapshotting it needs the blksnap module, which Settings installs under Administrator access. Its files are read as they are.");
+                return null;
             }
             if (!Pseudo(mount.Type)) c.Notes.Add($"{mount.MountPoint} is {mount.Type}, which Backspace can't snapshot: its files are read as they are.");
             return null;
@@ -619,6 +619,119 @@ internal static class UnixFileSnapshots
             c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
             c.Made[key] = dir;
             return new Root(mount.MountPoint, dir + (mount.Root == "/" ? "" : mount.Root), []);
+        }
+
+        /// <summary>ext4 or xfs on a plain partition: a blksnap snapshot of
+        /// the block device (<see cref="Blksnap"/>), its image mounted read-only.</summary>
+        private Root? Block(LinuxMount mount, Context c)
+        {
+            var key = "blksnap:" + mount.Source;
+            if (c.Made.TryGetValue(key, out var done)) return done is null ? null : new Root(mount.MountPoint, done + (mount.Root == "/" ? "" : mount.Root), []);
+            var device = RealPath(mount.Source);
+            if (!device.StartsWith("/dev/", StringComparison.Ordinal) || !File.Exists(device))
+            {
+                c.Notes.Add($"{mount.MountPoint} isn't on a disk Backspace can snapshot ({mount.Source}): its files are read as they are.");
+                c.Made[key] = null;
+                return null;
+            }
+            // The storage file lives on the filesystem itself, in the folder
+            // the backup leaves out. Its top: a bind mount may show a folder
+            // inside it, and any folder of the filesystem will do.
+            var folder = Path.Combine(mount.MountPoint, BtrfsFolder);
+            if (Directory.Exists(folder) && new DirectoryInfo(folder).LinkTarget is not null) throw new IOException(folder + " is a link");
+            Directory.CreateDirectory(folder);
+            File.SetUnixFileMode(folder, (UnixFileMode)0b111_000_000);
+            RemoveBlockLeftovers(folder);
+            var free = new DriveInfo(mount.MountPoint).AvailableFreeSpace;
+            var storage = Path.Combine(folder, _prefix + "-" + c.Next() + ".diff");
+            Blksnap.Snapshot snapshot;
+            try { snapshot = new Blksnap.Snapshot(device, storage, free, log, Remember); }
+            catch (IOException ex)
+            {
+                c.Errors.Add($"The snapshot of {mount.MountPoint} failed, so its files are read as they are: {ex.Message}");
+                c.Made[key] = null;
+                return null;
+            }
+            c.Undo.Push(("blksnap " + device, () => { snapshot.Dispose(); Forget(snapshot.Id); return (0, ""); }));
+            var dir = Path.Combine(MountRoot(executable), "blk-" + c.Next());
+            Directory.CreateDirectory(dir);
+            c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
+            var options = mount.Type == "xfs" ? "ro,nouuid,norecovery" : "ro";
+            Check(Cmd("mount", "-t", mount.Type, "-o", options, snapshot.Image, dir), "mount");
+            c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
+            c.Made[key] = dir;
+            return new Root(mount.MountPoint, dir + (mount.Root == "/" ? "" : mount.Root), []);
+        }
+
+        /// <summary>blksnap snapshots this helper made and hasn't removed yet,
+        /// kept in a file so a helper killed with one open removes it when it
+        /// starts again. Under /run: none outlive a restart of the computer.</summary>
+        internal sealed class BlockRecord
+        {
+            public Guid Id { get; set; }
+            public string Device { get; set; } = "";
+            public string Storage { get; set; } = "";
+            public bool Attached { get; set; }
+        }
+
+        private string RecordsPath => Path.Combine(RunDirectory(executable), "blksnap.json");
+
+        private List<BlockRecord> Records()
+        {
+            try { return File.Exists(RecordsPath) ? JsonSerializer.Deserialize<List<BlockRecord>>(File.ReadAllText(RecordsPath)) ?? [] : []; }
+            catch (Exception ex) when (ex is IOException or JsonException) { return []; }
+        }
+
+        private void SaveRecords(List<BlockRecord> records)
+        {
+            var temp = RecordsPath + ".new";
+            File.WriteAllText(temp, JsonSerializer.Serialize(records));
+            File.Move(temp, RecordsPath, overwrite: true);
+        }
+
+        private void Remember(Guid id, string device, string storage, bool attached)
+        {
+            var records = Records();
+            records.Add(new BlockRecord { Id = id, Device = device, Storage = storage, Attached = attached });
+            SaveRecords(records);
+        }
+
+        private void Forget(Guid id)
+        {
+            var records = Records();
+            if (records.RemoveAll(r => r.Id == id) > 0) SaveRecords(records);
+        }
+
+        /// <summary>At start, after leftover mounts are gone: removes the
+        /// snapshots a killed helper left, then their storage.</summary>
+        private void RemoveBlockSnapshotsLeft()
+        {
+            var records = Records();
+            if (records.Count == 0) return;
+            var kept = new List<BlockRecord>();
+            foreach (var r in records)
+            {
+                if (!Blksnap.DestroyLeftover(r.Id, log)) { kept.Add(r); continue; }
+                if (r.Attached) Blksnap.Detach(r.Device, log);
+                try { if (File.Exists(r.Storage)) File.Delete(r.Storage); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log("A leftover snapshot storage couldn't be deleted: " + ex.Message); }
+            }
+            SaveRecords(kept);
+        }
+
+        /// <summary>Storage files of this copy's snapshots that no longer exist:
+        /// never one a recorded snapshot may still write to.</summary>
+        private void RemoveBlockLeftovers(string folder)
+        {
+            var recorded = Records().Select(r => r.Storage).ToHashSet(StringComparer.Ordinal);
+            foreach (var old in Directory.EnumerateFiles(folder, _prefix + "-*.diff"))
+            {
+                if (recorded.Contains(old)) continue;
+                var name = Path.GetFileName(old)[(_prefix.Length + 1)..];
+                if (_active.Any(a => name.StartsWith(a + "-", StringComparison.Ordinal))) continue;
+                try { File.Delete(old); log("Removed a leftover snapshot storage " + old); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log("A leftover snapshot storage couldn't be deleted: " + ex.Message); }
+            }
         }
 
         /// <summary>A ZFS snapshot of the dataset mounted here, read where ZFS

@@ -212,7 +212,7 @@ internal static class UnixBackgroundService
     /// <param name="reason">What the Mac's password prompt says Backspace wants to do.</param>
     /// <param name="failure">How an error message begins.</param>
     internal static async Task RunElevatedAsync(string script, bool mac,
-        string reason = "change its background service", string failure = "The background service could not be changed")
+        string reason = "change its background service", string failure = "The background service could not be changed", TimeSpan? limit = null)
     {
         string program; string[] args;
         if (ElevateOverride is { Length: > 0 } elevate) { program = elevate[0]; args = [.. elevate[1..], "/bin/sh", "-c", script]; }
@@ -227,7 +227,7 @@ internal static class UnixBackgroundService
             program = File.Exists("/usr/bin/pkexec") ? "/usr/bin/pkexec" : "pkexec";
             args = ["/bin/sh", "-c", script];
         }
-        var (code, output) = await Task.Run(() => Run(program, args, TimeSpan.FromMinutes(10))).ConfigureAwait(false);
+        var (code, output) = await Task.Run(() => Run(program, args, limit ?? TimeSpan.FromMinutes(10))).ConfigureAwait(false);
         if (code == 0) return;
         // pkexec: 126 dismissed, 127 not allowed; osascript: -128 cancelled.
         if ((!mac && ElevateOverride is null && code == 126) || (mac && output.Contains("-128", StringComparison.Ordinal)))
@@ -322,7 +322,7 @@ internal sealed class UnixBackgroundBackupSetup(string executable) : IBackground
         ? "The background service runs your scheduled backups whether or not you're logged in, and backups read open files from an APFS snapshot. " +
           "Give Backspace Full Disk Access (System Settings, Privacy & Security) so it can read Documents, Desktop and Mail."
         : "The background service runs your scheduled backups whether or not you're signed in, and reads every file on this computer. " +
-          "Backups read open files from a snapshot where the disk has them (btrfs, ZFS, or LVM with free space).";
+          "Backups read open files from a snapshot where the disk has them (btrfs, ZFS, LVM with free space, or ext4 and xfs once blksnap is installed).";
 
     public Task<BackgroundBackupStatus> InspectAsync() => Task.Run(() =>
     {

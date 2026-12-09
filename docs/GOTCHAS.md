@@ -376,8 +376,25 @@ Sharp edges:
   each gets its own snapshot or is mapped to itself (read as it is).
 - **LVM needs free space in the volume group** (thin volumes don't): half of it
   holds what changes while the backup reads. Without it, the run warns and reads
-  files as they are. ext4 without LVM (Ubuntu's default) has no snapshots at all:
-  the run says so and is not a warning.
+  files as they are. ext4 and xfs without LVM (Ubuntu's and Debian's default)
+  have no snapshots of their own: until blksnap is installed the run says so and
+  is not a warning.
+- **blksnap (ext4 and xfs without LVM).** Veeam's open-source module, built by
+  DKMS from the pinned Veeam Agent 13.2 source (hash-checked) when the person
+  clicks Install snapshot support in Settings. Its difference storage is a file
+  on the same filesystem, in `.backspace-snapshots` (the backup excludes it):
+  blksnap refuses a storage *file* on the device it snapshots, so the file is
+  preallocated and its disk blocks (FIEMAP) are handed over as ranges of the
+  device (`APPEND_STORAGE`, Veeam's own way); blksnap writes there bypassing its
+  filter. The file stays linked while the snapshot lives, so a helper killed
+  mid-backup can never let those blocks go to another file; the next start
+  destroys the snapshots it recorded in `/run/<service>/blksnap.json` and then
+  deletes their files. Storage: 2 GiB first, more as blksnap asks, at most half
+  the free space (64 GiB); with under 2 GiB free there is no snapshot. Secure
+  Boot: DKMS signs the module with this computer's key, which must be enrolled
+  once at the next start (MOK); the installer queues it with a one-time password
+  that Settings shows. The module is Veeam Agent's own: where Veeam Agent is
+  installed, its module is used and a device in Veeam's snapshot is refused.
 - **macOS firmlinks.** `/Users`, `/Applications`, `/private/var` and the other
   entries of `/usr/share/firmlinks` are on the data volume, but `mount` lists
   only `/` for them. The snapshot (`tmutil localsnapshot`, mounted read-only
