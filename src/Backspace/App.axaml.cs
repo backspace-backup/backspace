@@ -326,7 +326,12 @@ public partial class App : Application
             });
 
             // Opened straight from Downloads: offered once to move (U301).
-            if (!startedInBackground) Dispatcher.UIThread.Post(() => _ = OfferToLeaveDownloadsAsync(desktop));
+            // Then, once, how to stop Avast holding it up at each start (U347).
+            if (!startedInBackground) Dispatcher.UIThread.Post(async () =>
+            {
+                await OfferToLeaveDownloadsAsync(desktop);
+                await ShowAvastTipAsync();
+            });
 #if WINDOWS
             // Moved by hand while the background service still runs the old folder (U312).
             if (!startedInBackground) Dispatcher.UIThread.Post(() => _ = OfferToMoveServiceAsync());
@@ -446,6 +451,25 @@ public partial class App : Application
             await Views.OtherComputerFlow.AskAsync(_windowHost.GetOrCreate(), atStart: true);
         }
         catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Could not check which computer backs up"); }
+    }
+
+    /// <summary>With Avast or AVG installed, how to add Backspace to its
+    /// exceptions, shown once (U347). Never throws: a failure means no tip.</summary>
+    internal async System.Threading.Tasks.Task ShowAvastTipAsync()
+    {
+        try
+        {
+            if (ServiceLocator.Config.Current.Preferences.AvastTipShown) return;
+            // A released Backspace, not a development build.
+            if (Services.DownloadsRelocation.ProgramItem() is not { } program || !Services.DownloadsRelocation.IsProgram(program)) return;
+            if (await System.Threading.Tasks.Task.Run(Services.AvastTip.Detect) is not { } product) return;
+            if (QuitRequested || _windowHost is null) return;
+            ServiceLocator.Config.Update(c => c.Preferences.AvastTipShown = true);
+            AppLogger.For<App>().Information("{Product} found: showing how to add Backspace to its exceptions", product);
+            _windowHost.Show();
+            await new Views.AvastTipWindow(product, program).ShowDialog(_windowHost.GetOrCreate());
+        }
+        catch (Exception ex) { AppLogger.For<App>().Warning(ex, "The Avast tip could not be shown"); }
     }
 
     /// <summary>The first time this copy opens from the Downloads folder
