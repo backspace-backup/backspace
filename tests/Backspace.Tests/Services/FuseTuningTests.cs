@@ -50,12 +50,15 @@ public sealed class FuseTuningTests
             ? new (string Name, string? Extra, bool Debug)[]
             {
                 // backend=smb aborted the test program (exit 134) on 9 December 2026: not tried again.
+                // 9 December 2026: rwsize=1 MiB read 565-919 MiB/s against
+                // 88-236 untuned, but E74 then saw one listing wait 191 ms
+                // during a 40 MB/s download. Compare the sizes between.
                 ("untuned", "", false),
                 ("Backspace's tuning (" + FuseMount.MacTuning + ")", null, false),
+                ("rwsize=131072,nonamedattr,noatime", "rwsize=131072,nonamedattr,noatime", false),
+                ("rwsize=524288,nonamedattr,noatime", "rwsize=524288,nonamedattr,noatime", false),
+                ("rwsize=1048576,nonamedattr,noatime", "rwsize=1048576,nonamedattr,noatime", false),
                 ("untuned again (order check)", "", false),
-                ("rwsize=1048576 only", "rwsize=1048576", false),
-                ("rwsize=4194304,nonamedattr,noatime", "rwsize=4194304,nonamedattr,noatime", false),
-                (FuseMount.MacTuning + ",attrcache-timeout=3600", FuseMount.MacTuning + ",attrcache-timeout=3600", false),
                 ("Backspace's tuning again (order check)", null, false),
             }
             : new (string, string?, bool)[] { ("default (Linux)", null, false) };
@@ -88,9 +91,23 @@ public sealed class FuseTuningTests
                     foreach (var f in Directory.EnumerateFiles(Path.Combine(folder, "folder 05"), "*", SearchOption.AllDirectories)) _ = new FileInfo(f).Length;
                     var statMs = stats.Elapsed.TotalMilliseconds;
                     var copy = Stopwatch.StartNew();
+                    var slowest = 0.0;
+                    var lister = Task.Run(async () =>
+                    {
+                        var listDir = Path.Combine(folder, "folder 07");
+                        while (copy.IsRunning)
+                        {
+                            var t = Stopwatch.StartNew();
+                            _ = Directory.GetFileSystemEntries(listDir).Length;
+                            slowest = Math.Max(slowest, t.Elapsed.TotalMilliseconds);
+                            await Task.Delay(10);
+                        }
+                    });
                     using (var src = File.OpenRead(Path.Combine(folder, "big.bin"))) await src.CopyToAsync(Stream.Null);
+                    copy.Stop();
+                    await lister;
                     var mbps = 256 / copy.Elapsed.TotalSeconds;
-                    Note($"{name}: mount {mounted.TotalSeconds:F1} s; walk cold {cold}, warm {warm}; {n1}/{n2} files; sizes of 1 folder's ~550 files {statMs:F0} ms; 256 MiB read {mbps:F0} MiB/s");
+                    Note($"{name}: mount {mounted.TotalSeconds:F1} s; walk cold {cold}, warm {warm}; {n1}/{n2} files; sizes of 1 folder's ~550 files {statMs:F0} ms; 256 MiB read {mbps:F0} MiB/s, slowest listing meanwhile {slowest:F0} ms");
                     Assert.Equal(expected, n1);
                 }
                 finally { mount.Dispose(); }

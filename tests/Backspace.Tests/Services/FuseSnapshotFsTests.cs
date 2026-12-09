@@ -105,7 +105,8 @@ public sealed class FuseSnapshotFsTests
         Assert.Equal(1, mac.Split(',').Count(o => o.StartsWith("volname=", StringComparison.Ordinal)));
         Assert.DoesNotContain(",allow_other", mac);
         // FUSE-T reads in 1 MiB requests (FuseTuningTests); Linux has no such option.
-        Assert.EndsWith(",rwsize=1048576,nonamedattr,noatime", mac);
+        Assert.EndsWith("," + FuseMount.MacTuning, mac);
+        Assert.Contains("rwsize=", FuseMount.MacTuning);
         Assert.DoesNotContain("rwsize", linux);
     }
 

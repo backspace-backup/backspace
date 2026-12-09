@@ -121,12 +121,14 @@ internal sealed class FuseMount : IDisposable
     /// by fusermount3 should Backspace end without unmounting, and the
     /// kernel keeps what it read (a backup never changes while mounted).
     /// macOS (FUSE-T): read-only, with the backup's name in Finder.</summary>
-    /// <summary>FUSE-T's NFS tuning. rwsize=1 MiB lets the Mac's NFS client
-    /// read in 1 MiB requests instead of its small default: a 256 MiB file
-    /// read about six times faster on GitHub's Mac (FuseTuningTests,
-    /// 9 December 2026). nonamedattr and noatime spare calls this read-only
-    /// file system, which has no extended attributes, never answers.</summary>
-    internal const string MacTuning = "rwsize=1048576,nonamedattr,noatime";
+    /// <summary>FUSE-T's NFS tuning. A larger rwsize lets the Mac's NFS client
+    /// read in bigger requests than its small default: at 1 MiB a 256 MiB file
+    /// read three to six times faster on GitHub's Mac, but a folder listing
+    /// waited 191 ms behind a 40 MB/s download (FuseTuningTests and E74,
+    /// 9 December 2026), so a middle size is used. nonamedattr and noatime
+    /// spare calls this read-only file system, which has no extended
+    /// attributes, never answers.</summary>
+    internal const string MacTuning = "rwsize=262144,nonamedattr,noatime";
 
     /// <summary>Tests: other FUSE-T tuning in place of <see cref="MacTuning"/>
     /// ("" for none), to compare them on GitHub's Mac.</summary>
