@@ -1,0 +1,73 @@
+name: macFUSE FSKit experiment
+
+# U333 (owner, 9 December 2026: "investigate macFUSE with FSKit"): installs
+# macFUSE on GitHub's newest Mac, switches on its FSKit file system module,
+# and runs FuseTuningTests, which mounts the same 6,000-file tree through
+# FUSE-T and then through macFUSE's FSKit backend. Run by hand only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: The Mac to use
+        required: false
+        default: macos-26
+
+permissions:
+  contents: read
+
+jobs:
+  experiment:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install macFUSE and switch on its FSKit module
+        shell: bash
+        run: |
+          set -x
+          sw_vers
+          brew install --cask macfuse || true
+          ls -la /usr/local/lib | grep -i fuse || true
+          ls /Library/Filesystems /Applications | grep -i fuse || true
+          # The FSKit module is an app extension; list it and enable it.
+          pluginkit -mAvvv 2>/dev/null | grep -i -B2 -A8 fuse || true
+          for id in $(pluginkit -mAvvv 2>/dev/null | grep -io 'io\.macfuse[a-z0-9.\-]*' | sort -u); do
+            pluginkit -e use -i "$id" || true
+          done
+          pluginkit -mAvvv 2>/dev/null | grep -i -A3 fuse || true
+          lib=$(ls /usr/local/lib/libfuse3*.dylib 2>/dev/null | head -1)
+          echo "macFUSE libfuse3: $lib"
+          [ -n "$lib" ] && nm -gU "$lib" | grep -E 'fuse_(new|loop_mt|mount|loop_cfg)' || true
+          echo "BACKSPACE_MACFUSE_LIB=$lib" >> "$GITHUB_ENV"
+
+      - name: Build the tests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: dotnet build tests/Backspace.Tests --nologo
+
+      - name: Compare FUSE-T and macFUSE FSKit
+        env:
+          BACKSPACE_E2E_NONINTERACTIVE: '1'
+        run: >
+          dotnet test tests/Backspace.Tests --no-build --nologo
+          --filter "FullyQualifiedName~FuseTuningTests"
+          --logger "console;verbosity=normal" --results-directory test-results
+
+      - name: System log of the FSKit module
+        if: always()
+        shell: bash
+        run: log show --last 15m --predicate 'subsystem CONTAINS[c] "fskit" OR process CONTAINS[c] "fuse"' 2>/dev/null | tail -150 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macfuse-experiment
+          path: |
+            test-results
+            tests/Backspace.Tests/artifacts/scenarios/fuse-diagnostics
