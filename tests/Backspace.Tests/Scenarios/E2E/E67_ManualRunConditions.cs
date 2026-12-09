@@ -154,7 +154,8 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
             Assert.StartsWith("waiting for AC power since ", card.QueuedReason);
             var stopped = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).OrderByDescending(r => r.StartedUtc).First();
             Assert.Equal(before + 1, ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count);
-            Assert.Equal(BackupRunStatus.Skipped, stopped.Status);
+            // GitHub's Windows and Mac once each recorded Warning here (9 December 2026): say why.
+            Assert.True(stopped.Status == BackupRunStatus.Skipped, $"{stopped.Status}: {stopped.Summary} | " + string.Join(" | ", stopped.Cells.Select(c => $"{c.Status}: {c.Summary}")));
             Assert.Contains("on battery", stopped.Summary + string.Join(" ", stopped.Cells.Select(c => c.Summary)));
             ctx.Snapshot(main, "stopped on battery, queued",
                 "local_c started plugged in, then unplugged: the run stopped and the card is Queued again, waiting for AC power.");

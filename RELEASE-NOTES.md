@@ -2,7 +2,7 @@
 
 - **Fixed: a daily backup's email could be skipped.** The same result was told at most once per 24 hours, so a backup ending a little earlier than the day before sent no email. A backup that runs daily or less often now tells you of every run. One that runs every few hours still tells the same result once per calendar day, so repeated failures don't flood you; a different result is always told at once.
 - **Fixed: switching email from Mailgun to Resend and back kept Resend's test sender in FROM.** A sender Backspace filled in by itself is now cleared when the provider or Mailgun domain changes; an address you typed is kept.
-- **On a Mac, files in a mounted backup read several times faster.** FUSE-T now reads in 1 MiB requests.
+- **On a Mac, files in a mounted backup read faster.** FUSE-T now reads in larger requests, while folders still list at once during a download.
 
 ### From 1.5.0
 
