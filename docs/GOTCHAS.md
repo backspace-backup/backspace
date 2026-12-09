@@ -263,7 +263,13 @@ the same lock and never after that. A folder still in use on Linux is
 detached (`fusermount3 -uz`) and its connection ended through
 /sys/fs/fuse/connections, so unmounting never waits for another program.
 `auto_unmount` has fusermount3 unmount the folder if Backspace ends without
-doing so. When FUSE can't be used (FUSE-T declined, or a library that won't
+doing so. FUSE-T's `fuse_mount` sets SIGCHLD to its default before starting
+its NFS server, and .NET learns that a process it started has ended only
+through its own SIGCHLD handler: afterwards every process Backspace started
+seemed to run forever. `FuseLibrary.MountKeepingChildSignal` saves the handler
+before `fuse_mount`, puts it back after, and sends SIGCHLD once for anything
+that ended meanwhile. A minimal C file system against FUSE-T works on GitHub's
+Mac either way (`FuseTProbeTests`). When FUSE can't be used (FUSE-T declined, or a library that won't
 mount), the tree is served over WebDAV on 127.0.0.1 and mounted by macOS's
 WebDAV client or rclone, as before (`UnixSnapshotMountRegistry`, E74 checks
 both). In-app snapshot browsing is a separate feature and does not require a
