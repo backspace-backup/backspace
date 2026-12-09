@@ -56,7 +56,8 @@ public sealed partial class BackupOrchestrator
         // at 09:00, which code-review correctly flagged as a real
         // silent-failure footgun. Repeat fires of the same status get
         // capped: an hourly backup that keeps failing stops at one
-        // toast/email per 24h until the status changes.
+        // toast/email per calendar day until the status changes; daily or rarer
+        // backups are never capped (Backup.RunsSeveralTimesADay).
         if (backup.IsWithinNotificationDailyCap(now, record.Status))
         {
             _log.Information(

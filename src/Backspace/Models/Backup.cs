@@ -553,6 +553,15 @@ public sealed class Backup : IJsonOnDeserialized
     /// notification at 17:00 after a Success at 09:00; code-review
     /// flagged it as a real silent-failure footgun).
     /// </summary>
+    /// <summary>Scheduled to run more than once a day: every few hours.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool RunsSeveralTimesADay => Schedule switch
+    {
+        { Frequency: ScheduleFrequency.Hourly, HourlyInterval: > 0 and < 24 } => true,
+        { Frequency: ScheduleFrequency.Custom, CustomUnit: ScheduleUnit.Hours, CustomEvery: > 0 and < 24 } => true,
+        _ => false,
+    };
+
     public bool IsWithinNotificationDailyCap(DateTime nowUtc, BackupRunStatus newStatus, TimeZoneInfo? zone = null)
     {
         if (LastNotificationFiredUtc is not { } last) return false;
@@ -571,10 +580,14 @@ public sealed class Backup : IJsonOnDeserialized
         // less bad than swallowing a real Failed transition.
         if (LastNotifiedStatus is not BackupRunStatus prev) return false;
         if (prev != newStatus) return false;
-        // One per calendar day where the computer is, not one per rolling
-        // 24 hours: a daily backup ending a few minutes earlier than the day
-        // before fell inside the window, so its daily email never came
-        // (owner, 8 December 2026: runs ended 20:31 after 20:55 the day before).
+        // Only a backup that runs several times a day is held to one message
+        // per result per day. A daily, weekly or rarer backup tells you of
+        // every run: any daily cap (24 hours, then a calendar day) swallowed
+        // a daily run sooner or later, when it ended earlier than the day
+        // before or the day before ran past midnight (owner, 8 and 9
+        // December 2026).
+        if (!RunsSeveralTimesADay) return false;
+        // One per calendar day where the computer is.
         zone ??= TimeZoneInfo.Local;
         var today = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), zone).Date;
         var thatDay = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(last, DateTimeKind.Utc), zone).Date;

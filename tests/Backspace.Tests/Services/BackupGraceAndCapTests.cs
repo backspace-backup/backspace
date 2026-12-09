@@ -130,6 +130,7 @@ public class BackupGraceAndCapTests
         var now = new DateTime(2026, 6, 10, 12, 0, 0, DateTimeKind.Utc);
         var b = new Backup
         {
+            Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 1 },
             LastNotificationFiredUtc = now.AddHours(-3),
             LastNotifiedStatus = BackupRunStatus.Failed,
         };

@@ -1,6 +1,6 @@
 ## What's new in 1.5.1
 
-- **Fixed: a daily backup's email could be skipped.** Backspace tells you of the same result at most once a day, and counted that day as 24 hours: a backup ending a little earlier than the day before sent no email. It now counts calendar days, so each day's result is emailed. A different result, such as a failure after a success, is still told at once.
+- **Fixed: a daily backup's email could be skipped.** The same result was told at most once per 24 hours, so a backup ending a little earlier than the day before sent no email. A backup that runs daily or less often now tells you of every run. One that runs every few hours still tells the same result once per calendar day, so repeated failures don't flood you; a different result is always told at once.
 - **Fixed: switching email from Mailgun to Resend and back kept Resend's test sender in FROM.** A sender Backspace filled in by itself is now cleared when the provider or Mailgun domain changes; an address you typed is kept.
 - **On a Mac, files in a mounted backup read several times faster.** FUSE-T now reads in 1 MiB requests.
 
