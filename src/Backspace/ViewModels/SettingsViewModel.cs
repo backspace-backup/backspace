@@ -463,6 +463,11 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             MailFrom = "onboarding@resend.dev";
         else if (IsMailgunSandbox)
             MailFrom = generatedSandboxSender;
+        // Leaving Resend or a sandbox: the sender Backspace filled in is not
+        // an address the person chose, and the new route can't send from it
+        // (owner, 9 December 2026). An address they typed is kept.
+        else if (IsFilledInSender(MailFrom))
+            MailFrom = "";
         ScheduleAutoSave();
     }
     [ObservableProperty] private string _resendApiKey = "";
@@ -480,6 +485,16 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     /// total, sender locked to the sandbox) so we auto-populate FROM and
     /// surface the constraints in the UI when detected.
     /// </summary>
+    /// <summary>A sender Backspace fills in by itself: Resend's test sender
+    /// or backspace@ a Mailgun sandbox domain, never one the person typed.</summary>
+    internal static bool IsFilledInSender(string? from)
+    {
+        var f = (from ?? "").Trim();
+        return string.Equals(f, "onboarding@resend.dev", StringComparison.OrdinalIgnoreCase)
+            || System.Text.RegularExpressions.Regex.IsMatch(f, @"^backspace@sandbox[0-9a-f]+\.mailgun\.org$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
     public bool IsMailgunSandbox
     {
         get
@@ -515,6 +530,9 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             var d = Services.MailService.NormaliseMailgunDomain(value);
             MailFrom = $"backspace@{d}";
         }
+        // A sandbox domain replaced by the person's own: the sandbox sender goes.
+        else if (IsFilledInSender(MailFrom))
+            MailFrom = "";
         ScheduleAutoSave();
     }
 
