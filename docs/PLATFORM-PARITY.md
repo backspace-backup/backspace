@@ -77,7 +77,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/FileReplacementErrors.cs` | 1 | Locks are advisory: nothing to wait for |
 | `Services/FilterTranslator.cs` | 3 | Rules match with case, rooted at `/`; two `**` match as Backspace's restic does, on every system (U338) |
 | `Services/Fuse/FuseLibrary.cs` | 3 | Linux: libfuse 3 (`struct stat` for x64 and ARM64); macOS: FUSE-T's libfuse 3; Windows mounts through WinFsp instead (U333) |
-| `Services/Fuse/FuseMount.cs` | 1 | A folder still in use: Linux ends its FUSE connection, macOS force-unmounts it (U333) |
+| `Services/Fuse/FuseMount.cs` | 1 | A folder still in use: Linux ends its FUSE connection, macOS force-unmounts it. FUSE-T serves one folder per program at a time (it keeps a mount's server in shared variables), so a second backup mounted at once on a Mac goes through WebDAV (U333) |
 | `Services/KillOnExitJobObject.cs` | 2 | No job object; `OwnedProcessRegistry` ends what an earlier run left |
 | `Services/LogStore.cs` | 7 | The service writes the same history folder: read again when it changes (U332); paths compared with case |
 | `Services/MaintenanceCoordinator.cs` | 1 | The service shares this settings folder, so this lock (U332) |

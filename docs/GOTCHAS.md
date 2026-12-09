@@ -269,7 +269,12 @@ through its own SIGCHLD handler: afterwards every process Backspace started
 seemed to run forever. `FuseLibrary.MountKeepingChildSignal` saves the handler
 before `fuse_mount`, puts it back after, and sends SIGCHLD once for anything
 that ended meanwhile. A minimal C file system against FUSE-T works on GitHub's
-Mac either way (`FuseTProbeTests`). When FUSE can't be used (FUSE-T declined, or a library that won't
+Mac either way (`FuseTProbeTests`). FUSE-T also keeps a mount's NFS server,
+monitor connection and waiting thread in variables shared by the whole
+program: a second mount overwrites them and unmounting either ends the other.
+`FuseMount` therefore serves one folder through FUSE-T at a time on a Mac,
+released only once libfuse has freed it; another backup mounted meanwhile goes
+through WebDAV. When FUSE can't be used (FUSE-T declined, or a library that won't
 mount), the tree is served over WebDAV on 127.0.0.1 and mounted by macOS's
 WebDAV client or rclone, as before (`UnixSnapshotMountRegistry`, E74 checks
 both). In-app snapshot browsing is a separate feature and does not require a

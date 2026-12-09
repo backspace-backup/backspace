@@ -215,12 +215,23 @@ public sealed class FuseSnapshotFsTests
         var first = Directory.CreateDirectory(Path.Combine(ws.Root, "first")).FullName;
         var second = Directory.CreateDirectory(Path.Combine(ws.Root, "second")).FullName;
         using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        Task<FuseMount> MountSecond() => FuseMount.MountAsync(library!, new DirectorySnapshotTreeProvider(Path.Combine(root, "Photos 2026")), second, "Second", UnixSnapshotMountRegistry.IsMountPoint, cancel.Token);
         var a = await FuseMount.MountAsync(library!, new DirectorySnapshotTreeProvider(root), first, "First", UnixSnapshotMountRegistry.IsMountPoint, cancel.Token);
-        var b = await FuseMount.MountAsync(library!, new DirectorySnapshotTreeProvider(Path.Combine(root, "Photos 2026")), second, "Second", UnixSnapshotMountRegistry.IsMountPoint, cancel.Token);
+        FuseMount? b = null;
+        if (library!.IsMac)
+        {
+            // FUSE-T shares one mount's server between all of a program's
+            // mounts: a second is refused (the registry serves it through
+            // WebDAV) and the first is left untouched.
+            var refused = await Assert.ThrowsAsync<IOException>(MountSecond);
+            Assert.Contains(FuseMount.MacBusy, refused.Message);
+            Assert.False(UnixSnapshotMountRegistry.IsMountPoint(second));
+        }
+        else b = await MountSecond();
         try
         {
             Assert.Equal("hello", File.ReadAllText(Path.Combine(first, "notes.txt")));
-            Assert.Equal("0123456789", File.ReadAllText(Path.Combine(second, "été", "plage & co.txt")));
+            if (b is not null) Assert.Equal("0123456789", File.ReadAllText(Path.Combine(second, "été", "plage & co.txt")));
             // A program keeps a file of the first open, and its folder as its
             // working folder, while Backspace unmounts it (Quit does this).
             var holder = Hold(Path.Combine(first, "Photos 2026"), "notes.txt");
@@ -232,10 +243,11 @@ public sealed class FuseSnapshotFsTests
                 Assert.False(UnixSnapshotMountRegistry.IsMountPoint(first));
             }
             finally { try { holder.Kill(); } catch (InvalidOperationException) { } holder.Dispose(); }
-            // The other mount is untouched.
+            // The other mount is untouched; on a Mac the next one mounts now.
+            b ??= await MountSecond();
             Assert.Equal("0123456789", File.ReadAllText(Path.Combine(second, "été", "plage & co.txt")));
         }
-        finally { a.Dispose(); b.Dispose(); }
+        finally { a.Dispose(); b?.Dispose(); }
         Assert.False(UnixSnapshotMountRegistry.IsMountPoint(second));
     }
 

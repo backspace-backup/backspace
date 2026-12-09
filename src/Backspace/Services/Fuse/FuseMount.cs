@@ -45,6 +45,17 @@ internal sealed class FuseMount : IDisposable
 
     private static readonly List<FuseMount> Abandoned = new();
 
+    /// <summary>FUSE-T keeps a mount's NFS server, its monitor connection and
+    /// its waiting thread in variables shared by the whole program: a second
+    /// mount overwrites them, and unmounting either then ends the other's
+    /// server (GitHub's Mac, 9 December 2026: the second folder never
+    /// appeared). So a Mac serves one folder through FUSE at a time; the
+    /// registry serves any other through WebDAV. Held from the mount until
+    /// libfuse has freed it.</summary>
+    private static readonly object MacSlotGate = new();
+    private static FuseMount? _macHolder;
+    internal const string MacBusy = "FUSE-T serves one backup at a time and another one is mounted";
+
     private readonly FuseLibrary _library;
     private readonly FuseSnapshotFs _fs;
     private readonly string _folder;
@@ -80,6 +91,12 @@ internal sealed class FuseMount : IDisposable
         Func<string, bool> isMountPoint, CancellationToken ct)
     {
         var mount = new FuseMount(library, provider, folder);
+        if (library.IsMac)
+            lock (MacSlotGate)
+            {
+                if (_macHolder is not null) throw new IOException(MacBusy + ".");
+                _macHolder = mount;
+            }
         try
         {
             mount.Start(volumeName);
@@ -174,6 +191,7 @@ internal sealed class FuseMount : IDisposable
                 }
                 catch (Exception ex) { _log.Warning(ex, "Freeing FUSE for {Folder} failed", _folder); }
                 _freed = true;
+                ReleaseMacSlot();
                 _loopEnded.Set();
             }
         }
@@ -438,11 +456,18 @@ internal sealed class FuseMount : IDisposable
                 }
             }
         }
+        // Never mounted: nothing of FUSE-T's is in use.
+        if (_loop is null) ReleaseMacSlot();
         _fs.Dispose();
         foreach (var p in _allocations) Marshal.FreeHGlobal(p);
         _allocations.Clear();
         _callbacks.Clear();
         _loopEnded.Dispose();
+    }
+
+    private void ReleaseMacSlot()
+    {
+        lock (MacSlotGate) if (ReferenceEquals(_macHolder, this)) _macHolder = null;
     }
 
     private string? _connection;
