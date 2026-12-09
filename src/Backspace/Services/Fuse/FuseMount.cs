@@ -135,7 +135,7 @@ internal sealed class FuseMount : IDisposable
         if (_fuse == IntPtr.Zero) throw new IOException("FUSE refused the file system's options (the app log has libfuse's message).");
 
         var mountpoint = Utf8(_folder);
-        var mounted = _library.Mount(_fuse, mountpoint);
+        var mounted = _library.MountKeepingChildSignal(_fuse, mountpoint);
         if (mounted != 0)
         {
             _library.Destroy(_fuse);

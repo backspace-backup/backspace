@@ -47,6 +47,9 @@ internal sealed class FuseLibrary
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate void SetLogFn(IntPtr function);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate void LogFn(int level, IntPtr format, IntPtr arguments);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate uint IdFn();
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int SigactionFn(int signal, IntPtr action, IntPtr previous);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int KillFn(int pid, int signal);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int PidFn();
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int FormatFn(byte[] buffer, nuint size, IntPtr format, IntPtr arguments);
 
     /// <summary>Where <c>struct stat</c>'s fields are: they differ between
@@ -70,6 +73,43 @@ internal sealed class FuseLibrary
     public FreeArgsFn? FreeArgs { get; init; }
     public uint UserId { get; init; }
     public uint GroupId { get; init; }
+    private SigactionFn? Sigaction { get; init; }
+    private KillFn? Kill { get; init; }
+    private PidFn? ProcessId { get; init; }
+    private static readonly object _mountLock = new();
+
+    /// <summary>fuse_mount, leaving the program's SIGCHLD handler as it was.
+    /// FUSE-T's fuse_mount sets SIGCHLD to its default before starting its
+    /// NFS server, and .NET learns that a process it started has ended only
+    /// through its own SIGCHLD handler: without it every process started
+    /// afterwards (restic reading a file, a mount check) seemed to run
+    /// forever, and the mounted folder hung on GitHub's Mac (U333). The
+    /// handler is put back as soon as fuse_mount returns, and SIGCHLD is sent
+    /// once so .NET looks at any process that ended meanwhile. Linux's libfuse
+    /// leaves the signal alone; restoring it there changes nothing.</summary>
+    internal int MountKeepingChildSignal(IntPtr fuse, IntPtr mountpoint)
+    {
+        var signal = IsMac ? 20 : 17; // SIGCHLD
+        var saved = Marshal.AllocHGlobal(512); // larger than struct sigaction anywhere
+        try
+        {
+            lock (_mountLock)
+            {
+                for (var i = 0; i < 512; i += 8) Marshal.WriteInt64(saved, i, 0);
+                var kept = Sigaction is not null && Sigaction(signal, IntPtr.Zero, saved) == 0;
+                try { return Mount(fuse, mountpoint); }
+                finally
+                {
+                    if (kept)
+                    {
+                        if (Sigaction!(signal, saved, IntPtr.Zero) != 0) _log.Warning("SIGCHLD's handler could not be put back after mounting");
+                        else if (Kill is not null && ProcessId is not null) Kill(ProcessId(), signal);
+                    }
+                }
+            }
+        }
+        finally { Marshal.FreeHGlobal(saved); }
+    }
 
     internal bool IsMac => StatLayout == Layout.Darwin;
 
@@ -218,6 +258,9 @@ internal sealed class FuseLibrary
             ConfigSetMaxThreads = Optional<ConfigSetFn>(cfgMax),
             ConfigDestroy = Optional<FuseFn>(cfgDestroy),
             FreeArgs = Optional<FreeArgsFn>(freeArgs),
+            Sigaction = Optional<SigactionFn>(Export(libc, "sigaction")),
+            Kill = Optional<KillFn>(Export(libc, "kill")),
+            ProcessId = Optional<PidFn>(Export(libc, "getpid")),
             UserId = getuid?.Invoke() ?? 0,
             GroupId = getgid?.Invoke() ?? 0,
         };

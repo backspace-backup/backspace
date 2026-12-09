@@ -180,6 +180,10 @@ public sealed class FuseSnapshotFsTests
         try
         {
             Assert.True(UnixSnapshotMountRegistry.IsMountPoint(folder));
+            // FUSE-T's fuse_mount set SIGCHLD to its default, after which .NET
+            // never saw a started process end (U333): one still must.
+            var echo = UnixBackgroundService.Run("/bin/echo", new[] { "still" }, TimeSpan.FromSeconds(15));
+            Assert.Equal((0, "still"), (echo.Code, echo.Output.Trim()));
             Assert.Equal(new[] { "Photos 2026" }, Directory.GetDirectories(folder).Select(Path.GetFileName));
             Assert.Equal(new[] { "big.bin", "notes.txt" }, Directory.GetFiles(folder).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal));
             Assert.Equal("0123456789", Cat(Path.Combine(folder, "Photos 2026", "été", "plage & co.txt")));
