@@ -147,8 +147,21 @@ public sealed class FuseSnapshotFsTests
             };
             try { await FuseTInstaller.InstallAsync(null, CancellationToken.None); }
             finally { FuseTInstaller.RunAsRoot = null; }
+            // FUSE-T's own log, in detail, for the hang diagnostics below.
+            UnixBackgroundService.Run("/usr/bin/sudo", ["-n", "/usr/bin/sed", "-i", "", "-e", "s/^;debug=false/debug=true/",
+                "/Library/Application Support/fuse-t/cfg/fuse-t.ini"], TimeSpan.FromSeconds(20));
         }
         finally { Installing.Release(); }
+    }
+
+    [Fact]
+    public void Mac_mount_points_are_read_without_waiting_on_any_mount()
+    {
+        if (!OperatingSystem.IsMacOS()) Assert.Skip("macOS only.");
+        var points = UnixSnapshotMountRegistry.MacMountPoints();
+        Assert.Contains("/", points);
+        Assert.Contains("/System/Volumes/Data", points);
+        Assert.False(UnixSnapshotMountRegistry.IsMountPoint(Path.GetTempPath()));
     }
 
     [Fact]
@@ -161,7 +174,9 @@ public sealed class FuseSnapshotFsTests
         var folder = Path.Combine(ws.Root, "mounted");
         Directory.CreateDirectory(folder);
         using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        var mount = await FuseMount.MountAsync(library!, new DirectorySnapshotTreeProvider(root), folder, "FUSE test", UnixSnapshotMountRegistry.IsMountPoint, cancel.Token);
+        FuseMount mount;
+        try { mount = await FuseMount.MountAsync(library!, new DirectorySnapshotTreeProvider(root), folder, "FUSE test", UnixSnapshotMountRegistry.IsMountPoint, cancel.Token); }
+        catch (Exception) { SaveDiagnostics("real-mount-failed"); throw; }
         try
         {
             Assert.True(UnixSnapshotMountRegistry.IsMountPoint(folder));
@@ -251,29 +266,42 @@ public sealed class FuseSnapshotFsTests
     /// "15 minutes without output" (GitHub's Mac, 9 December 2026).</summary>
     internal static IDisposable Watchdog(string name, TimeSpan after)
     {
-        var steps = new StringBuilder();
-        var timer = new Timer(_ =>
+        return new Timer(_ =>
         {
-            try
-            {
-                var dir = Path.Combine(Backspace.Tests.Scenarios.ScenarioContext.ResolveArtifactsRoot(), "fuse-diagnostics", name);
-                Directory.CreateDirectory(dir);
-                void Save(string file, string program, params string[] args)
-                {
-                    try { File.WriteAllText(Path.Combine(dir, file), UnixBackgroundService.Run(program, args, TimeSpan.FromSeconds(60)).Output); }
-                    catch (Exception ex) { File.WriteAllText(Path.Combine(dir, file), ex.ToString()); }
-                }
-                var pid = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                if (OperatingSystem.IsMacOS()) Save("sample.txt", "/usr/bin/sample", pid, "3");
-                else Save("stacks.txt", "/bin/sh", "-c", "for t in /proc/" + pid + "/task/*; do echo \"== $t $(cat $t/comm)\"; sudo -n cat $t/stack 2>&1; done");
-                Save("mount.txt", "/sbin/mount");
-                Save("ps.txt", "/bin/ps", "-axww", "-o", "pid,ppid,stat,wchan,command");
-                if (OperatingSystem.IsMacOS()) Save("syslog.txt", "/usr/bin/log", "show", "--last", "5m", "--style", "compact", "--predicate", "process CONTAINS \"nfs\" OR sender CONTAINS \"fuse\" OR eventMessage CONTAINS[c] \"fuse\"");
-                try { foreach (var log in Directory.EnumerateFiles(Backspace.Services.AppPaths.AppLogsDir)) File.Copy(log, Path.Combine(dir, Path.GetFileName(log)), true); }
-                catch (Exception) { }
-            }
+            try { SaveDiagnostics(name); }
             finally { Environment.FailFast(name + " hung for " + after + "; diagnostics saved under artifacts/scenarios/fuse-diagnostics."); }
         }, null, after, Timeout.InfiniteTimeSpan);
-        return timer;
+    }
+
+    /// <summary>What the system shows now, among the uploaded artifacts.
+    /// Each command has a short limit: a stuck mount can hold any of them.</summary>
+    internal static void SaveDiagnostics(string name)
+    {
+        var dir = Path.Combine(Backspace.Tests.Scenarios.ScenarioContext.ResolveArtifactsRoot(), "fuse-diagnostics", name);
+        Directory.CreateDirectory(dir);
+        void Save(string file, string program, params string[] args)
+        {
+            try { File.WriteAllText(Path.Combine(dir, file), UnixBackgroundService.Run(program, args, TimeSpan.FromSeconds(25)).Output); }
+            catch (Exception ex) { File.WriteAllText(Path.Combine(dir, file), ex.ToString()); }
+        }
+        var pid = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (OperatingSystem.IsMacOS())
+        {
+            File.WriteAllLines(Path.Combine(dir, "mounts-nowait.txt"), UnixSnapshotMountRegistry.MacMountPoints());
+            Save("sw_vers.txt", "/usr/bin/sw_vers");
+            Save("ps.txt", "/bin/ps", "-axww", "-o", "pid,ppid,stat,command");
+            Save("sample.txt", "/usr/bin/sudo", "-n", "/usr/bin/sample", pid, "2");
+            Save("syslog.txt", "/usr/bin/log", "show", "--last", "8m", "--style", "compact", "--predicate",
+                "process CONTAINS \"nfs\" OR process CONTAINS \"fuse\" OR eventMessage CONTAINS[c] \"fuse\" OR eventMessage CONTAINS[c] \"nfs\"");
+            Save("fuse-t-logs.txt", "/bin/sh", "-c", "for f in \"$HOME/Library/Logs/fuse-t\"/*; do echo \"== $f\"; tail -c 200000 \"$f\"; done; cat '/Library/Application Support/fuse-t/cfg/fuse-t.ini'");
+        }
+        else
+        {
+            Save("stacks.txt", "/bin/sh", "-c", "for t in /proc/" + pid + "/task/*; do echo \"== $t $(cat $t/comm)\"; sudo -n cat $t/stack 2>&1; done");
+            Save("mount.txt", "/bin/cat", "/proc/self/mounts");
+            Save("ps.txt", "/bin/ps", "-axww", "-o", "pid,ppid,stat,wchan,command");
+        }
+        try { foreach (var log in Directory.EnumerateFiles(Backspace.Services.AppPaths.AppLogsDir)) File.Copy(log, Path.Combine(dir, Path.GetFileName(log)), true); }
+        catch (Exception) { }
     }
 }

@@ -402,20 +402,47 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
     {
         try
         {
-            if (!Directory.Exists(folder)) return false;
             var full = Path.GetFullPath(folder).TrimEnd('/');
+            // macOS: the kernel's list as it stands (MNT_NOWAIT), never asking
+            // a mount itself: a stuck network mount holds stat and mount(8)
+            // forever (GitHub's Mac, 9 December 2026). /var and /tmp are
+            // links to /private/...: the list has the real path.
+            if (OperatingSystem.IsMacOS())
+                return MacMountPoints().Any(p => p == full || p == "/private" + full);
+            if (!Directory.Exists(folder)) return false;
             if (OperatingSystem.IsLinux() && File.Exists("/proc/self/mounts"))
                 return File.ReadLines("/proc/self/mounts").Select(l => l.Split(' ')).Any(p => p.Length > 1 && Unescape(p[1]) == full);
-            if (OperatingSystem.IsMacOS())
-            {
-                var (code, output) = RunAsync("/sbin/mount", CancellationToken.None).GetAwaiter().GetResult();
-                // /var and /tmp are links to /private/...: mount lists the real path.
-                return code == 0 && output.Split('\n').Any(l => l.Contains(" on " + full + " (", StringComparison.Ordinal)
-                    || l.Contains(" on /private" + full + " (", StringComparison.Ordinal));
-            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return false;
+    }
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "getfsstat")]
+    private static extern int getfsstat_arm64(IntPtr buf, int bufsize, int flags);
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "getfsstat$INODE64")]
+    private static extern int getfsstat_x64(IntPtr buf, int bufsize, int flags);
+
+    /// <summary>macOS: where every file system is mounted, from getfsstat
+    /// with MNT_NOWAIT (struct statfs with 64-bit inodes: 2168 bytes,
+    /// f_mntonname at 88), which never waits on a mount.</summary>
+    internal static System.Collections.Generic.List<string> MacMountPoints()
+    {
+        const int Size = 2168, OnName = 88, NoWait = 2;
+        var arm = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
+        int Call(IntPtr b, int n) => arm ? getfsstat_arm64(b, n, NoWait) : getfsstat_x64(b, n, NoWait);
+        var result = new System.Collections.Generic.List<string>();
+        var count = Call(IntPtr.Zero, 0);
+        if (count <= 0) return result;
+        count += 8;
+        var buffer = System.Runtime.InteropServices.Marshal.AllocHGlobal(count * Size);
+        try
+        {
+            var got = Call(buffer, count * Size);
+            for (var i = 0; i < got; i++)
+                result.Add(System.Runtime.InteropServices.Marshal.PtrToStringUTF8(buffer + i * Size + OnName) ?? "");
+        }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer); }
+        return result;
     }
 
     /// <summary>/proc/mounts writes a space as \040.</summary>
