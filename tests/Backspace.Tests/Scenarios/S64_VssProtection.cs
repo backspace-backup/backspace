@@ -45,7 +45,7 @@ public sealed class S64_VssProtection : ScenarioBase
         ctx.Driver.Pump();
         var snapshots = editor.FindControl<CheckBox>("UseVssCheck")!;
         Assert.True(snapshots.IsVisible);
-        Assert.Equal(OperatingSystem.IsWindows() ? "Use Windows snapshots (VSS)" : OperatingSystem.IsMacOS() ? "Use APFS snapshots" : "Use snapshots (btrfs, ZFS, LVM)", snapshots.Content);
+        Assert.Equal(OperatingSystem.IsWindows() ? "Use Windows snapshots (VSS)" : OperatingSystem.IsMacOS() ? "Use APFS snapshots" : "Use snapshots (btrfs, ZFS, LVM, blksnap)", snapshots.Content);
         snapshots.BringIntoView(); ctx.Driver.Pump();
         ctx.Snapshot(editor, "snapshot-option",
             "The backup's options: the snapshot box, ticked, named for this system (Windows snapshots, APFS on a Mac, btrfs and LVM on Linux).");

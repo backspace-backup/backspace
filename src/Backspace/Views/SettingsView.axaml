@@ -78,6 +78,17 @@
             <Button x:Name="ApplyAutomaticBackups" Classes="primary" Content="{Binding ActionText}" Command="{Binding ApplyCommand}" IsVisible="{Binding HasAction}"/>
             <TextBlock Classes="helper" Margin="0" VerticalAlignment="Center" Text="{Binding ActionHint}"/>
           </StackPanel>
+          <!-- Linux (U338): ext4 and xfs without LVM are snapshotted through
+               the blksnap module, installed only on this click. -->
+          <Border x:Name="SnapshotModuleOffer" Classes="notice" IsVisible="{Binding SnapshotModuleOffer, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}">
+            <StackPanel Spacing="10">
+              <TextBlock x:Name="SnapshotModuleText" Classes="body" TextWrapping="Wrap" Text="{Binding SnapshotModuleOffer}"/>
+              <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding CanInstallSnapshotModule}">
+                <Button x:Name="InstallSnapshotModule" Classes="primary" Content="Install snapshot support" Command="{Binding InstallSnapshotModuleCommand}"/>
+                <TextBlock Classes="helper" Margin="0" VerticalAlignment="Center" Text="The system asks for your password. It takes a few minutes."/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
         </StackPanel>
         </Expander>
       </Border>

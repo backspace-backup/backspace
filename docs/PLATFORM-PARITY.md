@@ -32,9 +32,11 @@ it doesn't. Never a setting that is shown and silently does nothing.
 What macOS and Linux don't have yet. Each is a Review desk record.
 
 None at the moment. The last one, snapshots of open files (U338), was closed
-in 1.3.0: APFS snapshots on macOS, btrfs, ZFS and LVM snapshots on Linux. A disk
-without snapshots there (ext4 without LVM, exFAT) is read as it is, and the
-run says so, as on Windows for a disk without shadow copies.
+in 1.3.0: APFS snapshots on macOS, btrfs, ZFS and LVM snapshots on Linux, and
+since 1.5.0 ext4 and xfs without LVM through Veeam's blksnap module, which
+Settings installs on request. A disk without snapshots (exFAT, or ext4 before
+blksnap is installed) is read as it is, and the run says so, as on Windows for
+a disk without shadow copies.
 
 ## Register
 
@@ -88,13 +90,15 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/Platform/Unix/UnixConditions.cs` | 6 | AC power and metered connection on macOS and Linux (U331, U335) |
 | `Services/Platform/Unix/MacDataless.cs` | 1 | macOS only: the SF_DATALESS flag of File Provider files (U334) |
 | `Services/Platform/Unix/MacNetworkPath.cs` | 1 | macOS only: the Network framework's expensive and constrained flags (U335) |
+| `Services/Platform/Unix/Blksnap.cs` | 2 | Linux only: Veeam's blksnap module snapshots ext4 and xfs without LVM (U338). macOS snapshots every APFS volume itself; Windows has shadow copies |
+| `Services/Platform/Unix/BlksnapInstaller.cs` | 1 | Linux only: installs blksnap through DKMS on request (U338); nothing to install on macOS or Windows |
 | `Services/Platform/Unix/UnixDrives.cs` | 3 | Where macOS and Linux mount external drives (U341) |
 | `Services/Platform/Unix/UnixPcRemoval.cs` | 1 | Wording for macOS or Linux; the same steps on both (U339) |
 | `Services/Platform/Unix/UnixBackgroundService.cs` | 4 | systemd service on Linux, launch daemon on macOS (U332), each with its root snapshot helper (U338) |
 | `Services/Platform/Unix/UnixServiceActivity.cs` | 1 | The service's socket: activity, live log, Stop, Run now and the command line (U332) |
 | `Services/PreviousSession.cs` | 2 | A session that ended abruptly, with what each system recorded: Windows' Application log, macOS's crash reports, Linux's systemd-coredump (U343) |
 | `Services/Platform/Unix/UnixServiceNotifications.cs` | 1 | The service's alerts, saved for the window to show (U332) |
-| `Services/Platform/Unix/UnixFileSnapshots.cs` | 7 | The snapshot helper: btrfs, ZFS and LVM on Linux, APFS on macOS (U338) |
+| `Services/Platform/Unix/UnixFileSnapshots.cs` | 8 | The snapshot helper: btrfs, ZFS, LVM and blksnap (ext4 and xfs without LVM) on Linux, APFS on macOS (U338) |
 | `Services/Platform/Unix/UnixSessionReader.cs` | 7 | Linux login sessions; the macOS login window (U332) |
 | `Services/Platform/Unix/UnixShellIntegration.cs` | 4 | Finder Quick Action on macOS; GNOME Files, Dolphin, Nemo and Caja entries on Linux (U336) |
 | `Services/Platform/Unix/UnixSnapshotMountRegistry.cs` | 10 | Served by Backspace through FUSE as WinFsp does on Windows (`FuseMount`): libfuse 3 on Linux, installed after asking when missing; FUSE-T on a Mac, offered on the first Mount. Without it (declined, or a library that won't mount): macOS's WebDAV client, or rclone on Linux (U333) |
@@ -135,7 +139,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/WindowsUpdatePackage.cs` | 9 | The macOS app bundle and the Linux program, checked and replaced |
 | `Services/WindowsUpdateRuntime.cs` | 13 | Installs in place, the macOS bundle as a whole; no recovery launcher needed |
 | `ViewModels/AdministratorAccessChoice.cs` | 2 | Offered as on Windows; the password prompt instead of Windows' approval (U338) |
-| `ViewModels/BackgroundBackupViewModel.cs` | 6 | The background service set up with a password prompt; says what it does there (U332) |
+| `ViewModels/BackgroundBackupViewModel.cs` | 7 | The background service set up with a password prompt; says what it does there (U332). Linux: offers the blksnap module where a source is on ext4 or xfs without LVM (U338); macOS has APFS snapshots of its own |
 | `ViewModels/BackupCardViewModel.cs` | 2 | Mount opens in Finder or the file manager (U333) |
 | `ViewModels/BackupEditorViewModel.cs` | 11 | Online-only option on macOS, not on Linux (none there, U334); the snapshot option and its warning worded for APFS, btrfs, ZFS and LVM (U338); rule examples from `/`; the recommended groups of Windows' own files hidden there (they are empty), the caches group described as it is there |
 | `ViewModels/ItemVersionsViewModel.cs` | 1 | Right-click older versions on all three; names compared ignoring case on Windows and macOS, exactly on Linux (U351) |

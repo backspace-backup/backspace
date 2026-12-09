@@ -154,6 +154,7 @@ public sealed class FuseSnapshotFsTests
     [Fact]
     public async Task A_real_mount_lists_reads_refuses_writes_and_unmounts()
     {
+        using var dog = Watchdog("real-mount", TimeSpan.FromMinutes(7));
         var library = await FuseOrSkipAsync();
         var (ws, root) = Tree();
         using var workspace = ws;
@@ -188,6 +189,7 @@ public sealed class FuseSnapshotFsTests
     [Fact]
     public async Task A_folder_in_use_still_unmounts_and_two_mounts_run_side_by_side()
     {
+        using var dog = Watchdog("in-use", TimeSpan.FromMinutes(7));
         var library = await FuseOrSkipAsync();
         var (ws, root) = Tree();
         using var workspace = ws;
@@ -240,5 +242,38 @@ public sealed class FuseSnapshotFsTests
         var p = Process.Start(start)!;
         Thread.Sleep(500);
         return p;
+    }
+
+    /// <summary>A test that hasn't finished by <paramref name="after"/> saves
+    /// what every thread is doing (macOS: sample; Linux: the kernel stacks),
+    /// the mounts, processes and app log among the uploaded artifacts, then
+    /// ends the test run: a FUSE call stuck in the kernel is otherwise only
+    /// "15 minutes without output" (GitHub's Mac, 9 December 2026).</summary>
+    internal static IDisposable Watchdog(string name, TimeSpan after)
+    {
+        var steps = new StringBuilder();
+        var timer = new Timer(_ =>
+        {
+            try
+            {
+                var dir = Path.Combine(Backspace.Tests.Scenarios.ScenarioContext.ResolveArtifactsRoot(), "fuse-diagnostics", name);
+                Directory.CreateDirectory(dir);
+                void Save(string file, string program, params string[] args)
+                {
+                    try { File.WriteAllText(Path.Combine(dir, file), UnixBackgroundService.Run(program, args, TimeSpan.FromSeconds(60)).Output); }
+                    catch (Exception ex) { File.WriteAllText(Path.Combine(dir, file), ex.ToString()); }
+                }
+                var pid = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (OperatingSystem.IsMacOS()) Save("sample.txt", "/usr/bin/sample", pid, "3");
+                else Save("stacks.txt", "/bin/sh", "-c", "for t in /proc/" + pid + "/task/*; do echo \"== $t $(cat $t/comm)\"; sudo -n cat $t/stack 2>&1; done");
+                Save("mount.txt", "/sbin/mount");
+                Save("ps.txt", "/bin/ps", "-axww", "-o", "pid,ppid,stat,wchan,command");
+                if (OperatingSystem.IsMacOS()) Save("syslog.txt", "/usr/bin/log", "show", "--last", "5m", "--style", "compact", "--predicate", "process CONTAINS \"nfs\" OR sender CONTAINS \"fuse\" OR eventMessage CONTAINS[c] \"fuse\"");
+                try { foreach (var log in Directory.EnumerateFiles(Backspace.Services.AppPaths.AppLogsDir)) File.Copy(log, Path.Combine(dir, Path.GetFileName(log)), true); }
+                catch (Exception) { }
+            }
+            finally { Environment.FailFast(name + " hung for " + after + "; diagnostics saved under artifacts/scenarios/fuse-diagnostics."); }
+        }, null, after, Timeout.InfiniteTimeSpan);
+        return timer;
     }
 }

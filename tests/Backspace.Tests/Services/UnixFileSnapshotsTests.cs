@@ -241,6 +241,93 @@ public sealed class UnixFileSnapshotsTests
         }
     }
 
+    /// <summary>U338 (owner, 9 December 2026: "OK build this"): ext4 on a plain
+    /// partition, Ubuntu's default, through blksnap, installed by Backspace's
+    /// own installer on GitHub's Ubuntu. A file changed after the snapshot is
+    /// read as it was; the storage file stays out of the backup and goes with
+    /// the snapshot; a helper killed while a snapshot is open removes it when
+    /// it starts again.</summary>
+    [Fact]
+    public async Task Linux_ext4_with_blksnap_a_file_changed_after_the_snapshot_is_read_as_it_was_and_the_snapshot_goes()
+    {
+        if (!OperatingSystem.IsLinux() || !CanSudo) Assert.Skip("Linux runners with passwordless sudo only.");
+        if (!Blksnap.Available())
+        {
+            BlksnapInstaller.RunAsRoot = script =>
+            {
+                var (code, output) = UnixBackgroundService.Run("sudo", ["-n", "/bin/sh", "-c", script], TimeSpan.FromMinutes(30));
+                return code == 0 ? Task.CompletedTask : throw new IOException($"installer exit {code}: {output}");
+            };
+            try { Assert.True((await BlksnapInstaller.InstallAsync()).Loaded); }
+            finally { BlksnapInstaller.RunAsRoot = null; }
+        }
+        Assert.True(File.Exists(Blksnap.ControlDevice));
+        using var ws = new TempWorkspace("u338-blksnap");
+        var source = Path.Combine(ws.Root, "data");
+        Directory.CreateDirectory(source);
+        var image = Path.Combine(ws.Root, "ext4.img");
+        var storage = Path.Combine(source, UnixFileSnapshots.BtrfsFolder);
+        string StorageFiles() => Sudo($"ls {Q(storage)} 2>/dev/null | grep -c 'diff$' || true").Output.Trim();
+        // 3 GiB, sparse: a snapshot may use half the free space, and needs 1 GiB of it.
+        var made = Sudo($"set -e; truncate -s 3G {Q(image)}; loop=$(losetup -f --show {Q(image)}); echo $loop > {Q(image + ".loop")}; " +
+                        $"mkfs.ext4 -q $loop; mount $loop {Q(source)}; chown {Environment.UserName} {Q(source)}");
+        try
+        {
+            Assert.True(made.Code == 0, "ext4 image: " + made.Output);
+            Assert.True(BlksnapInstaller.NeedsIt(source));
+            File.WriteAllText(Path.Combine(source, "notes.txt"), "before");
+            var big = new byte[64 * 1024 * 1024];
+            new Random(338).NextBytes(big);
+            File.WriteAllBytes(Path.Combine(source, "big.bin"), big);
+            var expected = System.Security.Cryptography.SHA256.HashData(big);
+            Assert.True(UnixFileSnapshots.Possible(source));
+            string target;
+            using (var helper = new RootHelper(Path.Combine(ws.Root, "app")))
+            {
+                using (var session = await UnixFileSnapshots.OpenAsync(helper.Program, source, TestContext.Current.CancellationToken))
+                {
+                    Assert.Empty(session.Errors);
+                    Assert.True(session.Snapshotted, string.Join(" | ", session.Notes));
+                    target = session.Maps.Single(m => m.Source == source).Target;
+                    Assert.Contains(UnixFileSnapshots.BtrfsFolder, session.Flags);
+                    // Changed after the snapshot, many chunks of it.
+                    File.WriteAllText(Path.Combine(source, "notes.txt"), "after");
+                    new Random(1).NextBytes(big);
+                    File.WriteAllBytes(Path.Combine(source, "big.bin"), big);
+                    Sudo("sync");
+                    Assert.Equal("before", File.ReadAllText(Path.Combine(target, "notes.txt")));
+                    Assert.Equal(expected, System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(target, "big.bin"))));
+                    Assert.Equal("1", StorageFiles());
+                }
+                var until = DateTime.UtcNow.AddSeconds(30);
+                while (Directory.Exists(target) && DateTime.UtcNow < until) await Task.Delay(200, TestContext.Current.CancellationToken);
+                Assert.False(Directory.Exists(target));
+                Assert.Equal("0", StorageFiles());
+                Assert.Empty(Directory.GetFiles("/dev", "vbsnap*"));
+                Assert.Equal("after", File.ReadAllText(Path.Combine(source, "notes.txt")));
+
+                // Killed with a snapshot open: the next start removes it.
+                var leftover = await UnixFileSnapshots.OpenAsync(helper.Program, source, TestContext.Current.CancellationToken);
+                Assert.True(leftover.Snapshotted, string.Join(" | ", leftover.Notes.Concat(leftover.Errors)));
+                Assert.Single(Directory.GetFiles("/dev", "vbsnap*"));
+                Sudo("pkill -KILL -f -- " + Q(UnixFileSnapshots.HelperArgument + " " + Environment.UserName + " " + helper.Program));
+                leftover.Dispose();
+                await Task.Delay(1000, TestContext.Current.CancellationToken);
+                Assert.Single(Directory.GetFiles("/dev", "vbsnap*"));
+                Assert.Equal("1", StorageFiles());
+                // Its socket stays behind: gone, so the next start is waited for.
+                Sudo("rm -f " + Q(UnixFileSnapshots.SocketPath(helper.Program)));
+                using var again = new RootHelper(Path.Combine(ws.Root, "app"));
+                Assert.Empty(Directory.GetFiles("/dev", "vbsnap*"));
+                Assert.Equal("0", StorageFiles());
+            }
+        }
+        finally
+        {
+            Sudo($"umount -l {Q(source)}; loop=$(cat {Q(image + ".loop")}); losetup -d $loop; rm -f {Q(image)} {Q(image + ".loop")}");
+        }
+    }
+
     /// <summary>U338 (owner: "Make sure you're using the SOTA equivalent of
     /// VSS that other backup software are using"): ZFS, as zfs-auto-snapshot
     /// and Sanoid snapshot it. A pool on a disk image, with a dataset nested
@@ -294,6 +381,7 @@ public sealed class UnixFileSnapshotsTests
         using var ws = new TempWorkspace("u338-ext4");
         var mount = UnixFileSnapshots.LinuxMount.Containing(UnixFileSnapshots.LinuxMount.Read(), UnixFileSnapshots.RealPath(ws.Root))!;
         if (mount.Type is "btrfs" or "zfs" || UnixFileSnapshots.IsLvm(mount.Source)) Assert.Skip("This runner's disk has snapshots.");
+        if (Blksnap.Available()) Assert.Skip("blksnap is installed here (the blksnap test installs it): this disk has snapshots.");
         Assert.False(UnixFileSnapshots.Possible(ws.Root));
         using var helper = new RootHelper(Path.Combine(ws.Root, "app"));
         using var session = await UnixFileSnapshots.OpenAsync(helper.Program, ws.Root, TestContext.Current.CancellationToken);
