@@ -115,11 +115,18 @@ internal sealed class FuseLibrary
 
     /// <summary>FUSE-T's library on a Mac: installed for all accounts, or
     /// for this one only.</summary>
-    internal static string[] MacCandidates =>
+    internal static string[] MacCandidates => MacCandidatesOverride ??
     [
         "/Library/Application Support/fuse-t/lib/libfuse3.4.dylib",
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library/Application Support/fuse-t/lib/libfuse3.4.dylib"),
     ];
+
+    /// <summary>Tests: another Mac library in place of FUSE-T's (macFUSE's
+    /// libfuse3, to compare its FSKit backend, U333).</summary>
+    internal static string[]? MacCandidatesOverride;
+
+    /// <summary>Tests: forget the loaded library, so another one is loaded.</summary>
+    internal static void ForgetForTests() { lock (Gate) { _loaded = null; _why = null; } }
 
     private static readonly object Gate = new();
     private static FuseLibrary? _loaded;

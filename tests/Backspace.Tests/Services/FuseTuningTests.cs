@@ -62,11 +62,26 @@ public sealed class FuseTuningTests
                 ("Backspace's tuning again (order check)", null, false),
             }
             : new (string, string?, bool)[] { ("default (Linux)", null, false) };
+        // U333 (owner, 9 December 2026: "investigate macFUSE with FSKit"): the
+        // macFUSE experiment workflow installs macFUSE and names its libfuse3;
+        // the same tree is then mounted through macFUSE's FSKit backend.
+        var macFuse = Environment.GetEnvironmentVariable("BACKSPACE_MACFUSE_LIB");
+        if (OperatingSystem.IsMacOS() && !string.IsNullOrEmpty(macFuse))
+            sets = [.. sets.Take(2), ("macFUSE, FSKit backend", "backend=fskit", false),
+                ("macFUSE, FSKit backend, again", "backend=fskit", false)];
         Note($"{(OperatingSystem.IsMacOS() ? "macOS, FUSE-T" : "Linux, libfuse")}: {expected} files; walk = Directory.EnumerateFiles over everything; calls = getattr/readdir/open/read/access");
         try
         {
             foreach (var (name, extra, debug) in sets)
             {
+                if (name.StartsWith("macFUSE", StringComparison.Ordinal) && FuseLibrary.MacCandidatesOverride is null)
+                {
+                    FuseLibrary.MacCandidatesOverride = [macFuse!];
+                    FuseLibrary.ForgetForTests();
+                    library = FuseLibrary.TryLoad(out var why);
+                    Note($"macFUSE's library {macFuse}: {(library is null ? "not usable: " + why : "loaded")}");
+                    if (library is null) break;
+                }
                 if (OperatingSystem.IsMacOS()) Debug(debug);
                 FuseMount.MacTuningOverride = extra;
                 var folder = Directory.CreateDirectory(Path.Combine(ws.Root, "m-" + Math.Abs(name.GetHashCode()))).FullName;
@@ -116,6 +131,7 @@ public sealed class FuseTuningTests
         finally
         {
             FuseMount.MacTuningOverride = null;
+            if (FuseLibrary.MacCandidatesOverride is not null) { FuseLibrary.MacCandidatesOverride = null; FuseLibrary.ForgetForTests(); }
             if (OperatingSystem.IsMacOS()) Debug(false);
         }
     }
