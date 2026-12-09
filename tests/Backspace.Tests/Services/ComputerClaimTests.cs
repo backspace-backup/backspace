@@ -202,4 +202,30 @@ public sealed class ComputerClaimTests : IDisposable
         }
         finally { Environment.SetEnvironmentVariable("BACKSPACE_CONFIG_ROOT", previousRoot); }
     }
+
+    /// <summary>U355: the settings copy kept with the backups tells a computer
+    /// that another one, sharing its settings, took over after it.</summary>
+    [Fact]
+    public void A_newer_take_over_found_with_the_backups_makes_this_computer_restore_only()
+    {
+        var (vault, key, _) = SettingsRecoveryCopyTests.Vault("pw");
+        Be("5f1c0b6e-old-laptop", "STUDY-PC");
+        Assert.True(ComputerClaim.ClaimHere(_root));
+        var mine = ComputerClaim.Read(_root)!;
+        Be("9a77d2c4-new-laptop", "NEW-LAPTOP");
+        var newLaptop = new ComputerClaim.Claim(ComputerClaim.ThisId()!, "NEW-LAPTOP", mine.SinceUtc.AddHours(1));
+        byte[] CopyWith(ComputerClaim.Claim claim) => SettingsRecoveryCopy.Seal(vault, key, "{}", claim, claim.Name, DateTime.UtcNow, "1.6.0", 0);
+
+        Be("5f1c0b6e-old-laptop", "STUDY-PC");
+        Assert.Equal(newLaptop, SettingsRecoveryCopyWriter.NewerClaimElsewhere(CopyWith(newLaptop), key, mine));
+        // Its own claim, an older one, or another key: nothing changes.
+        Assert.Null(SettingsRecoveryCopyWriter.NewerClaimElsewhere(CopyWith(mine), key, mine));
+        Assert.Null(SettingsRecoveryCopyWriter.NewerClaimElsewhere(CopyWith(newLaptop with { SinceUtc = mine.SinceUtc.AddHours(-1) }), key, mine));
+        Assert.Null(SettingsRecoveryCopyWriter.NewerClaimElsewhere(CopyWith(newLaptop), new byte[32], mine));
+        // Already restore-only here: nothing more to adopt.
+        Assert.Null(SettingsRecoveryCopyWriter.NewerClaimElsewhere(CopyWith(newLaptop), key, newLaptop with { SinceUtc = mine.SinceUtc }));
+
+        ComputerClaim.Adopt(newLaptop, _root);
+        Assert.Equal("NEW-LAPTOP", ComputerClaim.OtherComputer(_root));
+    }
 }

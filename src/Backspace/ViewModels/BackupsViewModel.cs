@@ -62,6 +62,22 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         Refresh();
     }
 
+    /// <summary>"Get my backups back" (U355): settings brought back from the
+    /// copy kept with the backups, then the choice between getting files back
+    /// only and backing up from here.</summary>
+    [RelayCommand]
+    private async Task GetMyBackupsBack()
+    {
+        if (Owner() is not { } owner) return;
+        if (!await new Views.RecoverSettingsWindow(ServiceLocator.Config.Current).AskAsync(owner)) return;
+        RefreshComputer();
+        Refresh();
+        if (await Views.OtherComputerFlow.AskAsync(owner, atStart: false) == Views.OtherComputerFlow.Outcome.TookOverWithChangedFolders)
+            await ApproveChangesInFlowAsync();
+        RefreshComputer();
+        Refresh();
+    }
+
     /// <summary>While this computer only restores, backups don't run or
     /// change from here; says why, once per attempt.</summary>
     private async Task<bool> RefusedOnThisComputerAsync()

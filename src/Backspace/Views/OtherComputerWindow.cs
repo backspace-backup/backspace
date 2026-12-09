@@ -96,10 +96,10 @@ internal sealed class OtherComputerWindow : Window
             {
                 new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6), Children = { title, why } },
                 Option("Icon.Restore", "Get my files back",
-                    "Restore from your backups. Nothing is backed up from this computer.",
+                    "Restore from your backups. Nothing is backed up from this computer. For a borrowed or second computer.",
                     () => { Close(Choice.RestoreOnly); }),
                 Option("Icon.Backup", "Make this my computer",
-                    $"Backups run from here from now on, instead of {_other}.",
+                    $"Backups run from here from now on, instead of {_other}. For a computer that replaces it, or the same one after reinstalling its system.",
                     () =>
                     {
                         if (_moves.Count > 0) ShowFolders(); else Close(Choice.TakeOver);

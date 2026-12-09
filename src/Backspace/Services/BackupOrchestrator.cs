@@ -893,5 +893,12 @@ public sealed partial class BackupOrchestrator
         RaiseRunEnded(backup.Id, result);
         try { await SendAlertsAsync(backup, result); }
         catch (Exception ex) { _log.Warning(ex, "SendAlertsAsync threw for {Name}", backup.Name); }
+        // The settings copy kept with the backups (U355). Only beside real
+        // backup storage: a stand-in engine leaves none.
+        if (_engine is ResticEngine)
+        {
+            try { await SettingsRecoveryCopyWriter.AfterBackupAsync(backup, result, _config, _secrets); }
+            catch (Exception ex) { _log.Warning(ex, "The settings copy was not updated after {Name}", backup.Name); }
+        }
     }
 }

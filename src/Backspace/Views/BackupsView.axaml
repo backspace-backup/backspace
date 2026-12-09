@@ -221,7 +221,12 @@
             <Button Classes="primary" Command="{Binding AddNewCommand}">
               <TextBlock Text="Set up a backup"/>
             </Button>
+            <Button Classes="ghost" Command="{Binding GetMyBackupsBackCommand}">
+              <TextBlock Text="Get my backups back"/>
+            </Button>
           </StackPanel>
+          <TextBlock Classes="body" TextWrapping="Wrap" Opacity="0.75"
+                     Text="Used Backspace before, on a computer that's gone or was reinstalled? Get my backups back brings back your backups and settings from where they're kept."/>
         </StackPanel>
       </Grid>
     </Border>

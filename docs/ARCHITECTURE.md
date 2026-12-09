@@ -243,6 +243,27 @@ person decides per folder (use the counterpart, keep, stop) and rules under a
 replaced folder follow it. No ID from the system means no
 restriction. `BACKSPACE_TEST_COMPUTER` ("id|name") stands in for the computer in tests.
 
+**Settings copy with the backups** (U355): `SettingsRecoveryCopy` is the
+format (`BSRECOV1`, a clear header with computer name and date, the vault
+file as it is, then `config.json` and the claim sealed with AES-GCM under
+the vault key; the header is authenticated). After a run,
+`BackupOrchestrator.FinaliseRunOwnershipAsync` calls
+`SettingsRecoveryCopyWriter` for each destination a part reached (real
+engine only): it reads the copy there first and, when it carries a newer
+claim from another computer sharing the vault, `ComputerClaim.Adopt`s it
+and leaves the copy; otherwise it writes `backspace-settings-<vault id
+prefix>.bin` at the storage root (only beside restic's `config` for
+folders). `SettingsRecoveryStorage` moves bytes: folders directly, cloud
+through the destination's materialised rclone remote, S3 through rclone's
+`:s3:` backend configured in the environment. A vault without a password is
+never copied. `RecoverSettingsWindow` (Backups' empty state) signs in
+without touching the vault (`SettingsRecovery.SignedInCloud`, a temporary
+rclone file), lists copies (`SettingsRecovery.FindAsync`, never inside
+`data`, `index`, `keys`, `locks`, `snapshots`), opens one with the password,
+and `SettingsRecovery.Apply` writes the claim first, then the vault and the
+settings, keeping replaced files as `*.before-recovery-<time>`;
+`OtherComputerFlow` then asks.
+
 **One copy per Windows account** (`InstallationHandover`): a GUI started from a
 folder other than the one the service or the sign-in entry uses offers to
 update that copy (stop its service, replace its `Backspace.exe`, open it), to
