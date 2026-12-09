@@ -18,7 +18,7 @@ namespace Backspace.Tests.Services;
 public sealed class FuseTProbeTests
 {
     private const string Source = """
-        #define FUSE_USE_VERSION 31
+        #define FUSE_USE_VERSION 312
         #include <fuse.h>
         #include <string.h>
         #include <errno.h>
@@ -78,6 +78,7 @@ public sealed class FuseTProbeTests
         var exe = Path.Combine(ws.Root, "probe");
         Run("/usr/bin/sw_vers");
         Run("/bin/ls", "-la", Fuse + "/bin", Fuse + "/lib");
+        Run("/usr/bin/nm", "-gU", Fuse + "/lib/libfuse3.4.dylib");
         var built = Run("/usr/bin/clang", "-o", exe, c, "-I" + Fuse + "/include/fuse3", "-L" + Fuse + "/lib", "-lfuse3", "-Wl,-rpath," + Fuse + "/lib");
         Assert.True(built.Item1 == 0, report.ToString());
         var results = new StringBuilder();
