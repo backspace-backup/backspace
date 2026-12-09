@@ -433,6 +433,11 @@ internal sealed class FuseMount : IDisposable
         _fs.Stop();
         if (_fuse != IntPtr.Zero && _loop is not null)
         {
+            // macOS: unmounted while FUSE-T's NFS server still answers. Ended
+            // first, the server leaves a folder in use mounted with nobody
+            // behind it, and everything that looks at it waits for ever
+            // (GitHub's Mac, 9 December 2026).
+            if (_library.IsMac && !_loopEnded.IsSet && !UnmountFolder(_folder, true)) ForceUnmount(_folder, true);
             // Not once the loop has freed it (the folder was ejected in the
             // file manager, say).
             lock (_nativeGate)
@@ -455,6 +460,12 @@ internal sealed class FuseMount : IDisposable
                     return;
                 }
             }
+        }
+        if (_library.IsMac && _fuse != IntPtr.Zero && Platform.Unix.UnixSnapshotMountRegistry.IsMountPoint(_folder))
+        {
+            ForceUnmount(_folder, true);
+            if (Platform.Unix.UnixSnapshotMountRegistry.IsMountPoint(_folder)) Run("/usr/sbin/diskutil", "unmount", "force", _folder);
+            if (Platform.Unix.UnixSnapshotMountRegistry.IsMountPoint(_folder)) _log.Warning("{Folder} is still mounted after FUSE stopped", _folder);
         }
         // Never mounted: nothing of FUSE-T's is in use.
         if (_loop is null) ReleaseMacSlot();
