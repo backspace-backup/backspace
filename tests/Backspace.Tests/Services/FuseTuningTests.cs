@@ -49,13 +49,14 @@ public sealed class FuseTuningTests
         var sets = OperatingSystem.IsMacOS()
             ? new (string Name, string? Extra, bool Debug)[]
             {
-                ("default, FUSE-T debug log on", null, true),
-                ("default", null, false),
-                ("nonamedattr", "nonamedattr", false),
-                ("attrcache-timeout=3600", "attrcache-timeout=3600", false),
-                ("nonamedattr,noatime", "nonamedattr,noatime", false),
-                ("rwsize=1048576", "rwsize=1048576", false),
-                ("backend=smb", "backend=smb", false),
+                // backend=smb aborted the test program (exit 134) on 9 December 2026: not tried again.
+                ("untuned", "", false),
+                ("Backspace's tuning (" + FuseMount.MacTuning + ")", null, false),
+                ("untuned again (order check)", "", false),
+                ("rwsize=1048576 only", "rwsize=1048576", false),
+                ("rwsize=4194304,nonamedattr,noatime", "rwsize=4194304,nonamedattr,noatime", false),
+                (FuseMount.MacTuning + ",attrcache-timeout=3600", FuseMount.MacTuning + ",attrcache-timeout=3600", false),
+                ("Backspace's tuning again (order check)", null, false),
             }
             : new (string, string?, bool)[] { ("default (Linux)", null, false) };
         Note($"{(OperatingSystem.IsMacOS() ? "macOS, FUSE-T" : "Linux, libfuse")}: {expected} files; walk = Directory.EnumerateFiles over everything; calls = getattr/readdir/open/read/access");
@@ -64,7 +65,7 @@ public sealed class FuseTuningTests
             foreach (var (name, extra, debug) in sets)
             {
                 if (OperatingSystem.IsMacOS()) Debug(debug);
-                FuseMount.MacExtraOptions = extra;
+                FuseMount.MacTuningOverride = extra;
                 var folder = Directory.CreateDirectory(Path.Combine(ws.Root, "m-" + Math.Abs(name.GetHashCode()))).FullName;
                 using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(1));
                 FuseMount mount;
@@ -97,7 +98,7 @@ public sealed class FuseTuningTests
         }
         finally
         {
-            FuseMount.MacExtraOptions = null;
+            FuseMount.MacTuningOverride = null;
             if (OperatingSystem.IsMacOS()) Debug(false);
         }
     }
