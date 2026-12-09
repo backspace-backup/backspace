@@ -121,8 +121,16 @@ internal sealed class FuseMount : IDisposable
     /// by fusermount3 should Backspace end without unmounting, and the
     /// kernel keeps what it read (a backup never changes while mounted).
     /// macOS (FUSE-T): read-only, with the backup's name in Finder.</summary>
-    /// <summary>Tests: more FUSE-T options, to compare them on GitHub's Mac.</summary>
-    internal static string? MacExtraOptions { get; set; }
+    /// <summary>FUSE-T's NFS tuning. rwsize=1 MiB lets the Mac's NFS client
+    /// read in 1 MiB requests instead of its small default: a 256 MiB file
+    /// read about six times faster on GitHub's Mac (FuseTuningTests,
+    /// 9 December 2026). nonamedattr and noatime spare calls this read-only
+    /// file system, which has no extended attributes, never answers.</summary>
+    internal const string MacTuning = "rwsize=1048576,nonamedattr,noatime";
+
+    /// <summary>Tests: other FUSE-T tuning in place of <see cref="MacTuning"/>
+    /// ("" for none), to compare them on GitHub's Mac.</summary>
+    internal static string? MacTuningOverride { get; set; }
 
     /// <summary>Tests: how many of each call libfuse made (getattr, readdir,
     /// open, read, access), to see what a listing costs.</summary>
@@ -136,8 +144,9 @@ internal sealed class FuseMount : IDisposable
         var name = new StringBuilder();
         foreach (var c in volumeName) name.Append(c is ',' or '\\' or '\0' ? ' ' : c);
         var clean = name.ToString().Trim();
+        var tuning = MacTuningOverride ?? MacTuning;
         return "ro,fsname=backspace,volname=" + (clean.Length == 0 ? "Backup" : clean) + "," + cache
-            + (string.IsNullOrEmpty(MacExtraOptions) ? "" : "," + MacExtraOptions);
+            + (tuning.Length == 0 ? "" : "," + tuning);
     }
 
     private void Start(string volumeName)
