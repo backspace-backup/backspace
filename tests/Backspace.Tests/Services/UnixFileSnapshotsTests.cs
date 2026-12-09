@@ -295,8 +295,19 @@ public sealed class UnixFileSnapshotsTests
                     new Random(1).NextBytes(big);
                     File.WriteAllBytes(Path.Combine(source, "big.bin"), big);
                     Sudo("sync");
-                    Assert.Equal("before", File.ReadAllText(Path.Combine(target, "notes.txt")));
-                    Assert.Equal(expected, System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(target, "big.bin"))));
+                    // On 9 December 2026 one run out of three read EIO here: say
+                    // what the kernel and blksnap said when it happens.
+                    try
+                    {
+                        Assert.Equal("before", File.ReadAllText(Path.Combine(target, "notes.txt")));
+                        Assert.Equal(expected, System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(target, "big.bin"))));
+                    }
+                    catch (IOException ex)
+                    {
+                        var kernel = Sudo("dmesg | grep -iE 'blksnap|vbsnap|ext4|i/o error|loop' | tail -60").Output;
+                        throw new IOException($"{ex.Message}\nhelper notes: {string.Join(" | ", session.Notes)}\nstorage: "
+                            + Sudo($"ls -ls {Q(storage)} 2>&1; df -h {Q(source)}").Output + "\nkernel:\n" + kernel, ex);
+                    }
                     Assert.Equal("1", StorageFiles());
                 }
                 var until = DateTime.UtcNow.AddSeconds(30);
