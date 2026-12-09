@@ -106,6 +106,34 @@ public sealed class S63_SettingsPersistence : ScenarioBase
             Assert.Equal(MailProvider.Resend, ReadSaved().Mail.Provider);
             Assert.False(view.FindControl<TextBox>("MailSenderField")!.IsReadOnly);
             Assert.Equal("onboarding@resend.dev", vm.MailFrom);
+
+            // Round trips (owner, 9 December 2026): a sender Backspace filled
+            // in never follows to a route that can't send from it, and one
+            // the person typed is never cleared.
+            provider.Focus(); Press(PhysicalKey.ArrowDown);
+            Assert.Equal(MailProvider.Mailgun, vm.MailProvider);
+            Assert.Equal("backspace@sandboxabc123.mailgun.org", vm.MailFrom);
+            await Type("MailgunDomainField", "mg.example.test");
+            Assert.Equal("", vm.MailFrom);
+            provider.Focus(); Press(PhysicalKey.ArrowUp);
+            Assert.Equal("onboarding@resend.dev", vm.MailFrom);
+            provider.Focus(); Press(PhysicalKey.ArrowDown);
+            Assert.Equal(MailProvider.Mailgun, ReadSaved().Mail.Provider);
+            Assert.Equal("", vm.MailFrom);
+            Assert.True(string.IsNullOrEmpty(ReadSaved().Mail.FromAddress));
+            await Reveal(view.FindControl<TextBox>("MailSenderField")!);
+            ctx.Snapshot(window, "mailgun-after-resend-sender-is-clean",
+                "Mailgun with its own domain after a trip through Resend: FROM is empty, not Resend's onboarding@resend.dev.");
+            await Type("MailSenderField", "me@mg.example.test");
+            provider.Focus(); Press(PhysicalKey.ArrowUp);
+            Assert.Equal("me@mg.example.test", vm.MailFrom);
+            provider.Focus(); Press(PhysicalKey.ArrowDown);
+            Assert.Equal("me@mg.example.test", vm.MailFrom);
+            await Type("MailgunDomainField", "sandboxabc123.mailgun.org");
+            Assert.Equal("backspace@sandboxabc123.mailgun.org", vm.MailFrom);
+            provider.Focus(); Press(PhysicalKey.ArrowUp);
+            Assert.Equal(MailProvider.Resend, ReadSaved().Mail.Provider);
+            Assert.Equal("onboarding@resend.dev", vm.MailFrom);
             await Type("MailSenderField", "owner@example.test");
             Assert.Equal("owner@example.test", ReadSaved().Mail.FromAddress);
             await Type("ResendApiKeyField", "");
