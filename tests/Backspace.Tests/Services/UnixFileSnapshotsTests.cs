@@ -269,8 +269,12 @@ public sealed class UnixFileSnapshotsTests
         var storage = Path.Combine(source, UnixFileSnapshots.BtrfsFolder);
         string StorageFiles() => Sudo($"ls {Q(storage)} 2>/dev/null | grep -c 'diff$' || true").Output.Trim();
         // 3 GiB, sparse: a snapshot may use half the free space, and needs 1 GiB of it.
+        // Inode tables zeroed at once, not by ext4's background thread: its
+        // 2 MiB zeroing requests, arriving while the snapshot was taken, are
+        // refused by blksnap ("Data zeroing operation cannot be processed"),
+        // which then marks the snapshot corrupted (2 of 5 GitHub runs).
         var made = Sudo($"set -e; truncate -s 3G {Q(image)}; loop=$(losetup -f --show {Q(image)}); echo $loop > {Q(image + ".loop")}; " +
-                        $"mkfs.ext4 -q $loop; mount $loop {Q(source)}; chown {Environment.UserName} {Q(source)}");
+                        $"mkfs.ext4 -q -E lazy_itable_init=0,lazy_journal_init=0 $loop; mount $loop {Q(source)}; chown {Environment.UserName} {Q(source)}");
         try
         {
             Assert.True(made.Code == 0, "ext4 image: " + made.Output);
