@@ -126,7 +126,7 @@ internal static class CloudRoundTripFlow
             }
         }
         Assert.True(record.Status is BackupRunStatus.Success or BackupRunStatus.Warning,
-            $"{provider} backup ended {record.Status}; errors={string.Join(" | ", record.Errors)}.");
+            $"{provider} backup ended {record.Status}: {record.Summary}; cells: {string.Join(" | ", record.Cells.Select(c => $"{c.Status} {c.Summary} (waiting for {c.WaitingFor ?? "nothing"})"))}; errors={string.Join(" | ", record.Errors)}.");
         ctx.Snapshot(host, $"{provider} after run", record.Summary);
 
         var outcome = await Task.Run(() => RunRestoreAsync(
