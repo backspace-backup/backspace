@@ -29,7 +29,33 @@ internal static class OtherComputerFlow
             Log.Information("Restore only on this computer: {Other} backs up from these settings", other);
             return Outcome.RestoreOnly;
         }
-        return TakeOver(other, window.Decisions);
+        var outcome = TakeOver(other, window.Decisions);
+        await OfferBackgroundAsync(owner, other);
+        return outcome;
+    }
+
+    /// <summary>Test seam: the background setup asked about after taking over.</summary>
+    internal static Func<IBackgroundBackupSetup>? BackgroundSetupOverride { get; set; }
+
+    /// <summary>Running backups while nobody is signed in belongs to the
+    /// computer: a new or reinstalled one is offered it once, after taking
+    /// over, when it isn't set up here.</summary>
+    internal static async Task OfferBackgroundAsync(Window owner, string other)
+    {
+        try
+        {
+            var vm = new ViewModels.BackgroundBackupViewModel(BackgroundSetupOverride?.Invoke() ?? ViewModels.BackgroundBackupViewModel.DefaultSetup());
+            await vm.RefreshAsync();
+            if (!vm.CanOffer) return;
+            var offer = new OtherComputerWindow(other, []);
+            var setUp = false;
+            offer.ShowBackgroundOffer(() => { setUp = true; offer.Close(); }, () => offer.Close());
+            await offer.ShowDialog(owner);
+            if (!setUp) return;
+            await vm.ApplyCommand.ExecuteAsync(null);
+            Log.Information("Background backups after taking over: {State}", vm.IsOn ? "set up" : vm.Error);
+        }
+        catch (Exception ex) { Log.Warning(ex, "Could not offer background backups after taking over"); }
     }
 
     internal static Outcome TakeOver(string other, IReadOnlyList<SourceRemap.Decision> decisions)

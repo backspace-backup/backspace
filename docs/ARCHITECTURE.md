@@ -244,25 +244,47 @@ replaced folder follow it. No ID from the system means no
 restriction. `BACKSPACE_TEST_COMPUTER` ("id|name") stands in for the computer in tests.
 
 **Settings copy with the backups** (U355): `SettingsRecoveryCopy` is the
-format (`BSRECOV1`, a clear header with computer name and date, the vault
-file as it is, then `config.json` and the claim sealed with AES-GCM under
-the vault key; the header is authenticated). After a run,
+format (`BSRECOV2`: a clear header with computer name, date, the
+destination's id and how it is locked; the vault file as it is when it has a
+password of its own, otherwise nothing; then `config.json` and the claim
+sealed with AES-GCM; header and vault are authenticated with it). The copy is
+locked like the backups beside it (owner, 10 December 2026: never a password
+the person doesn't already need): with a key derived from that destination's
+storage password (PBKDF2-SHA256, salt in the header), or, for a destination
+without one, from the copy's id, which only detects damage. The copy is named
+after the folder's settings id (`Backspace.config/settings-copy-id`, made on
+first use, put back by recovery), so a computer that takes over writes the
+file the old one reads. After a run,
 `BackupOrchestrator.FinaliseRunOwnershipAsync` calls
 `SettingsRecoveryCopyWriter` for each destination a part reached (real
 engine only): it reads the copy there first and, when it carries a newer
-claim from another computer sharing the vault, `ComputerClaim.Adopt`s it
-and leaves the copy; otherwise it writes `backspace-settings-<vault id
-prefix>.bin` at the storage root (only beside restic's `config` for
-folders). `SettingsRecoveryStorage` moves bytes: folders directly, cloud
-through the destination's materialised rclone remote, S3 through rclone's
-`:s3:` backend configured in the environment. A vault without a password is
-never copied. `RecoverSettingsWindow` (Backups' empty state) signs in
-without touching the vault (`SettingsRecovery.SignedInCloud`, a temporary
-rclone file), lists copies (`SettingsRecovery.FindAsync`, never inside
-`data`, `index`, `keys`, `locks`, `snapshots`), opens one with the password,
-and `SettingsRecovery.Apply` writes the claim first, then the vault and the
-settings, keeping replaced files as `*.before-recovery-<time>`;
-`OtherComputerFlow` then asks.
+claim from another computer, `ComputerClaim.Adopt`s it and leaves the copy;
+otherwise it writes `backspace-settings-<settings id prefix>.bin` at the
+storage root (only beside restic's `config` for folders), keeping each
+destination's derived key in memory. `SettingsRecoveryStorage` moves bytes:
+folders directly, cloud through the destination's materialised rclone remote,
+S3 through rclone's `:s3:` backend configured in the environment.
+`RecoverSettingsWindow` (Backups' empty state) signs in without touching the
+vault (`SettingsRecovery.SignedInCloud`, a temporary rclone file), lists
+copies (`SettingsRecovery.FindAsync`, never inside `data`, `index`,
+`keys`, `locks`, `snapshots`), asks the backups' password only for a
+locked copy, and `SettingsRecovery.ApplyAsync` writes the claim first, then
+the vault when its own password was typed (optional), the settings id and
+the settings, then keeps the search's sign-in and the typed password for the
+destination the copy came from (choosing a vault password first through
+`VaultGate` when none exists). Replaced files are kept as
+`*.before-recovery-<time>`; `OtherComputerFlow` then asks. Anything still
+missing is asked when first needed: Run now and Restore open the destination
+(`DestinationReadiness`), whose storage password field takes the existing
+backups' password when the vault lacks it. The unlock prompt's "I don't
+remember it" starts a new vault (`VaultPromptRequest.StartOver`).
+
+**Taking over** (`OtherComputerWindow`): the question shows when the other
+computer last backed up (warning when within two days); when this computer
+has the other's name and no backed-up folder is missing, it asks whether this
+is that computer with its system reinstalled and offers carrying on first.
+After a take-over, `OtherComputerFlow.OfferBackgroundAsync` offers the
+background service when it isn't set up on this computer.
 
 **One copy per Windows account** (`InstallationHandover`): a GUI started from a
 folder other than the one the service or the sign-in entry uses offers to

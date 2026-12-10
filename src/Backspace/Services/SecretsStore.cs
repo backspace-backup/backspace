@@ -335,20 +335,19 @@ public sealed class SecretsStore
         }
     }
 
-    /// <summary>The saved-passwords file as it is on disk and its key, for the
-    /// settings copy kept with the backups (U355). Null when the vault is
-    /// locked or missing, or has no password of its own (never copied).</summary>
-    internal (byte[] VaultBytes, byte[] Key)? ExportForRecoveryCopy()
+    /// <summary>The saved-passwords file as it is on disk, still sealed with
+    /// its password, for the settings copy kept with the backups (U355).
+    /// Null when the vault is locked or missing, or has no password of its
+    /// own (never copied).</summary>
+    internal byte[]? ExportForRecoveryCopy()
     {
         lock (_gate)
         {
             using var transaction = StateFileLock.Acquire(_path);
             var opened = Open();
             if (opened.State != VaultState.Unlocked || opened.Parsed!.Header.NoPassword) return null;
-            byte[] bytes;
-            try { bytes = FileAccessRetry.Get(() => File.ReadAllBytes(_path), _path); }
+            try { return FileAccessRetry.Get(() => File.ReadAllBytes(_path), _path); }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
-            return (bytes, (byte[])opened.Key!.Clone());
         }
     }
 

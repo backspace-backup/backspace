@@ -43,7 +43,7 @@ public static class DestinationReadiness
             && (!Has(secrets, destination.S3AccessKeyRef) || !Has(secrets, destination.S3SecretKeyRef)))
             yield return "enter its access keys";
         if (destination.Encrypted && !Has(secrets, destination.StoragePasswordRef))
-            yield return "choose a storage password";
+            yield return string.IsNullOrEmpty(destination.StoragePasswordRef) ? "choose a storage password" : "enter the password of its backups";
     }
 
     private static bool Has(SecretsStore secrets, string? reference)

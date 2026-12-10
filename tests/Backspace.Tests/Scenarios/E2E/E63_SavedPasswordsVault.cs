@@ -288,7 +288,7 @@ public sealed class E63_SavedPasswordsVault : BackupE2EBase
         var settingsHost = ctx.Driver.Show(new Window { Width = 1000, Height = 900, Content = settings });
         settings.FindControl<Expander>("SavedPasswordsSection")!.IsExpanded = true;
         ctx.Driver.Pump();
-        Assert.StartsWith("Open on this computer, protected by your password. An encrypted copy of your settings is kept with your backups", ((SettingsViewModel)settings.DataContext!).VaultStatus);
+        Assert.StartsWith("Open on this computer, protected by your password. They are also kept with your backups' settings copy", ((SettingsViewModel)settings.DataContext!).VaultStatus);
         ctx.Snapshot(settingsHost, "settings - saved passwords section",
             "Settings → Saved passwords on computer B: open on this computer, protected by the password, with Change password.");
         settingsHost.Close();

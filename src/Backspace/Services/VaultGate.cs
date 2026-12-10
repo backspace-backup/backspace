@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Backspace.Services;
@@ -20,7 +21,15 @@ public enum VaultPromptMode
 /// action with what was typed and returns null when done, or a message to
 /// show (wrong password, a file in use) while the window stays open.</summary>
 public sealed record VaultPromptRequest(VaultPromptMode Mode, string Reason, Func<string, Task<string?>> Submit,
-    string? Detail = null);
+    string? Detail = null)
+{
+    /// <summary>Unlock only: "I don't remember it" starts over with a new
+    /// password through this, keeping the old file (owner, 10 December 2026:
+    /// never stuck on a password nobody wrote down).</summary>
+    public Func<string, Task<string?>>? StartOver { get; init; }
+    /// <summary>What starting over means here: what is asked again.</summary>
+    public string? StartOverDetail { get; init; }
+}
 
 /// <summary>Shows the password window. Tests replace it with a script.</summary>
 public interface IVaultPrompt
@@ -85,10 +94,22 @@ public static class VaultGate
     public static Task<bool> StartOverForgottenAsync(SecretsStore? secrets = null)
     {
         secrets ??= ServiceLocator.Secrets;
-        return AskAsync(VaultPromptMode.StartOver, "", secrets, ForgottenDetail);
+        return AskAsync(VaultPromptMode.StartOver, "", secrets, ForgottenDetailFor((ServiceLocator.Config as ConfigStore)?.Current));
     }
 
     internal const string ForgottenDetail = "Without the password, nobody can open your saved passwords, including Backspace.";
+
+    /// <summary>Starting over after a forgotten password, said plainly: the
+    /// old file is kept, and each sign-in or password is asked again when
+    /// first needed (listed when known).</summary>
+    internal static string ForgottenDetailFor(Models.AppConfig? config)
+    {
+        var later = config is null ? [] : SettingsRecovery.AskedLater(config, null);
+        var text = "Without the password, nobody can open your saved passwords, including Backspace. Your backups and settings stay as they are: "
+            + "Backspace starts new, empty saved passwords and keeps the old file beside them, in case you find the password later.";
+        return later.Count == 0 ? text
+            : text + " Then it asks for each of these the first time it's needed:\n" + string.Join("\n", later.Select(l => "•  " + l));
+    }
 
     /// <summary>Settings → Saved passwords → Change password.</summary>
     public static async Task<bool> ChangePasswordAsync(SecretsStore? secrets = null)
@@ -107,8 +128,14 @@ public static class VaultGate
             return false;
         }
         var detail = mode == VaultPromptMode.StartOver ? startOverDetail ?? secrets.LoadErrorMessage : null;
-        var done = await prompt.AskAsync(new VaultPromptRequest(mode, reason, password => Task.Run(() => Submit(mode, secrets, password)), detail))
-            .ConfigureAwait(false);
+        var request = new VaultPromptRequest(mode, reason, password => Task.Run(() => Submit(mode, secrets, password)), detail);
+        if (mode == VaultPromptMode.Unlock)
+            request = request with
+            {
+                StartOver = password => Task.Run(() => Submit(VaultPromptMode.StartOver, secrets, password)),
+                StartOverDetail = ForgottenDetailFor((ServiceLocator.Config as ConfigStore)?.Current),
+            };
+        var done = await prompt.AskAsync(request).ConfigureAwait(false);
         if (done && mode != VaultPromptMode.Change) _ = Task.Run(() => AfterUnlock(secrets));
         return done;
     }

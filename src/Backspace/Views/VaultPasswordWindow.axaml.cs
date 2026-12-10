@@ -20,6 +20,11 @@ namespace Backspace.Views;
 public partial class VaultPasswordWindow : Window
 {
     private readonly VaultPromptRequest _request;
+    /// <summary>What the window does now: an Unlock becomes a start-over
+    /// after "I don't remember it".</summary>
+    private VaultPromptMode _mode;
+    private Func<string, Task<string?>> _submit;
+    private string? _detail;
     private bool _busy;
     public bool Completed { get; private set; }
 
@@ -29,8 +34,12 @@ public partial class VaultPasswordWindow : Window
     public VaultPasswordWindow(VaultPromptRequest request)
     {
         _request = request;
+        _mode = request.Mode;
+        _submit = request.Submit;
+        _detail = request.Detail;
         InitializeComponent();
         Apply(request.Mode);
+        ForgotButton.IsVisible = request.Mode == VaultPromptMode.Unlock && request.StartOver is not null;
         ReasonBlock.Text = request.Reason;
         ReasonBlock.IsVisible = !string.IsNullOrWhiteSpace(request.Reason);
         PasswordBox.TextChanged += (_, _) => UpdateEmptyNotice();
@@ -49,7 +58,7 @@ public partial class VaultPasswordWindow : Window
         "Without a password, your saved passwords are only obscured, not protected: anyone who gets a copy of " +
         "the Backspace folder (for example from your Dropbox) can read them, along with access to your backups.";
 
-    private bool AllowsEmpty => _request.Mode is VaultPromptMode.Create or VaultPromptMode.Change
+    private bool AllowsEmpty => _mode is VaultPromptMode.Create or VaultPromptMode.Change
         or VaultPromptMode.StartOver;
     private bool Confirms => AllowsEmpty;
 
@@ -69,8 +78,11 @@ public partial class VaultPasswordWindow : Window
                 "Your saved passwords stay as they are; only the password that locks them changes. Other computers that already "
                 + "use this Backspace folder keep working without it.",
                 "Change password", "Cancel"),
+            _ when _detail?.StartsWith(VaultGate.ForgottenDetail, StringComparison.Ordinal) == true =>
+                ("Start over without the password", _detail + "\n\nChoose a password for the new saved passwords, or continue without one.",
+                "Start over", "Cancel"),
             _ => ("Your saved passwords can't be opened",
-                (_request.Detail ?? "The file holding them is damaged.")
+                (_detail ?? "The file holding them is damaged.")
                 + "\n\nYou can start over: Backspace keeps the old file beside a new, empty one. You'll then enter "
                 + "your storage passwords and sign in to cloud destinations again.",
                 "Start over", "Cancel"),
@@ -89,8 +101,8 @@ public partial class VaultPasswordWindow : Window
     {
         var empty = string.IsNullOrEmpty(PasswordBox.Text) && string.IsNullOrEmpty(ConfirmBox.Text);
         NoPasswordNotice.IsVisible = AllowsEmpty && empty;
-        if (AllowsEmpty && _request.Mode != VaultPromptMode.StartOver)
-            ConfirmButton.Content = empty ? "Continue without a password" : _request.Mode switch
+        if (AllowsEmpty && _mode != VaultPromptMode.StartOver)
+            ConfirmButton.Content = empty ? "Continue without a password" : _mode switch
             {
                 VaultPromptMode.Create => "Save password",
                 _ => "Change password",
@@ -130,7 +142,7 @@ public partial class VaultPasswordWindow : Window
         }
         SetBusy(true);
         string? error;
-        try { error = await _request.Submit(password); }
+        try { error = await _submit(password); }
         catch (Exception ex)
         {
             AppLogger.For<VaultPasswordWindow>().Warning(ex, "The saved-passwords action failed");
@@ -148,6 +160,25 @@ public partial class VaultPasswordWindow : Window
         ConfirmBox.Text = "";
         PasswordBox.Focus();
     }
+
+    /// <summary>"I don't remember it": the same window starts over instead,
+    /// after saying what that means.</summary>
+    private void OnForgot(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || _request.StartOver is null) return;
+        _mode = VaultPromptMode.StartOver;
+        _submit = _request.StartOver;
+        _detail = _request.StartOverDetail ?? VaultGate.ForgottenDetail;
+        ForgotButton.IsVisible = false;
+        ReasonBlock.IsVisible = false;
+        ErrorBanner.IsVisible = false;
+        PasswordBox.Text = ConfirmBox.Text = "";
+        Apply(_mode);
+        UpdateEmptyNotice();
+        PasswordBox.Focus();
+    }
+
+    internal void ForgotForTests() => OnForgot(this, new RoutedEventArgs());
 
     private void SetBusy(bool busy)
     {

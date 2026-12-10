@@ -13,12 +13,12 @@ namespace Backspace.Services;
 
 /// <summary>
 /// After each backup that reached a destination, its settings copy there is
-/// brought up to date (U355; <see cref="SettingsRecoveryCopy"/>). Before
-/// writing, the copy already there is read: when another computer sharing
-/// these settings took over more recently ("Make this my computer"), this
-/// computer adopts that and only restores from then on, and the copy is left
-/// as it is. A copy that can't be written never changes the backup's result;
-/// the reason is logged.
+/// brought up to date (U355; <see cref="SettingsRecoveryCopy"/>), locked the
+/// way that destination's backups are. Before writing, the copy already there
+/// is read: when another computer sharing these settings took over more
+/// recently ("Make this my computer"), this computer adopts that and only
+/// restores from then on, and the copy is left as it is. A copy that can't be
+/// written never changes the backup's result; the reason is logged.
 /// </summary>
 internal static class SettingsRecoveryCopyWriter
 {
@@ -26,11 +26,13 @@ internal static class SettingsRecoveryCopyWriter
     /// <summary>What was last written to each destination by this process,
     /// so an unchanged copy isn't uploaded again after every backup.</summary>
     private static readonly ConcurrentDictionary<string, string> s_written = new(StringComparer.Ordinal);
+    /// <summary>Each destination's lock, kept so the backups' password isn't
+    /// stretched again after every backup.</summary>
+    private static readonly ConcurrentDictionary<string, (string Password, SettingsRecoveryCopy.Lock Lock)> s_locks = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> s_gates = new(StringComparer.Ordinal);
-    private static int s_toldNoPassword;
     internal static TimeSpan Limit { get; set; } = TimeSpan.FromMinutes(2);
 
-    internal enum Outcome { Written, Unchanged, NotABackupStorage, NoCopyWithoutPassword, Locked, TakenOverElsewhere, Failed }
+    internal enum Outcome { Written, Unchanged, NotABackupStorage, Locked, TakenOverElsewhere, Failed }
 
     /// <summary>The destinations a run reached: a part that ended well.</summary>
     internal static IReadOnlyList<Destination> Reached(Backup backup, RunRecord result, AppConfig config)
@@ -62,54 +64,80 @@ internal static class SettingsRecoveryCopyWriter
 
     private static async Task<Outcome> UpdateLockedAsync(Destination destination, AppConfig config, SecretsStore secrets, CancellationToken ct)
     {
-        if (secrets.State != VaultState.Unlocked) return Outcome.Locked;
-        var exported = secrets.ExportForRecoveryCopy();
-        if (exported is not { } vault)
-        {
-            if (secrets.State == VaultState.Unlocked && secrets.NoPassword && Interlocked.Exchange(ref s_toldNoPassword, 1) == 0)
-                Log.Information("No settings copy is kept with the backups: the saved passwords have no password of their own");
-            return secrets.NoPassword ? Outcome.NoCopyWithoutPassword : Outcome.Locked;
-        }
+        string? password;
+        SettingsRecoveryPlace place;
         try
         {
-            var place = SettingsRecoveryStorage.For(destination, secrets, config.RcloneOAuthApps);
-            if (place.Folder is { } folder && !SettingsRecoveryStorage.IsStorageFolder(folder)) return Outcome.NotABackupStorage;
-            var vaultId = VaultFile.Parse(vault.VaultBytes).Id;
-            var name = SettingsRecoveryCopy.FileNameFor(vaultId);
-            var portable = ComputerClaim.PortableRoot(AppPaths.ConfigRoot);
-            var configPath = Path.Combine(portable, "config.json");
-            var configJson = FileAccessRetry.Get(() => File.ReadAllText(configPath, Encoding.UTF8), configPath);
-            var claim = ComputerClaim.Read();
-
-            // Another computer with these settings took over after this one
-            // was chosen: it backs up from now on.
-            var existing = await SettingsRecoveryStorage.ReadAsync(place, name, ct).ConfigureAwait(false);
-            if (existing is not null && NewerClaimElsewhere(existing, vault.Key, claim) is { } newer)
-            {
-                ComputerClaim.Adopt(newer);
-                Log.Warning("{Other} took over these settings on {Since:u} (found at {Destination}): this computer only restores from now on",
-                    newer.Name, newer.SinceUtc, destination.Name);
-                return Outcome.TakenOverElsewhere;
-            }
-
-            var fingerprint = Fingerprint(vault.VaultBytes, configJson, claim);
-            if (existing is not null && s_written.TryGetValue(destination.Id, out var last) && last == fingerprint) return Outcome.Unchanged;
-            var bytes = SettingsRecoveryCopy.Seal(vault.VaultBytes, vault.Key, configJson, claim, ComputerClaim.ThisName(), DateTime.UtcNow,
-                SettingsRecoveryCopy.CurrentAppVersion(), config.Backups.Count);
-            await SettingsRecoveryStorage.WriteAsync(place, name, bytes, ct).ConfigureAwait(false);
-            s_written[destination.Id] = fingerprint;
-            Log.Information("Settings copy updated at {Destination}", destination.Name);
-            return Outcome.Written;
+            // The copy is locked like the backups: with their password, or
+            // without one when they have none.
+            password = destination.StoragePasswordRef is { Length: > 0 } reference && secrets.Get(reference) is { Length: > 0 } p ? p : null;
+            place = SettingsRecoveryStorage.For(destination, secrets, config.RcloneOAuthApps);
         }
-        finally { CryptographicOperations.ZeroMemory(vault.Key); }
+        catch (VaultLockedException) { return Outcome.Locked; }
+        if (place.Folder is { } folder && !SettingsRecoveryStorage.IsStorageFolder(folder)) return Outcome.NotABackupStorage;
+        var portable = ComputerClaim.PortableRoot(AppPaths.ConfigRoot);
+        var settingsId = SettingsRecoveryCopy.SettingsId(portable);
+        var name = SettingsRecoveryCopy.FileNameFor(settingsId);
+        var configPath = Path.Combine(portable, "config.json");
+        var configJson = FileAccessRetry.Get(() => File.ReadAllText(configPath, Encoding.UTF8), configPath);
+        var claim = ComputerClaim.Read();
+
+        var existing = await SettingsRecoveryStorage.ReadAsync(place, name, ct).ConfigureAwait(false);
+        var seal = LockFor(destination.Id, settingsId, password, existing);
+
+        // Another computer with these settings took over after this one
+        // was chosen: it backs up from now on.
+        if (existing is not null && NewerClaimElsewhere(existing, seal, claim) is { } newer)
+        {
+            ComputerClaim.Adopt(newer);
+            Log.Warning("{Other} took over these settings on {Since:u} (found at {Destination}): this computer only restores from now on",
+                newer.Name, newer.SinceUtc, destination.Name);
+            return Outcome.TakenOverElsewhere;
+        }
+
+        // The saved passwords ride along when they have a password of their own.
+        byte[]? vault = null;
+        try { vault = secrets.ExportForRecoveryCopy(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or VaultLockedException) { Log.Debug(ex, "Saved passwords left out of the settings copy"); }
+        var fingerprint = Fingerprint(vault, configJson, claim, seal);
+        if (existing is not null && s_written.TryGetValue(destination.Id, out var last) && last == fingerprint) return Outcome.Unchanged;
+        var bytes = SettingsRecoveryCopy.Seal(new SettingsRecoveryCopy.Source(settingsId, destination.Id, configJson, claim,
+            ComputerClaim.ThisName(), DateTime.UtcNow, SettingsRecoveryCopy.CurrentAppVersion(), config.Backups.Count), seal, vault);
+        await SettingsRecoveryStorage.WriteAsync(place, name, bytes, ct).ConfigureAwait(false);
+        s_written[destination.Id] = fingerprint;
+        Log.Information("Settings copy updated at {Destination} ({Lock})", destination.Name,
+            password is null ? "no password, like its backups" : "locked with its backups' password");
+        return Outcome.Written;
+    }
+
+    /// <summary>The lock for a destination's copy: none for backups without a
+    /// password; otherwise the one kept from before, the existing copy's
+    /// (same salt) when the password opens it, or a new one.</summary>
+    private static SettingsRecoveryCopy.Lock LockFor(string destinationId, string settingsId, string? password, byte[]? existing)
+    {
+        if (password is null) { s_locks.TryRemove(destinationId, out _); return SettingsRecoveryCopy.Lock.None(settingsId); }
+        if (s_locks.TryGetValue(destinationId, out var kept) && kept.Password == password) return kept.Lock;
+        SettingsRecoveryCopy.Lock? seal = null;
+        if (existing is not null)
+        {
+            try
+            {
+                seal = SettingsRecoveryCopy.LockOf(existing, password);
+                if (seal is not null && SettingsRecoveryCopy.OpenWith(existing, seal) is null) seal = null;
+            }
+            catch (IOException) { seal = null; }
+        }
+        seal ??= SettingsRecoveryCopy.Lock.WithPassword(password);
+        s_locks[destinationId] = (password, seal);
+        return seal;
     }
 
     /// <summary>The claim in a copy, when it names another computer and is
     /// newer than this folder's own.</summary>
-    internal static ComputerClaim.Claim? NewerClaimElsewhere(byte[] copy, byte[] key, ComputerClaim.Claim? mine)
+    internal static ComputerClaim.Claim? NewerClaimElsewhere(byte[] copy, SettingsRecoveryCopy.Lock seal, ComputerClaim.Claim? mine)
     {
         SettingsRecoveryCopy.Opened? opened;
-        try { opened = SettingsRecoveryCopy.OpenWithKey(copy, key); }
+        try { opened = SettingsRecoveryCopy.OpenWith(copy, seal); }
         catch (IOException) { return null; }
         if (opened?.Contents.Claim is not { } theirs || ComputerClaim.ThisId() is not { } me) return null;
         if (string.Equals(theirs.Id, me, StringComparison.Ordinal)) return null;
@@ -117,14 +145,15 @@ internal static class SettingsRecoveryCopyWriter
         return mine is null || theirs.SinceUtc > mine.SinceUtc ? theirs : null;
     }
 
-    private static string Fingerprint(byte[] vault, string config, ComputerClaim.Claim? claim)
+    private static string Fingerprint(byte[]? vault, string config, ComputerClaim.Claim? claim, SettingsRecoveryCopy.Lock seal)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(vault);
+        hash.AppendData(vault ?? []);
         hash.AppendData(Encoding.UTF8.GetBytes(config));
         hash.AppendData(Encoding.UTF8.GetBytes(claim is null ? "" : $"{claim.Id}|{claim.Name}|{claim.SinceUtc:o}"));
+        hash.AppendData(Encoding.UTF8.GetBytes(seal.Kind + "|" + seal.Salt));
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    internal static void ForgetForTests() => s_written.Clear();
+    internal static void ForgetForTests() { s_written.Clear(); s_locks.Clear(); }
 }
