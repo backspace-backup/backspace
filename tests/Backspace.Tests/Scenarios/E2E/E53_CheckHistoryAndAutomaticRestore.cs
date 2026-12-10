@@ -59,6 +59,9 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         ctx.Snapshot(history, "backup-run-history", "The actual History button opens this backup's dated run list, newest first.");
         var backupRunId = ((BackupHistoryViewModel)history.DataContext!).Rows.Single().RunId;
         Click(history, FindButton(history, "Open log")); await ctx.Driver.PumpAsync(200);
+        // Activity loads its list in the background: on GitHub's Macs the
+        // run was selected after more than 200 ms (another run showed first).
+        ctx.Driver.WaitFor(() => mainVm.Logs.SelectedRun?.Id == backupRunId, 10_000);
         Assert.Equal(backupRunId, mainVm.Logs.SelectedRun?.Id);
         AppNavigator.Go(NavItem.Backups); await ctx.Driver.PumpAsync(200);
         Click(main, FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);

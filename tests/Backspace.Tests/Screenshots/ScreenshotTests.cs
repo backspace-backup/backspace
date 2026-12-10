@@ -230,12 +230,17 @@ public class ScreenshotTests
         // list would add the Restores entry, so they are dismissed first.
         await RestoreTestIsolation.ClearCompletedAsync(() => Avalonia.Threading.Dispatcher.UIThread.RunJobs());
         ResetConfig();
+        // Other test classes run alongside and can list a restore of their
+        // own in the shared registry while this one is captured: the
+        // reference is the sidebar without any.
+        var vm = new MainWindowViewModel { HasActiveRestores = false };
         var window = new MainWindow
         {
-            DataContext = new MainWindowViewModel(),
+            DataContext = vm,
             Width = 1240,
             Height = 820,
         };
+        vm.HasActiveRestores = false;
         CaptureWindow(window, "main-window-sidebar");
     }
 
