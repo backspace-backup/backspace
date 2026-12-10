@@ -59,15 +59,24 @@ public sealed class S101_SidebarHoverFade : ScenarioBase
             Assert.True(host.TryFindResource("BS.Brush.NeutralHover", theme, out var hoverBrush));
             var hover = ((ISolidColorBrush)hoverBrush!).Color;
 
-            host.MouseMove(row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), host)!.Value);
+            // A busy machine (GitHub Linux, 10 December 2026) can stall
+            // through most of the fade before the first sample: hover again,
+            // up to three times, before deciding the fade did not run.
             var frames = new List<Color>();
-            var deadline = DateTime.UtcNow.AddSeconds(1);
-            while (DateTime.UtcNow < deadline)
+            for (var attempt = 0; attempt < 3; attempt++)
             {
-                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-                ctx.Driver.Pump();
-                if (surface.Background is ISolidColorBrush b) frames.Add(b.Color);
-                await Task.Delay(8);
+                if (attempt > 0) { host.MouseMove(new Point(600, 700)); await Settle(ctx); }
+                host.MouseMove(row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), host)!.Value);
+                frames = new List<Color>();
+                var deadline = DateTime.UtcNow.AddSeconds(1);
+                while (DateTime.UtcNow < deadline)
+                {
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    ctx.Driver.Pump();
+                    if (surface.Background is ISolidColorBrush b) frames.Add(b.Color);
+                    await Task.Delay(8);
+                }
+                if (frames.Count(c => c.A is > 0 and < 255) >= 2) break;
             }
             Assert.True(row.IsPointerOver);
             Assert.Equal(hover, frames[^1]);

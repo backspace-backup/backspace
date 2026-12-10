@@ -32,7 +32,7 @@ public sealed class S76_NeverRunAndLogFollow : ScenarioBase
     protected override async Task RunAsync(ScenarioContext ctx)
     {
         var dest = new Destination { Name = "Local backups", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("repo") };
-        var ran = new Backup { Name = "Documents", SourcePaths = { ctx.MakeSource("docs", targetBytes: 50_000) },
+        var ran = new Backup { Name = "Documents (S76)", SourcePaths = { ctx.MakeSource("docs", targetBytes: 50_000) },
             LastRunStatus = BackupRunStatus.Success, LastRunSummary = "Completed in 4s",
             LastRunEndUtc = DateTime.UtcNow.AddHours(-1), LastSuccessUtc = DateTime.UtcNow.AddHours(-1) };
         var never = new Backup { Name = "Photos (never run)", SourcePaths = { ctx.MakeSource("photos", targetBytes: 50_000) } };
