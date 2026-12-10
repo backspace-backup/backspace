@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -7,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Tests.TestHelpers;
 using Backspace.ViewModels;
 using Backspace.Views;
 using Xunit;
@@ -220,11 +222,13 @@ public class ScreenshotTests
     }
 
     [AvaloniaFact]
-    public void Shot_MainWindow_Sidebar()
+    public async Task Shot_MainWindow_Sidebar()
     {
         // Capture the full main window so the sidebar footer (the one
         // the user keeps reworking) is visible. Default Backups view
-        // shows in the content pane.
+        // shows in the content pane. Restores an earlier test left in the
+        // list would add the Restores entry, so they are dismissed first.
+        await RestoreTestIsolation.ClearCompletedAsync(() => Avalonia.Threading.Dispatcher.UIThread.RunJobs());
         ResetConfig();
         var window = new MainWindow
         {

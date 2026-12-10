@@ -65,15 +65,27 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
             StorageName = "default", Revision = revision, Files = selected, IncludePatterns = selected, TargetPath = target };
         var target = ctx.MakeRestoreTarget("selected-files");
         File.WriteAllText(Path.Combine(target, "existing.txt"), "Keep the original");
-        var run = ServiceLocator.Restore.RunAsync(Request(target), deadline.Token);
+        // On a failed assertion the restores still running are cancelled and
+        // awaited, so no later test (the main-window screenshot) sees them.
+        var started = new System.Collections.Generic.List<Task<RestoreOutcome>>();
+        Task<RestoreOutcome> Start(string output)
+        {
+            var task = ServiceLocator.Restore.RunAsync(Request(output), deadline.Token);
+            started.Add(task);
+            return task;
+        }
+        try
+        {
+        var run = Start(target);
         var live = await WaitForProgress(run, target);
         Assert.False(live.IsProgressIndeterminate);
         var restoreIcon = main.GetVisualDescendants().OfType<PathIcon>()
             .Single(icon => icon.Classes.Contains("active-restore-icon"));
         var offsets = new System.Collections.Generic.List<double>();
-        // Up to 160 frames: a busy machine (GitHub's Windows) can take longer
-        // to start the animation than a desktop.
-        for (var frame = 0; frame < 160 && (offsets.Count < 40 || offsets.Max() - offsets.Min() <= 1); frame++)
+        // Up to 20 seconds of frames (the restore lasts about 32 at 1 MiB/s):
+        // GitHub's busy Windows machines can take seconds to start the animation.
+        var animationDeadline = DateTime.UtcNow.AddSeconds(20);
+        while (DateTime.UtcNow < animationDeadline && !run.IsCompleted && (offsets.Count < 40 || offsets.Max() - offsets.Min() <= 1))
         {
             await Task.Delay(25, deadline.Token);
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -102,7 +114,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         Directory.CreateDirectory(Path.Combine(cancelledTarget, "left"));
         var original = Path.Combine(cancelledTarget, selected[0]);
         File.WriteAllText(original, "Existing content survives Cancel");
-        var cancelledRun = ServiceLocator.Restore.RunAsync(Request(cancelledTarget), deadline.Token);
+        var cancelledRun = Start(cancelledTarget);
         var cancelling = await WaitForProgress(cancelledRun, cancelledTarget);
         var stop = main.GetVisualDescendants().OfType<Button>().Single(b =>
             Equals(b.Content, "Cancel") && ReferenceEquals(b.CommandParameter, cancelling));
@@ -168,7 +180,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
             Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(failedTarget, file))!);
             File.WriteAllText(Path.Combine(failedTarget, file), "Original survives a damaged repository");
         }
-        var failed = await ServiceLocator.Restore.RunAsync(Request(failedTarget), deadline.Token);
+        var failed = await Start(failedTarget);
         Assert.Equal(RestoreTerminalStatus.Error, failed.TerminalStatus);
         Assert.Equal(0, failed.RestoredCount);
         foreach (var file in selected)
@@ -178,6 +190,15 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         ctx.Driver.Pump();
         ctx.Report.RecordNote("Real failure control", "After the successful/cancelled cases, the fixture deliberately damaged the large content packs in its own disposable repository. Restic reported an error, zero files were promoted, both existing target files stayed unchanged, and the repository read lease was released only after the process stopped.");
         ctx.Report.RecordNote("Scope", "The bundled restic, run directly (U175), created the encrypted snapshot and restored the scattered selection with a per-backup limit. Every selected file matched; an overmatching bracket sibling and another unselected file were excluded. A real headless pointer click on Cancel cancelled the second run. No live cloud account was used.");
+        }
+        catch
+        {
+            deadline.Cancel();
+            foreach (var task in started)
+                try { await task; } catch { /* the failure being reported matters, not this one */ }
+            ctx.Driver.Pump();
+            throw;
+        }
 
         async Task<ActiveRestoreSession> WaitForProgress(Task<RestoreOutcome> task, string output)
         {
