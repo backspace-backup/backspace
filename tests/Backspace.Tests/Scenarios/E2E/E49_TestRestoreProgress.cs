@@ -165,7 +165,14 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
 
         var completedVerification = ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).LastVerifyUtc;
         var cancel = await Start(true);
-        await Intermediate(cancel);
+        // Every file at the 1 MiB/s limit takes about 20 s. Restic downloads
+        // its packs side by side, so on GitHub's Windows machines the bytes
+        // could all arrive at the end (0 until 18.7 s, then everything): Stop
+        // is pressed 2 s in, mid-download, whether or not bytes showed yet.
+        while (cancel.IsRunning && cancel.BytesRestored == 0 && DateTime.UtcNow - cancel.StartedUtc < TimeSpan.FromSeconds(2))
+        { await Task.Delay(10, deadline.Token); ctx.Driver.Pump(); }
+        Assert.True(cancel.IsRunning && cancel.BytesRestored < cancel.TotalBytes,
+            $"The full check must still be running to be stopped: {cancel.BytesRestored:N0} of {cancel.TotalBytes:N0} bytes, running {cancel.IsRunning}.");
         // Stopped with the card's Stop (U205).
         var stop = main.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "StopButton" && b.IsEffectivelyVisible);
         var atStop = $"{(DateTime.UtcNow - cancel.StartedUtc).TotalSeconds:0.0} s in, {cancel.BytesRestored:N0} of {cancel.TotalBytes:N0} bytes, running {cancel.IsRunning}";
