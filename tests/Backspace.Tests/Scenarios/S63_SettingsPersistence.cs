@@ -51,7 +51,7 @@ public sealed class S63_SettingsPersistence : ScenarioBase
             // even without a manual Save or another unrelated settings edit.
             var provider = view.FindControl<ComboBox>("MailProviderPicker")!;
             await Reveal(provider);
-            provider.Focus(); Press(PhysicalKey.ArrowDown);
+            await FocusOn(provider); Press(PhysicalKey.ArrowDown);
             Assert.Equal(MailProvider.Mailgun, vm.MailProvider);
             Assert.Equal(MailProvider.Mailgun, ReadSaved().Mail.Provider);
             await Type("MailgunDomainField", "mail.example.test");
@@ -102,7 +102,7 @@ public sealed class S63_SettingsPersistence : ScenarioBase
             await Type("MailgunDomainField", "sandboxabc123.mailgun.org");
             Assert.True(view.FindControl<TextBox>("MailSenderField")!.IsReadOnly);
             Assert.Equal("backspace@sandboxabc123.mailgun.org", vm.MailFrom);
-            await Reveal(provider); provider.Focus(); Press(PhysicalKey.ArrowUp);
+            await Reveal(provider); await FocusOn(provider); Press(PhysicalKey.ArrowUp);
             Assert.Equal(MailProvider.Resend, ReadSaved().Mail.Provider);
             Assert.False(view.FindControl<TextBox>("MailSenderField")!.IsReadOnly);
             Assert.Equal("onboarding@resend.dev", vm.MailFrom);
@@ -110,14 +110,14 @@ public sealed class S63_SettingsPersistence : ScenarioBase
             // Round trips (owner, 9 December 2026): a sender Backspace filled
             // in never follows to a route that can't send from it, and one
             // the person typed is never cleared.
-            provider.Focus(); Press(PhysicalKey.ArrowDown);
+            await FocusOn(provider); Press(PhysicalKey.ArrowDown);
             Assert.Equal(MailProvider.Mailgun, vm.MailProvider);
             Assert.Equal("backspace@sandboxabc123.mailgun.org", vm.MailFrom);
             await Type("MailgunDomainField", "mg.example.test");
             Assert.Equal("", vm.MailFrom);
-            provider.Focus(); Press(PhysicalKey.ArrowUp);
+            await FocusOn(provider); Press(PhysicalKey.ArrowUp);
             Assert.Equal("onboarding@resend.dev", vm.MailFrom);
-            provider.Focus(); Press(PhysicalKey.ArrowDown);
+            await FocusOn(provider); Press(PhysicalKey.ArrowDown);
             Assert.Equal(MailProvider.Mailgun, ReadSaved().Mail.Provider);
             Assert.Equal("", vm.MailFrom);
             Assert.True(string.IsNullOrEmpty(ReadSaved().Mail.FromAddress));
@@ -125,13 +125,13 @@ public sealed class S63_SettingsPersistence : ScenarioBase
             ctx.Snapshot(window, "mailgun-after-resend-sender-is-clean",
                 "Mailgun with its own domain after a trip through Resend: FROM is empty, not Resend's onboarding@resend.dev.");
             await Type("MailSenderField", "me@mg.example.test");
-            provider.Focus(); Press(PhysicalKey.ArrowUp);
+            await FocusOn(provider); Press(PhysicalKey.ArrowUp);
             Assert.Equal("me@mg.example.test", vm.MailFrom);
-            provider.Focus(); Press(PhysicalKey.ArrowDown);
+            await FocusOn(provider); Press(PhysicalKey.ArrowDown);
             Assert.Equal("me@mg.example.test", vm.MailFrom);
             await Type("MailgunDomainField", "sandboxabc123.mailgun.org");
             Assert.Equal("backspace@sandboxabc123.mailgun.org", vm.MailFrom);
-            provider.Focus(); Press(PhysicalKey.ArrowUp);
+            await FocusOn(provider); Press(PhysicalKey.ArrowUp);
             Assert.Equal(MailProvider.Resend, ReadSaved().Mail.Provider);
             Assert.Equal("onboarding@resend.dev", vm.MailFrom);
             await Type("MailSenderField", "owner@example.test");
@@ -204,12 +204,20 @@ public sealed class S63_SettingsPersistence : ScenarioBase
             async Task Type(string name, string text)
             {
                 var field = view.FindControl<TextBox>(name)!;
-                await Reveal(field); field.Focus();
+                await Reveal(field); await FocusOn(field);
                 Press(PhysicalKey.A, RawInputModifiers.Control);
                 Press(PhysicalKey.Delete);
                 if (text.Length > 0) window.KeyTextInput(text);
                 ctx.Driver.Pump();
                 Assert.Equal(text, field.Text ?? "");
+            }
+            // Focus could miss on GitHub's Linux machines (the arrow then
+            // changed nothing): it is asked again until the control has it.
+            async Task FocusOn(Control control)
+            {
+                for (var attempt = 0; attempt < 20 && !control.IsFocused; attempt++)
+                { window.Activate(); control.Focus(); await ctx.Driver.PumpAsync(50); }
+                Assert.True(control.IsFocused, control.Name + " must have the keyboard focus.");
             }
             void Press(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
             { window.KeyPressQwerty(key, modifiers); window.KeyReleaseQwerty(key, modifiers); ctx.Driver.Pump(); }

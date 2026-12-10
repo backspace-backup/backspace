@@ -202,15 +202,22 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
 
         async Task<ActiveRestoreSession> WaitForProgress(Task<RestoreOutcome> task, string output)
         {
+            // What was seen, and when, kept for the failure message: on GitHub's
+            // Windows machines the bytes sometimes all arrived at the end.
+            var seen = new System.Collections.Generic.List<string>();
+            var started = DateTime.UtcNow;
             while (!task.IsCompleted)
             {
                 ctx.Driver.Pump();
                 var session = ServiceLocator.ActiveRestores.Sessions.FirstOrDefault(s => s.TargetPath == output);
                 if (session is { IsRunning: true, BytesRestored: > 0 } && session.BytesRestored < session.TotalBytes) return session;
-                await Task.Delay(100, deadline.Token);
+                var now = session is null ? "no session" : $"{session.BytesRestored:N0}/{session.TotalBytes:N0}";
+                if (seen.Count == 0 || !seen[^1].EndsWith(" " + now, StringComparison.Ordinal))
+                    seen.Add($"{(DateTime.UtcNow - started).TotalSeconds:0.0}s {now}");
+                await Task.Delay(10, deadline.Token);
             }
             var outcome = await task;
-            throw new Xunit.Sdk.XunitException($"No intermediate progress arrived: {outcome.TerminalStatus}, {outcome.ErrorMessage}");
+            throw new Xunit.Sdk.XunitException($"No intermediate progress arrived: {outcome.TerminalStatus}, {outcome.ErrorMessage}; seen: {string.Join(", ", seen)}");
         }
     }
 }
