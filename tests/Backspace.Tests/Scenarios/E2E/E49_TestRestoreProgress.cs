@@ -95,6 +95,7 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
             var card = vm.Backups.Cards.Single(c => c.Id == backup.Id);
             while (card.IsRunning || card.IsVerifying) { await Task.Delay(50, deadline.Token); ctx.Driver.Pump(); }
         }
+        var downloadingShown = false;
         async Task Intermediate(ActiveRestoreSession session)
         {
             // What was seen, and when: on GitHub's Windows machines this check
@@ -106,8 +107,11 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
                 if (seen.Count == 0 || !seen[^1].EndsWith(" " + now, StringComparison.Ordinal))
                     seen.Add($"{(DateTime.UtcNow - session.StartedUtc).TotalSeconds:0.0}s {now}");
             }
-            while (session.IsRunning && (session.BytesRestored == 0 || session.BytesRestored >= session.TotalBytes))
-            { Note(); await Task.Delay(10, deadline.Token); ctx.Driver.Pump(); } // fast disks finish in a few steps
+            // Planned (total known) and still running. Restic downloads whole parts
+            // of the backup before writing any file, so the bytes can stay at 0 for
+            // most of the check (U357): that shows as downloading, not 0%.
+            while (session.IsRunning && (session.TotalBytes == 0 || session.BytesRestored >= session.TotalBytes))
+            { Note(); await Task.Delay(10, deadline.Token); ctx.Driver.Pump(); }
             Note();
             if (!session.IsRunning)
             {
@@ -121,7 +125,22 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
             }
             Assert.True(session.IsRunning, $"Ended after {(DateTime.UtcNow - session.StartedUtc).TotalSeconds:0.0} s, {session.BytesRestored:N0} of {session.TotalBytes:N0} bytes seen: "
                 + (session.ErrorMessage ?? session.Detail) + "; progress seen: " + string.Join(", ", seen));
-            Assert.InRange(session.PercentComplete, 0.00001, 0.99999);
+            if (session.BytesRestored == 0)
+            {
+                Assert.True(session.IsDownloadingFirstData && session.IsProgressIndeterminate);
+                // The card follows the session on its next update.
+                var card = vm.Backups.Cards.Single(c => c.Id == backup.Id);
+                var downloading = "Downloading the files to check…";
+                ctx.Driver.WaitFor(() => card.RunningActivityStep == downloading || session.BytesRestored > 0 || !session.IsRunning, 3000);
+                if (session.BytesRestored == 0 && session.IsRunning)
+                {
+                    Assert.Equal(downloading, card.RunningActivityStep);
+                    Assert.Equal(-1, card.RunningActivityPercent);
+                    if (!downloadingShown) ctx.Snapshot(main, "check-downloading", "Before restic has written anything, the card says Downloading the files to check… with a moving bar, not 0% (U357).");
+                    downloadingShown = true;
+                }
+            }
+            else Assert.InRange(session.PercentComplete, 0.00001, 0.99999);
         }
         TestRestoreJournal Latest() => Directory.GetFiles(Path.Combine(AppPaths.ConfigRoot, "test-restores"), "*.json")
             .Where(p => !Path.GetFileName(p).StartsWith("history-")).Select(p => JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(p))!)
@@ -165,14 +184,7 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
 
         var completedVerification = ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).LastVerifyUtc;
         var cancel = await Start(true);
-        // Every file at the 1 MiB/s limit takes about 20 s. Restic downloads
-        // its packs side by side, so on GitHub's Windows machines the bytes
-        // could all arrive at the end (0 until 18.7 s, then everything): Stop
-        // is pressed 2 s in, mid-download, whether or not bytes showed yet.
-        while (cancel.IsRunning && cancel.BytesRestored == 0 && DateTime.UtcNow - cancel.StartedUtc < TimeSpan.FromSeconds(2))
-        { await Task.Delay(10, deadline.Token); ctx.Driver.Pump(); }
-        Assert.True(cancel.IsRunning && cancel.BytesRestored < cancel.TotalBytes,
-            $"The full check must still be running to be stopped: {cancel.BytesRestored:N0} of {cancel.TotalBytes:N0} bytes, running {cancel.IsRunning}.");
+        await Intermediate(cancel);
         // Stopped with the card's Stop (U205).
         var stop = main.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "StopButton" && b.IsEffectivelyVisible);
         var atStop = $"{(DateTime.UtcNow - cancel.StartedUtc).TotalSeconds:0.0} s in, {cancel.BytesRestored:N0} of {cancel.TotalBytes:N0} bytes, running {cancel.IsRunning}";

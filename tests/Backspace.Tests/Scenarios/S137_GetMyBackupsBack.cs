@@ -240,9 +240,9 @@ public sealed class S137_GetMyBackupsBack : ScenarioBase
             var chosen = choice.AskAsync(owner);
             await ctx.Driver.PumpAsync(300);
             Assert.Contains("STUDY-PC last backed up 3d ago.", Texts(choice));
-            Assert.Contains("Backups run from here from now on, and STUDY-PC stops backing up. For a computer that replaces it, or the same one after reinstalling its system.", Texts(choice));
+            Assert.Contains("Backups run from here from now on, adding to the same history, and STUDY-PC stops backing up. For STUDY-PC itself after reinstalling its system, or a computer that replaces it.", Texts(choice));
             ctx.Snapshot(choice, "only get files back, or back up from here",
-                "\"This isn't the computer that backs up\": STUDY-PC last backed up 3d ago. Get my files back (for a borrowed or second computer) and Make this my computer (STUDY-PC stops backing up; for a computer that replaces it, or the same one after reinstalling its system).");
+                "\"Backspace was set up on STUDY-PC\": STUDY-PC last backed up 3d ago. Get my files back (for a borrowed or second computer) and Make this my computer (STUDY-PC stops backing up; for a computer that replaces it, or the same one after reinstalling its system).");
             Assert.True(ctx.Driver.ClickButton(choice, "Make this my computer"));
             await ctx.Driver.PumpAsync(100);
             Assert.Equal(OtherComputerWindow.Choice.TakeOver, await chosen);
@@ -278,21 +278,34 @@ public sealed class S137_GetMyBackupsBack : ScenarioBase
             ctx.Report.RecordNote("Old laptop", "After NEW-LAPTOP took over and backed up, STUDY-PC's next copy update found the newer claim at the destination: STUDY-PC only restores, and the copy was left as NEW-LAPTOP wrote it.");
 
             // ---- The same computer, its system reinstalled and its files put back by hand
-            // (the Backspace folder copied too): recognised, and carrying on is offered first. ----
+            // (the Backspace folder copied too): the same question and the same two choices,
+            // Make this my computer first, with one line saying why. ----
             var reinstalled = new OtherComputerWindow("STUDY-PC", [], ServiceLocator.Config.Current, thisComputer: "study-pc");
-            Assert.True(reinstalled.LooksReinstalled);
+            Assert.True(reinstalled.SameName);
             var answer = reinstalled.AskAsync(owner);
             await ctx.Driver.PumpAsync(300);
-            Assert.Contains("Is this STUDY-PC, with its system reinstalled?", Texts(reinstalled));
+            Assert.Contains("Backspace was set up on STUDY-PC", Texts(reinstalled));
+            Assert.Contains("This computer is also called STUDY-PC: if you reinstalled it, choose Make this my computer.", Texts(reinstalled));
             var options = reinstalled.GetVisualDescendants().OfType<Button>().Where(b => b.Name is "TakeOverOption" or "RestoreOnlyOption").ToList();
-            Assert.Equal(["TakeOverOption", "RestoreOnlyOption"], options.Select(o => o.Name)); // Carrying on first.
+            Assert.Equal(["TakeOverOption", "RestoreOnlyOption"], options.Select(o => o.Name)); // Make this my computer first.
             ctx.Snapshot(reinstalled, "the same computer, reinstalled",
-                "\"Is this STUDY-PC, with its system reinstalled?\": Backspace was set up on STUDY-PC and every folder it backs up is here; a reinstalled system counts as a new computer, so Backspace asks once. First: Yes, carry on backing up from here; then: No, only get files back here.");
-            Assert.True(ctx.Driver.ClickButton(reinstalled, "Yes, carry on backing up from here"));
+                "\"Backspace was set up on STUDY-PC\", when it last backed up, and: this computer is also called STUDY-PC, if you reinstalled its system choose Make this my computer. The same two choices as always, Make this my computer first.");
+            Assert.True(ctx.Driver.ClickButton(reinstalled, "Make this my computer"));
             await ctx.Driver.PumpAsync(100);
             Assert.Equal(OtherComputerWindow.Choice.TakeOver, await answer);
-            // A computer with another name, or with folders missing, gets the usual question.
-            Assert.False(new OtherComputerWindow("STUDY-PC", [], ServiceLocator.Config.Current, thisComputer: "NEW-LAPTOP").LooksReinstalled);
+            // Another name: the same question and choices, Get my files back first, no hint, no warning.
+            var other = new OtherComputerWindow("STUDY-PC", [], ServiceLocator.Config.Current, thisComputer: "NEW-LAPTOP",
+                nowUtc: DateTime.UtcNow);
+            Assert.False(other.SameName);
+            var otherAnswer = other.AskAsync(owner);
+            await ctx.Driver.PumpAsync(300);
+            Assert.Contains("Backspace was set up on STUDY-PC", Texts(other));
+            Assert.DoesNotContain("also called", Texts(other));
+            Assert.DoesNotContain("still in use", Texts(other));
+            Assert.Equal(["RestoreOnlyOption", "TakeOverOption"], other.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.Name is "TakeOverOption" or "RestoreOnlyOption").Select(o => o.Name));
+            other.Close();
+            Assert.Equal(OtherComputerWindow.Choice.RestoreOnly, await otherAnswer);
 
             // Its saved passwords, copied with the folder, are locked on the reinstalled system. Nobody
             // wrote that password down: "I don't remember it" starts new ones, keeping the old file.

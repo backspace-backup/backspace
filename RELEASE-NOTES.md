@@ -1,4 +1,10 @@
-## What's new in 1.6.1
+## What's new in 1.6.2
+
+- **Restores no longer sit at 0% while downloading.** The engine downloads your backup in parts of up to 16 MB before writing any file from them, so on a slow or limited connection a restore could show 0% for most of its time. Until the first files are written, the bar now moves and says **Downloading from** the destination; then it shows the percentage written. Restore checks say **Downloading the files to check**.
+- **The other-computer question is simpler.** It always offers the same two choices, **Get my files back** and **Make this my computer**, and says when the other computer last backed up. When this computer has the same name as the one that backed up (likely the same computer, reinstalled), Make this my computer comes first, with one line saying why.
+- **Installing .NET when it is missing is sturdier.** Setup's messages stay on top after Windows' approval prompt, Microsoft's installer starts from its own temporary folder, and each step is written to `Backspace.config\logs\runtime-setup.log` beside the program, so a setup that stops without a message can be explained.
+
+### From 1.6.1
 
 - **Getting your backups back never asks a password you didn't write down.** The settings copy kept with your backups is now locked the way those backups are: backups without a password give a copy that opens straight away, and backups with a password give a copy locked with that same password, the one you need to restore them anyway. The saved-passwords password is no longer needed: if you remember it, typing it brings back your other sign-ins and passwords at once; otherwise Backspace asks for each the first time it's needed. A copy is now kept for every backup, whether or not your saved passwords have a password.
 - **"I don't remember it" when Backspace asks for your saved-passwords password.** On a new or reinstalled computer, the window now offers to start new saved passwords, keeping the old file, and lists what will be asked again.

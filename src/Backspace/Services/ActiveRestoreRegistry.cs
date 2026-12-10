@@ -227,12 +227,23 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
     public Task Completion => CompletionSource.Task;
     public bool IsComplete => !IsRunning;
     public string OpenActionLabel => IsRunning ? "View progress →" : "View results →";
-    public bool IsProgressIndeterminate => IsRunning && !IsPaused && TotalBytes == 0 && RestoredCount == 0;
+    /// <summary>Restic knows what to restore but hasn't written anything yet:
+    /// it downloads whole blocks of the backup (packs, up to 16 MiB, several
+    /// at once) before writing any file from them, and counts only what it
+    /// wrote. On a slow or limited connection that is most of a small restore,
+    /// so it shows as downloading rather than 0% (U357).</summary>
+    public bool IsDownloadingFirstData => IsRunning && !IsPaused && !TransferFinished && TotalBytes > 0 && BytesRestored == 0 && RestoredCount == 0;
+    /// <summary>A check names no destination here: its card already shows
+    /// where it reads from, and its session spans every destination.</summary>
+    public string DownloadingLabel => IsTestRestore ? "Downloading the files to check…" : $"Downloading from {DestinationName}…";
+    public bool IsProgressIndeterminate => IsRunning && !IsPaused && ((TotalBytes == 0 && RestoredCount == 0) || IsDownloadingFirstData);
     public double PercentComplete => TotalBytes > 0 ? Math.Clamp((double)BytesRestored / TotalBytes, 0, 1)
         : TotalFiles == 0 ? 0 : Math.Clamp((double)RestoredCount / TotalFiles, 0, 1);
-    public string ProgressLabel => IsTestRestore ? $"{RestoredCount:N0} of {TotalFiles:N0} files checked · {BytesRestored / 1048576d:N1} / {TotalBytes / 1048576d:N1} MiB" : TotalFiles == 0 ? (IsRunning ? "Preparing restore…" : $"{RestoredCount} files recovered") : IsProgressIndeterminate
+    public string ProgressLabel => IsTestRestore ? $"{RestoredCount:N0} of {TotalFiles:N0} files checked · {BytesRestored / 1048576d:N1} / {TotalBytes / 1048576d:N1} MiB" : TotalFiles == 0 ? (IsRunning ? "Preparing restore…" : $"{RestoredCount} files recovered") : IsDownloadingFirstData
+        ? $"{TotalFiles:N0} files to restore · they appear as each part of the backup arrives"
+        : IsProgressIndeterminate
         ? $"Restoring {TotalFiles} files · final counts pending" : $"{RestoredCount} of {TotalFiles} files";
-    public string StatusLabel => IsCancelling && IsRunning ? "Cancelling…" : IsPaused ? "Paused" : IsPausing ? "Pausing…" : TransferFinished && IsRunning ? "Finishing restore…" : IsProgressIndeterminate ? (IsTestRestore ? "Preparing check…" : "Restoring…") : IsRunning ? $"{(IsTestRestore ? "Checking" : "Restoring")} {(int)(PercentComplete * 100)}%" : Status switch
+    public string StatusLabel => IsCancelling && IsRunning ? "Cancelling…" : IsPaused ? "Paused" : IsPausing ? "Pausing…" : TransferFinished && IsRunning ? "Finishing restore…" : IsDownloadingFirstData ? DownloadingLabel : IsProgressIndeterminate ? (IsTestRestore ? "Preparing check…" : "Restoring…") : IsRunning ? $"{(IsTestRestore ? "Checking" : "Restoring")} {(int)(PercentComplete * 100)}%" : Status switch
     {
         RestoreTerminalStatus.Success => "Done",
         RestoreTerminalStatus.Warning => "Done with warnings",

@@ -48,7 +48,7 @@ public sealed class S124_OtherComputer : ScenarioBase
             var answer = window.AskAsync(owner);
             await ctx.Driver.PumpAsync(300);
             ctx.Snapshot(window, "the question",
-                "\"This isn't the computer that backs up\", \"Backspace backs up from STUDY-PC. Your backups are safe.\", then two large choices: Get my files back, and Make this my computer.");
+                "\"Backspace was set up on STUDY-PC\", \"Your backups are safe. Choose what this computer does with them: a reinstalled system counts as another computer.\", when it last backed up, then two large choices: Get my files back, and Make this my computer.");
             Assert.True(ctx.Driver.ClickButton(window, "Get my files back"));
             await ctx.Driver.PumpAsync(100);
             Assert.Equal(OtherComputerWindow.Choice.RestoreOnly, await answer);

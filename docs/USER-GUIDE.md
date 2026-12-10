@@ -973,6 +973,13 @@ into place only when the restore finishes. The restore's progress, both in the
 wizard and on its **Restores** card, names that folder and offers **Open
 folder** so you can watch files arrive. Those files aren't final yet: if you
 cancel, the folder is deleted. The line disappears once the restore finishes.
+
+The engine downloads your backup in parts of up to 16 MB, several at a time,
+and writes files only once a whole part has arrived. Until the first files are
+written, the bar moves and says **Downloading from** the destination, rather
+than 0%; then it shows the percentage written, which rises in steps as parts
+arrive. On a slow or limited connection a small restore can be downloading for
+most of its time. A restore check says **Downloading the files to check**.
 Restore checks don't show it; they check copies in Backspace's own folder.
 
 ## Browsing and mounting snapshots
@@ -1359,17 +1366,16 @@ computer, a new laptop after a theft or a borrowed one, it first asks:
   backing it up (what was backed up can still be restored). A backup is never
   left without a folder. Folders that exist are left as they are.
 
-The question also says when the other computer last backed up; when that was
-in the last two days, it adds: if that computer is still in use, choose Get
-my files back. The computer that backed up before, if it comes back, only
-restores until it is chosen again with the same button.
+The question also says when the other computer last backed up. The
+computer that backed up before, if it comes back, only restores until it is
+chosen again with the same button.
 
 Reinstalling Windows or Linux counts as another computer (a Mac keeps its
-identity). When you put your files back yourself and copied the Backspace
-folder too, Backspace recognises the likely case: this computer has the same
-name and every backed-up folder is here. It then asks **Is this STUDY-PC,
-with its system reinstalled?** and offers **Yes, carry on backing up from
-here** first: backups continue into the same history, nothing else to answer.
+identity), so Backspace always asks this question once, even when you put your
+files back yourself and copied the Backspace folder too. Then choose **Make
+this my computer**: backups continue into the same history. When this computer
+has the same name as the one that backed up, Backspace lists that choice first
+and says why.
 On a new computer whose files aren't back yet, the usual order is: install
 Dropbox (or copy the folder), open Backspace, choose **Get my files back**,
 restore your files to their original places, then choose **Make this my
