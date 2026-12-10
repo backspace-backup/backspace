@@ -61,6 +61,16 @@ public sealed partial class FileSystemNode : ObservableObject
     /// </summary>
     public bool ExplicitlyTicked { get; private set; }
 
+    /// <summary>Whether this folder itself is in the backup: ticked by the
+    /// person, by a tick above it, or by the backup it was opened with.
+    /// Unticking every folder inside it leaves it partly ticked, never
+    /// unticked: its own files and folders added later are still backed up
+    /// (owner, 10 December 2026, U359: "I want to select FTP but not the CCTV
+    /// subfolder"). A box ticked only because everything inside it was
+    /// ticked one by one doesn't count.</summary>
+    private bool? _included;
+    internal bool SelfIncluded => _included ?? (Presets?.Includes(Path) ?? false);
+
     /// <summary>
     /// Paths the picker was opened with that should be auto-ticked when
     /// the matching node materialises during lazy expansion. Carries
@@ -153,8 +163,8 @@ public sealed partial class FileSystemNode : ObservableObject
         // unusual on a user click (tri-state cycle never lands there
         // in our usage) and we leave the flag alone.
         UserSet = true;
-        if (value == true) ExplicitlyTicked = true;
-        else if (value == false) ExplicitlyTicked = false;
+        if (value == true) { ExplicitlyTicked = true; _included = true; }
+        else if (value == false) { ExplicitlyTicked = false; _included = false; }
 
         // Propagate DOWN: parent changing to true/false sets every
         // descendant to the same concrete value. null is a read-only UI
@@ -176,6 +186,7 @@ public sealed partial class FileSystemNode : ObservableObject
         // a folder ticked, then unticked with its parent, is no longer a
         // pick of its own when the parent is ticked again.
         ExplicitlyTicked = false;
+        if (value is { } included) _included = included;
         if (IsChecked == value) return;
         _suppressPropagation = true;
         IsChecked = value;
@@ -186,6 +197,7 @@ public sealed partial class FileSystemNode : ObservableObject
     /// <summary>Set without either up- or down-propagation (used by picker VM seeding).</summary>
     public void SetCheckedWithoutPropagation(bool? value)
     {
+        if (value is { } included) _included = included;
         _suppressPropagation = true;
         IsChecked = value;
         _suppressPropagation = false;
@@ -201,6 +213,7 @@ public sealed partial class FileSystemNode : ObservableObject
         _suppressPropagation = true;
         IsChecked = state;
         ExplicitlyTicked = true;
+        _included = true;
         _suppressPropagation = false;
     }
 
@@ -220,7 +233,9 @@ public sealed partial class FileSystemNode : ObservableObject
             if (c.IsChecked != false) allFalse = false;
             if (!allTrue && !allFalse) break;
         }
-        bool? newState = allTrue ? true : (allFalse ? false : null);
+        // Every folder inside unticked: still partly ticked when this folder
+        // itself is in the backup (U359), unticked only when it never was.
+        bool? newState = allTrue ? true : (allFalse && !SelfIncluded ? false : null);
         // Every folder inside unticked: this folder is no longer a pick, so
         // ticking one of them later makes that one a source (U302).
         if (newState == false) ExplicitlyTicked = false;
@@ -416,6 +431,15 @@ internal sealed class PickerPresets
             return (Excluded.Any(e => Under(e, key)) ? null : true, exact);
         }
         return (Sources.Any(s => Under(s, key)) ? null : false, false);
+    }
+
+    /// <summary>The folder is in the backup it was opened with: a source,
+    /// or inside one and not left out.</summary>
+    public bool Includes(string path)
+    {
+        var key = FileSystemNode.NormalizeForCompare(path);
+        if (Sources.Contains(key)) return true;
+        return Sources.Any(s => Under(key, s)) && !Excluded.Any(e => e.Equals(key, StringComparison.OrdinalIgnoreCase) || Under(key, e));
     }
 
     internal static bool Under(string child, string parent)

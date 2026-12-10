@@ -202,8 +202,60 @@ public class SourceTreePickerExclusionTests
         Assert.Empty(excluded);
     }
 
+    /// <summary>U359 (owner, 10 December 2026): "I want to select FTP but not
+    /// the CCTV subfolder but if I untick CCTV it also excludes the whole FTP".
+    /// Unticking every folder inside a ticked one leaves it partly ticked: it
+    /// stays the source, its own files and later folders are backed up.</summary>
     [Fact]
-    public void EveryFolderUntickedOneByOne_ThenOneTicked_MakesThatOneTheSource()
+    public void UntickingTheOnlyFolderInsideATickedOne_KeepsItTicked_AndLeavesOutOnlyThatFolder()
+    {
+        using var ws = new TempWorkspace("u359-ftp-cctv");
+        var top = Fixture(ws, Path.Combine("Documents", "FTP", "CCTV", "Camera1"), Path.Combine("Documents", "Crafty"));
+        File.WriteAllText(Path.Combine(top, "Documents", "FTP", "upload.txt"), "kept");
+        var vm = new SourceTreePickerViewModel(Array.Empty<string>());
+        var root = Root(vm, top);
+        var documents = Child(root, "Documents");
+        var ftp = Child(documents, "FTP");
+        ftp.IsChecked = true;
+        var cctv = Child(ftp, "CCTV");
+        cctv.IsChecked = false;
+        Assert.Null(ftp.IsChecked); // Partly ticked, not unticked.
+        Assert.Null(documents.IsChecked);
+
+        var (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { ftp.Path }, sources);
+        Assert.Equal(new[] { cctv.Path }, excluded);
+        var filters = PickerExclusions.With("", excluded);
+        Assert.True(BackedUp(sources, filters, Path.Combine(ftp.Path, "upload.txt")));
+        Assert.True(BackedUp(sources, filters, Path.Combine(ftp.Path, "Added later", "new.txt")));
+        Assert.False(BackedUp(sources, filters, Path.Combine(cctv.Path, "Camera1", "clip.mp4")));
+        Assert.False(BackedUp(sources, filters, Path.Combine(top, "Documents", "Crafty", "x.txt")));
+
+        // The same with FTP ticked through Documents: Documents stays the source.
+        var vm2 = new SourceTreePickerViewModel(Array.Empty<string>());
+        var documents2 = Child(Root(vm2, top), "Documents");
+        documents2.IsChecked = true;
+        Child(Child(documents2, "FTP"), "CCTV").IsChecked = false;
+        Assert.Null(Child(documents2, "FTP").IsChecked);
+        var (sources2, excluded2) = Confirm(vm2);
+        Assert.Equal(new[] { documents2.Path }, sources2);
+        Assert.Equal(new[] { cctv.Path }, excluded2);
+
+        // Negative: a folder never ticked is unticked again when the one folder
+        // ticked inside it is unticked; nothing is backed up.
+        var vm3 = new SourceTreePickerViewModel(Array.Empty<string>());
+        var ftp3 = Child(Child(Root(vm3, top), "Documents"), "FTP");
+        var cctv3 = Child(ftp3, "CCTV");
+        cctv3.IsChecked = true;
+        Assert.True(ftp3.IsChecked);
+        cctv3.IsChecked = false;
+        Assert.False(ftp3.IsChecked);
+        vm3.ConfirmCommand.Execute(null);
+        Assert.True(vm3.Result is null or { Count: 0 });
+    }
+
+    [Fact]
+    public void EveryFolderUntickedOneByOne_KeepsTheTickedFolder_AndTickingOneBackDropsItsRule()
     {
         using var ws = new TempWorkspace("u302-all-unticked");
         var top = Fixture(ws, "A", "B");
@@ -212,11 +264,11 @@ public class SourceTreePickerExclusionTests
         root.IsChecked = true;
         Child(root, "A").IsChecked = false;
         Child(root, "B").IsChecked = false;
-        Assert.False(root.IsChecked);
+        Assert.Null(root.IsChecked); // Still ticked itself (U359).
         Child(root, "B").IsChecked = true;
         var (sources, excluded) = Confirm(vm);
-        Assert.Equal(new[] { Path.Combine(top, "B") }, sources);
-        Assert.Empty(excluded);
+        Assert.Equal(new[] { top }, sources);
+        Assert.Equal(new[] { Path.Combine(top, "A") }, excluded);
     }
 
     [Fact]
