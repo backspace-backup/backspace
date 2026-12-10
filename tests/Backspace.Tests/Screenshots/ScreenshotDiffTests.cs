@@ -191,6 +191,9 @@ public class ScreenshotDiffTests
     /// </summary>
     private const int PerPixelTolerance = 8;
 
+    private static readonly DateTime RunStartedUtc =
+        System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime();
+
     [Fact]
     public void AllScreenshots_MatchBaselineWithinTolerance()
     {
@@ -234,6 +237,13 @@ public class ScreenshotDiffTests
             // Skip prior-run diff PNGs that may still be sitting in the
             // current dir (older versions of this test wrote them here).
             if (name.Contains("-diff", StringComparison.Ordinal)) continue;
+            // The screenshots folder is in Git: a checkout holds the last
+            // committed render of every picture until this run's generator
+            // replaces it. Comparing that old copy failed on GitHub when this
+            // check ran first (main-window-sidebar.png, 10 December 2026).
+            // Each generator compares its own fresh render; this sweep looks
+            // only at pictures written by this run.
+            if (File.GetLastWriteTimeUtc(currentPath) < RunStartedUtc) continue;
 
             var baselinePath = Path.Combine(baselineDir, name);
 
