@@ -25,8 +25,16 @@ It downloads the pinned official Microsoft installer, checks its SHA-512
 against Microsoft's release metadata and verifies its Windows signature.
 The verified file remains locked against modification or replacement until
 the installer exits; verification and elevation cannot use different bytes.
-The installer runs with `/install /passive /norestart`; Windows may request
-administrator approval. After success, Backspace starts again without
+The installer runs with `/install /passive /norestart`, started from its own
+temporary folder (an elevated process cannot see a user's mapped network
+drives) on a thread with COM initialized, as ShellExecuteEx requires. Windows
+asks for administrator approval; Backspace itself never runs elevated for this.
+Setup's messages open on top of other windows, because after the approval
+prompt and the installer Backspace no longer has the foreground. Each step
+and its Windows error code is appended to
+`Backspace.config\logs\runtime-setup.log` beside the program, so a setup that
+stops without a visible message can be explained afterwards (U358). Only an
+interactive launch writes it. After success, Backspace starts again without
 moving its executable or changing its data. A retry marker prevents repeated
 automatic setup if installation completes but the runtime still cannot load.
 Downloads and installers are disposable and removed after the attempt.
