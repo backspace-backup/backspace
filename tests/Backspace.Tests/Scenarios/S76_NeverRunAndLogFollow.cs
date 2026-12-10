@@ -95,6 +95,9 @@ public sealed class S76_NeverRunAndLogFollow : ScenarioBase
         await ctx.Driver.PumpAsync(200);
         var view = host.GetVisualDescendants().OfType<LogsView>().Single();
         view.FindControl<ComboBox>("BackupPicker")!.SelectedItem = ran.Name;
+        // GitHub's Macs can take longer than a fixed pause to load the
+        // backup's runs and select the latest.
+        ctx.Driver.WaitFor(() => main.Logs.SelectedRun?.Id == record.Id, 10_000);
         await ctx.Driver.PumpAsync(300);
         Assert.Equal(record.Id, main.Logs.SelectedRun?.Id);
         var scroll = view.FindControl<ScrollViewer>("LogScroll")!;
