@@ -61,13 +61,24 @@ public sealed class ActiveRestoreRegistry
         return session;
     }
 
+    /// <param name="downloaded">Read from the destination so far by the current
+    /// restic run, of <paramref name="downloadTotal"/> (restic patch 0006, U357; 0
+    /// when restic does not say).</param>
+    /// <param name="progressBytes">How far the restore has come, when it is more
+    /// than <paramref name="bytesRestored"/> (<see cref="RestoreProgressMath"/>).</param>
     public void UpdateProgress(ActiveRestoreSession session, int totalFiles,
-        int filesRestored, long totalBytes, long bytesRestored) => MarshalToUi(() =>
+        int filesRestored, long totalBytes, long bytesRestored,
+        long downloaded = 0, long downloadTotal = 0, long? progressBytes = null) => MarshalToUi(() =>
     {
         session.TotalFiles = Math.Max(session.TotalFiles, totalFiles);
         session.RestoredCount = filesRestored;
+        var sameTotal = session.TotalBytes == totalBytes;
         session.TotalBytes = totalBytes;
         session.BytesRestored = bytesRestored;
+        // Never backwards: after Pause and Resume restic counts its download from 0 again.
+        var progressed = progressBytes ?? RestoreProgressMath.Blend(bytesRestored, totalBytes, downloaded, downloadTotal);
+        session.ProgressBytes = sameTotal && progressBytes != 0 ? Math.Max(session.ProgressBytes, progressed) : progressed;
+        session.RecordDownload(downloaded, downloadTotal);
         session.RaiseChanged();
     });
 
@@ -121,7 +132,7 @@ public sealed class ActiveRestoreRegistry
             : control.RollbackRequired ? "Restore could not finish. This attempt's output was removed; open the restore results for details."
             : session.TransferError);
         if (control.WasCancelled || control.RollbackRequired)
-            UpdateProgress(session, session.TotalFiles, 0, session.TotalBytes, 0);
+            UpdateProgress(session, session.TotalFiles, 0, session.TotalBytes, 0, progressBytes: 0);
         End(session, status, error);
     }
 
@@ -233,17 +244,51 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
     /// wrote. On a slow or limited connection that is most of a small restore,
     /// so it shows as downloading rather than 0% (U357).</summary>
     public bool IsDownloadingFirstData => IsRunning && !IsPaused && !TransferFinished && TotalBytes > 0 && BytesRestored == 0 && RestoredCount == 0;
+    /// <summary>Read from the destination so far by the current restic run,
+    /// and in all (restic patch 0006, U357). 0 when restic does not say: the
+    /// official restic on Windows on ARM.</summary>
+    public long BytesDownloaded { get; private set; }
+    public long DownloadTotal { get; private set; }
+    /// <summary>Bytes per second over the last few seconds; 0 until known.</summary>
+    public double DownloadSpeed { get; private set; }
+    /// <summary>How far the restore has come, in bytes of <see cref="TotalBytes"/>
+    /// (<see cref="RestoreProgressMath"/>).</summary>
+    public long ProgressBytes { get; set; }
+    private readonly System.Collections.Generic.List<(long Tick, long Bytes)> _downloadSamples = new();
+    internal void RecordDownload(long downloaded, long total, long? nowTick = null)
+    {
+        var now = nowTick ?? Environment.TickCount64;
+        // A new restic run (the next destination, or after Resume) counts from 0 again.
+        if (downloaded < BytesDownloaded || total != DownloadTotal) { _downloadSamples.Clear(); DownloadSpeed = 0; }
+        BytesDownloaded = Math.Max(0, downloaded); DownloadTotal = Math.Max(0, total);
+        _downloadSamples.Add((now, BytesDownloaded));
+        // The oldest sample kept is the last one at least 10 s old: the speed is over the last 10 s or more.
+        while (_downloadSamples.Count > 1 && now - _downloadSamples[1].Tick >= 10_000) _downloadSamples.RemoveAt(0);
+        var first = _downloadSamples[0];
+        DownloadSpeed = now - first.Tick >= 2_000 ? (BytesDownloaded - first.Bytes) * 1000d / (now - first.Tick) : DownloadSpeed;
+        if (DownloadTotal == 0) DownloadSpeed = 0;
+    }
+    /// <summary>restic is still reading the backup from the destination: with
+    /// its counts until all has arrived, without them until the first bytes
+    /// are written.</summary>
+    public bool IsDownloading => IsRunning && !IsPaused && !TransferFinished
+        && (DownloadTotal > 0 ? BytesDownloaded < DownloadTotal : IsDownloadingFirstData);
     /// <summary>A check names no destination here: its card already shows
-    /// where it reads from, and its session spans every destination.</summary>
-    public string DownloadingLabel => IsTestRestore ? "Downloading the files to check…" : $"Downloading from {DestinationName}…";
-    public bool IsProgressIndeterminate => IsRunning && !IsPaused && ((TotalBytes == 0 && RestoredCount == 0) || IsDownloadingFirstData);
-    public double PercentComplete => TotalBytes > 0 ? Math.Clamp((double)BytesRestored / TotalBytes, 0, 1)
+    /// where it reads from, and its session spans every destination.
+    /// "Downloading from Google Drive · 120 MB of 400 MB · 2.1 MB/s · about 2m left".</summary>
+    public string DownloadingLabel => DownloadTotal <= 0
+        ? (IsTestRestore ? "Downloading the files to check…" : $"Downloading from {DestinationName}…")
+        : (IsTestRestore ? "Downloading the files to check" : $"Downloading from {DestinationName}")
+            + $" · {HumanFormat.Size(Math.Min(BytesDownloaded, DownloadTotal))} of {HumanFormat.Size(DownloadTotal)}"
+            + (DownloadSpeed > 0 ? $" · {HumanFormat.Size((long)DownloadSpeed)}/s · about {HumanFormat.Rough(TimeSpan.FromSeconds(Math.Max(0, DownloadTotal - BytesDownloaded) / DownloadSpeed))} left" : "");
+    public bool IsProgressIndeterminate => IsRunning && !IsPaused && ((TotalBytes == 0 && RestoredCount == 0) || (IsDownloadingFirstData && DownloadTotal <= 0));
+    public double PercentComplete => TotalBytes > 0 ? Math.Clamp((double)Math.Max(BytesRestored, ProgressBytes) / TotalBytes, 0, 1)
         : TotalFiles == 0 ? 0 : Math.Clamp((double)RestoredCount / TotalFiles, 0, 1);
     public string ProgressLabel => IsTestRestore ? $"{RestoredCount:N0} of {TotalFiles:N0} files checked · {BytesRestored / 1048576d:N1} / {TotalBytes / 1048576d:N1} MiB" : TotalFiles == 0 ? (IsRunning ? "Preparing restore…" : $"{RestoredCount} files recovered") : IsDownloadingFirstData
         ? $"{TotalFiles:N0} files to restore · they appear as each part of the backup arrives"
         : IsProgressIndeterminate
         ? $"Restoring {TotalFiles} files · final counts pending" : $"{RestoredCount} of {TotalFiles} files";
-    public string StatusLabel => IsCancelling && IsRunning ? "Cancelling…" : IsPaused ? "Paused" : IsPausing ? "Pausing…" : TransferFinished && IsRunning ? "Finishing restore…" : IsDownloadingFirstData ? DownloadingLabel : IsProgressIndeterminate ? (IsTestRestore ? "Preparing check…" : "Restoring…") : IsRunning ? $"{(IsTestRestore ? "Checking" : "Restoring")} {(int)(PercentComplete * 100)}%" : Status switch
+    public string StatusLabel => IsCancelling && IsRunning ? "Cancelling…" : IsPaused ? "Paused" : IsPausing ? "Pausing…" : TransferFinished && IsRunning ? "Finishing restore…" : IsDownloading ? DownloadingLabel : IsProgressIndeterminate ? (IsTestRestore ? "Preparing check…" : "Restoring…") : IsRunning ? $"{(IsTestRestore ? "Checking" : "Restoring")} {(int)(PercentComplete * 100)}%" : Status switch
     {
         RestoreTerminalStatus.Success => "Done",
         RestoreTerminalStatus.Warning => "Done with warnings",

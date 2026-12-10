@@ -1918,7 +1918,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // produce inconsistent metadata or break the cell's repo dir
         // assumptions. Editor stays open with the user's changes intact;
         // they can retry once the run finishes.
-        if (!IsNew && ServiceLocator.Orchestrator.IsRunning(Working.Id))
+        if (!IsNew && (ServiceLocator.Orchestrator.IsRunning(Working.Id) || !HoldsSettings))
         {
             // Tailor the message: a plain Save tells the user to wait;
             // Save & Run additionally hints that they need to Stop the
@@ -2255,6 +2255,12 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     /// per-Apply rotation in
     /// <see cref="ComputeSavingsEstimateAsync"/>.</summary>
     public void Dispose()
+    {
+        StopSessionTimer();
+        DisposeWork();
+    }
+
+    private void DisposeWork()
     {
         foreach (var cts in new[] { _savingsCts, _suggestionsCts, _leftOutCts })
         {

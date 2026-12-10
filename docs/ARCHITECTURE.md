@@ -1163,6 +1163,17 @@ only those files has no vault, and the first save asks for a password.
   browsing and a restore leave no restic or rclone running. The password
   reaches restic only through its environment, never its command line or the
   transcript.
+- A backup's settings and its runs never overlap (U362), across the window,
+  the service and the command line. `BackupSettingsGuard` keeps, per backup,
+  an edit gate (held by Edit backup settings while it can change them, through
+  `BackupEditSession`) and use slots (one held by each backup, check or cleanup
+  from before it reads the settings until it has ended, checks after a backup
+  included). A run passes through the edit gate to take its slot; the editor
+  takes the edit gate and then looks at the slots. A run due meanwhile waits
+  (`UseAsync`) and then reads the saved settings (`RefreshBackupAfterAdmissionAsync`);
+  the schedule leaves it due (`EditorOpen`) so other backups run. An editor
+  opened during a run is read-only until the slots are free, even after a
+  forced finalise. `BackupSettingsGuardTests` and S139 check both orders.
 - Config file reads and writes must be **atomic** (write to `.tmp`,
   rename) — a scheduled run losing config due to a power cut is
   unacceptable. Same applies to `rclone.conf`, maintenance.json and the

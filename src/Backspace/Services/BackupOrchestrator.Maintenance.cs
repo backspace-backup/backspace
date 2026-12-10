@@ -302,6 +302,14 @@ public sealed partial class BackupOrchestrator
             return aggregate;
         }
 
+        // Never while the settings are open for editing (U362); held to the end.
+        IDisposable use;
+        try { use = await UseSettingsAsync(backup, kind == RunKind.Prune ? "cleanup" : "check", ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return Ended(BackupRunStatus.Skipped, $"{action} was cancelled before it could start."); }
+        catch (Exception ex) { return await ReportAdmissionFailureAsync(backup, kind, ex,
+            "Backspace could not check whether this backup's settings are being edited. No repository work was started."); }
+        using var settingsUse = use;
+
         // Maintenance gate. Backup + prune/check should not interleave
         // on the same storage; let in-flight backups finish first.
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -639,7 +647,9 @@ public sealed partial class BackupOrchestrator
     /// <summary>How a check or cleanup on one destination ended, for its log (U233).</summary>
     internal static string ResultLine(string action, RunKind kind, string destination, BackupRunStatus status, string summary, TimeSpan took)
     {
-        var first = (summary ?? "").Split('\n', 2)[0].Trim();
+        // A restore check's summary starts with its own name: say what happened instead.
+        var lines = (summary ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var first = lines.FirstOrDefault(l => l != action) ?? lines.FirstOrDefault() ?? "";
         var after = MaintenanceRunLog.Took(took);
         return status switch
         {
@@ -663,11 +673,12 @@ public sealed partial class BackupOrchestrator
                 if (ServiceLocator.ActiveRestores.RunningTestFor(backupId) is { } session)
                 {
                     var known = !session.IsProgressIndeterminate && session.TotalBytes > 0;
-                    var text = known ? $"Restoring and comparing files · {session.RestoredCount:N0} of {session.TotalFiles:N0} files"
-                        : session.IsDownloadingFirstData ? session.DownloadingLabel : "Preparing the files to restore";
+                    var text = session.IsDownloading ? session.DownloadingLabel
+                        : known ? $"Restoring and comparing files · {session.RestoredCount:N0} of {session.TotalFiles:N0} files"
+                        : "Preparing the files to restore";
                     var percent = known ? session.PercentComplete * 100 : -1;
                     _progress.ReportActivityStep(backupId, text, where, percent);
-                    lines?.Report(known ? "Restoring" : "Preparing", text, where, percent);
+                    lines?.Report(session.IsDownloading ? "Downloading" : known ? "Restoring" : "Preparing", text, where, percent);
                 }
                 await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
             }
@@ -756,7 +767,9 @@ public sealed partial class BackupOrchestrator
                 say($"[backspace] {check.Title} paused for {other}'s backup; it runs again right after it, and this time backups wait for it.");
                 gaveWay = true;
             }
-            var status = outcome.OverallPass ? BackupRunStatus.Success : BackupRunStatus.Failed;
+            // Files not compared with today's originals: a warning, never a failure (U365).
+            var status = !outcome.OverallPass ? BackupRunStatus.Failed
+                : outcome.Files.Any(r => r.NotCompared) ? BackupRunStatus.Warning : BackupRunStatus.Success;
             foreach (var (target, dest) in reachable)
                 AddOutcome(aggregate, source, dest.Name, target.StorageName, status, outcome.Summary);
             // Every file checked, shown with Verbose; the result after it, last (U233).
@@ -764,6 +777,8 @@ public sealed partial class BackupOrchestrator
                 log.Write(file.Status is FileVerifyStatus.SizeMismatch or FileVerifyStatus.BytesMismatch or FileVerifyStatus.RestoreFailed
                     ? $"[error] {file.DestinationName} / {file.Path}: {file.Detail}"
                     : $"{BackupLiveProgress.FilePrefix}{file.Status} · {file.DestinationName} / {file.Path} · {file.ActualBytes:N0} bytes");
+            // The files to look at, with their dates and sizes, above the result (U364).
+            foreach (var line in BackupVerifier.ProblemReport(outcome.Files)) log.Write(line);
             say(ResultLine(check.Title, RunKind.Check, where, status, outcome.Summary, DateTime.UtcNow - started));
             foreach (var line in outcome.Summary.Split('\n').Skip(1).Where(l => l.Trim().Length > 0))
                 say("[backspace] " + line.Trim());

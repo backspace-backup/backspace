@@ -344,7 +344,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// is empty when idle and rendered as an empty grey rectangle on
     /// hover.</summary>
     public string EditTooltip => IsRunning
-        ? RunningActionTooltip
+        ? "While it runs, its settings open read-only. Stop it to change them: the window then unlocks by itself."
         : "Edit this backup's name, schedule, sources, destinations, or filters.";
 
     /// <summary>Hover hint for the Restore Files button. Same idle/running
@@ -403,7 +403,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// describe what Delete will do so the user has a clear sense of the
     /// destructive scope before they click.</summary>
     public string DeleteTooltip => IsRunning
-        ? RunningActionTooltip
+        ? "Removing this backup waits until it is no longer running: stop it first (Stop button above)."
         : "Remove this backup and delete every copy it stored at its destinations. Other backups are not affected.";
 
     /// <summary>Negated form of <see cref="IsRunning"/> for XAML bindings
@@ -414,10 +414,10 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// the card's IsRunning flag. Bind to this instead.</summary>
     public bool CanEditWhileIdle => !IsRunning;
 
-    /// <summary>More holds only actions that wait for the run to end, so it
-    /// is greyed out with them and says why (U191, 11 November 2026).</summary>
-    public string MoreActionsTooltip => CanEditWhileIdle ? "Edit settings or remove this backup."
-        : "Editing and removing this backup are available once it is no longer running.";
+    /// <summary>More stays available while the backup runs (U360, owner 10
+    /// December 2026): only Remove backup waits for the run to end.</summary>
+    public string MoreActionsTooltip => CanEditWhileIdle ? "Edit settings, change the order or remove this backup."
+        : "Its settings open read-only while it runs; removing it waits until it has ended.";
 
     /// <summary>
     /// Populated by the parent <see cref="BackupsViewModel"/> when
@@ -627,7 +627,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 RunningActivity = s.SourcePath;
                 RunningActivityWhere = Destinations.Count == 1 ? Destinations[0].Name : "";
                 RunningActivityStep = s.IsPaused || s.IsPausing || s.IsCancelling ? s.StatusLabel
-                    : s.IsDownloadingFirstData ? s.DownloadingLabel
+                    : s.IsDownloading ? s.DownloadingLabel
                     : s.IsProgressIndeterminate ? "Preparing the files to restore" : $"Restoring and comparing files · {s.RestoredCount:N0} of {s.TotalFiles:N0} files";
                 RunningActivityPercent = s.IsProgressIndeterminate ? -1 : s.PercentComplete * 100;
             }

@@ -376,6 +376,8 @@ public sealed class BackupVerifier
             successFilesPicked ?? 0,
             successFilesByteIdentical ?? 0,
             successFilesSizeOnly ?? 0, successFilesRecovered);
+        // Files that could not be compared end the check with a warning (U365).
+        if (NotComparedLine(allFileResults) is { } notCompared) overallSummary += "\n" + notCompared;
 
         var outcome = new VerifyOutcome(
             BackupId: backup.Id,
@@ -393,8 +395,8 @@ public sealed class BackupVerifier
             Files: allFileResults,
             FatalError: perDestErrors.Count > 0 ? string.Join(" · ", perDestErrors) : null,
             Summary: context is null ? overallSummary : context.Journal.Options.Label + "\n" + overallSummary
-                + (context.Journal.Options.Full ? "" : "\nThis checks a sample, not every file in the backup."))
-            { IsSample = context?.Journal.Options.Full == false, IsScheduled = context?.Journal is { Scheduled: true, StartedByOwner: false } };
+                + (context.Journal.Options.EveryFile ? "" : "\nThis checks a sample, not every file in the backup."))
+            { IsSample = context?.Journal.Options.EveryFile == false, IsScheduled = context?.Journal is { Scheduled: true, StartedByOwner: false } };
 
         // Persist a RunRecord so the test restore appears in the
         // Activity & logs RUN dropdown alongside backup and restore
@@ -443,6 +445,10 @@ public sealed class BackupVerifier
             sb.AppendLine("=== Every file checked ===");
             foreach (var file in outcome.Files)
                 sb.AppendLine($"[{file.Status}] {file.DestinationName} / {file.SourcePath} / {file.Path} — {file.ActualBytes:N0}/{file.ExpectedBytes:N0} bytes{(file.Detail is null ? "" : ": " + file.Detail)}");
+            // The files to look at, with their dates and sizes, just above the
+            // result (U364).
+            var problems = ProblemReport(outcome.Files).ToList();
+            if (problems.Count > 0) { sb.AppendLine(); foreach (var line in problems) sb.AppendLine(line); }
             if (!string.IsNullOrWhiteSpace(outcome.Summary))
             {
                 sb.AppendLine();
@@ -457,7 +463,7 @@ public sealed class BackupVerifier
         }
 
         var status = outcome.OverallPass
-            ? (outcome.FilesFailed == 0 ? Models.BackupRunStatus.Success : Models.BackupRunStatus.Warning)
+            ? (outcome.FilesFailed == 0 && !outcome.Files.Any(r => r.NotCompared) ? Models.BackupRunStatus.Success : Models.BackupRunStatus.Warning)
             : Models.BackupRunStatus.Failed;
 
         var summary = outcome.Summary;
@@ -801,7 +807,7 @@ public sealed class BackupVerifier
             var request = new RestoreRequest
             {
                 Control = context?.Control,
-                ProgressObserver = context is null ? null : p => context.PublishProgress(p.BytesRestored),
+                ProgressObserver = context is null ? null : p => context.PublishProgress(p.BytesRestored, p.ProgressBytes, p.BytesDownloaded, p.DownloadTotal),
                 MaintenanceLeaseHeld = true,
                 ShowInRegistry = false,
                 // Temporary copies, read then deleted: never their saved permissions (U219).
@@ -856,6 +862,17 @@ public sealed class BackupVerifier
     /// not restored read "8 files" (owner's local_c, 27 November 2026).</summary>
     internal static string FailureLine(string destination, string revStamp, IReadOnlyCollection<FileVerifyResult> results)
     {
+        var line = FailureHeadline(destination, revStamp, results);
+        // The first files, with their dates and sizes, so the result alone
+        // says whether it matters (U364); the log lists them all.
+        var failed = results.Where(FailedFile).ToList();
+        foreach (var r in failed.Take(3)) line += "\n  • " + string.Join("\n    ", DescribeFile(r).Select(l => l.Trim()));
+        if (failed.Count > 3) line += $"\n  • and {failed.Count - 3:N0} more, listed at the end of the log.";
+        return line;
+    }
+
+    private static string FailureHeadline(string destination, string revStamp, IReadOnlyCollection<FileVerifyResult> results)
+    {
         bool Failed(FileVerifyResult r) => r.Status is FileVerifyStatus.SizeMismatch or FileVerifyStatus.BytesMismatch or FileVerifyStatus.RestoreFailed;
         var files = results.Where(r => r.Path != OperationRow).ToList();
         var differences = files.Count(r => r.Status == FileVerifyStatus.BytesMismatch);
@@ -864,9 +881,64 @@ public sealed class BackupVerifier
         if (notRecovered == 0 && differences == 0)
             return $"«{destination}»: {revStamp} · Every file was recovered, but the restore reported a problem: {problem?.Detail}";
         if (notRecovered == 0)
-            return $"«{destination}»: {revStamp} · Files recovered successfully, but {differences} differ from today's originals. This does not establish which copy changed."
+            return $"«{destination}»: {revStamp} · Files recovered successfully, but {differences} {(differences == 1 ? "differs from today's original" : "differ from today's originals")}. This does not establish which copy changed."
                 + (problem is null ? "" : $" The restore also reported a problem: {problem.Detail}");
-        return $"«{destination}»: {revStamp} · {notRecovered} {(notRecovered == 1 ? "file" : "files")} could not be recovered correctly. {differences} additional files differ from today's originals.";
+        return $"«{destination}»: {revStamp} · {notRecovered} {(notRecovered == 1 ? "file" : "files")} could not be recovered correctly. {differences} additional {(differences == 1 ? "file differs" : "files differ")} from today's originals.";
+    }
+
+    /// <summary>A file that failed a restore check (not recovered, wrong size,
+    /// or different from today's original).</summary>
+    internal static bool FailedFile(FileVerifyResult r) => r.Path != OperationRow
+        && r.Status is FileVerifyStatus.SizeMismatch or FileVerifyStatus.BytesMismatch or FileVerifyStatus.RestoreFailed;
+
+    /// <summary>One file of a restore check, for a person deciding whether it
+    /// matters (U364): where it is, the backup's date and size, today's, the
+    /// recovered copy's size, and why.</summary>
+    internal static string[] DescribeFile(FileVerifyResult r)
+    {
+        static string When(DateTime? utc) => utc is { } d ? d.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) : "unknown date";
+        var where = string.Join(" / ", new[] { r.DestinationName, r.SourcePath }.Where(s => !string.IsNullOrEmpty(s)));
+        var today = r.CurrentBytes is { } bytes ? $"{When(r.CurrentModifiedUtc)}, {bytes:N0} bytes" : "not there";
+        var newer = r.CurrentModifiedUtc is { } now && r.BackupModifiedUtc is { } then && now > then ? " (changed since the backup)" : "";
+        return
+        [
+            r.Path + (where.Length == 0 ? "" : $"   [{where}]"),
+            $"    In the backup: {When(r.BackupModifiedUtc)}, {r.ExpectedBytes:N0} bytes · Recovered: {r.ActualBytes:N0} bytes · Today's original: {today}{newer}",
+            $"    Why: {r.Detail ?? r.Status.ToString()}",
+        ];
+    }
+
+    /// <summary>The files a person should look at after a restore check, last
+    /// in its log (U364, U365): those that failed, then those that could not
+    /// be compared with today's originals (not failures), with their dates and
+    /// sizes. Each line carries the prefix that colours it.</summary>
+    internal static IEnumerable<string> ProblemReport(IEnumerable<FileVerifyResult> files)
+    {
+        var all = files.ToList();
+        var failed = all.Where(FailedFile).ToList();
+        var notCompared = all.Where(r => r.NotCompared).ToList();
+        if (failed.Count > 0)
+        {
+            yield return $"[error] === {failed.Count:N0} {(failed.Count == 1 ? "file" : "files")} failed the check ===";
+            foreach (var r in failed) foreach (var line in DescribeFile(r)) yield return "[error] " + line;
+        }
+        var operation = all.Where(r => r.Path == OperationRow && r.Status == FileVerifyStatus.RestoreFailed).ToList();
+        foreach (var r in operation) yield return "[error] The restore reported a problem: " + r.Detail;
+        if (notCompared.Count > 0)
+        {
+            yield return $"[skip] === {notCompared.Count:N0} {(notCompared.Count == 1 ? "file was" : "files were")} not compared with today's originals (not failures: recovered with the size the backup recorded) ===";
+            foreach (var r in notCompared) foreach (var line in DescribeFile(r)) yield return "[skip] " + line;
+        }
+    }
+
+    /// <summary>The line a restore check's result adds when files could not
+    /// be compared (U365).</summary>
+    internal static string? NotComparedLine(IReadOnlyCollection<FileVerifyResult> files)
+    {
+        var n = files.Count(r => r.NotCompared);
+        return n == 0 ? null
+            : $"{n:N0} {(n == 1 ? "file was" : "files were")} not compared with today's originals: changed since the backup, gone, or kept from being read by another program. "
+              + "Recovered with the size the backup recorded, so not failures; the log lists them with their dates and sizes.";
     }
 
     internal static IEnumerable<RevisionFile[]> VerificationBatches(IEnumerable<RevisionFile> files)
@@ -1063,6 +1135,38 @@ public sealed class BackupVerifier
         RevisionFile snapshot, string sourceRoot, string restoreRoot,
         RestoreOutcome restoreOutcome, CancellationToken ct = default, bool compareOriginals = true)
     {
+        FileVerifyResult result;
+        try { result = VerifyOneFileCore(snapshot, sourceRoot, restoreRoot, restoreOutcome, ct, compareOriginals); }
+        catch (Exception ex) when (compareOriginals && ex is IOException or UnauthorizedAccessException
+            && RecoveredWithExpectedSize(snapshot, restoreRoot))
+        {
+            // Reading today's original failed some other way: one file that
+            // can't be compared never fails the whole check (U363).
+            result = new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, snapshot.SizeBytes, FileVerifyStatus.OkNoCompare,
+                "Today's original could not be read, so it was not compared: " + ex.Message) { NotCompared = true };
+        }
+        // What a reader needs to judge a file at a glance (U364): the date and
+        // size the backup recorded, and today's original's.
+        DateTime? currentDate = null; long? currentBytes = null;
+        try
+        {
+            var original = SafeVerificationPath(sourceRoot, snapshot.Path);
+            if (File.Exists(original)) { var fi = new FileInfo(original); currentDate = fi.LastWriteTimeUtc; currentBytes = fi.Length; }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        return result with { BackupModifiedUtc = AsUtc(snapshot.ModifiedUtc), CurrentModifiedUtc = currentDate, CurrentBytes = currentBytes };
+    }
+
+    private static bool RecoveredWithExpectedSize(RevisionFile snapshot, string restoreRoot)
+    {
+        try { var restored = new FileInfo(SafeVerificationPath(restoreRoot, snapshot.Path)); return restored.Exists && restored.Length == snapshot.SizeBytes; }
+        catch (Exception) { return false; }
+    }
+
+    private static FileVerifyResult VerifyOneFileCore(
+        RevisionFile snapshot, string sourceRoot, string restoreRoot,
+        RestoreOutcome restoreOutcome, CancellationToken ct = default, bool compareOriginals = true)
+    {
         ct.ThrowIfCancellationRequested();
         var rel = snapshot.Path;
         var restoredPath = SafeVerificationPath(restoreRoot, rel);
@@ -1109,7 +1213,7 @@ public sealed class BackupVerifier
             return new FileVerifyResult(
                 snapshot.Path, snapshot.SizeBytes, restoredFi.Length,
                 FileVerifyStatus.OkNoCompare,
-                "Source file no longer exists; size matches snapshot. Byte comparison skipped.");
+                "Today's original no longer exists, so it was not compared. The recovered copy has the size the backup recorded.") { NotCompared = true };
         }
 
         var srcFi = new FileInfo(sourcePath);
@@ -1124,8 +1228,8 @@ public sealed class BackupVerifier
             return new FileVerifyResult(
                 snapshot.Path, snapshot.SizeBytes, restoredFi.Length,
                 FileVerifyStatus.OkNoCompare,
-                "Source modification date differs from the snapshot; byte comparison skipped.")
-            { IsMidFlightDirty = true };
+                "Today's original has a different date from the backup's (it changed since), so it was not compared.")
+            { IsMidFlightDirty = true, NotCompared = true };
         }
 
         if (srcFi.Length != restoredFi.Length)
@@ -1133,16 +1237,30 @@ public sealed class BackupVerifier
             return new FileVerifyResult(
                 snapshot.Path, snapshot.SizeBytes, restoredFi.Length,
                 FileVerifyStatus.OkNoCompare,
-                "Source size differs from snapshot. Byte comparison skipped.");
+                "Today's original has a different size from the backup's, so it was not compared.") { NotCompared = true };
         }
 
         var previousWrite = srcFi.LastWriteTimeUtc;
         var previousLength = srcFi.Length;
-        var matches = BytesEqual(sourcePath, restoredPath, ct);
+        bool matches;
+        try { matches = BytesEqual(sourcePath, restoredPath, ct); }
+        catch (IOException ex) when (IsInUse(ex))
+        {
+            // Another program has today's original open and lets nobody read
+            // it (U363). The backup read it from a snapshot; the recovered copy
+            // has the size the backup recorded. Not a failure of the backup.
+            return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
+                "Today's original is open in another program that lets no other program read it, so it was not compared. The recovered copy has the size the backup recorded.") { NotCompared = true };
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
+                "Today's original can't be read with this account's permissions, so it was not compared. The recovered copy has the size the backup recorded.") { NotCompared = true };
+        }
         srcFi.Refresh();
         if (srcFi.LastWriteTimeUtc != previousWrite || srcFi.Length != previousLength)
             return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
-                "Source changed during comparison; size matched the snapshot but byte comparison is inconclusive.") { IsMidFlightDirty = true };
+                "Today's original changed while it was being compared, so the comparison tells nothing.") { IsMidFlightDirty = true, NotCompared = true };
         return matches
             ? new FileVerifyResult(
                 snapshot.Path, snapshot.SizeBytes, restoredFi.Length,
@@ -1168,12 +1286,25 @@ public sealed class BackupVerifier
         return full;
     }
 
+    /// <summary>A sharing or lock violation: another program has the file open
+    /// in a way that lets no one else read it (Windows errors 32 and 33).</summary>
+    internal static bool IsInUse(IOException ex) => OperatingSystem.IsWindows()
+        ? (ex.HResult & 0xFFFF) is 32 or 33
+        // macOS and Linux: another program holds a lock on it (EWOULDBLOCK).
+        : ex.HResult is 11 or 35;
+
+    /// <summary>Opens a file for comparison as other programs allow: a file
+    /// another program has open for writing (a database such as SQLite) is
+    /// still read (U363), as Explorer would copy it.</summary>
+    private static FileStream OpenShared(string path)
+        => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.SequentialScan);
+
     internal static bool BytesEqual(string p1, string p2, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         const int BufSize = 64 * 1024;
-        using var f1 = File.OpenRead(p1);
-        using var f2 = File.OpenRead(p2);
+        using var f1 = OpenShared(p1);
+        using var f2 = OpenShared(p2);
         if (f1.Length != f2.Length) return false;
         var b1 = new byte[BufSize];
         var b2 = new byte[BufSize];
@@ -1330,6 +1461,20 @@ public sealed record FileVerifyResult(
     /// call site where mid-flight dirtying is detected.
     /// </summary>
     public bool IsMidFlightDirty { get; init; }
+
+    /// <summary>The file's date as the backup recorded it (U364).</summary>
+    public DateTime? BackupModifiedUtc { get; init; }
+
+    /// <summary>Today's original: its date and size, when it exists and
+    /// could be looked at (U364).</summary>
+    public DateTime? CurrentModifiedUtc { get; init; }
+    public long? CurrentBytes { get; init; }
+
+    /// <summary>Comparison with today's original was asked for and could not
+    /// be made: the original changed since the backup, is gone, or another
+    /// program keeps it from being read (U365). Not a failure; the check ends
+    /// with a warning that lists these files.</summary>
+    public bool NotCompared { get; init; }
 }
 
 public sealed record VerifyOutcome(

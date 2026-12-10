@@ -78,6 +78,21 @@ public sealed class S94_RecommendationUpdates : ScenarioBase
         var easyBackup = ServiceLocator.Config.Current.Backups.Single(b => b.Id == easy.Working.Id);
         Assert.True(easyBackup.AutoApplyRecommendations);
         Assert.True(RecommendedFilters.ReadChoice(easyBackup.FiltersText)!.Essentials);
+        // U366: Windows system files are ticked in Easy mode too, even for a
+        // folder (the owner's multi-source backup had them unticked).
+        Assert.True(RecommendedFilters.ReadChoice(easyBackup.FiltersText)!.WindowsSystem);
+        {
+            var opened = new BackupEditorWindow(easyBackup, isNew: false) { Width = 1040, Height = 900 };
+            ctx.Driver.Show(opened);
+            opened.ShowFilterSuggestions();
+            await ctx.Driver.PumpAsync(200);
+            Assert.True(opened.FindControl<CheckBox>("WindowsSystemGroup")!.IsChecked);
+            Assert.True(opened.FindControl<CheckBox>("CachesGroup")!.IsChecked);
+            ctx.Snapshot(opened, "easy-backup-windows-system-ticked",
+                "A backup saved in Easy mode, opened in Edit > Filters > Recommended: Windows system files is ticked, like App caches. " +
+                "Its rules apply only where they fit the sources, so for a Documents folder nothing is left out until a drive like C: is added.");
+            opened.Close();
+        }
 
         // A Backspace update brings a new cache rule: the next start adds it, no notice.
         ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == easyBackup.Id).FiltersText =

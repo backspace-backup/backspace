@@ -67,6 +67,7 @@ internal static class DesktopSchedule
         // (review, 30 November 2026).
         SecretsStore.StateChanged += _ => _loop.Wake();
         ServiceLocator.Config.Changed += (_, _) => _loop.Wake();
+        BackupSettingsGuard.EditorClosed += _loop.Wake;
         // This computer became the one that backs up (U306): schedules
         // resume, and the sign-in start is set up as chosen.
         ComputerClaim.Changed += () => { _loop.Wake(); _ = Task.Run(ApplySignInStart); };
@@ -151,6 +152,9 @@ internal static class DesktopSchedule
         // Its checks run after the backup, in its own turn: a check planned
         // meanwhile waits for them, then sees whether it is still needed.
         if (ServiceLocator.Orchestrator.ChecksAfterBackupRunning(plan.Backup.Id)) return "its checks after the backup are running";
+        // Its settings are open for editing (U362): it waits, and other backups
+        // due meanwhile run; it starts once they are saved or closed.
+        if (BackupSettingsGuard.EditorOpen(plan.Backup.Id)) return "its settings are open in Edit backup settings";
         if (VaultBlocked() is { } locked) return locked;
         return ScheduleConditions.Blocked(plan, ServiceLocator.Config.Current.Destinations,
             ScheduleConditions.OnBattery, ScheduleConditions.NetworkAvailable, ScheduleConditions.Metered);

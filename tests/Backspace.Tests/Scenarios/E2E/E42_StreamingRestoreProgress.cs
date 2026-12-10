@@ -96,10 +96,13 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         Assert.True(offsets.Max() - offsets.Min() > 1, "The real restore must animate the sidebar arrow.");
         ctx.Report.RecordNote("Actual restore icon motion", "A real, bandwidth-limited restore produced rendered vertical offsets from " +
             offsets.Min().ToString("F2") + " to " + offsets.Max().ToString("F2") + " pixels across " + offsets.Count + " frames.");
-        ctx.Snapshot(main, "selected files restore in progress", "Two scattered files restored with the production 1 MiB/s limit. The bar and its words come from real restic output: downloading before restic has written anything, then the written percentage.");
+        ctx.Snapshot(main, "selected files restore in progress", "Two scattered files restored with the production 1 MiB/s limit. The bar and its words come from real restic output: how much has arrived of how much while restic downloads (patch 0006), then the percentage.");
         while (!run.IsCompleted) { states.Add(Shown(live)); await Task.Delay(50, deadline.Token); ctx.Driver.Pump(); }
-        ctx.Report.RecordNote("What the restore showed", "While restic downloaded without having written anything, the bar moved and said "
-            + $"\"Downloading from {dest.Name}…\"; once bytes were written it showed their percentage (U357). Seen: " + string.Join("; ", states));
+        // Backspace's restic (all but Windows on ARM) says what it has downloaded (patch 0006).
+        if (!(OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64))
+            Assert.Contains(states, s => s.StartsWith("downloading ", StringComparison.Ordinal));
+        ctx.Report.RecordNote("What the restore showed", "While restic downloaded, the bar showed how much had arrived and the line said "
+            + $"\"Downloading from {dest.Name} · … of …\"; then the percentage (U357). Seen: " + string.Join("; ", states.Distinct()));
         var result = await run;
         Assert.True(result.TerminalStatus == RestoreTerminalStatus.Success, result.ErrorMessage);
         foreach (var file in selected)
@@ -210,7 +213,17 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         string Shown(ActiveRestoreSession s)
         {
             if (!s.IsRunning || s.IsPaused || s.TransferFinished) return "finished";
-            if (s.TotalBytes > 0 && s.BytesRestored == 0)
+            // Backspace's restic reports what it has downloaded (patch 0006): the
+            // bar is real and says how much of how much (U357).
+            if (s.DownloadTotal > 0 && s.BytesDownloaded < s.DownloadTotal)
+            {
+                Assert.False(s.IsProgressIndeterminate);
+                Assert.StartsWith($"Downloading from {s.DestinationName} · ", s.StatusLabel);
+                Assert.Contains(" of ", s.StatusLabel);
+                return $"downloading {s.BytesDownloaded:N0} of {s.DownloadTotal:N0} bytes, bar at {s.PercentComplete:P0}";
+            }
+            // The official restic (Windows on ARM) does not: a moving bar.
+            if (s.TotalBytes > 0 && s.BytesRestored == 0 && s.DownloadTotal == 0)
             {
                 Assert.True(s.IsProgressIndeterminate);
                 Assert.Equal($"Downloading from {s.DestinationName}…", s.StatusLabel);

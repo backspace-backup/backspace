@@ -104,6 +104,8 @@ public sealed class RestoreEngine
                     outcome.RestoredCount = p.FilesRestored;
                     outcome.TotalBytes = p.TotalBytes;
                     outcome.BytesRestored = p.BytesRestored;
+                    outcome.BytesDownloaded = p.BytesDownloaded;
+                    outcome.DownloadTotal = p.DownloadTotal;
                     Progress?.Invoke(outcome.Snapshot());
                     request.ProgressObserver?.Invoke(outcome.Snapshot());
                     if (session is not null)
@@ -111,7 +113,8 @@ public sealed class RestoreEngine
                         try
                         {
                             ServiceLocator.ActiveRestores.UpdateProgress(
-                                session, outcome.TotalFiles, p.FilesRestored, p.TotalBytes, p.BytesRestored);
+                                session, outcome.TotalFiles, p.FilesRestored, p.TotalBytes, p.BytesRestored,
+                                p.BytesDownloaded, p.DownloadTotal);
                         }
                         catch { /* registry update never blocks restore */ }
                     }
@@ -262,6 +265,10 @@ public sealed class RestoreOutcome
 
     public long TotalBytes { get; set; }
     public long BytesRestored { get; set; }
+    /// <summary>Read from the destination so far, and in all, by the current
+    /// restic run (restic patch 0006, U357); 0 when restic does not say.</summary>
+    public long BytesDownloaded { get; set; }
+    public long DownloadTotal { get; set; }
 
     public RestoreTerminalStatus TerminalStatus { get; set; } = RestoreTerminalStatus.Success;
     public string? ErrorMessage { get; set; }
@@ -272,10 +279,33 @@ public sealed class RestoreOutcome
         TotalBytes: TotalBytes,
         BytesRestored: BytesRestored,
         Status: TerminalStatus,
-        ErrorMessage: ErrorMessage);
+        ErrorMessage: ErrorMessage,
+        BytesDownloaded: BytesDownloaded,
+        DownloadTotal: DownloadTotal);
 }
 
 public readonly record struct RestoreProgressSnapshot(
     int Total, int Restored, int Failed, int InFlight,
     long TotalBytes, long BytesRestored,
-    RestoreTerminalStatus Status, string? ErrorMessage);
+    RestoreTerminalStatus Status, string? ErrorMessage,
+    long BytesDownloaded = 0, long DownloadTotal = 0)
+{
+    /// <summary>How far the restore has come, in bytes of <see cref="TotalBytes"/>:
+    /// half for what has been downloaded, half for what has been written.</summary>
+    public long ProgressBytes => RestoreProgressMath.Blend(BytesRestored, TotalBytes, BytesDownloaded, DownloadTotal);
+}
+
+/// <summary>restic downloads whole parts of the backup (up to 32 MB each,
+/// several at once) before writing the files in them, and reports written
+/// bytes only. With its download counts (patch 0006, U357), progress counts
+/// both halves: the bar moves as data arrives and ends when the last file is
+/// written. Without them, written bytes alone.</summary>
+public static class RestoreProgressMath
+{
+    public static long Blend(long written, long total, long downloaded, long downloadTotal)
+    {
+        if (downloadTotal <= 0 || total <= 0) return written;
+        var arrived = Math.Clamp((double)downloaded / downloadTotal, 0, 1);
+        return (long)((Math.Clamp(written, 0, total) + total * arrived) / 2);
+    }
+}

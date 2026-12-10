@@ -164,6 +164,17 @@ failed shows an exclamation mark, and one that hasn't completed a run yet a
 grey dash. A backup that has never run has nothing to restore yet, so its
 Mount, Restore files and Verify are greyed out.
 
+**More** on a backup's card stays available while it backs up or runs a check.
+**Edit backup settings** then shows its settings read-only, with a line saying
+it is running and a **Stop the run** button; the window unlocks by itself once
+the run has ended, so you can wait with it open. **Move up** and **Move down**
+work as usual; only **Remove backup…** waits for the run to end. The other way
+round, while a backup's settings are open for editing, nothing of that backup
+starts: not its schedule, not the background service, not the tray or the
+command line. A run that falls due waits, the window says so, and it starts
+once you save or close the window, with the settings as you saved them. Other
+backups keep their schedules meanwhile.
+
 Closing the window keeps Backspace in the tray, so schedules keep running.
 A click on the tray icon opens the window and brings it to the front. A
 double-click does the same when the window is in the background, and puts it
@@ -976,12 +987,17 @@ wizard and on its **Restores** card, names that folder and offers **Open
 folder** so you can watch files arrive. Those files aren't final yet: if you
 cancel, the folder is deleted. The line disappears once the restore finishes.
 
-The engine downloads your backup in parts of up to 16 MB, several at a time,
-and writes files only once a whole part has arrived. Until the first files are
-written, the bar moves and says **Downloading from** the destination, rather
-than 0%; then it shows the percentage written, which rises in steps as parts
-arrive. On a slow or limited connection a small restore can be downloading for
-most of its time. A restore check says **Downloading the files to check**.
+The engine downloads your backup in parts of up to 32 MB, several at a time,
+and writes files only once a whole part has arrived. While it downloads, the
+restore says how much has arrived, of how much, how fast and about how long is
+left, for example **Downloading from Google Drive · 120 MB of 380 MB · 2 MB/s ·
+about 2m left**. The bar counts half for what has arrived and half for what has
+been written, so it moves from the start and ends when the last file is in
+place. After **Pause** and **Resume** the amounts start again from what is
+left; the bar doesn't go back. A restore check says **Downloading the files to
+check · …**. On Windows on ARM, the engine doesn't report what it downloads:
+until the first files are written, the bar moves without amounts, then shows
+the percentage written.
 Restore checks don't show it; they check copies in Backspace's own folder.
 
 ## Browsing and mounting snapshots
@@ -1154,7 +1170,16 @@ recovered files and their sizes; your current originals aren't needed.
 **Also compare with today's originals** is optional. Matching size and
 modification date make an original eligible for this byte-for-byte
 comparison; they don't prove it never changed. A difference fails the
-comparison but doesn't establish which copy changed. With every file
+comparison but doesn't establish which copy changed. An original that
+another program has open (a database, for example) is still read, as
+Explorer would copy it. An original that can't be compared is not a failure:
+it changed since the backup, is gone, or another program lets nobody read
+it. The check then ends with a warning that counts these files; a sample
+picks other files instead where it can. The end of the check's log lists
+each file that failed, then each one that wasn't compared, with the date and
+size the backup recorded, today's original's date and size, the recovered
+copy's size, and why, so you can tell at a glance whether it matters. The
+result itself names the first three files that failed. With every file
 selected, it also looks for unchanged, included local files that are missing
 from the snapshot. A restore check can use substantial bandwidth and
 temporary disk space.

@@ -240,9 +240,9 @@ public sealed class S137_GetMyBackupsBack : ScenarioBase
             var chosen = choice.AskAsync(owner);
             await ctx.Driver.PumpAsync(300);
             Assert.Contains("STUDY-PC last backed up 3d ago.", Texts(choice));
-            Assert.Contains("Backups run from here from now on, adding to the same history, and STUDY-PC stops backing up. For STUDY-PC itself after reinstalling its system, or a computer that replaces it.", Texts(choice));
+            Assert.Contains("Backups run from here from now on, adding to the same history, and STUDY-PC stops backing up. Its backups stay: you can still get files back from them in Restore files. For STUDY-PC itself after reinstalling its system, or a computer that replaces it.", Texts(choice));
             ctx.Snapshot(choice, "only get files back, or back up from here",
-                "\"Backspace was set up on STUDY-PC\": STUDY-PC last backed up 3d ago. Get my files back (for a borrowed or second computer) and Make this my computer (STUDY-PC stops backing up; for a computer that replaces it, or the same one after reinstalling its system).");
+                "\"Backspace was set up on STUDY-PC\": STUDY-PC last backed up 3d ago. Get my files back (for a borrowed or second computer) and Make this my computer (STUDY-PC stops backing up, its backups stay and files can still be got back in Restore files; for a computer that replaces it, or the same one after reinstalling its system).");
             Assert.True(ctx.Driver.ClickButton(choice, "Make this my computer"));
             await ctx.Driver.PumpAsync(100);
             Assert.Equal(OtherComputerWindow.Choice.TakeOver, await chosen);

@@ -134,6 +134,21 @@ public sealed class S31_RestoresNavItem : ScenarioBase
         Assert.True(win.GetVisualDescendants().OfType<ProgressBar>().Any(bar => ReferenceEquals(bar.DataContext, sessionA) && bar.IsIndeterminate));
         ctx.Snapshot(win, "downloading-before-first-bytes",
             "BackupA: \"Downloading from DestA…\" with a moving bar and \"50 files to restore · they appear as each part of the backup arrives\", instead of Restoring 0%.");
+        // U357, with Backspace's restic (patch 0006): how much has arrived, of
+        // how much, how fast and about how long is left, with a real bar.
+        ServiceLocator.ActiveRestores.UpdateProgress(sessionA, 50, 0, 400L << 20, 0, 100L << 20, 380L << 20);
+        Pump(8);
+        sessionA.RecordDownload(120L << 20, 380L << 20, Environment.TickCount64 + 10_000); // 20 MB in 10 s
+        sessionA.ProgressBytes = RestoreProgressMath.Blend(0, 400L << 20, 120L << 20, 380L << 20);
+        sessionA.RaiseChanged(); Pump(8);
+        const string counted = "Downloading from DestA · 120 MB of 380 MB · 2 MB/s · about 2m left";
+        Assert.Equal(counted, sessionA.StatusLabel);
+        Assert.Contains(win.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == counted);
+        var countedBar = win.GetVisualDescendants().OfType<ProgressBar>().First(bar => ReferenceEquals(bar.DataContext, sessionA));
+        Assert.False(countedBar.IsIndeterminate);
+        Assert.InRange(countedBar.Value, 0.15, 0.17); // half of 120/380 arrived, nothing written yet
+        // No picture here: headless rendering keeps the moving bar's frame drawn after
+        // the switch. E42 shows the real thing with Backspace's restic.
         ServiceLocator.ActiveRestores.UpdateProgress(sessionA, 50, 12, 1000, 240);
         ServiceLocator.ActiveRestores.UpdateProgress(sessionB, 80, 60, 1000, 750);
         Pump(8);

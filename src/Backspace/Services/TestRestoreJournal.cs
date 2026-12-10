@@ -15,6 +15,9 @@ public sealed record TestRestoreOptions(bool Full = false, double SamplePercent 
     bool CompareOriginals = false)
 {
     public string Label => Full ? "Restore check (all files)" : $"Restore check ({SamplePercent:0.##}% of files)";
+    /// <summary>Every file of the backup is restored: "all files", or 100% with
+    /// no download limit (the owner's scheduled 100% check, U365).</summary>
+    public bool EveryFile => Full || (SamplePercent >= 100 && MaximumSampleBytes == 0);
     public void Validate()
     {
         if (!double.IsFinite(SamplePercent) || SamplePercent <= 0 || SamplePercent > 100 || MaximumSampleBytes < 0)
@@ -244,12 +247,17 @@ internal sealed class TestRestoreContext
     }
 
     internal void Phase(string detail) => ServiceLocator.ActiveRestores.Describe(_session, detail);
-    internal void PublishProgress(long inFlightBytes = 0)
+    /// <param name="inFlightBytes">Written so far by the restic run under way.</param>
+    /// <param name="inFlightProgress">How far that run has come, downloads
+    /// counted (<see cref="RestoreProgressMath"/>); the download counts are that
+    /// run's (U357).</param>
+    internal void PublishProgress(long inFlightBytes = 0, long inFlightProgress = 0, long downloaded = 0, long downloadTotal = 0)
     {
         var cells = Journal.Cells;
+        var done = cells.Sum(c => c.Results.Sum(r => Math.Max(0, r.ExpectedBytes)));
         ServiceLocator.ActiveRestores.UpdateProgress(_session, cells.Sum(c => c.Files.Count),
             cells.Sum(c => c.Results.Count(r => r.Path != BackupVerifier.OperationRow)),
             cells.Sum(c => c.Files.Sum(f => Math.Max(0, f.SizeBytes))),
-            cells.Sum(c => c.Results.Sum(r => Math.Max(0, r.ExpectedBytes))) + inFlightBytes);
+            done + inFlightBytes, downloaded, downloadTotal, done + Math.Max(inFlightBytes, inFlightProgress));
     }
 }

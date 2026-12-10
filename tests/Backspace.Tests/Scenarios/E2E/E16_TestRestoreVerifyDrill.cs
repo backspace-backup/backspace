@@ -162,7 +162,7 @@ public sealed class E16_TestRestoreVerifyDrill : BackupE2EBase
         Assert.Equal("Restore check failed for 1 backup", vm.HealthHeadline);
         Assert.Equal(backup.Id, Assert.Single(vm.AffectedBackups).Id);
         Assert.Contains("Files recovered successfully", failed.LastVerifySummary);
-        Assert.Contains("differ from today's originals", failed.LastVerifySummary);
+        Assert.Contains("from today's original", failed.LastVerifySummary);
         foreach (var line in failed.LastVerifySummary!.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)) Assert.Contains(line, card.VerifyDetails);
         var runs = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Where(r => r.Kind == RunKind.TestRestore).ToList();
         Assert.Equal(2, runs.Count);

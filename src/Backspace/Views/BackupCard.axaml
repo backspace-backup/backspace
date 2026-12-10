@@ -536,7 +536,7 @@
 
           <Button Grid.Column="2" Name="MoreActionsButton" Classes="ghost subtle" VerticalAlignment="Top" Margin="0,0,0,6"
                   Content="More" Click="OnMoreActions" AutomationProperties.Name="More backup actions"
-                  IsEnabled="{Binding CanEditWhileIdle}" ToolTip.ShowOnDisabled="True"
+                  ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="{Binding MoreActionsTooltip}"/>
 
           <!-- The mounted drive, from the click (U158): what the mount is

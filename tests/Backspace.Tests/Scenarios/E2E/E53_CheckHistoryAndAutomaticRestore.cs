@@ -93,7 +93,8 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         Assert.Equal(BackupRunStatus.Success, complete.Status);
         var automatic = ServiceLocator.Logs.LoadHistoryByBackupId(saved.Id).First(r => r.Kind == RunKind.TestRestore);
         Assert.True(automatic.TriggeredAutomatically); Assert.Equal(BackupRunStatus.Success, automatic.Status);
-        Assert.Equal(CheckDepth.RestoreSample, Assert.Single(automatic.Checks).Depth);
+        // 100% with no download limit restores every file: it is not called a sample (U365).
+        Assert.Equal(CheckDepth.RestoreAllFiles, Assert.Single(automatic.Checks).Depth);
         Assert.True(ServiceLocator.Config.Current.Backups.Single().LastVerifyPass);
         await ctx.Driver.PumpAsync(250);
 

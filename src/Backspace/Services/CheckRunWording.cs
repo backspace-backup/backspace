@@ -41,16 +41,16 @@ internal static class CheckRunWording
         else if (done.Count == 0 && waiting.Count > 0)
             headline = "";
         else if (done.FirstOrDefault(c => c.Status == BackupRunStatus.Failed) is { } failed)
-            headline = $"{check.Title} did not pass{At(failed, done)}: {Reason(failed)}";
+            headline = $"{check.Title} did not pass{At(failed, done)}: {Reason(failed, check.Title)}";
         else if (done.Count > 0 && done.All(c => c.Status == BackupRunStatus.Success))
             headline = $"{check.Title} passed in {took}.";
         else if (done.FirstOrDefault(c => c.Status == BackupRunStatus.Warning) is { } warned)
-            headline = $"{check.Title} finished with a warning{At(warned, done)} in {took}: {Reason(warned)}";
+            headline = $"{check.Title} finished with a warning{At(warned, done)} in {took}: {Reason(warned, check.Title)}";
         else if (done.Any(c => c.Status == BackupRunStatus.Success) && done.FirstOrDefault(c => c.Status == BackupRunStatus.Skipped) is { } partly)
             headline = $"{check.Title} passed at {Names(done.Where(c => c.Status == BackupRunStatus.Success).Select(Name))} in {took}, "
-                + $"but was not done at {Names(done.Where(c => c.Status == BackupRunStatus.Skipped).Select(Name))}: {Reason(partly)}";
+                + $"but was not done at {Names(done.Where(c => c.Status == BackupRunStatus.Skipped).Select(Name))}: {Reason(partly, check.Title)}";
         else if (done.FirstOrDefault(c => c.Status == BackupRunStatus.Skipped) is { } skipped)
-            headline = $"{check.Title} was not done{At(skipped, done)}: {Reason(skipped)}";
+            headline = $"{check.Title} was not done{At(skipped, done)}: {Reason(skipped, check.Title)}";
         else
             headline = $"{check.Title} did not run.";
         if (limitIgnored && headline.Length > 0)
@@ -100,9 +100,14 @@ internal static class CheckRunWording
     private static string Name(CellOutcome cell) => string.IsNullOrEmpty(cell.StorageName) || cell.StorageName == "default"
         ? cell.DestinationName : $"{cell.DestinationName} ({cell.StorageName})";
 
-    private static string Reason(CellOutcome cell)
+    private static string Reason(CellOutcome cell, string title)
     {
         var text = (cell.LastError ?? cell.Summary ?? "").Trim();
+        // A restore check's result starts with its own name ("[source → destination] Restore
+        // check (100% of files)"): when the headline already says it, start with what happened.
+        var firstLine = text.Split('\n', 2);
+        if (firstLine.Length == 2 && System.Text.RegularExpressions.Regex.Replace(firstLine[0], @"^\[[^\]]*\]\s*", "").Trim() == title)
+            text = firstLine[1].Trim();
         if (text.Length == 0) return "see the log for details.";
         return text.EndsWith('.') ? text : text + ".";
     }

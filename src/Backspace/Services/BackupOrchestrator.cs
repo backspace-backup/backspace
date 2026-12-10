@@ -593,6 +593,14 @@ public sealed partial class BackupOrchestrator
     public async Task<RunRecord> RunBackupAsync(Backup backup, CancellationToken ct, bool automatic = false)
     {
         LineOwner.Value = backup.Id;
+        // Never while its settings are open for editing, and they cannot be
+        // opened for editing until it and its checks have ended (U362).
+        IDisposable use;
+        try { use = await UseSettingsAsync(backup, "backup", ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return MakeSkippedRunRecord(backup, "Cancelled before run started."); }
+        catch (Exception ex) { return await ReportAdmissionFailureAsync(backup, RunKind.Backup, ex,
+            "Backspace could not check whether this backup's settings are being edited. No repository work was started."); }
+        using var settingsUse = use;
         _checksAfterBackup.AddOrUpdate(backup.Id, 1, (_, count) => count + 1);
         try
         {
@@ -610,6 +618,13 @@ public sealed partial class BackupOrchestrator
             catch (Exception ex) { _log.Debug(ex, "A checks-ended observer failed"); }
         }
     }
+
+    /// <summary>The backup's use slot (U362): waits, and says so in the log,
+    /// while Edit backup settings has the backup open.</summary>
+    internal Task<IDisposable> UseSettingsAsync(Backup backup, string what, CancellationToken ct)
+        => BackupSettingsGuard.UseAsync(backup.Id, () => _log.Information(
+            "The {What} of {Backup} waits: its settings are open in Edit backup settings. It starts once they are saved or closed.",
+            what, backup.Name), ct);
 
     private async Task<RunRecord> RunBackupOnceAsync(Backup backup, CancellationToken ct, bool automatic)
     {
