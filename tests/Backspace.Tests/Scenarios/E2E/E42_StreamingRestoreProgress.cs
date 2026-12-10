@@ -61,8 +61,19 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         var main = ctx.Driver.Show(new MainWindow { DataContext = new MainWindowViewModel { SelectedNav = NavItem.ActiveRestores } });
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
 
+        // What restic reported, per restore, as Backspace parsed it: a failure
+        // says whether restic was silent or Backspace did not show its report.
+        var reported = new System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentQueue<string>>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         RestoreRequest Request(string target) => new() { Backup = backup, SourcePath = source, Destination = dest,
-            StorageName = "default", Revision = revision, Files = selected, IncludePatterns = selected, TargetPath = target };
+            StorageName = "default", Revision = revision, Files = selected, IncludePatterns = selected, TargetPath = target,
+            ProgressObserver = p =>
+            {
+                var lines = reported.GetOrAdd(target, _ => new());
+                var line = $"{p.BytesRestored:N0}/{p.TotalBytes:N0} downloaded {p.BytesDownloaded:N0}/{p.DownloadTotal:N0}";
+                if (lines.IsEmpty || !lines.Last().EndsWith(" " + line, StringComparison.Ordinal))
+                    lines.Enqueue($"{clock.Elapsed.TotalSeconds:0.0}s {line}");
+            } };
         var target = ctx.MakeRestoreTarget("selected-files");
         File.WriteAllText(Path.Combine(target, "existing.txt"), "Keep the original");
         // On a failed assertion the restores still running are cancelled and
@@ -255,7 +266,8 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
                 await Task.Delay(10, deadline.Token);
             }
             var outcome = await task;
-            throw new Xunit.Sdk.XunitException($"The restore ended before it was seen running with its total known: {outcome.TerminalStatus}, {outcome.ErrorMessage}; seen: {string.Join(", ", seen)}");
+            var heard = reported.TryGetValue(output, out var l) ? string.Join(", ", l.Take(12)) : "nothing";
+            throw new Xunit.Sdk.XunitException($"The restore ended before it was seen running with its total known: {outcome.TerminalStatus}, {outcome.ErrorMessage}; seen: {string.Join(", ", seen)}; restic reported (test clock {clock.Elapsed.TotalSeconds:0.0}s): {heard}");
         }
     }
 }
