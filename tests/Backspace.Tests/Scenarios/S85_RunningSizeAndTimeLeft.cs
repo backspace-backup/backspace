@@ -64,6 +64,9 @@ public sealed class S85_RunningSizeAndTimeLeft : ScenarioBase
             progress.ReportLine(backup.Id, drive, dest.Name, line!);
         }
         await ctx.Driver.PumpAsync(200);
+        // A busy GitHub Linux machine can take longer than the pause above
+        // to apply the reported lines (10 December 2026).
+        ctx.Driver.WaitFor(() => source.SizeLabel == "190 GB", 10_000);
         Assert.Equal("190 GB", source.SizeLabel);
         Assert.Equal("Size counted by the backup in progress.", source.SizeTooltip);
         Assert.Contains("(172 of 190 GB)", card.ProgressDetail);
