@@ -86,11 +86,30 @@ longest-prefix choice, reading from the mapped folder, and a backup whose
 snapshot lists only the source's paths and holds the mapped folder's content.
 Not proposed upstream yet.
 
+`0006-restore-report-downloaded-bytes.patch` adds `bytes_downloaded` and
+`total_download_bytes` to the status and summary messages of
+`restic restore --json` (U357, 10 December 2026). restic reads up to 32 MB of
+a pack file before writing any of the files it holds, and reports
+`bytes_restored` only once they are written: on a slow or limited connection,
+a restore sat at 0% for most of its time. `bytes_downloaded` counts the bytes
+as they arrive from the backend (a context counter wrapped around the reader
+in `streamPackPart`); `total_download_bytes` is what the restore reads in all,
+worked out before the downloads start with the same splitting into requests
+that the download uses (`PackDownloadSize`: the blobs needed and the gaps of at
+most 1 MB read with them). A request the backend retries reads its part again,
+so `bytes_downloaded` can end above the total; Backspace caps the bar. Its
+tests: the counter matches the announced size for one and several requests,
+including a split around a large gap, a retried load counts more, the JSON
+fields, and every restore in the restorer tests downloads exactly what it
+announced. Not proposed upstream yet: worth proposing as a feature request
+with the patch.
+
 ## When to remove it
 
-When a restic release contains all five changes (or, for 0004, an option to
+When a restic release contains all six changes (or, for 0004, an option to
 restore without the saved security descriptors; for 0005, a way to back up a
-snapshot under the original paths): set `restic` to that release, delete
+snapshot under the original paths; for 0006, restore progress that reports
+downloaded bytes): set `restic` to that release, delete
 `resticBackspace` and the patches, and every system uses the official release
 again. Until then, a restic upgrade means rebasing the patches onto the new
 tag, running the filter, fs and archiver tests, building a new

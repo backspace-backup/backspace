@@ -48,6 +48,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'restic tests failed' }
         go test ./cmd/restic/ -run 'TestBackupSnapshotMap'
         if ($LASTEXITCODE -ne 0) { throw 'restic snapshot map test failed' }
+        # Patch 0006: the download counts in restore progress.
+        go test ./internal/repository/ ./internal/ui/restore/
+        if ($LASTEXITCODE -ne 0) { throw 'restic repository or restore progress tests failed' }
+        go test ./internal/restorer/ -run 'TestRestorerOverwriteBehavior|TestRestorerOverwritePartial|TestRestorerProgressBar|TestRestorer$|TestFileRestorer'
+        if ($LASTEXITCODE -ne 0) { throw 'restic restorer tests failed' }
         if ($TestOnly) { return }
         New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
         $env:CGO_ENABLED = '0'
