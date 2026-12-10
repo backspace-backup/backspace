@@ -1,0 +1,623 @@
+From 32eaabd3f5b892d3aee099bd9476d5b7abc3c72a Mon Sep 17 00:00:00 2001
+From: Backspace <noreply@backspace.invalid>
+Date: Thu, 10 Dec 2026 02:19:18 -1000
+Subject: [PATCH] restore: report the bytes downloaded and the bytes to
+ download
+
+restic restore --json reports bytes_restored only once blobs are written,
+and the restorer reads up to 32 MB of a pack before writing any of it: on a
+slow or limited connection, a restore showed 0% for most of its time.
+Status and summary messages now carry bytes_downloaded, counted as the
+bytes arrive from the backend, and total_download_bytes, what the restore
+reads in all (needed blobs plus the small gaps read with them).
+---
+ internal/repository/download.go               | 56 +++++++++++++
+ internal/repository/repository.go             | 34 ++++++--
+ .../repository/repository_internal_test.go    | 15 ++++
+ internal/restorer/filerestorer.go             | 18 +++-
+ internal/restorer/restorer_test.go            | 14 +++-
+ internal/restorer/restorer_unix_test.go       |  2 +-
+ internal/ui/restore/json.go                   | 82 ++++++++++---------
+ internal/ui/restore/json_test.go              | 16 ++--
+ internal/ui/restore/progress.go               | 28 +++++++
+ internal/ui/restore/progress_test.go          | 16 ++--
+ internal/ui/restore/text_test.go              | 10 +--
+ 11 files changed, 224 insertions(+), 67 deletions(-)
+ create mode 100644 internal/repository/download.go
+
+diff --git a/internal/repository/download.go b/internal/repository/download.go
+new file mode 100644
+index 0000000..e9b8bb8
+--- /dev/null
++++ b/internal/repository/download.go
+@@ -0,0 +1,56 @@
++package repository
++
++import (
++	"context"
++	"io"
++	"slices"
++
++	"github.com/restic/restic/internal/restic"
++)
++
++type downloadCounterKey struct{}
++
++// WithDownloadCounter returns a context in which LoadBlobsFromPack reports the
++// bytes it reads from the backend to count as they arrive, before the blobs
++// they hold are decrypted and handed on. count may be called concurrently.
++func WithDownloadCounter(ctx context.Context, count func(n uint64)) context.Context {
++	return context.WithValue(ctx, downloadCounterKey{}, count)
++}
++
++func downloadCounter(ctx context.Context) func(uint64) {
++	count, _ := ctx.Value(downloadCounterKey{}).(func(uint64))
++	return count
++}
++
++type countingReader struct {
++	rd    io.Reader
++	count func(uint64)
++}
++
++func (c *countingReader) Read(p []byte) (int, error) {
++	n, err := c.rd.Read(p)
++	if n > 0 {
++		c.count(uint64(n))
++	}
++	return n, err
++}
++
++// PackDownloadSize returns how many bytes LoadBlobsFromPack reads from the
++// backend to load these blobs of one pack file, small gaps between them
++// included. A request that fails and is retried reads its part again.
++func PackDownloadSize(blobs restic.Blobs) uint64 {
++	if len(blobs) == 0 {
++		return 0
++	}
++	sorted := slices.Clone(blobs)
++	sorted.Sort()
++	parts, err := splitPackParts(sorted)
++	if err != nil {
++		return 0
++	}
++	var size uint64
++	for _, part := range parts {
++		size += uint64(part[len(part)-1].Offset + part[len(part)-1].Length - part[0].Offset)
++	}
++	return size
++}
+diff --git a/internal/repository/repository.go b/internal/repository/repository.go
+index 3e0ae33..b5e6d2f 100644
+--- a/internal/repository/repository.go
++++ b/internal/repository/repository.go
+@@ -1061,14 +1061,33 @@ func streamPack(ctx context.Context, beLoad backendLoadFn, loadBlobFn loadBlobFn
+ 	}
+ 	blobs.Sort()
+ 
++	parts, err := splitPackParts(blobs)
++	if err != nil {
++		// don't wait for streamPackPart to fail
++		return errors.Errorf("overlapping blobs in pack %v", packID)
++	}
++	for _, part := range parts {
++		err := streamPackPart(ctx, beLoad, loadBlobFn, dec, key, packID, part, handleBlobFn)
++		if err != nil {
++			return err
++		}
++	}
++	return nil
++}
++
++var errOverlappingBlobs = errors.New("overlapping blobs")
++
++// splitPackParts splits sorted blobs of one pack into the ranges loaded with
++// one request each.
++func splitPackParts(blobs restic.Blobs) ([]restic.Blobs, error) {
++	var parts []restic.Blobs
+ 	lowerIdx := 0
+ 	lastPos := blobs[0].Offset
+ 	const maxChunkSize = 2 * DefaultPackSize
+ 
+ 	for i := 0; i < len(blobs); i++ {
+ 		if blobs[i].Offset < lastPos {
+-			// don't wait for streamPackPart to fail
+-			return errors.Errorf("overlapping blobs in pack %v", packID)
++			return nil, errOverlappingBlobs
+ 		}
+ 
+ 		chunkSizeAfter := (blobs[i].Offset + blobs[i].Length) - blobs[lowerIdx].Offset
+@@ -1085,16 +1104,13 @@ func streamPack(ctx context.Context, beLoad backendLoadFn, loadBlobFn loadBlobFn
+ 
+ 		if split {
+ 			// load everything up to the skipped file section
+-			err := streamPackPart(ctx, beLoad, loadBlobFn, dec, key, packID, blobs[lowerIdx:i], handleBlobFn)
+-			if err != nil {
+-				return err
+-			}
++			parts = append(parts, blobs[lowerIdx:i])
+ 			lowerIdx = i
+ 		}
+ 		lastPos = blobs[i].Offset + blobs[i].Length
+ 	}
+ 	// load remainder
+-	return streamPackPart(ctx, beLoad, loadBlobFn, dec, key, packID, blobs[lowerIdx:], handleBlobFn)
++	return append(parts, blobs[lowerIdx:]), nil
+ }
+ 
+ func streamPackPart(ctx context.Context, beLoad backendLoadFn, loadBlobFn loadBlobFn, dec *zstd.Decoder, key *crypto.Key, packID restic.ID, blobs restic.Blobs, handleBlobFn func(blob restic.BlobHandle, buf []byte, err error) error) error {
+@@ -1106,7 +1122,11 @@ func streamPackPart(ctx context.Context, beLoad backendLoadFn, loadBlobFn loadBl
+ 	debug.Log("streaming pack %v (%d to %d bytes), blobs: %v", packID, dataStart, dataEnd, len(blobs))
+ 
+ 	data := make([]byte, int(dataEnd-dataStart))
++	count := downloadCounter(ctx)
+ 	err := beLoad(ctx, h, int(dataEnd-dataStart), int64(dataStart), func(rd io.Reader) error {
++		if count != nil {
++			rd = &countingReader{rd: rd, count: count}
++		}
+ 		_, cerr := io.ReadFull(rd, data)
+ 		return cerr
+ 	})
+diff --git a/internal/repository/repository_internal_test.go b/internal/repository/repository_internal_test.go
+index 31aed6f..542d2b8 100644
+--- a/internal/repository/repository_internal_test.go
++++ b/internal/repository/repository_internal_test.go
+@@ -322,12 +322,27 @@ func testStreamPack(t *testing.T, version uint) {
+ 					wantBlobs[blob.ID] = 1
+ 				}
+ 
++				// U357: the bytes read are counted as they arrive, and
++				// PackDownloadSize announces them beforehand.
++				announced := PackDownloadSize(test.blobs)
++				var downloaded uint64
++				ctx = WithDownloadCounter(ctx, func(n uint64) { downloaded += n })
++
+ 				loadCalls = 0
+ 				shortFirstLoad = test.shortFirstLoad
+ 				err := streamPack(ctx, load, nil, dec, &key, restic.ID{}, test.blobs, handleBlob)
+ 				if err != nil {
+ 					t.Fatal(err)
+ 				}
++				if test.shortFirstLoad {
++					rtest.Assert(t, downloaded > announced, "a retried load reads its part again: %d of %d", downloaded, announced)
++				} else {
++					rtest.Equals(t, announced, downloaded)
++				}
++				if len(test.blobs) == 2 {
++					// two requests skip the gap between the blobs
++					rtest.Equals(t, uint64(test.blobs[0].Length+test.blobs[1].Length), announced)
++				}
+ 
+ 				if !cmp.Equal(wantBlobs, gotBlobs) {
+ 					t.Fatal(cmp.Diff(wantBlobs, gotBlobs))
+diff --git a/internal/restorer/filerestorer.go b/internal/restorer/filerestorer.go
+index 63dc3d6..1004b69 100644
+--- a/internal/restorer/filerestorer.go
++++ b/internal/restorer/filerestorer.go
+@@ -38,8 +38,9 @@ type fileBlobInfo struct {
+ 
+ // information about a data pack required to restore one or more files
+ type packInfo struct {
+-	id    restic.ID              // the pack id
+-	files map[*fileInfo]struct{} // set of files that use blobs from this pack
++	id    restic.ID                 // the pack id
++	files map[*fileInfo]struct{}    // set of files that use blobs from this pack
++	blobs map[restic.ID]restic.Blob // the blobs to load from it, to count the download (dropped once counted)
+ }
+ 
+ type blobsLoaderFn func(ctx context.Context, packID restic.ID, blobs restic.Blobs, handleBlobFn func(blob restic.BlobHandle, buf []byte, err error) error) error
+@@ -159,11 +160,13 @@ func (r *fileRestorer) restoreFiles(ctx context.Context) error {
+ 				pack = &packInfo{
+ 					id:    packID,
+ 					files: make(map[*fileInfo]struct{}),
++					blobs: make(map[restic.ID]restic.Blob),
+ 				}
+ 				packs[packID] = pack
+ 				packOrder = append(packOrder, packID)
+ 			}
+ 			pack.files[file] = struct{}{}
++			pack.blobs[blob.ID] = blob
+ 			if blob.ID.Equal(r.zeroChunk) {
+ 				file.sparse = r.sparse
+ 			}
+@@ -201,6 +204,16 @@ func (r *fileRestorer) restoreFiles(ctx context.Context) error {
+ 	// drop no longer necessary file list
+ 	r.files = nil
+ 
++	// how much the restore downloads, reported with what it has downloaded so far
++	for _, pack := range packs {
++		blobs := make(restic.Blobs, 0, len(pack.blobs))
++		for _, blob := range pack.blobs {
++			blobs = append(blobs, blob)
++		}
++		r.progress.AddDownloadTotal(repository.PackDownloadSize(blobs))
++		pack.blobs = nil
++	}
++
+ 	if feature.Flag.Enabled(feature.S3Restore) {
+ 		warmupJob, err := r.startWarmup(ctx, restic.NewIDSet(packOrder...))
+ 		if err != nil {
+@@ -214,6 +227,7 @@ func (r *fileRestorer) restoreFiles(ctx context.Context) error {
+ 		}
+ 	}
+ 
++	ctx = repository.WithDownloadCounter(ctx, r.progress.AddDownloaded)
+ 	wg, ctx := errgroup.WithContext(ctx)
+ 	downloadCh := make(chan *packInfo)
+ 
+diff --git a/internal/restorer/restorer_test.go b/internal/restorer/restorer_test.go
+index 337a999..412717e 100644
+--- a/internal/restorer/restorer_test.go
++++ b/internal/restorer/restorer_test.go
+@@ -1119,7 +1119,7 @@ func TestRestorerOverwriteBehavior(t *testing.T) {
+ 			}
+ 
+ 			progress.Finish()
+-			rtest.Equals(t, test.Progress, mock.s)
++			rtest.Equals(t, test.Progress, withoutDownload(t, mock.s))
+ 		})
+ 	}
+ }
+@@ -1165,7 +1165,8 @@ func TestRestorerOverwritePartial(t *testing.T) {
+ 		AllBytesWritten: uint64(size),
+ 		AllBytesTotal:   uint64(size),
+ 		AllBytesSkipped: 0,
+-	}, mock.s)
++	}, withoutDownload(t, mock.s))
++	rtest.Assert(t, mock.s.DownloadTotal > 0, "the new blobs must be downloaded")
+ }
+ 
+ func TestRestorerOverwriteSpecial(t *testing.T) {
+@@ -1553,3 +1554,12 @@ func TestRestorerLongPath(t *testing.T) {
+ 	_, err = res.VerifyFiles(ctx, tmp, countRestoredFiles, nil)
+ 	rtest.OK(t, err)
+ }
++
++// withoutDownload checks that a restore read exactly the bytes it announced
++// (U357) and drops both counts, for comparisons of the other progress fields.
++func withoutDownload(t *testing.T, s restoreui.State) restoreui.State {
++	t.Helper()
++	rtest.Assert(t, s.BytesDownloaded == s.DownloadTotal, "downloaded %d bytes, announced %d", s.BytesDownloaded, s.DownloadTotal)
++	s.BytesDownloaded, s.DownloadTotal = 0, 0
++	return s
++}
+diff --git a/internal/restorer/restorer_unix_test.go b/internal/restorer/restorer_unix_test.go
+index a7912ea..980367c 100644
+--- a/internal/restorer/restorer_unix_test.go
++++ b/internal/restorer/restorer_unix_test.go
+@@ -106,7 +106,7 @@ func testRestorerProgressBar(t *testing.T, dryRun bool) {
+ 		AllBytesWritten: 10,
+ 		AllBytesTotal:   10,
+ 		AllBytesSkipped: 0,
+-	}, mock.s)
++	}, withoutDownload(t, mock.s))
+ }
+ 
+ func TestRestorePermissions(t *testing.T) {
+diff --git a/internal/ui/restore/json.go b/internal/ui/restore/json.go
+index 8e6e3cf..1456751 100644
+--- a/internal/ui/restore/json.go
++++ b/internal/ui/restore/json.go
+@@ -32,15 +32,17 @@ func (t *jsonPrinter) error(status interface{}) {
+ 
+ func (t *jsonPrinter) Update(p State, duration time.Duration) {
+ 	status := statusUpdate{
+-		MessageType:    "status",
+-		SecondsElapsed: uint64(duration / time.Second),
+-		TotalFiles:     p.FilesTotal,
+-		FilesRestored:  p.FilesFinished,
+-		FilesSkipped:   p.FilesSkipped,
+-		FilesDeleted:   p.FilesDeleted,
+-		TotalBytes:     p.AllBytesTotal,
+-		BytesRestored:  p.AllBytesWritten,
+-		BytesSkipped:   p.AllBytesSkipped,
++		MessageType:        "status",
++		SecondsElapsed:     uint64(duration / time.Second),
++		TotalFiles:         p.FilesTotal,
++		FilesRestored:      p.FilesFinished,
++		FilesSkipped:       p.FilesSkipped,
++		FilesDeleted:       p.FilesDeleted,
++		TotalBytes:         p.AllBytesTotal,
++		BytesRestored:      p.AllBytesWritten,
++		BytesSkipped:       p.AllBytesSkipped,
++		BytesDownloaded:    p.BytesDownloaded,
++		TotalDownloadBytes: p.DownloadTotal,
+ 	}
+ 
+ 	if p.AllBytesTotal > 0 {
+@@ -94,30 +96,34 @@ func (t *jsonPrinter) CompleteItem(messageType ItemAction, item string, size uin
+ 
+ func (t *jsonPrinter) Finish(p State, duration time.Duration) {
+ 	status := summaryOutput{
+-		MessageType:    "summary",
+-		SecondsElapsed: uint64(duration / time.Second),
+-		TotalFiles:     p.FilesTotal,
+-		FilesRestored:  p.FilesFinished,
+-		FilesSkipped:   p.FilesSkipped,
+-		FilesDeleted:   p.FilesDeleted,
+-		TotalBytes:     p.AllBytesTotal,
+-		BytesRestored:  p.AllBytesWritten,
+-		BytesSkipped:   p.AllBytesSkipped,
++		MessageType:        "summary",
++		SecondsElapsed:     uint64(duration / time.Second),
++		TotalFiles:         p.FilesTotal,
++		FilesRestored:      p.FilesFinished,
++		FilesSkipped:       p.FilesSkipped,
++		FilesDeleted:       p.FilesDeleted,
++		TotalBytes:         p.AllBytesTotal,
++		BytesRestored:      p.AllBytesWritten,
++		BytesSkipped:       p.AllBytesSkipped,
++		BytesDownloaded:    p.BytesDownloaded,
++		TotalDownloadBytes: p.DownloadTotal,
+ 	}
+ 	t.print(status)
+ }
+ 
+ type statusUpdate struct {
+-	MessageType    string  `json:"message_type"` // "status"
+-	SecondsElapsed uint64  `json:"seconds_elapsed,omitempty"`
+-	PercentDone    float64 `json:"percent_done"`
+-	TotalFiles     uint64  `json:"total_files,omitempty"`
+-	FilesRestored  uint64  `json:"files_restored,omitempty"`
+-	FilesSkipped   uint64  `json:"files_skipped,omitempty"`
+-	FilesDeleted   uint64  `json:"files_deleted,omitempty"`
+-	TotalBytes     uint64  `json:"total_bytes,omitempty"`
+-	BytesRestored  uint64  `json:"bytes_restored,omitempty"`
+-	BytesSkipped   uint64  `json:"bytes_skipped,omitempty"`
++	MessageType        string  `json:"message_type"` // "status"
++	SecondsElapsed     uint64  `json:"seconds_elapsed,omitempty"`
++	PercentDone        float64 `json:"percent_done"`
++	TotalFiles         uint64  `json:"total_files,omitempty"`
++	FilesRestored      uint64  `json:"files_restored,omitempty"`
++	FilesSkipped       uint64  `json:"files_skipped,omitempty"`
++	FilesDeleted       uint64  `json:"files_deleted,omitempty"`
++	TotalBytes         uint64  `json:"total_bytes,omitempty"`
++	BytesRestored      uint64  `json:"bytes_restored,omitempty"`
++	BytesSkipped       uint64  `json:"bytes_skipped,omitempty"`
++	BytesDownloaded    uint64  `json:"bytes_downloaded,omitempty"`
++	TotalDownloadBytes uint64  `json:"total_download_bytes,omitempty"`
+ }
+ 
+ type errorObject struct {
+@@ -139,13 +145,15 @@ type verboseUpdate struct {
+ }
+ 
+ type summaryOutput struct {
+-	MessageType    string `json:"message_type"` // "summary"
+-	SecondsElapsed uint64 `json:"seconds_elapsed,omitempty"`
+-	TotalFiles     uint64 `json:"total_files,omitempty"`
+-	FilesRestored  uint64 `json:"files_restored,omitempty"`
+-	FilesSkipped   uint64 `json:"files_skipped,omitempty"`
+-	FilesDeleted   uint64 `json:"files_deleted,omitempty"`
+-	TotalBytes     uint64 `json:"total_bytes,omitempty"`
+-	BytesRestored  uint64 `json:"bytes_restored,omitempty"`
+-	BytesSkipped   uint64 `json:"bytes_skipped,omitempty"`
++	MessageType        string `json:"message_type"` // "summary"
++	SecondsElapsed     uint64 `json:"seconds_elapsed,omitempty"`
++	TotalFiles         uint64 `json:"total_files,omitempty"`
++	FilesRestored      uint64 `json:"files_restored,omitempty"`
++	FilesSkipped       uint64 `json:"files_skipped,omitempty"`
++	FilesDeleted       uint64 `json:"files_deleted,omitempty"`
++	TotalBytes         uint64 `json:"total_bytes,omitempty"`
++	BytesRestored      uint64 `json:"bytes_restored,omitempty"`
++	BytesSkipped       uint64 `json:"bytes_skipped,omitempty"`
++	BytesDownloaded    uint64 `json:"bytes_downloaded,omitempty"`
++	TotalDownloadBytes uint64 `json:"total_download_bytes,omitempty"`
+ }
+diff --git a/internal/ui/restore/json_test.go b/internal/ui/restore/json_test.go
+index c7096c2..b2075cc 100644
+--- a/internal/ui/restore/json_test.go
++++ b/internal/ui/restore/json_test.go
+@@ -17,31 +17,31 @@ func createJSONProgress() (*ui.MockTerminal, ProgressPrinter) {
+ 
+ func TestJSONPrintUpdate(t *testing.T) {
+ 	term, printer := createJSONProgress()
+-	printer.Update(State{3, 11, 0, 0, 29, 47, 0}, 5*time.Second)
++	printer.Update(State{3, 11, 0, 0, 29, 47, 0, 0, 0}, 5*time.Second)
+ 	test.Equals(t, []string{"{\"message_type\":\"status\",\"seconds_elapsed\":5,\"percent_done\":0.6170212765957447,\"total_files\":11,\"files_restored\":3,\"total_bytes\":47,\"bytes_restored\":29}\n"}, term.Output)
+ }
+ 
+ func TestJSONPrintUpdateWithSkipped(t *testing.T) {
+ 	term, printer := createJSONProgress()
+-	printer.Update(State{3, 11, 2, 0, 29, 47, 59}, 5*time.Second)
++	printer.Update(State{3, 11, 2, 0, 29, 47, 59, 0, 0}, 5*time.Second)
+ 	test.Equals(t, []string{"{\"message_type\":\"status\",\"seconds_elapsed\":5,\"percent_done\":0.6170212765957447,\"total_files\":11,\"files_restored\":3,\"files_skipped\":2,\"total_bytes\":47,\"bytes_restored\":29,\"bytes_skipped\":59}\n"}, term.Output)
+ }
+ 
+ func TestJSONPrintSummaryOnSuccess(t *testing.T) {
+ 	term, printer := createJSONProgress()
+-	printer.Finish(State{11, 11, 0, 0, 47, 47, 0}, 5*time.Second)
++	printer.Finish(State{11, 11, 0, 0, 47, 47, 0, 0, 0}, 5*time.Second)
+ 	test.Equals(t, []string{"{\"message_type\":\"summary\",\"seconds_elapsed\":5,\"total_files\":11,\"files_restored\":11,\"total_bytes\":47,\"bytes_restored\":47}\n"}, term.Output)
+ }
+ 
+ func TestJSONPrintSummaryOnErrors(t *testing.T) {
+ 	term, printer := createJSONProgress()
+-	printer.Finish(State{3, 11, 0, 0, 29, 47, 0}, 5*time.Second)
++	printer.Finish(State{3, 11, 0, 0, 29, 47, 0, 0, 0}, 5*time.Second)
+ 	test.Equals(t, []string{"{\"message_type\":\"summary\",\"seconds_elapsed\":5,\"total_files\":11,\"files_restored\":3,\"total_bytes\":47,\"bytes_restored\":29}\n"}, term.Output)
+ }
+ 
+ func TestJSONPrintSummaryOnSuccessWithSkipped(t *testing.T) {
+ 	term, printer := createJSONProgress()
+-	printer.Finish(State{11, 11, 2, 0, 47, 47, 59}, 5*time.Second)
++	printer.Finish(State{11, 11, 2, 0, 47, 47, 59, 0, 0}, 5*time.Second)
+ 	test.Equals(t, []string{"{\"message_type\":\"summary\",\"seconds_elapsed\":5,\"total_files\":11,\"files_restored\":11,\"files_skipped\":2,\"total_bytes\":47,\"bytes_restored\":47,\"bytes_skipped\":59}\n"}, term.Output)
+ }
+ 
+@@ -68,3 +68,9 @@ func TestJSONError(t *testing.T) {
+ 	test.Equals(t, printer.Error("/path", errors.New("error \"message\"")), nil)
+ 	test.Equals(t, []string{"{\"message_type\":\"error\",\"error\":{\"message\":\"error \\\"message\\\"\"},\"during\":\"restore\",\"item\":\"/path\"}\n"}, term.Errors)
+ }
++
++func TestJSONPrintUpdateWithDownload(t *testing.T) {
++	term, printer := createJSONProgress()
++	printer.Update(State{0, 11, 0, 0, 0, 47, 0, 12, 30}, 5*time.Second)
++	test.Equals(t, []string{"{\"message_type\":\"status\",\"seconds_elapsed\":5,\"percent_done\":0,\"total_files\":11,\"total_bytes\":47,\"bytes_downloaded\":12,\"total_download_bytes\":30}\n"}, term.Output)
++}
+diff --git a/internal/ui/restore/progress.go b/internal/ui/restore/progress.go
+index 575c7e2..783a71c 100644
+--- a/internal/ui/restore/progress.go
++++ b/internal/ui/restore/progress.go
+@@ -15,6 +15,10 @@ type State struct {
+ 	AllBytesWritten uint64
+ 	AllBytesTotal   uint64
+ 	AllBytesSkipped uint64
++	// BytesDownloaded counts the bytes read from the repository so far,
++	// DownloadTotal how many the restore reads in all (U357, Backspace).
++	BytesDownloaded uint64
++	DownloadTotal   uint64
+ }
+ 
+ type Progress struct {
+@@ -112,6 +116,30 @@ func (p *Progress) AddProgress(name string, action ItemAction, bytesWrittenPorti
+ 	}
+ }
+ 
++// AddDownloadTotal adds bytes the restore will read from the repository.
++func (p *Progress) AddDownloadTotal(size uint64) {
++	if p == nil {
++		return
++	}
++
++	p.m.Lock()
++	defer p.m.Unlock()
++
++	p.s.DownloadTotal += size
++}
++
++// AddDownloaded counts bytes read from the repository, as they arrive.
++func (p *Progress) AddDownloaded(size uint64) {
++	if p == nil {
++		return
++	}
++
++	p.m.Lock()
++	defer p.m.Unlock()
++
++	p.s.BytesDownloaded += size
++}
++
+ func (p *Progress) AddSkippedFile(name string, size uint64) {
+ 	if p == nil {
+ 		return
+diff --git a/internal/ui/restore/progress_test.go b/internal/ui/restore/progress_test.go
+index 4c59d11..3367400 100644
+--- a/internal/ui/restore/progress_test.go
++++ b/internal/ui/restore/progress_test.go
+@@ -74,7 +74,7 @@ func TestNew(t *testing.T) {
+ 		return false
+ 	})
+ 	test.Equals(t, printerTrace{
+-		printerTraceEntry{State{0, 0, 0, 0, 0, 0, 0}, 0, false},
++		printerTraceEntry{State{0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, false},
+ 	}, result)
+ 	test.Equals(t, itemTrace{}, items)
+ }
+@@ -87,7 +87,7 @@ func TestAddFile(t *testing.T) {
+ 		return false
+ 	})
+ 	test.Equals(t, printerTrace{
+-		printerTraceEntry{State{0, 1, 0, 0, 0, fileSize, 0}, 0, false},
++		printerTraceEntry{State{0, 1, 0, 0, 0, fileSize, 0, 0, 0}, 0, false},
+ 	}, result)
+ 	test.Equals(t, itemTrace{}, items)
+ }
+@@ -102,7 +102,7 @@ func TestFirstProgressOnAFile(t *testing.T) {
+ 		return false
+ 	})
+ 	test.Equals(t, printerTrace{
+-		printerTraceEntry{State{0, 1, 0, 0, expectedBytesWritten, expectedBytesTotal, 0}, 0, false},
++		printerTraceEntry{State{0, 1, 0, 0, expectedBytesWritten, expectedBytesTotal, 0, 0, 0}, 0, false},
+ 	}, result)
+ 	test.Equals(t, itemTrace{}, items)
+ }
+@@ -118,7 +118,7 @@ func TestLastProgressOnAFile(t *testing.T) {
+ 		return false
+ 	})
+ 	test.Equals(t, printerTrace{
+-		printerTraceEntry{State{1, 1, 0, 0, fileSize, fileSize, 0}, 0, false},
++		printerTraceEntry{State{1, 1, 0, 0, fileSize, fileSize, 0, 0, 0}, 0, false},
+ 	}, result)
+ 	test.Equals(t, itemTrace{
+ 		itemTraceEntry{action: ActionFileUpdated, item: "test", size: fileSize},
+@@ -137,7 +137,7 @@ func TestLastProgressOnLastFile(t *testing.T) {
+ 		return false
+ 	})
+ 	test.Equals(t, printerTrace{
+-		printerTraceEntry{State{2, 2, 0, 0, 50 + fileSize, 50 + fileSize, 0}, 0, false},
++		printerTraceEntry{State{2, 2, 0, 0, 50 + fileSize, 50 + fileSize, 0, 0, 0}, 0, false},
+ 	}, result)
+ 	test.Equals(t, itemTrace{
+ 		itemTraceEntry{action: ActionFileUpdated, item: "test1", size: 50},
+@@ -156,7 +156,7 @@ func TestSummaryOnSuccess(t *testing.T) {
+ 		return true
+ 	})
+ 	test.Equals(t, printerTrace{
+-		printerTraceEntry{State{2, 2, 0, 0, 50 + fileSize, 50 + fileSize, 0}, mockFinishDuration, true},
++		printerTraceEntry{State{2, 2, 0, 0, 50 + fileSize, 50 + fileSize, 0, 0, 0}, mockFinishDuration, true},
+ 	}, result)
+ }
+ 
+@@ -171,7 +171,7 @@ func TestSummaryOnErrors(t *testing.T) {
+ 		return true
+ 	})
+ 	test.Equals(t, printerTrace{
+-		printerTraceEntry{State{1, 2, 0, 0, 50 + fileSize/2, 50 + fileSize, 0}, mockFinishDuration, true},
++		printerTraceEntry{State{1, 2, 0, 0, 50 + fileSize/2, 50 + fileSize, 0, 0, 0}, mockFinishDuration, true},
+ 	}, result)
+ }
+ 
+@@ -183,7 +183,7 @@ func TestSkipFile(t *testing.T) {
+ 		return true
+ 	})
+ 	test.Equals(t, printerTrace{
+-		printerTraceEntry{State{0, 0, 1, 0, 0, 0, fileSize}, mockFinishDuration, true},
++		printerTraceEntry{State{0, 0, 1, 0, 0, 0, fileSize, 0, 0}, mockFinishDuration, true},
+ 	}, result)
+ 	test.Equals(t, itemTrace{
+ 		itemTraceEntry{ActionFileUnchanged, "test", fileSize},
+diff --git a/internal/ui/restore/text_test.go b/internal/ui/restore/text_test.go
+index 746700c..0f0d80f 100644
+--- a/internal/ui/restore/text_test.go
++++ b/internal/ui/restore/text_test.go
+@@ -17,31 +17,31 @@ func createTextProgress() (*ui.MockTerminal, ProgressPrinter) {
+ 
+ func TestPrintUpdate(t *testing.T) {
+ 	term, printer := createTextProgress()
+-	printer.Update(State{3, 11, 0, 0, 29, 47, 0}, 5*time.Second)
++	printer.Update(State{3, 11, 0, 0, 29, 47, 0, 0, 0}, 5*time.Second)
+ 	test.Equals(t, []string{"[0:05] 61.70%  3 files/dirs 29 B, total 11 files/dirs 47 B"}, term.Output)
+ }
+ 
+ func TestPrintUpdateWithSkipped(t *testing.T) {
+ 	term, printer := createTextProgress()
+-	printer.Update(State{3, 11, 2, 0, 29, 47, 59}, 5*time.Second)
++	printer.Update(State{3, 11, 2, 0, 29, 47, 59, 0, 0}, 5*time.Second)
+ 	test.Equals(t, []string{"[0:05] 61.70%  3 files/dirs 29 B, total 11 files/dirs 47 B, skipped 2 files/dirs 59 B"}, term.Output)
+ }
+ 
+ func TestPrintSummaryOnSuccess(t *testing.T) {
+ 	term, printer := createTextProgress()
+-	printer.Finish(State{11, 11, 0, 0, 47, 47, 0}, 5*time.Second)
++	printer.Finish(State{11, 11, 0, 0, 47, 47, 0, 0, 0}, 5*time.Second)
+ 	test.Equals(t, []string{"Summary: Restored 11 files/dirs (47 B) in 0:05"}, term.Output)
+ }
+ 
+ func TestPrintSummaryOnErrors(t *testing.T) {
+ 	term, printer := createTextProgress()
+-	printer.Finish(State{3, 11, 0, 0, 29, 47, 0}, 5*time.Second)
++	printer.Finish(State{3, 11, 0, 0, 29, 47, 0, 0, 0}, 5*time.Second)
+ 	test.Equals(t, []string{"Summary: Restored 3 / 11 files/dirs (29 B / 47 B) in 0:05"}, term.Output)
+ }
+ 
+ func TestPrintSummaryOnSuccessWithSkipped(t *testing.T) {
+ 	term, printer := createTextProgress()
+-	printer.Finish(State{11, 11, 2, 0, 47, 47, 59}, 5*time.Second)
++	printer.Finish(State{11, 11, 2, 0, 47, 47, 59, 0, 0}, 5*time.Second)
+ 	test.Equals(t, []string{"Summary: Restored 11 files/dirs (47 B) in 0:05, skipped 2 files/dirs 59 B"}, term.Output)
+ }
+ 
+-- 
+2.50.1.windows.1
+
