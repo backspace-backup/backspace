@@ -663,7 +663,8 @@ public sealed partial class BackupOrchestrator
                 if (ServiceLocator.ActiveRestores.RunningTestFor(backupId) is { } session)
                 {
                     var known = !session.IsProgressIndeterminate && session.TotalBytes > 0;
-                    var text = known ? $"Restoring and comparing files · {session.RestoredCount:N0} of {session.TotalFiles:N0} files" : "Preparing the files to restore";
+                    var text = known ? $"Restoring and comparing files · {session.RestoredCount:N0} of {session.TotalFiles:N0} files"
+                        : session.IsDownloadingFirstData ? session.DownloadingLabel : "Preparing the files to restore";
                     var percent = known ? session.PercentComplete * 100 : -1;
                     _progress.ReportActivityStep(backupId, text, where, percent);
                     lines?.Report(known ? "Restoring" : "Preparing", text, where, percent);

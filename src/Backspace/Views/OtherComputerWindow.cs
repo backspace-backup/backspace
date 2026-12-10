@@ -16,12 +16,12 @@ namespace Backspace.Views;
 /// second step asks, folder by folder, whether to back up the same folder in
 /// this account instead, keep it, or stop backing it up. Closing the window
 /// keeps this computer restore-only.
-/// <para>When this computer has the other one's name and every backed-up
-/// folder is here, it is most likely that computer with its system
-/// reinstalled and its files put back (owner, 10 December 2026): the question
-/// says so and offers carrying on first. When the other computer backed up
-/// lately, the question says when, so a computer still in use isn't
-/// replaced by mistake.</para></summary>
+/// <para>Always the same question and the same two choices, whatever this
+/// computer looks like (owner, 10 December 2026: no rules guessing what the
+/// person wants). Only the order and one line change when this computer has
+/// the other one's name: then it is most likely that computer reinstalled,
+/// so Make this my computer comes first and says so. The question also says
+/// when the other computer last backed up, as a plain fact.</para></summary>
 internal sealed class OtherComputerWindow : Window
 {
     internal enum Choice { RestoreOnly, TakeOver }
@@ -102,47 +102,40 @@ internal sealed class OtherComputerWindow : Window
     private static DateTime? LastBackup(Models.AppConfig? config)
         => config?.Backups.Select(b => b.LastRunEndUtc).Where(t => t is not null).Max();
 
-    /// <summary>Most likely the same computer, its system reinstalled and its
-    /// files put back.</summary>
-    internal bool LooksReinstalled => _sameName && _moves.Count == 0;
+    /// <summary>This computer has the other one's name: most likely the same
+    /// computer, its system reinstalled.</summary>
+    internal bool SameName => _sameName;
 
     private string LastBackupLine()
         => _lastBackupUtc is { } last ? $"{_other} last backed up {HumanFormat.Ago(last, _now)}." : $"{_other} hasn't finished a backup yet.";
 
     private void ShowChoice()
     {
-        var takeOver = Option("Icon.Backup", LooksReinstalled ? "Yes, carry on backing up from here" : "Make this my computer",
-            LooksReinstalled
-                ? "Backups continue from this computer, adding to the same history."
-                : $"Backups run from here from now on, and {_other} stops backing up. For a computer that replaces it, or the same one after reinstalling its system.",
+        var takeOver = Option("Icon.Backup", "Make this my computer",
+            $"Backups run from here from now on, adding to the same history, and {_other} stops backing up. "
+            + $"For {_other} itself after reinstalling its system, or a computer that replaces it.",
             () =>
             {
                 if (_moves.Count > 0) ShowFolders(); else Close(Choice.TakeOver);
             });
         takeOver.Name = "TakeOverOption";
-        var restore = Option("Icon.Restore", LooksReinstalled ? "No, only get files back here" : "Get my files back",
-            LooksReinstalled
-                ? $"For another computer: nothing is backed up from it, and {_other} carries on."
-                : "Restore from your backups. Nothing is backed up from this computer. For a borrowed or second computer.",
+        var restore = Option("Icon.Restore", "Get my files back",
+            $"Restore from your backups. Nothing is backed up from this computer, and {_other} carries on. "
+            + "For a borrowed or second computer.",
             () => { Close(Choice.RestoreOnly); });
         restore.Name = "RestoreOnlyOption";
         var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };
-        if (LooksReinstalled)
-        {
-            head.Children.Add(Text($"Is this {_other}, with its system reinstalled?", "card-title"));
-            head.Children.Add(Text($"Backspace was set up on {_other}, and every folder it backs up is on this computer. "
-                + "A reinstalled system counts as a new computer, so Backspace asks once.", "body"));
-            head.Children.Add(Quiet(LastBackupLine()));
-        }
-        else
-        {
-            head.Children.Add(Text("This isn't the computer that backs up", "card-title"));
-            head.Children.Add(Text($"Backspace backs up from {_other}. Your backups are safe.", "body"));
-            var recent = _lastBackupUtc is { } last && _now - last < TimeSpan.FromDays(2);
-            head.Children.Add(Quiet(LastBackupLine() + (recent ? $" If {_other} is still in use, choose Get my files back." : "")));
-        }
+        head.Children.Add(Text($"Backspace was set up on {_other}", "card-title"));
+        head.Children.Add(Text("Your backups are safe. Choose what this computer does with them: a reinstalled system counts as another computer.", "body"));
+        head.Children.Add(Quiet(LastBackupLine()));
         var options = new StackPanel { Spacing = 12, Children = { head } };
-        if (LooksReinstalled) { options.Children.Add(takeOver); options.Children.Add(restore); }
+        if (_sameName)
+        {
+            var likely = Quiet($"This computer is also called {_other}: if you reinstalled it, choose Make this my computer.");
+            likely.Name = "SameNameHint";
+            head.Children.Add(likely);
+            options.Children.Add(takeOver); options.Children.Add(restore);
+        }
         else { options.Children.Add(restore); options.Children.Add(takeOver); }
         options.Margin = new Thickness(32, 28, 32, 28);
         Content = options;

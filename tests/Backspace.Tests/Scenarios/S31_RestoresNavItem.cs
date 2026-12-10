@@ -123,6 +123,17 @@ public sealed class S31_RestoresNavItem : ScenarioBase
 
         Pump(8);
         Assert.Equal(2, cardsViewModel.Sessions.Count);
+        // U357: restic has planned the restore but written nothing yet (it
+        // downloads whole parts of the backup first): a moving bar that says
+        // so, never 0%.
+        ServiceLocator.ActiveRestores.UpdateProgress(sessionA, 50, 0, 1000, 0);
+        Pump(8);
+        Assert.Contains(win.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Downloading from DestA…");
+        Assert.Contains(win.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "50 files to restore · they appear as each part of the backup arrives");
+        Assert.DoesNotContain(win.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Restoring 0%");
+        Assert.True(win.GetVisualDescendants().OfType<ProgressBar>().Any(bar => ReferenceEquals(bar.DataContext, sessionA) && bar.IsIndeterminate));
+        ctx.Snapshot(win, "downloading-before-first-bytes",
+            "BackupA: \"Downloading from DestA…\" with a moving bar and \"50 files to restore · they appear as each part of the backup arrives\", instead of Restoring 0%.");
         ServiceLocator.ActiveRestores.UpdateProgress(sessionA, 50, 12, 1000, 240);
         ServiceLocator.ActiveRestores.UpdateProgress(sessionB, 80, 60, 1000, 750);
         Pump(8);

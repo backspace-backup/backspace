@@ -78,7 +78,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         {
         var run = Start(target);
         var live = await WaitForProgress(run, target);
-        Assert.False(live.IsProgressIndeterminate);
+        var states = new System.Collections.Generic.HashSet<string>();
         var restoreIcon = main.GetVisualDescendants().OfType<PathIcon>()
             .Single(icon => icon.Classes.Contains("active-restore-icon"));
         var offsets = new System.Collections.Generic.List<double>();
@@ -91,12 +91,15 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             ctx.Driver.Pump();
             offsets.Add(restoreIcon.RenderTransform?.Value.M32 ?? 0);
+            states.Add(Shown(live));
         }
         Assert.True(offsets.Max() - offsets.Min() > 1, "The real restore must animate the sidebar arrow.");
         ctx.Report.RecordNote("Actual restore icon motion", "A real, bandwidth-limited restore produced rendered vertical offsets from " +
             offsets.Min().ToString("F2") + " to " + offsets.Max().ToString("F2") + " pixels across " + offsets.Count + " frames.");
-        ctx.Snapshot(main, "selected files restore in progress", "Two scattered files restored with the production 1 MiB/s limit. The displayed byte progress comes from real restic output.");
-        ctx.Report.RecordNote("Real intermediate progress", $"Observed {live.BytesRestored:N0} of {live.TotalBytes:N0} bytes before completion.");
+        ctx.Snapshot(main, "selected files restore in progress", "Two scattered files restored with the production 1 MiB/s limit. The bar and its words come from real restic output: downloading before restic has written anything, then the written percentage.");
+        while (!run.IsCompleted) { states.Add(Shown(live)); await Task.Delay(50, deadline.Token); ctx.Driver.Pump(); }
+        ctx.Report.RecordNote("What the restore showed", "While restic downloaded without having written anything, the bar moved and said "
+            + $"\"Downloading from {dest.Name}…\"; once bytes were written it showed their percentage (U357). Seen: " + string.Join("; ", states));
         var result = await run;
         Assert.True(result.TerminalStatus == RestoreTerminalStatus.Success, result.ErrorMessage);
         foreach (var file in selected)
@@ -200,24 +203,46 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
             throw;
         }
 
+        // What the session shows, checked each time (U357): restic downloads
+        // whole parts of the backup before writing any file, so before its
+        // first bytes the bar moves and says it is downloading, never 0%;
+        // after them it shows the written percentage.
+        string Shown(ActiveRestoreSession s)
+        {
+            if (!s.IsRunning || s.IsPaused || s.TransferFinished) return "finished";
+            if (s.TotalBytes > 0 && s.BytesRestored == 0)
+            {
+                Assert.True(s.IsProgressIndeterminate);
+                Assert.Equal($"Downloading from {s.DestinationName}…", s.StatusLabel);
+                return "downloading (moving bar)";
+            }
+            if (s.TotalBytes > 0)
+            {
+                Assert.False(s.IsProgressIndeterminate);
+                Assert.StartsWith("Restoring ", s.StatusLabel);
+                return "percentage";
+            }
+            return "preparing";
+        }
+
         async Task<ActiveRestoreSession> WaitForProgress(Task<RestoreOutcome> task, string output)
         {
-            // What was seen, and when, kept for the failure message: on GitHub's
-            // Windows machines the bytes sometimes all arrived at the end.
+            // Restic has planned the restore (its total is known) and is still
+            // running: downloading, or already writing. Either is shown honestly.
             var seen = new System.Collections.Generic.List<string>();
             var started = DateTime.UtcNow;
             while (!task.IsCompleted)
             {
                 ctx.Driver.Pump();
                 var session = ServiceLocator.ActiveRestores.Sessions.FirstOrDefault(s => s.TargetPath == output);
-                if (session is { IsRunning: true, BytesRestored: > 0 } && session.BytesRestored < session.TotalBytes) return session;
+                if (session is { IsRunning: true, TotalBytes: > 0 } && session.BytesRestored < session.TotalBytes) { Shown(session); return session; }
                 var now = session is null ? "no session" : $"{session.BytesRestored:N0}/{session.TotalBytes:N0}";
                 if (seen.Count == 0 || !seen[^1].EndsWith(" " + now, StringComparison.Ordinal))
                     seen.Add($"{(DateTime.UtcNow - started).TotalSeconds:0.0}s {now}");
                 await Task.Delay(10, deadline.Token);
             }
             var outcome = await task;
-            throw new Xunit.Sdk.XunitException($"No intermediate progress arrived: {outcome.TerminalStatus}, {outcome.ErrorMessage}; seen: {string.Join(", ", seen)}");
+            throw new Xunit.Sdk.XunitException($"The restore ended before it was seen running with its total known: {outcome.TerminalStatus}, {outcome.ErrorMessage}; seen: {string.Join(", ", seen)}");
         }
     }
 }

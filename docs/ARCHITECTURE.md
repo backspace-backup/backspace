@@ -279,10 +279,11 @@ missing is asked when first needed: Run now and Restore open the destination
 backups' password when the vault lacks it. The unlock prompt's "I don't
 remember it" starts a new vault (`VaultPromptRequest.StartOver`).
 
-**Taking over** (`OtherComputerWindow`): the question shows when the other
-computer last backed up (warning when within two days); when this computer
-has the other's name and no backed-up folder is missing, it asks whether this
-is that computer with its system reinstalled and offers carrying on first.
+**Taking over** (`OtherComputerWindow`): always the same question with the
+same two choices, and when the other computer last backed up, as a plain fact.
+When this computer has the other's name (likely reinstalled), Make this my
+computer comes first with one line saying why; otherwise Get my files back
+comes first. No other rule guesses the person's intent.
 After a take-over, `OtherComputerFlow.OfferBackgroundAsync` offers the
 background service when it isn't set up on this computer.
 
