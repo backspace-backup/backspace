@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
+#include <stdarg.h>
 #include "runtime-config.h"
 
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
@@ -45,6 +46,33 @@ static void write_error(const wchar_t* text) {
 
 static BOOL module_path(wchar_t* path) {
     DWORD n=GetModuleFileNameW(NULL,path,32768); return n>0 && n<32768;
+}
+
+// Each step of the missing-runtime setup and its Windows error code, kept in
+// Backspace.config\logs\runtime-setup.log beside the program, so a setup that
+// stops without a visible message can be explained afterwards (U358).
+static void setup_log(const wchar_t* format,...) {
+    wchar_t path[32768];if(!module_path(path))return;
+    wchar_t* slash=wcsrchr(path,L'\\');if(!slash)return;*(slash+1)=0;
+    if(wcslen(path)+40>=COUNT(path))return;
+    wcscat(path,L"Backspace.config");CreateDirectoryW(path,NULL);
+    wcscat(path,L"\\logs");CreateDirectoryW(path,NULL);
+    wcscat(path,L"\\runtime-setup.log");
+    wchar_t line[2048];SYSTEMTIME now;GetSystemTime(&now);
+    int n=swprintf(line,COUNT(line),L"%04u-%02u-%02uT%02u:%02u:%02uZ ",now.wYear,now.wMonth,now.wDay,now.wHour,now.wMinute,now.wSecond);
+    if(n<0)return;
+    va_list args;va_start(args,format);int m=vswprintf(line+n,COUNT(line)-n-2,format,args);va_end(args);
+    if(m<0)return;wcscat(line,L"\r\n");
+    char bytes[8192];int size=WideCharToMultiByte(CP_UTF8,0,line,-1,bytes,sizeof(bytes),NULL,NULL);if(size<=1)return;
+    HANDLE file=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
+    if(file==INVALID_HANDLE_VALUE)return;DWORD written;WriteFile(file,bytes,(DWORD)size-1,&written,NULL);CloseHandle(file);
+}
+
+// Setup's own messages stay on top: after Windows' approval prompt and
+// Microsoft's installer, Backspace no longer has the foreground, and an
+// ordinary message box could open behind other windows, unseen (U358).
+static int setup_message(const wchar_t* text,const wchar_t* title,UINT type) {
+    return MessageBoxW(NULL,text,title,type|MB_SETFOREGROUND|MB_TOPMOST);
 }
 
 static BOOL runtime_location(wchar_t* root,wchar_t* fxr) {
@@ -179,12 +207,18 @@ done:
 static DWORD WINAPI install_worker(void* argument) {
     install_job* job=argument;DWORD result=ERROR_CANCELLED;HANDLE verifiedFile=INVALID_HANDLE_VALUE;
     wchar_t temp[32768];GUID id;wchar_t guid[40];
+    // ShellExecuteEx requires COM on its thread (Microsoft's documentation);
+    // the elevation request goes through it.
+    HRESULT com=CoInitializeEx(NULL,COINIT_APARTMENTTHREADED|COINIT_DISABLE_OLE1DDE);
     if(!GetTempPathW(COUNT(temp),temp)||FAILED(CoCreateGuid(&id))||!StringFromGUID2(&id,guid,COUNT(guid)))goto done;
     if(swprintf(job->folder,COUNT(job->folder),L"%lsBackspace-runtime-%ls",temp,guid)<0||!CreateDirectoryW(job->folder,NULL))goto done;
     if(swprintf(job->installer,COUNT(job->installer),L"%ls\\dotnet-runtime.exe",job->folder)<0)goto done;
-    result=download_runtime(job);if(result||cancelled(job)){if(cancelled(job))result=ERROR_CANCELLED;goto done;}
+    setup_log(L"Downloading %ls",RUNTIME_URL);
+    result=download_runtime(job);setup_log(L"Download finished: error %lu",result);
+    if(result||cancelled(job)){if(cancelled(job))result=ERROR_CANCELLED;goto done;}
     progress(job,L"Checking Microsoft’s signature…");
     verifiedFile=lock_verified_installer(job->installer,&result);
+    setup_log(L"Signature and checksum: error %lu",result);
     if(verifiedFile==INVALID_HANDLE_VALUE)goto done;
     if(cancelled(job)){result=ERROR_CANCELLED;goto done;}
     SendMessageW(job->window,TDM_ENABLE_BUTTON,IDCANCEL,FALSE);
@@ -192,12 +226,20 @@ static DWORD WINAPI install_worker(void* argument) {
     SHELLEXECUTEINFOW start={sizeof(start)};start.fMask=SEE_MASK_NOCLOSEPROCESS|SEE_MASK_NOASYNC;
     start.hwnd=job->window;start.lpVerb=L"runas";start.lpFile=job->installer;
     start.lpParameters=L"/install /passive /norestart";start.nShow=SW_SHOWNORMAL;
-    if(!ShellExecuteExW(&start)){result=GetLastError();goto done;}
+    // The installer's own folder, never this program's: an elevated process
+    // cannot see the drive letters a user mapped (a network share).
+    start.lpDirectory=job->folder;
+    setup_log(L"Asking Windows to run Microsoft's installer as administrator");
+    if(!ShellExecuteExW(&start)){result=GetLastError();setup_log(L"Windows did not start the installer: error %lu",result);goto done;}
+    if(!start.hProcess){result=ERROR_INVALID_HANDLE;setup_log(L"Windows started the installer without a process to wait for");goto done;}
+    AllowSetForegroundWindow(GetProcessId(start.hProcess));
     WaitForSingleObject(start.hProcess,INFINITE);GetExitCodeProcess(start.hProcess,&result);CloseHandle(start.hProcess);
+    setup_log(L"Microsoft's installer exited with code %lu",result);
 done:
     if(verifiedFile!=INVALID_HANDLE_VALUE)CloseHandle(verifiedFile);
     if(job->installer[0])DeleteFileW(job->installer);
     if(job->folder[0])RemoveDirectoryW(job->folder);
+    if(SUCCEEDED(com))CoUninitialize();
     job->error=result;InterlockedExchange(&job->finished,1);
     SendMessageW(job->window,TDM_ENABLE_BUTTON,IDOK,TRUE);
     PostMessageW(job->window,TDM_CLICK_BUTTON,IDOK,0);return 0;
@@ -227,6 +269,7 @@ static DWORD install_runtime(void) {
     dialog.pszWindowTitle=L"Backspace";dialog.pszMainInstruction=L"Preparing Backspace";
     dialog.pszContent=L"Downloading Microsoft .NET…";dialog.pfCallback=install_callback;dialog.lpCallbackData=(LONG_PTR)&job;
     HRESULT shown=TaskDialogIndirect(&dialog,NULL,NULL,NULL);
+    if(FAILED(shown))setup_log(L"The setup window could not open: 0x%08lx",(unsigned long)shown);
     if(job.thread){WaitForSingleObject(job.thread,INFINITE);CloseHandle(job.thread);}
     return FAILED(shown)?ERROR_INVALID_FUNCTION:job.error;
 }
@@ -243,12 +286,13 @@ int wmain(int argc,wchar_t** argv) {
     BOOL interactive=session!=0&&(argc==1||(argc==3&&wcscmp(argv[1],L"--restore")==0));
     write_error(L"Backspace needs Microsoft .NET 10 (x64). Open Backspace normally to install it; this unattended operation did not run.");
     if(!interactive)return 4;
-    if(retry){MessageBoxW(NULL,L"Microsoft’s installer finished, but Backspace still cannot load .NET 10 (x64). Restart Windows if the installer requested it, then try again. Your Backspace files and data were preserved.",L"Backspace could not start",MB_OK|MB_ICONWARNING);return 4;}
-    if(MessageBoxW(NULL,L"Backspace needs Microsoft .NET to run.\n\nDownload and install it now? Windows may ask for administrator approval. Backspace and your data will stay in their current folder.",
-        L"One-time setup for Backspace",MB_OKCANCEL|MB_ICONINFORMATION)!=IDOK)return ERROR_CANCELLED;
+    if(retry){setup_log(L"Reopened after installation, and .NET 10 still cannot load");setup_message(L"Microsoft’s installer finished, but Backspace still cannot load .NET 10 (x64). Restart Windows if the installer requested it, then try again. Your Backspace files and data were preserved.",L"Backspace could not start",MB_OK|MB_ICONWARNING);return 4;}
+    setup_log(L"Backspace needs .NET 10 (x64); offering to install it");
+    if(setup_message(L"Backspace needs Microsoft .NET to run.\n\nDownload and install it now? Windows may ask for administrator approval. Backspace and your data will stay in their current folder.",
+        L"One-time setup for Backspace",MB_OKCANCEL|MB_ICONINFORMATION)!=IDOK){setup_log(L"Setup declined");return ERROR_CANCELLED;}
     for(;;){
         DWORD installed=install_runtime();
-        if(installed==ERROR_CANCELLED||installed==1602||installed==1223)return ERROR_CANCELLED;
+        if(installed==ERROR_CANCELLED||installed==1602||installed==1223){setup_log(L"Setup cancelled (%lu)",installed);return ERROR_CANCELLED;}
         if(installed==0||installed==3010){
             // A new process avoids keeping a previous hostfxr version loaded.
             wchar_t exe[32768];if(!module_path(exe))return 4;
@@ -257,9 +301,11 @@ int wmain(int argc,wchar_t** argv) {
             wchar_t* command=calloc(length,sizeof(wchar_t));
             if(command)swprintf(command,length,L"%ls --runtime-setup-complete",GetCommandLineW());
             BOOL started=command&&CreateProcessW(exe,command,NULL,NULL,FALSE,0,NULL,NULL,&startup,&child);free(command);
+            setup_log(started?L"Installed; reopening Backspace":L"Installed, but Backspace could not reopen: error %lu",GetLastError());
             if(!started)return 4;CloseHandle(child.hThread);CloseHandle(child.hProcess);return 0;
         }
         wchar_t error[500];swprintf(error,COUNT(error),L"Microsoft .NET could not be installed (error %lu).\n\nCheck your connection and try again. Your Backspace files and data were not changed. You can also install .NET 10 (x64) from Microsoft’s website and reopen Backspace.",installed);
-        if(MessageBoxW(NULL,error,L"Backspace setup",MB_RETRYCANCEL|MB_ICONWARNING)!=IDRETRY)return 4;
+        setup_log(L"Setup failed: error %lu",installed);
+        if(setup_message(error,L"Backspace setup",MB_RETRYCANCEL|MB_ICONWARNING)!=IDRETRY)return 4;
     }
 }
