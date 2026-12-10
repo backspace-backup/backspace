@@ -830,19 +830,32 @@ public sealed partial class ResticEngine
         CleanupResult cleanup = new(reconciled, 0);
         // The latest backup could not read every file: the latest one that
         // did is kept too, whatever the rules say (owner, 2 December 2026, U292).
-        if (forget is not null && MaintenanceRecords.LastCompleteSnapshot(planId, ct) is { } complete
-            && MaintenanceRecords.RememberedSnapshot(planId, ct) is { } latest && latest != complete)
+        // So is the last backup of a computer this one took over, while it is
+        // kept (U355, U367).
+        var now = DateTime.UtcNow;
+        var keepComplete = MaintenanceRecords.LastCompleteSnapshot(planId, ct) is { } complete
+            && MaintenanceRecords.RememberedSnapshot(planId, ct) is { } latest && latest != complete ? complete : null;
+        if (forget is not null && (keepComplete is not null || EarlierComputers.Kept(backup, now).Any()))
         {
-            List<string>? removes = null;
+            List<ForgetSnapshot>? listed = null;
             var dry = await RunResticAsync(repoId, new ResticCommand(restic, repository, [.. forget, "--dry-run", "--json"]) { MaximumLine = 64 << 20 },
-                lineSink, ct, onLine: line => { if (!line.StandardError && line.Json.ValueKind == JsonValueKind.Array) removes = ForgetRemoves(line.Json); },
+                lineSink, ct, onLine: line => { if (!line.StandardError && line.Json.ValueKind == JsonValueKind.Array) listed = ForgetSnapshots(line.Json); },
                 waitWhileLocked: wait).ConfigureAwait(false);
             if (dry.Cancelled) throw new OperationCanceledException(ct);
-            if (!dry.Succeeded || removes is null) return (Outcome(dry), cleanup);
-            if (removes.Contains(complete, StringComparer.Ordinal))
+            if (!dry.Succeeded || listed is null) return (Outcome(dry), cleanup);
+            var removes = listed.Where(s => s.Removed).Select(s => s.Id).ToList();
+            var kept = new HashSet<string>(StringComparer.Ordinal);
+            if (keepComplete is not null && removes.Contains(keepComplete, StringComparer.Ordinal))
             {
-                Announce($"[backspace] Keeping snapshot {complete[..8]} as well: it is the latest backup that read every file.", lineSink);
-                var others = removes.Where(id => id != complete).ToList();
+                Announce($"[backspace] Keeping snapshot {keepComplete[..8]} as well: it is the latest backup that read every file.", lineSink);
+                kept.Add(keepComplete);
+            }
+            foreach (var (last, from) in EarlierComputers.ProtectedSnapshots(backup, listed.Select(s => (s.Id, s.TimeUtc)), now))
+                if (removes.Contains(last, StringComparer.Ordinal) && kept.Add(last))
+                    Announce($"[backspace] Keeping snapshot {last[..8]} as well: it is {from.Computer}'s last backup of this folder, kept until {from.KeepUntilUtc.ToLocalTime():yyyy-MM-dd}.", lineSink);
+            if (kept.Count > 0)
+            {
+                var others = removes.Where(id => !kept.Contains(id)).ToList();
                 foreach (var batch in others.Chunk(100))
                 {
                     var run = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["forget", .. batch]) { OutputToTranscript = true },

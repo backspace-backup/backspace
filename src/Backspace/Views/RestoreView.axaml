@@ -191,10 +191,14 @@
                               Width="14" Height="14"
                               Foreground="{DynamicResource BS.Brush.Accent}"
                               VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="4" Classes="mono" Text="{Binding Path}"
-                               TextTrimming="CharacterEllipsis"
-                               Foreground="{DynamicResource BS.Brush.FgPrimary}"
-                               VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="4" VerticalAlignment="Center" Spacing="2">
+                      <TextBlock Classes="mono" Text="{Binding Path}"
+                                 TextTrimming="CharacterEllipsis"
+                                 Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                      <!-- An earlier computer's folder, kept for a while (U367). -->
+                      <TextBlock FontSize="12" Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
+                    </StackPanel>
                   </Grid>
                 </Border>
               </DataTemplate>

@@ -212,10 +212,11 @@ public sealed class S63_SettingsPersistence : ScenarioBase
                 Assert.Equal(text, field.Text ?? "");
             }
             // Focus could miss on GitHub's Linux machines (the arrow then
-            // changed nothing): it is asked again until the control has it.
+            // changed nothing): it is asked again until the control has it,
+            // for up to 5 s (1 s was once not enough, 10 December 2026).
             async Task FocusOn(Control control)
             {
-                for (var attempt = 0; attempt < 20 && !control.IsFocused; attempt++)
+                for (var attempt = 0; attempt < 100 && !control.IsFocused; attempt++)
                 { window.Activate(); control.Focus(); await ctx.Driver.PumpAsync(50); }
                 Assert.True(control.IsFocused, control.Name + " must have the keyboard focus.");
             }

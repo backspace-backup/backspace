@@ -280,7 +280,9 @@ Two more rules apply to every policy:
   storage is freed by the next cleanup). A folder re-added with another
   spelling of the same path (`D:\photos` for `D:\Photos` on Windows) is the
   same folder: its earlier backups join it at its next backup, and Restore
-  lists them with it.
+  lists them with it. After **Make this my computer**, the other computer's
+  folders that aren't on this one are kept for a while first (see "On another
+  computer").
   Removing a whole backup erases every copy it stored, and removing a
   destination (Destinations page) erases what its backups stored there, both
   after you type OK. Removing a destination from one backup (the trash button
@@ -690,9 +692,9 @@ progress line; **Stop** ends it. The result:
 When the rules change after a run, an amber line says so; run it again.
 
 In Easy mode the same lists are one box, **Skip junk for me**: ticked, the
-backup gets the Essentials, the app caches and, for a whole drive, Windows'
-own files, plus the cloud-synced folders inside it; unticked, the
-recommended block is removed and only your own rules stay.
+backup gets the Essentials, the app caches and Windows' own files, plus the
+cloud-synced folders inside it; unticked, the recommended block is removed
+and only your own rules stay.
 
 Recommended rules start at the top of the drive (`?:/Windows/`,
 `?:/Users/*/AppData/**/Cache/`), so a folder you made deeper down, such as an
@@ -702,7 +704,13 @@ caches) match at any depth. Only cloud-synced folders inside the backup's
 folders are offered, and only rules that can match there: a backup of
 C:\Users\me gets the profile rules, a backup of a Dropbox folder is not offered
 the Windows folder or the profiles' AppData rules, and no rule is offered that
-would leave out a whole backed-up folder.
+would leave out a whole backed-up folder. A ticked group writes only its rules
+that can match in the backup's folders, and takes the others when a folder
+they fit is added (by itself in Easy mode, offered on the card in Advanced).
+A rule left out could never have matched a file there. The rules that match
+at any depth always apply: in a folder like Documents, **Windows system
+files** leaves out only `thumbs.db` and `IconCache.db` (Windows' thumbnail
+and icon caches) and folders named `Temporary Internet Files`.
 
 Recommendations only name things that can be rebuilt or downloaded again:
 app and browser caches (including INetCache and WebCache, Edge and Explorer's
@@ -1390,8 +1398,31 @@ computer, a new laptop after a theft or a borrowed one, it first asks:
   `C:\Users\old\Documents` was backed up and `C:\Users\new\Documents` is
   here), keep it in the backup (backed up again when it's back, a drive
   plugged in later, say; until then each backup reports it missing), or stop
-  backing it up (what was backed up can still be restored). A backup is never
-  left without a folder. Folders that exist are left as they are.
+  backing it up. A backup is never left without a folder. Folders that exist
+  are left as they are.
+
+**What is kept of the other computer.** Make this my computer keeps the other
+computer's backups for 6 months, whatever the backup's keep settings say:
+
+- **Its last backup of each folder still in the backup** stays beside this
+  computer's new ones. Afterwards the keep settings decide, as for every other
+  backup.
+- **Its backups of the folders that aren't on this computer** (the old
+  account's Documents replaced by this account's, or a folder you stopped
+  backing up) stay as they are. Restore files lists them under the backup,
+  not ticked, as "STUDY-PC's folder, not on this computer"; "the original
+  folder" for one replaced by this account's is this account's. Afterwards
+  they are removed at the next cleanup, like any folder taken out of a backup.
+
+So that this never takes up space unnoticed, the backup's card says it, for
+example "STUDY-PC's last backup is kept until 10 June 2027 · about 48 GB of
+files. With it, its backups of 1 folder not on this computer, in Restore
+files." (the size is what the other computer last measured; most of that
+space is usually shared with this computer's backups). Two buttons stand
+beside it: **Keep longer** (6 more months) and **Stop keeping it** (the keep
+settings decide from the next cleanup, after a question saying what goes).
+Two weeks before the end, the line turns amber and says what happens then,
+and a notification says it once.
 
 The question also says when the other computer last backed up. The
 computer that backed up before, if it comes back, only restores until it is

@@ -748,11 +748,37 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// backup doesn't take them automatically.</summary>
     [ObservableProperty] private bool _hasFilterSuggestions;
 
+    /// <summary>A computer this one took over (U355, U367): "STUDY-PC's last
+    /// backup is kept until 10 June 2027 · about 48 GB of files", with Keep
+    /// longer and Stop keeping it; empty when none is kept.</summary>
+    [ObservableProperty] private string _earlierComputerLine = "";
+    [ObservableProperty] private string _earlierComputerTooltip = "";
+    [ObservableProperty] private bool _hasEarlierComputer;
+    /// <summary>Two weeks or less before the end: said as a warning.</summary>
+    [ObservableProperty] private bool _earlierComputerEndsSoon;
+
+    private void ApplyEarlierComputer(Backup b)
+    {
+        var now = DateTime.UtcNow;
+        if (Services.EarlierComputers.Shown(b, now) is not { } entry)
+        {
+            HasEarlierComputer = false;
+            EarlierComputerLine = EarlierComputerTooltip = "";
+            EarlierComputerEndsSoon = false;
+            return;
+        }
+        EarlierComputerLine = Services.EarlierComputers.CardLine(b, entry, now);
+        EarlierComputerTooltip = Services.EarlierComputers.AfterwardsText(b, entry, now);
+        EarlierComputerEndsSoon = Services.EarlierComputers.EndsSoon(entry, now);
+        HasEarlierComputer = true;
+    }
+
     public void Apply(Backup b)
     {
         Snapshot = b;
         Name = b.Name;
         HasFilterSuggestions = Services.RecommendedFilters.HasSuggestions(b);
+        ApplyEarlierComputer(b);
 
         // Sources column. Preserve existing entries by path so the
         // progress-bar binding doesn't flicker on each parent refresh.

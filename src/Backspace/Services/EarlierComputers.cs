@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Backspace.Models;
+
+namespace Backspace.Services;
+
+/// <summary>
+/// What "Make this my computer" keeps of the computer that backed up before
+/// (U355 part 2, U367; <see cref="EarlierComputer"/>). Owner, 10 December 2026:
+/// the old computer's last backup must not "stay forever (and user won't
+/// realize it is taking up space)": it is kept for a set time, 6 months by
+/// default, the backup's card says until when and how much, reminds two weeks
+/// before, and offers Keep longer and Stop keeping it.
+/// <para>Before this, a folder replaced by the same folder in this account, or
+/// taken out of the backup when taking over, lost the old computer's backups
+/// of it: Restore files did not list them and the next cleanup removed them,
+/// as for any folder taken out of a backup (U367).</para>
+/// </summary>
+internal static class EarlierComputers
+{
+    /// <summary>How long the earlier computer's backups are kept (owner: "6 months is good").</summary>
+    internal const int KeepMonths = 6;
+
+    /// <summary>How long before the end the card and a notification remind.</summary>
+    internal static readonly TimeSpan RemindBefore = TimeSpan.FromDays(14);
+
+    private static StringComparison Comparison => DownloadsRelocation.PathComparison;
+
+    /// <summary>Notes, for each backup that ran before, the computer that ran
+    /// it and its folders that are not on this computer, kept until
+    /// <see cref="KeepMonths"/> from now. A backup that never ran has nothing to keep.</summary>
+    internal static void RecordTakeOver(AppConfig config, string computer, IReadOnlyList<SourceRemap.Decision> decisions, DateTime nowUtc)
+    {
+        foreach (var backup in config.Backups)
+        {
+            if (backup.LastRunEndUtc is null && backup.LastSuccessUtc is null) continue;
+            var folders = decisions
+                .Where(d => d.Move.BackupId == backup.Id && d.Choice is SourceRemap.Choice.UseFound or SourceRemap.Choice.Stop
+                    && !(d.Choice == SourceRemap.Choice.UseFound && d.Move.To is null))
+                .Select(d => new EarlierFolder { Path = d.Move.From, MovedTo = d.Choice == SourceRemap.Choice.UseFound ? d.Move.To : null })
+                .ToList();
+            backup.EarlierComputers.Add(new EarlierComputer
+            {
+                Computer = computer,
+                TakenOverUtc = nowUtc,
+                KeepUntilUtc = nowUtc.AddMonths(KeepMonths),
+                Bytes = backup.SourceLastSizeBytes.Values.Where(v => v > 0).Sum(),
+                Folders = folders,
+            });
+        }
+    }
+
+    /// <summary>The entries still kept at <paramref name="nowUtc"/>.</summary>
+    internal static IEnumerable<EarlierComputer> Kept(Backup backup, DateTime nowUtc)
+        => backup.EarlierComputers.Where(e => e.KeepUntilUtc > nowUtc);
+
+    /// <summary>The earlier computers' folders not on this computer whose
+    /// backups are still kept, without the backup's current folders.</summary>
+    internal static IReadOnlyList<EarlierFolder> KeptFolders(Backup backup, DateTime nowUtc)
+        => Kept(backup, nowUtc).SelectMany(e => e.Folders)
+            .Where(f => !string.IsNullOrWhiteSpace(f.Path) && !backup.SourcePaths.Any(s => string.Equals(s, f.Path, Comparison)))
+            .GroupBy(f => f.Path, StringComparer.FromComparison(Comparison)).Select(g => g.First())
+            .ToList();
+
+    /// <summary>Whether <paramref name="path"/> is a kept folder of an earlier computer.</summary>
+    internal static EarlierFolder? KeptFolder(Backup backup, string path, DateTime nowUtc)
+        => KeptFolders(backup, nowUtc).FirstOrDefault(f => string.Equals(f.Path, path, Comparison) || ResticEngine.SamePath(path, f.Path));
+
+    /// <summary>Where "the original folder" is for a folder Restore offers: an
+    /// earlier computer's folder replaced by the same one here goes there.</summary>
+    internal static string OriginalPlace(Backup backup, string path, DateTime nowUtc)
+        => KeptFolder(backup, path, nowUtc)?.MovedTo ?? path;
+
+    /// <summary>What the cleanup that matches labels to folders compares
+    /// (<see cref="ResticEngine.SourcesFingerprint"/>): the kept folders too,
+    /// so their backups are removed at the first cleanup after they stop being kept.</summary>
+    internal static string FingerprintPart(Backup backup, DateTime nowUtc)
+    {
+        var kept = KeptFolders(backup, nowUtc).Select(f => f.Path).Order(StringComparer.Ordinal).ToList();
+        return kept.Count == 0 ? "" : "|kept:" + string.Join("|", kept);
+    }
+
+    /// <summary>The snapshots of a folder's history that stay whatever the
+    /// keep settings say: for each earlier computer still kept, the latest
+    /// made before it was taken over.</summary>
+    internal static IReadOnlyList<(string Id, EarlierComputer From)> ProtectedSnapshots(Backup backup,
+        IEnumerable<(string Id, DateTime TimeUtc)> snapshots, DateTime nowUtc)
+    {
+        var all = snapshots.ToList();
+        var found = new List<(string, EarlierComputer)>();
+        foreach (var entry in Kept(backup, nowUtc))
+        {
+            var last = all.Where(s => s.TimeUtc <= entry.TakenOverUtc).OrderByDescending(s => s.TimeUtc).FirstOrDefault();
+            if (last.Id is not null) found.Add((last.Id, entry));
+        }
+        return found;
+    }
+
+    /// <summary>The entry the card speaks of: the one kept longest.</summary>
+    internal static EarlierComputer? Shown(Backup backup, DateTime nowUtc)
+        => Kept(backup, nowUtc).OrderByDescending(e => e.KeepUntilUtc).FirstOrDefault();
+
+    internal static bool EndsSoon(EarlierComputer entry, DateTime nowUtc) => entry.KeepUntilUtc - nowUtc <= RemindBefore;
+
+    internal static string Date(DateTime utc) => utc.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.CurrentCulture);
+
+    private static string Folders(int n) => n == 1 ? "1 folder" : $"{n} folders";
+
+    /// <summary>The card's line: "STUDY-PC's last backup is kept until 10 June
+    /// 2027 · about 48 GB of files", and what happens then.</summary>
+    internal static string CardLine(Backup backup, EarlierComputer entry, DateTime nowUtc)
+    {
+        var size = entry.Bytes > 0 ? $" · about {HumanFormat.Size(entry.Bytes)} of files" : "";
+        var folders = KeptFolders(backup, nowUtc).Count(f => entry.Folders.Any(e => string.Equals(e.Path, f.Path, Comparison)));
+        var line = $"{entry.Computer}'s last backup is kept until {Date(entry.KeepUntilUtc)}{size}.";
+        if (folders > 0) line += $" With it, its backups of {Folders(folders)} not on this computer, in Restore files.";
+        return line;
+    }
+
+    /// <summary>What happens at the end, on the card's tooltip and in the reminder.</summary>
+    internal static string AfterwardsText(Backup backup, EarlierComputer entry, DateTime nowUtc)
+    {
+        var folders = KeptFolders(backup, nowUtc).Count(f => entry.Folders.Any(e => string.Equals(e.Path, f.Path, Comparison)));
+        var text = $"After {Date(entry.KeepUntilUtc)}, {entry.Computer}'s last backup goes under this backup's keep settings, like every other backup";
+        text += folders > 0 ? $", and its backups of the {Folders(folders)} not on this computer are removed at the next cleanup." : ".";
+        return text;
+    }
+
+    /// <summary>What Stop keeping it does, asked before it is done.</summary>
+    internal static string StopKeepingText(Backup backup, EarlierComputer entry, DateTime nowUtc)
+    {
+        var folders = KeptFolders(backup, nowUtc).Count(f => entry.Folders.Any(e => string.Equals(e.Path, f.Path, Comparison)));
+        var text = $"{entry.Computer}'s last backup goes under this backup's keep settings now, like every other backup: the next cleanup removes it unless they keep it.";
+        if (folders > 0) text += $" Its backups of the {Folders(folders)} not on this computer are removed at the next cleanup.";
+        return text;
+    }
+
+    /// <summary>The reminder two weeks before the end.</summary>
+    internal static string ReminderText(Backup backup, EarlierComputer entry, DateTime nowUtc)
+        => AfterwardsText(backup, entry, nowUtc) + " Take what you need from it in Restore files, or choose Keep longer on the backup's card.";
+
+    /// <summary>Keep longer: <see cref="KeepMonths"/> more from the later of now and the current end.</summary>
+    internal static void KeepLonger(Backup backup, DateTime nowUtc)
+    {
+        foreach (var entry in Kept(backup, nowUtc))
+        {
+            entry.KeepUntilUtc = (entry.KeepUntilUtc > nowUtc ? entry.KeepUntilUtc : nowUtc).AddMonths(KeepMonths);
+            entry.RemindedUtc = null;
+        }
+    }
+
+    /// <summary>Stop keeping it: the earlier computers' backups go back under
+    /// the keep settings now; folders not here are removed at the next cleanup.</summary>
+    internal static void StopKeeping(Backup backup) => backup.EarlierComputers.Clear();
+
+}

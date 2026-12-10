@@ -240,7 +240,14 @@ add, edit, move and remove, and `DesktopSchedule` sets up no sign-in start.
 `SourceRemap` lists missing sources with their counterpart under this
 account's profile folder (`C:\Users\name`, `/Users/name`, `/home/name`); the
 person decides per folder (use the counterpart, keep, stop) and rules under a
-replaced folder follow it. No ID from the system means no
+replaced folder follow it. Taking over records an `EarlierComputer` on each
+backup that ran (`EarlierComputers`, U355, U367): kept 6 months, it protects
+the latest snapshot of each plan made before the takeover from the retention
+forget (dry run, then forget by ID, as for the last complete snapshot), keeps
+the plans of the old computer's folders that are not here out of the source
+reconcile (their path is part of `SourcesFingerprint`, so the reconcile runs
+again when the keep ends), and lists those folders in Restore. The card says
+until when, with Keep longer and Stop keeping it. No ID from the system means no
 restriction. `BACKSPACE_TEST_COMPUTER` ("id|name") stands in for the computer in tests.
 
 **Settings copy with the backups** (U355): `SettingsRecoveryCopy` is the

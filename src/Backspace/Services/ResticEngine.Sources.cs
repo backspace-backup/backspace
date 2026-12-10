@@ -33,6 +33,26 @@ public sealed partial class ResticEngine
     /// source's, or remove; the current sources' own labels are left alone.</summary>
     internal sealed record SourcePlan(IReadOnlyList<(SourceLabel From, string ToPlanId)> Relabel, IReadOnlyList<SourceLabel> Remove);
 
+    /// <summary>A snapshot <c>restic forget --dry-run --json</c> lists: kept or removed, and when it was made.</summary>
+    internal sealed record ForgetSnapshot(string Id, DateTime TimeUtc, bool Removed);
+
+    /// <summary>Every snapshot <c>restic forget --dry-run --json</c> lists, kept or removed.</summary>
+    internal static List<ForgetSnapshot> ForgetSnapshots(JsonElement groups)
+    {
+        var all = new List<ForgetSnapshot>();
+        foreach (var group in groups.EnumerateArray())
+        {
+            if (group.ValueKind != JsonValueKind.Object) continue;
+            foreach (var (list, removed) in new[] { ("keep", false), ("remove", true) })
+                if (group.TryGetProperty(list, out var items) && items.ValueKind == JsonValueKind.Array)
+                    foreach (var snapshot in items.EnumerateArray())
+                        if (snapshot.ValueKind == JsonValueKind.Object && Text(snapshot, "id") is { } id && IsValidSnapshotId(id))
+                            all.Add(new(id, Text(snapshot, "time") is { } t && DateTimeOffset.TryParse(t, System.Globalization.CultureInfo.InvariantCulture,
+                                System.Globalization.DateTimeStyles.None, out var when) ? when.UtcDateTime : DateTime.MaxValue, removed));
+        }
+        return all;
+    }
+
     /// <summary>The snapshots <c>restic forget --dry-run --json</c> would remove.</summary>
     internal static List<string> ForgetRemoves(JsonElement groups)
     {
@@ -47,7 +67,7 @@ public sealed partial class ResticEngine
     /// <summary>The fingerprint of a backup's source list, as compared.</summary>
     internal static string SourcesFingerprint(Backup backup)
         // As written: another spelling of a folder is a change to act on.
-        => string.Join("|", backup.SourcePaths.Order(StringComparer.Ordinal));
+        => string.Join("|", backup.SourcePaths.Order(StringComparer.Ordinal)) + EarlierComputers.FingerprintPart(backup, DateTime.UtcNow);
 
     /// <summary>The labels of <paramref name="backup"/> at this destination
     /// and storage among restic's snapshot list.</summary>
@@ -83,6 +103,9 @@ public sealed partial class ResticEngine
         foreach (var label in labels)
         {
             if (own.ContainsKey(label.PlanId) || label.Path is null) continue;
+            // An earlier computer's folder not on this one: its backups stay
+            // while they are kept (U367), then go like any other folder's.
+            if (EarlierComputers.KeptFolder(backup, label.Path, DateTime.UtcNow) is not null) continue;
             if (backup.SourcePaths.FirstOrDefault(s => SamePath(label.Path, s)) is { } same)
                 relabel.Add((label, MakePlanId(backup, same, destination, storageName)));
             else remove.Add(label);

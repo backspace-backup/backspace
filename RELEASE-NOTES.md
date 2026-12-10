@@ -1,4 +1,9 @@
-## What's new in 1.6.3
+## What's new in 1.6.4
+
+- **Make this my computer keeps the other computer's backups for 6 months, and says so.** Its last backup of each folder stays whatever the keep settings say, and the backup's card shows it, for example **STUDY-PC's last backup is kept until 10 June 2027 · about 48 GB of files**, with **Keep longer** and **Stop keeping it**. Two weeks before the end, the line turns amber and a notification says what happens then: the keep settings decide again.
+- **Fixed: Make this my computer could lose the other computer's backups of a folder that isn't on this computer.** When a folder was replaced by the same folder in this account (the old account's Documents by this one's) or no longer backed up, Restore files didn't list its backups, and the next cleanup removed them. They now stay for 6 months, listed in Restore files as the other computer's folder; "the original folder" for one replaced by this account's is this account's.
+
+### From 1.6.3
 
 - **Editing a backup and its runs never overlap.** While a backup's settings are open in **Edit backup settings**, nothing of that backup starts, whether from its schedule, the background service, the tray or the command line. A run that falls due waits, the window says so, and the run starts once you save or close it, with the settings as you saved them. Other backups keep their schedules meanwhile.
 - **More stays available while a backup runs.** **Edit backup settings** then shows the settings read-only, says why and offers **Stop the run**. The window unlocks by itself once the run has ended. Only **Remove backup…** waits for the run to end.
