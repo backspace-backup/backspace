@@ -61,8 +61,13 @@ internal static class OtherComputerFlow
     internal static Outcome TakeOver(string other, IReadOnlyList<SourceRemap.Decision> decisions)
     {
         var changed = 0;
-        if (decisions.Any(d => d.Choice != SourceRemap.Choice.Keep))
-            ServiceLocator.Config.Update(c => changed = SourceRemap.Apply(c, decisions));
+        // The other computer's backups are kept for a while, including those
+        // of folders not on this computer (U355, U367).
+        ServiceLocator.Config.Update(c =>
+        {
+            EarlierComputers.RecordTakeOver(c, other, decisions, DateTime.UtcNow);
+            changed = SourceRemap.Apply(c, decisions);
+        });
         ComputerClaim.ClaimHere();
         foreach (var d in decisions)
             Log.Information("Folder {From} of {Backup} isn't on this computer: {Choice}{To}", d.Move.From, d.Move.BackupName, d.Choice,

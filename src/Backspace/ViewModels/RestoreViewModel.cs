@@ -79,7 +79,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     /// </summary>
     public string OriginalSourceTargetLabel => MultiSourceMode
         ? $"Each of the {CheckedSourcePaths.Count} folders you chose, as it was backed up"
-        : SelectedSourcePath ?? "";
+        : SelectedSourcePath is { } path && SelectedBackup is { } backup
+            ? EarlierComputers.OriginalPlace(backup, path, DateTime.UtcNow) : SelectedSourcePath ?? "";
 
     /// <summary>What "Replace files already there" does, as it is set (U217).</summary>
     public string ReplaceHelp => OverwriteExisting
@@ -836,6 +837,16 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         SourcesForBackup.Clear();
         foreach (var s in SelectedBackup.SourcePaths)
             SourcesForBackup.Add(new SourcePickRow(s, this, isSelected: true));
+        // A computer this one took over: its folders not on this computer,
+        // while they are kept (U367). Not ticked: they are another computer's.
+        foreach (var entry in EarlierComputers.Kept(SelectedBackup, DateTime.UtcNow))
+            foreach (var folder in EarlierComputers.KeptFolders(SelectedBackup, DateTime.UtcNow)
+                .Where(f => entry.Folders.Any(e => e.Path == f.Path) && !SourcesForBackup.Any(r => r.Path == f.Path)))
+                SourcesForBackup.Add(new SourcePickRow(folder.Path, this, isSelected: false)
+                {
+                    Note = $"{entry.Computer}'s folder, not on this computer" + (folder.MovedTo is { } to ? $" (backed up here as {to})" : "")
+                        + $" · kept until {entry.KeepUntilUtc.ToLocalTime():d MMMM yyyy}",
+                });
         OnPropertyChanged(nameof(HasAnyCheckedSource));
         // Source count just changed → Next labels may differ.
         RaiseNextLabelsChanged();
@@ -1219,7 +1230,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         var capturedRetryDelays = ServiceLocator.Config.Current.Restore.RetryDelaysSeconds;
 
         var target = TargetOriginalSource
-            ? capturedSourcePath
+            ? EarlierComputers.OriginalPlace(capturedBackup, capturedSourcePath, DateTime.UtcNow)
             : (CustomTargetPath?.Trim() ?? "");
         if (string.IsNullOrWhiteSpace(target))
         {
@@ -1568,7 +1579,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 // source under its own subfolder under the chosen
                 // root so two sources don't clobber each other's tree.
                 var perSourceTarget = capturedTargetOriginalSource
-                    ? src
+                    ? EarlierComputers.OriginalPlace(capturedBackup, src, DateTime.UtcNow)
                     : System.IO.Path.Combine(targetRoot!, MultiSourceSubfolderName(src));
 
                 _currentRequest = new RestoreRequest
@@ -2818,6 +2829,10 @@ public sealed partial class SourcePickRow : ObservableObject
     public string Path { get; }
 
     [ObservableProperty] private bool _isSelected;
+
+    /// <summary>Said under the folder: an earlier computer's folder (U367).</summary>
+    public string? Note { get; init; }
+    public bool HasNote => !string.IsNullOrEmpty(Note);
 
     public SourcePickRow(string path, RestoreViewModel parent, bool isSelected = true)
     {

@@ -442,8 +442,30 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// same instance (and its progress/run subscriptions) rather than
     /// disposing+recreating.
     /// </summary>
+    /// <summary>Two weeks before an earlier computer's backups stop being kept,
+    /// a notification says so, once (U355); the card says it too.</summary>
+    private void RemindEarlierComputers()
+    {
+        if (ComputerClaim.RestoreOnly) return;
+        var now = DateTime.UtcNow;
+        foreach (var backup in ServiceLocator.Config.Current.Backups)
+        {
+            if (EarlierComputers.Shown(backup, now) is not { } entry || !EarlierComputers.EndsSoon(entry, now) || entry.RemindedUtc is not null) continue;
+            var text = EarlierComputers.ReminderText(backup, entry, now);
+            var id = backup.Id;
+            ServiceLocator.Config.Update(cfg =>
+            {
+                if (cfg.Backups.FirstOrDefault(b => b.Id == id) is { } b)
+                    foreach (var e in EarlierComputers.Kept(b, now)) e.RemindedUtc = now;
+            });
+            try { _ = ServiceLocator.Notifier.NotifyAsync($"«{backup.Name}»: {entry.Computer}'s last backup is kept until {EarlierComputers.Date(entry.KeepUntilUtc)}", text, NotificationSeverity.Warning); }
+            catch (Exception ex) { _log.Debug(ex, "Could not show the reminder about {Computer}'s backups", entry.Computer); }
+        }
+    }
+
     public void Refresh()
     {
+        RemindEarlierComputers();
         var cfg = ServiceLocator.Config.Current;
         var desired = BackupOrder.Of(cfg);
         var existing = Cards.ToDictionary(c => c.Id);
@@ -646,6 +668,45 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// what it changes in this backup.</summary>
     [RelayCommand]
     private Task ReviewFilterSuggestions(BackupCardViewModel card) => EditBackupAsync(card, atDestinations: false, atFilterSuggestions: true);
+
+    /// <summary>The card's Keep longer (U355): the earlier computer's backups
+    /// are kept <see cref="EarlierComputers.KeepMonths"/> more months.</summary>
+    [RelayCommand]
+    private async Task KeepEarlierComputerLonger(BackupCardViewModel card)
+    {
+        if (card is null || await RefusedOnThisComputerAsync()) return;
+        ServiceLocator.Config.Update(cfg =>
+        {
+            if (cfg.Backups.FirstOrDefault(b => b.Id == card.Id) is { } backup) EarlierComputers.KeepLonger(backup, DateTime.UtcNow);
+        });
+        _log.Information("The earlier computer's backups of {Name} are kept longer", card.Name);
+        Refresh();
+        await ApproveChangesInFlowAsync();
+    }
+
+    /// <summary>The card's Stop keeping it (U355, U367), after saying what it does.</summary>
+    [RelayCommand]
+    private async Task StopKeepingEarlierComputer(BackupCardViewModel card)
+    {
+        if (card is null || await RefusedOnThisComputerAsync()) return;
+        var backup = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == card.Id);
+        if (backup is null || EarlierComputers.Shown(backup, DateTime.UtcNow) is not { } entry) return;
+        if ((TestRestoreOwner?.Invoke() ?? Owner()) is not { } owner) return;
+        if (!await (StopKeepingConfirmOverride?.Invoke() ?? DestructiveConfirmWindow.ShowConfirmAsync(owner, $"Stop keeping {entry.Computer}'s last backup?",
+                EarlierComputers.StopKeepingText(backup, entry, DateTime.UtcNow),
+                confirmLabel: "Stop keeping it", cancelLabel: "Keep it")))
+            return;
+        ServiceLocator.Config.Update(cfg =>
+        {
+            if (cfg.Backups.FirstOrDefault(b => b.Id == card.Id) is { } b) EarlierComputers.StopKeeping(b);
+        });
+        _log.Information("The earlier computer's backups of {Name} are no longer kept", card.Name);
+        Refresh();
+        await ApproveChangesInFlowAsync();
+    }
+
+    /// <summary>Test seam: the answer to Stop keeping it's question.</summary>
+    internal static Func<Task<bool>>? StopKeepingConfirmOverride { get; set; }
 
     private async Task EditBackupAsync(BackupCardViewModel card, bool atDestinations, bool atFilterSuggestions = false)
     {

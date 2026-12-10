@@ -435,6 +435,10 @@ public sealed class Backup : IJsonOnDeserialized
     /// </summary>
     public Dictionary<string, long> SourceLastSizeBytes { get; set; } = new();
 
+    /// <summary>Computers this backup ran on before this one took it over,
+    /// and how long their backups are kept (U355, U367).</summary>
+    public List<EarlierComputer> EarlierComputers { get; set; } = new();
+
     // ---- verify (test-restore drill) ----
 
     /// <summary>

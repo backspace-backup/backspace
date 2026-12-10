@@ -113,7 +113,7 @@ internal sealed class OtherComputerWindow : Window
     {
         var takeOver = Option("Icon.Backup", "Make this my computer",
             $"Backups run from here from now on, adding to the same history, and {_other} stops backing up. "
-            + $"Its backups stay: you can still get files back from them in Restore files. "
+            + $"Its backups stay: you can still get files back from them in Restore files, and its last backup is kept {EarlierComputers.KeepMonths} months whatever your keep settings say. "
             + $"For {_other} itself after reinstalling its system, or a computer that replaces it.",
             () =>
             {
@@ -251,11 +251,11 @@ internal sealed class OtherComputerWindow : Window
         }
         if (move.To is { } found)
             Add(SourceRemap.Choice.UseFound, $"Back up {found} instead",
-                "The same folder in this account: the backup carries on from it.");
+                $"The same folder in this account: the backup carries on from it. {_other}'s backups of the old folder stay in Restore files for {EarlierComputers.KeepMonths} months.");
         Add(SourceRemap.Choice.Keep, "Keep it in the backup",
             "Backed up again when it's back. Until then, each backup reports it missing.");
         Add(SourceRemap.Choice.Stop, "Stop backing it up",
-            "What was already backed up can still be restored.");
+            $"What was already backed up stays in Restore files for {EarlierComputers.KeepMonths} months, then is removed.");
         _choices.Add((move, () => radios.First(r => r.Button.IsChecked == true).Choice));
 
         var card = new Border

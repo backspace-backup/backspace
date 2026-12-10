@@ -460,7 +460,7 @@
               IsVisible="{Binding ShowActions}"
               Background="Transparent"
               Padding="20,6,20,10">
-        <Grid VerticalAlignment="Center" RowDefinitions="Auto,Auto,Auto">
+        <Grid VerticalAlignment="Center" RowDefinitions="Auto,Auto,Auto,Auto">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="16"/>
@@ -587,6 +587,28 @@
                     Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).ReviewFilterSuggestionsCommand}"
                     CommandParameter="{Binding}"/>
           </WrapPanel>
+
+          <!-- A computer this one took over (U355, U367): how long its last
+               backup is kept and how much it holds, never kept forever unnoticed. -->
+          <Grid Grid.Row="3" Grid.ColumnSpan="3" Name="EarlierComputerLine" Margin="0,4,0,2" ColumnDefinitions="*,Auto"
+                IsVisible="{Binding HasEarlierComputer}">
+            <TextBlock FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0"
+                       Text="{Binding EarlierComputerLine}" ToolTip.Tip="{Binding EarlierComputerTooltip}"
+                       Foreground="{DynamicResource BS.Brush.FgSecondary}" IsVisible="{Binding !EarlierComputerEndsSoon}"/>
+            <TextBlock FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="SemiBold"
+                       Text="{Binding EarlierComputerTooltip}"
+                       Foreground="{DynamicResource BS.Brush.WarnTintFg}" IsVisible="{Binding EarlierComputerEndsSoon}"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Classes="row-action" Content="Keep longer"
+                      ToolTip.Tip="Keep it 6 more months."
+                      Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).KeepEarlierComputerLongerCommand}"
+                      CommandParameter="{Binding}"/>
+              <Button Classes="row-action" Content="Stop keeping it"
+                      ToolTip.Tip="{Binding EarlierComputerTooltip}"
+                      Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).StopKeepingEarlierComputerCommand}"
+                      CommandParameter="{Binding}"/>
+            </StackPanel>
+          </Grid>
         </Grid>
       </Border>
 
