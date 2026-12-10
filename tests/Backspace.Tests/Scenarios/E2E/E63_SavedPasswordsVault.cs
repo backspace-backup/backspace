@@ -76,48 +76,6 @@ internal sealed class VaultScenario : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
-    /// <summary>The real password window, typed into like a person would:
-    /// each answer is tried in turn (null cancels); each step is captured.</summary>
-    public sealed class WindowPrompt(ScenarioContext ctx, string label, params string?[] answers) : IVaultPrompt
-    {
-        private readonly Queue<string?> _answers = new(answers);
-        public List<VaultPromptMode> Asked { get; } = new();
-        public Task<bool> AskAsync(VaultPromptRequest request)
-            => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => AskOnUiThreadAsync(request));
-
-        private async Task<bool> AskOnUiThreadAsync(VaultPromptRequest request)
-        {
-            Asked.Add(request.Mode);
-            var window = new VaultPasswordWindow(request);
-            ctx.Driver.Show(window);
-            ctx.Driver.Pump();
-            ctx.Snapshot(window, $"{label} - {request.Mode.ToString().ToLowerInvariant()} window",
-                PromptNote(request.Mode));
-            var attempt = 0;
-            while (_answers.Count > 0)
-            {
-                var answer = _answers.Dequeue();
-                if (answer is null) { window.Close(); return false; }
-                window.EnterPassword(answer);
-                ctx.Driver.Pump();
-                await window.ConfirmAsync();
-                ctx.Driver.Pump();
-                if (window.Completed) return true;
-                attempt++;
-                ctx.Snapshot(window, $"{label} - {request.Mode.ToString().ToLowerInvariant()} refused {attempt}",
-                    "The password was refused and explained inside the window; nothing was written, the window stays open for another try: " + window.Error);
-            }
-            window.Close();
-            return false;
-        }
-
-        private static string PromptNote(VaultPromptMode mode) => mode switch
-        {
-            VaultPromptMode.Create => "First credential: Backspace asks to choose a password for the saved passwords (none was asked before). With both boxes empty, the window warns that saved passwords would only be obscured.",
-            VaultPromptMode.Unlock => "A computer without the key: the password is asked once, only because an action needs a saved password.",
-            _ => mode.ToString(),
-        };
-    }
 
     public static Destination NewDestination(string folder, string storagePassword, out DestinationEditorViewModel editor)
     {
@@ -207,7 +165,7 @@ public sealed class E63_SavedPasswordsVault : BackupE2EBase
         // Computer A: nothing saved yet; the first credential asks.
         var a = scenario.UseComputer("computer-a");
         Assert.Equal(VaultState.NoVault, a.Refresh());
-        var create = new VaultScenario.WindowPrompt(ctx, "computer A", vaultPassword);
+        var create = new VaultWindowPrompt(ctx, "computer A", vaultPassword);
         VaultGate.Prompt = create;
         var destination = VaultScenario.NewDestination(folder, storagePassword, out var editor);
         using (editor)
@@ -258,7 +216,7 @@ public sealed class E63_SavedPasswordsVault : BackupE2EBase
         // Computer B: the same folder, no key yet.
         var b = scenario.UseComputer("computer-b");
         Assert.Equal(VaultState.Locked, b.Refresh());
-        var unlock = new VaultScenario.WindowPrompt(ctx, "computer B", "not the password", vaultPassword);
+        var unlock = new VaultWindowPrompt(ctx, "computer B", "not the password", vaultPassword);
         VaultGate.Prompt = unlock;
         var viewB = new BackupsView { DataContext = new BackupsViewModel() };
         var hostB = ctx.Driver.Show(new Window { Width = 1100, Height = 760, Content = viewB });
@@ -312,7 +270,7 @@ public sealed class E64_NoPasswordNewComputer : BackupE2EBase
         var sources = FixtureFactory.Generate(ctx.SourcesDir, FixtureSize.Smoke, seed: 64);
         var folder = ctx.MakeLocalDestination("no-password-repo");
         scenario.UseComputer("computer-a");
-        var create = new VaultScenario.WindowPrompt(ctx, "computer A", "");
+        var create = new VaultWindowPrompt(ctx, "computer A", "");
         VaultGate.Prompt = create;
         var destination = VaultScenario.NewDestination(folder, "E64-storage-" + Guid.NewGuid().ToString("N"), out var editor);
         using (editor) Assert.NotNull(await editor.SaveAsync());
@@ -325,7 +283,7 @@ public sealed class E64_NoPasswordNewComputer : BackupE2EBase
         hostA.Close();
 
         scenario.UseComputer("computer-b");
-        var never = new VaultScenario.WindowPrompt(ctx, "computer B");
+        var never = new VaultWindowPrompt(ctx, "computer B");
         VaultGate.Prompt = never;
         var viewB = new BackupsView { DataContext = new BackupsViewModel() };
         var hostB = ctx.Driver.Show(new Window { Width = 1100, Height = 760, Content = viewB });

@@ -184,7 +184,7 @@ public sealed class S137_GetMyBackupsBack : ScenarioBase
 
             // Left empty: Backspace keeps the backups' password typed, in new saved passwords chosen here.
             ctx.Driver.EnterText(window, "SavedPasswordsPassword", "");
-            var create = new E2E.VaultScenario.WindowPrompt(ctx, "new saved passwords", "new laptop password");
+            var create = new E2E.VaultWindowPrompt(ctx, "new saved passwords", "new laptop password");
             VaultGate.Prompt = create;
             Assert.True(ctx.Driver.ClickButton(window, "Bring back these settings"));
             Assert.True(ctx.Driver.WaitFor(() => recovered.IsCompleted, 10_000));

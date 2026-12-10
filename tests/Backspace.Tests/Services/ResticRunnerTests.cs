@@ -199,7 +199,7 @@ public sealed class ResticRunnerTests(ITestOutputHelper output)
     private static string Source(string folder, int megabytes)
     {
         Directory.CreateDirectory(folder);
-        for (var i = 0; i < megabytes; i++) File.WriteAllBytes(Path.Combine(folder, $"part{i:00}.bin"), RandomNumberGenerator.GetBytes(1 << 20));
+        for (var i = 0; i < megabytes; i++) File.WriteAllBytes(Path.Combine(folder, $"part{i:0000}.bin"), RandomNumberGenerator.GetBytes(1 << 20));
         return folder;
     }
 
@@ -316,12 +316,14 @@ public sealed class ResticRunnerTests(ITestOutputHelper output)
         var repository = new ResticRepository("rclone::local:" + folder, password, [], force ? ["--limit-upload", "64"] : []);
         var init = await ResticRunner.RunAsync(new ResticCommand(Restic, repository, ["init", "--json"]), null, null, CancellationToken.None);
         Assert.True(init.Succeeded, init.ErrorText);
-        var source = Source(ws.Sub("source"), force ? 6 : 400);
+        // GitHub's Windows machines stored 400 MB in 2 s, before the stop arrived:
+        // the gentle case gets more data and more frequent progress.
+        var source = Source(ws.Sub("source"), force ? 6 : 1000);
         using var stop = new CancellationTokenSource();
         var restic = 0;
         int? rclone = null;
         var log = new ConcurrentQueue<string>();
-        var run = ResticRunner.RunAsync(new ResticCommand(Restic, repository, ["backup", "--json", source]) { ProgressFps = 2 }, line =>
+        var run = ResticRunner.RunAsync(new ResticCommand(Restic, repository, ["backup", "--json", source]) { ProgressFps = force ? 2 : 10 }, line =>
         {
             if (rclone is null && line.MessageType == "status" && line.Json.TryGetProperty("bytes_done", out var done) && done.GetInt64() > 0
                 && RcloneOf(restic) is { } child)
