@@ -160,7 +160,10 @@ public class ScreenshotTests
         // disabled obfuscated TextBox + the Change password… button.
         // Without a non-empty StoragePasswordRef the lock predicate
         // doesn't fire and we'd render the editable case instead (see
-        // Shot_DestinationEditor_LocalFolder above).
+        // Shot_DestinationEditor_LocalFolder above). The password must
+        // also be in the saved passwords: one missing on this computer is
+        // typed instead (U355).
+        ServiceLocator.Secrets.Set("dest:fixture:storagepw", "fixture storage password");
         var vm = new DestinationEditorViewModel(
             new Destination
             {
@@ -171,7 +174,8 @@ public class ScreenshotTests
             },
             isNew: false);
         var window = new DestinationEditorWindow { DataContext = vm, Width = 820, Height = 780 };
-        CaptureWindow(window, "editor-destination-locked-password");
+        try { CaptureWindow(window, "editor-destination-locked-password"); }
+        finally { ServiceLocator.Secrets.Remove("dest:fixture:storagepw"); }
     }
 
     [AvaloniaFact]

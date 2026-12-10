@@ -15,7 +15,13 @@ namespace Backspace.Views;
 /// that backs up. When some backed-up folders aren't on this computer, a
 /// second step asks, folder by folder, whether to back up the same folder in
 /// this account instead, keep it, or stop backing it up. Closing the window
-/// keeps this computer restore-only.</summary>
+/// keeps this computer restore-only.
+/// <para>When this computer has the other one's name and every backed-up
+/// folder is here, it is most likely that computer with its system
+/// reinstalled and its files put back (owner, 10 December 2026): the question
+/// says so and offers carrying on first. When the other computer backed up
+/// lately, the question says when, so a computer still in use isn't
+/// replaced by mistake.</para></summary>
 internal sealed class OtherComputerWindow : Window
 {
     internal enum Choice { RestoreOnly, TakeOver }
@@ -23,16 +29,22 @@ internal sealed class OtherComputerWindow : Window
     private readonly string _other;
     private readonly IReadOnlyList<SourceRemap.Move> _moves;
     private readonly Models.AppConfig? _config;
+    private readonly DateTime? _lastBackupUtc;
+    private readonly bool _sameName;
 
     /// <summary>After Make this my computer: what each backup does with each
     /// folder that isn't on this computer.</summary>
     internal IReadOnlyList<SourceRemap.Decision> Decisions { get; private set; } = [];
 
-    internal OtherComputerWindow(string otherComputer, IReadOnlyList<SourceRemap.Move> missingFolders, Models.AppConfig? config = null, bool takeOverOnly = false)
+    internal OtherComputerWindow(string otherComputer, IReadOnlyList<SourceRemap.Move> missingFolders, Models.AppConfig? config = null, bool takeOverOnly = false,
+        string? thisComputer = null, DateTime? nowUtc = null)
     {
         _other = otherComputer;
         _moves = missingFolders;
         _config = config;
+        _lastBackupUtc = LastBackup(config);
+        _sameName = string.Equals((thisComputer ?? ComputerClaim.ThisName()).Trim(), otherComputer.Trim(), StringComparison.OrdinalIgnoreCase);
+        _now = nowUtc ?? DateTime.UtcNow;
         Title = "Backspace";
         Width = 560;
         SizeToContent = SizeToContent.Height;
@@ -84,26 +96,81 @@ internal sealed class OtherComputerWindow : Window
         return button;
     }
 
+    private readonly DateTime _now;
+
+    /// <summary>When the computer that backs up last finished a backup.</summary>
+    private static DateTime? LastBackup(Models.AppConfig? config)
+        => config?.Backups.Select(b => b.LastRunEndUtc).Where(t => t is not null).Max();
+
+    /// <summary>Most likely the same computer, its system reinstalled and its
+    /// files put back.</summary>
+    internal bool LooksReinstalled => _sameName && _moves.Count == 0;
+
+    private string LastBackupLine()
+        => _lastBackupUtc is { } last ? $"{_other} last backed up {HumanFormat.Ago(last, _now)}." : $"{_other} hasn't finished a backup yet.";
+
     private void ShowChoice()
     {
-        var title = Text("This isn't the computer that backs up", "card-title");
-        var why = Text($"Backspace backs up from {_other}. Your backups are safe.", "body");
+        var takeOver = Option("Icon.Backup", LooksReinstalled ? "Yes, carry on backing up from here" : "Make this my computer",
+            LooksReinstalled
+                ? "Backups continue from this computer, adding to the same history."
+                : $"Backups run from here from now on, and {_other} stops backing up. For a computer that replaces it, or the same one after reinstalling its system.",
+            () =>
+            {
+                if (_moves.Count > 0) ShowFolders(); else Close(Choice.TakeOver);
+            });
+        takeOver.Name = "TakeOverOption";
+        var restore = Option("Icon.Restore", LooksReinstalled ? "No, only get files back here" : "Get my files back",
+            LooksReinstalled
+                ? $"For another computer: nothing is backed up from it, and {_other} carries on."
+                : "Restore from your backups. Nothing is backed up from this computer. For a borrowed or second computer.",
+            () => { Close(Choice.RestoreOnly); });
+        restore.Name = "RestoreOnlyOption";
+        var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };
+        if (LooksReinstalled)
+        {
+            head.Children.Add(Text($"Is this {_other}, with its system reinstalled?", "card-title"));
+            head.Children.Add(Text($"Backspace was set up on {_other}, and every folder it backs up is on this computer. "
+                + "A reinstalled system counts as a new computer, so Backspace asks once.", "body"));
+            head.Children.Add(Quiet(LastBackupLine()));
+        }
+        else
+        {
+            head.Children.Add(Text("This isn't the computer that backs up", "card-title"));
+            head.Children.Add(Text($"Backspace backs up from {_other}. Your backups are safe.", "body"));
+            var recent = _lastBackupUtc is { } last && _now - last < TimeSpan.FromDays(2);
+            head.Children.Add(Quiet(LastBackupLine() + (recent ? $" If {_other} is still in use, choose Get my files back." : "")));
+        }
+        var options = new StackPanel { Spacing = 12, Children = { head } };
+        if (LooksReinstalled) { options.Children.Add(takeOver); options.Children.Add(restore); }
+        else { options.Children.Add(restore); options.Children.Add(takeOver); }
+        options.Margin = new Thickness(32, 28, 32, 28);
+        Content = options;
+    }
+
+    /// <summary>After Make this my computer, when backups don't run here
+    /// while nobody is signed in: that belongs to the computer, not to the
+    /// Backspace folder, so a new or reinstalled one doesn't have it yet.</summary>
+    internal void ShowBackgroundOffer(Action setUp, Action later)
+    {
+        var title = Text("This computer backs up from now on", "card-title");
+        var why = Text("Backups run on schedule while you're signed in.", "body");
+        var more = Quiet($"If {_other} also backed up when nobody was signed in, set that up here too: it belongs to each computer, "
+            + "not to the Backspace folder.");
+        var setUpButton = new Button { Content = "Set it up", Name = "SetUpBackground" };
+        setUpButton.Classes.Add("primary");
+        setUpButton.Click += (_, _) => setUp();
+        var laterButton = new Button { Content = "Not now", Name = "BackgroundLater" };
+        laterButton.Classes.Add("ghost");
+        laterButton.Click += (_, _) => later();
         Content = new StackPanel
         {
-            Margin = new Thickness(32, 28, 32, 28),
+            Margin = new Thickness(32, 28, 32, 24),
             Spacing = 12,
             Children =
             {
-                new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6), Children = { title, why } },
-                Option("Icon.Restore", "Get my files back",
-                    "Restore from your backups. Nothing is backed up from this computer. For a borrowed or second computer.",
-                    () => { Close(Choice.RestoreOnly); }),
-                Option("Icon.Backup", "Make this my computer",
-                    $"Backups run from here from now on, instead of {_other}. For a computer that replaces it, or the same one after reinstalling its system.",
-                    () =>
-                    {
-                        if (_moves.Count > 0) ShowFolders(); else Close(Choice.TakeOver);
-                    }),
+                new StackPanel { Spacing = 6, Children = { title, why, more } },
+                new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10, Children = { laterButton, setUpButton } },
             },
         };
     }

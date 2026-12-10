@@ -170,7 +170,8 @@ because `Backspace.exe` isn't code-signed yet.
   with a password you choose (Backspace asks for it the first time one is
   saved). Copy both to move to a new computer and enter that password once
   there. If the folder is lost with the computer, **Get my backups back**
-  brings everything back from an encrypted copy kept with your backups.
+  brings your settings back from a copy kept with your backups, asking only
+  for those backups' own password when they have one.
 
 Read the [user guide](docs/USER-GUIDE.md) for schedules and their conditions,
 checks, alerts and every other detail.

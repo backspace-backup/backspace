@@ -154,7 +154,20 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     public string StoragePasswordWatermark =>
         StoragePasswordIsLocked
             ? "••••••••••••••"
-            : "Leave blank to generate one on save";
+            : StoragePasswordMissing ? "The password of its backups" : "Leave blank to generate one on save";
+
+    /// <summary>An existing encrypted destination whose password isn't in
+    /// the saved passwords on this computer (settings brought back without
+    /// them, or saved passwords started over: U355). It must be typed: a new
+    /// one would not open the backups already there.</summary>
+    public bool StoragePasswordMissing =>
+        !IsNew && Encrypted && !string.IsNullOrEmpty(Working.StoragePasswordRef) && !HasStoredStoragePassword();
+
+    private bool HasStoredStoragePassword()
+    {
+        try { return ServiceLocator.Secrets.TryGet(Working.StoragePasswordRef!, out var value) && !string.IsNullOrEmpty(value); }
+        catch (Exception) { return true; } // Locked or unreadable: asked for elsewhere, never overwritten here.
+    }
 
     /// <summary>True when this destination already has an encrypted
     /// storage password on file. restic doesn't expose a clean way
@@ -169,7 +182,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// can't honour. -->
     /// </summary>
     public bool StoragePasswordIsLocked =>
-        !IsNew && Encrypted && !string.IsNullOrEmpty(Working.StoragePasswordRef);
+        !IsNew && Encrypted && !string.IsNullOrEmpty(Working.StoragePasswordRef) && HasStoredStoragePassword();
 
     /// <summary>Inverse of <see cref="StoragePasswordIsLocked"/>, bound
     /// to the TextBox's IsEnabled. Separate property so the XAML reads
@@ -1536,7 +1549,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             var current = ServiceLocator.Secrets.TryGet(Working.StoragePasswordRef, out var stored)
                 ? stored
                 : "";
-            if (!string.Equals(current, StoragePasswordInput, StringComparison.Ordinal))
+            // Missing here (U355): what is typed is that password, kept on save.
+            if (current.Length > 0 && !string.Equals(current, StoragePasswordInput, StringComparison.Ordinal))
             {
                 errors.Add(
                     "The storage password can't be changed in place: the encryption key is bound to the password the repository was first set up with. " +
@@ -1835,6 +1849,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 Working.StoragePasswordRef = $"dest:{Working.Id}:storagepw";
                 secrets.Set(Working.StoragePasswordRef, StoragePasswordInput);
             }
+            else if (!secrets.TryGet(Working.StoragePasswordRef, out var kept) || string.IsNullOrEmpty(kept))
+                secrets.Set(Working.StoragePasswordRef, StoragePasswordInput); // Missing on this computer (U355).
             // else: input is a no-op confirmation of the existing
             // password (validated equal); leave the stored value alone.
         }

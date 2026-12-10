@@ -83,6 +83,12 @@ public partial class DestinationEditorWindow : Window
             // A blank storage password is generated here, shown and typed
             // back before anything is saved (U250): closing that window
             // saves nothing.
+            if (_vm.StoragePasswordMissing && string.IsNullOrEmpty(_vm.StoragePasswordInput))
+            {
+                // Its backups already exist: only their own password opens them (U355).
+                _vm.SummaryError = "Type the password of the backups kept here: a new one wouldn't open them.";
+                return;
+            }
             if (_vm.Encrypted && _vm.StoragePasswordEditable && string.IsNullOrEmpty(_vm.StoragePasswordInput))
             {
                 if (await GeneratedPasswordWindow.AskAsync(this) is not { } generated) return;

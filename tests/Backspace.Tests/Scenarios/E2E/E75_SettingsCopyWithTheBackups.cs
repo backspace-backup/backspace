@@ -15,7 +15,8 @@ namespace Backspace.Tests.Scenarios.E2E;
 /// U355 with the real engine: a backup to a folder leaves the encrypted
 /// settings copy beside the backup storage, restic keeps working with it
 /// there (a second backup, then a restore), and the copy opens with the
-/// saved-passwords password. The same copy also goes through the bundled
+/// backups' own password (not the saved-passwords one), the saved passwords
+/// riding along sealed with theirs. The same copy also goes through the bundled
 /// rclone, as for Google Drive, Dropbox, OneDrive and S3: written, found by
 /// the search (never inside a storage's own folders) and read back.
 /// </summary>
@@ -36,10 +37,11 @@ public sealed class E75_SettingsCopyWithTheBackups : BackupE2EBase
             ServiceLocator.Secrets.ChangePassword("correct horse battery");
             var source = ctx.MakeSource("documents", targetBytes: 200_000);
             var storage = ctx.MakeLocalDestination("storage");
+            var storagePassword = $"e75-{Guid.NewGuid():N}";
             var dest = new Destination
             {
                 Name = "Local storage", Kind = DestinationKind.LocalFolder, PathOrSubpath = storage, Encrypted = true,
-                StoragePasswordRef = ServiceLocator.Secrets.PutNew("e75", $"e75-{Guid.NewGuid():N}"),
+                StoragePasswordRef = ServiceLocator.Secrets.PutNew("e75", storagePassword),
             };
             var backup = new Backup
             {
@@ -53,13 +55,16 @@ public sealed class E75_SettingsCopyWithTheBackups : BackupE2EBase
 
             var first = await ServiceLocator.Orchestrator.RunBackupAsync(ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id), CancellationToken.None);
             Assert.True(first.Status is BackupRunStatus.Success or BackupRunStatus.Warning, first.Summary);
-            var copyPath = Path.Combine(storage, SettingsRecoveryCopy.FileNameFor(ServiceLocator.Secrets.VaultId!));
+            var copyPath = Path.Combine(storage, SettingsRecoveryCopy.FileNameFor(SettingsRecoveryCopy.SettingsId()));
             Assert.True(File.Exists(copyPath), "No settings copy beside the storage after the backup.");
             Assert.True(File.Exists(Path.Combine(storage, "config")));
-            var opened = SettingsRecoveryCopy.Open(File.ReadAllBytes(copyPath), "correct horse battery");
+            Assert.True(SettingsRecoveryCopy.Peek(File.ReadAllBytes(copyPath)).NeedsBackupsPassword);
+            var opened = SettingsRecoveryCopy.Open(File.ReadAllBytes(copyPath), storagePassword);
             Assert.NotNull(opened);
             Assert.Contains("Documents (E75)", opened!.Contents.ConfigJson);
+            Assert.Null(SettingsRecoveryCopy.Open(File.ReadAllBytes(copyPath), "correct horse battery"));
             Assert.Null(SettingsRecoveryCopy.Open(File.ReadAllBytes(copyPath), "wrong"));
+            Assert.True(SettingsRecovery.OpensSavedPasswords(opened, "correct horse battery"));
 
             // Restic doesn't mind the file at its root: another backup, then a restore.
             File.WriteAllText(Path.Combine(source, "added after the copy.txt"), "new");
@@ -69,7 +74,7 @@ public sealed class E75_SettingsCopyWithTheBackups : BackupE2EBase
             var outcome = await RestoreEverythingAsync(ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id), source, dest, "default", restored, CancellationToken.None);
             Assert.Equal(0, outcome.FailedCount);
             AssertBytesEqual(source, restored, ctx);
-            ctx.Report.RecordNote("Folder", $"Two real backups and a full restore with {Path.GetFileName(copyPath)} beside the storage's config; the copy opened with the password and not with a wrong one.");
+            ctx.Report.RecordNote("Folder", $"Two real backups and a full restore with {Path.GetFileName(copyPath)} beside the storage's config; the copy opened with the backups' password, not with the saved-passwords one or a wrong one; the saved passwords inside opened with theirs.");
 
             // Through rclone, as for cloud storage: a local remote stands in for it.
             var cloud = Directory.CreateDirectory(Path.Combine(ctx.RootDir, "cloud")).FullName;
@@ -88,7 +93,7 @@ public sealed class E75_SettingsCopyWithTheBackups : BackupE2EBase
             var root = new SettingsRecoveryPlace("cloud", RcloneTarget: "fixture:" + cloud.Replace('\\', '/'), Environment: place.Environment);
             Assert.Equal(["backspace-5e1f2a3b/" + name], await SettingsRecoveryStorage.FindAsync(root, CancellationToken.None));
             var found = Assert.Single(await SettingsRecovery.FindAsync(root, CancellationToken.None));
-            Assert.NotNull(SettingsRecoveryCopy.Open(found.Bytes, "correct horse battery"));
+            Assert.NotNull(SettingsRecoveryCopy.Open(found.Bytes, storagePassword));
             // A place that doesn't exist yet holds nothing (not an error).
             var missing = new SettingsRecoveryPlace("cloud", RcloneTarget: "fixture:" + cloud.Replace('\\', '/') + "/nothing-here", Environment: place.Environment);
             Assert.Empty(await SettingsRecoveryStorage.FindAsync(missing, CancellationToken.None));

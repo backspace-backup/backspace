@@ -1,4 +1,13 @@
-## What's new in 1.6.0
+## What's new in 1.6.1
+
+- **Getting your backups back never asks a password you didn't write down.** The settings copy kept with your backups is now locked the way those backups are: backups without a password give a copy that opens straight away, and backups with a password give a copy locked with that same password, the one you need to restore them anyway. The saved-passwords password is no longer needed: if you remember it, typing it brings back your other sign-ins and passwords at once; otherwise Backspace asks for each the first time it's needed. A copy is now kept for every backup, whether or not your saved passwords have a password.
+- **"I don't remember it" when Backspace asks for your saved-passwords password.** On a new or reinstalled computer, the window now offers to start new saved passwords, keeping the old file, and lists what will be asked again.
+- **A reinstalled computer is recognised.** When this computer has the same name as the one that backed up and every backed-up folder is here (you put your files back and copied the Backspace folder yourself), Backspace asks whether it is that computer with its system reinstalled and offers carrying on first. The question also says when the other computer last backed up.
+- **After Make this my computer, Backspace offers to run backups when nobody is signed in** when that isn't set up on this computer: it belongs to each computer, not to the Backspace folder.
+- **Restoring from a destination missing its sign-in or password asks for it first**, instead of failing to read the backups. An existing encrypted destination takes its own password when it's missing, never a new one.
+- Settings copies made by 1.6.0 aren't read by 1.6.1; a new copy is written after the next backup.
+
+### From 1.6.0
 
 - **Get your backups back on a new computer, from the backups themselves.** After each backup, Backspace now keeps an encrypted copy of your settings beside your backups: your backups, destinations, options and saved passwords, sealed with your saved-passwords password. On a computer where Backspace starts with nothing set up (a new laptop after a theft, a reinstalled system, a borrowed computer), **Get my backups back** on the Backups page signs in to Google Drive, Dropbox, OneDrive or S3, or looks on a drive, lists the settings it finds there with their computer and date, and shows what comes back before anything changes. This computer then only restores until you choose **Make this my computer**; the old computer, if it backs up again, sees that and only restores from then on. The copy is kept only when your saved passwords have a password.
 - **The choice between getting files back and backing up from a computer says when each fits**: a borrowed or second computer, or one that replaces the old one or the same one after reinstalling its system.

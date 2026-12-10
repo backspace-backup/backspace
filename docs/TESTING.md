@@ -297,16 +297,23 @@ E65's data and limits (6,000 files, a 512 MiB copy at 40 MB/s with listings
 meanwhile), comparing every byte with the originals.
 
 The settings copy kept with the backups (U355): `SettingsRecoveryCopyTests`
-pins its format and refusals (wrong password, a changed computer name or
-date, damaged and newer copies, none without a password) and the folder
-search that never opens a storage's own folders. S137 is the new computer:
+pins its format: no password for backups without one, the backups' own
+password otherwise (a wrong one opens nothing), the saved passwords inside
+only under their own password, changed, swapped, damaged, older and newer
+copies refused, the settings id, and the folder search that never opens a
+storage's own folders. `ForgottenSavedPasswordTests` starts over from the
+unlock prompt and lists what is asked again. S137 is the new computer:
 Backspace empty, Get my backups back on a drive holding two computers'
-settings, a wrong password changing nothing, the summary, the claim kept
-until Make this my computer, and the old laptop turning restore-only when it
-finds the newer claim at the destination. E75 runs two real backups and a
-restore with the copy beside the storage, and moves the copy through the
-bundled rclone (a local remote standing in for a cloud). The cloud sign-in
-itself (a browser) is not automated.
+settings (one without a password: no box shown), a wrong backups' password
+changing nothing, the summary with the optional saved-passwords box, new
+saved passwords keeping the typed password, Restore asking for Google Drive's
+sign-in and password first, everything back at once with the saved-passwords
+password, the claim kept until Make this my computer, the background offer,
+the old laptop turning restore-only, the reinstalled-system question and the
+"I don't remember it" window. E75 runs two real backups and a restore with
+the copy beside the storage, and moves the copy through the bundled rclone (a
+local remote standing in for a cloud). The cloud sign-in itself (a browser)
+is not automated.
 
 `RestoreComparisonOptionsTests` checks persisted opt-in comparison, a locked
 original that is not read when comparison is off, and missing/wrong-sized

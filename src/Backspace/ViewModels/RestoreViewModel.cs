@@ -1020,9 +1020,51 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         // posts the work back to the UI thread.
         _ = Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
         {
+            if (!await EnsureDestinationReadyAsync(ct)) return;
             if (MultiSourceMode) await LoadMultiSourceLatestRevisionsAsync(ct);
             else                 await LoadRevisionsAsync(ct);
         });
+    }
+
+    /// <summary>Test seam: the destination window asking for what is
+    /// missing; returns the destination as saved, or null when closed.</summary>
+    internal static Func<Destination, string, Task<Destination?>>? FinishDestinationOverride { get; set; }
+
+    /// <summary>A destination without its sign-in or its backups' password
+    /// on this computer (settings brought back without their saved
+    /// passwords, or saved passwords started over: U355) opens to ask for
+    /// them before anything is read, instead of failing to list.</summary>
+    private async Task<bool> EnsureDestinationReadyAsync(CancellationToken ct)
+    {
+        if (SelectedDestination is not { } destination) return false;
+        if (DestinationReadiness.Steps(destination, ServiceLocator.Secrets) is not { } steps) return true;
+        var notice = $"To restore from «{destination.Name}», first {steps}, then save.";
+        Destination? saved;
+        if (FinishDestinationOverride is { } finish) saved = await finish(destination, notice);
+        else
+        {
+            if (OwnerWindow() is not { } owner) return false;
+            var dlg = new Backspace.Views.DestinationEditorWindow(destination, isNew: false);
+            if (dlg.DataContext is DestinationEditorViewModel editor) editor.SetupNotice = notice;
+            saved = await dlg.ShowDialog<Destination?>(owner);
+        }
+        if (ct.IsCancellationRequested) return false;
+        if (saved is not null)
+        {
+            ServiceLocator.Config.Update(cfg =>
+            {
+                var idx = cfg.Destinations.FindIndex(x => x.Id == saved.Id);
+                if (idx >= 0) cfg.Destinations[idx] = saved;
+            });
+            SelectedDestination = saved;
+        }
+        if ((saved ?? destination) is var now && DestinationReadiness.Steps(now, ServiceLocator.Secrets) is { } left)
+        {
+            LoadingRevisions = false;
+            LoadError = $"«{now.Name}» isn't set up on this computer yet: {left}. Go Back and choose it again to finish.";
+            return false;
+        }
+        return true;
     }
 
     /// <summary>
