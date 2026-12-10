@@ -126,7 +126,7 @@ public sealed class S54_EditorialMinimumWidth : ScenarioBase
                 $"{label} theme at a 1180 × 720 window: populated backup, every action fits without overlap, supporting navigation is grouped near the top and provenance stays at the bottom.");
 
             // Open the actual overflow control, then ensure a run beginning
-            // while the menu is open disables setup/removal just like the old buttons.
+            // while the menu is open disables removal.
             Assert.True(delete.Focus());
             window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
             window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
@@ -135,13 +135,16 @@ public sealed class S54_EditorialMinimumWidth : ScenarioBase
             Assert.True(menu.IsOpen);
             Assert.Equal(new[] { "Edit backup settings", "Move up", "Move down", "Remove backup…" },
                 menu.Items.OfType<MenuItem>().Select(i => i.Header));
-            // Moving only changes the order (U304); setup and removal wait for a run.
-            var extraActions = menu.Items.OfType<MenuItem>().Where(i => i.Header is "Edit backup settings" or "Remove backup…").ToArray();
-            Assert.All(extraActions, i => Assert.NotNull(i.Command));
+            // Moving only changes the order (U304); the settings open read-only
+            // during a run (U361); only removal waits for it to end (U360).
+            var edit = menu.Items.OfType<MenuItem>().Single(i => i.Header is "Edit backup settings");
+            var remove = menu.Items.OfType<MenuItem>().Single(i => i.Header is "Remove backup…");
+            Assert.NotNull(edit.Command); Assert.NotNull(remove.Command);
             cardVm.IsRunning = true; ctx.Driver.Pump();
-            Assert.All(extraActions, i => Assert.False(i.IsEnabled));
+            Assert.True(edit.IsEnabled);
+            Assert.False(remove.IsEnabled);
             cardVm.IsRunning = false; ctx.Driver.Pump();
-            Assert.All(extraActions, i => Assert.True(i.IsEnabled));
+            Assert.True(edit.IsEnabled); Assert.True(remove.IsEnabled);
             menu.Hide();
 
             // This wider application window can still fit one compact row.

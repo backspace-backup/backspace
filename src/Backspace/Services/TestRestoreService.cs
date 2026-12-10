@@ -205,7 +205,7 @@ public sealed class TestRestoreService
             record.StoppedByYou = stoppedByYou;
             record.Checks = new() { new BackupCheckResult
             {
-                Depth = journal.Options.Full ? CheckDepth.RestoreAllFiles : CheckDepth.RestoreSample,
+                Depth = journal.Options.EveryFile ? CheckDepth.RestoreAllFiles : CheckDepth.RestoreSample,
                 Status = status, EndedUtc = record.EndedUtc.Value, Summary = summary,
             } };
             ServiceLocator.Logs.AppendRun(record);

@@ -117,9 +117,19 @@ public sealed class VerifierBoundaryTests
         CreateDirectoryLink(link, outside);
         try
         {
-            Assert.Throws<IOException>(() => BackupVerifier.VerifyOneFile(
+            var check = () => BackupVerifier.VerifyOneFile(
                 new RevisionFile("linked/secret.txt", 16, DateTime.UtcNow.AddMinutes(1)),
-                source, restored, new RestoreOutcome()));
+                source, restored, new RestoreOutcome());
+            if (linkInRestore) Assert.Throws<IOException>(check);
+            else
+            {
+                // A linked folder among today's originals: not followed, and
+                // that one file is not compared rather than failing the whole
+                // check (U363).
+                var result = check();
+                Assert.Equal((FileVerifyStatus.OkNoCompare, true), (result.Status, result.NotCompared));
+                Assert.Contains("does not follow linked folders", result.Detail);
+            }
             Assert.Equal("outside sentinel", File.ReadAllText(outsideFile));
         }
         finally { Directory.Delete(link); }

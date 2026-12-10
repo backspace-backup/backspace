@@ -466,32 +466,17 @@ public static class RecommendedFilters
     // ---------------------------------------------------------------
 
     /// <summary>
-    /// Returns sensible recommendation defaults for a given source path.
-    /// Drive roots get the full Windows-system block (they contain the
-    /// page file, recycle bin, etc.). Subfolders typically only need
-    /// caches/junk patterns — backing up `C:\Users\me\Documents` doesn't
-    /// need rules to skip `C:\Windows\`. Cloud sync folders are still
-    /// suggested regardless of source root.
+    /// The recommended groups ticked for a new backup, in Easy mode as in
+    /// Advanced: all of them, whatever the sources (U366, owner 10 December
+    /// 2026: a backup made in Easy mode had Windows system files unticked
+    /// because no source was a whole drive; adding C:\ later would then have
+    /// backed up Windows). Only the rules that can match inside the sources are
+    /// written, and a rule never leaves out a whole source, so a folder chosen
+    /// inside C:\Windows is still backed up; a backup that later takes a whole
+    /// drive gets the Windows rules by the usual update of its list.
     /// </summary>
     public static SuggestionDefaults SuggestForSources(IEnumerable<string> sourcePaths)
-    {
-        var anyDriveRoot = false;
-        foreach (var raw in sourcePaths ?? Array.Empty<string>())
-        {
-            if (string.IsNullOrWhiteSpace(raw)) continue;
-            var trimmed = raw.TrimEnd('\\', '/');
-            // Drive root: "C:" or "C:\".
-            if (trimmed.Length == 2 && trimmed[1] == ':') { anyDriveRoot = true; continue; }
-            // (Future: classify other source kinds here — Documents-only,
-            // network shares, etc. — to drive different default mixes.)
-        }
-
-        return new SuggestionDefaults(
-            // System patterns only matter when a drive root is in scope.
-            ExcludeWindowsSystem: anyDriveRoot,
-            // Caches/junk are useful for any source (always-applicable).
-            ExcludeCachesAndJunk: true);
-    }
+        => new(ExcludeWindowsSystem: true, ExcludeCachesAndJunk: true);
 
     /// <param name="ExcludeWindowsSystem">Default state for the
     /// "Windows system files" recommendation toggle in the editor.</param>

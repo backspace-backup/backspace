@@ -658,8 +658,25 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         // detects "edit" mode by being constructed with a non-null
         // existing backup and opens in the mode the user last used for
         // that backup (Backup.LastEditMode).
-        var dlg = new BackupCreationWindow(b) { StartAtDestinations = atDestinations, StartAtFilterSuggestions = atFilterSuggestions };
+        // The settings are held while the window can change them, so no
+        // backup, check or cleanup of this backup starts meanwhile, here, in
+        // the background service or from the command line; while one runs,
+        // the window shows them read-only (U361, U362). Released once the
+        // save below is done: a run that waited then reads the saved settings.
+        using var session = new BackupEditSession(b.Id);
+        try { session.TryTake(); }
+        catch (Exception ex) { _log.Warning(ex, "Could not check whether {Name} runs; its settings open read-only", b.Name); }
+        var dlg = new BackupCreationWindow(b)
+        {
+            StartAtDestinations = atDestinations, StartAtFilterSuggestions = atFilterSuggestions,
+            EditSession = session, StopRun = () => CancelRunCommand.ExecuteAsync(card),
+        };
         var result = await dlg.ShowDialog<Backup?>(owner);
+        if (result is not null && !session.Holds)
+        {
+            _log.Warning("Edit of {Name} not saved: the settings were not held for editing", b.Name);
+            return;
+        }
         if (result is not null)
         {
             ServiceLocator.Config.SaveBackupEdit(result);

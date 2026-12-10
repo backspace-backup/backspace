@@ -125,7 +125,23 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
             }
             Assert.True(session.IsRunning, $"Ended after {(DateTime.UtcNow - session.StartedUtc).TotalSeconds:0.0} s, {session.BytesRestored:N0} of {session.TotalBytes:N0} bytes seen: "
                 + (session.ErrorMessage ?? session.Detail) + "; progress seen: " + string.Join(", ", seen));
-            if (session.BytesRestored == 0)
+            if (session.BytesRestored == 0 && session.DownloadTotal > 0)
+            {
+                // Backspace's restic says what it has downloaded (patch 0006, U357):
+                // a real bar and the amounts, on the card too.
+                Assert.False(session.IsProgressIndeterminate);
+                var card = vm.Backups.Cards.Single(c => c.Id == backup.Id);
+                ctx.Driver.WaitFor(() => card.RunningActivityStep.StartsWith("Downloading the files to check · ") || session.BytesRestored > 0 || !session.IsRunning, 3000);
+                if (session.BytesRestored == 0 && session.IsRunning && session.BytesDownloaded < session.DownloadTotal)
+                {
+                    Assert.StartsWith("Downloading the files to check · ", card.RunningActivityStep);
+                    Assert.Contains(" of ", card.RunningActivityStep);
+                    Assert.True(card.RunningActivityPercent >= 0, "The bar shows how much has arrived, not a moving bar.");
+                    if (!downloadingShown) ctx.Snapshot(main, "check-downloading", "Before restic has written anything, the card says Downloading the files to check · how much of how much has arrived, with a real bar (U357).");
+                    downloadingShown = true;
+                }
+            }
+            else if (session.BytesRestored == 0)
             {
                 Assert.True(session.IsDownloadingFirstData && session.IsProgressIndeterminate);
                 // The card follows the session on its next update.

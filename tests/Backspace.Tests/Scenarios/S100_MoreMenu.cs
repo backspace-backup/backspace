@@ -21,9 +21,9 @@ namespace Backspace.Tests.Scenarios;
 /// <summary>
 /// U191 and U192 (11 November 2026). The card's More menu looks like a macOS
 /// menu: a rounded panel, compact rows, an inset rounded highlight in the
-/// accent colour, disabled items clearly faded. While the backup runs, every
-/// item in it waits for the run, so More itself is greyed out and says why
-/// on hover instead of opening a menu of greyed-out items.
+/// accent colour, disabled items clearly faded. While the backup runs, More
+/// still opens (U360): Edit shows the settings read-only and only Remove
+/// backup waits for the run, greyed out with the reason on hover.
 /// </summary>
 [Collection(ScenarioCollection.Name)]
 public sealed class S100_MoreMenu : ScenarioBase
@@ -47,7 +47,7 @@ public sealed class S100_MoreMenu : ScenarioBase
         var card = (BackupCardViewModel)cardView.DataContext!;
         var more = cardView.FindControl<Button>("MoreActionsButton")!;
         Assert.True(more.IsEnabled);
-        Assert.Equal("Edit settings or remove this backup.", ToolTip.GetTip(more));
+        Assert.Equal("Edit settings, change the order or remove this backup.", ToolTip.GetTip(more));
 
         foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
         {
@@ -91,22 +91,30 @@ public sealed class S100_MoreMenu : ScenarioBase
         probe.Hide();
         ctx.Driver.Pump();
 
-        // While the backup runs, More is greyed out with the reason on hover.
+        // While the backup runs, More still opens (U360): its settings open
+        // read-only, the order can change, and only Remove waits for the run.
         host.RequestedThemeVariant = ThemeVariant.Light;
         card.SetRunning(DateTime.UtcNow.AddMinutes(-3));
         ctx.Driver.Pump();
-        Assert.False(more.IsEnabled);
-        Assert.True(ToolTip.GetShowOnDisabled(more));
-        Assert.Equal("Editing and removing this backup are available once it is no longer running.", ToolTip.GetTip(more));
-        // A real click on the greyed-out button opens nothing.
+        Assert.True(more.IsEnabled);
+        Assert.Equal("Its settings open read-only while it runs; removing it waits until it has ended.", ToolTip.GetTip(more));
         var at = more.TranslatePoint(new Point(more.Bounds.Width / 2, more.Bounds.Height / 2), host)!.Value;
         host.MouseDown(at, Avalonia.Input.MouseButton.Left);
         host.MouseUp(at, Avalonia.Input.MouseButton.Left);
         ctx.Driver.Pump();
-        Assert.False(more.Flyout?.IsOpen ?? false);
-        host.MouseMove(new Point(2, 2));
-        ctx.Snapshot(host, "more greyed out while running",
-            "The card is running: More is greyed out like the other actions that wait for the run; its hover says editing and removing are available once the backup is no longer running.");
+        var running = Assert.IsType<MenuFlyout>(more.Flyout);
+        Assert.True(running.IsOpen);
+        var runningItems = running.Items.OfType<MenuItem>().ToArray();
+        Assert.True(runningItems[0].IsEnabled);
+        Assert.Equal(card.EditTooltip, ToolTip.GetTip(runningItems[0]));
+        Assert.StartsWith("While it runs, its settings open read-only.", card.EditTooltip);
+        Assert.False(runningItems[3].IsEnabled);
+        Assert.True(ToolTip.GetShowOnDisabled(runningItems[3]));
+        Assert.Equal("Removing this backup waits until it is no longer running: stop it first (Stop button above).", ToolTip.GetTip(runningItems[3]));
+        SnapshotPopup(ctx, TopLevel.GetTopLevel(runningItems[0].FindAncestorOfType<MenuFlyoutPresenter>()!)!, "more menu while running",
+            "The backup is running: More opens; Edit backup settings is available (its settings open read-only), Remove backup… is greyed out until the run has ended.");
+        running.Hide();
+        ctx.Driver.Pump();
         host.Close();
     }
 

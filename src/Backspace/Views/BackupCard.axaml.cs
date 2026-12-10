@@ -42,10 +42,15 @@ public partial class BackupCard : UserControl
         var backups = this.GetVisualAncestors().OfType<ItemsControl>()
             .Select(c => c.DataContext).OfType<BackupsViewModel>().FirstOrDefault();
         if (backups is null) return;
-        MenuItem Action(string label, ICommand command, object? parameter = null, string enabledWhen = nameof(BackupCardViewModel.CanEditWhileIdle))
+        MenuItem Action(string label, ICommand command, object? parameter = null, string? enabledWhen = null, string? tooltip = null)
         {
             var item = new MenuItem { Header = label, Command = command, CommandParameter = parameter };
-            item.Bind(IsEnabledProperty, new Binding(enabledWhen) { Source = card });
+            if (enabledWhen is not null) item.Bind(IsEnabledProperty, new Binding(enabledWhen) { Source = card });
+            if (tooltip is not null)
+            {
+                item.Bind(ToolTip.TipProperty, new Binding(tooltip) { Source = card });
+                ToolTip.SetShowOnDisabled(item, true);
+            }
             return item;
         }
         // The order of Backups, which backups waiting for the same
@@ -56,12 +61,13 @@ public partial class BackupCard : UserControl
         {
             Items =
             {
-                Action("Edit backup settings", backups.EditCommand, card),
+                // Always: read-only while the backup runs (U360, U361).
+                Action("Edit backup settings", backups.EditCommand, card, tooltip: nameof(BackupCardViewModel.EditTooltip)),
                 new Separator(),
                 up,
                 down,
                 new Separator(),
-                Action("Remove backup…", backups.DeleteCommand, card),
+                Action("Remove backup…", backups.DeleteCommand, card, enabledWhen: nameof(BackupCardViewModel.CanEditWhileIdle), tooltip: nameof(BackupCardViewModel.DeleteTooltip)),
             },
         };
         button.Flyout = menu;

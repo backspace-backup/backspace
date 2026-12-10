@@ -61,7 +61,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/BackupOrchestrator.CellLoop.cs` | 3 | Snapshots off need the same confirmation, worded for APFS, btrfs, ZFS and LVM; without administrator access a run reads files as they are and says so, never prompting (U338) |
 | `Services/BackgroundServiceActivity.cs` | 3 | The service's activity through its socket (`UnixServiceActivity`), as through the Windows pipe (U332) |
 | `Services/BackupScheduler.cs` | 6 | AC power and metered from `UnixConditions`; the schedule looks every minute instead of waiting for Windows' notifications |
-| `Services/BackupVerifier.cs` | 2 | Paths compared with case |
+| `Services/BackupVerifier.cs` | 3 | Paths compared with case; a file another program keeps from being read is recognised by its Unix error code (EAGAIN/EWOULDBLOCK) instead of the Windows sharing and lock violations (U363) |
 | `Services/CloudFileBehavior.cs` | 1 | No online-only detection (gap U334) |
 | `Services/ComputerClaim.cs` | 4 | Linux: machine-id; macOS: IOPlatformUUID and the computer name |
 | `Services/ConfigStore.cs` | 1 | Paths compared with case |

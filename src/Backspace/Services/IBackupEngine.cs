@@ -296,7 +296,11 @@ public sealed record RestoreProgressUpdate(
     int FilesRestored,
     long TotalBytes,
     long BytesRestored,
-    double PercentDone);
+    double PercentDone,
+    // What restic has read from the destination so far and will read in all
+    // (restic patch 0006, U357); both 0 from a restic without it.
+    long BytesDownloaded = 0,
+    long DownloadTotal = 0);
 
 public enum RestoreTerminalStatus { Success, Warning, Error, Cancelled }
 

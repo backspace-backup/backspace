@@ -1051,7 +1051,8 @@ public sealed partial class ResticEngine : IBackupEngine
                 done.ValueKind == System.Text.Json.JsonValueKind.Number && done.TryGetDouble(out var value) && double.IsFinite(value)
                 ? value : total == 0 ? 0 : (double)restored / total;
             progress = new RestoreProgressUpdate((int)Math.Min(int.MaxValue, total), (int)Math.Min(int.MaxValue, restored),
-                Read("total_bytes"), bytes, Math.Clamp(fraction, 0, 1));
+                Read("total_bytes"), bytes, Math.Clamp(fraction, 0, 1),
+                Read("bytes_downloaded"), Read("total_download_bytes"));
             return true;
         }
         catch (System.Text.Json.JsonException) { return false; }

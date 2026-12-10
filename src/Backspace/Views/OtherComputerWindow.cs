@@ -113,6 +113,7 @@ internal sealed class OtherComputerWindow : Window
     {
         var takeOver = Option("Icon.Backup", "Make this my computer",
             $"Backups run from here from now on, adding to the same history, and {_other} stops backing up. "
+            + $"Its backups stay: you can still get files back from them in Restore files. "
             + $"For {_other} itself after reinstalling its system, or a computer that replaces it.",
             () =>
             {

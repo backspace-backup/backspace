@@ -363,12 +363,28 @@ public class RecommendedFiltersTests
         Assert.True(d.ExcludeCachesAndJunk);
     }
 
+    /// <summary>U366 (owner, 10 December 2026): a backup made in Easy mode of
+    /// folders inside C:\ had Windows system files unticked; adding C:\ later
+    /// would have backed up Windows. Ticked for every new backup now; only the
+    /// rules that fit the sources are written, and the list takes the Windows
+    /// rules when C:\ is added.</summary>
     [Fact]
-    public void SuggestForSources_userFolderOnly_keepsCachesButSkipsWindowsSystem()
+    public void SuggestForSources_userFolderOnly_ticksWindowsSystemToo_andAddingTheDriveAddsItsRules()
     {
         var d = RecommendedFilters.SuggestForSources(new[] { @"C:\Users\me\Documents" });
-        Assert.False(d.ExcludeWindowsSystem);
+        Assert.True(d.ExcludeWindowsSystem);
         Assert.True(d.ExcludeCachesAndJunk);
+        if (!OperatingSystem.IsWindows()) return;
+        var documents = new[] { @"C:\Users\me\Documents" };
+        var block = RecommendedFilters.RenderBlock(d.ExcludeWindowsSystem, d.ExcludeCachesAndJunk,
+            System.Array.Empty<RecommendedFilters.CloudSyncFolder>(), documents).Replace("\r\n", "\n");
+        Assert.True(RecommendedFilters.ReadChoice(block)!.WindowsSystem);
+        Assert.DoesNotContain("?:/Windows/", block.Split('\n'));
+        var withDrive = RecommendedFilters.CheckForUpdates(block, null, new[] { @"C:\Users\me\Documents", @"C:\" });
+        Assert.Contains("?:/Windows/", withDrive.Add);
+        // A folder chosen inside Windows is never left out by the Windows rule.
+        var insideWindows = new[] { @"C:\Windows\Fonts" };
+        Assert.DoesNotContain("?:/Windows/", RecommendedFilters.RulesFor(RecommendedFilters.Group.WindowsSystem, insideWindows));
     }
 
     [Fact]
@@ -405,10 +421,10 @@ public class RecommendedFiltersTests
     public void SuggestForSources_emptyOrNull_safe()
     {
         var d = RecommendedFilters.SuggestForSources(System.Array.Empty<string>());
-        Assert.False(d.ExcludeWindowsSystem);
+        Assert.True(d.ExcludeWindowsSystem);
         Assert.True(d.ExcludeCachesAndJunk);
         var d2 = RecommendedFilters.SuggestForSources(null!);
-        Assert.False(d2.ExcludeWindowsSystem);
+        Assert.True(d2.ExcludeWindowsSystem);
         Assert.True(d2.ExcludeCachesAndJunk);
     }
 

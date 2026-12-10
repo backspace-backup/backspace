@@ -32,8 +32,12 @@ public class RestoreCheckLogTests
     {
         var results = Enumerable.Range(0, 6000).Select(i => File($"ok{i}", FileVerifyStatus.OK)).ToList();
         for (var i = 0; i < 4; i++) { results.Add(File($"missing{i}", FileVerifyStatus.RestoreFailed)); results.Add(Operation()); }
-        Assert.Equal("«G»: rev 25 · 4 files could not be recovered correctly. 0 additional files differ from today's originals.",
-            BackupVerifier.FailureLine("G", "rev 25", results));
+        var four = BackupVerifier.FailureLine("G", "rev 25", results);
+        Assert.StartsWith("«G»: rev 25 · 4 files could not be recovered correctly. 0 additional files differ from today's originals.\n", four);
+        // The first three, then how many more (U364).
+        Assert.Contains("\n  • missing0\n    In the backup: unknown date, 1 bytes · Recovered: 0 bytes", four);
+        Assert.EndsWith("\n  • and 1 more, listed at the end of the log.", four);
+        Assert.DoesNotContain("• ok", four);
         results.RemoveAll(r => r.Path is "missing1" or "missing2" or "missing3");
         Assert.Contains("· 1 file could not be recovered correctly.", BackupVerifier.FailureLine("G", "rev 25", results));
     }
@@ -42,7 +46,7 @@ public class RestoreCheckLogTests
     public void Differences_alone_and_a_restore_problem_alone_say_so()
     {
         var differ = new List<FileVerifyResult> { File("a", FileVerifyStatus.OK), File("b", FileVerifyStatus.BytesMismatch) };
-        Assert.Equal("«G»: rev 3 · Files recovered successfully, but 1 differ from today's originals. This does not establish which copy changed.",
+        Assert.StartsWith("«G»: rev 3 · Files recovered successfully, but 1 differs from today's original. This does not establish which copy changed.\n  • b",
             BackupVerifier.FailureLine("G", "rev 3", differ));
         var problem = new List<FileVerifyResult> { File("a", FileVerifyStatus.OK), Operation() };
         Assert.Equal("«G»: rev 3 · Every file was recovered, but the restore reported a problem: Recovered 1023 of 1024 requested files. 1 item(s) could not be restored.",

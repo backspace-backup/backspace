@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Backspace.Models;
+using Backspace.Services;
 using Backspace.ViewModels;
 
 namespace Backspace.Views;
@@ -58,6 +59,14 @@ public sealed class BackupCreationWindow
     /// the new filter suggestions are (U165), whatever mode was used last.</summary>
     public bool StartAtFilterSuggestions { get; init; }
 
+    /// <summary>Editing an existing backup: its hold on the settings (U362).
+    /// Without the hold (the backup runs, or another window edits it), the
+    /// advanced editor opens read-only and unlocks when the hold is taken.</summary>
+    internal BackupEditSession? EditSession { get; init; }
+
+    /// <summary>Stops the running backup or check, from the read-only editor.</summary>
+    internal Func<Task>? StopRun { get; init; }
+
     /// <summary>True iff the user clicked "Save and run" in either mode.
     /// Parent reads this on close to decide whether to fire the
     /// orchestrator after persisting.</summary>
@@ -81,6 +90,8 @@ public sealed class BackupCreationWindow
     public async Task<Backup?> ShowDialog<T>(Window owner)
     {
         var mode = StartAtFilterSuggestions ? BackupEditMode.Advanced : _initialMode;
+        // Read-only, the advanced editor shows every setting at once (U361).
+        if (EditSession is { Holds: false }) mode = BackupEditMode.Advanced;
         Backup? snapshot = _seed;
         var fromEasy = false;
         var atSuggestions = StartAtFilterSuggestions;
@@ -127,7 +138,8 @@ public sealed class BackupCreationWindow
                 // mode) or a fresh new() (new mode). The window returns
                 // the saved backup directly.
                 var working = snapshot ?? new Backup();
-                var ed = new BackupEditorWindow(working, isNew: !_isEdit, isFirstBackup: _isFirstBackup, openedFromEasy: fromEasy);
+                var ed = new BackupEditorWindow(working, isNew: !_isEdit, isFirstBackup: _isFirstBackup, openedFromEasy: fromEasy,
+                    session: _isEdit ? EditSession : null, stopRun: StopRun);
                 if (atSuggestions) { ed.ShowFilterSuggestions(); atSuggestions = false; }
                 var saved = await ed.ShowDialog<Backup?>(owner);
                 if (ed.SwitchToEasy)

@@ -19,12 +19,20 @@ public partial class BackupEditorWindow : Window
         : this(working, isNew, isFirstBackup: false) { }
 
     public BackupEditorWindow(Backup working, bool isNew, bool isFirstBackup, bool openedFromEasy = false)
+        : this(working, isNew, isFirstBackup, openedFromEasy, session: null, stopRun: null) { }
+
+    /// <param name="session">Editing an existing backup: its hold on the
+    /// settings; without it, the settings are shown read-only (U361, U362).</param>
+    /// <param name="stopRun">Stops the run, from the read-only window.</param>
+    internal BackupEditorWindow(Backup working, bool isNew, bool isFirstBackup, bool openedFromEasy,
+        BackupEditSession? session, Func<System.Threading.Tasks.Task>? stopRun)
     {
         _vm = new BackupEditorViewModel(working, isNew, openedFromEasy);
+        if (session is not null) _vm.AttachSession(session, stopRun);
         // Header copy mirrors the Easy mode wizard so a mid-flow toggle
         // lands the user on a familiar phrasing rather than "Backup
         // settings".
-        if (!isNew)               _vm.HeaderTitle = $"Edit «{working.Name}»";
+        if (!isNew)               _vm.HeaderTitle = (_vm.IsViewOnly ? "Settings of «" : "Edit «") + working.Name + "»";
         else if (isFirstBackup)   _vm.HeaderTitle = "Let's get your first backup running";
         else                      _vm.HeaderTitle = "Let's add a new backup";
         DataContext = _vm;
