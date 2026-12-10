@@ -1255,7 +1255,10 @@ only those files has no vault, and the first save asks for a password.
 - The folder list (`SourceTreePickerViewModel`, U302): a ticked folder with
   nothing ticked above it is one source; folders ticked one by one stay
   separate sources even when they fill their parent (`ExplicitlyTicked`;
-  a tick or untick above clears the picks below it). Inside a source, each
+  a tick or untick above clears the picks below it). A folder in the
+  backup (`FileSystemNode.SelfIncluded`: ticked, ticked from above, or from
+  the backup it was opened with) stays partly ticked when every folder inside
+  it is unticked, never unticked (U359). Inside a source, each
   unticked folder is one exclusion; a partly ticked one is looked into, so a
   rule never names a folder that holds something ticked. `PickerExclusions`
   writes them from the drive letter (`C:/…/`, never `?:`; on macOS and Linux

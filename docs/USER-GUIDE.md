@@ -564,7 +564,9 @@ folders still unticked beside it. Folders you tick one by one, with nothing
 ticked above them, are separate sources: a folder created later beside them
 is not backed up. Removing a source removes its rules. One click ticks or
 unticks a box; the dash (partly ticked) only shows that something inside is
-unticked.
+unticked. Unticking every folder inside a ticked one, even its only folder,
+leaves it partly ticked: its own files and folders created later are still
+backed up. Untick the folder itself to leave it out.
 
 A backup's filters are a restic exclude file, and Backspace hands that text to
 restic as it is: `restic backup --iexclude-file` on Windows (upper and lower
