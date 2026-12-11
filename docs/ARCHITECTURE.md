@@ -10,6 +10,8 @@ and [GOTCHAS.md](GOTCHAS.md) for upstream-specific traps.
 Program.cs
  ├── --run <name> / --run-all  → RunUnattended(...)              [headless]
  ├── --prune / --check <name>  → RunUnattendedMaintenance(...)   [headless]
+ ├── --status / --backups / --history / --snapshots / --restore /
+ │   --add-destination / --add-backup → AgentCommands (JSON out)  [headless]
  ├── --migrate <path>         → RunMigrate(...)                 [one-shot]
  ├── --version / --help       → print and exit
  ├── --background             → RunGui(...), tray only          [sign-in start]
@@ -35,6 +37,18 @@ The headless code paths (`--run`, `--run-all`, `--prune`, `--check`) must work *
 GUI loaded — no `App.Current` references, no Avalonia dispatcher
 assumptions. `ServiceLocator.InitializeCore` brings up only the services
 a backup needs.
+
+The commands for scripts and AI agents (U195, `AgentCommands`) follow the
+same rule and print one JSON document in UTF-8, errors included
+(`{"error", "exitCode"}`). Passwords come only on standard input, read on a
+thread with a 10 s limit so a caller that never closes it gets a refusal
+rather than a hang. Adding reuses the window's own defaults
+(`OnboardingViewModel.StorageNameForDestination`, `EasyFilters`), creates
+the saved passwords only after the destination is accepted, and reports
+what runs the schedule (`IScheduler.InspectBackup`). Restoring refuses a
+target inside a source and a non-empty target without `--overwrite`. The
+scenario E80 runs them against the real engine; the exit codes are listed
+in the user guide.
 
 ## Local engine access
 
