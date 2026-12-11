@@ -482,6 +482,31 @@ with empty targets and existing files, and with cancellation. E40–E42 and
 `DirectReadAndRestoreTests` cover these cases. Retain the negative
 assertions: unrelated files must stay absent or unchanged.
 
+## Names Windows rewrites: "nul", "notes.", "..." (U368, U369)
+
+NTFS stores names that Windows' ordinary path handling (`GetFullPathNameW`, behind
+.NET's `Path.GetFullPath` and Go's `filepath.Abs`) changes before a file is
+opened: a file named `nul` becomes Windows' null device (on Windows 10 also
+`CON`, `AUX`, `COM1` and the like, even with an extension), a final dot is
+dropped from every name in the path and a final space from the last, and a
+name made only of dots (`...`) is read as the folder holding it. Such files
+come from scripts (`> nul` in a Unix-style shell), archives and other
+systems. Only the `\\?\` form of a path is passed to the file system as
+written.
+
+- Backspace's restic (patch 0007) makes paths absolute lexically and opens
+  every file in the `\\?\` form; the official restic (Windows on ARM) saves
+  `nul` as a device without contents, and Backspace then warns and names it.
+- Backspace's own walks over a source, a restore's staging, the restore check
+  and their cleanup list each folder in the `\\?\` form and name entries as
+  listed (`ResticEngine.LiteralEntries`, `TreeWalk`, `SafeTreeDelete`); a path whose
+  names Windows would change is kept in the `\\?\` form (`JoinLiteral`,
+  `ToLiteral`) and compared without it (`WithoutLiteralPrefix`, `RelativeLiteral`).
+  Never pass such a path through `Path.GetFullPath` or `Path.GetRelativePath`: a
+  folder named `...` made a walk loop until its deadline and a recursive
+  delete run out of stack.
+- E78 backs up, checks and restores each kind of name with the real restic.
+
 ## Repository command lifetime and cancellation
 
 Every restic run, a backup's or a restore's, returns only once restic has

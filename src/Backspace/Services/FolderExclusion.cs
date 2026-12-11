@@ -115,7 +115,8 @@ public static class FolderExclusion
             var clock = Stopwatch.StartNew();
             long files = 0, bytes = 0;
             var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 };
-            var entries = new FileSystemEnumerable<long>(fullPath, (ref FileSystemEntry e) => e.Length, options)
+            // In the \\?\ form: a folder named "..." inside is that folder (U369).
+            var entries = new FileSystemEnumerable<long>(ResticEngine.ToLiteral(fullPath), (ref FileSystemEntry e) => e.Length, options)
             {
                 ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory,
                 ShouldRecursePredicate = (ref FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0,

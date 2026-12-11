@@ -571,21 +571,18 @@ public sealed class BackupVerifier
             var cache = IsTaggedCache(directory);
             // A folder that can't be read is left out, as restic leaves it
             // (with a warning): it must not fail the whole check.
-            List<string> entries;
-            try { entries = Directory.EnumerateFileSystemEntries(directory, "*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }).ToList(); }
+            // Each name as written (U369): a folder named "..." is that folder.
+            List<(string Path, FileAttributes Attributes)> entries;
+            try { entries = ResticEngine.LiteralEntries(directory).ToList(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
-            foreach (var entry in entries)
+            foreach (var (entry, attributes) in entries)
             {
                 ct.ThrowIfCancellationRequested();
-                FileAttributes attributes;
-                // Gone since it was listed: nothing to compare.
-                try { attributes = File.GetAttributes(entry); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
                 if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
-                var relative = Path.GetRelativePath(sourceRoot, entry).Replace('\\', '/');
+                var relative = ResticEngine.RelativeLiteral(sourceRoot, entry);
                 var isDirectory = (attributes & FileAttributes.Directory) != 0;
                 if (cache && !string.Equals(Path.GetFileName(entry), CacheTagName, StringComparison.OrdinalIgnoreCase)) continue;
-                if (SavingsEstimator.IsExcluded(rules, FilterTranslator.ResticPath(entry) + (isDirectory ? "/" : ""))) continue;
+                if (SavingsEstimator.IsExcluded(rules, FilterTranslator.ResticPath(ResticEngine.WithoutLiteralPrefix(entry)) + (isDirectory ? "/" : ""))) continue;
                 if (isDirectory) { stack.Push(entry); continue; }
                 if (known.Contains(relative)) continue;
                 var file = new FileInfo(entry);

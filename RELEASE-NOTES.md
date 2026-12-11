@@ -1,4 +1,8 @@
-## What's new in 1.6.5
+## What's new in 1.6.6
+
+- **Fixed: files whose names Windows would change were not backed up as they are.** A file named `nul` was saved as Windows' null device, without its contents; a file `notes.` (a name ending in a dot or a space) was read as `notes`, and a folder named `...` as the folder holding it. Backspace's backup engine now reads and restores every name exactly as it is on disk, so these files are saved with their contents and come back with their names. Windows on ARM still uses the official engine, where 1.6.5's warning naming each `nul` file remains.
+
+### From 1.6.5
 
 - **Fixed: a restore check of every file stopped with "Snapshot path escapes the verification folder"** when a folder held a file named `nul`. The check now runs to its end and names that file: on Windows the backup engine saves a file named `nul` as Windows' null device, without its contents. The backup itself now ends with a warning that names each such file, so you can rename it (for example to `nul.txt`) and the next backup saves it.
 - **After Make this my computer, a folder you said is the same one here keeps its history.** The other computer's backups of the old account's Documents now count as this account's Documents' earlier backups: the keep settings thin them together, so you can still get an earlier version of a file back, and the other computer's last backup still stays 6 months. A folder you stopped backing up stays 6 months, then goes.

@@ -205,7 +205,9 @@ public sealed class ScenarioContext : IDisposable
     {
         try
         {
-            var dir = new DirectoryInfo(path);
+            // In the \\?\ form: a folder named "..." (E78) is that folder, not
+            // the one holding it, and "nul" is a file (U369).
+            var dir = new DirectoryInfo(Backspace.Services.ResticEngine.ToLiteral(Path.GetFullPath(path)));
             if (!dir.Exists) return;
             if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) { dir.Delete(false); return; }
             foreach (var entry in dir.EnumerateFileSystemInfos())

@@ -71,7 +71,7 @@ internal static class HandleRename
         // Restic writes inside the restore folder; an item from elsewhere must be
         // exactly where its own name says (a folder above it swapped for a link
         // shows up as another place).
-        var expectedSource = Inside(root, source) ? Expected(root, rootLocation, source) : Path.GetFullPath(source);
+        var expectedSource = Inside(root, source) ? Expected(root, rootLocation, source) : Full(source);
         var parent = Path.GetDirectoryName(Path.GetFullPath(destination))!;
         var expectedParent = Expected(root, rootLocation, parent);
         using var item = Open(source, DeleteAccess | ReadAttributes | WriteAttributes | Synchronize)
@@ -100,19 +100,29 @@ internal static class HandleRename
             throw new IOException($"{path} no longer leads into the restore folder; nothing was written to it.");
     }
 
-    private static bool Inside(string root, string path)
+    /// <summary>The full path, names as written: a \\?\ path (a name Windows
+    /// would otherwise change, such as "nul" or "notes.", U369) is one already
+    /// and is never normalized again. For comparing only, never for opening.</summary>
+    private static string Full(string path) => path.StartsWith(@"\\?\", StringComparison.Ordinal)
+        ? ResticEngine.WithoutLiteralPrefix(path) : Path.GetFullPath(path);
+
+    /// <summary><paramref name="path"/> relative to <paramref name="root"/>
+    /// ("." for the root itself), compared name by name as written; null
+    /// when it is not inside.</summary>
+    private static string? RelativeTo(string root, string path)
     {
-        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
-        return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        var r = Path.TrimEndingDirectorySeparator(Full(root));
+        var p = Path.TrimEndingDirectorySeparator(Full(path));
+        if (string.Equals(p, r, StringComparison.OrdinalIgnoreCase)) return ".";
+        return p.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? p[(r.Length + 1)..] : null;
     }
+
+    private static bool Inside(string root, string path) => RelativeTo(root, path) is not null;
 
     private static string Expected(string root, string rootLocation, string path)
     {
-        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
-        if (relative == ".") return rootLocation;
-        if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            throw new IOException($"{path} is outside the restore folder.");
-        return Path.Join(rootLocation, relative);
+        var relative = RelativeTo(root, path) ?? throw new IOException($"{path} is outside the restore folder.");
+        return relative == "." ? rootLocation : Path.Join(rootLocation, relative);
     }
 
     private static bool SamePath(string a, string b) =>
@@ -156,8 +166,8 @@ internal static class HandleRename
 
     private static SafeFileHandle? Open(string path, uint access, uint share = ShareAll)
     {
-        var full = Path.GetFullPath(path);
-        var name = full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC" + full[1..] : @"\\?\" + full;
+        // A \\?\ path names its entry as written already (U369).
+        var name = ResticEngine.ToLiteral(path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path : Path.GetFullPath(path));
         var handle = CreateFileW(name, access, share, IntPtr.Zero, OpenExisting, OpenReparsePoint | BackupSemantics, IntPtr.Zero);
         if (!handle.IsInvalid) return handle;
         var error = Marshal.GetLastWin32Error();
