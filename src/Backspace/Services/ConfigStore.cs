@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -74,6 +75,11 @@ public sealed class ConfigStore
 
     public event EventHandler? Changed;
 
+    /// <summary>Why the settings file was not loaded, in words, when this
+    /// version can't use its format (U378): saved by a newer Backspace, or by
+    /// one too old to update. Null otherwise. Nothing is written meanwhile.</summary>
+    public string? Refusal { get; private set; }
+
     public void Load()
     {
         AppPaths.EnsureAll();
@@ -116,8 +122,30 @@ public sealed class ConfigStore
                         using var sr = new StreamReader(fs);
                         return sr.ReadToEnd();
                     }, _path);
+                    // Settings of another format (U378): a newer one is refused, an older
+                    // one is copied, then brought up to date step by step.
+                    var root = JsonNode.Parse(text) as JsonObject ?? throw new JsonException("Settings file contains no configuration.");
+                    var format = SettingsMigrations.FormatOf(root);
+                    if (SettingsMigrations.Refusal(format) is { } why)
+                    {
+                        Refusal = why;
+                        _log.Error("Settings not loaded (format {Format}; this version reads {Oldest} to {Current}): {Why}", format, SettingsMigrations.Oldest, SettingsMigrations.Current, why);
+                        return;
+                    }
+                    Refusal = null;
+                    var newFormat = false;
+                    if (format < SettingsMigrations.Current)
+                    {
+                        var copy = SettingsMigrations.CopyPath(_path, format);
+                        if (!File.Exists(copy)) FileAccessRetry.Run(() => File.Copy(_path, copy, overwrite: false), _path);
+                        SettingsMigrations.Migrate(root, format);
+                        text = root.ToJsonString();
+                        newFormat = true;
+                        _log.Information("Settings updated from format {From} to {To}; the copy from before is {Copy}", format, SettingsMigrations.Current, copy);
+                    }
                     _current = JsonSerializer.Deserialize<AppConfig>(text, Json)
                         ?? throw new JsonException("Settings file contains no configuration.");
+                    _current.SchemaVersion = SettingsMigrations.Current;
                     _lastKnownFileHash = SHA256.HashData(Encoding.UTF8.GetBytes(text));
                     _log.Information(
                         "Loaded config: {BackupCount} backup(s), {DestCount} destination(s)",
@@ -141,7 +169,7 @@ public sealed class ConfigStore
                     var updated = RecommendedFilters.UpdateStored(_current);
                     if (updated.Count > 0)
                         _log.Information("Updated the recommended exclusions of {Backups}", string.Join(", ", updated));
-                    if (migrated || converted.Count > 0 || updated.Count > 0)
+                    if (newFormat || migrated || converted.Count > 0 || updated.Count > 0)
                     {
                         try { Save_NoLock(); }
                         catch (Exception ex) { _log.Warning(ex, "Persisting a settings conversion failed (will retry next save)"); }
@@ -247,8 +275,15 @@ public sealed class ConfigStore
             var hash = SHA256.HashData(bytes);
             if (_loaded && _lastKnownFileHash is not null && hash.AsSpan().SequenceEqual(_lastKnownFileHash))
                 return false;
-            var latest = JsonSerializer.Deserialize<AppConfig>(bytes, Json)
+            var root = JsonNode.Parse(bytes) as JsonObject ?? throw new JsonException("Settings file contains no configuration.");
+            var format = SettingsMigrations.FormatOf(root);
+            // Saved meanwhile by another version (U378): a format this one can't
+            // use is left alone; an older one is read as brought up to date.
+            if (SettingsMigrations.Refusal(format) is { } why) { _log.Warning("Settings changed on disk were not reread: {Why}", why); return false; }
+            if (format < SettingsMigrations.Current) SettingsMigrations.Migrate(root, format);
+            var latest = root.Deserialize<AppConfig>(Json)
                 ?? throw new JsonException("Settings file contains no configuration.");
+            latest.SchemaVersion = SettingsMigrations.Current;
             MigrateLegacyNotificationModel(latest);
             ct.ThrowIfCancellationRequested();
             _current = latest;
@@ -456,7 +491,13 @@ public sealed class ConfigStore
     {
         using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete);
-        return JsonSerializer.Deserialize<AppConfig>(stream, Json)
+        var root = JsonNode.Parse(stream) as JsonObject ?? throw new JsonException("Settings file contains no configuration.");
+        // Saved meanwhile by a version this one can't follow (U378): refuse the
+        // change rather than write the settings back in an older format.
+        var format = SettingsMigrations.FormatOf(root);
+        if (SettingsMigrations.Refusal(format) is { } why) throw new InvalidOperationException(why);
+        if (format < SettingsMigrations.Current) SettingsMigrations.Migrate(root, format);
+        return root.Deserialize<AppConfig>(Json)
             ?? throw new JsonException("Settings file contains no configuration.");
     }
 
@@ -484,6 +525,7 @@ public sealed class ConfigStore
     /// (atomic replace, keeping a .bak) and returns the hash of what was written.</summary>
     private byte[] WriteFile(AppConfig config, bool loaded = true)
     {
+        config.SchemaVersion = SettingsMigrations.Current;
         // Refuse to write while the on-disk config is still unread (a
         // transient IOException or permission issue during Load left
         // _loaded=false; _current is the field-initialised empty

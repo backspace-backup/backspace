@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "destinations": [
+    { "id": "d1", "name": "USB drive", "kind": "ExternalDrive", "pathOrSubpath": "E:\\Backups" }
+  ],
+  "backups": [
+    {
+      "id": "b1",
+      "name": "Documents",
+      "sourcePaths": [ "C:\\Users\\chris\\Documents" ],
+      "targets": [ { "destinationId": "d1" } ],
+      "filtersText": "e:(?i)\\.tmp$"
+    }
+  ],
+  "notifications": { "toastsEnabled": false, "playSound": false, "bypassDndOnFailure": true },
+  "mail": { "onFailure": true }
+}

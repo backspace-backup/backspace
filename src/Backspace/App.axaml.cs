@@ -56,6 +56,11 @@ public partial class App : Application
 
     private TrayWindowHost? _windowHost;
 
+    /// <summary>The only window shown when the settings can't be used (U378):
+    /// why, and which version to install; closing it quits.</summary>
+    internal static Views.DestructiveConfirmWindow SettingsRefusalWindow(string refusal)
+        => new("Backspace can't open these settings", refusal, confirmString: "");
+
     public override void OnFrameworkInitializationCompleted()
     {
         // When a Backspace window last lost the focus: a tray click first
@@ -115,6 +120,19 @@ public partial class App : Application
         {
             // No white rectangle before a window is drawn (U240).
             NoWhiteFlash.Install();
+            // Settings this version can't use (U378): say why and which version to
+            // install, and run nothing, so they stay as they are.
+            if (ServiceLocator.Config.Refusal is { } refusal)
+            {
+                QuitRequested = true;
+                if (TrayIcon.GetIcons(this) is { } trayIcons) foreach (var icon in trayIcons) icon.IsVisible = false;
+                desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                var notice = SettingsRefusalWindow(refusal);
+                notice.Closed += (_, _) => desktop.Shutdown();
+                desktop.MainWindow = notice;
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
             ApplyAccentFromConfig();
             ApplyThemeFromConfig();
 #if WINDOWS
