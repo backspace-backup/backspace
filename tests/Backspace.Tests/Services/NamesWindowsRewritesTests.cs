@@ -41,8 +41,9 @@ public class NamesWindowsRewritesTests
 
     private static void Remove(string tree)
     {
-        if (OperatingSystem.IsWindows()) Backspace.Services.Platform.Windows.SafeTreeDelete.Delete(tree);
-        else Directory.Delete(tree, recursive: true);
+        // Every name as written, on every system (SafeTreeDelete is Windows-only code).
+        Backspace.Tests.Scenarios.ScenarioContext.DeleteWithoutFollowingLinks(tree);
+        Assert.False(Directory.Exists(tree), "The test tree must be removed: " + tree);
     }
 
     [Fact]
