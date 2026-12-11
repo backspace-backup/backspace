@@ -331,7 +331,7 @@ public sealed class ConfigMigrator
             }
             catch { /* drive not mounted — leave label unset */ }
             // A letter that is not connected while importing is almost always
-            // a removable drive (the maintainer's "My Passport" on M:). As an
+            // a removable drive (a "My Passport" drive on M:). As an
             // external drive its backup is skipped while it is unplugged.
             try { if (!new DriveInfo(letter).IsReady && !IsSystemDrive(letter)) dest.Kind = DestinationKind.ExternalDrive; }
             catch (ArgumentException) { dest.Kind = DestinationKind.ExternalDrive; }

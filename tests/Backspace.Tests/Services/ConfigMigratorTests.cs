@@ -388,7 +388,7 @@ public class ConfigMigratorTests
     }
 
     /// <summary>A Duplicacy storage on a drive letter that is not connected
-    /// while importing (the maintainer's "My Passport" on M:) becomes an
+    /// while importing (a "My Passport" drive on M:) becomes an
     /// external drive, so its backup is skipped while it is unplugged and
     /// runs from the tray app rather than the background service.</summary>
     [Fact]
