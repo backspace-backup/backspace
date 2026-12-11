@@ -55,7 +55,7 @@ public sealed class S124_OtherComputer : ScenarioBase
 
             // The account has another name on the new laptop: its Documents is offered.
             var docs = new AppConfig();
-            docs.Backups.Add(new Backup { Name = "local_docs", SourcePaths = { @"C:\Users\alex\Documents", @"D:\Photos" } });
+            docs.Backups.Add(new Backup { Name = "local_docs", SourcePaths = { @"C:\Users\chris\Documents", @"D:\Photos" } });
             var moves = SourceRemap.Suggest(docs, @"C:\Users\camille", p => p is @"C:\Users\camille\Documents");
             window = new OtherComputerWindow("STUDY-PC", moves, docs);
             answer = window.AskAsync(owner);
@@ -71,7 +71,7 @@ public sealed class S124_OtherComputer : ScenarioBase
             Assert.True(Radio(1, "Keep it in the backup").IsChecked);
             Assert.Empty(window.GetVisualDescendants().OfType<RadioButton>().Where(r => r.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text.StartsWith("Back up D:"))));
             ctx.Snapshot(window, "same folders here",
-                "\"Some folders aren't on this computer\", \"Choose what each backup does with them.\" A card for C:\\Users\\alex\\Documents (in «local_docs», not on this computer) with three choices, Back up C:\\Users\\camille\\Documents instead ticked; a card for D:\\Photos (a drive that isn't connected, perhaps) with Keep it in the backup ticked and Stop backing it up; then Back and Make this my computer.");
+                "\"Some folders aren't on this computer\", \"Choose what each backup does with them.\" A card for C:\\Users\\chris\\Documents (in «local_docs», not on this computer) with three choices, Back up C:\\Users\\camille\\Documents instead ticked; a card for D:\\Photos (a drive that isn't connected, perhaps) with Keep it in the backup ticked and Stop backing it up; then Back and Make this my computer.");
 
             // Stopping both would leave the backup with nothing: refused, said in red.
             Radio(0, "Stop backing it up").IsChecked = true;

@@ -14,8 +14,8 @@ namespace Backspace.Tests.Services;
 /// </summary>
 public sealed class ResticFileErrorTests
 {
-    private const string ShadowGone = """{"message_type":"error","error":{"message":"C:\\Users\\alex\\AppData\\Local\\assembly: CreateFile \\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy8\\Users\\alex\\AppData\\Local\\assembly: A device which does not exist was specified."},"during":"archival","item":"C:\\Users\\alex\\AppData\\Local\\assembly"}""";
-    private const string ShadowGoneReading = """{"message_type":"error","error":{"message":"failed to save C:\\Users\\alex\\AppData\\Local\\App-Data\\vm\\rootfs.vhdx: read \\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy8\\Users\\alex\\AppData\\Local\\App-Data\\vm\\rootfs.vhdx: A device which does not exist was specified."},"during":"archival","item":"C:\\Users\\alex\\AppData\\Local\\App-Data\\vm\\rootfs.vhdx"}""";
+    private const string ShadowGone = """{"message_type":"error","error":{"message":"C:\\Users\\chris\\AppData\\Local\\assembly: CreateFile \\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy8\\Users\\chris\\AppData\\Local\\assembly: A device which does not exist was specified."},"during":"archival","item":"C:\\Users\\chris\\AppData\\Local\\assembly"}""";
+    private const string ShadowGoneReading = """{"message_type":"error","error":{"message":"failed to save C:\\Users\\chris\\AppData\\Local\\App-Data\\vm\\rootfs.vhdx: read \\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy8\\Users\\chris\\AppData\\Local\\App-Data\\vm\\rootfs.vhdx: A device which does not exist was specified."},"during":"archival","item":"C:\\Users\\chris\\AppData\\Local\\App-Data\\vm\\rootfs.vhdx"}""";
     private const string DeleteFailed = """{"message_type":"error","error":{"message":"failed to delete VSS snapshot: VSS error: Failed to delete snapshot: VSS error: DeleteSnapshots() failed: VSS_E_OBJECT_NOT_FOUND (0x5653535f455f4f424a4543545f4e4f545f464f554e44)"},"during":"archival","item":"c:"}""";
     private const string InUse = """{"message_type":"error","error":{"message":"C:\\Users\\sam\\file00.bin: open \\\\?\\C:\\Users\\sam\\file00.bin: The process cannot access the file because it is being used by another process."},"during":"archival","item":"C:\\Users\\sam\\file00.bin"}""";
     private const string OlderFormat = """{"message_type":"error","item":"C:\\Users\\sam\\Music\\iTunes Library.itl","during":"archival","message":"access denied"}""";
@@ -25,11 +25,11 @@ public sealed class ResticFileErrorTests
     [Fact]
     public void A_file_read_after_Windows_deleted_the_shadow_copy_says_so_in_plain_words()
     {
-        Assert.Equal(@"[skip] Couldn't read C:\Users\alex\AppData\Local\assembly: the shadow copy it was read from was gone (Windows deleted it during the backup)",
+        Assert.Equal(@"[skip] Couldn't read C:\Users\chris\AppData\Local\assembly: the shadow copy it was read from was gone (Windows deleted it during the backup)",
             ResticFileError.Line(Json(ShadowGone)));
         var reading = ResticFileError.Describe(Json(ShadowGoneReading))!.Value;
         Assert.True(reading.ShadowCopyGone);
-        Assert.Equal(@"C:\Users\alex\AppData\Local\App-Data\vm\rootfs.vhdx", reading.Item);
+        Assert.Equal(@"C:\Users\chris\AppData\Local\App-Data\vm\rootfs.vhdx", reading.Item);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class ResticFileErrorTests
         Assert.True(ResticEngine.NoteFileError(new ResticLine(ShadowGoneReading, StandardError: true, "error", Json(ShadowGoneReading), false), progress));
         Assert.True(ResticEngine.NoteFileError(new ResticLine(DeleteFailed, StandardError: true, "error", Json(DeleteFailed), false), progress));
         Assert.Equal(2, progress.ShadowCopyErrors);
-        Assert.Equal(@"2 files or folders couldn't be read, for example C:\Users\alex\AppData\Local\assembly (the shadow copy it was read from was gone (Windows deleted it during the backup)). The rest of the backup is saved; the log lists each one.",
+        Assert.Equal(@"2 files or folders couldn't be read, for example C:\Users\chris\AppData\Local\assembly (the shadow copy it was read from was gone (Windows deleted it during the backup)). The rest of the backup is saved; the log lists each one.",
             progress.UnreadText());
         // Any other line isn't one.
         Assert.False(ResticEngine.NoteFileError(new ResticLine("{}", StandardError: true, "exit_error", Json("{}"), false), new BackupLiveProgress()));

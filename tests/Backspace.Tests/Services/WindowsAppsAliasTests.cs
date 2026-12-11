@@ -15,8 +15,8 @@ namespace Backspace.Tests.Services;
 public sealed class WindowsAppsAliasTests
 {
     [Theory]
-    [InlineData("C:/Users/alex/AppData/Local/Microsoft/WindowsApps/wt.exe")]
-    [InlineData("C:/Users/alex/AppData/Local/Microsoft/WindowsApps/app_data/claude.exe")]
+    [InlineData("C:/Users/chris/AppData/Local/Microsoft/WindowsApps/wt.exe")]
+    [InlineData("C:/Users/chris/AppData/Local/Microsoft/WindowsApps/app_data/claude.exe")]
     [InlineData("D:/Users/other/AppData/Local/Microsoft/WindowsApps/winget.exe")]
     public void App_execution_aliases_are_left_out_by_the_essentials(string path)
     {

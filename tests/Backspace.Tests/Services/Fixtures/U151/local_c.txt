@@ -148,7 +148,7 @@ i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/User Data/[^/]+/$
 i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/User Data/[^/]+/Local Extension Settings/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Google/Software Reporter Tool/
-#C:\Users\alex\AppData\Local\Google\Chrome\User Data\Default\Local Extension Settings
+#C:\Users\chris\AppData\Local\Google\Chrome\User Data\Default\Local Extension Settings
 e:(?i)^Users/[^/]+/AppData/[^/]+/Package Cache/
 e:(?i)^Users/[^/]+/AppData/[^/]+/WhatsApp/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Microsoft/Edge/
@@ -391,7 +391,7 @@ Users/*/AppData/*/Microsoft/Windows/Recent/
 Users/*/AppData/*/Microsoft/Windows/Notifications/
 
 # Cloud-synced folders: already replicated in their providers' clouds.
-# OneDrive at C:\Users\alex\OneDrive
-/Users/alex/OneDrive/
+# OneDrive at C:\Users\chris\OneDrive
+/Users/chris/OneDrive/
 
 # === Backspace recommended exclusions — end ===

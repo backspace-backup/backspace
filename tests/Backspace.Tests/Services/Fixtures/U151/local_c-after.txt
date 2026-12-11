@@ -459,8 +459,8 @@ tdata/user_data/media_cache/
 ?:/Users/*/AppData/*/Microsoft/Windows/Notifications/
 
 # Cloud-synced folders: already replicated in their providers' clouds.
-# OneDrive at C:\Users\alex\OneDrive
-?:/Users/alex/OneDrive/
+# OneDrive at C:\Users\chris\OneDrive
+?:/Users/chris/OneDrive/
 
 # === Backspace recommended exclusions — end ===
 
