@@ -10,8 +10,9 @@ namespace Backspace.ViewModels;
 /// missed.</summary>
 /// <param name="NeverBackedUp">Nothing stored a day after the backup was made (U257).</param>
 /// <param name="ChecksPending">A check has not passed yet (U283).</param>
+/// <param name="CompletedStatus">While it runs, the result of its last completed run (U379).</param>
 internal sealed record CardHealth(string? CheckTone, BackupRunStatus RunStatus, DateTime? RunEndUtc, bool Missed, bool NeverBackedUp = false, bool ChecksPending = false,
-    bool FirstBackupUnfinished = false);
+    bool FirstBackupUnfinished = false, BackupRunStatus? CompletedStatus = null);
 
 /// <summary>A backup the banner names, with its pill's tone and why.</summary>
 internal sealed record HealthAffected(Backup Backup, string Tone, string Reason, bool Check = false);
@@ -44,11 +45,22 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
         var unfinished = new HashSet<string>();
         var okCount = 0;
         DateTime? mostRecent = null;
+        DateTime? lastSuccess = null;
         foreach (var b in backups)
         {
             var facts = card(b);
             var checkTone = facts.CheckTone;
             var runStatus = facts.RunStatus;
+            // A backup running now keeps its last completed result until the run
+            // ends (U379, owner 11 December 2026: after an update local_c ran again
+            // and the banner said "All 2 backups are healthy" of 3, though its last
+            // run had warnings). Only a run with nothing completed before stays out.
+            if (runStatus == BackupRunStatus.Running)
+            {
+                runningCount++;
+                runStatus = facts.CompletedStatus is BackupRunStatus.Success or BackupRunStatus.Warning or BackupRunStatus.Failed
+                    ? facts.CompletedStatus.Value : BackupRunStatus.Running;
+            }
             if (runStatus == BackupRunStatus.Failed) failedRuns++;
             if (checkTone == "fail"
                 && !(b.LastVerifyUtc is not null && b.LastVerifyPass == false))
@@ -99,13 +111,14 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
                 // Running backups are mid-flight: the card's live progress is
                 // the signal, not the banner. Counted so the all-ok branch
                 // does not say "All 0 backups are healthy".
-                case BackupRunStatus.Running: runningCount++;  break;
+                case BackupRunStatus.Running: break;
                 default:
                     neverRun.Add(b);
                     if (facts.FirstBackupUnfinished) unfinished.Add(b.Id);
                     break;
             }
             if (facts.RunEndUtc is DateTime t && (mostRecent is null || t > mostRecent)) mostRecent = t;
+            if (runStatus == BackupRunStatus.Success && facts.RunEndUtc is DateTime ok && (lastSuccess is null || ok > lastSuccess)) lastSuccess = ok;
         }
 
         // A backup running now is the latest activity (4 November 2026: the
@@ -174,7 +187,9 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
         if (loadingChecks > 0)
             return new("idle", "Reading backup health…", "Checking saved results before showing an all-clear.", []);
         if (okCount > 0)
-            return new("ok", okCount == 1 ? "Everything looks good" : $"All {okCount} backups are healthy", $"Last successful run: {ago}", []);
+            // The last run that succeeded, not the one under way (U379: it said "now" while one ran).
+            return new("ok", okCount == 1 ? "Everything looks good" : $"All {okCount} backups are healthy",
+                $"Last successful run: {(lastSuccess is DateTime success ? HumanFormat.Ago(success, nowUtc) : ago)}", []);
         // Only running backups: the cards' live progress is the signal.
         return new("idle", "", "", []);
     }

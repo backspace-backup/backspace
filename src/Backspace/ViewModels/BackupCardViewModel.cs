@@ -367,6 +367,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     public bool HasRestorableRun => Snapshot.LastSuccessUtc is not null || _displayedRunStoredSomething || RestorableRuns.Any(Snapshot, _checkRuns);
 
     private bool _displayedRunStoredSomething;
+    /// <summary>The last completed run's result as the tile showed it, kept
+    /// while a new run is under way: the banner judges health by it (U379).</summary>
+    private BackupRunStatus _completedRunStatus = BackupRunStatus.NeverRun;
 
     /// <summary>Mount and Restore files: idle and with something stored.</summary>
     public bool CanUseSnapshots => !IsRunning && HasRestorableRun;
@@ -1015,6 +1018,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         _displayedRunId = shownRun?.Id;
         DisplayedRunEndUtc = end;
         DisplayedRunStatus = status;
+        _completedRunStatus = status;
     }
 
     /// <summary>The backup run the tile shows, opened by its View logs.</summary>
@@ -1100,7 +1104,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     // A run you stopped is activity too: "Last activity: never" read wrong after one (U344).
     internal CardHealth Health => new(VerifyClass, DisplayedRunStatus, DisplayedRunEndUtc ?? Snapshot.LastRunEndUtc ?? _stoppedByYouAt, MissedSchedule, NotBackedUpYet, _checksPending,
         // Started, stored a source, but cut short (U344): not "hasn't run yet".
-        FirstBackupUnfinished: _displayedRunStoredSomething && !RestorableRuns.FirstBackupDone(Snapshot, _checkRuns));
+        FirstBackupUnfinished: _displayedRunStoredSomething && !RestorableRuns.FirstBackupDone(Snapshot, _checkRuns),
+        CompletedStatus: DisplayedRunStatus == BackupRunStatus.Running ? _completedRunStatus : null);
 
     /// <summary>A check has not passed yet (U283).</summary>
     private bool _checksPending;
