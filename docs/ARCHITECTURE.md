@@ -1445,12 +1445,25 @@ to date (`Oldest`) and one numbered step per format change, each run on the
 JSON as saved before it is read. On load, `ConfigStore`:
 
 - brings an older format up to date step by step, after copying the file to
-  `config.json.format-N` (kept, made once);
-- refuses a newer format, or one older than `Oldest`: nothing is written, the
-  window shows only a notice saying why and which release to install, and the
-  service and command line log it and run nothing. A save that finds such a
-  file written meanwhile by another version fails rather than writing it back
-  in an older format.
+  `config.json.format-N` (an earlier copy is kept; a later one gets the time in
+  its name);
+- refuses a newer format, one older than `Oldest`, a `schemaVersion` that isn't
+  a whole number, a step that fails, and a value this version doesn't know (a
+  newer version's kind of destination, say): nothing is written, and such
+  settings are never taken for damage and replaced by `config.json.bak`. The
+  window shows only a notice saying why and which release to install; the
+  service and command line print or log it and run nothing. A save, or a
+  reread, that finds such a file written meanwhile by another version leaves
+  it alone rather than writing it back in an older format.
+
+`SettingsMigrations.Read` does this for every reader: the window, the service's
+`ServiceConfigurationComparison.ReadDesktop`, the `.bak` fallback and settings
+copies kept with the backups. Settings this version doesn't know (a newer
+version's new option) are kept through a save when they sit at the top level
+or directly in a backup or destination (`UnknownSettings` on `AppConfig`,
+`Backup` and `Destination`); one nested deeper is dropped by the older
+version's save, so a newer version adding one there gives it a default that
+works when it is missing.
 
 To change the format: add the step from N to N+1, raise `Current`, name the
 release in `FirstReleaseWriting`, and add a settings file saved by the

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace Backspace.Models;
@@ -14,6 +15,11 @@ public sealed class Destination
 {
     /// <summary>Stable internal id (guid) so renames don't break references.</summary>
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>Settings saved by a newer version that this one doesn't know,
+    /// kept as they are and written back with the rest (U378 audit), so
+    /// going back to an older version and forward again loses none.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? UnknownSettings { get; set; }
 
     /// <summary>User-facing name, e.g. "My Passport" or "Dropbox (work)".</summary>
     public string Name { get; set; } = "";

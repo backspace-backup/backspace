@@ -92,7 +92,7 @@ public sealed class InfrastructureReliabilityTests
         Assert.Equal(19, gui.Current.Logging.RetentionDays);
         Assert.Equal(2, notifications);
         File.WriteAllText(AppPaths.ConfigFile, "not valid configuration");
-        await Assert.ThrowsAsync<System.Text.Json.JsonException>(() => gui.ReloadIfChangedAsync());
+        await Assert.ThrowsAnyAsync<System.Text.Json.JsonException>(() => gui.ReloadIfChangedAsync());
         Assert.Equal(19, gui.Current.Logging.RetentionDays);
         Assert.Equal(2, notifications);
     }

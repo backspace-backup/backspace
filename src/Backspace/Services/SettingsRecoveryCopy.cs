@@ -234,7 +234,7 @@ internal static class SettingsRecoveryCopy
         try
         {
             using (var doc = JsonDocument.Parse(headerBytes))
-                if (!doc.RootElement.TryGetProperty("v", out var v) || v.ValueKind != JsonValueKind.Number || v.GetInt32() > FormatVersion)
+                if (!doc.RootElement.TryGetProperty("v", out var v) || v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out var version) || version > FormatVersion)
                     throw new DamagedException("This settings copy was made by a newer version of Backspace. Use that version, or update this one.");
             header = JsonSerializer.Deserialize<Header>(headerBytes) ?? throw new DamagedException("This settings copy is damaged (empty header).");
         }

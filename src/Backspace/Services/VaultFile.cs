@@ -95,7 +95,9 @@ internal static class VaultFile
             {
                 if (!doc.RootElement.TryGetProperty("v", out var v) || v.ValueKind != JsonValueKind.Number)
                     throw new DamagedException("The saved passwords file is damaged (its header has no version).");
-                if (v.GetInt32() > FormatVersion)
+                // A version that isn't a whole number this one can hold (U378
+                // audit) is no format it knows: newer, never a crash.
+                if (!v.TryGetInt32(out var version) || version > FormatVersion)
                     throw new DamagedException("These saved passwords were made by a newer version of Backspace. Use that version, or update this one.", newer: true);
             }
             header = JsonSerializer.Deserialize<Header>(headerBytes)

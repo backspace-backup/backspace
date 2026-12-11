@@ -20,6 +20,11 @@ public sealed class AppConfig
     /// (U378): it runs on the saved JSON before it is read.</summary>
     public int SchemaVersion { get; set; } = 1;
 
+    /// <summary>Settings saved by a newer version that this one doesn't know,
+    /// kept as they are and written back with the rest (U378 audit), so
+    /// going back to an older version and forward again loses none.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? UnknownSettings { get; set; }
+
     public List<Destination> Destinations { get; set; } = new();
 
     public List<Backup> Backups { get; set; } = new();

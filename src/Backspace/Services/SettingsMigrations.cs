@@ -55,9 +55,52 @@ internal static class SettingsMigrations
     internal const string ReleasesUrl = "https://github.com/backspace-backup/backspace/releases";
 
     /// <summary>The format a settings file says it has; 1 when it says none
-    /// (every release before numbered formats wrote 1).</summary>
-    internal static int FormatOf(JsonObject root)
-        => root[FormatProperty] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 1;
+    /// (every release before numbered formats wrote 1); null when it says one
+    /// that isn't a whole number (written by something else, or damaged).</summary>
+    internal static int? FormatOf(JsonObject root)
+    {
+        if (!root.TryGetPropertyValue(FormatProperty, out var node)) return 1;
+        if (node is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number && v.TryGetValue<int>(out var n)) return n;
+        return null;
+    }
+
+    /// <summary>Settings this version can't use, with why in words (U378):
+    /// nothing has been written.</summary>
+    // Not an IOException: file retries wait those out, and a refusal never clears by waiting.
+    internal sealed class RefusedException(string message, Exception? inner = null) : Exception(message, inner);
+
+    /// <summary>Reads settings as saved (U378 audit): a byte order mark is
+    /// skipped; a format this version can't use, a step that fails, or a file
+    /// whose contents this version doesn't understand (a newer version's
+    /// setting values) is refused with <see cref="RefusedException"/>, never
+    /// taken for damage; an older format is brought up to date in memory.
+    /// Text that isn't JSON throws <see cref="System.Text.Json.JsonException"/>.</summary>
+    internal static (Models.AppConfig Config, int Format) Read(string text, System.Text.Json.JsonSerializerOptions options)
+    {
+        if (text.Length > 0 && text[0] == '\uFEFF') text = text[1..];
+        var root = JsonNode.Parse(text) as JsonObject ?? throw new System.Text.Json.JsonException("Settings file contains no configuration.");
+        if (FormatOf(root) is not { } format)
+            throw new RefusedException($"These settings name a format this version ({ThisVersion()}) doesn't understand. Your settings were left untouched.");
+        if (Refusal(format) is { } why) throw new RefusedException(why);
+        if (format < Current)
+        {
+            try { Migrate(root, format); }
+            catch (Exception ex)
+            {
+                throw new RefusedException($"This version ({ThisVersion()}) couldn't bring these settings up to date ({ex.Message}). Your settings were left untouched.", ex);
+            }
+        }
+        Models.AppConfig? config;
+        try { config = System.Text.Json.JsonSerializer.Deserialize<Models.AppConfig>(root, options); }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or NotSupportedException or InvalidOperationException or FormatException or OverflowException)
+        {
+            throw new RefusedException($"These settings hold something this version ({ThisVersion()}) doesn't understand, probably saved by a newer Backspace ({ex.Message}). "
+                + $"Install the newest version from {ReleasesUrl}. Your settings were left untouched.", ex);
+        }
+        if (config is null) throw new System.Text.Json.JsonException("Settings file contains no configuration.");
+        config.SchemaVersion = Current;
+        return (config, format);
+    }
 
     /// <summary>Why this version can't use settings of <paramref name="format"/>,
     /// in words, or null when it can.</summary>
@@ -73,7 +116,9 @@ internal static class SettingsMigrations
         {
             var bridge = LastReleaseReading.TryGetValue(format, out var release) ? release : null;
             return bridge is null
-                ? $"These settings were saved by a Backspace too old for this version ({ThisVersion()}) to update. Your settings were left untouched."
+                ? $"These settings were saved by a Backspace too old for this version ({ThisVersion()}) to update"
+                  + (FirstReleaseWriting.TryGetValue(Oldest, out var oldest) ? $": it updates settings saved by Backspace {oldest} or later" : "")
+                  + ". Your settings were left untouched."
                 : $"These settings were saved by a Backspace too old for this version ({ThisVersion()}) to update. "
                   + $"Install Backspace {bridge} first from {ReleasesUrl}: it updates them. Then install this version again. Your settings were left untouched.";
         }
@@ -98,6 +143,17 @@ internal static class SettingsMigrations
     /// <summary>Where the settings are copied before a step changes them:
     /// beside them, named by the format they had.</summary>
     internal static string CopyPath(string settingsPath, int format) => settingsPath + $".format-{format}";
+
+    /// <summary>Copies the settings as saved before a step changes them. A
+    /// copy already there from an earlier update is kept, and this one gets
+    /// the time in its name (U378 audit).</summary>
+    internal static string KeepCopy(string settingsPath, int format)
+    {
+        var copy = CopyPath(settingsPath, format);
+        if (System.IO.File.Exists(copy)) copy += "." + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff");
+        FileAccessRetry.Run(() => System.IO.File.Copy(settingsPath, copy, overwrite: false), settingsPath);
+        return copy;
+    }
 
     private static string ThisVersion() => typeof(SettingsMigrations).Assembly.GetName().Version?.ToString(3) ?? "this version";
 

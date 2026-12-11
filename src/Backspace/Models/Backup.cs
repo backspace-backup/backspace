@@ -69,6 +69,11 @@ public sealed class Backup : IJsonOnDeserialized
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
+    /// <summary>Settings saved by a newer version that this one doesn't know,
+    /// kept as they are and written back with the rest (U378 audit), so
+    /// going back to an older version and forward again loses none.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? UnknownSettings { get; set; }
+
     /// <summary>Last edit mode used. See <see cref="BackupEditMode"/>.</summary>
     public BackupEditMode LastEditMode { get; set; } = BackupEditMode.Advanced;
 

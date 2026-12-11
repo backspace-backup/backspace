@@ -116,37 +116,33 @@ public sealed class ConfigStore
                     // Another program holding it (Dropbox, a virus scanner) is
                     // waited out, as long as it takes (U135): a lock used to
                     // leave the settings unloaded, so a backup refused to start.
-                    var text = FileAccessRetry.Get(() =>
+                    var bytes = FileAccessRetry.Get(() =>
                     {
                         using var fs = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                        using var sr = new StreamReader(fs);
-                        return sr.ReadToEnd();
+                        using var ms = new MemoryStream();
+                        fs.CopyTo(ms);
+                        return ms.ToArray();
                     }, _path);
-                    // Settings of another format (U378): a newer one is refused, an older
-                    // one is copied, then brought up to date step by step.
-                    var root = JsonNode.Parse(text) as JsonObject ?? throw new JsonException("Settings file contains no configuration.");
-                    var format = SettingsMigrations.FormatOf(root);
-                    if (SettingsMigrations.Refusal(format) is { } why)
+                    // Settings of another format (U378): a newer one, or one this
+                    // version can't update or understand, is refused and left as
+                    // it is; an older one is copied, then brought up to date.
+                    AppConfig loaded; int format;
+                    try { (loaded, format) = SettingsMigrations.Read(Encoding.UTF8.GetString(bytes), Json); }
+                    catch (SettingsMigrations.RefusedException refused)
                     {
-                        Refusal = why;
-                        _log.Error("Settings not loaded (format {Format}; this version reads {Oldest} to {Current}): {Why}", format, SettingsMigrations.Oldest, SettingsMigrations.Current, why);
+                        Refusal = refused.Message;
+                        _log.Error(refused.InnerException, "Settings not loaded (this version reads formats {Oldest} to {Current}): {Why}", SettingsMigrations.Oldest, SettingsMigrations.Current, refused.Message);
                         return;
                     }
                     Refusal = null;
-                    var newFormat = false;
-                    if (format < SettingsMigrations.Current)
+                    var newFormat = format < SettingsMigrations.Current;
+                    if (newFormat)
                     {
-                        var copy = SettingsMigrations.CopyPath(_path, format);
-                        if (!File.Exists(copy)) FileAccessRetry.Run(() => File.Copy(_path, copy, overwrite: false), _path);
-                        SettingsMigrations.Migrate(root, format);
-                        text = root.ToJsonString();
-                        newFormat = true;
+                        var copy = SettingsMigrations.KeepCopy(_path, format);
                         _log.Information("Settings updated from format {From} to {To}; the copy from before is {Copy}", format, SettingsMigrations.Current, copy);
                     }
-                    _current = JsonSerializer.Deserialize<AppConfig>(text, Json)
-                        ?? throw new JsonException("Settings file contains no configuration.");
-                    _current.SchemaVersion = SettingsMigrations.Current;
-                    _lastKnownFileHash = SHA256.HashData(Encoding.UTF8.GetBytes(text));
+                    _current = loaded;
+                    _lastKnownFileHash = SHA256.HashData(bytes);
                     _log.Information(
                         "Loaded config: {BackupCount} backup(s), {DestCount} destination(s)",
                         _current.Backups.Count, _current.Destinations.Count);
@@ -187,7 +183,16 @@ public sealed class ConfigStore
                     // settings: use it before starting empty. Starting empty
                     // replaced that .bak with the broken file, so every
                     // setting was lost (review, 30 November 2026).
-                    var previous = ReadBackupSettings();
+                    AppConfig? previous;
+                    try { previous = ReadBackupSettings(); }
+                    catch (SettingsMigrations.RefusedException refused)
+                    {
+                        // The copy is from a version this one can't use: nothing is
+                        // replaced, the copy included (U378 audit).
+                        Refusal = "The settings file is damaged, and the copy of its previous save can't be used either: " + refused.Message;
+                        _log.Error(ex, "Corrupt config file — preserved at {Backup}; its previous copy is refused: {Why}", backup, refused.Message);
+                        return;
+                    }
                     if (previous is not null)
                         _log.Error(ex, "Corrupt config file — preserved at {Backup}, restored the previous save's copy", backup);
                     else
@@ -244,9 +249,12 @@ public sealed class ConfigStore
                 using var sr = new StreamReader(fs);
                 return sr.ReadToEnd();
             }, bak);
-            return JsonSerializer.Deserialize<AppConfig>(text, Json);
+            // Brought up to date like the settings themselves; one this version
+            // can't use is not restored (U378 audit).
+            return SettingsMigrations.Read(text, Json).Config;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (SettingsMigrations.RefusedException) { throw; }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             _log.Warning(ex, "The previous save's copy of the settings can't be read either: {Path}", bak);
             return null;
@@ -275,15 +283,18 @@ public sealed class ConfigStore
             var hash = SHA256.HashData(bytes);
             if (_loaded && _lastKnownFileHash is not null && hash.AsSpan().SequenceEqual(_lastKnownFileHash))
                 return false;
-            var root = JsonNode.Parse(bytes) as JsonObject ?? throw new JsonException("Settings file contains no configuration.");
-            var format = SettingsMigrations.FormatOf(root);
             // Saved meanwhile by another version (U378): a format this one can't
-            // use is left alone; an older one is read as brought up to date.
-            if (SettingsMigrations.Refusal(format) is { } why) { _log.Warning("Settings changed on disk were not reread: {Why}", why); return false; }
-            if (format < SettingsMigrations.Current) SettingsMigrations.Migrate(root, format);
-            var latest = root.Deserialize<AppConfig>(Json)
-                ?? throw new JsonException("Settings file contains no configuration.");
-            latest.SchemaVersion = SettingsMigrations.Current;
+            // use is left alone, and said (Refusal); saves are refused meanwhile
+            // (ReadCurrentFile). An older one is read as brought up to date.
+            AppConfig latest;
+            try { latest = SettingsMigrations.Read(Encoding.UTF8.GetString(bytes), Json).Config; }
+            catch (SettingsMigrations.RefusedException refused)
+            {
+                if (Refusal != refused.Message) _log.Error("Settings changed on disk were not reread: {Why}", refused.Message);
+                Refusal = refused.Message;
+                return false;
+            }
+            Refusal = null;
             MigrateLegacyNotificationModel(latest);
             ct.ThrowIfCancellationRequested();
             _current = latest;
@@ -459,8 +470,9 @@ public sealed class ConfigStore
     /// <summary>Settings read from a settings copy kept with the backups (U355).</summary>
     internal static AppConfig ParseRecovered(string json)
     {
-        var config = JsonSerializer.Deserialize<AppConfig>(json, Json)
-            ?? throw new JsonException("The settings copy holds no settings.");
+        // A copy saved by another version is read like the settings (U378 audit):
+        // refused if this version can't use it, brought up to date if older.
+        var config = SettingsMigrations.Read(json, Json).Config;
         MigrateLegacyNotificationModel(config);
         return config;
     }
@@ -489,16 +501,16 @@ public sealed class ConfigStore
 
     private AppConfig ReadCurrentFile()
     {
-        using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete);
-        var root = JsonNode.Parse(stream) as JsonObject ?? throw new JsonException("Settings file contains no configuration.");
+        string text;
+        using (var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var reader = new StreamReader(stream))
+            text = reader.ReadToEnd();
         // Saved meanwhile by a version this one can't follow (U378): refuse the
-        // change rather than write the settings back in an older format.
-        var format = SettingsMigrations.FormatOf(root);
-        if (SettingsMigrations.Refusal(format) is { } why) throw new InvalidOperationException(why);
-        if (format < SettingsMigrations.Current) SettingsMigrations.Migrate(root, format);
-        return root.Deserialize<AppConfig>(Json)
-            ?? throw new JsonException("Settings file contains no configuration.");
+        // change (RefusedException) rather than write the settings back in an
+        // older format. An older one saved meanwhile is copied first.
+        var (config, format) = SettingsMigrations.Read(text, Json);
+        if (format < SettingsMigrations.Current) SettingsMigrations.KeepCopy(_path, format);
+        return config;
     }
 
     /// <summary>

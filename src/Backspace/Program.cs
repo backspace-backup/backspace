@@ -481,7 +481,9 @@ internal static class Program
             // success. Fail loudly with a distinct exit code so the
             // operator can see in the scheduler log that the run was
             // skipped due to config-read failure, not config content.
-            Console.Error.WriteLine("Backspace config couldn't be read at startup (see app log for the cause). Aborting unattended run.");
+            // Settings this version refuses (U378) say why and what to install.
+            if (ServiceLocator.Config.Refusal is { } refusal) Console.Error.WriteLine(refusal);
+            else Console.Error.WriteLine("Backspace config couldn't be read at startup (see app log for the cause). Aborting unattended run.");
             return 3;
         }
         if (!await ValidateUnattendedSecretsAsync().ConfigureAwait(false)) return 4;
@@ -552,7 +554,9 @@ internal static class Program
             // "backup name doesn't exist" so a scheduled prune/check
             // failing because of a transient IO error doesn't look
             // identical to the user having deleted the backup.
-            Console.Error.WriteLine("Backspace config couldn't be read at startup (see app log for the cause). Aborting unattended maintenance run.");
+            // Settings this version refuses (U378) say why and what to install.
+            if (ServiceLocator.Config.Refusal is { } refusal) Console.Error.WriteLine(refusal);
+            else Console.Error.WriteLine("Backspace config couldn't be read at startup (see app log for the cause). Aborting unattended maintenance run.");
             return 3;
         }
         if (!await ValidateUnattendedSecretsAsync().ConfigureAwait(false)) return 4;

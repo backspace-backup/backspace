@@ -115,6 +115,23 @@ public sealed class DuplicacyFilterConverterTests
         Assert.False(DuplicacyFilterConverter.NeedsConversion("-x\n*.bak\n"));
     }
 
+    /// <summary>U378 audit: restic rules typed for drives E: and I: were taken
+    /// for Duplicacy lines and rewritten at every start.</summary>
+    [Fact]
+    public void Restic_rules_for_drives_E_and_I_are_never_taken_for_Duplicacy_lines()
+    {
+        Assert.False(DuplicacyFilterConverter.NeedsConversion("e:/Movies\ni:\\VMs\\*\n*.bak\n"));
+        var config = new Backspace.Models.AppConfig();
+        config.Backups.Add(new Backspace.Models.Backup { Name = "drives", SourcePaths = { @"E:\" }, FiltersText = "e:/Movies\ni:\\VMs\\*\n" });
+        Assert.Empty(DuplicacyFilterConverter.ConvertStored(config));
+        Assert.Equal("e:/Movies\ni:\\VMs\\*\n", config.Backups[0].FiltersText);
+        // Duplicacy lines are still converted, escapes included.
+        Assert.True(DuplicacyFilterConverter.NeedsConversion("e:(?i)\\.tmp$\n"));
+        Assert.True(DuplicacyFilterConverter.NeedsConversion("e:\\.git/\n"));
+        Assert.True(DuplicacyFilterConverter.NeedsConversion("e:\\d+\\.log$\n"));
+        Assert.True(DuplicacyFilterConverter.NeedsConversion("i:^Users/\n"));
+    }
+
     [Fact]
     public void A_line_restic_cannot_express_is_named_rather_than_dropped_silently()
     {
