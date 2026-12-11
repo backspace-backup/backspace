@@ -104,12 +104,41 @@ fields, and every restore in the restorer tests downloads exactly what it
 announced. Not proposed upstream yet: worth proposing as a feature request
 with the patch.
 
+`0007-fs-keep-names-windows-path-normalization-changes.patch` keeps every
+name as written on Windows (U369, 11 December 2026). restic opened each path
+through `fixpath`, which made it absolute with `filepath.Abs`, that is
+Windows' `GetFullPathNameW`. That function also renames names NTFS stores and
+a folder listing returns: a file named `nul` became the device `\\.\nul` (on
+Windows 10 also `CON`, `AUX`, `COM1` and the like, even with an extension),
+a trailing dot was dropped from every element of the path and a trailing
+space from the last, and an element made only of dots (`...`) was read as
+its parent folder. It does so for extended paths (`\\?\`) and shadow copies
+too. A file `nul` was saved as an empty character device without a warning,
+`notes.` was read as `notes` (another file, or an error), and a restore wrote
+them under the changed names (U368: a 100% restore check of the owner's
+Documents stopped on a `nul` file). restic issues #2745, #2831 and #1866
+report it; none is fixed. The patch replaces `filepath.Abs` there with
+`absPath`, which resolves only path syntax, lexically: an absolute path is
+cleaned (separators, `.` and `..`), a relative one joined to the working
+directory, a drive-relative one (`C:dir`) to that drive's. `Local.Abs`
+(backup targets) uses it, and the snapshot records an absolute target as
+given. It also routes the per-file `Lstat`/`Stat` the archiver uses through
+`fixpath` (they called `os.Lstat` on the plain path, which Windows rewrites
+the same way), reporting errors under the given name. Linux and macOS are
+unchanged. Its tests: `absPath` for each kind of name and path form, and
+files named `nul`, `nul.txt`, `CON`, `aux.txt`, `COM1`, `LPT1.log`, `CONIN$`,
+`notes`, `notes.`, `notes..`, `draft `, `draft. .`, `...` and `..x`, in a
+folder and in a folder named `folder.`, written, listed, read and turned into
+nodes as the archiver does, each a regular file with its own contents.
+Backspace's E78 backs such files up and restores them with the built restic.
+Not proposed upstream yet.
+
 ## When to remove it
 
-When a restic release contains all six changes (or, for 0004, an option to
+When a restic release contains all seven changes (or, for 0004, an option to
 restore without the saved security descriptors; for 0005, a way to back up a
 snapshot under the original paths; for 0006, restore progress that reports
-downloaded bytes): set `restic` to that release, delete
+downloaded bytes; for 0007, names Windows rewrites kept as written): set `restic` to that release, delete
 `resticBackspace` and the patches, and every system uses the official release
 again. Until then, a restic upgrade means rebasing the patches onto the new
 tag, running the filter, fs and archiver tests, building a new
