@@ -15,6 +15,54 @@ namespace Backspace.Tests.Services;
 
 public sealed class VerifierBoundaryTests
 {
+    /// <summary>U368: names Windows rewrites are read as written, inside the
+    /// folder: "nul" is the file, not the null device (whose path was taken
+    /// for an escape and stopped a 1h 43m check); "notes." is not "notes".</summary>
+    [Theory]
+    [InlineData("scripts/nul", "a file named nul")]
+    [InlineData("NUL.txt", "device name with an extension")]
+    [InlineData("notes.", "the notes with a dot")]
+    [InlineData("draft ", "a name ending in a space")]
+    [InlineData("Saves./level.dat", "inside a folder ending in a dot")]
+    [InlineData("aux/con.json", "device names as folder and file")]
+    public void A_name_Windows_rewrites_is_read_as_written(string relative, string text)
+    {
+        using var workspace = new TempWorkspace();
+        var root = workspace.Sub("source");
+        string Literal(string p) => OperatingSystem.IsWindows() ? @"\\?\" + p : p;
+        var written = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Literal(Path.GetDirectoryName(written)!));
+        File.WriteAllText(Literal(written), text);
+        if (relative == "notes.") File.WriteAllText(Path.Combine(root, "notes"), "another file");
+
+        var path = BackupVerifier.SafeVerificationPath(root, relative);
+        Assert.Equal(text, File.ReadAllText(path));
+        Assert.Equal(written, ResticEngine.WithoutLiteralPrefix(path));
+        // An ordinary name keeps its ordinary path.
+        Assert.Equal(Path.Combine(root, "folder", "safe.txt"), BackupVerifier.SafeVerificationPath(root, "folder/safe.txt"));
+    }
+
+    [Fact]
+    public void An_entry_saved_as_a_device_is_named_and_never_restored()
+    {
+        using var workspace = new TempWorkspace();
+        var root = workspace.Sub("source");
+        string Literal(string p) => OperatingSystem.IsWindows() ? @"\\?\" + p : p;
+        File.WriteAllText(Literal(Path.Combine(root, "nul")), "script output");
+        var entry = new RevisionFile("nul", 0, DateTime.UtcNow) { Special = "chardev" };
+        var result = BackupVerifier.SavedWithoutContents(entry, root);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(FileVerifyStatus.RestoreFailed, result.Status);
+            Assert.StartsWith("The backup has no contents for this file: restic saved it as a device", result.Detail);
+        }
+        else Assert.Equal(FileVerifyStatus.OkNoCompare, result.Status);
+        // A device that is no file today (or a real one elsewhere) is not a failure.
+        var gone = BackupVerifier.SavedWithoutContents(new RevisionFile("dev/tty", 0, DateTime.UtcNow) { Special = "chardev" }, root);
+        Assert.Equal(FileVerifyStatus.OkNoCompare, gone.Status);
+        Assert.True(gone.NotCompared);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

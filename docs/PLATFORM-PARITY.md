@@ -61,7 +61,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/BackupOrchestrator.CellLoop.cs` | 3 | Snapshots off need the same confirmation, worded for APFS, btrfs, ZFS and LVM; without administrator access a run reads files as they are and says so, never prompting (U338) |
 | `Services/BackgroundServiceActivity.cs` | 3 | The service's activity through its socket (`UnixServiceActivity`), as through the Windows pipe (U332) |
 | `Services/BackupScheduler.cs` | 6 | AC power and metered from `UnixConditions`; the schedule looks every minute instead of waiting for Windows' notifications |
-| `Services/BackupVerifier.cs` | 3 | Paths compared with case; a file another program keeps from being read is recognised by its Unix error code (EAGAIN/EWOULDBLOCK) instead of the Windows sharing and lock violations (U363) |
+| `Services/BackupVerifier.cs` | 4 | Paths compared with case; a file another program keeps from being read is recognised by its Unix error code (EAGAIN/EWOULDBLOCK) instead of the Windows sharing and lock violations (U363); an entry the backup holds as a device is a real device or pipe there, not a failure (on Windows it is a file named like a device whose contents restic did not save, U368) |
 | `Services/CloudFileBehavior.cs` | 1 | No online-only detection (gap U334) |
 | `Services/ComputerClaim.cs` | 4 | Linux: machine-id; macOS: IOPlatformUUID and the computer name |
 | `Services/ConfigStore.cs` | 1 | Paths compared with case |
@@ -106,7 +106,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/RcloneConfigBuilder.cs` | 2 | The file private to the account |
 | `Services/RecommendedFilters.cs` | 2 | The recommended rules in each system's folders |
 | `Services/ResticEngine.Direct.cs` | 8 | Online-only files counted on macOS (U334); a snapshot from the root helper, passed to restic as `--snapshot-map` (U338) |
-| `Services/ResticEngine.cs` | 14 | Paths compared with case; online-only files skipped on macOS (U334); snapshots go through `--snapshot-map`, not the shadow-copy flags; a "Snapshot off" line when off (U338); files private to the account |
+| `Services/ResticEngine.cs` | 16 | Paths compared with case; online-only files skipped on macOS (U334); snapshots go through `--snapshot-map`, not the shadow-copy flags; a "Snapshot off" line when off (U338); names Windows rewrites ("nul", a final dot or space) are read as written on Windows only, elsewhere they are ordinary names (U368); files private to the account |
 | `Services/ResticRunner.cs` | 8 | restic is stopped with signals instead of a console break and job object |
 | `Services/ResticUriResolver.cs` | 2 | An external drive is found by its name under `/Volumes`, `/media`, `/run/media` or `/mnt` (`UnixDrives`, U341) |
 | `Services/RestoreOutputTransaction.cs` | 5 | Paths compared with case |

@@ -1,4 +1,8 @@
-## What's new in 1.6.4
+## What's new in 1.6.5
+
+- **Fixed: a restore check of every file stopped with "Snapshot path escapes the verification folder"** when a folder held a file named `nul`. The check now runs to its end and names that file: on Windows the backup engine saves a file named `nul` as Windows' null device, without its contents. The backup itself now ends with a warning that names each such file, so you can rename it (for example to `nul.txt`) and the next backup saves it.
+
+### From 1.6.4
 
 - **Make this my computer keeps the other computer's backups for 6 months, and says so.** Its last backup of each folder stays whatever the keep settings say, and the backup's card shows it, for example **STUDY-PC's last backup is kept until 10 June 2027 · about 48 GB of files**, with **Keep longer** and **Stop keeping it**. Two weeks before the end, the line turns amber and a notification says what happens then: the keep settings decide again.
 - **Fixed: Make this my computer could lose the other computer's backups of a folder that isn't on this computer.** When a folder was replaced by the same folder in this account (the old account's Documents by this one's) or no longer backed up, Restore files didn't list its backups, and the next cleanup removed them. They now stay for 6 months, listed in Restore files as the other computer's folder; "the original folder" for one replaced by this account's is this account's.
