@@ -125,6 +125,8 @@ internal static class DesktopRunMarker
     private static void Delete(string path)
     {
         try { File.Delete(path); }
+        // Nothing was ever marked here (U379: a warning at each update said it couldn't delete a mark in a folder that didn't exist).
+        catch (DirectoryNotFoundException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppLogger.For(nameof(DesktopRunMarker)).Warning(ex, "Could not delete {Path}", path);
