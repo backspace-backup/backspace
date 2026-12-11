@@ -157,7 +157,19 @@
                                    Foreground="{DynamicResource BS.Brush.FgSecondary}"
                                    IsVisible="{Binding Except, Converter={x:Static vm:NotEmpty.To}}"/>
                       </StackPanel>
-                      <Button Grid.Column="3" Classes="row-action-danger"
+                      <!-- U371 (owner, 11 December 2026): changing which folders inside a
+                           source are backed up went through "Add sources…". Each source now
+                           offers it itself; it opens the same folder tree. -->
+                      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Classes="row-action" Name="ChangeSourceFolders"
+                              Command="{Binding $parent[ItemsControl].((vm:OnboardingViewModel)DataContext).AddSourceFromTreeCommand}"
+                              ToolTip.Tip="Tick or untick the folders inside it that are backed up.">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="13" Height="13"/>
+                          <TextBlock Text="Choose folders…"/>
+                        </StackPanel>
+                      </Button>
+                      <Button Classes="row-action-danger"
                               Command="{Binding $parent[ItemsControl].((vm:OnboardingViewModel)DataContext).RemoveSourceCommand}"
                               CommandParameter="{Binding Path}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -165,6 +177,7 @@
                           <TextBlock Text="Remove"/>
                         </StackPanel>
                       </Button>
+                      </StackPanel>
                     </Grid>
                   </Border>
                 </DataTemplate>
