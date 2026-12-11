@@ -313,18 +313,4 @@ public sealed class SettingsMigrationsTests
         var second = Assert.Single(Directory.GetFiles(AppPaths.ConfigRoot, "config.json.format-1.*").Where(f => f != firstCopy));
         Assert.Equal(before, File.ReadAllBytes(second));
     }
-
-    [Fact]
-    public void The_service_runs_nothing_from_settings_this_version_refuses()
-    {
-        using var ws = new TempWorkspace();
-        var folder = Directory.CreateDirectory(Backspace.Services.Platform.Windows.ServicePortableLayout.Config(ws.Root)).FullName;
-        File.WriteAllText(Path.Combine(folder, "config.json"), WithFormat(Fixture("format-1-early.json"), "2"));
-        var ex = Assert.Throws<InvalidDataException>(() => Backspace.Services.Platform.Windows.ServiceConfigurationComparison.ReadDesktop(ws.Root));
-        Assert.Contains("newer Backspace", ex.Message);
-
-        // An older format is read as brought up to date.
-        File.WriteAllText(Path.Combine(folder, "config.json"), Fixture("format-1-early.json"));
-        Assert.Equal("Documents", Assert.Single(Backspace.Services.Platform.Windows.ServiceConfigurationComparison.ReadDesktop(ws.Root).Backups).Name);
-    }
 }

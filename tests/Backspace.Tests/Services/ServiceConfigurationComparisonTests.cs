@@ -41,4 +41,22 @@ public sealed class ServiceConfigurationComparisonTests
         Assert.ThrowsAny<System.IO.IOException>(() => ServiceConfigurationComparison.ReadDesktop(ws.Root));
         Assert.True(watch.Elapsed < System.TimeSpan.FromSeconds(2), watch.Elapsed.ToString());
     }
+
+    private static string SettingsFixture()
+        => System.IO.File.ReadAllText(System.IO.Path.Combine(System.AppContext.BaseDirectory, "Services", "Fixtures", "settings", "format-1-early.json"));
+
+    /// <summary>U378 audit: settings this version refuses are refused by the service too.</summary>
+    [Fact]
+    public void The_service_runs_nothing_from_settings_this_version_refuses()
+    {
+        using var ws = new Backspace.Tests.TestHelpers.TempWorkspace();
+        var folder = System.IO.Directory.CreateDirectory(Backspace.Services.Platform.Windows.ServicePortableLayout.Config(ws.Root)).FullName;
+        System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "config.json"), SettingsFixture().Replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"));
+        var ex = Assert.Throws<System.IO.InvalidDataException>(() => Backspace.Services.Platform.Windows.ServiceConfigurationComparison.ReadDesktop(ws.Root));
+        Assert.Contains("newer Backspace", ex.Message);
+
+        // An older format is read as brought up to date.
+        System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "config.json"), SettingsFixture());
+        Assert.Equal("Documents", Assert.Single(Backspace.Services.Platform.Windows.ServiceConfigurationComparison.ReadDesktop(ws.Root).Backups).Name);
+    }
 }
