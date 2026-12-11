@@ -68,7 +68,7 @@ public class CheckTimeLeftTests
         var s = Check(test: false);
         s.RecordDownload(0, 100_000_000, 0);
         s.RecordDownload(50_000_000, 100_000_000, 10_000);
-        Assert.Contains("· about ", s.DownloadingLabel);
+        Assert.EndsWith("· under a minute left", s.DownloadingLabel);
         Assert.Null(s.CheckTimeLeft);
     }
 }
