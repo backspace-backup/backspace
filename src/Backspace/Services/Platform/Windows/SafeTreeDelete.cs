@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
@@ -35,11 +36,14 @@ internal static class SafeTreeDelete
     [StructLayout(LayoutKind.Sequential)]
     private struct AttributeTag { public uint Attributes; public uint ReparseTag; }
 
-    internal static void Delete(string root) => Delete(root, checkLocation: true);
+    internal static void Delete(string root) => Delete(Path.GetFullPath(root), checkLocation: true);
 
-    private static void Delete(string root, bool checkLocation)
+    /// <summary><paramref name="full"/> is used as written: inside the folder,
+    /// each entry is named as listed, never normalized again, so a folder
+    /// named "..." is that folder and not the one holding it, and "notes." is
+    /// not "notes" (U369).</summary>
+    private static void Delete(string full, bool checkLocation)
     {
-        var full = Path.GetFullPath(root);
         using var folder = Open(full, ListDirectory | ReadAttributes | Synchronize, ShareRead);
         if (folder is null) return; // already gone
         if ((Attributes(folder) & ReparsePointAttribute) != 0 || (Attributes(folder) & DirectoryAttribute) == 0)
@@ -53,12 +57,11 @@ internal static class SafeTreeDelete
         // The open folder must really be where its name says; held, nothing
         // above it can be renamed until it is deleted. A network drive's
         // letter stands for the share's own name, which Windows gives back.
-        if (checkLocation && !IsNetwork(full) && !SamePath(ExactPathDelete.FinalPath(folder), full))
+        if (checkLocation && !IsNetwork(ResticEngine.WithoutLiteralPrefix(full)) && !SamePath(ExactPathDelete.FinalPath(folder), ResticEngine.WithoutLiteralPrefix(full)))
             throw new IOException($"{full} leads to {ExactPathDelete.FinalPath(folder)}; nothing was deleted.");
         // Held: this folder cannot be renamed or replaced while it is emptied.
-        foreach (var entry in Directory.EnumerateFileSystemEntries(full))
+        foreach (var (entry, attributes) in ResticEngine.LiteralEntries(full).ToList())
         {
-            var attributes = File.GetAttributes(entry);
             if ((attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0)
                 Delete(entry, checkLocation: false); // inside a held folder; opened and checked again before anything inside is touched
             else
@@ -85,7 +88,7 @@ internal static class SafeTreeDelete
 
     private static SafeFileHandle? Open(string path, uint access, uint share)
     {
-        var name = path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC" + path[1..] : @"\\?\" + path;
+        var name = ResticEngine.ToLiteral(path);
         var handle = CreateFileW(name, access, share, IntPtr.Zero, OpenExisting, OpenReparsePoint | BackupSemantics, IntPtr.Zero);
         if (!handle.IsInvalid) return handle;
         var error = Marshal.GetLastWin32Error();

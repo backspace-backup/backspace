@@ -60,10 +60,17 @@ internal static class TreeWalk
     {
         try
         {
-            return new FileSystemEnumerable<Entry>(dir,
+            // Listed in the \\?\ form on Windows, and each entry named as
+            // listed: Windows' ordinary path handling reads a folder named
+            // "..." as the one holding it (a walk then never ends) and drops a
+            // final dot or space (U369). FullPath keeps the names as written,
+            // without the prefix, so filters see the ordinary path.
+            var bare = Path.TrimEndingDirectorySeparator(ResticEngine.WithoutLiteralPrefix(dir));
+            var separator = bare.EndsWith(Path.DirectorySeparatorChar) ? "" : Path.DirectorySeparatorChar.ToString();
+            return new FileSystemEnumerable<Entry>(ResticEngine.ToLiteral(dir),
                 (ref FileSystemEntry e) =>
                 {
-                    var full = e.ToFullPath();
+                    var full = bare + separator + e.FileName.ToString();
                     // macOS: a File Provider file kept only in the cloud (U334).
                     var attributes = MarkDataless && !e.IsDirectory ? Platform.Unix.MacDataless.Mark(full, e.Attributes) : e.Attributes;
                     return new Entry(full, e.IsDirectory, e.IsDirectory ? 0 : e.Length,

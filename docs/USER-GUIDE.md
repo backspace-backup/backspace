@@ -1104,11 +1104,14 @@ each answering one question:
   them to disk. Each time it takes files never tested first, then those
   tested longest ago, so over time it goes through the whole backup.
 
-On Windows, a file named `nul` (Windows' name for its null device, which a
-script's `> nul` run by a Unix-style shell can leave behind) is saved by the
-backup engine as that device, without its contents. The backup ends with a
-warning naming each such file, and a restore check lists it as failed: rename
-it, for example to `nul.txt`, and the next backup saves it.
+Names Windows itself would change are backed up and restored as they are:
+a file named `nul` (Windows' name for its null device, which a script's
+`> nul` run by a Unix-style shell can leave behind), a name ending in a dot or
+a space (`notes.`), or a folder named `...`. Only on Windows on ARM, which
+still uses the official backup engine, is a file named `nul` saved as the
+device, without its contents: the backup ends with a warning naming each
+such file, and a restore check lists it as failed. Rename it, for example to
+`nul.txt`, and the next backup saves it.
 
 A backup's checks are a list in **Edit → Schedule → Checks**: one entry per
 check, each with its own frequency (after each backup, daily, weekly, monthly

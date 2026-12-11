@@ -780,7 +780,7 @@ public sealed partial class ResticEngine : IBackupEngine
         // progress read as it arrives. A paused transfer resumes into the same
         // staged bytes once restic has stopped.
         var staging = Path.Combine(targetPath, ".backspace-restore-" + Guid.NewGuid().ToString("N"));
-        string OutputRelative(string path) => Path.GetRelativePath(staging, path).Replace('\\', '/');
+        string OutputRelative(string path) => RelativeLiteral(staging, path);
         Directory.CreateDirectory(staging);
         // The whole source needs no selection.
         var includeFile = includes.Contains("") ? null
@@ -1106,9 +1106,9 @@ public sealed partial class ResticEngine : IBackupEngine
         pending.Push(root);
         while (pending.Count > 0)
         {
-            foreach (var directory in Directory.EnumerateDirectories(pending.Pop()))
+            foreach (var (directory, attributes) in LiteralEntries(pending.Pop()))
             {
-                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
+                if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0) continue;
                 yield return directory;
                 pending.Push(directory);
             }
@@ -1150,9 +1150,56 @@ public sealed partial class ResticEngine : IBackupEngine
     internal static string JoinLiteral(string fullRoot, string relative)
     {
         var joined = fullRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar + relative.Replace('/', Path.DirectorySeparatorChar);
-        if (!OperatingSystem.IsWindows() || !relative.Split('/').Any(WindowsRewritesName)) return joined;
+        // Nothing Windows would change: the ordinary full path, as before.
+        if (!OperatingSystem.IsWindows() || !relative.Split('/').Any(WindowsRewritesName)) return Path.GetFullPath(joined);
         if (joined.StartsWith(@"\\?\", StringComparison.Ordinal)) return joined;
         return joined.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + joined[2..] : @"\\?\" + joined;
+    }
+
+    /// <summary><paramref name="path"/> (a full path) in its \\?\ form on
+    /// Windows, which Windows reads exactly as written.</summary>
+    internal static string ToLiteral(string path)
+    {
+        if (!OperatingSystem.IsWindows() || path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal) || !Path.IsPathFullyQualified(path))
+            return path;
+        // The \\?\ form is taken as written, separators included: an ordinary
+        // path is made full first (forward slashes, "." and ".."); one with a
+        // name Windows would change only gets its separators.
+        var full = path.Split('\\', '/').Any(WindowsRewritesName) ? path.Replace('/', '\\') : Path.GetFullPath(path);
+        return full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
+    }
+
+    /// <summary>The entries of a folder, each with its attributes as listed,
+    /// by their names as written (U369). Windows' ordinary path handling turns a
+    /// file named "nul" into its null device, reads "notes." as "notes" and a
+    /// folder named "..." as the folder holding it: walking into that one never
+    /// ended. An entry whose name, or a folder above it here, Windows would
+    /// change is given in its \\?\ form, so every later use of it (attributes,
+    /// size, opening, moving, deleting) reaches that entry.</summary>
+    internal static IEnumerable<(string Path, FileAttributes Attributes)> LiteralEntries(string directory)
+    {
+        var literal = directory.StartsWith(@"\\?\", StringComparison.Ordinal);
+        var bare = WithoutLiteralPrefix(directory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false, RecurseSubdirectories = false };
+        foreach (var info in new DirectoryInfo(ToLiteral(directory)).EnumerateFileSystemInfos("*", options))
+        {
+            var path = bare + info.Name;
+            yield return (literal || (OperatingSystem.IsWindows() && WindowsRewritesName(info.Name)) ? ToLiteral(path) : path, info.Attributes);
+        }
+    }
+
+    /// <summary><paramref name="path"/> relative to <paramref name="root"/>, with
+    /// forward slashes, from the names as written: Path.GetRelativePath would
+    /// resolve "..." and drop final dots on Windows.</summary>
+    internal static string RelativeLiteral(string root, string path)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var bareRoot = WithoutLiteralPrefix(root).TrimEnd(Path.DirectorySeparatorChar);
+        var barePath = WithoutLiteralPrefix(path).TrimEnd(Path.DirectorySeparatorChar);
+        if (string.Equals(barePath, bareRoot, comparison)) return ".";
+        if (!barePath.StartsWith(bareRoot + Path.DirectorySeparatorChar, comparison))
+            throw new InvalidOperationException($"{barePath} is not inside {bareRoot}.");
+        return barePath[(bareRoot.Length + 1)..].Replace('\\', '/');
     }
 
     /// <summary>A path without its \\?\ prefix, to show or to compare with
@@ -1166,12 +1213,13 @@ public sealed partial class ResticEngine : IBackupEngine
         ValidateRestoreTarget(root);
         relative = NormalizeRestoreRelativePath(relative);
         var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var result = Path.GetFullPath(Path.Combine(fullRoot, relative));
-        if (!result.StartsWith(fullRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        // Written as the backup has it: a file named "nul", or "notes.", is
+        // restored as that file (U369).
+        var result = relative.Length == 0 ? Path.GetFullPath(Path.Combine(fullRoot, relative)) : JoinLiteral(fullRoot, relative);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (relative.Length > 0 && (!WithoutLiteralPrefix(result).StartsWith(fullRoot, comparison) || !WithoutLiteralPrefix(Path.GetFullPath(result)).StartsWith(fullRoot, comparison)))
             throw new InvalidOperationException("Restore path escapes its destination.");
-        if (!result.StartsWith(fullRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            throw new InvalidOperationException("Restore path escapes its destination.");
-        for (var parent = Path.GetDirectoryName(result); parent is not null && parent.Length >= fullRoot.Length; parent = Path.GetDirectoryName(parent))
+        for (var parent = Path.GetDirectoryName(result); parent is not null && WithoutLiteralPrefix(parent).Length >= fullRoot.Length; parent = Path.GetDirectoryName(parent))
             if (Directory.Exists(parent) && (File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0 && !IsSystemLink(parent))
                 throw new IOException($"Cannot restore through the linked folder {parent}. Choose an ordinary folder as the destination.");
         return result;
@@ -1195,15 +1243,14 @@ public sealed partial class ResticEngine : IBackupEngine
 
     private static IEnumerable<string> EnumerateRestoreLeaves(string root)
     {
-        foreach (var entry in Directory.EnumerateFileSystemEntries(root))
-        {
-            var attributes = File.GetAttributes(entry);
-            if ((attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0)
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+            foreach (var (entry, attributes) in LiteralEntries(pending.Pop()))
             {
-                foreach (var leaf in EnumerateRestoreLeaves(entry)) yield return leaf;
+                if ((attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0) pending.Push(entry);
+                else yield return entry;
             }
-            else yield return entry;
-        }
     }
 
     internal static void DeleteRestoreStaging(string root, CancellationToken ct = default)

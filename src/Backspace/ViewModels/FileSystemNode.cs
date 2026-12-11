@@ -138,7 +138,7 @@ public sealed partial class FileSystemNode : ObservableObject
     {
         try
         {
-            using var e = new DirectoryInfo(path).EnumerateDirectories().GetEnumerator();
+            using var e = new DirectoryInfo(Services.ResticEngine.ToLiteral(path)).EnumerateDirectories().GetEnumerator();
             return e.MoveNext();
         }
         catch { return false; }
@@ -268,7 +268,8 @@ public sealed partial class FileSystemNode : ObservableObject
             var anyChildSeeded = false;
             foreach (var d in subdirs)
             {
-                var child = new FileSystemNode(d.FullName, d.Name, isDirectory: true)
+                // Named as listed, without the \\?\ prefix it was listed with.
+                var child = new FileSystemNode(System.IO.Path.Join(Path, d.Name), d.Name, isDirectory: true)
                 {
                     Parent = this,
                     // Pass the pre-tick set down so deep paths still get
@@ -288,7 +289,7 @@ public sealed partial class FileSystemNode : ObservableObject
                     // Partial and never opened: the state comes from what the
                     // list was opened with (a node shows partial before its
                     // children exist only then).
-                    var (state, exact) = Presets.StateOf(d.FullName);
+                    var (state, exact) = Presets.StateOf(child.Path);
                     // Exact match: this child IS one of the originally-
                     // selected paths. Mark as explicitly ticked so the
                     // cover algorithm preserves it on save (without
@@ -328,7 +329,9 @@ public sealed partial class FileSystemNode : ObservableObject
         DirectoryInfo[] entries;
         try
         {
-            entries = new DirectoryInfo(parent).GetDirectories();
+            // In the \\?\ form: a folder named "..." lists its own
+            // folders, not those of the one holding it (U369).
+            entries = new DirectoryInfo(Services.ResticEngine.ToLiteral(parent)).GetDirectories();
         }
         // Catch the same exception SET DotNet docs list for GetDirectories
         // PLUS PathTooLongException (>260 chars when long-paths is off)
