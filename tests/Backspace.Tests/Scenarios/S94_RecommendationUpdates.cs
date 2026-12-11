@@ -104,7 +104,7 @@ public sealed class S94_RecommendationUpdates : ScenarioBase
         Assert.False(RecommendedFilters.HasSuggestions(easyBackup));
         ctx.Report.RecordNote("Easy only", "Saved through Easy mode with automatic updates on; a rule removed from its block (as a Backspace update adding it would leave it) was added back when settings loaded, with no card line.");
 
-        // ---- 2. Clicking Advanced turns automatic updates off ----
+        // ---- 2. Clicking Advanced keeps automatic updates; a rule of its own turns them off (U370) ----
         flow = new BackupCreationWindow(isFirstBackup: false).ShowDialog(owner);
         wizard = await Child<OnboardingWindow>(ctx, owner);
         easy = (OnboardingViewModel)wizard.DataContext!;
@@ -116,7 +116,7 @@ public sealed class S94_RecommendationUpdates : ScenarioBase
         var editor = await Child<BackupEditorWindow>(ctx, owner);
         editor.Width = 1040; editor.Height = 900;
         var vm = (BackupEditorViewModel)editor.DataContext!;
-        Assert.False(vm.AutoApplyRecommendations);
+        Assert.True(vm.AutoApplyRecommendations);
         editor.ShowFilterSuggestions();
         await ctx.Driver.PumpAsync(200);
         Assert.True(vm.RecExcludeEssentials);
@@ -157,9 +157,25 @@ public sealed class S94_RecommendationUpdates : ScenarioBase
 
         var autoBox = editor.FindControl<CheckBox>("AutoApplyRecommendations")!;
         editor.FindControl<Border>("AutoApplyCard")!.BringIntoView(); await ctx.Driver.PumpAsync(50);
+        Assert.True(autoBox.IsChecked);
+        ctx.Snapshot(editor, "auto-apply-kept-after-advanced",
+            "After clicking Advanced in the Easy steps: 'Keep this backup's lists up to date automatically' is still ticked, as the Easy steps had it (U370).");
+        // Ticking a group leaves it alone; a rule of the backup's own turns it off.
+        vm.RecExcludeCachesAndJunk = false; await ctx.Driver.PumpAsync(50);
+        Assert.True(vm.AutoApplyRecommendations);
+        vm.RecExcludeCachesAndJunk = true; await ctx.Driver.PumpAsync(50);
+        var before = vm.FiltersText;
+        vm.FiltersText = "*.bak\n" + before; await ctx.Driver.PumpAsync(50);
+        Assert.False(vm.AutoApplyRecommendations);
+        editor.FindControl<Border>("AutoApplyCard")!.BringIntoView(); await ctx.Driver.PumpAsync(50);
         Assert.False(autoBox.IsChecked);
-        ctx.Snapshot(editor, "auto-apply-off-after-advanced",
-            "After clicking Advanced: 'Apply Backspace's updated recommendations automatically' is unticked, with what on and off mean below it.");
+        ctx.Snapshot(editor, "auto-apply-off-after-own-rule",
+            "A rule of its own (*.bak) written in Filters: the box turns off by itself (U370).");
+        // The rules as they were: on again.
+        vm.FiltersText = before; await ctx.Driver.PumpAsync(50);
+        Assert.True(vm.AutoApplyRecommendations);
+        vm.FiltersText = "*.bak\n" + before; await ctx.Driver.PumpAsync(50);
+        Assert.False(vm.AutoApplyRecommendations);
         ClickControl(ctx, editor, autoBox);
         Assert.True(vm.AutoApplyRecommendations);
         editor.FindControl<Border>("AutoApplyCard")!.BringIntoView(); await ctx.Driver.PumpAsync(50);

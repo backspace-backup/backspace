@@ -432,8 +432,36 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(LeftOutStale));
         RefreshRecommendedStatus();
         if (_ignoredRecommendationChanges is not null) RefreshRecommendationUpdate();
+        // Typed in Filters, not written by a group, a cloud folder or the folder tree.
+        if (!_constructing && !_suppressFilterTouchTracking) TurnOffAutoApplyWhenOwnRulesChange();
+        // What Backspace itself writes is the new starting point, unless typed rules already turned it off.
+        else if (!_constructing && !_autoApplyOffByRules && _ownRulesAtOpen is not null) _ownRulesAtOpen = OwnRules(value);
         if (_suppressFilterTouchTracking) return;
         _userTouchedFilters = true;
+    }
+
+    /// <summary>The backup's own rules: its filters without the recommended
+    /// block and without the folders unticked in the folder tree.</summary>
+    private static string OwnRules(string? text)
+        => Normalized(RecommendedFilters.WithoutBlock(PickerExclusions.WithoutBlock(text ?? "")));
+    private string? _ownRulesAtOpen;
+    private bool _autoApplyChosen, _autoApplyOffByRules, _settingAutoApply;
+
+    /// <summary>A rule of the backup's own written in Filters turns automatic
+    /// updates off, which a click can turn on again; the same rules as when
+    /// the window opened turn it back on (U370). Ticking groups, choosing
+    /// folders in the tree, schedules and destinations leave it alone.</summary>
+    private void TurnOffAutoApplyWhenOwnRulesChange()
+    {
+        if (_autoApplyChosen || _ownRulesAtOpen is null) return;
+        var changed = OwnRules(FiltersText) != _ownRulesAtOpen;
+        _settingAutoApply = true;
+        try
+        {
+            if (changed && AutoApplyRecommendations) { AutoApplyRecommendations = false; _autoApplyOffByRules = true; }
+            else if (!changed && _autoApplyOffByRules) { AutoApplyRecommendations = true; _autoApplyOffByRules = false; }
+        }
+        finally { _settingAutoApply = false; }
     }
 
     // Recommendation toggles. The UI-bound checkboxes drive these; the
@@ -459,8 +487,9 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private bool _recExcludeEssentials = true;
 
     /// <summary>Backspace's updated recommendations reach this backup's
-    /// ticked groups by themselves (U165). Off whenever the editor is opened
-    /// from Easy mode; saved with the backup.</summary>
+    /// ticked groups by themselves (U165). As saved when the editor opens,
+    /// from Easy mode too; off once a rule of the backup's own is changed
+    /// (U370); saved with the backup.</summary>
     [ObservableProperty] private bool _autoApplyRecommendations;
 
     /// <summary>Each group's state, rule list and wording (U165 follow-up):
@@ -524,7 +553,11 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         || AutoApplyRecommendations != _savedAutoApply
         || !new HashSet<string>(_ignoredRecommendationChanges ?? new(), StringComparer.OrdinalIgnoreCase).SetEquals(_savedIgnored));
 
-    partial void OnAutoApplyRecommendationsChanged(bool value) => RefreshRecommendedStatus();
+    partial void OnAutoApplyRecommendationsChanged(bool value)
+    {
+        if (!_constructing && !_settingAutoApply) { _autoApplyChosen = true; _autoApplyOffByRules = false; }
+        RefreshRecommendedStatus();
+    }
     /// <summary>Estimated bytes the rec-block would skip on this PC.
     /// Computed lazily after Apply; -1 means "not estimated yet",
     /// -2 means "computation in progress".</summary>
@@ -749,13 +782,15 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     public AdministratorAccessChoice AdministratorAccess { get; } = new();
 
     /// <param name="openedFromEasy">The person clicked Advanced in the Easy
-    /// steps: Backspace's updated recommendations are no longer applied
-    /// automatically (U165), as the box on the Recommended tab now shows.</param>
+    /// steps. Nothing changes because of it: automatic recommendation
+    /// updates stay as saved until a rule of the backup's own is changed (U370).</param>
     public BackupEditorViewModel(Backup working, bool isNew, bool openedFromEasy = false)
     {
         Working = working;
         IsNew = isNew;
-        _autoApplyRecommendations = working.AutoApplyRecommendations && !openedFromEasy;
+        // As saved, also after clicking Advanced in the Easy steps: looking
+        // changes nothing (U370). Changing a rule of its own turns it off.
+        _autoApplyRecommendations = working.AutoApplyRecommendations;
         if (isNew) _ = AdministratorAccess.RefreshAsync();
 
         // New backup with no maintenance schedules picked yet (fresh
@@ -951,6 +986,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             ProbeWarning = null;
         };
         _constructing = false;
+        _ownRulesAtOpen = OwnRules(FiltersText);
         // The rules are loaded: each source says what it leaves out (U302).
         RefreshSourceExceptions();
         RefreshRecommendedStatus();

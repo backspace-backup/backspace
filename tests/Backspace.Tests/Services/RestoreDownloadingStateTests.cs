@@ -82,7 +82,8 @@ public sealed class RestoreDownloadingStateTests
 
     [Theory]
     [InlineData(false, "Downloading from Google Drive · 120 MB of 380 MB · 2 MB/s · about 2m left")]
-    [InlineData(true, "Downloading the files to check · 120 MB of 380 MB · 2 MB/s · about 2m left")]
+    // A check: the batch's time left is not the check's, so none until the whole check's pace is known (U373).
+    [InlineData(true, "Downloading the files to check · 120 MB of 380 MB · 2 MB/s")]
     public void Counted_download_shows_amounts_speed_and_time_left_with_a_real_bar(bool test, string label)
     {
         var s = Session(test);
