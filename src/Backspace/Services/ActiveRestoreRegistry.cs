@@ -318,7 +318,7 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
         ? (DownloadTotal <= 0 ? "Downloading the files to check…"
             : $"Downloading the files to check · {HumanFormat.Size(Math.Min(BytesDownloaded, DownloadTotal))} of {HumanFormat.Size(DownloadTotal)}"
               + (DownloadSpeed > 0 ? $" · {HumanFormat.Size((long)DownloadSpeed)}/s" : ""))
-            + (CheckTimeLeft is { } left ? $" · about {HumanFormat.Rough(left)} left for the whole check" : "")
+            + (CheckTimeLeft is { } left ? $" · about {HumanFormat.Rough(left)} left" : "")
         : DownloadTotal <= 0 ? $"Downloading from {DestinationName}…"
         : $"Downloading from {DestinationName}"
             + $" · {HumanFormat.Size(Math.Min(BytesDownloaded, DownloadTotal))} of {HumanFormat.Size(DownloadTotal)}"

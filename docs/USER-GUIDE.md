@@ -566,7 +566,10 @@ whose disk has snapshots ends with a warning that names the fix.
 
 ## Filters
 
-**Picking folders.** In **Add sources…**, a ticked drive or folder is one
+**Picking folders.** **Change sources…** (**Choose sources…** while there
+are none) opens the folder tree with the backup's sources ticked: tick or
+untick drives and folders there, or folders inside a source, to change them.
+A ticked drive or folder is one
 source with everything in it, including folders created later. Untick a
 folder inside it to leave just that folder out: Backspace writes one rule for
 it, from its drive letter (`C:/Windows/`), in a block of its own at the end
@@ -1004,7 +1007,7 @@ been written, so it moves from the start and ends when the last file is in
 place. After **Pause** and **Resume** the amounts start again from what is
 left; the bar doesn't go back. A restore check says **Downloading the files to
 check · …**; the time it gives is the whole check's, not the part being
-downloaded: **about 1h 5m left for the whole check**. It appears once the check
+downloaded, for example **about 1h 5m left**. It appears once the check
 has run for a minute, at the pace measured since it started (or since
 **Resume**), counting the files checked as much as their size, since many
 small files take about as long as a few large ones. On Windows on ARM, the engine doesn't report what it downloads:
@@ -1653,12 +1656,14 @@ box (Filters → Recommended, under the groups):
 - **On** (every backup set up only in Easy mode): when Backspace starts, and
   when its background service starts, each new or changed rule of a group the
   backup ticked is added to its rules, and a rule no longer recommended is
-  removed, without asking. Opening **Advanced** leaves it as it is; writing
-  or changing a rule of your own in Filters turns the box off (putting your
-  rules back as they were turns it on again), and you can tick it again
-  there. Ticking groups, choosing folders, schedules and destinations leave
-  it alone.
-- **Off** (backups set up in Advanced mode, or whose own rules you changed): the backup keeps its
+  removed, without asking. Rules of your own, above or below the recommended
+  block, are never touched, so writing them leaves the box on. Opening
+  **Advanced** leaves it as it is; editing a rule by hand inside the
+  recommended block (between its two marker lines) turns the box off,
+  since an update would undo the edit (putting the block back as it was
+  turns it on again), and you can tick it again there. Ticking groups,
+  choosing folders, schedules and destinations leave it alone.
+- **Off** (backups set up in Advanced mode, or whose recommended block you edited by hand): the backup keeps its
   rules, and its card says **New filter suggestions: Review** when changes
   concern a group it ticked. **Review** opens Filters → Recommended at **New
   filter suggestions**: each rule with its group and what it changes in this

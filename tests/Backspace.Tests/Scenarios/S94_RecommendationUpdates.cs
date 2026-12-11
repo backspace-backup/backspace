@@ -160,21 +160,27 @@ public sealed class S94_RecommendationUpdates : ScenarioBase
         Assert.True(autoBox.IsChecked);
         ctx.Snapshot(editor, "auto-apply-kept-after-advanced",
             "After clicking Advanced in the Easy steps: 'Keep this backup's lists up to date automatically' is still ticked, as the Easy steps had it (U370).");
-        // Ticking a group leaves it alone; a rule of the backup's own turns it off.
+        // Ticking a group and rules of the backup's own leave it alone: updates
+        // never touch rules outside the recommended block (U370).
         vm.RecExcludeCachesAndJunk = false; await ctx.Driver.PumpAsync(50);
         Assert.True(vm.AutoApplyRecommendations);
         vm.RecExcludeCachesAndJunk = true; await ctx.Driver.PumpAsync(50);
         var before = vm.FiltersText;
-        vm.FiltersText = "*.bak\n" + before; await ctx.Driver.PumpAsync(50);
+        vm.FiltersText = "*.bak\n" + before + "\n*.old\n"; await ctx.Driver.PumpAsync(50);
+        Assert.True(vm.AutoApplyRecommendations);
+        // Deleting a rule inside the block by hand turns it off: an update would put it back.
+        var blockEdited = string.Join("\n", vm.FiltersText.Replace("\r\n", "\n").Split('\n').Where(l => l.Trim() != "node_modules/"));
+        Assert.NotEqual(vm.FiltersText.Replace("\r\n", "\n"), blockEdited);
+        vm.FiltersText = blockEdited; await ctx.Driver.PumpAsync(50);
         Assert.False(vm.AutoApplyRecommendations);
         editor.FindControl<Border>("AutoApplyCard")!.BringIntoView(); await ctx.Driver.PumpAsync(50);
         Assert.False(autoBox.IsChecked);
-        ctx.Snapshot(editor, "auto-apply-off-after-own-rule",
-            "A rule of its own (*.bak) written in Filters: the box turns off by itself (U370).");
-        // The rules as they were: on again.
+        ctx.Snapshot(editor, "auto-apply-off-after-block-edit",
+            "node_modules/ deleted by hand inside the recommended block: the box turns off by itself, since an update would put it back (U370). Rules of its own (*.bak, *.old) outside the block left it on.");
+        // The block as it was: on again.
         vm.FiltersText = before; await ctx.Driver.PumpAsync(50);
         Assert.True(vm.AutoApplyRecommendations);
-        vm.FiltersText = "*.bak\n" + before; await ctx.Driver.PumpAsync(50);
+        vm.FiltersText = blockEdited; await ctx.Driver.PumpAsync(50);
         Assert.False(vm.AutoApplyRecommendations);
         ClickControl(ctx, editor, autoBox);
         Assert.True(vm.AutoApplyRecommendations);

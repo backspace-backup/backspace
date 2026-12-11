@@ -291,18 +291,9 @@
                                        Foreground="{DynamicResource BS.Brush.FgSecondary}"
                                        IsVisible="{Binding Except, Converter={x:Static vm:NotEmpty.To}}"/>
                           </StackPanel>
-                          <!-- U371 (owner, 11 December 2026): changing which folders inside a
-                               source are backed up went through "Add sources…". Each source now
-                               offers it itself; it opens the same folder tree. -->
+                          <!-- U371: the folders inside a source are changed with "Change sources…" below,
+                               the same folder tree the sources were chosen in. -->
                           <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                          <Button Classes="row-action" Name="ChangeSourceFolders"
-                                  Command="{Binding $parent[ItemsControl].((vm:BackupEditorViewModel)DataContext).AddSourceFromTreeCommand}"
-                                  ToolTip.Tip="Tick or untick the folders inside it that are backed up.">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                              <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="12" Height="12"/>
-                              <TextBlock Text="Choose folders…"/>
-                            </StackPanel>
-                          </Button>
                           <Button Classes="row-action-danger"
                                   Command="{Binding $parent[ItemsControl].((vm:BackupEditorViewModel)DataContext).RemoveSourceCommand}"
                                   CommandParameter="{Binding Path}">
@@ -319,11 +310,12 @@
                 </ItemsControl>
 
                 <StackPanel Orientation="Horizontal" Spacing="10">
-                  <Button Classes="primary"
-                          Command="{Binding AddSourceFromTreeCommand}">
+                  <Button Classes="primary" Name="ChangeSources"
+                          Command="{Binding AddSourceFromTreeCommand}"
+                          ToolTip.Tip="Tick or untick drives and folders, and the folders inside them that are left out.">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White"/>
-                      <TextBlock Text="Add sources…" VerticalAlignment="Center"/>
+                      <PathIcon Data="{StaticResource Icon.Edit}" Width="14" Height="14" Foreground="White"/>
+                      <TextBlock Text="{Binding ChangeSourcesLabel}" VerticalAlignment="Center"/>
                     </StackPanel>
                   </Button>
                   <Button Classes="ghost"

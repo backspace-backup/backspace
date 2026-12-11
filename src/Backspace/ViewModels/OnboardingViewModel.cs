@@ -63,6 +63,9 @@ public sealed partial class OnboardingViewModel : ViewModelBase
 
     // ---- step 1: sources ----
     public ObservableCollection<SourceChipVm> SourceChips { get; } = new();
+    /// <summary>The folder tree's button (U371): it changes the whole set of
+    /// sources and the folders left out inside them, as when they were chosen.</summary>
+    public string ChangeSourcesLabel => SourceChips.Count == 0 ? "Choose sources…" : "Change sources…";
     [ObservableProperty] private string? _sourcesError;
 
     // ---- step 2: destinations (plural — Easy mode now supports
@@ -241,8 +244,8 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             // surprises the user once their repo grows.
             BackupMaintenanceDefaults.ApplyTo(Working);
             // Set up only through Easy mode: Backspace keeps its recommended
-            // exclusions up to date without asking (U165). Changing a rule of
-            // its own in Advanced turns this off (U370).
+            // exclusions up to date without asking (U165). Editing a rule inside
+            // the recommended block by hand turns this off (U370).
             Working.AutoApplyRecommendations = true;
         }
         else
@@ -289,6 +292,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         // Whenever the SelectedDestinations changes, the "add" ComboBox
         // needs to re-filter — surface that as a property change so the
         // UI binding refreshes.
+        SourceChips.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ChangeSourcesLabel));
         SelectedDestinations.CollectionChanged += (_, __) =>
         {
             OnPropertyChanged(nameof(AvailableDestinationsForAdd));

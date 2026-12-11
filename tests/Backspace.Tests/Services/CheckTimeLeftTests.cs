@@ -59,7 +59,7 @@ public class CheckTimeLeftTests
         s.RestoredCount = 8_400; s.BytesRestored = 3_600_000_000;
         s.RecordWork(600_000);
         Assert.Contains("· about ", s.DownloadingLabel);
-        Assert.EndsWith(" left for the whole check", s.DownloadingLabel);
+        Assert.EndsWith(" left", s.DownloadingLabel);
     }
 
     [Fact]
