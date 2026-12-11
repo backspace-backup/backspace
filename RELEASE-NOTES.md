@@ -1,6 +1,7 @@
 ## What's new in 1.6.6
 
 - **Fixed: files whose names Windows would change were not backed up as they are.** A file named `nul` was saved as Windows' null device, without its contents; a file `notes.` (a name ending in a dot or a space) was read as `notes`, and a folder named `...` as the folder holding it. Backspace's backup engine now reads and restores every name exactly as it is on disk, so these files are saved with their contents and come back with their names. Windows on ARM still uses the official engine, where 1.6.5's warning naming each `nul` file remains.
+- **A new setup lets a scheduled backup or check run 7 days before it is stopped** (was 3), so a first backup or a full data check over a slow connection finishes. An existing setup keeps the value it has: change it in **Settings › Longest run**.
 
 ### From 1.6.5
 

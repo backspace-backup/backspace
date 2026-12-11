@@ -246,7 +246,7 @@
                            Value="{Binding LongestRunDays}" Minimum="1" Maximum="{Binding LongestRunDaysMaximum}"
                            Increment="1" FormatString="0"/>
             <TextBlock Classes="helper" TextWrapping="Wrap"
-                       Text="3 days unless you change it. Raise it when a first backup or a full data check needs longer."/>
+                       Text="7 days unless you change it. Raise it when a first backup or a full data check needs longer."/>
           </StackPanel>
         </StackPanel>
         </Expander>
