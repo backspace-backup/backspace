@@ -322,7 +322,7 @@ public sealed partial class ResticEngine : IBackupEngine
             storageName, revision, ct, expectedSnapshotId).ConfigureAwait(false)
             ?? throw new IOException("The backup engine could not list this snapshot's files. Open Activity & logs for details.");
         return tree.Where(node => !node.IsDirectory)
-            .Select(node => new RevisionFile(node.Path, node.SizeBytes, node.ModifiedUtc))
+            .Select(node => new RevisionFile(node.Path, node.SizeBytes, node.ModifiedUtc) { Special = node.Special })
             .OrderBy(file => file.Path, StringComparer.Ordinal).ToArray();
     }
 
@@ -651,8 +651,14 @@ public sealed partial class ResticEngine : IBackupEngine
                 // brings it back.
                 if (parsed.type == "symlink") return;
                 var directory = parsed.type == "dir";
+                // A source that is not a folder has no file under it to offer.
+                if (relative.Length == 0 && !directory) return;
                 var modified = ParseFileTime(parsed.mtime);
-                _nodes.Add(new(relative, directory, directory ? 0 : parsed.size, modified));
+                // restic on Windows saves a file named "nul" as Windows' null
+                // device, without its contents (U368): kept, marked, so a
+                // restore check can say so.
+                var special = directory || parsed.type == "file" ? null : parsed.type;
+                _nodes.Add(new(relative, directory, directory || special is not null ? 0 : parsed.size, modified, special));
                 if (!directory) _files++;
                 if (progress is not null && _nodes.Count % 5000 == 0) progress.Report(_files);
             }
@@ -1109,12 +1115,51 @@ public sealed partial class ResticEngine : IBackupEngine
         return relative;
     }
 
+    /// <summary>Names Windows rewrites when a path is read the ordinary way
+    /// (U368): "nul", "con" and the other device names, with or without an
+    /// extension (older Windows), and names ending in a dot or a space, which
+    /// lose it. Such a name can still exist on disk, and must be reached as it
+    /// is.</summary>
+    internal static bool WindowsRewritesName(string name)
+    {
+        if (name.Length == 0) return false;
+        if (name[^1] is '.' or ' ') return true;
+        var stem = name.Split('.')[0].TrimEnd(' ');
+        if (stem.Equals("CON", StringComparison.OrdinalIgnoreCase) || stem.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("AUX", StringComparison.OrdinalIgnoreCase) || stem.Equals("NUL", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("CONIN$", StringComparison.OrdinalIgnoreCase) || stem.Equals("CONOUT$", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return stem.Length == 4 && (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase) || stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase))
+            && (char.IsAsciiDigit(stem[3]) || stem[3] is '¹' or '²' or '³');
+    }
+
+    /// <summary><paramref name="root"/> (a full path) and the source-relative
+    /// <paramref name="relative"/> joined without any rewriting: on Windows,
+    /// when a name in <paramref name="relative"/> is one Windows rewrites, the
+    /// path is given in its \\?\ form, read exactly as written (U368). Every
+    /// name was checked by <see cref="NormalizeRestoreRelativePath"/>.</summary>
+    internal static string JoinLiteral(string fullRoot, string relative)
+    {
+        var joined = fullRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar + relative.Replace('/', Path.DirectorySeparatorChar);
+        if (!OperatingSystem.IsWindows() || !relative.Split('/').Any(WindowsRewritesName)) return joined;
+        if (joined.StartsWith(@"\\?\", StringComparison.Ordinal)) return joined;
+        return joined.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + joined[2..] : @"\\?\" + joined;
+    }
+
+    /// <summary>A path without its \\?\ prefix, to show or to compare with
+    /// one written the ordinary way.</summary>
+    internal static string WithoutLiteralPrefix(string path)
+        => path.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + path[8..]
+         : path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..] : path;
+
     private static string SafeRestorePath(string root, string relative)
     {
         ValidateRestoreTarget(root);
         relative = NormalizeRestoreRelativePath(relative);
         var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var result = Path.GetFullPath(Path.Combine(fullRoot, relative));
+        if (!result.StartsWith(fullRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new InvalidOperationException("Restore path escapes its destination.");
         if (!result.StartsWith(fullRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw new InvalidOperationException("Restore path escapes its destination.");
         for (var parent = Path.GetDirectoryName(result); parent is not null && parent.Length >= fullRoot.Length; parent = Path.GetDirectoryName(parent))

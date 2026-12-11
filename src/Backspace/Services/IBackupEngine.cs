@@ -320,9 +320,12 @@ public sealed record RevisionDirEntry(
 /// <see cref="Path"/> is the FULL source-relative path with forward
 /// slashes and no leading slash ("Documents/notes/file.txt"). Empty
 /// path = the source root (the directory at the root of this
-/// snapshot). <see cref="SizeBytes"/> is 0 for directories.</summary>
+/// snapshot). <see cref="SizeBytes"/> is 0 for directories.
+/// <see cref="Special"/> is restic's type for an entry saved as neither a
+/// file nor a folder (a device, a pipe…), which holds no contents (U368).</summary>
 public sealed record RevisionTreeNode(
     string Path,
     bool IsDirectory,
     long SizeBytes,
-    DateTime ModifiedUtc);
+    DateTime ModifiedUtc,
+    string? Special = null);

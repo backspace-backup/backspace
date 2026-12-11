@@ -787,7 +787,11 @@ public sealed class BackupVerifier
         var done = results.Select(r => r.Path).ToHashSet(StringComparer.Ordinal);
         // Bound scratch-space growth for large backups. Each batch is fully
         // restored and byte-compared before its output is removed.
-        foreach (var batch in VerificationBatches(files.Where(f => !done.Contains(f.Path))))
+        // Entries the backup holds as a device or a pipe have nothing to
+        // restore: each is judged by itself, never restored (U368).
+        foreach (var special in files.Where(f => f.Special is not null && !done.Contains(f.Path)))
+            results.Add(SavedWithoutContents(special, sourcePath) with { SourcePath = sourcePath, DestinationName = dest.Name });
+        foreach (var batch in VerificationBatches(files.Where(f => f.Special is null && !done.Contains(f.Path))))
         {
             ct.ThrowIfCancellationRequested();
             if (context?.Control is not null)
@@ -1271,16 +1275,52 @@ public sealed class BackupVerifier
                 "Recovered contents differ from today's original. The comparison failed; this alone does not show which copy changed.");
     }
 
+    /// <summary>An entry the backup holds as a device, a pipe or another
+    /// special file, so with no contents (U368). restic on Windows saves a
+    /// file named "nul" (or "NUL.") as Windows' null device: when today's
+    /// original is an ordinary file, its contents are not in the backup, and
+    /// the check says so. A real device or pipe (on macOS or Linux) has no
+    /// contents to keep: not a failure.</summary>
+    internal static FileVerifyResult SavedWithoutContents(RevisionFile entry, string sourceRoot)
+    {
+        var kind = entry.Special switch
+        {
+            "chardev" or "dev" or "blockdev" => "a device",
+            "fifo" => "a pipe",
+            "socket" => "a socket",
+            _ => "a special entry (" + entry.Special + ")",
+        };
+        bool ordinaryFileToday;
+        try
+        {
+            var original = new FileInfo(SafeVerificationPath(sourceRoot, entry.Path));
+            // Only Windows has no devices among a folder's files: elsewhere
+            // restic saves a real device or pipe as one.
+            ordinaryFileToday = OperatingSystem.IsWindows() && original.Exists && (original.Attributes & FileAttributes.ReparsePoint) == 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { ordinaryFileToday = false; }
+        return ordinaryFileToday
+            ? new FileVerifyResult(entry.Path, 0, 0, FileVerifyStatus.RestoreFailed,
+                $"The backup has no contents for this file: restic saved it as {kind}, not as a file. On Windows, restic does this to a file named \"nul\" (Windows' name for its null device). "
+                + "Rename it, for example to nul.txt, and the next backup saves its contents.")
+            : new FileVerifyResult(entry.Path, 0, 0, FileVerifyStatus.OkNoCompare,
+                $"Saved as {kind}, which has no contents to restore.") { NotCompared = true };
+    }
+
     internal static string SafeVerificationPath(string root, string relative)
     {
         if (Path.IsPathRooted(relative)) throw new InvalidOperationException("Snapshot paths must be relative to the source.");
         relative = ResticEngine.NormalizeRestoreRelativePath(relative);
+        if (relative.Length == 0) throw new InvalidOperationException("Snapshot path names no file.");
         var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
-        var full = Path.GetFullPath(Path.Combine(fullRoot, relative));
-        if (!full.StartsWith(fullRoot + Path.DirectorySeparatorChar,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            throw new InvalidOperationException("Snapshot path escapes the verification folder.");
-        for (var parent = Path.GetDirectoryName(full); parent is not null && parent.Length >= fullRoot.Length; parent = Path.GetDirectoryName(parent))
+        // Read as written: a file named "nul", or "notes.", is that file, not
+        // Windows' null device or "notes" (U368).
+        var full = ResticEngine.JoinLiteral(fullRoot, relative);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!ResticEngine.WithoutLiteralPrefix(full).StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison)
+            || !ResticEngine.WithoutLiteralPrefix(Path.GetFullPath(full)).StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison))
+            throw new InvalidOperationException("Snapshot path escapes the verification folder: " + relative);
+        for (var parent = Path.GetDirectoryName(full); parent is not null && ResticEngine.WithoutLiteralPrefix(parent).Length >= fullRoot.Length; parent = Path.GetDirectoryName(parent))
             if (Directory.Exists(parent) && (File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Verification does not follow linked folders: " + parent);
         return full;

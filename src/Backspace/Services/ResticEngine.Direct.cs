@@ -224,7 +224,8 @@ public sealed partial class ResticEngine
         if (snapshotWarning is not null && status == BackupRunStatus.Success) status = BackupRunStatus.Warning;
         return new RunRecord
         {
-            Warnings = snapshotWarning is null || status == BackupRunStatus.Failed ? new() : new() { snapshotWarning },
+            Warnings = status == BackupRunStatus.Failed ? new()
+                : new[] { snapshotWarning, details.StartsWith(UnsavedDevicesStart, StringComparison.Ordinal) ? details : null }.OfType<string>().ToList(),
             BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup,
             StartedUtc = started, EndedUtc = DateTime.UtcNow, Status = status,
             FilesNew = stats?.New ?? 0, FilesModified = stats?.Changed ?? 0, BytesUploaded = stats?.Added ?? 0,
@@ -304,6 +305,7 @@ public sealed partial class ResticEngine
         var movedAt = DateTime.UtcNow.Ticks;
         var running = 0;
         var filesNamed = 0L;
+        var metDevice = 0;
         EngineStalledException? stall = null;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var watchEnd = new CancellationTokenSource();
@@ -328,6 +330,9 @@ public sealed partial class ResticEngine
         {
             result = await RunResticAsync(repoId, command, lineSink, stop.Token, onLine: line =>
             {
+                // restic names Windows' device path when it meets a file named
+                // like a device (U368), in an error or its own debug lines.
+                if (line.Text.Contains(DevicePathMarker, StringComparison.Ordinal)) Volatile.Write(ref metDevice, 1);
                 if (line.StandardError) return;
                 if (line.MessageType == "status")
                 {
@@ -360,7 +365,55 @@ public sealed partial class ResticEngine
         }
         if (stall is not null && !ct.IsCancellationRequested) throw stall;
         var (status, details) = BackupOutcome(result, summary);
+        // restic on Windows saves a file named like a device ("nul") as that
+        // device, without its contents, and still ends without errors (U368).
+        // It says so only in passing: the new snapshot names each such file.
+        if (status == TerminalStatus.Success && Volatile.Read(ref metDevice) == 1 && summary?.SnapshotId is { } savedSnapshot)
+        {
+            var devices = await SavedAsDevicesAsync(restic, repository, savedSnapshot, sourcePath, ct).ConfigureAwait(false);
+            if (devices.Count > 0)
+            {
+                (status, details) = (TerminalStatus.Warning, UnsavedDevicesText(devices));
+                Announce("[backspace] " + details, lineSink);
+            }
+        }
         return (status, details, summary);
+    }
+
+    /// <summary>What restic writes for Windows' device path (\\?\UNC\.\NUL)
+    /// when a file has a device's name.</summary>
+    internal const string DevicePathMarker = @"\\?\UNC\.\";
+
+    /// <summary>The source's files that a snapshot holds as devices: on
+    /// Windows, files named like a device whose contents restic did not save
+    /// (U368). Shown as Windows paths.</summary>
+    private async Task<IReadOnlyList<string>> SavedAsDevicesAsync(string restic, ResticRepository repository, string snapshotId, string sourcePath, CancellationToken ct)
+    {
+        var rootBound = "/" + SourcePathToSnapshotPrefix(sourcePath);
+        var listing = new SnapshotTreeListing(rootBound, snapshotId);
+        var start = ResticRunner.StartInfo(new ResticCommand(restic, repository, ["ls", "--json", "--no-lock", "--recursive"], ["--", snapshotId, rootBound]));
+        try
+        {
+            var result = await StreamingRestoreProcess.RunAsync(start, listing.Accept, ct, operationName: "snapshot listing", includeStandardOutput: false).ConfigureAwait(false);
+            if (result.Cancelled || !listing.IsComplete) return [];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.Warning(ex, "Could not list the new snapshot's devices");
+            return [];
+        }
+        return listing.Nodes.Where(n => n.Special is "chardev" or "dev")
+            .Select(n => Path.Combine(sourcePath, n.Path.Replace('/', Path.DirectorySeparatorChar))).ToArray();
+    }
+
+    private const string UnsavedDevicesStart = "The contents of ";
+
+    internal static string UnsavedDevicesText(IReadOnlyList<string> items)
+    {
+        var named = string.Join(", ", items.Take(5)) + (items.Count > 5 ? $" and {items.Count - 5:N0} more" : "");
+        return items.Count == 1
+            ? $"The contents of {named} are not in the backup: its name is one Windows keeps for a device, and restic saved the device instead. Rename it (for example to nul.txt) and the next backup saves it."
+            : $"The contents of {items.Count:N0} files are not in the backup ({named}): their names are ones Windows keeps for devices, and restic saved the devices instead. Rename them (for example nul to nul.txt) and the next backup saves them.";
     }
 
     /// <summary>Why a backup missed files: Windows removed its shadow copy.</summary>

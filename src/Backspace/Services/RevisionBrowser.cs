@@ -60,4 +60,10 @@ public readonly record struct RevisionSummary(int Number, DateTime CreatedUtc, i
     /// <summary>The computer the backup was made on (U217).</summary>
     public string? Hostname { get; init; }
 }
-public readonly record struct RevisionFile(string Path, long SizeBytes, DateTime ModifiedUtc);
+public readonly record struct RevisionFile(string Path, long SizeBytes, DateTime ModifiedUtc)
+{
+    /// <summary>restic's type when the backup holds this entry as something
+    /// other than a file or a folder ("chardev", "fifo"…): no contents were
+    /// saved for it (U368). Null for a file.</summary>
+    public string? Special { get; init; }
+}
