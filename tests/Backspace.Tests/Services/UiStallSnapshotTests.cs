@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using Backspace.Services;
 using Backspace.Tests.TestHelpers;
@@ -6,36 +5,39 @@ using Xunit;
 
 namespace Backspace.Tests.Services;
 
-/// <summary>U295/U296 (2 December 2026): no freeze ever left a snapshot, as
-/// .NET 10's createdump refuses another process; and the laptop sleeping was
-/// reported as a freeze of hours, using up the run's one snapshot.</summary>
+/// <summary>The window-freeze watch (U247, U295, U296). The thread snapshots
+/// it saved until 11 December 2026 are gone with their library (U296); the
+/// ones left in the logs folder are removed.</summary>
 public sealed class UiStallSnapshotTests
 {
     [Fact]
-    public void A_freeze_leaves_a_thread_snapshot()
+    public void Snapshots_left_by_earlier_versions_are_removed_and_nothing_else()
     {
         using var workspace = new TempWorkspace();
-        var folder = Path.Combine(workspace.Root, "logs");
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var path = UiStallWatchdog.TrySnapshot(folder);
-        // U331: never longer than its limit (on macOS the runtime's dump helper
-        // never finished, and held the whole test run for 15 minutes).
-        Assert.True(watch.Elapsed < UiStallWatchdog.SnapshotLimit + TimeSpan.FromSeconds(10), $"The snapshot took {watch.Elapsed}.");
-        // macOS: the runtime can't snapshot itself there (GitHub's machines); it
-        // gives up in time, saying so in the log.
-        if (OperatingSystem.IsMacOS() && path is null) return;
-        Assert.NotNull(path);
-        Assert.True(new FileInfo(path!).Length > 10_000, "a triage dump of this process");
-        // The next one replaces it.
-        var second = UiStallWatchdog.TrySnapshot(folder);
-        Assert.Single(Directory.GetFiles(folder, "window-stall-*.dmp"));
-        Assert.Equal(second, Directory.GetFiles(folder, "window-stall-*.dmp")[0]);
+        var folder = Directory.CreateDirectory(Path.Combine(workspace.Root, "logs-app")).FullName;
+        File.WriteAllBytes(Path.Combine(folder, "window-stall-20261208-074519.dmp"), new byte[16]);
+        File.WriteAllBytes(Path.Combine(folder, "window-stall-20261207-200201.dmp"), new byte[16]);
+        File.WriteAllText(Path.Combine(folder, "app-20261208.log"), "kept");
+        File.WriteAllText(Path.Combine(folder, "other.dmp"), "kept");
+
+        Assert.Equal(2, UiStallWatchdog.RemoveOldSnapshots(folder));
+
+        Assert.Empty(Directory.GetFiles(folder, "window-stall-*"));
+        Assert.True(File.Exists(Path.Combine(folder, "app-20261208.log")));
+        Assert.True(File.Exists(Path.Combine(folder, "other.dmp")));
+        Assert.Equal(0, UiStallWatchdog.RemoveOldSnapshots(Path.Combine(folder, "missing")));
     }
 
     [Fact]
-    public void Sleep_is_not_a_freeze()
+    public void The_computer_sleeping_is_not_a_freeze()
     {
         Assert.False(UiStallWatchdog.SleptThrough(1_050));
         Assert.True(UiStallWatchdog.SleptThrough(49_114_000));
+    }
+
+    [Fact]
+    public void No_snapshot_library_ships_any_more()
+    {
+        Assert.DoesNotContain(typeof(UiStallWatchdog).Assembly.GetReferencedAssemblies(), a => a.Name == "Microsoft.Diagnostics.NETCore.Client");
     }
 }

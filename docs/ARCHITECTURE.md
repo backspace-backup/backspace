@@ -1176,7 +1176,7 @@ only those files has no vault, and the first save asks for a password.
   128 KiB, and keep only a bounded summary.
 - No daemon (U175): the window, `--run` and the service's worker run restic
   themselves (`ResticRunner`, `StreamingRestoreProcess`), and nothing of the
-  engine runs between operations. `DirectBackupTests.A_scheduled_backup_never_starts_Backrest`
+  engine runs between operations. `DirectBackupTests.Backups_with_their_cleanup_run_restic_alone_and_remember_their_snapshot`
   watches every process under two `--run` runs; E61 checks that a backup,
   browsing and a restore leave no restic or rclone running. The password
   reaches restic only through its environment, never its command line or the
