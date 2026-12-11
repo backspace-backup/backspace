@@ -449,7 +449,9 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         {
             var run = await rig.BackUpAsync();
             Assert.Equal(BackupRunStatus.Warning, run.Status);
-            Assert.Equal("Backup result: STATUS_WARNING. Partial backup, some files may not have been read completely.", run.Summary);
+            // Which file, and why (U375).
+            Assert.Equal($"Backup result: STATUS_WARNING. 1 file or folder couldn't be read: {Path.Combine(rig.Source, "file00.bin")} (another program has it open). The rest of the backup is saved.", run.Summary);
+            Assert.Contains(rig.Log, l => l == $"[skip] Couldn't read {Path.Combine(rig.Source, "file00.bin")}: another program has it open");
             Assert.Equal(3, Assert.Single(rig.Ran("backup")).Result.ExitCode);
             Assert.Contains(rig.Log, l => l.StartsWith("[restic] {\"message_type\":\"error\"", StringComparison.Ordinal) && l.Contains("file00.bin"));
         }

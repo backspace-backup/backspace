@@ -502,6 +502,7 @@ public class WebsiteScreenshotTests : IDisposable
             if (record.Status == BackupRunStatus.Warning)
             {
                 L(330, "[restic] 20:05:30.000Z\twarn\tbackup finished: exit code 3 (some source data could not be read) after 5m 30s");
+                L(330, @"[skip] Couldn't read C:\Users\sam\Music\iTunes Library.itl: access denied");
                 L(330, "[restic] {\"item\":\"C:\\\\Users\\\\sam\\\\Music\\\\iTunes Library.itl\",\"during\":\"archival\",\"message\":\"access denied\"}");
             }
             L(340, $"[recap] Backup complete: {record.Summary} · snapshot 4bd48ee6");

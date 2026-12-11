@@ -921,7 +921,15 @@ or press Ctrl+A, then Ctrl+C to copy them; Escape clears the selection.
 **Open log file** opens a saved run's log in your text editor. A failed run
 lists its errors above its log: click one to scroll to its line. Long logs
 scroll smoothly, since only the lines on screen are drawn.
-Long lines wrap. Tick **Verbose** to also show the engine's debug lines
+A file or folder the engine couldn't read is one amber line in plain words,
+for example **Couldn't read C:\Users\me\Searches: the shadow copy it was
+read from was gone (Windows deleted it during the backup)** or **…: another
+program has it open**, and the run's result says how many there were, with
+the first one and why. The engine's own record of each (JSON, with Windows'
+exact error) shows with **Verbose**.
+
+Long lines wrap. Tick **Verbose** to also show the engine's debug lines,
+the engine's own records of files it couldn't read and how it ended,
 and status polls, and the run log's own bookkeeping (the fields the header
 already sums up, the attempt count, the end time in UTC). Run logs always record every line, so ticking it shows the
 details of past runs too. It is the same setting as **Settings → Logs &

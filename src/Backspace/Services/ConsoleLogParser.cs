@@ -109,8 +109,17 @@ internal sealed class ConsoleLogParser
         text = ConsoleLineClassifier.WithoutRecordTime(text);
         // The first attempt's start (in UTC) adds nothing to the header above
         // it; a second attempt is a retry and shows, amber.
-        return new ConsoleLine(text, kind, time) { VerboseOnly = text.StartsWith(FirstAttempt, StringComparison.Ordinal) };
+        return new ConsoleLine(text, kind, time)
+        {
+            VerboseOnly = text.StartsWith(FirstAttempt, StringComparison.Ordinal)
+                // restic's own records (a file it couldn't read, how it ended):
+                // a "[skip]" line before each says it in plain words, and the
+                // outcome says how the run ended (U375).
+                || text.StartsWith(ResticRecord, StringComparison.Ordinal),
+        };
     }
+
+    private const string ResticRecord = "[restic] {";
 
     private const string FirstAttempt = "[orchestrator] attempt 1 starting at ";
     private ConsoleLineKind _lastKind = ConsoleLineKind.Plain;
