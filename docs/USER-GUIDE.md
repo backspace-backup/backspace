@@ -1726,3 +1726,48 @@ they still run: the service starts for that command only, keeps scheduled
 backups stopped and stops again when the command is done, so Quit still holds.
 If the service can't start, the command says so and what to do, naming the
 command (backup, check or cleanup).
+
+### For scripts and AI agents
+
+These commands print one JSON document in UTF-8, also when they fail, so a
+script or an AI agent can set up and look after backups for you:
+
+```
+Backspace --status                      # every backup: last result, last check, running, schedule
+Backspace --backups                     # backups and destinations as saved (no passwords)
+Backspace --history <backup-name>       # its runs, newest first
+Backspace --snapshots <backup-name>     # its snapshots at each destination
+Backspace --restore <backup-name> --to <folder> [--snapshot <id>] [--source <folder>] [--path <path>]... [--overwrite]
+Backspace --add-destination <file.json> # a folder, drive, network share or S3 destination
+Backspace --add-backup <file.json>      # a backup, and what runs it on schedule
+```
+
+- **Adding.** The JSON file has the fields `Backspace --backups` shows, less
+  the id. Passwords and keys never go in the file or on the command line:
+  pipe them in as one JSON object, such as
+  `{"storagePassword": "…"}`, `{"networkPassword": "…"}`, or
+  `{"s3AccessKey": "…", "s3SecretKey": "…"}`. Without a storage password,
+  Backspace makes one and prints it once, as the window does. Close standard
+  input once the passwords are sent; with nothing to send, give it nothing
+  (`< /dev/null`, or `< NUL` on Windows). On a computer where Backspace has
+  saved no password yet, the first destination also creates its saved
+  passwords: add `"vaultPassword": "…"` to give them a password of their own,
+  or leave it out, as the window allows. Where they exist but haven't been
+  opened on this computer yet, `--add-destination`, `--snapshots` and
+  `--restore` take that `vaultPassword` the same way. A backup names
+  its destinations by name or id; it gets the recommended exclusions unless
+  the file has its own `filtersText`. Destinations that need a sign-in in the
+  browser (Google Drive, OneDrive, Dropbox) are added in the window.
+- **Restoring.** Without `--snapshot`, the latest is restored; give at least 8
+  characters of a snapshot's id to choose another. `--path` restores one file
+  or folder (a path inside the source, such as `letters/to-the-bank.txt`) and
+  can be repeated. The target must be outside the backup's sources and empty,
+  unless you add `--overwrite`.
+- **Running** a backup or a check uses `--run` and `--check` above. They
+  return once it has ended.
+
+Exit codes, for these and the commands above: **0** done; **1** the backup,
+check or restore ran and failed; **2** wrong arguments, or no backup of that
+name; **3** the settings can't be read or come from another version; **4** the
+saved passwords are unavailable, or the background service couldn't run it;
+**5** the JSON given was refused, and nothing was saved.

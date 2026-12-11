@@ -100,6 +100,10 @@ installer, no account, no subscription.
   </tr>
 </table>
 
+Scripts and AI agents can set up, check and restore backups too: JSON
+commands, passwords on standard input, documented exit codes
+([command line](docs/USER-GUIDE.md#for-scripts-and-ai-agents)).
+
 ## Set up a backup in three steps
 
 <table>

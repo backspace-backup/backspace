@@ -21,7 +21,7 @@ namespace Backspace.Services;
 /// </summary>
 public sealed class ConfigStore
 {
-    private static readonly JsonSerializerOptions Json = new()
+    internal static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

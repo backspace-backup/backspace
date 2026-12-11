@@ -232,6 +232,11 @@ internal static class Program
                 RcloneOrphanReaper.Sweep();
             }
 
+            // A program reading --run's or --check's lines gets UTF-8 (names
+            // with accents, the "·" in summaries), not the console's code page.
+            if (mode.Mode is RunMode.RunOne or RunMode.RunAll or RunMode.PruneOne or RunMode.CheckOne && Console.IsOutputRedirected)
+                Console.SetOut(new System.IO.StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true });
+
             var exit = mode.Mode switch
             {
                 RunMode.Gui         => RunGui(args),
@@ -240,6 +245,7 @@ internal static class Program
                 RunMode.PruneOne    => RunUnattendedMaintenance(mode.BackupName!, Models.RunKind.Prune, scheduledSession?.Token ?? default).GetAwaiter().GetResult(),
                 RunMode.CheckOne    => RunUnattendedMaintenance(mode.BackupName!, Models.RunKind.Check, scheduledSession?.Token ?? default).GetAwaiter().GetResult(),
                 RunMode.Migrate     => RunMigrate(mode.Path!),
+                RunMode.Agent       => RunAgentCommand(args),
                 RunMode.Version     => PrintVersion(),
                 RunMode.Help        => PrintUsage(exitCode: 0),
                 RunMode.UsageError  => PrintUsage(exitCode: 2),
@@ -598,6 +604,23 @@ internal static class Program
         }
     }
 
+    // ---- commands for scripts and AI agents (U195) ----
+
+    private static int RunAgentCommand(string[] args)
+    {
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+        // UTF-8 both ways, whatever the console's code page: paths and
+        // passwords with accents must reach the program reading the JSON
+        // (and Backspace) as written. Nothing is read from a keyboard.
+        var utf8 = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        using var output = new System.IO.StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true };
+        // Not disposed: after a refusal for an input left open, a thread is
+        // still reading it, and closing it under that read can block.
+        var input = Console.IsInputRedirected ? new System.IO.StreamReader(Console.OpenStandardInput(), utf8) : System.IO.TextReader.Null;
+        return AgentCommands.RunAsync(args, input, output, cts.Token).GetAwaiter().GetResult();
+    }
+
     // ---- migration ----
 
     private static int RunMigrate(string legacyPath)
@@ -650,6 +673,21 @@ internal static class Program
         Console.WriteLine($"  {bin} --prune <name>     Apply the backup's retention policy (forget + repack).");
         Console.WriteLine($"  {bin} --check <name>     Check the backup's repositories.");
         Console.WriteLine($"  {bin} --migrate <path>   Import an existing Duplicacy setup (a repo folder or a parent of many).");
+        Console.WriteLine();
+        Console.WriteLine("For scripts and AI agents (each prints one JSON document, also when it fails):");
+        Console.WriteLine($"  {bin} --status                 Every backup: last result, last check, running or paused.");
+        Console.WriteLine($"  {bin} --backups                The backups and destinations as saved (no passwords).");
+        Console.WriteLine($"  {bin} --history <name>         A backup's runs, newest first.");
+        Console.WriteLine($"  {bin} --snapshots <name>       Its snapshots at each destination.");
+        Console.WriteLine($"  {bin} --restore <name> --to <folder> [--snapshot <id>] [--source <folder>] [--path <path>]... [--overwrite]");
+        Console.WriteLine("                             Restores the latest snapshot (or <id>): everything, or each --path.");
+        Console.WriteLine($"  {bin} --add-destination <file.json>   Adds a folder, drive, network share or S3 destination;");
+        Console.WriteLine("                             passwords come on standard input: {\"storagePassword\": \"...\"}.");
+        Console.WriteLine($"  {bin} --add-backup <file.json>        Adds a backup and registers its schedule.");
+        Console.WriteLine("Exit codes: 0 done; 1 the run or restore failed; 2 wrong arguments or no such backup;");
+        Console.WriteLine("  3 settings unreadable or from another version; 4 saved passwords unavailable, or the");
+        Console.WriteLine("  background service could not run it; 5 the JSON given was refused (nothing saved).");
+        Console.WriteLine();
         Console.WriteLine($"  {bin} --version          Print version and exit.");
         Console.WriteLine($"  {bin} --help | -h | /?   Show this help.");
         Console.WriteLine();
@@ -710,13 +748,15 @@ internal static class Program
 
     internal const string SetupFailureFile = "setup-failure.txt";
 
-    private enum RunMode { Gui, RunOne, RunAll, Migrate, Version, Help, UsageError, VssElevatedHelper, PruneOne, CheckOne }
+    private enum RunMode { Gui, RunOne, RunAll, Migrate, Version, Help, UsageError, VssElevatedHelper, PruneOne, CheckOne, Agent }
 
     private readonly record struct ParsedMode(RunMode Mode, string? BackupName = null, string? Path = null);
 
     private static ParsedMode ParseMode(string[] args)
     {
         if (args.Length == 0) return new(RunMode.Gui);
+        // JSON commands for scripts and AI agents (U195); they check their own arguments.
+        if (AgentCommands.Handles(args)) return new(RunMode.Agent);
         // Validate the entire ordinary command before any startup side effects.
         // The second argument is positional data: backup names can start with '-'.
         var hasValue = args.Length == 2 && !string.IsNullOrWhiteSpace(args[1]);
