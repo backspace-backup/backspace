@@ -240,6 +240,12 @@ public sealed class CellOutcome
     /// <summary>Short one-line summary for this cell; surfaced in notifications and the tile.</summary>
     public string Summary { get; set; } = "";
 
+    /// <summary>Why the engine ended this part with a warning (the shadow
+    /// copy or snapshot it couldn't take, devices it didn't save). Carried
+    /// to the run's own warnings, which are saved; not kept here.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<string> Warnings { get; set; } = new();
+
     /// <summary>Number of retry attempts this cell burned before settling on Status.</summary>
     public int AttemptsMade { get; set; }
 

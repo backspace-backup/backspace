@@ -879,6 +879,7 @@ public sealed partial class BackupOrchestrator
             {
                 cell.Status = lastRun.Status;
                 cell.Summary = lastRun.Summary;
+                cell.Warnings.AddRange(lastRun.Warnings);
                 cell.Duration = DateTime.UtcNow - started;
                 (cell.FilesNew, cell.FilesModified, cell.BytesAdded) = (lastRun.FilesNew, lastRun.FilesModified, lastRun.BytesUploaded);
                 (cell.SnapshotsRemoved, cell.BytesFreed) = (lastRun.SnapshotsRemoved, lastRun.BytesFreed);
@@ -994,6 +995,11 @@ public sealed partial class BackupOrchestrator
     private static void MergeCellInto(RunRecord run, CellOutcome cell)
     {
         run.Checks.AddRange(cell.Checks);
+        // The reason a part ended with a warning, which the run's history,
+        // email and --history then show (it was dropped: a run read
+        // "Warning" with no reason anywhere, found with U195).
+        foreach (var warning in cell.Warnings)
+            run.Warnings.Add($"[{cell.SourcePath} → {cell.DestinationName}] {warning}");
         // What each cell added, summed for the run (U142).
         run.FilesNew += cell.FilesNew;
         run.FilesModified += cell.FilesModified;

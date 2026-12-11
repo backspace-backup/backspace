@@ -253,6 +253,8 @@ internal static class AgentCommands
         ["filesNew"] = r.FilesNew,
         ["filesModified"] = r.FilesModified,
         ["bytesUploaded"] = r.BytesUploaded,
+        ["warnings"] = r.Warnings.Count == 0 ? null : new JsonArray(r.Warnings.Select(w => (JsonNode)JsonValue.Create(w)!).ToArray()),
+        ["errors"] = r.Errors.Count == 0 ? null : new JsonArray(r.Errors.Select(e => (JsonNode)JsonValue.Create(e)!).ToArray()),
     };
 
     private static async Task<JsonObject> SnapshotsAsync(Backup backup, CancellationToken ct)

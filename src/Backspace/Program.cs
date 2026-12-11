@@ -527,6 +527,8 @@ internal static class Program
             {
                 var r = await ServiceLocator.Orchestrator.RunBackupAsync(b, cts.Token);
                 Console.WriteLine($"{b.Name}: {r.Status} - {r.Summary}");
+                // Why, when it isn't a plain success (found with U195).
+                foreach (var line in r.Errors.Concat(r.Warnings)) Console.WriteLine("  " + line);
                 if (r.Status == Models.BackupRunStatus.Failed) exit = 1;
             }
             catch (OperationCanceledException)
@@ -587,6 +589,7 @@ internal static class Program
                 _ => throw new ArgumentOutOfRangeException(nameof(kind)),
             };
             Console.WriteLine($"{backup.Name}: {record.Status} - {record.Summary}");
+            foreach (var line in record.Errors.Concat(record.Warnings)) Console.WriteLine("  " + line);
             return record.Status == Models.BackupRunStatus.Failed ? 1 : 0;
         }
         catch (OperationCanceledException)
