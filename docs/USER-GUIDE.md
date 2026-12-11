@@ -223,6 +223,9 @@ failure: Retry, or View logs), then the latest result of each of the backup's
 checks. A failed check stays red until a later check that passes covers at
 least as much: the same check again, or a deeper one of its family (a data
 check reads the structure too; a restore check of all files covers a sample).
+Every check the backup runs on its schedule passing after it clears it too: a
+check of every file you ran once by hand doesn't keep the backup red for good.
+The hover then still mentions that earlier failure.
 A check whose background worker stopped before it could report did not
 finish: it is orange ("incomplete"), not a failure of the backup.
 
@@ -1380,6 +1383,14 @@ reports, even fields added in a newer version.
 Everything Backspace keeps lives in **one folder** next to the executable:
 `Backspace.config/`. It holds `config.json`, run history and logs, and your
 saved passwords (`vault.bin`).
+
+**Updating from an older version.** A new version reads the settings of every
+older one, so you can update from any version straight to the latest. When a
+version changes how the settings are written, it first keeps a copy beside
+them (`config.json.format-1`, named after the old format). Settings saved by a
+newer version than the one you open are left untouched: Backspace says which
+version to install and runs nothing. If your settings are ever too old for a
+version to update, it names the version to install first.
 
 **Opened from Downloads.** The first time Backspace opens from your Downloads
 folder, a folder people clear out (and Windows can empty by itself), it offers
