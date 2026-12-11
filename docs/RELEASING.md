@@ -11,6 +11,15 @@ setting that does something new) raises the middle number and resets the last:
 setups. The owner asked for this on 7 December 2026 (U340): "When there is a
 feature change it makes sense to bump minor version number".
 
+## Settings formats
+
+A release that changes the settings format adds a numbered step and a test with
+settings saved by the previous release (docs/ARCHITECTURE.md, "Settings formats
+and updating older settings"). Every release named in
+`SettingsMigrations.LastReleaseReading` stays published on GitHub: it is the
+version people with older settings are told to install first. Never delete it
+when removing older releases (U377).
+
 ## Prepare and record the checks
 
 1. Finish the changes, run the relevant tests, review the documentation and screenshots, and commit any corrections.

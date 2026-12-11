@@ -16,9 +16,8 @@ public sealed class AppConfig
     /// we've needed so far (added fields default sanely, renamed fields
     /// migrate at-read in their model class). When a future change
     /// requires touching prior versions destructively (renamed enum
-    /// values, normalisation), ConfigStore.Load should branch on this
-    /// version, mutate the deserialized tree, then bump SchemaVersion
-    /// at save-time.</summary>
+    /// values, normalisation), add a numbered step to SettingsMigrations
+    /// (U378): it runs on the saved JSON before it is read.</summary>
     public int SchemaVersion { get; set; } = 1;
 
     public List<Destination> Destinations { get; set; } = new();

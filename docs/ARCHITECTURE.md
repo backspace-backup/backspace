@@ -1437,6 +1437,30 @@ On Windows the binary is `Backspace.exe`; on Unix it's `Backspace`.
 Build and test commands live in [README.md § Building from source](../README.md#building-from-source) and
 [TESTING.md](TESTING.md). They are not duplicated here.
 
+## Settings formats and updating older settings
+
+`config.json` records its format in `schemaVersion` (U378). `SettingsMigrations`
+holds the format this version writes (`Current`), the oldest it still brings up
+to date (`Oldest`) and one numbered step per format change, each run on the
+JSON as saved before it is read. On load, `ConfigStore`:
+
+- brings an older format up to date step by step, after copying the file to
+  `config.json.format-N` (kept, made once);
+- refuses a newer format, or one older than `Oldest`: nothing is written, the
+  window shows only a notice saying why and which release to install, and the
+  service and command line log it and run nothing. A save that finds such a
+  file written meanwhile by another version fails rather than writing it back
+  in an older format.
+
+To change the format: add the step from N to N+1, raise `Current`, name the
+release in `FirstReleaseWriting`, and add a settings file saved by the
+previous release under `tests/Backspace.Tests/Services/Fixtures/settings/`
+with a test that loads it (`SettingsMigrationsTests`). Keep old steps: most
+people should never need to install a version in between. Remove one only when
+keeping it costs too much; then raise `Oldest` and name the last release that
+still reads the older format in `LastReleaseReading`, and keep that release
+published (docs/RELEASING.md). A new setting with a default needs no step.
+
 ## Repository operation and persistence coordination
 
 `ConfigStore` and `SecretsStore` lock their state file across the complete read-modify-write transaction. A writer reloads the latest disk state inside that lock, applies its mutation and atomically replaces the file. Unread or locked secrets are never treated as an empty vault. Editors preserve newer run/verification metadata when saving a draft opened before a scheduled completion.
