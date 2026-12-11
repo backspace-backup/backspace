@@ -628,7 +628,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 RunningActivityWhere = Destinations.Count == 1 ? Destinations[0].Name : "";
                 RunningActivityStep = s.IsPaused || s.IsPausing || s.IsCancelling ? s.StatusLabel
                     : s.IsDownloading ? s.DownloadingLabel
-                    : s.IsProgressIndeterminate ? "Preparing the files to restore" : $"Restoring and comparing files · {s.RestoredCount:N0} of {s.TotalFiles:N0} files";
+                    : s.IsProgressIndeterminate ? "Preparing the files to restore" : s.CheckingLabel;
                 RunningActivityPercent = s.IsProgressIndeterminate ? -1 : s.PercentComplete * 100;
             }
             else if (!IsRunning)

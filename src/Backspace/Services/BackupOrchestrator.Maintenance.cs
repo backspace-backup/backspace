@@ -674,7 +674,7 @@ public sealed partial class BackupOrchestrator
                 {
                     var known = !session.IsProgressIndeterminate && session.TotalBytes > 0;
                     var text = session.IsDownloading ? session.DownloadingLabel
-                        : known ? $"Restoring and comparing files · {session.RestoredCount:N0} of {session.TotalFiles:N0} files"
+                        : known ? session.CheckingLabel
                         : "Preparing the files to restore";
                     var percent = known ? session.PercentComplete * 100 : -1;
                     _progress.ReportActivityStep(backupId, text, where, percent);

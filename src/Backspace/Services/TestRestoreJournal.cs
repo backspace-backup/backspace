@@ -247,12 +247,26 @@ internal sealed class TestRestoreContext
     }
 
     internal void Phase(string detail) => ServiceLocator.ActiveRestores.Describe(_session, detail);
-    /// <param name="inFlightBytes">Written so far by the restic run under way.</param>
-    /// <param name="inFlightProgress">How far that run has come, downloads
-    /// counted (<see cref="RestoreProgressMath"/>); the download counts are that
-    /// run's (U357).</param>
-    internal void PublishProgress(long inFlightBytes = 0, long inFlightProgress = 0, long downloaded = 0, long downloadTotal = 0)
+    // The restic run under way: written so far, how far it has come with its
+    // downloads counted (RestoreProgressMath), and its download counts (U357).
+    // A batch is recovered while the one before it is compared (U373), so a
+    // checkpoint of that one keeps this run's figures.
+    private (long Bytes, long Progress, long Downloaded, long DownloadTotal) _inFlight;
+
+    /// <summary>A batch's restic run starts: nothing of it is in flight yet.</summary>
+    internal void BatchStarting() { lock (_sync) _inFlight = default; }
+
+    /// <summary>What the batch's restic run reports.</summary>
+    internal void BatchProgress(long bytes, long progress, long downloaded, long downloadTotal)
     {
+        lock (_sync) _inFlight = (bytes, progress, downloaded, downloadTotal);
+        PublishProgress();
+    }
+
+    internal void PublishProgress()
+    {
+        long inFlightBytes, inFlightProgress, downloaded, downloadTotal;
+        lock (_sync) (inFlightBytes, inFlightProgress, downloaded, downloadTotal) = _inFlight;
         var cells = Journal.Cells;
         var done = cells.Sum(c => c.Results.Sum(r => Math.Max(0, r.ExpectedBytes)));
         ServiceLocator.ActiveRestores.UpdateProgress(_session, cells.Sum(c => c.Files.Count),
