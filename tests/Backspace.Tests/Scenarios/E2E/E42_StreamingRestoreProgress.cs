@@ -95,7 +95,8 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         var offsets = new System.Collections.Generic.List<double>();
         // Up to 20 seconds of frames (the restore lasts about 32 at 1 MiB/s):
         // GitHub's busy Windows machines can take seconds to start the animation.
-        var animationDeadline = DateTime.UtcNow.AddSeconds(20);
+        // Until the restore ends: one run there needed more than 20 seconds.
+        var animationDeadline = DateTime.UtcNow.AddSeconds(60);
         while (DateTime.UtcNow < animationDeadline && !run.IsCompleted && (offsets.Count < 40 || offsets.Max() - offsets.Min() <= 1))
         {
             await Task.Delay(25, deadline.Token);
@@ -104,7 +105,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
             offsets.Add(restoreIcon.RenderTransform?.Value.M32 ?? 0);
             states.Add(Shown(live));
         }
-        Assert.True(offsets.Max() - offsets.Min() > 1, "The real restore must animate the sidebar arrow.");
+        Assert.True(offsets.Max() - offsets.Min() > 1, $"The real restore must animate the sidebar arrow: {offsets.Count} frames, offsets {offsets.Min():F2} to {offsets.Max():F2}, restore ended: {run.IsCompleted}, seen: {string.Join("; ", states)}.");
         ctx.Report.RecordNote("Actual restore icon motion", "A real, bandwidth-limited restore produced rendered vertical offsets from " +
             offsets.Min().ToString("F2") + " to " + offsets.Max().ToString("F2") + " pixels across " + offsets.Count + " frames.");
         ctx.Snapshot(main, "selected files restore in progress", "Two scattered files restored with the production 1 MiB/s limit. The bar and its words come from real restic output: how much has arrived of how much while restic downloads (patch 0006), then the percentage.");

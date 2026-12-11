@@ -52,6 +52,10 @@ public sealed class E69_CheckStoppedByYou(ITestOutputHelper output) : BackupE2EB
         Assert.True(ctx.Driver.WaitFor(() => !card.IsRunning && card.VerifyClass == "ok", 30_000), "Checks: " + card.VerifyLabel);
 
         // A data check of all data, once, as Verify starts it; Stop while it reads.
+        // The backup's download limit (restic's --limit-download) keeps the
+        // read going long enough to stop: a fast GitHub runner read all
+        // 250 MB in a second, before Stop.
+        ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).BandwidthLimitKBps = 5000);
         var saved = ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id);
         vm.StartChecks(card, saved, [new BackupCheck { Kind = CheckKind.FullDataRead }], ManualRunConditions.Decision.None);
         Assert.True(ctx.Driver.WaitFor(() => card.IsChecking, 10_000), "The check did not start.");
