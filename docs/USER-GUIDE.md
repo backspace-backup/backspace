@@ -1153,7 +1153,7 @@ check, about two weeks for a monthly one). A check that was stopped, skipped
 or failed doesn't count. A deeper check counts for a lighter one (a full data
 read for a data sample), not the other way round.
 
-**Settings › Longest run** (3 days unless you change it, up to 365) stops a
+**Settings › Longest run** (7 days unless you change it, up to 365) stops a
 scheduled backup or check still running after that many days. A backup's next
 run reuses most of what it already sent. A check stopped this way shows as
 incomplete and runs again at its next scheduled time, not after the next

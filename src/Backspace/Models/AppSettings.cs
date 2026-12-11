@@ -108,7 +108,7 @@ public sealed class BackupLimits
     /// runs again at its next scheduled time.</summary>
     public int LongestRunDays { get; set; } = DefaultLongestRunDays;
 
-    public const int DefaultLongestRunDays = 3;
+    public const int DefaultLongestRunDays = 7; // owner, 11 December 2026 (U372)
     public const int MaximumLongestRunDays = 365;
 
     [System.Text.Json.Serialization.JsonIgnore] public int LongestRunDaysClamped => Math.Clamp(LongestRunDays, 1, MaximumLongestRunDays);

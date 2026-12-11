@@ -220,7 +220,7 @@ public sealed class CheckTimingTests : IDisposable
             await Task.Delay(300);
             Assert.False(run.IsCancellationRequested);
         }
-        Assert.Equal(TimeSpan.FromDays(3), new BackupLimits().LongestRun);
+        Assert.Equal(TimeSpan.FromDays(7), new BackupLimits().LongestRun); // the default (U372)
         Assert.Equal(TimeSpan.FromDays(365), new BackupLimits { LongestRunDays = 5000 }.LongestRun);
         Assert.Equal(TimeSpan.FromDays(1), new BackupLimits { LongestRunDays = 0 }.LongestRun);
     }

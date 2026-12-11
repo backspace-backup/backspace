@@ -104,8 +104,10 @@ public sealed class S116_ChecksPassedOnce : ScenarioBase
         section.BringIntoView();
         await ctx.Driver.PumpAsync(200);
         var field = settings.FindControl<NumericUpDown>("LongestRunDaysField")!;
-        Assert.Equal(3m, field.Value);
+        Assert.Equal(7m, field.Value); // the default (U372)
         Assert.Equal(365m, field.Maximum);
+        ctx.Snapshot(host, "longest run default",
+            "Settings › Longest run as a new setup has it: 7 days (U372), with \"7 days unless you change it\".");
         field.Value = 30;
         await ctx.Driver.PumpAsync(800);
         Assert.Equal(30, ServiceLocator.Config.Current.Limits.LongestRunDays);
