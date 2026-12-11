@@ -93,13 +93,13 @@ public sealed class CloudFoldersInSourcesTests
     public void Only_cloud_folders_inside_the_sources_are_offered()
     {
         PlatformTest.WindowsOnly("Windows paths (drive letters, \\\\server shares)");
-        const string oneDrive = @"C:\Users\alex\OneDrive";
+        const string oneDrive = @"C:\Users\chris\OneDrive";
         Assert.False(Backspace.ViewModels.BackupEditorViewModel.InsideSources(oneDrive, [@"D:\"]));
         Assert.True(Backspace.ViewModels.BackupEditorViewModel.InsideSources(oneDrive, [@"D:\", @"C:\"]));
-        Assert.True(Backspace.ViewModels.BackupEditorViewModel.InsideSources(oneDrive, [@"C:\Users\alex\"]));
+        Assert.True(Backspace.ViewModels.BackupEditorViewModel.InsideSources(oneDrive, [@"C:\Users\chris\"]));
         // The source is the cloud folder itself or inside it: leaving it out would leave out everything.
         Assert.False(Backspace.ViewModels.BackupEditorViewModel.InsideSources(oneDrive, [oneDrive]));
         Assert.False(Backspace.ViewModels.BackupEditorViewModel.InsideSources(oneDrive, [oneDrive + @"\Documents"]));
-        Assert.False(Backspace.ViewModels.BackupEditorViewModel.InsideSources(oneDrive, [@"C:\Users\alex\One"]));
+        Assert.False(Backspace.ViewModels.BackupEditorViewModel.InsideSources(oneDrive, [@"C:\Users\chris\One"]));
     }
 }

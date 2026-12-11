@@ -22,7 +22,7 @@ public sealed class DuplicacyFilterConverterTests
     [Theory]
     [InlineData("local_c", @"C:\")]
     [InlineData("local_d", @"D:\")]
-    [InlineData("local_dropbox", @"C:\Users\Alex\Dropbox\")]
+    [InlineData("local_dropbox", @"C:\Users\Chris\Dropbox\")]
     public void The_owners_backups_convert_to_the_approved_text_byte_for_byte(string backup, string source)
     {
         PlatformTest.WindowsOnly("the approved text holds Windows' recommended rules");
@@ -35,7 +35,7 @@ public sealed class DuplicacyFilterConverterTests
     [Theory]
     [InlineData("local_c", @"C:\")]
     [InlineData("local_d", @"D:\")]
-    [InlineData("local_dropbox", @"C:\Users\Alex\Dropbox\")]
+    [InlineData("local_dropbox", @"C:\Users\Chris\Dropbox\")]
     public void A_converted_text_holds_no_Duplicacy_line_and_converting_it_again_changes_nothing(string backup, string source)
     {
         var converted = Fixture(backup + "-after.txt");
@@ -56,7 +56,7 @@ public sealed class DuplicacyFilterConverterTests
         writer.Load();
         writer.Update(c =>
         {
-            c.Backups.Add(new Backup { Name = "local_dropbox", SourcePaths = { @"C:\Users\Alex\Dropbox\" }, FiltersText = Fixture("local_dropbox.txt") });
+            c.Backups.Add(new Backup { Name = "local_dropbox", SourcePaths = { @"C:\Users\Chris\Dropbox\" }, FiltersText = Fixture("local_dropbox.txt") });
             c.Backups.Add(new Backup { Name = "plain", SourcePaths = { @"C:\Data" }, FiltersText = "*.bak\n/odd\n" });
         });
         Assert.Contains("\\ne:(?i)", File.ReadAllText(AppPaths.ConfigFile));
@@ -64,7 +64,7 @@ public sealed class DuplicacyFilterConverterTests
         // The next start converts it, as the app does when it opens.
         var store = new ConfigStore();
         store.Load();
-        var expected = RecommendedFilters.UpgradeEssentials(Fixture("local_dropbox-after.txt"), new[] { @"C:\Users\Alex\Dropbox\" });
+        var expected = RecommendedFilters.UpgradeEssentials(Fixture("local_dropbox-after.txt"), new[] { @"C:\Users\Chris\Dropbox\" });
         Assert.Equal(expected, store.Current.Backups.Single(b => b.Name == "local_dropbox").FiltersText);
         // A text without Duplicacy lines is restic's already: left alone.
         Assert.Equal("*.bak\n/odd\n", store.Current.Backups.Single(b => b.Name == "plain").FiltersText);

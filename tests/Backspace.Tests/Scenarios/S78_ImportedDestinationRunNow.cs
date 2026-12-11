@@ -26,7 +26,7 @@ public sealed class S78_ImportedDestinationRunNow : ScenarioBase
 
     protected override async Task RunAsync(ScenarioContext ctx)
     {
-        var imported = new Destination { Name = "Dropbox - alex_local_c", Kind = DestinationKind.DropboxAppScoped, Encrypted = true, PathOrSubpath = "alex_local_c" };
+        var imported = new Destination { Name = "Dropbox - chris_local_c", Kind = DestinationKind.DropboxAppScoped, Encrypted = true, PathOrSubpath = "chris_local_c" };
         var backup = new Backup { Name = "local_c", SourcePaths = { ctx.MakeSource("c", targetBytes: 20_000) } };
         backup.Targets.Add(new BackupTarget { DestinationId = imported.Id, StorageName = "dropbox" });
         ServiceLocator.Config.Update(c => { c.Destinations.Add(imported); c.Backups.Add(backup); });
@@ -42,7 +42,7 @@ public sealed class S78_ImportedDestinationRunNow : ScenarioBase
             "Run now did not open the unfinished destination.");
         var editor = host.OwnedWindows.OfType<DestinationEditorWindow>().Single();
         var vm = (DestinationEditorViewModel)editor.DataContext!;
-        Assert.Equal("To back up to «Dropbox - alex_local_c», first connect your Dropbox account and choose a storage password, then save and run the backup again.", vm.SetupNotice);
+        Assert.Equal("To back up to «Dropbox - chris_local_c», first connect your Dropbox account and choose a storage password, then save and run the backup again.", vm.SetupNotice);
         Assert.True(editor.FindControl<TextBlock>("SetupNoticeText")!.IsEffectivelyVisible);
         Assert.False(ServiceLocator.Orchestrator.IsRunning(backup.Id));
         Assert.Empty(ServiceLocator.Logs.LoadTimelineByBackupId(backup.Id));

@@ -275,7 +275,7 @@ public class ConfigMigratorTests
         {
             var dir = Directory.CreateDirectory(Path.Combine(parent.Path, folder)).FullName;
             File.WriteAllText(Path.Combine(dir, ".duplicacy"), dir);
-            var json = System.Text.Json.JsonSerializer.Serialize(new[] { new { name = "dropbox", id, repository, storage = "dropbox://alex_" + id, encrypted = true } });
+            var json = System.Text.Json.JsonSerializer.Serialize(new[] { new { name = "dropbox", id, repository, storage = "dropbox://chris_" + id, encrypted = true } });
             File.WriteAllText(Path.Combine(dir, "preferences"), json);
             if (filters is not null) File.WriteAllText(Path.Combine(dir, "filters"), filters);
         }

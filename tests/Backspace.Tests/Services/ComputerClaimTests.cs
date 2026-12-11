@@ -93,13 +93,13 @@ public sealed class ComputerClaimTests : IDisposable
     public void Missing_folders_are_offered_in_this_account_and_existing_ones_left_alone()
     {
         var config = Config(
-            ("local_c", [@"C:\"], @"C:\Users\alex\AppData"),
-            ("local_docs", [@"C:\Users\alex\Documents", @"C:\Users\alex\Pictures", @"D:\Photos"], "-C:\\Users\\alex\\Documents\\Cache\n*.tmp"));
+            ("local_c", [@"C:\"], @"C:\Users\chris\AppData"),
+            ("local_docs", [@"C:\Users\chris\Documents", @"C:\Users\chris\Pictures", @"D:\Photos"], "-C:\\Users\\chris\\Documents\\Cache\n*.tmp"));
         string[] here = [@"C:\", @"C:\Users\camille\Documents"];
         var moves = SourceRemap.Suggest(config, @"C:\Users\camille", p => here.Contains(p, StringComparer.OrdinalIgnoreCase));
         Assert.Equal(3, moves.Count); // C:\ exists: not listed.
-        Assert.Equal(@"C:\Users\camille\Documents", moves.Single(m => m.From == @"C:\Users\alex\Documents").To);
-        Assert.Null(moves.Single(m => m.From == @"C:\Users\alex\Pictures").To); // Not in this account either.
+        Assert.Equal(@"C:\Users\camille\Documents", moves.Single(m => m.From == @"C:\Users\chris\Documents").To);
+        Assert.Null(moves.Single(m => m.From == @"C:\Users\chris\Pictures").To); // Not in this account either.
         Assert.Null(moves.Single(m => m.From == @"D:\Photos").To);
 
         // Suggested: the same Documents here; keep the others.
@@ -109,8 +109,8 @@ public sealed class ComputerClaimTests : IDisposable
         SourceRemap.Decision Pick(string from, SourceRemap.Choice choice) => new(moves.Single(m => m.From == from), choice);
         var decisions = new[]
         {
-            Pick(@"C:\Users\alex\Documents", SourceRemap.Choice.UseFound),
-            Pick(@"C:\Users\alex\Pictures", SourceRemap.Choice.Stop),
+            Pick(@"C:\Users\chris\Documents", SourceRemap.Choice.UseFound),
+            Pick(@"C:\Users\chris\Pictures", SourceRemap.Choice.Stop),
             Pick(@"D:\Photos", SourceRemap.Choice.Keep),
         };
         Assert.Empty(SourceRemap.Emptied(config, decisions));
@@ -119,18 +119,18 @@ public sealed class ComputerClaimTests : IDisposable
         Assert.Equal([@"C:\Users\camille\Documents", @"D:\Photos"], docs.SourcePaths);
         Assert.Equal("-C:\\Users\\camille\\Documents\\Cache\n*.tmp", docs.FiltersText);
         // A backup with no folder moved keeps its rules as they are.
-        Assert.Equal(@"C:\Users\alex\AppData", config.Backups.Single(b => b.Name == "local_c").FiltersText);
+        Assert.Equal(@"C:\Users\chris\AppData", config.Backups.Single(b => b.Name == "local_c").FiltersText);
     }
 
     [Fact]
     public void Keeping_changes_nothing_and_a_backup_is_never_left_without_folders()
     {
-        var config = Config(("local_docs", [@"C:\Users\alex\Documents", @"D:\Photos"], @"-C:\Users\alex\Documents\Cache"));
+        var config = Config(("local_docs", [@"C:\Users\chris\Documents", @"D:\Photos"], @"-C:\Users\chris\Documents\Cache"));
         var moves = SourceRemap.Suggest(config, @"C:\Users\camille", p => p == @"C:\Users\camille\Documents");
         var keep = moves.Select(m => new SourceRemap.Decision(m, SourceRemap.Choice.Keep)).ToArray();
         Assert.Equal(0, SourceRemap.Apply(config, keep));
-        Assert.Equal([@"C:\Users\alex\Documents", @"D:\Photos"], config.Backups.Single().SourcePaths);
-        Assert.Equal(@"-C:\Users\alex\Documents\Cache", config.Backups.Single().FiltersText);
+        Assert.Equal([@"C:\Users\chris\Documents", @"D:\Photos"], config.Backups.Single().SourcePaths);
+        Assert.Equal(@"-C:\Users\chris\Documents\Cache", config.Backups.Single().FiltersText);
 
         var stopAll = moves.Select(m => new SourceRemap.Decision(m, SourceRemap.Choice.Stop)).ToArray();
         Assert.Equal(["local_docs"], SourceRemap.Emptied(config, stopAll));
@@ -140,22 +140,22 @@ public sealed class ComputerClaimTests : IDisposable
     [Fact]
     public void Only_rules_under_the_replaced_folder_follow_it()
     {
-        var config = Config(("local_docs", [@"C:\Users\alex\Documents", @"C:\Users\alex\Music"],
-            "-C:\\Users\\alex\\Documents\\Cache\n-C:\\Users\\alex\\DocumentsOld\n-C:\\Users\\alex\\Music\\Temp"));
-        var moves = SourceRemap.Suggest(config, @"C:\Users\camille", p => p is @"C:\Users\camille\Documents" or @"C:\Users\alex\Music");
+        var config = Config(("local_docs", [@"C:\Users\chris\Documents", @"C:\Users\chris\Music"],
+            "-C:\\Users\\chris\\Documents\\Cache\n-C:\\Users\\chris\\DocumentsOld\n-C:\\Users\\chris\\Music\\Temp"));
+        var moves = SourceRemap.Suggest(config, @"C:\Users\camille", p => p is @"C:\Users\camille\Documents" or @"C:\Users\chris\Music");
         SourceRemap.Apply(config, [new(moves.Single(), SourceRemap.Choice.UseFound)]);
-        Assert.Equal("-C:\\Users\\camille\\Documents\\Cache\n-C:\\Users\\alex\\DocumentsOld\n-C:\\Users\\alex\\Music\\Temp", config.Backups.Single().FiltersText);
+        Assert.Equal("-C:\\Users\\camille\\Documents\\Cache\n-C:\\Users\\chris\\DocumentsOld\n-C:\\Users\\chris\\Music\\Temp", config.Backups.Single().FiltersText);
     }
 
     [Fact]
     public void Mac_and_Linux_account_folders_are_recognised()
     {
-        Assert.Equal("/Users/alex", SourceRemap.ProfileRootOf("/Users/alex/Documents"));
-        Assert.Equal("/home/alex", SourceRemap.ProfileRootOf("/home/alex"));
-        Assert.Equal(@"C:\Users\alex", SourceRemap.ProfileRootOf(@"C:\Users\alex\Documents"));
+        Assert.Equal("/Users/chris", SourceRemap.ProfileRootOf("/Users/chris/Documents"));
+        Assert.Equal("/home/chris", SourceRemap.ProfileRootOf("/home/chris"));
+        Assert.Equal(@"C:\Users\chris", SourceRemap.ProfileRootOf(@"C:\Users\chris\Documents"));
         Assert.Null(SourceRemap.ProfileRootOf("/Volumes/Photos/2026"));
-        Assert.Null(SourceRemap.ProfileRootOf(@"C:\Usersx\alex"));
-        var config = Config(("mac", ["/Users/alex/Documents"], ""));
+        Assert.Null(SourceRemap.ProfileRootOf(@"C:\Usersx\chris"));
+        var config = Config(("mac", ["/Users/chris/Documents"], ""));
         var moves = SourceRemap.Suggest(config, "/Users/camille", p => p == "/Users/camille/Documents");
         Assert.Equal("/Users/camille/Documents", moves.Single().To);
     }

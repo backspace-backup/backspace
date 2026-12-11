@@ -171,9 +171,9 @@ public class CloudFileBehaviorTests
     [Fact]
     public void The_run_log_names_the_online_only_files_it_skipped()
     {
-        var one = CloudFileBehavior.SkippedLines(1, [@"C:\Users\Alex\OneDrive\Report.docx"]);
-        Assert.Equal(@"[backspace] 1 online-only file skipped, kept only in the cloud, not downloaded and not in this backup: C:\Users\Alex\OneDrive\Report.docx", one[0]);
-        Assert.Equal(@"[file] Online-only, skipped · C:\Users\Alex\OneDrive\Report.docx", one[1]);
+        var one = CloudFileBehavior.SkippedLines(1, [@"C:\Users\Chris\OneDrive\Report.docx"]);
+        Assert.Equal(@"[backspace] 1 online-only file skipped, kept only in the cloud, not downloaded and not in this backup: C:\Users\Chris\OneDrive\Report.docx", one[0]);
+        Assert.Equal(@"[file] Online-only, skipped · C:\Users\Chris\OneDrive\Report.docx", one[1]);
         Assert.Equal(2, one.Count);
         // The normal view keeps the count line; each file shows with Verbose.
         Assert.False(VerboseLogFilter.IsDetailLine(one[0]));

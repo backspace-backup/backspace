@@ -24,8 +24,8 @@ public sealed class DestinationReadinessTests
     {
         using var ws = new TempWorkspace();
         var vault = Vault(ws);
-        var imported = new Destination { Name = "Dropbox - alex_local_c", Kind = DestinationKind.DropboxAppScoped, Encrypted = true, PathOrSubpath = "alex_local_c" };
-        Assert.Equal("«Dropbox - alex_local_c» isn't set up yet: connect your Dropbox account and choose a storage password. Open it from Destinations to finish.",
+        var imported = new Destination { Name = "Dropbox - chris_local_c", Kind = DestinationKind.DropboxAppScoped, Encrypted = true, PathOrSubpath = "chris_local_c" };
+        Assert.Equal("«Dropbox - chris_local_c» isn't set up yet: connect your Dropbox account and choose a storage password. Open it from Destinations to finish.",
             DestinationReadiness.Problem(imported, vault));
 
         imported.OAuthTokenRef = "dest:x:oauth"; vault.Set("dest:x:oauth", "{\"access_token\":\"t\"}");

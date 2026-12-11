@@ -680,16 +680,16 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         System.Text.Json.JsonElement Status(string action, string item, long size) => System.Text.Json.JsonSerializer.SerializeToElement(
             new { message_type = "verbose_status", action, item, data_size = size });
         long named = 0;
-        Assert.Equal(@"[file] New · C:\Users\alex\Preceptor-work\cache\model.gguf · " + HumanFormat.Size(6_580_000_000),
-            ResticEngine.BackedUpFileLine(Status("new", "/C/Users/alex/Preceptor-work/cache/model.gguf", 6_580_000_000), ref named));
-        Assert.StartsWith(@"[file] Changed · C:\Users\alex\mail.sqlite", ResticEngine.BackedUpFileLine(Status("modified", @"C:\Users\alex\mail.sqlite", 10), ref named));
+        Assert.Equal(@"[file] New · C:\Users\chris\Preceptor-work\cache\model.gguf · " + HumanFormat.Size(6_580_000_000),
+            ResticEngine.BackedUpFileLine(Status("new", "/C/Users/chris/Preceptor-work/cache/model.gguf", 6_580_000_000), ref named));
+        Assert.StartsWith(@"[file] Changed · C:\Users\chris\mail.sqlite", ResticEngine.BackedUpFileLine(Status("modified", @"C:\Users\chris\mail.sqlite", 10), ref named));
         Assert.True(VerboseLogFilter.IsDetailLine(@"[file] New · C:\a.txt · 1 KB"));
         // With what it added to the storage, not its size (U298).
         Assert.Equal(@"[file] New · C:\v.mp4 · " + HumanFormat.Size(1200) + " uploaded", ResticEngine.BackedUpFileLine(System.Text.Json.JsonSerializer.SerializeToElement(
             new { message_type = "verbose_status", action = "new", item = "/C/v.mp4", data_size = 230_000_000L, data_size_in_repo = 1200L }), ref named));
         // Not named: unchanged files and folders.
-        Assert.Null(ResticEngine.BackedUpFileLine(Status("unchanged", "/C/Users/alex/a.txt", 10), ref named));
-        Assert.Null(ResticEngine.BackedUpFileLine(Status("new", "/C/Users/alex/", 0), ref named));
+        Assert.Null(ResticEngine.BackedUpFileLine(Status("unchanged", "/C/Users/chris/a.txt", 10), ref named));
+        Assert.Null(ResticEngine.BackedUpFileLine(Status("new", "/C/Users/chris/", 0), ref named));
         Assert.Equal(3, named);
         // Past the cap: one line says so, then nothing.
         named = ResticEngine.MaxNamedBackedUpFiles;

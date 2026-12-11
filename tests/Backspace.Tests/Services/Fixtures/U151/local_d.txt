@@ -147,7 +147,7 @@ i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/User Data/[^/]+/$
 i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/User Data/[^/]+/Local Extension Settings/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Google/Software Reporter Tool/
-#C:\Users\alex\AppData\Local\Google\Chrome\User Data\Default\Local Extension Settings
+#C:\Users\chris\AppData\Local\Google\Chrome\User Data\Default\Local Extension Settings
 e:(?i)^Users/[^/]+/AppData/[^/]+/Package Cache/
 e:(?i)^Users/[^/]+/AppData/[^/]+/WhatsApp/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Microsoft/Edge/

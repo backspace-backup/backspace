@@ -21,7 +21,7 @@ namespace Backspace.Services;
 /// under a <c># was:</c> comment naming the line each rule came from.</item>
 /// <item>A Duplicacy rule tied to the top of the backed-up folder (<c>^X</c>,
 /// or a Backspace rule starting with <c>/</c>) becomes a rule from the top of
-/// the drive: <c>?:/Users/Alex/Dropbox/X</c> for C:\Users\Alex\Dropbox
+/// the drive: <c>?:/Users/Chris/Dropbox/X</c> for C:\Users\Chris\Dropbox
 /// (<c>?:</c> matches any drive: only a drive name holds ':'). On Linux and
 /// macOS the folder's full path is used.</item>
 /// <item>Rules of Backspace's recommended block move to the top of the drive
@@ -189,7 +189,7 @@ internal static class DuplicacyFilterConverter
     private static string Dollars(string rule) => rule.Replace("$", "$$");
 
     /// <summary>Where the backed-up folders start, as a restic rule writes it:
-    /// <c>?:</c> for C:\, <c>?:/Users/Alex/Dropbox</c> for that folder,
+    /// <c>?:</c> for C:\, <c>?:/Users/Chris/Dropbox</c> for that folder,
     /// <c>/home/me</c> on Linux. Glob characters in the names are escaped.</summary>
     internal static IReadOnlyList<string> Prefixes(IReadOnlyCollection<string>? sources)
     {

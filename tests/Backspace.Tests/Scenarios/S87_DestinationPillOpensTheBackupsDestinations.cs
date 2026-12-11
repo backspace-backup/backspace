@@ -30,7 +30,7 @@ public sealed class S87_DestinationPillOpensTheBackupsDestinations : ScenarioBas
 
     protected override async Task RunAsync(ScenarioContext ctx)
     {
-        var dropbox = new Destination { Name = "Dropbox - alex_local_d", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("dropbox") };
+        var dropbox = new Destination { Name = "Dropbox - chris_local_d", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("dropbox") };
         var drive = new Destination { Name = "Google Drive - backspace", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("drive") };
         var backup = new Backup { Name = "local_d", SourcePaths = { ctx.MakeSource("d", targetBytes: 4096) }, LastEditMode = BackupEditMode.Easy };
         backup.Targets.Add(new BackupTarget { DestinationId = dropbox.Id, StorageName = "default" });
@@ -54,7 +54,7 @@ public sealed class S87_DestinationPillOpensTheBackupsDestinations : ScenarioBas
         var vm = (OnboardingViewModel)steps!.DataContext!;
         Assert.Equal(2, vm.CurrentStep);
         ctx.Snapshot(steps, "the backups destinations step",
-            "Clicking «Dropbox - alex_local_d» on local_d's card opens local_d's own destinations step: its current destination, with the existing «Google Drive - backspace» available to pick, instead of a form for one destination.");
+            "Clicking «Dropbox - chris_local_d» on local_d's card opens local_d's own destinations step: its current destination, with the existing «Google Drive - backspace» available to pick, instead of a form for one destination.");
         steps.Close();
         await ctx.Driver.PumpAsync(200);
         // Closing without saving changes nothing.

@@ -16,7 +16,7 @@ public sealed class DestinationEditorCancelTests
     [AvaloniaFact]
     public void Closing_without_saving_leaves_the_saved_destination_as_it_was()
     {
-        var saved = new Destination { Name = "Dropbox - alex_local_d", Kind = DestinationKind.DropboxAppScoped, PathOrSubpath = "local_d" };
+        var saved = new Destination { Name = "Dropbox - chris_local_d", Kind = DestinationKind.DropboxAppScoped, PathOrSubpath = "local_d" };
         ServiceLocator.Config.Update(cfg => { cfg.Destinations.RemoveAll(d => d.Id == saved.Id); cfg.Destinations.Add(saved); });
         var live = ServiceLocator.Config.Current.Destinations.Single(d => d.Id == saved.Id);
 
@@ -27,7 +27,7 @@ public sealed class DestinationEditorCancelTests
         // Closed without saving: nothing is stored. Opening it again:
         var again = new DestinationEditorViewModel(ServiceLocator.Config.Current.Destinations.Single(d => d.Id == saved.Id), isNew: false);
         Assert.Equal(DestinationKind.DropboxAppScoped, again.Kind);
-        Assert.Equal("Dropbox - alex_local_d", again.Name);
+        Assert.Equal("Dropbox - chris_local_d", again.Name);
         Assert.Equal(DestinationKind.DropboxAppScoped, live.Kind);
 
         // Saving still stores the change, under the same identity.

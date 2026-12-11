@@ -29,7 +29,7 @@ public sealed class S83_BackgroundRunEndedUnseen : ScenarioBase
 
     protected override async Task RunAsync(ScenarioContext ctx)
     {
-        var dropbox = new Destination { Name = "Dropbox - alex_local_d", PathOrSubpath = ctx.MakeLocalDestination("d") };
+        var dropbox = new Destination { Name = "Dropbox - chris_local_d", PathOrSubpath = ctx.MakeLocalDestination("d") };
         var drive = new Destination { Name = "External - M:", PathOrSubpath = ctx.MakeLocalDestination("m") };
         var localD = new Backup { Name = "local_d", SourcePaths = { ctx.MakeSource("D") }, Targets = { new() { DestinationId = dropbox.Id } } };
         var localDropbox = new Backup { Name = "local_dropbox", SourcePaths = { ctx.MakeSource("Dropbox") }, Targets = { new() { DestinationId = drive.Id } } };
@@ -50,7 +50,7 @@ public sealed class S83_BackgroundRunEndedUnseen : ScenarioBase
         // runs local_dropbox. The card only hears about that run.
         var failed = new RunRecord { BackupId = localD.Id, BackupName = localD.Name, StartedUtc = started, EndedUtc = started.AddSeconds(1),
             Status = BackupRunStatus.Failed, Summary = "1 error · in 1s" };
-        failed.Errors.Add("«Dropbox - alex_local_d» isn't set up yet: connect your Dropbox account and choose a storage password.");
+        failed.Errors.Add("«Dropbox - chris_local_d» isn't set up yet: connect your Dropbox account and choose a storage password.");
         ServiceLocator.Logs.AppendRun(failed);
         var next = new ServiceActivity.Snapshot(1, Guid.NewGuid().ToString("N"), "running", localDropbox.Id, "backup", DateTime.UtcNow,
             new(localDropbox.Id, 0, "", [], []));

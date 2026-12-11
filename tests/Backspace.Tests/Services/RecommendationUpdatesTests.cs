@@ -67,7 +67,7 @@ public sealed class RecommendationUpdatesTests
     [Theory]
     [InlineData("local_c", @"C:\")]
     [InlineData("local_d", @"D:\")]
-    [InlineData("local_dropbox", @"C:\Users\Alex\Dropbox\")]
+    [InlineData("local_dropbox", @"C:\Users\Chris\Dropbox\")]
     public void The_owners_saved_texts_keep_excluding_the_same_files(string backup, string source)
     {
         if (!OperatingSystem.IsWindows()) return;
