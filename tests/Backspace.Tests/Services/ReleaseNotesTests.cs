@@ -62,15 +62,18 @@ public sealed class ReleaseNotesTests
         Assert.True(top.Success, "RELEASE-NOTES.md starts with this version's heading");
         var latest = new Version(int.Parse(top.Groups[1].Value), int.Parse(top.Groups[2].Value), int.Parse(top.Groups[3].Value));
 
-        // Installed one version behind (the first "From" heading): only the latest version's changes.
-        var previous = System.Text.RegularExpressions.Regex.Match(notes, @"^### From (\d+)\.(\d+)\.(\d+)", System.Text.RegularExpressions.RegexOptions.Multiline);
-        Assert.True(previous.Success);
-        var oneBehind = ReleaseNotes.Since(notes, new Version(int.Parse(previous.Groups[1].Value), int.Parse(previous.Groups[2].Value), int.Parse(previous.Groups[3].Value)));
-        Assert.StartsWith("## What's new in " + latest, oneBehind);
-        Assert.Contains("- **", oneBehind);
+        // Installed before it: at least this version's changes. (U377, 11 December 2026:
+        // the published notes were cut to 1.6.7 alone, so the older sections are below.)
+        var behind = ReleaseNotes.Since(notes, new Version(0, 0, 1));
+        Assert.StartsWith("## What's new in " + latest, behind);
+        Assert.Contains("- **", behind);
+        // One behind: only the latest version's changes; several behind: every
+        // version since, and nothing older.
+        const string sample = "## What's new in 1.1.88\n\n- **Newest.**\n\n### From 1.1.87\n\n- **Make this my computer asks folder by folder.**\n\n### From 1.1.86\n\n- **the Boot folder.**\n\n### From 1.1.85\n\n- **Third.**\n\n### From 1.1.84\n\n- **Too old.**\n";
+        var oneBehind = ReleaseNotes.Since(sample, new Version(1, 1, 87));
+        Assert.StartsWith("## What's new in 1.1.88", oneBehind);
         Assert.DoesNotContain("### From", oneBehind);
-        // Several behind: every version since, and nothing older.
-        var fromFour = ReleaseNotes.Since(notes, new Version(1, 1, 84));
+        var fromFour = ReleaseNotes.Since(sample, new Version(1, 1, 84));
         foreach (var v in new[] { "1.1.85", "1.1.86", "1.1.87" }) Assert.Contains("### From " + v, fromFour);
         Assert.DoesNotContain("### From 1.1.84", fromFour);
         Assert.Contains("Make this my computer asks folder by folder", fromFour);
