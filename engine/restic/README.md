@@ -117,7 +117,7 @@ too. A file `nul` was saved as an empty character device without a warning,
 `notes.` was read as `notes` (another file, or an error), and a restore wrote
 them under the changed names (U368: a 100% restore check of the owner's
 Documents stopped on a `nul` file). restic issues #2745, #2831 and #1866
-report it; none is fixed. The patch replaces `filepath.Abs` there with
+report it; none is fixed. Proposed upstream as restic PR #22262 (11 December 2026). The patch replaces `filepath.Abs` there with
 `absPath`, which resolves only path syntax, lexically: an absolute path is
 cleaned (separators, `.` and `..`), a relative one joined to the working
 directory, a drive-relative one (`C:dir`) to that drive's. `Local.Abs`
