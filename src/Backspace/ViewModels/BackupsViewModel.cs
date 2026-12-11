@@ -698,7 +698,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             return;
         ServiceLocator.Config.Update(cfg =>
         {
-            if (cfg.Backups.FirstOrDefault(b => b.Id == card.Id) is { } b) EarlierComputers.StopKeeping(b);
+            if (cfg.Backups.FirstOrDefault(b => b.Id == card.Id) is { } b) EarlierComputers.StopKeeping(b, DateTime.UtcNow);
         });
         _log.Information("The earlier computer's backups of {Name} are no longer kept", card.Name);
         Refresh();

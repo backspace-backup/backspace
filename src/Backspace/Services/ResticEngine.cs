@@ -151,20 +151,29 @@ public sealed partial class ResticEngine : IBackupEngine
     /// <summary>The forget that applies the backup's retention policy
     /// (<see cref="KeepPolicyRules.ResticOptions"/>, U172) to this plan's
     /// snapshots only, as restic's arguments, or null when the policy keeps
-    /// everything. This is the only path that deletes snapshots.</summary>
-    internal static List<string>? RetentionArguments(string planId, string instance, IReadOnlyList<string> keepOptions)
+    /// everything. This is the only path that deletes snapshots.
+    /// <para><paramref name="historyPlans"/>: the plans of an earlier
+    /// computer's folders said to be this one (U367). restic takes each
+    /// <c>--tag</c> as an alternative, and <c>--group-by=</c> makes one group:
+    /// the policy thins them with this plan's snapshots, as one history.</para></summary>
+    internal static List<string>? RetentionArguments(string planId, string instance, IReadOnlyList<string> keepOptions,
+        IReadOnlyList<string>? historyPlans = null)
     {
         // An empty policy must never delete history: restic refuses a forget
         // without keep options, and Backspace never sends one.
         if (keepOptions.Count == 0) return null;
         // The plan's snapshots only: both its labels (plan and instance),
         // as every snapshot list reads them.
+        historyPlans ??= [];
         if (string.IsNullOrWhiteSpace(planId) || string.IsNullOrWhiteSpace(instance) ||
-            planId.Contains(',') || instance.Contains(',') || planId.Any(char.IsControl) || instance.Any(char.IsControl))
+            planId.Contains(',') || instance.Contains(',') || planId.Any(char.IsControl) || instance.Any(char.IsControl)
+            || historyPlans.Any(p => string.IsNullOrWhiteSpace(p) || p.Contains(',') || p.Any(char.IsControl) || p == planId))
             throw new InvalidOperationException("The backup engine could not identify this backup's cleanup scope. Nothing was removed.");
         if (keepOptions.Any(o => !o.StartsWith("--keep-", StringComparison.Ordinal) || o.Any(c => char.IsWhiteSpace(c) || c is '\'' or '"')))
             throw new InvalidOperationException("The retention policy produced an unexpected engine option. Nothing was removed.");
-        var arguments = new List<string> { "forget", "--tag", "plan:" + planId + ",created-by:" + instance, "--group-by=" };
+        var arguments = new List<string> { "forget", "--tag", "plan:" + planId + ",created-by:" + instance };
+        foreach (var history in historyPlans.Distinct(StringComparer.Ordinal)) arguments.AddRange(["--tag", "plan:" + history + ",created-by:" + instance]);
+        arguments.Add("--group-by=");
         arguments.AddRange(keepOptions);
         return arguments;
     }

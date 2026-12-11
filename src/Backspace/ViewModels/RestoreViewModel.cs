@@ -837,16 +837,16 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         SourcesForBackup.Clear();
         foreach (var s in SelectedBackup.SourcePaths)
             SourcesForBackup.Add(new SourcePickRow(s, this, isSelected: true));
-        // A computer this one took over: its folders not on this computer,
-        // while they are kept (U367). Not ticked: they are another computer's.
-        foreach (var entry in EarlierComputers.Kept(SelectedBackup, DateTime.UtcNow))
-            foreach (var folder in EarlierComputers.KeptFolders(SelectedBackup, DateTime.UtcNow)
-                .Where(f => entry.Folders.Any(e => e.Path == f.Path) && !SourcesForBackup.Any(r => r.Path == f.Path)))
-                SourcesForBackup.Add(new SourcePickRow(folder.Path, this, isSelected: false)
-                {
-                    Note = $"{entry.Computer}'s folder, not on this computer" + (folder.MovedTo is { } to ? $" (backed up here as {to})" : "")
-                        + $" · kept until {entry.KeepUntilUtc.ToLocalTime():d MMMM yyyy}",
-                });
+        // A computer this one took over: its folders not on this computer whose
+        // backups stay (U367). Not ticked: they are another computer's.
+        foreach (var folder in EarlierComputers.OldFolders(SelectedBackup, DateTime.UtcNow)
+            .Where(f => !SourcesForBackup.Any(r => r.Path == f.Path)))
+            SourcesForBackup.Add(new SourcePickRow(folder.Path, this, isSelected: false)
+            {
+                Note = $"{folder.From.Computer}'s folder, not on this computer" + (folder.Into is { } to
+                    ? $" · its history continues as {to}, under the keep settings"
+                    : $" · kept until {folder.From.KeepUntilUtc.ToLocalTime():d MMMM yyyy}"),
+            });
         OnPropertyChanged(nameof(HasAnyCheckedSource));
         // Source count just changed → Next labels may differ.
         RaiseNextLabelsChanged();

@@ -17,6 +17,17 @@ namespace Backspace.Services;
 /// taken out of the backup when taking over, lost the old computer's backups
 /// of it: Restore files did not list them and the next cleanup removed them,
 /// as for any folder taken out of a backup (U367).</para>
+/// <para>Its folders that are not on this computer (owner, 11 December 2026):</para>
+/// <list type="bullet">
+/// <item>One you said is the same folder here (the old account's Documents
+/// as this account's): its backups are the start of the new folder's
+/// history. The keep settings thin them together with the new folder's, as
+/// if it had always been one folder, so older versions of a file stay as
+/// long as the settings keep them; its last backup also stays the 6 months.
+/// Restore files lists it apart, under its own path.</item>
+/// <item>One no longer backed up: its backups stay the 6 months, then are
+/// removed like any folder taken out of a backup.</item>
+/// </list>
 /// </summary>
 internal static class EarlierComputers
 {
@@ -56,45 +67,88 @@ internal static class EarlierComputers
     internal static IEnumerable<EarlierComputer> Kept(Backup backup, DateTime nowUtc)
         => backup.EarlierComputers.Where(e => e.KeepUntilUtc > nowUtc);
 
-    /// <summary>The earlier computers' folders not on this computer whose
-    /// backups are still kept, without the backup's current folders.</summary>
-    internal static IReadOnlyList<EarlierFolder> KeptFolders(Backup backup, DateTime nowUtc)
-        => Kept(backup, nowUtc).SelectMany(e => e.Folders)
-            .Where(f => !string.IsNullOrWhiteSpace(f.Path) && !backup.SourcePaths.Any(s => string.Equals(s, f.Path, Comparison)))
-            .GroupBy(f => f.Path, StringComparer.FromComparison(Comparison)).Select(g => g.First())
-            .ToList();
+    /// <summary>An earlier computer's folder not on this computer whose
+    /// backups stay: <see cref="Into"/> is the backup's current folder whose
+    /// history it starts (it was said to be that folder), null for a folder no
+    /// longer backed up, kept until <see cref="From"/>'s end.</summary>
+    internal sealed record OldFolder(string Path, EarlierComputer From, string? Into);
 
-    /// <summary>Whether <paramref name="path"/> is a kept folder of an earlier computer.</summary>
-    internal static EarlierFolder? KeptFolder(Backup backup, string path, DateTime nowUtc)
-        => KeptFolders(backup, nowUtc).FirstOrDefault(f => string.Equals(f.Path, path, Comparison) || ResticEngine.SamePath(path, f.Path));
+    private static bool Same(string a, string b) => string.Equals(a, b, Comparison) || ResticEngine.SamePath(a, b);
+
+    private static string? CurrentSource(Backup backup, string path) => backup.SourcePaths.FirstOrDefault(s => Same(s, path));
+
+    /// <summary>The current folder <paramref name="folder"/> continues as:
+    /// its new place, or that place's own new place after a later take-over,
+    /// as long as one of them is still in the backup. Null when none is.</summary>
+    private static string? ContinuesAs(Backup backup, EarlierFolder folder)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var at = folder.MovedTo; at is not null && seen.Add(at);)
+        {
+            if (CurrentSource(backup, at) is { } current) return current;
+            at = backup.EarlierComputers.SelectMany(e => e.Folders).FirstOrDefault(f => f.MovedTo is not null && Same(f.Path, at))?.MovedTo;
+        }
+        return null;
+    }
+
+    /// <summary>The earlier computers' folders not on this computer whose
+    /// backups stay at <paramref name="nowUtc"/>, without the backup's current
+    /// folders: each one said to be a current folder (for as long as that
+    /// folder is in the backup), and each other one while its computer's
+    /// backups are kept.</summary>
+    internal static IReadOnlyList<OldFolder> OldFolders(Backup backup, DateTime nowUtc)
+    {
+        var found = new List<OldFolder>();
+        foreach (var entry in backup.EarlierComputers.OrderByDescending(e => e.TakenOverUtc))
+            foreach (var folder in entry.Folders)
+            {
+                if (string.IsNullOrWhiteSpace(folder.Path) || CurrentSource(backup, folder.Path) is not null || found.Any(f => Same(f.Path, folder.Path))) continue;
+                var into = ContinuesAs(backup, folder);
+                if (into is not null || entry.KeepUntilUtc > nowUtc) found.Add(new(folder.Path, entry, into));
+            }
+        return found;
+    }
+
+    /// <summary>Whether <paramref name="path"/> is an earlier computer's folder whose backups stay.</summary>
+    internal static OldFolder? OldFolderAt(Backup backup, string path, DateTime nowUtc)
+        => OldFolders(backup, nowUtc).FirstOrDefault(f => Same(f.Path, path));
+
+    /// <summary>The earlier computers' folders whose backups are the start
+    /// of <paramref name="sourcePath"/>'s history.</summary>
+    internal static IReadOnlyList<string> HistoryOf(Backup backup, string sourcePath, DateTime nowUtc)
+        => OldFolders(backup, nowUtc).Where(f => f.Into is not null && Same(f.Into, sourcePath)).Select(f => f.Path).ToList();
 
     /// <summary>Where "the original folder" is for a folder Restore offers: an
-    /// earlier computer's folder replaced by the same one here goes there.</summary>
+    /// earlier computer's folder said to be one here goes there.</summary>
     internal static string OriginalPlace(Backup backup, string path, DateTime nowUtc)
-        => KeptFolder(backup, path, nowUtc)?.MovedTo ?? path;
+        => OldFolderAt(backup, path, nowUtc)?.Into ?? path;
 
     /// <summary>What the cleanup that matches labels to folders compares
-    /// (<see cref="ResticEngine.SourcesFingerprint"/>): the kept folders too,
-    /// so their backups are removed at the first cleanup after they stop being kept.</summary>
+    /// (<see cref="ResticEngine.SourcesFingerprint"/>): these folders too, so
+    /// a folder no longer backed up has its backups removed at the first
+    /// cleanup after they stop being kept.</summary>
     internal static string FingerprintPart(Backup backup, DateTime nowUtc)
     {
-        var kept = KeptFolders(backup, nowUtc).Select(f => f.Path).Order(StringComparer.Ordinal).ToList();
+        var kept = OldFolders(backup, nowUtc).Select(f => f.Path).Order(StringComparer.Ordinal).ToList();
         return kept.Count == 0 ? "" : "|kept:" + string.Join("|", kept);
     }
 
     /// <summary>The snapshots of a folder's history that stay whatever the
     /// keep settings say: for each earlier computer still kept, the latest
-    /// made before it was taken over.</summary>
+    /// each folder's label (<paramref name="snapshots"/>' Plan) holds from
+    /// before it was taken over. A history may hold several folders: this
+    /// one's and those of earlier computers said to be it (U367).</summary>
     internal static IReadOnlyList<(string Id, EarlierComputer From)> ProtectedSnapshots(Backup backup,
-        IEnumerable<(string Id, DateTime TimeUtc)> snapshots, DateTime nowUtc)
+        IEnumerable<(string Id, DateTime TimeUtc, string Plan)> snapshots, DateTime nowUtc)
     {
         var all = snapshots.ToList();
         var found = new List<(string, EarlierComputer)>();
         foreach (var entry in Kept(backup, nowUtc))
-        {
-            var last = all.Where(s => s.TimeUtc <= entry.TakenOverUtc).OrderByDescending(s => s.TimeUtc).FirstOrDefault();
-            if (last.Id is not null) found.Add((last.Id, entry));
-        }
+            foreach (var plan in all.GroupBy(s => s.Plan, StringComparer.Ordinal))
+            {
+                var last = plan.Where(s => s.TimeUtc <= entry.TakenOverUtc).OrderByDescending(s => s.TimeUtc).FirstOrDefault();
+                if (last.Id is not null) found.Add((last.Id, entry));
+            }
         return found;
     }
 
@@ -113,7 +167,7 @@ internal static class EarlierComputers
     internal static string CardLine(Backup backup, EarlierComputer entry, DateTime nowUtc)
     {
         var size = entry.Bytes > 0 ? $" · about {HumanFormat.Size(entry.Bytes)} of files" : "";
-        var folders = KeptFolders(backup, nowUtc).Count(f => entry.Folders.Any(e => string.Equals(e.Path, f.Path, Comparison)));
+        var folders = OldFolders(backup, nowUtc).Count(f => f.From == entry);
         var line = $"{entry.Computer}'s last backup is kept until {Date(entry.KeepUntilUtc)}{size}.";
         if (folders > 0) line += $" With it, its backups of {Folders(folders)} not on this computer, in Restore files.";
         return line;
@@ -122,18 +176,18 @@ internal static class EarlierComputers
     /// <summary>What happens at the end, on the card's tooltip and in the reminder.</summary>
     internal static string AfterwardsText(Backup backup, EarlierComputer entry, DateTime nowUtc)
     {
-        var folders = KeptFolders(backup, nowUtc).Count(f => entry.Folders.Any(e => string.Equals(e.Path, f.Path, Comparison)));
+        var dropped = OldFolders(backup, nowUtc).Count(f => f.From == entry && f.Into is null);
         var text = $"After {Date(entry.KeepUntilUtc)}, {entry.Computer}'s last backup goes under this backup's keep settings, like every other backup";
-        text += folders > 0 ? $", and its backups of the {Folders(folders)} not on this computer are removed at the next cleanup." : ".";
+        text += dropped > 0 ? $", and its backups of the {Folders(dropped)} no longer backed up are removed at the next cleanup." : ".";
         return text;
     }
 
     /// <summary>What Stop keeping it does, asked before it is done.</summary>
     internal static string StopKeepingText(Backup backup, EarlierComputer entry, DateTime nowUtc)
     {
-        var folders = KeptFolders(backup, nowUtc).Count(f => entry.Folders.Any(e => string.Equals(e.Path, f.Path, Comparison)));
+        var dropped = OldFolders(backup, nowUtc).Count(f => f.From == entry && f.Into is null);
         var text = $"{entry.Computer}'s last backup goes under this backup's keep settings now, like every other backup: the next cleanup removes it unless they keep it.";
-        if (folders > 0) text += $" Its backups of the {Folders(folders)} not on this computer are removed at the next cleanup.";
+        if (dropped > 0) text += $" Its backups of the {Folders(dropped)} no longer backed up are removed at the next cleanup.";
         return text;
     }
 
@@ -152,7 +206,11 @@ internal static class EarlierComputers
     }
 
     /// <summary>Stop keeping it: the earlier computers' backups go back under
-    /// the keep settings now; folders not here are removed at the next cleanup.</summary>
-    internal static void StopKeeping(Backup backup) => backup.EarlierComputers.Clear();
+    /// the keep settings now; folders no longer backed up are removed at the
+    /// next cleanup. A folder said to be one here stays that folder's history.</summary>
+    internal static void StopKeeping(Backup backup, DateTime nowUtc)
+    {
+        foreach (var entry in Kept(backup, nowUtc).ToList()) entry.KeepUntilUtc = nowUtc;
+    }
 
 }

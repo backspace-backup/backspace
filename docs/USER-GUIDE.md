@@ -1413,12 +1413,21 @@ computer's backups for 6 months, whatever the backup's keep settings say:
 - **Its last backup of each folder still in the backup** stays beside this
   computer's new ones. Afterwards the keep settings decide, as for every other
   backup.
-- **Its backups of the folders that aren't on this computer** (the old
-  account's Documents replaced by this account's, or a folder you stopped
-  backing up) stay as they are. Restore files lists them under the backup,
-  not ticked, as "STUDY-PC's folder, not on this computer"; "the original
-  folder" for one replaced by this account's is this account's. Afterwards
-  they are removed at the next cleanup, like any folder taken out of a backup.
+- **A folder you said is the same one here** (the old account's Documents
+  replaced by this account's) keeps its backups as that folder's history: the
+  keep settings thin the old and new backups together, as if the folder had
+  never moved, so you can still get an earlier version of a file back. Its
+  last backup from the other computer stays the 6 months whatever they say.
+  Restore files lists the old folder under the backup, not ticked, as
+  "STUDY-PC's folder, not on this computer · its history continues as …";
+  "the original folder" for it is this account's.
+- **A folder you stopped backing up** keeps all its backups as they are.
+  Restore files lists it as "STUDY-PC's folder, not on this computer · kept
+  until …". Afterwards its backups are removed at the next cleanup, like any
+  folder taken out of a backup.
+
+Removing a backup from a destination removes the backups of every folder it
+ever held there, the other computer's included.
 
 So that this never takes up space unnoticed, the backup's card says it, for
 example "STUDY-PC's last backup is kept until 10 June 2027 · about 48 GB of

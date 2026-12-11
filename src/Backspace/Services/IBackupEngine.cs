@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Backspace.Models;
@@ -87,6 +88,14 @@ public interface IBackupEngine
         CancellationToken ct,
         Action<string>? lineSink = null,
         Action<CheckStep, double>? progress = null);
+
+    /// <summary>Every folder this backup has backups of at this destination:
+    /// its current folders, and those of folders taken out of it or of an
+    /// earlier computer (U367), so erasing a backup leaves none behind. An
+    /// engine that can't tell answers with the current folders.</summary>
+    Task<IReadOnlyList<string>> FoldersWithBackupsAsync(Backup backup, Destination destination, string storageName, CancellationToken ct)
+        => Task.FromResult<IReadOnlyList<string>>(backup.SourcePaths.Concat(backup.EarlierComputers.SelectMany(e => e.Folders).Select(f => f.Path))
+            .Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.Ordinal).ToList());
 
     /// <summary>Remove every revision of a specific snapshot id and
     /// garbage-collect the chunks that only belonged to that chain.

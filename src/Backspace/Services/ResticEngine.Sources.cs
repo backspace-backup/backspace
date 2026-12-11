@@ -34,7 +34,7 @@ public sealed partial class ResticEngine
     internal sealed record SourcePlan(IReadOnlyList<(SourceLabel From, string ToPlanId)> Relabel, IReadOnlyList<SourceLabel> Remove);
 
     /// <summary>A snapshot <c>restic forget --dry-run --json</c> lists: kept or removed, and when it was made.</summary>
-    internal sealed record ForgetSnapshot(string Id, DateTime TimeUtc, bool Removed);
+    internal sealed record ForgetSnapshot(string Id, DateTime TimeUtc, bool Removed, string Plan = "");
 
     /// <summary>Every snapshot <c>restic forget --dry-run --json</c> lists, kept or removed.</summary>
     internal static List<ForgetSnapshot> ForgetSnapshots(JsonElement groups)
@@ -48,7 +48,8 @@ public sealed partial class ResticEngine
                     foreach (var snapshot in items.EnumerateArray())
                         if (snapshot.ValueKind == JsonValueKind.Object && Text(snapshot, "id") is { } id && IsValidSnapshotId(id))
                             all.Add(new(id, Text(snapshot, "time") is { } t && DateTimeOffset.TryParse(t, System.Globalization.CultureInfo.InvariantCulture,
-                                System.Globalization.DateTimeStyles.None, out var when) ? when.UtcDateTime : DateTime.MaxValue, removed));
+                                System.Globalization.DateTimeStyles.None, out var when) ? when.UtcDateTime : DateTime.MaxValue, removed,
+                                Strings(snapshot, "tags").FirstOrDefault(tag => tag.StartsWith("plan:", StringComparison.Ordinal)) ?? ""));
         }
         return all;
     }
@@ -103,14 +104,45 @@ public sealed partial class ResticEngine
         foreach (var label in labels)
         {
             if (own.ContainsKey(label.PlanId) || label.Path is null) continue;
-            // An earlier computer's folder not on this one: its backups stay
-            // while they are kept (U367), then go like any other folder's.
-            if (EarlierComputers.KeptFolder(backup, label.Path, DateTime.UtcNow) is not null) continue;
+            // An earlier computer's folder not on this one (U367): one said to
+            // be a current folder is that folder's history, the keep settings
+            // thin it; another stays while kept, then goes like any folder's.
+            if (EarlierComputers.OldFolderAt(backup, label.Path, DateTime.UtcNow) is not null) continue;
             if (backup.SourcePaths.FirstOrDefault(s => SamePath(label.Path, s)) is { } same)
                 relabel.Add((label, MakePlanId(backup, same, destination, storageName)));
             else remove.Add(label);
         }
         return new(relabel, remove);
+    }
+
+    /// <summary>Every folder this backup has backups of here, from the labels
+    /// of restic's snapshot list (each holding one folder), with the current
+    /// folders and the earlier computers' (U367): erasing the backup erases them all.</summary>
+    public async Task<IReadOnlyList<string>> FoldersWithBackupsAsync(Backup backup, Destination destination, string storageName, CancellationToken ct)
+    {
+        var (restic, repoId, repository) = await PrepareDirectAsync(backup, destination, storageName,
+            checkConnection: true, create: false, ct, null).ConfigureAwait(false);
+        var planPrefix = MakePlanId(backup, "folder", destination, storageName)[..^8];
+        List<SourceLabel>? labels = null;
+        var list = new ResticCommand(restic, repository, ["snapshots", "--json", "--no-lock"], ["--tag", "created-by:" + InstanceTag]) { MaximumLine = 64 << 20 };
+        var listed = await RunResticAsync(repoId, list, null, ct, onLine: line =>
+        {
+            if (!line.StandardError && line.Json.ValueKind == JsonValueKind.Array) labels = SourceLabels(line.Json, planPrefix);
+        }, gated: false).ConfigureAwait(false);
+        if (listed.Cancelled) throw new OperationCanceledException(ct);
+        // A listing failure must remain a failure, never "nothing else here".
+        if (!listed.Succeeded || labels is null)
+            throw ResticFailure("The backup engine could not list this backup's snapshots to find every folder it holds.", listed);
+        var folders = backup.SourcePaths.Concat(backup.EarlierComputers.SelectMany(e => e.Folders).Select(f => f.Path)).ToList();
+        foreach (var label in labels)
+        {
+            if (folders.Any(f => MakePlanId(backup, f, destination, storageName) == label.PlanId)) continue;
+            // The label is made from the folder's path as restic recorded it.
+            if (label.Path is { } path && MakePlanId(backup, path, destination, storageName) == label.PlanId) folders.Add(path);
+            else _log.Warning("Backup {Backup}: {Count} snapshots at {Destination} hold no single folder Backspace can name; left in place",
+                backup.Name, label.SnapshotIds.Count, destination.Name);
+        }
+        return folders.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>Relabels and removes as <see cref="PlanSources"/> says; the
