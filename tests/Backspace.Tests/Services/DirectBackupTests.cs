@@ -680,8 +680,8 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         System.Text.Json.JsonElement Status(string action, string item, long size) => System.Text.Json.JsonSerializer.SerializeToElement(
             new { message_type = "verbose_status", action, item, data_size = size });
         long named = 0;
-        Assert.Equal(@"[file] New · C:\Users\chris\Preceptor-work\cache\model.gguf · " + HumanFormat.Size(6_580_000_000),
-            ResticEngine.BackedUpFileLine(Status("new", "/C/Users/chris/Preceptor-work/cache/model.gguf", 6_580_000_000), ref named));
+        Assert.Equal(@"[file] New · C:\Users\chris\Research-work\cache\model.gguf · " + HumanFormat.Size(6_580_000_000),
+            ResticEngine.BackedUpFileLine(Status("new", "/C/Users/chris/Research-work/cache/model.gguf", 6_580_000_000), ref named));
         Assert.StartsWith(@"[file] Changed · C:\Users\chris\mail.sqlite", ResticEngine.BackedUpFileLine(Status("modified", @"C:\Users\chris\mail.sqlite", 10), ref named));
         Assert.True(VerboseLogFilter.IsDetailLine(@"[file] New · C:\a.txt · 1 KB"));
         // With what it added to the storage, not its size (U298).

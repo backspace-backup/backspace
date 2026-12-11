@@ -131,8 +131,8 @@ e:(?i)^Program Files[^/]*/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Caches?/
 e:(?i)^Users/[^/]+/AppData/[^/]+/.*/Caches?/
 e:(?i)^Users/[^/]+/AppData/[^/]+/.*crashlogs?/
-e:(?i)^Users/[^/]+/AppData/[^/]+/CapCut/User Data/Cache/
-e:(?i)^Users/[^/]+/AppData/[^/]+/CapCut/User Data/Crash/
+e:(?i)^Users/[^/]+/AppData/[^/]+/ClipStudio/User Data/Cache/
+e:(?i)^Users/[^/]+/AppData/[^/]+/ClipStudio/User Data/Crash/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Adobe/webview2/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Adobe/CCX Welcome/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Adobe/CRLogs?/
@@ -140,7 +140,7 @@ e:(?i)^Users/[^/]+/AppData/[^/]+/Adobe/.*/Logs?/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Comms/
 e:(?i)^Users/[^/]+/AppData/[^/]+/D3DSCache/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Intel/
-# Exclude Chrome except extension settings for Bitwarden backup (folder: nngceckbapebfimnlniiiahkandclblb)
+# Exclude Chrome except extension settings for password manager backup (folder: abcdefghijklmnopabcdefghijklmnop)
 i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/$
 i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/User Data/$
 i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/User Data/[^/]+/$
@@ -183,13 +183,13 @@ e:(?i)^Users/[^/]+/AppData/[^/]+/Microsoft/.*CatalogCacheMetaData\.xml$
 e:(?i)^Users/[^/]+/AppData/[^/]+/MicrosoftEdge/
 e:(?i)^Users/[^/]+/AppData/[^/]+/MailApp/
 e:(?i)^Users/[^/]+/AppData/[^/]+/OneDrive/
-e:(?i)^Users/[^/]+/AppData/[^/]+/Roblox/.*Caches?/
-e:(?i)^Users/[^/]+/AppData/[^/]+/Overwolf/.*Caches?/
-e:(?i)^Users/[^/]+/AppData/[^/]+/PDF Architect 9/logs/
+e:(?i)^Users/[^/]+/AppData/[^/]+/GameHub/.*Caches?/
+e:(?i)^Users/[^/]+/AppData/[^/]+/OverlayKit/.*Caches?/
+e:(?i)^Users/[^/]+/AppData/[^/]+/PDF Editor 9/logs/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Mozilla/Firefox/
 e:(?i)^Users/[^/]+/AppData/[^/]+/TeamViewer/
 e:(?i)^Users/[^/]+/AppData/[^/]+/Zoom/
-e:(?i)^Users/[^/]+/AppData/[^/]+/TunnelBear/
+e:(?i)^Users/[^/]+/AppData/[^/]+/VpnClient/
 e:(?i)^Users/[^/]+/AppData/[^/]+/vstelemetry/
 e:(?i)^Users/[^/]+/AppData/[^/]+/ConnectedDevicesPlatform/
 e:(?i)^Users/[^/]+/AppData/[^/]+/CrashDumps/

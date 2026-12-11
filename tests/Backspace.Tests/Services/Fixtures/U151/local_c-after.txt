@@ -74,22 +74,22 @@
 ?:/Users/*/AppData/*/MailApp/*
 # was: e:(?i)^Users/[^/]+/AppData/[^/]+/OneDrive/
 ?:/Users/*/AppData/*/OneDrive/*
-# was: e:(?i)^Users/[^/]+/AppData/[^/]+/Roblox/.*Caches?/
-?:/Users/*/AppData/*/Roblox/**/*Caches/*
-?:/Users/*/AppData/*/Roblox/**/*Cache/*
-# was: e:(?i)^Users/[^/]+/AppData/[^/]+/Overwolf/.*Caches?/
-?:/Users/*/AppData/*/Overwolf/**/*Caches/*
-?:/Users/*/AppData/*/Overwolf/**/*Cache/*
-# was: e:(?i)^Users/[^/]+/AppData/[^/]+/PDF Architect 9/logs/
-?:/Users/*/AppData/*/PDF Architect 9/logs/*
+# was: e:(?i)^Users/[^/]+/AppData/[^/]+/GameHub/.*Caches?/
+?:/Users/*/AppData/*/GameHub/**/*Caches/*
+?:/Users/*/AppData/*/GameHub/**/*Cache/*
+# was: e:(?i)^Users/[^/]+/AppData/[^/]+/OverlayKit/.*Caches?/
+?:/Users/*/AppData/*/OverlayKit/**/*Caches/*
+?:/Users/*/AppData/*/OverlayKit/**/*Cache/*
+# was: e:(?i)^Users/[^/]+/AppData/[^/]+/PDF Editor 9/logs/
+?:/Users/*/AppData/*/PDF Editor 9/logs/*
 # was: e:(?i)^Users/[^/]+/AppData/[^/]+/Mozilla/Firefox/
 ?:/Users/*/AppData/*/Mozilla/Firefox/*
 # was: e:(?i)^Users/[^/]+/AppData/[^/]+/TeamViewer/
 ?:/Users/*/AppData/*/TeamViewer/*
 # was: e:(?i)^Users/[^/]+/AppData/[^/]+/Zoom/
 ?:/Users/*/AppData/*/Zoom/*
-# was: e:(?i)^Users/[^/]+/AppData/[^/]+/TunnelBear/
-?:/Users/*/AppData/*/TunnelBear/*
+# was: e:(?i)^Users/[^/]+/AppData/[^/]+/VpnClient/
+?:/Users/*/AppData/*/VpnClient/*
 # was: e:(?i)^Users/[^/]+/AppData/[^/]+/vstelemetry/
 ?:/Users/*/AppData/*/vstelemetry/*
 # was: e:(?i)^Users/[^/]+/AppData/[^/]+/ConnectedDevicesPlatform/
@@ -291,10 +291,10 @@
 # was: e:(?i)^Users/[^/]+/AppData/[^/]+/.*crashlogs?/
 ?:/Users/*/AppData/*/**/*crashlogs/*
 ?:/Users/*/AppData/*/**/*crashlog/*
-# was: e:(?i)^Users/[^/]+/AppData/[^/]+/CapCut/User Data/Cache/
-?:/Users/*/AppData/*/CapCut/User Data/Cache/*
-# was: e:(?i)^Users/[^/]+/AppData/[^/]+/CapCut/User Data/Crash/
-?:/Users/*/AppData/*/CapCut/User Data/Crash/*
+# was: e:(?i)^Users/[^/]+/AppData/[^/]+/ClipStudio/User Data/Cache/
+?:/Users/*/AppData/*/ClipStudio/User Data/Cache/*
+# was: e:(?i)^Users/[^/]+/AppData/[^/]+/ClipStudio/User Data/Crash/
+?:/Users/*/AppData/*/ClipStudio/User Data/Crash/*
 # was: e:(?i)^Users/[^/]+/AppData/[^/]+/Adobe/webview2/
 ?:/Users/*/AppData/*/Adobe/webview2/*
 # was: e:(?i)^Users/[^/]+/AppData/[^/]+/Adobe/CCX Welcome/
