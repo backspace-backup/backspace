@@ -147,8 +147,11 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
                 // The card follows the session on its next update.
                 var card = vm.Backups.Cards.Single(c => c.Id == backup.Id);
                 var downloading = "Downloading the files to check…";
-                ctx.Driver.WaitFor(() => card.RunningActivityStep == downloading || session.BytesRestored > 0 || !session.IsRunning, 3000);
-                if (session.BytesRestored == 0 && session.IsRunning)
+                // Once everything has arrived and before restic writes the first file,
+                // the card rightly says it prepares the files: on a fast machine that
+                // comes within the card's one-second update (U331, GitHub Windows).
+                ctx.Driver.WaitFor(() => card.RunningActivityStep == downloading || session.BytesRestored > 0 || !session.IsRunning || !session.IsDownloading, 3000);
+                if (session.BytesRestored == 0 && session.IsRunning && session.IsDownloading)
                 {
                     Assert.Equal(downloading, card.RunningActivityStep);
                     Assert.Equal(-1, card.RunningActivityPercent);
