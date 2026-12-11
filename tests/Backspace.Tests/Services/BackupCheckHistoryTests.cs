@@ -44,6 +44,45 @@ public sealed class BackupCheckHistoryTests
         var fullSuccess = BackupCheckHistory.Entries(b, new[] { Check(b, CheckDepth.RestoreAllFiles, BackupRunStatus.Success), Check(b, CheckDepth.RestoreSample, BackupRunStatus.Failed, 5) });
         Assert.Equal("ok", BackupCheckHistory.State(b, fullSuccess, Now).Tone);
     }
+    /// <summary>U381: a restore check of every file run once by hand failed; the
+    /// scheduled checks (structure, data sample, 1% restore) all passed since.
+    /// Green, with the failure in the hover; red while any of them has not.</summary>
+    [Fact] public void Scheduled_checks_passing_since_clear_a_deeper_check_that_failed_once()
+    {
+        var b = Backup();
+        var daily = new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = TimeSpan.Zero };
+        b.Checks = [new BackupCheck { Kind = CheckKind.Structure, Schedule = daily }, new BackupCheck { Kind = CheckKind.DataSample, Schedule = daily },
+            new BackupCheck { Kind = CheckKind.TestRestore, Schedule = daily }];
+        var manualFull = Check(b, CheckDepth.RestoreAllFiles, BackupRunStatus.Failed, 60);
+        var structure = Check(b, CheckDepth.RepositoryStructure, BackupRunStatus.Success, 30);
+        var data = Check(b, CheckDepth.SavedDataSample, BackupRunStatus.Success, 20);
+        var sample = Check(b, CheckDepth.RestoreSample, BackupRunStatus.Success, 10);
+
+        // Only the 1% restore check has run since (the owner's server): still red.
+        var partly = BackupCheckHistory.State(b, BackupCheckHistory.Entries(b, new[] { manualFull, sample }), Now);
+        Assert.Equal("fail", partly.Tone);
+        Assert.NotNull(partly.Failed);
+
+        var all = BackupCheckHistory.State(b, BackupCheckHistory.Entries(b, new[] { manualFull, structure, data, sample }), Now);
+        Assert.Equal("ok", all.Tone);
+        Assert.Null(all.Failed);
+        Assert.Contains("Earlier, the restore check (all files) failed 1h ago", all.Details);
+        Assert.Contains("Every check this backup runs on its schedule has passed since", all.Details);
+
+        // Passes from before the failure don't count.
+        var before = BackupCheckHistory.State(b, BackupCheckHistory.Entries(b, new[] {
+            Check(b, CheckDepth.RestoreAllFiles, BackupRunStatus.Failed, 5), structure, data, sample }), Now);
+        Assert.Equal("fail", before.Tone);
+
+        // A scheduled check that failed clears only once it passes again itself.
+        var scheduledFailed = BackupCheckHistory.State(b, BackupCheckHistory.Entries(b, new[] {
+            Check(b, CheckDepth.SavedDataSample, BackupRunStatus.Failed, 40), structure, sample }), Now);
+        Assert.Equal("fail", scheduledFailed.Tone);
+
+        // No scheduled checks: nothing to stand in for it, the failure stays.
+        var none = Backup();
+        Assert.Equal("fail", BackupCheckHistory.State(none, BackupCheckHistory.Entries(none, new[] { manualFull, sample }), Now).Tone);
+    }
     [Fact] public void Missed_scheduled_check_and_unchecked_destination_are_not_green()
     {
         var b = Backup(); b.Enabled = true; b.Checks = [new BackupCheck { Kind = CheckKind.Structure, Schedule = new() { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 1, TimeOfDay = TimeSpan.Zero } }];

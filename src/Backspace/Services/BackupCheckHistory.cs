@@ -234,7 +234,18 @@ public static class BackupCheckHistory
         // much (U282): the same check, or a deeper one of its family. A data
         // check reads the structure too; a shallower success never clears a
         // deeper failure, and a data check never clears a restore check.
+        // Every check the backup runs on its schedule passing since then clears
+        // it too (U381, owner 11 December 2026: a failed manual check should
+        // show "until all scheduled checks pass (only these can override it,
+        // this is what the user is supposed to trust to be good enough for his
+        // purpose)"), so one deeper check tried once is not red forever.
+        bool ScheduledPassedSince(DateTime when) => backup.Checks.Count > 0
+            && backup.Checks.All(c => entries.Any(x => x.Status == BackupRunStatus.Success && x.When > when && Answers(c.Kind, x.Depth)));
         var unresolved = entries.FirstOrDefault(e => e.Status == BackupRunStatus.Failed
+            && !entries.Any(x => x.Status == BackupRunStatus.Success && x.When > e.When && Clears(x.Depth, e.Depth))
+            && !ScheduledPassedSince(e.When));
+        // The newest failure set aside that way, named in the hover of a green tile.
+        var setAside = entries.FirstOrDefault(e => e.Status == BackupRunStatus.Failed
             && !entries.Any(x => x.Status == BackupRunStatus.Success && x.When > e.When && Clears(x.Depth, e.Depth)));
         var ago = latest is null ? "" : Ago(nowUtc, latest.When);
         // The hover (U282, owner 28 November 2026: "The hover on Backup health
@@ -283,7 +294,11 @@ public static class BackupCheckHistory
                     Others($"The {BackupCheck.Name(overdue.Kind).ToLowerInvariant()} is due: another kind of check does not replace it.\n\nLatest check: "
                         + Explain(latest, "passed", nowUtc), k => k == overdue.Kind || Answers(k, latest.Depth))) { Kinds = kinds };
         }
-        return new($"{DepthName(latest.Depth)} passed · {ago}", "ok", latest.Scope, Others(Explain(latest, "passed", nowUtc), k => Answers(k, latest.Depth))) { Kinds = kinds };
+        var passedText = Explain(latest, "passed", nowUtc);
+        if (setAside is not null)
+            passedText += $"\n\nEarlier, the {DepthName(setAside.Depth).ToLowerInvariant()} failed {Ago(nowUtc, setAside.When)}. "
+                + "Every check this backup runs on its schedule has passed since, so the backup counts as healthy. Run that check again to see whether it now passes.";
+        return new($"{DepthName(latest.Depth)} passed · {ago}", "ok", latest.Scope, Others(passedText, k => Answers(k, latest.Depth))) { Kinds = kinds };
     }
 
     /// <summary>Whether a check that passed clears an earlier failure (U282):
