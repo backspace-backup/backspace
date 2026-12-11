@@ -566,7 +566,7 @@ whose disk has snapshots ends with a warning that names the fix.
 
 ## Filters
 
-**Picking folders.** **Change sources…** (**Choose sources…** while there
+**Picking folders.** **Change sources…** (**Add sources…** while there
 are none) opens the folder tree with the backup's sources ticked: tick or
 untick drives and folders there, or folders inside a source, to change them.
 A ticked drive or folder is one
@@ -1010,7 +1010,7 @@ The engine downloads your backup in parts of up to 32 MB, several at a time,
 and writes files only once a whole part has arrived. While it downloads, the
 restore says how much has arrived, of how much, how fast and about how long is
 left, for example **Downloading from Google Drive · 120 MB of 380 MB · 2 MB/s ·
-about 2m left**. The bar counts half for what has arrived and half for what has
+about 3m left**. The bar counts half for what has arrived and half for what has
 been written, so it moves from the start and ends when the last file is in
 place. After **Pause** and **Resume** the amounts start again from what is
 left; the bar doesn't go back. A restore check says **Downloading the files to

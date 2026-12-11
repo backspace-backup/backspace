@@ -314,7 +314,8 @@
                           Command="{Binding AddSourceFromTreeCommand}"
                           ToolTip.Tip="Tick or untick drives and folders, and the folders inside them that are left out.">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <PathIcon Data="{StaticResource Icon.Edit}" Width="14" Height="14" Foreground="White"/>
+                      <PathIcon Data="{StaticResource Icon.Edit}" Width="14" Height="14" Foreground="White" IsVisible="{Binding HasSourceChips}"/>
+                      <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White" IsVisible="{Binding !HasSourceChips}"/>
                       <TextBlock Text="{Binding ChangeSourcesLabel}" VerticalAlignment="Center"/>
                     </StackPanel>
                   </Button>

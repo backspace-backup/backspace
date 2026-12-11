@@ -65,7 +65,9 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     public ObservableCollection<SourceChipVm> SourceChips { get; } = new();
     /// <summary>The folder tree's button (U371): it changes the whole set of
     /// sources and the folders left out inside them, as when they were chosen.</summary>
-    public string ChangeSourcesLabel => SourceChips.Count == 0 ? "Choose sources…" : "Change sources…";
+    public string ChangeSourcesLabel => HasSourceChips ? "Change sources…" : "Add sources…";
+    /// <summary>U371: with no source yet the button adds them (+ icon), then changes them (pencil).</summary>
+    public bool HasSourceChips => SourceChips.Count > 0;
     [ObservableProperty] private string? _sourcesError;
 
     // ---- step 2: destinations (plural — Easy mode now supports
@@ -292,7 +294,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         // Whenever the SelectedDestinations changes, the "add" ComboBox
         // needs to re-filter — surface that as a property change so the
         // UI binding refreshes.
-        SourceChips.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ChangeSourcesLabel));
+        SourceChips.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(ChangeSourcesLabel)); OnPropertyChanged(nameof(HasSourceChips)); };
         SelectedDestinations.CollectionChanged += (_, __) =>
         {
             OnPropertyChanged(nameof(AvailableDestinationsForAdd));

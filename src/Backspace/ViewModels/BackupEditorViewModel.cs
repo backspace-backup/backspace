@@ -52,7 +52,9 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     public ObservableCollection<SourceChipVm> SourceChips { get; } = new();
     /// <summary>The folder tree's button (U371): it changes the whole set of
     /// sources and the folders left out inside them, as when they were chosen.</summary>
-    public string ChangeSourcesLabel => SourceChips.Count == 0 ? "Choose sources…" : "Change sources…";
+    public string ChangeSourcesLabel => HasSourceChips ? "Change sources…" : "Add sources…";
+    /// <summary>U371: with no source yet the button adds them (+ icon), then changes them (pencil).</summary>
+    public bool HasSourceChips => SourceChips.Count > 0;
     [ObservableProperty] private int _threads;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowVssWarning))]
@@ -817,7 +819,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // this backup holds, its exclusions applied (U123).
         foreach (var p in SourcePaths) AddChipFor(p, measure: false);
 
-        SourceChips.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ChangeSourcesLabel));
+        SourceChips.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(ChangeSourcesLabel)); OnPropertyChanged(nameof(HasSourceChips)); };
         SourcePaths.CollectionChanged += (_, e) =>
         {
             OnPropertyChanged(nameof(SuggestedName));
