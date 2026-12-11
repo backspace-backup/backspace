@@ -37,7 +37,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private string _name;
     /// <summary>
     /// Absolute source paths. Bound to the Sources chip list in the
-    /// editor — "Add source…" opens the tree picker, "Add by path…"
+    /// editor — "Change sources…" opens the tree picker, "Add by path…"
     /// the native folder picker, and each chip has its own remove
     /// command. Must contain at least one entry at save time.
     /// </summary>
@@ -50,6 +50,9 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     /// the two in sync. Bound by the editor's Sources card.
     /// </summary>
     public ObservableCollection<SourceChipVm> SourceChips { get; } = new();
+    /// <summary>The folder tree's button (U371): it changes the whole set of
+    /// sources and the folders left out inside them, as when they were chosen.</summary>
+    public string ChangeSourcesLabel => SourceChips.Count == 0 ? "Choose sources…" : "Change sources…";
     [ObservableProperty] private int _threads;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowVssWarning))]
@@ -433,28 +436,29 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         RefreshRecommendedStatus();
         if (_ignoredRecommendationChanges is not null) RefreshRecommendationUpdate();
         // Typed in Filters, not written by a group, a cloud folder or the folder tree.
-        if (!_constructing && !_suppressFilterTouchTracking) TurnOffAutoApplyWhenOwnRulesChange();
+        if (!_constructing && !_suppressFilterTouchTracking) TurnOffAutoApplyWhenManagedRulesChange();
         // What Backspace itself writes is the new starting point, unless typed rules already turned it off.
-        else if (!_constructing && !_autoApplyOffByRules && _ownRulesAtOpen is not null) _ownRulesAtOpen = OwnRules(value);
+        else if (!_constructing && !_autoApplyOffByRules && _managedRulesAtOpen is not null) _managedRulesAtOpen = ManagedRules(value);
         if (_suppressFilterTouchTracking) return;
         _userTouchedFilters = true;
     }
 
-    /// <summary>The backup's own rules: its filters without the recommended
-    /// block and without the folders unticked in the folder tree.</summary>
-    private static string OwnRules(string? text)
-        => Normalized(RecommendedFilters.WithoutBlock(PickerExclusions.WithoutBlock(text ?? "")));
-    private string? _ownRulesAtOpen;
+    /// <summary>The rules of the recommended block, the part automatic updates
+    /// change. Rules of the backup's own outside it are never touched.</summary>
+    private static string ManagedRules(string? text)
+        => string.Join('\n', RecommendedFilters.BlockRules(text));
+    private string? _managedRulesAtOpen;
     private bool _autoApplyChosen, _autoApplyOffByRules, _settingAutoApply;
 
-    /// <summary>A rule of the backup's own written in Filters turns automatic
-    /// updates off, which a click can turn on again; the same rules as when
-    /// the window opened turn it back on (U370). Ticking groups, choosing
-    /// folders in the tree, schedules and destinations leave it alone.</summary>
-    private void TurnOffAutoApplyWhenOwnRulesChange()
+    /// <summary>Editing by hand a rule inside the recommended block, the part
+    /// automatic updates rewrite, turns them off, which a click can turn on
+    /// again; the block as it was when the window opened turns it back on
+    /// (U370). Rules of the backup's own outside the block, ticking groups,
+    /// choosing folders in the tree, schedules and destinations leave it alone.</summary>
+    private void TurnOffAutoApplyWhenManagedRulesChange()
     {
-        if (_autoApplyChosen || _ownRulesAtOpen is null) return;
-        var changed = OwnRules(FiltersText) != _ownRulesAtOpen;
+        if (_autoApplyChosen || _managedRulesAtOpen is null) return;
+        var changed = ManagedRules(FiltersText) != _managedRulesAtOpen;
         _settingAutoApply = true;
         try
         {
@@ -488,8 +492,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>Backspace's updated recommendations reach this backup's
     /// ticked groups by themselves (U165). As saved when the editor opens,
-    /// from Easy mode too; off once a rule of the backup's own is changed
-    /// (U370); saved with the backup.</summary>
+    /// from Easy mode too; off once a rule inside the recommended block is
+    /// edited by hand (U370); saved with the backup.</summary>
     [ObservableProperty] private bool _autoApplyRecommendations;
 
     /// <summary>Each group's state, rule list and wording (U165 follow-up):
@@ -813,6 +817,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // this backup holds, its exclusions applied (U123).
         foreach (var p in SourcePaths) AddChipFor(p, measure: false);
 
+        SourceChips.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ChangeSourcesLabel));
         SourcePaths.CollectionChanged += (_, e) =>
         {
             OnPropertyChanged(nameof(SuggestedName));
@@ -986,7 +991,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             ProbeWarning = null;
         };
         _constructing = false;
-        _ownRulesAtOpen = OwnRules(FiltersText);
+        _managedRulesAtOpen = ManagedRules(FiltersText);
         // The rules are loaded: each source says what it leaves out (U302).
         RefreshSourceExceptions();
         RefreshRecommendedStatus();

@@ -63,21 +63,31 @@ public sealed class E79_RestoreCheckPace : BackupE2EBase
         var engine = (ResticEngine)ServiceLocator.Engine;
         ServiceLocator.Engine.LineWritten += Line;
         engine.RestoreStarted += Restic;
+        ActiveRestoreSession? running = null;
         try
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
             var started = DateTime.UtcNow;
             var session = ServiceLocator.TestRestores.Start(backup, new TestRestoreOptions(Full: true, CompareOriginals: true));
+            running = session;
             var card = vm.Backups.Cards.Single(c => c.Id == backup.Id);
             // The whole check's time left, once its pace is known (a minute).
             var shown = false;
+            TimeSpan left = default, pace = default;
             while (session.IsRunning && !shown)
             {
                 await Task.Delay(200, deadline.Token); ctx.Driver.Pump();
-                shown = session.CheckTimeLeft is not null && Regex.IsMatch(card.RunningActivityStep, @" · about \S+( \S+)? left( for the whole check)?$");
+                if (session.CheckTimeLeft is not { } l || !Regex.IsMatch(card.RunningActivityStep, @" · about \S+( \S+)? left$")) continue;
+                // The whole check at its pace so far: what is left of all the
+                // work, at the time the work done took. The batch's own time
+                // left (the old label) is far shorter while batches remain.
+                var done = session.WorkDone;
+                if (done <= 0 || done >= 1) continue;
+                left = l; pace = (DateTime.UtcNow - started) * ((1 - done) / done);
+                shown = true;
             }
             Assert.True(shown, $"The check ended ({session.Status}) before its time left was shown; its step was: {card.RunningActivityStep}");
-            Assert.DoesNotMatch(@"about \d+s left$", card.RunningActivityStep);
+            Assert.InRange(left.TotalSeconds, pace.TotalSeconds / 4, pace.TotalSeconds * 4);
             main.UpdateLayout(); ctx.Driver.Pump();
             ctx.Snapshot(main, "whole-check-time-left", "A full restore check of 10,000 files under way: the card's step ends with the time the whole check still needs ("
                 + card.RunningActivityStep + "), measured at its pace so far, not the seconds left in the batch being downloaded.");
@@ -98,6 +108,15 @@ public sealed class E79_RestoreCheckPace : BackupE2EBase
             Assert.Equal(new[] { "restic", "restic", "compared", "restic", "compared", "compared" }, order);
             ctx.Report.RecordNote("Batches", $"10,000 files in three restic runs, in {elapsed.TotalSeconds:N0} s. Each restic run after the first started while the batch before it was compared: {string.Join(", ", order)}.\n" + string.Join("\n", batches));
         }
-        finally { ServiceLocator.Engine.LineWritten -= Line; engine.RestoreStarted -= Restic; }
+        finally
+        {
+            ServiceLocator.Engine.LineWritten -= Line; engine.RestoreStarted -= Restic;
+            // A failed assertion must not leave the check running into the next scenario.
+            if (running is { IsRunning: true })
+            {
+                running.Cancel();
+                try { await running.Completion.WaitAsync(TimeSpan.FromMinutes(2)); } catch { }
+            }
+        }
     }
 }

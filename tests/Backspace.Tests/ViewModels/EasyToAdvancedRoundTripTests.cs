@@ -100,7 +100,7 @@ public class EasyToAdvancedRoundTripTests
     }
 
     [Fact]
-    public void A_rule_of_its_own_turns_automatic_updates_off_and_a_click_keeps_them()
+    public void Only_a_hand_edit_inside_the_recommended_block_turns_automatic_updates_off()
     {
         var (dest, source) = Setup();
         var original = EasyBackup(source, dest);
@@ -109,13 +109,20 @@ public class EasyToAdvancedRoundTripTests
         editor.RecExcludeCachesAndJunk = !editor.RecExcludeCachesAndJunk;
         Assert.True(editor.AutoApplyRecommendations);
         editor.RecExcludeCachesAndJunk = !editor.RecExcludeCachesAndJunk;
-        editor.FiltersText = "*.bak\n" + before;
+        // Rules of its own above and below the block: updates never touch them.
+        editor.FiltersText = "*.bak\n" + before + "\n*.old\n";
+        Assert.True(editor.AutoApplyRecommendations);
+        var rules = Backspace.Services.RecommendedFilters.BlockRules(before);
+        Assert.NotEmpty(rules);
+        var edited = string.Join("\n", before.Replace("\r\n", "\n").Split('\n').Where(l => l.Trim() != rules[0]));
+        editor.FiltersText = edited;
         Assert.False(editor.AutoApplyRecommendations);
         editor.FiltersText = before;
         Assert.True(editor.AutoApplyRecommendations);
-        editor.FiltersText = "*.bak\n" + before;
+        editor.FiltersText = edited;
+        Assert.False(editor.AutoApplyRecommendations);
         editor.AutoApplyRecommendations = true; // ticked again by the person
-        editor.FiltersText = "*.bak\n*.old\n" + before;
+        editor.FiltersText = "*.bak\n" + edited;
         Assert.True(editor.AutoApplyRecommendations);
         Assert.True(editor.CommitToWorking()!.AutoApplyRecommendations);
     }
