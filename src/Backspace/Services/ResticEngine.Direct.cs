@@ -878,7 +878,11 @@ public sealed partial class ResticEngine
         var policy = KeepPolicyRules.Parse(backup.KeepPolicy);
         if (!policy.Valid)
             Announce("[backspace] The retention policy could not be read, so no backup was removed: " + policy.Error, lineSink);
-        var forget = RetentionArguments(planId, InstanceTag, KeepPolicyRules.ResticOptions(policy));
+        // An earlier computer's folder said to be this one: one history (U367).
+        var historyPlans = backup.SourcePaths.Where(s => MakePlanId(backup, s, destination, storageName) == planId)
+            .SelectMany(s => EarlierComputers.HistoryOf(backup, s, DateTime.UtcNow))
+            .Select(p => MakePlanId(backup, p, destination, storageName)).Where(p => p != planId).Distinct(StringComparer.Ordinal).ToList();
+        var forget = RetentionArguments(planId, InstanceTag, KeepPolicyRules.ResticOptions(policy), historyPlans);
         DirectOutcome? result = null;
         CleanupResult cleanup = new(reconciled, 0);
         // The latest backup could not read every file: the latest one that
@@ -903,7 +907,7 @@ public sealed partial class ResticEngine
                 Announce($"[backspace] Keeping snapshot {keepComplete[..8]} as well: it is the latest backup that read every file.", lineSink);
                 kept.Add(keepComplete);
             }
-            foreach (var (last, from) in EarlierComputers.ProtectedSnapshots(backup, listed.Select(s => (s.Id, s.TimeUtc)), now))
+            foreach (var (last, from) in EarlierComputers.ProtectedSnapshots(backup, listed.Select(s => (s.Id, s.TimeUtc, s.Plan)), now))
                 if (removes.Contains(last, StringComparer.Ordinal) && kept.Add(last))
                     Announce($"[backspace] Keeping snapshot {last[..8]} as well: it is {from.Computer}'s last backup of this folder, kept until {from.KeepUntilUtc.ToLocalTime():yyyy-MM-dd}.", lineSink);
             if (kept.Count > 0)

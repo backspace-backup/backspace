@@ -45,7 +45,7 @@ public class EarlierComputersTests
         Assert.Equal(new[] { (P("old", "Documents"), (string?)P("new", "Documents")), (P("old", "Pictures"), null) },
             entry.Folders.Select(f => (f.Path, f.MovedTo)));
         // Music stays in the backup: its history carries on there, not as a folder not here.
-        Assert.DoesNotContain(EarlierComputers.KeptFolders(ran, Now), f => f.Path == P("old", "Music"));
+        Assert.DoesNotContain(EarlierComputers.OldFolders(ran, Now), f => f.Path == P("old", "Music"));
         // A backup that never ran has nothing to keep.
         Assert.Empty(never.EarlierComputers);
         // Saved and read back with the settings.
@@ -54,27 +54,71 @@ public class EarlierComputersTests
     }
 
     [Fact]
-    public void The_folders_not_here_are_kept_until_the_date_then_removed_like_a_folder_taken_out()
+    public void A_folder_said_to_be_one_here_is_its_history_and_one_no_longer_backed_up_goes_at_the_date()
     {
         var (config, ran, _) = Setup();
-        var decisions = new[] { D(ran, P("old", "Documents"), P("new", "Documents"), SourceRemap.Choice.UseFound) };
+        var decisions = new[]
+        {
+            D(ran, P("old", "Documents"), P("new", "Documents"), SourceRemap.Choice.UseFound),
+            D(ran, P("old", "Pictures"), null, SourceRemap.Choice.Stop),
+        };
         EarlierComputers.RecordTakeOver(config, "STUDY-PC", decisions, Now);
         SourceRemap.Apply(config, decisions);
         var destination = new Destination { Name = "Disk" };
         var labels = new[]
         {
             new ResticEngine.SourceLabel("old-docs", P("old", "Documents"), ["a1"]),
+            new ResticEngine.SourceLabel("old-pictures", P("old", "Pictures"), ["c1"]),
             new ResticEngine.SourceLabel("gone", P("old", "Elsewhere"), ["b1"]),
         };
         var kept = ResticEngine.PlanSources(labels, ran, destination, "default");
         Assert.Equal(new[] { "gone" }, kept.Remove.Select(l => l.PlanId));
+        Assert.Equal(new[] { P("old", "Documents") }, EarlierComputers.HistoryOf(ran, P("new", "Documents"), Now));
         var keptPrint = ResticEngine.SourcesFingerprint(ran);
 
+        // After the date: the folder no longer backed up goes; the one said to
+        // be this account's Documents stays that folder's history.
         ran.EarlierComputers[0].KeepUntilUtc = DateTime.UtcNow.AddMinutes(-1);
         var after = ResticEngine.PlanSources(labels, ran, destination, "default");
-        Assert.Equal(new[] { "old-docs", "gone" }, after.Remove.Select(l => l.PlanId));
+        Assert.Equal(new[] { "old-pictures", "gone" }, after.Remove.Select(l => l.PlanId));
+        Assert.Equal(new[] { P("old", "Documents") }, EarlierComputers.HistoryOf(ran, P("new", "Documents"), DateTime.UtcNow));
         // The cleanup that matches labels to folders runs again at the date.
         Assert.NotEqual(keptPrint, ResticEngine.SourcesFingerprint(ran));
+
+        // This account's Documents taken out of the backup: its history goes with it.
+        ran.SourcePaths.Remove(P("new", "Documents"));
+        var without = ResticEngine.PlanSources(labels, ran, destination, "default");
+        Assert.Contains("old-docs", without.Remove.Select(l => l.PlanId));
+        Assert.Empty(EarlierComputers.HistoryOf(ran, P("new", "Documents"), DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void A_history_follows_a_folder_through_two_take_overs_and_never_loops()
+    {
+        var (config, ran, _) = Setup();
+        var first = new[] { D(ran, P("old", "Documents"), P("mid", "Documents"), SourceRemap.Choice.UseFound) };
+        EarlierComputers.RecordTakeOver(config, "FIRST-PC", first, Now);
+        SourceRemap.Apply(config, first);
+        Assert.Contains(P("mid", "Documents"), ran.SourcePaths);
+        var second = new[] { D(ran, P("mid", "Documents"), P("new", "Documents"), SourceRemap.Choice.UseFound) };
+        EarlierComputers.RecordTakeOver(config, "SECOND-PC", second, Now.AddDays(30));
+        SourceRemap.Apply(config, second);
+        Assert.Equal(new[] { P("mid", "Documents"), P("old", "Documents") }.Order(),
+            EarlierComputers.HistoryOf(ran, P("new", "Documents"), Now.AddYears(2)).Order());
+        // A loop recorded by hand ends instead of running for ever.
+        ran.EarlierComputers.Add(new EarlierComputer { Computer = "LOOP", Folders = { new EarlierFolder { Path = P("x", "A"), MovedTo = P("x", "B") }, new EarlierFolder { Path = P("x", "B"), MovedTo = P("x", "A") } } });
+        Assert.DoesNotContain(EarlierComputers.OldFolders(ran, Now), f => f.Path == P("x", "A"));
+    }
+
+    [Fact]
+    public void Retention_thins_a_folder_and_its_earlier_history_as_one()
+    {
+        Assert.Equal(new[] { "forget", "--tag", "plan:new,created-by:backspace", "--tag", "plan:old,created-by:backspace", "--group-by=", "--keep-last=3" },
+            ResticEngine.RetentionArguments("new", "backspace", ["--keep-last=3"], ["old", "old"]));
+        Assert.Throws<InvalidOperationException>(() => ResticEngine.RetentionArguments("new", "backspace", ["--keep-last=3"], ["a,b"]));
+        Assert.Throws<InvalidOperationException>(() => ResticEngine.RetentionArguments("new", "backspace", ["--keep-last=3"], ["new"]));
+        // Keep everything stays keep everything.
+        Assert.Null(ResticEngine.RetentionArguments("new", "backspace", [], ["old"]));
     }
 
     [Fact]
@@ -82,13 +126,16 @@ public class EarlierComputersTests
     {
         var (config, ran, _) = Setup();
         EarlierComputers.RecordTakeOver(config, "STUDY-PC", [], Now);
-        var snapshots = new[] { ("older", Now.AddDays(-3)), ("last", Now.AddDays(-1)), ("mine", Now.AddHours(2)) };
+        var snapshots = new[] { ("older", Now.AddDays(-3), "plan:a"), ("last", Now.AddDays(-1), "plan:a"), ("mine", Now.AddHours(2), "plan:a") };
         var (id, from) = Assert.Single(EarlierComputers.ProtectedSnapshots(ran, snapshots, Now.AddDays(1)));
         Assert.Equal("last", id);
         Assert.Equal("STUDY-PC", from.Computer);
         Assert.Empty(EarlierComputers.ProtectedSnapshots(ran, snapshots, Now.AddMonths(7)));
         // Nothing made before: nothing to protect.
-        Assert.Empty(EarlierComputers.ProtectedSnapshots(ran, new[] { ("mine", Now.AddHours(2)) }, Now.AddDays(1)));
+        Assert.Empty(EarlierComputers.ProtectedSnapshots(ran, new[] { ("mine", Now.AddHours(2), "plan:a") }, Now.AddDays(1)));
+        // A history of two folders: each one's last backup from before.
+        var two = snapshots.Append(("old-last", Now.AddDays(-2), "plan:old")).Append(("old-first", Now.AddDays(-5), "plan:old"));
+        Assert.Equal(new[] { "last", "old-last" }, EarlierComputers.ProtectedSnapshots(ran, two, Now.AddDays(1)).Select(p => p.Id).Order());
     }
 
     [Fact]
@@ -96,11 +143,12 @@ public class EarlierComputersTests
     {
         var a = new string('a', 64); var b = new string('b', 64);
         using var json = JsonDocument.Parse($$"""
-            [{"tags":["plan:x"],"keep":[{"id":"{{a}}","time":"2026-12-10T10:00:00.5+01:00"}],"remove":[{"id":"{{b}}","time":"2026-12-01T08:00:00Z"}]}]
+            [{"tags":["plan:x"],"keep":[{"id":"{{a}}","time":"2026-12-10T10:00:00.5+01:00","tags":["plan:x","created-by:backspace"]}],"remove":[{"id":"{{b}}","time":"2026-12-01T08:00:00Z"}]}]
             """);
         var listed = ResticEngine.ForgetSnapshots(json.RootElement);
         Assert.Equal(new[] { (a, new DateTime(2026, 12, 10, 9, 0, 0, 500, DateTimeKind.Utc), false), (b, new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc), true) },
             listed.Select(s => (s.Id, s.TimeUtc, s.Removed)));
+        Assert.Equal(new[] { "plan:x", "" }, listed.Select(s => s.Plan));
     }
 
     [Fact]
@@ -117,9 +165,9 @@ public class EarlierComputersTests
         EarlierComputers.KeepLonger(ran, soon);
         Assert.Equal(end.AddMonths(6), entry.KeepUntilUtc);
         Assert.Null(entry.RemindedUtc);
-        EarlierComputers.StopKeeping(ran);
+        EarlierComputers.StopKeeping(ran, soon);
         Assert.Null(EarlierComputers.Shown(ran, soon));
-        Assert.Empty(EarlierComputers.KeptFolders(ran, soon));
+        Assert.Empty(EarlierComputers.OldFolders(ran, soon));
     }
 
     [Fact]
@@ -133,7 +181,7 @@ public class EarlierComputersTests
         var date = EarlierComputers.Date(entry.KeepUntilUtc);
         Assert.Equal($"STUDY-PC's last backup is kept until {date} · about {HumanFormat.Size(3_000)} of files. With it, its backups of 2 folders not on this computer, in Restore files.",
             EarlierComputers.CardLine(ran, entry, Now));
-        Assert.Equal($"After {date}, STUDY-PC's last backup goes under this backup's keep settings, like every other backup, and its backups of the 2 folders not on this computer are removed at the next cleanup.",
+        Assert.Equal($"After {date}, STUDY-PC's last backup goes under this backup's keep settings, like every other backup, and its backups of the 1 folder no longer backed up are removed at the next cleanup.",
             EarlierComputers.AfterwardsText(ran, entry, Now));
         Assert.Equal(P("new", "Documents"), EarlierComputers.OriginalPlace(ran, P("old", "Documents"), Now));
         Assert.Equal(P("old", "Pictures"), EarlierComputers.OriginalPlace(ran, P("old", "Pictures"), Now));

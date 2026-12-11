@@ -401,7 +401,16 @@ public sealed class StorageCleaner
         Backup backup, Destination destination, string storageName, CleanupReport report,
         CancellationToken ct, IProgress<string>? progress, IProgress<int?>? percent)
     {
-        foreach (var source in backup.SourcePaths.Distinct())
+        // Every folder it holds backups of here, not only today's: folders
+        // taken out of it and an earlier computer's (U367).
+        progress?.Report($"Checking stored snapshots for «{backup.Name}»…");
+        IReadOnlyList<string> folders = backup.SourcePaths.Distinct().ToList();
+        if (folders.Count > 0)
+        {
+            await _engine.EnsureInitializedAsync(backup, folders[0], destination, storageName, ct);
+            folders = await _engine.FoldersWithBackupsAsync(backup, destination, storageName, ct);
+        }
+        foreach (var source in folders)
         {
             ct.ThrowIfCancellationRequested();
             progress?.Report($"Checking stored snapshots for «{backup.Name}»…");

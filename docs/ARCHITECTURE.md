@@ -246,7 +246,14 @@ the latest snapshot of each plan made before the takeover from the retention
 forget (dry run, then forget by ID, as for the last complete snapshot), keeps
 the plans of the old computer's folders that are not here out of the source
 reconcile (their path is part of `SourcesFingerprint`, so the reconcile runs
-again when the keep ends), and lists those folders in Restore. The card says
+again when the keep ends), and lists those folders in Restore. A folder mapped
+to one here (`EarlierFolder.MovedTo`, followed through later takeovers) is
+that source's history for good: `EarlierComputers.HistoryOf` gives its paths
+and the retention forget names their plans as extra `--tag` options in one
+group (`--group-by=`), so old and new snapshots are thinned as one series.
+Erasing a backup from a destination erases every folder it has snapshots of
+there (`FoldersWithBackupsAsync`, from the snapshots' source labels whose
+path reproduces the plan ID). The card says
 until when, with Keep longer and Stop keeping it. No ID from the system means no
 restriction. `BACKSPACE_TEST_COMPUTER` ("id|name") stands in for the computer in tests.
 

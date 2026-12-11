@@ -91,7 +91,9 @@ public sealed class S140_EarlierComputerOnTheCard : ScenarioBase
             Assert.Equal($"«local_docs»: STUDY-PC's last backup is kept until {EarlierComputers.Date(DateTime.UtcNow.AddDays(10))}", title);
             Assert.StartsWith(card.EarlierComputerTooltip, detail);
             Assert.EndsWith("Take what you need from it in Restore files, or choose Keep longer on the backup's card.", detail);
-            Assert.Contains("its backups of the 1 folder not on this computer are removed at the next cleanup", card.EarlierComputerTooltip);
+            // Its Documents is this computer's Documents' history: nothing is said to go with it.
+            Assert.Contains("goes under this backup's keep settings, like every other backup.", card.EarlierComputerTooltip);
+            Assert.DoesNotContain("removed", card.EarlierComputerTooltip);
             main.Backups.Refresh();
             await ctx.Driver.PumpAsync(200);
             Assert.Single(notices); // once
@@ -111,10 +113,10 @@ public sealed class S140_EarlierComputerOnTheCard : ScenarioBase
             var earlier = restore.SourcesForBackup.Last();
             Assert.Equal(oldDocs, earlier.Path);
             Assert.False(earlier.IsSelected);
-            Assert.Equal($"STUDY-PC's folder, not on this computer (backed up here as {newDocs}) · kept until {EarlierComputers.Date(DateTime.UtcNow.AddDays(10))}", earlier.Note);
+            Assert.Equal($"STUDY-PC's folder, not on this computer · its history continues as {newDocs}, under the keep settings", earlier.Note);
             Assert.Equal(newDocs, EarlierComputers.OriginalPlace(restore.SelectedBackup!, oldDocs, DateTime.UtcNow));
             ctx.Snapshot(host, "restore offers the earlier folder",
-                "Restore files, Which folders do you want to restore?: this computer's Documents and Photos ticked, then STUDY-PC's Documents, not ticked, with \"STUDY-PC's folder, not on this computer (backed up here as …Documents) · kept until …\".");
+                "Restore files, Which folders do you want to restore?: this computer's Documents and Photos ticked, then STUDY-PC's Documents, not ticked, with \"STUDY-PC's folder, not on this computer · its history continues as …Documents, under the keep settings\".");
 
             // Stop keeping it: asked first, then the line goes.
             main.SelectedNav = NavItem.Backups;
@@ -128,7 +130,10 @@ public sealed class S140_EarlierComputerOnTheCard : ScenarioBase
             await main.Backups.StopKeepingEarlierComputerCommand.ExecuteAsync(main.Backups.Cards.Single());
             await ctx.Driver.PumpAsync(300);
             Assert.Equal(2, asked);
-            Assert.Empty(ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).EarlierComputers);
+            // The record stays: its Documents is still this Documents' history, no longer kept apart.
+            var stopped = ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id);
+            Assert.True(Assert.Single(stopped.EarlierComputers).KeepUntilUtc <= DateTime.UtcNow);
+            Assert.Equal(new[] { oldDocs }, EarlierComputers.HistoryOf(stopped, newDocs, DateTime.UtcNow));
             Assert.False(main.Backups.Cards.Single().HasEarlierComputer);
             Assert.False(host.GetVisualDescendants().OfType<BackupCard>().Single().GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "EarlierComputerLine").IsVisible);
         }
