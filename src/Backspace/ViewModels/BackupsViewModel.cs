@@ -843,6 +843,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         if (!await DriveConfirmation.ConfirmAsync(card.Snapshot, Owner())) return;
         // Its conditions not met: ask (U226).
         if (await ConditionsChoiceAsync(card, checks: null) is not { } decision) return;
+        // Said in the log, so a run nobody remembers starting can be traced (U379).
+        _log.Information("Backup of {Name} started with Run now or Retry on its card", card.Name);
         await StartBackupAsync(card, decision);
     }
 
@@ -1003,6 +1005,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     private async Task CancelRun(BackupCardViewModel card)
     {
         if (card is null) return;
+        _log.Information("{Name} stopped with Stop on its card", card.Name);
         if (card.BackgroundRunId is string backgroundRun && ServiceLocator.BackgroundActivity is { } activity)
         {
             try

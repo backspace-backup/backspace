@@ -45,6 +45,16 @@ that silently does nothing. Code that branches on the system is listed in
 `PlatformParityTests` checks, and the cross-platform workflow must pass on
 all three before a change counts as tested there.
 
+**Keep older versions upgradable** (owner, 11 December 2026, U378, replacing
+the pre-release rule of not building migration paths: "Now we need to support
+migrating users"). Anyone updating from any older release straight to the
+newest must keep their settings and history. A change to a saved format gets a
+numbered step in `SettingsMigrations` (with a copy taken before it) and a test
+loading data saved by the previous release; settings from a newer version are
+refused, untouched. Drop an old step only when it really costs too much; the
+app then names the oldest version it updates from and which to install first
+(docs/ARCHITECTURE.md, "Settings formats and updating older settings").
+
 The user-facing story lives in [README.md](README.md). This file
 focuses on contributor / agent concerns.
 
