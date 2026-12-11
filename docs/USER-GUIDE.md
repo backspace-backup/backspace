@@ -1765,6 +1765,14 @@ Backspace --add-backup <file.json>      # a backup, and what runs it on schedule
   unless you add `--overwrite`.
 - **Running** a backup or a check uses `--run` and `--check` above. They
   return once it has ended.
+- **Waiting for the answer.** Every command returns once its work has ended.
+  Programs that start it (Python, Node.js, a bash or zsh shell) wait for it and
+  get its exit code. On Windows, Backspace is a windowed program, so a shell
+  waits only when it reads the output: in PowerShell, pipe it, as in
+  `$status = Backspace --status | Out-String | ConvertFrom-Json` (then
+  `$LASTEXITCODE` holds the exit code); in Command Prompt, redirect it, as in
+  `Backspace --status > status.json`. Assigning it directly
+  (`$status = Backspace --status`) does not wait.
 
 Exit codes, for these and the commands above: **0** done; **1** the backup,
 check or restore ran and failed; **2** wrong arguments, or no backup of that

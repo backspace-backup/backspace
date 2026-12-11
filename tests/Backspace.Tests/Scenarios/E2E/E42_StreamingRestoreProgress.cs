@@ -65,6 +65,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         // says whether restic was silent or Backspace did not show its report.
         var reported = new System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentQueue<string>>();
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        string? percentageSeen = null;
         RestoreRequest Request(string target) => new() { Backup = backup, SourcePath = source, Destination = dest,
             StorageName = "default", Revision = revision, Files = selected, IncludePatterns = selected, TargetPath = target,
             ProgressObserver = p =>
@@ -113,7 +114,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         // Backspace's restic (all but Windows on ARM) says what it has downloaded (patch 0006).
         if (!(OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64))
             Assert.True(states.Any(s => s.StartsWith("downloading ", StringComparison.Ordinal)),
-                $"No download state shown; seen: {string.Join("; ", states)}; restic reported (test clock {clock.Elapsed.TotalSeconds:0.0}s): "
+                $"No download state shown; seen: {string.Join("; ", states)} ({percentageSeen}); restic reported (test clock {clock.Elapsed.TotalSeconds:0.0}s): "
                 + (reported.TryGetValue(target, out var heard) ? string.Join(", ", heard.Take(20)) : "nothing"));
         ctx.Report.RecordNote("What the restore showed", "While restic downloaded, the bar showed how much had arrived and the line said "
             + $"\"Downloading from {dest.Name} · … of …\"; then the percentage (U357). Seen: " + string.Join("; ", states.Distinct()));
@@ -247,6 +248,9 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
             {
                 Assert.False(s.IsProgressIndeterminate);
                 Assert.StartsWith("Restoring ", s.StatusLabel);
+                // What the session held then: a failure says whether restic's
+                // download counts reached it (seen only on GitHub's Windows).
+                percentageSeen ??= $"first percentage at {clock.Elapsed.TotalSeconds:0.0}s with {s.BytesRestored:N0}/{s.TotalBytes:N0} restored, downloaded {s.BytesDownloaded:N0}/{s.DownloadTotal:N0}";
                 return "percentage";
             }
             return "preparing";

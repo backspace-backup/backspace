@@ -54,7 +54,16 @@ public sealed class S142_BannerWhileARunIsUnderWay : ScenarioBase
         var host = ctx.Driver.Show(new MainWindow { Width = 1300, Height = 900, DataContext = main });
         var vm = (BackupsViewModel)host.GetVisualDescendants().OfType<BackupsView>().Single().DataContext!;
         BackupCardViewModel Card(Backup b) => vm.Cards.Single(c => c.Id == b.Id);
+        // The banner reads the saved results first ("Reading backup health…");
+        // on a busy machine that took longer than a fixed pause (GitHub's
+        // Windows, 11 December 2026). Wait for it, up to 10 s.
+        async Task HealthRead()
+        {
+            for (var waited = 0; waited < 10_000 && vm.HealthHeadline == "Reading backup health…"; waited += 100)
+                await ctx.Driver.PumpAsync(100);
+        }
         await ctx.Driver.PumpAsync(300);
+        await HealthRead();
         Assert.Equal("warn", vm.HealthClass);
         Assert.Equal("1 backup finished with warnings", vm.HealthHeadline);
 
@@ -75,8 +84,10 @@ public sealed class S142_BannerWhileARunIsUnderWay : ScenarioBase
         var fixedC = Make("local_c", 4, BackupRunStatus.Success);
         ServiceLocator.Config.Update(cfg => cfg.Backups.Add(fixedC));
         await ctx.Driver.PumpAsync(300);
+        await HealthRead();
         Card(good).SetRunning(now.AddMinutes(-1));
         await ctx.Driver.PumpAsync(200);
+        await HealthRead();
         Assert.Equal("ok", vm.HealthClass);
         Assert.Equal("All 3 backups are healthy", vm.HealthHeadline);
         Assert.Equal("Last successful run: " + HumanFormat.Ago(now.AddHours(-3), DateTime.UtcNow), vm.HealthDetail);

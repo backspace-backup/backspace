@@ -185,7 +185,12 @@ public sealed class S63_SettingsPersistence : ScenarioBase
             {
                 var header = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == title);
                 var expander = header.GetVisualAncestors().OfType<Expander>().First();
-                if (!expander.IsExpanded) await Click(header);
+                // A click that misses on a busy machine leaves the section
+                // closed, and nothing inside can then take the focus: click
+                // again until it is open (S63 failed on GitHub's Linux).
+                for (var attempt = 0; attempt < 10 && !expander.IsExpanded; attempt++)
+                { await Click(header); await ctx.Driver.PumpAsync(100); }
+                Assert.True(expander.IsExpanded, title + " must open when its header is clicked.");
             }
             async Task Reveal(Control control)
             {
@@ -218,7 +223,9 @@ public sealed class S63_SettingsPersistence : ScenarioBase
             {
                 for (var attempt = 0; attempt < 100 && !control.IsFocused; attempt++)
                 { window.Activate(); control.Focus(); await ctx.Driver.PumpAsync(50); }
-                Assert.True(control.IsFocused, control.Name + " must have the keyboard focus.");
+                Assert.True(control.IsFocused, control.Name + " must have the keyboard focus"
+                    + $" (visible {control.IsEffectivelyVisible}, enabled {control.IsEffectivelyEnabled}, window active {window.IsActive},"
+                    + $" focus on {TopLevel.GetTopLevel(window)?.FocusManager?.GetFocusedElement()?.GetType().Name ?? "nothing"}).");
             }
             void Press(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
             { window.KeyPressQwerty(key, modifiers); window.KeyReleaseQwerty(key, modifiers); ctx.Driver.Pump(); }
