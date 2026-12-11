@@ -110,6 +110,7 @@ public sealed class S96_LogConsole : ScenarioBase
         yield return (1, "[setup] Shadow copy on: open and locked files are read from a snapshot of the drive.");
         for (var i = 0; i < 30; i++)
             yield return (5 + i * 10, FormattableString.Invariant($"[progress] {i * 1.7:0.0}% · Backing up · {i * 4_100:N0} of ~422,166 files checked (~176 GB)"));
+        yield return (300, @"[skip] Couldn't read C:\Users\sam\Apps\Phone\calls.xml: it isn't a file or folder restic can save (unsupported file type ""irregular"")");
         yield return (300, "[restic] {\"item\":\"C:\\\\Users\\\\sam\\\\Apps\\\\Phone\\\\calls.xml\",\"during\":\"archival\",\"message\":\"C:\\\\Users\\\\sam\\\\Apps\\\\Phone\\\\calls.xml: unsupported file type \\\"irregular\\\"\"}");
         yield return (301, "[tasklog] 20:05:01.000Z\twarn\tbackup for plan \"local_c-target\"\terror processing item\t{\"item\": \"C:\\\\Users\\\\sam\\\\Apps\\\\Phone\\\\sms.xml\"}");
         yield return (302, "[tasklog] 20:05:02.000Z\terror\tbackup for plan \"local_c-target\"\ttask failed\t{\"error\": \"Fatal: unable to save snapshot: no space left on device\"}");
@@ -129,7 +130,10 @@ public sealed class S96_LogConsole : ScenarioBase
         yield return (1, "[setup] Shadow copy off: files another program keeps locked may be skipped.");
         yield return (6, "[restic] 20:00:06.000Z\twarn\tbackup finished: exit code 3 (some source data could not be read) after 6.0 s");
         foreach (var name in new[] { "calls.xml", "calls.xsl", "sms.xml", "sms.xsl" })
+        {
+            yield return (6, @"[skip] Couldn't read C:\Users\sam\Apps\Phone\" + name + @": it isn't a file or folder restic can save (unsupported file type ""irregular"")");
             yield return (6, "[restic] {\"item\":\"C:\\\\Users\\\\sam\\\\Apps\\\\Phone\\\\" + name + "\",\"during\":\"archival\",\"message\":\"C:\\\\Users\\\\sam\\\\Apps\\\\Phone\\\\" + name + ": unsupported file type \\\"irregular\\\"\"}");
+        }
         yield return (7, "[recap] Backup complete: 1 files (178 B) checked · 1 new, 0 changed, 0 unchanged · 7.6 KB added to the storage · took 0m 00s · snapshot 446aecc3");
         yield return (8, "[backspace] Finishing snapshot history");
     }
@@ -184,7 +188,7 @@ public sealed class S96_LogConsole : ScenarioBase
             big.Append("[progress] ").Append((i / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append("% · ").Append(i).AppendLine(" files");
         var bigRun = Save("big", Evening.AddDays(-3), BackupRunStatus.Success, "100,000 lines", big.ToString());
         var warned = Save("warned", Evening.AddDays(-2), BackupRunStatus.Warning, "Partial backup",
-            RunLog("local_c", dest.Name, Evening.AddDays(-2), WarningLines(dest.Name), "Warning", "Backup result: STATUS_WARNING. Partial backup, some files may not have been read completely."));
+            RunLog("local_c", dest.Name, Evening.AddDays(-2), WarningLines(dest.Name), "Warning", "Backup result: STATUS_WARNING. 4 files or folders couldn't be read, for example C:\\Users\\sam\\Apps\\Phone\\calls.xml (it isn't a file or folder restic can save (unsupported file type \"irregular\")). The rest of the backup is saved; the log lists each one."));
         var failed = Save("failed", Evening.AddDays(-1), BackupRunStatus.Failed, "The destination drive is full",
             RunLog("local_c", dest.Name, Evening.AddDays(-1), FailedLines(dest.Name), "Failed", "Backup result: STATUS_ERROR.", "the destination drive is full"));
         var success = Save("success", Evening, BackupRunStatus.Success, "1.83 GB uploaded",
@@ -373,9 +377,12 @@ public sealed class S96_LogConsole : ScenarioBase
             // A run that did not fail has no list, even with warnings.
             await Open(warned, "[recap]");
             Assert.False(errorList.IsEffectivelyVisible);
-            Assert.All(Rows().Where(r => r.Line!.Text.StartsWith("[restic] {")), r => Assert.Equal(DarkBrush("BS.Brush.Warn"), r.TextBlock.Foreground));
+            // Each unreadable file in plain words, amber; restic's own records with Verbose only (U375).
+            Assert.Equal(4, Rows().Count(r => r.Line!.Text.StartsWith("[skip] Couldn't read ")));
+            Assert.All(Rows().Where(r => r.Line!.Text.StartsWith("[skip] ")), r => Assert.Equal(DarkBrush("BS.Brush.Warn"), r.TextBlock.Foreground));
+            Assert.DoesNotContain(Rows(), r => r.Line!.Text.StartsWith("[restic] {"));
             ctx.Snapshot(host, "warning run",
-                "A run with warnings: restic's unreadable files and its exit code 3 in amber, the outcome 'Warning' amber, no error list; the recap below them in the accent blue, semibold.");
+                "A run with warnings: each unreadable file in plain words ([skip] Couldn't read …) and restic's exit code 3 in amber, restic's own records hidden without Verbose, the outcome 'Warning' amber, no error list; the recap below them in the accent blue, semibold.");
 
             // The recap stands out by weight as well as colour, and no accent's
             // console tint is the warning or error colour (Terracotta's is

@@ -524,7 +524,16 @@ internal static class ResticRunner
                 // line that says how it ended carries the reason.
                 if (standardError)
                 {
-                    if (type == "error") { if (FileErrors <= TranscriptFileErrors) write("[restic] " + text); }
+                    // A file restic couldn't read or write: in plain words, then
+                    // restic's own record, shown with Verbose (U375).
+                    if (type == "error")
+                    {
+                        if (FileErrors <= TranscriptFileErrors)
+                        {
+                            if (ResticFileError.Line(json) is { } readable) write(readable);
+                            write("[restic] " + text);
+                        }
+                    }
                     else if (document is not null) write("[restic] " + text);
                     else if (shown.Length > 0) write(TranscriptLine("debug", shown));
                 }

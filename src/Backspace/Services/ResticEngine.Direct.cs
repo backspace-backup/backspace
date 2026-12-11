@@ -333,6 +333,11 @@ public sealed partial class ResticEngine
                 // restic names Windows' device path when it meets a file named
                 // like a device (U368), in an error or its own debug lines.
                 if (line.Text.Contains(DevicePathMarker, StringComparison.Ordinal)) Volatile.Write(ref metDevice, 1);
+                // restic writes a file it couldn't read on its error output. The
+                // shadow copy's loss was looked for among its normal output only,
+                // so Backspace never backed up again after Windows deleted it
+                // (U374, owner's local_c on 2 and 11 December 2026).
+                if (NoteFileError(line, liveProgress)) return;
                 if (line.StandardError) return;
                 if (line.MessageType == "status")
                 {
@@ -343,8 +348,6 @@ public sealed partial class ResticEngine
                         Announce(liveProgress.Preparation is null ? progressLine : BackupPreparation.Rescale(progressLine), lineSink);
                 }
                 else if (line.MessageType == "summary") summary = BackupLiveProgress.FromResticSummary(line.Json);
-                else if (line.MessageType == "error" && line.Text.Contains("HarddiskVolumeShadowCopy", StringComparison.OrdinalIgnoreCase))
-                    Interlocked.Increment(ref liveProgress.ShadowCopyErrors);
                 // Each new or changed file as it is backed up, shown with
                 // Verbose (U285, owner 29 November 2026: "Verbose doesn't show
                 // which files are being backed up. Is it at the end only?").
@@ -365,6 +368,8 @@ public sealed partial class ResticEngine
         }
         if (stall is not null && !ct.IsCancellationRequested) throw stall;
         var (status, details) = BackupOutcome(result, summary);
+        // Which files, and why, rather than "some files" (U375).
+        if (status == TerminalStatus.Warning && liveProgress.UnreadText() is { } unread) details = unread;
         // restic on Windows saves a file named like a device ("nul") as that
         // device, without its contents, and still ends without errors (U368).
         // It says so only in passing: the new snapshot names each such file.
@@ -419,6 +424,21 @@ public sealed partial class ResticEngine
     /// <summary>Why a backup missed files: Windows removed its shadow copy.</summary>
     internal static string ShadowCopyLostText(WindowsShadowCopyLoss.Loss loss, int errors)
         => $"Windows deleted the shadow copy of {loss.Volume} during the backup ({loss.Reason}), so {errors:N0} files or folders could not be read.";
+
+    /// <summary>restic's record of a file it couldn't read, on its error
+    /// output: counted, and a shadow copy's file counted apart (U374). False
+    /// for any other line.</summary>
+    internal static bool NoteFileError(ResticLine line, BackupLiveProgress progress)
+    {
+        if (line.MessageType != "error") return false;
+        var described = ResticFileError.Describe(line.Json);
+        // Windows' own words are in its language: the event log says whether
+        // the shadow copy went (WindowsShadowCopyLoss).
+        if (described is not { IsFile: false } && line.Text.Contains("HarddiskVolumeShadowCopy", StringComparison.OrdinalIgnoreCase))
+            Interlocked.Increment(ref progress.ShadowCopyErrors);
+        if (described is { IsFile: true } d) progress.NoteUnread(d);
+        return true;
+    }
 
     /// <summary>What a backup's restic run comes to: exit
     /// code 0 with a summary is a success, 3 with a snapshot a backup with

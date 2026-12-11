@@ -204,6 +204,36 @@ internal sealed class BackupLiveProgress
     /// (its path is on the shadow copy's device).</summary>
     internal int ShadowCopyErrors;
 
+    private readonly object _unreadGate = new();
+    private int _unread;
+    private readonly System.Collections.Generic.List<ResticFileError.Described> _unreadExamples = new();
+
+    /// <summary>A file or folder restic couldn't read (U375).</summary>
+    internal void NoteUnread(ResticFileError.Described file)
+    {
+        lock (_unreadGate)
+        {
+            _unread++;
+            if (_unreadExamples.Count < 3) _unreadExamples.Add(file);
+        }
+    }
+
+    /// <summary>The run's result when files couldn't be read: how many, the
+    /// first with its reason, and where the rest are; null when none were.
+    /// "232 files or folders couldn't be read, for example C:\Users\me\Searches
+    /// (the shadow copy … was gone …). The log lists each one."</summary>
+    internal string? UnreadText()
+    {
+        lock (_unreadGate)
+        {
+            if (_unread == 0) return null;
+            var first = _unreadExamples[0];
+            return _unread == 1
+                ? $"1 file or folder couldn't be read: {first.Item} ({first.Reason}). The rest of the backup is saved."
+                : $"{_unread:N0} files or folders couldn't be read, for example {first.Item} ({first.Reason}). The rest of the backup is saved; the log lists each one.";
+        }
+    }
+
     /// <summary>"checked", or "backed up" on a first backup (U280).</summary>
     private static string Verb(bool firstBackup) => firstBackup ? "backed up" : "checked";
 

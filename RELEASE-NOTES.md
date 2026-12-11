@@ -1,4 +1,10 @@
-## What's new in 1.6.6
+## What's new in 1.6.7
+
+- **Fixed: when Windows deleted a backup's shadow copy partway, Backspace didn't back up again.** It should start again at once from a new shadow copy, but it looked for the engine's "couldn't read" messages in the wrong place, so the backup ended with a warning and without the files it hadn't read yet (about half of a C: drive in one case). Windows deletes a shadow copy when the disk is too busy for it to grow in time.
+- **The log says in plain words which files couldn't be read, and why.** Each is one amber line, such as **Couldn't read C:\Users\me\Searches: the shadow copy it was read from was gone (Windows deleted it during the backup)** or **…: another program has it open**, and the run's result gives how many there were, with the first and its reason, instead of "Partial backup, some files may not have been read completely". The engine's own records show with **Verbose**.
+
+### From 1.6.6
+
 
 - **Fixed: files whose names Windows would change were not backed up as they are.** A file named `nul` was saved as Windows' null device, without its contents; a file `notes.` (a name ending in a dot or a space) was read as `notes`, and a folder named `...` as the folder holding it. Backspace's backup engine now reads and restores every name exactly as it is on disk, so these files are saved with their contents and come back with their names. Windows on ARM still uses the official engine, where 1.6.5's warning naming each `nul` file remains.
 - **A restore check of every file is faster, and says how long the whole check still needs.** It recovers up to 4,096 files or 1 GiB per run of the backup engine (was 1,024 files or 256 MiB), so an 80,000-file check on a cloud drive opens the destination about 20 times instead of about 80, at 10 seconds or more each time. The next batch now downloads while the one before it is compared, and several files are compared at once. Its time left was the seconds left in the part being downloaded ("about 9s left" for hours); it is now the whole check's, measured at its pace once it has run for a minute, for example **about 1h 5m left**. The check's log says how long each batch took to recover and to compare.
