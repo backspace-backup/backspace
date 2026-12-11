@@ -303,7 +303,7 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
     }
     /// <summary>A check's step while it recovers and compares files.</summary>
     public string CheckingLabel => $"Restoring and comparing files · {RestoredCount:N0} of {TotalFiles:N0} files"
-        + (CheckTimeLeft is { } left ? $" · about {HumanFormat.Rough(left)} left" : "");
+        + (CheckTimeLeft is { } left ? " · " + BackupLiveProgress.TimeLeft(left) : "");
     /// <summary>restic is still reading the backup from the destination: with
     /// its counts until all has arrived, without them until the first bytes
     /// are written.</summary>
@@ -318,11 +318,11 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
         ? (DownloadTotal <= 0 ? "Downloading the files to check…"
             : $"Downloading the files to check · {HumanFormat.Size(Math.Min(BytesDownloaded, DownloadTotal))} of {HumanFormat.Size(DownloadTotal)}"
               + (DownloadSpeed > 0 ? $" · {HumanFormat.Size((long)DownloadSpeed)}/s" : ""))
-            + (CheckTimeLeft is { } left ? $" · about {HumanFormat.Rough(left)} left" : "")
+            + (CheckTimeLeft is { } left ? " · " + BackupLiveProgress.TimeLeft(left) : "")
         : DownloadTotal <= 0 ? $"Downloading from {DestinationName}…"
         : $"Downloading from {DestinationName}"
             + $" · {HumanFormat.Size(Math.Min(BytesDownloaded, DownloadTotal))} of {HumanFormat.Size(DownloadTotal)}"
-            + (DownloadSpeed > 0 ? $" · {HumanFormat.Size((long)DownloadSpeed)}/s · about {HumanFormat.Rough(TimeSpan.FromSeconds(Math.Max(0, DownloadTotal - BytesDownloaded) / DownloadSpeed))} left" : "");
+            + (DownloadSpeed > 0 ? $" · {HumanFormat.Size((long)DownloadSpeed)}/s · " + BackupLiveProgress.TimeLeft(TimeSpan.FromSeconds(Math.Max(0, DownloadTotal - BytesDownloaded) / DownloadSpeed)) : "");
     public bool IsProgressIndeterminate => IsRunning && !IsPaused && ((TotalBytes == 0 && RestoredCount == 0) || (IsDownloadingFirstData && DownloadTotal <= 0));
     public double PercentComplete => TotalBytes > 0 ? Math.Clamp((double)Math.Max(BytesRestored, ProgressBytes) / TotalBytes, 0, 1)
         : TotalFiles == 0 ? 0 : Math.Clamp((double)RestoredCount / TotalFiles, 0, 1);

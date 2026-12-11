@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -18,7 +19,7 @@ namespace Backspace.Tests.Scenarios;
 /// showed the tree of every source; "Add sources…" should become "Change
 /// sources…", without a + icon, since that is what it does. Both in Edit
 /// backup settings (Advanced) and the Easy steps; with no source yet it says
-/// "Choose sources…". The tree it opens has the sources and the folders left
+/// "Add sources…". The tree it opens has the sources and the folders left
 /// out inside them ticked as saved (S138 reopens it that way).
 /// </summary>
 [Collection(ScenarioCollection.Name)]
@@ -32,12 +33,16 @@ public sealed class S141_ChangeSources : ScenarioBase
     {
         Assert.Empty(root.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "ChangeSourceFolders"));
         var texts = root.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.DoesNotContain("Add sources…", texts);
         Assert.DoesNotContain("Choose folders…", texts);
         var button = Assert.Single(root.GetVisualDescendants().OfType<Button>(), b => b.Name == "ChangeSources");
         Assert.Same(command, button.Command);
         Assert.True(button.IsEffectivelyVisible);
         Assert.Contains(label, button.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        // The pencil while it changes sources, the + while there are none to change (owner on U371).
+        var icons = button.GetVisualDescendants().OfType<PathIcon>().Where(i => i.IsEffectivelyVisible).ToList();
+        var icon = Assert.Single(icons);
+        Assert.Same(Application.Current!.FindResource(label == "Add sources…" ? "Icon.Plus" : "Icon.Edit"), icon.Data);
+        Assert.DoesNotContain(label == "Add sources…" ? "Change sources…" : "Add sources…", button.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         return button;
     }
 
@@ -57,10 +62,12 @@ public sealed class S141_ChangeSources : ScenarioBase
         ChangeButton(win, vm.AddSourceFromTreeCommand, "Change sources…");
         ctx.Snapshot(win, "advanced editor sources",
             "Edit backup settings, Sources: the two sources with Remove only, and \"Change sources…\" (pencil icon) below, beside \"Add single folder…\".");
-        // Removing every source: the button says "Choose sources…".
+        // Removing every source: the button says "Add sources…" again, with the + icon.
         vm.SourcePaths.Clear();
         await ctx.Driver.PumpAsync(100);
-        ChangeButton(win, vm.AddSourceFromTreeCommand, "Choose sources…");
+        ChangeButton(win, vm.AddSourceFromTreeCommand, "Add sources…");
+        ctx.Snapshot(win, "advanced editor no sources",
+            "Edit backup settings with no source: \"Add sources…\" with the + icon, as before U371.");
         win.Close();
 
         // Easy steps: the same.
@@ -71,6 +78,11 @@ public sealed class S141_ChangeSources : ScenarioBase
         ChangeButton(onboarding, easy.AddSourceFromTreeCommand, "Change sources…");
         ctx.Snapshot(onboarding, "easy sources",
             "Easy steps, first step: the two sources with Remove only, and \"Change sources…\" below.");
+        easy.SourceChips.Clear();
+        await ctx.Driver.PumpAsync(100);
+        ChangeButton(onboarding, easy.AddSourceFromTreeCommand, "Add sources…");
+        ctx.Snapshot(onboarding, "easy no sources",
+            "Easy steps with no source: \"Add sources…\" with the + icon.");
         onboarding.Close();
     }
 }

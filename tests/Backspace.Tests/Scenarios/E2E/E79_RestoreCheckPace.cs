@@ -77,7 +77,7 @@ public sealed class E79_RestoreCheckPace : BackupE2EBase
             while (session.IsRunning && !shown)
             {
                 await Task.Delay(200, deadline.Token); ctx.Driver.Pump();
-                if (session.CheckTimeLeft is not { } l || !Regex.IsMatch(card.RunningActivityStep, @" · about \S+( \S+)? left$")) continue;
+                if (session.CheckTimeLeft is not { } l || !Regex.IsMatch(card.RunningActivityStep, @" · (about \S+( \S+)?|under a minute) left$")) continue;
                 // The whole check at its pace so far: what is left of all the
                 // work, at the time the work done took. The batch's own time
                 // left (the old label) is far shorter while batches remain.
