@@ -1653,9 +1653,12 @@ box (Filters → Recommended, under the groups):
 - **On** (every backup set up only in Easy mode): when Backspace starts, and
   when its background service starts, each new or changed rule of a group the
   backup ticked is added to its rules, and a rule no longer recommended is
-  removed, without asking. Clicking **Advanced** turns the box off; you can
-  tick it again there.
-- **Off** (backups set up or edited in Advanced mode): the backup keeps its
+  removed, without asking. Opening **Advanced** leaves it as it is; writing
+  or changing a rule of your own in Filters turns the box off (putting your
+  rules back as they were turns it on again), and you can tick it again
+  there. Ticking groups, choosing folders, schedules and destinations leave
+  it alone.
+- **Off** (backups set up in Advanced mode, or whose own rules you changed): the backup keeps its
   rules, and its card says **New filter suggestions: Review** when changes
   concern a group it ticked. **Review** opens Filters → Recommended at **New
   filter suggestions**: each rule with its group and what it changes in this

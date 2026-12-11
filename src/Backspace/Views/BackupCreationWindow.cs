@@ -115,7 +115,7 @@ public sealed class BackupCreationWindow
                 {
                     snapshot = w.SwitchSnapshot ?? snapshot;
                     mode = BackupEditMode.Advanced;
-                    // Clicking Advanced stops automatic recommendation updates (U165).
+                    // Only seeing Advanced changes no setting (U370).
                     fromEasy = true;
                     continue;
                 }

@@ -241,8 +241,8 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             // surprises the user once their repo grows.
             BackupMaintenanceDefaults.ApplyTo(Working);
             // Set up only through Easy mode: Backspace keeps its recommended
-            // exclusions up to date without asking (U165). Opening Advanced
-            // turns this off.
+            // exclusions up to date without asking (U165). Changing a rule of
+            // its own in Advanced turns this off (U370).
             Working.AutoApplyRecommendations = true;
         }
         else
