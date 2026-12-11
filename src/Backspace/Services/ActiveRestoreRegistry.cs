@@ -70,6 +70,15 @@ public sealed class ActiveRestoreRegistry
         int filesRestored, long totalBytes, long bytesRestored,
         long downloaded = 0, long downloadTotal = 0, long? progressBytes = null) => MarshalToUi(() =>
     {
+        // Without an app (the service) this runs on the caller's thread: a
+        // check's restic run and its comparison report at once (U373).
+        lock (session) UpdateProgressCore(session, totalFiles, filesRestored, totalBytes, bytesRestored, downloaded, downloadTotal, progressBytes);
+        session.RaiseChanged();
+    });
+
+    private static void UpdateProgressCore(ActiveRestoreSession session, int totalFiles,
+        int filesRestored, long totalBytes, long bytesRestored, long downloaded, long downloadTotal, long? progressBytes)
+    {
         session.TotalFiles = Math.Max(session.TotalFiles, totalFiles);
         session.RestoredCount = filesRestored;
         var sameTotal = session.TotalBytes == totalBytes;
@@ -79,8 +88,8 @@ public sealed class ActiveRestoreRegistry
         var progressed = progressBytes ?? RestoreProgressMath.Blend(bytesRestored, totalBytes, downloaded, downloadTotal);
         session.ProgressBytes = sameTotal && progressBytes != 0 ? Math.Max(session.ProgressBytes, progressed) : progressed;
         session.RecordDownload(downloaded, downloadTotal);
-        session.RaiseChanged();
-    });
+        session.RecordWork();
+    }
 
     /// <summary>Names the temporary folder the restore writes into, or clears
     /// it once the engine has finished with it (U154).</summary>
@@ -268,6 +277,33 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
         DownloadSpeed = now - first.Tick >= 2_000 ? (BytesDownloaded - first.Bytes) * 1000d / (now - first.Tick) : DownloadSpeed;
         if (DownloadTotal == 0) DownloadSpeed = 0;
     }
+    /// <summary>How much of a check is done, between 0 and 1: its bytes and
+    /// its files count half each. A batch of many small files takes about as
+    /// long as one of a few large ones, so bytes alone left an 80,000-file
+    /// check at 30% for an hour of small files (U373).</summary>
+    internal double WorkDone => (TotalBytes > 0 ? Math.Clamp((double)Math.Max(BytesRestored, ProgressBytes) / TotalBytes, 0, 1) : 0) / 2
+        + (TotalFiles > 0 ? Math.Clamp((double)RestoredCount / TotalFiles, 0, 1) : 0) / 2;
+    private (long Tick, double Work)? _workStart;
+    private TimeSpan? _checkTimeLeft;
+    /// <summary>The time a check still needs, all of it: what is left at the
+    /// pace since it started or resumed. Null until it has been measured for
+    /// a minute. The time left of the restic run under way (one batch) said
+    /// "about 9s left" through hours of checking (U373).</summary>
+    public TimeSpan? CheckTimeLeft => IsTestRestore && IsRunning && !IsPaused ? _checkTimeLeft : null;
+    internal void RecordWork(long? nowTick = null)
+    {
+        var now = nowTick ?? Environment.TickCount64;
+        // A pause stops the clock: the pace restarts from the resume.
+        if (!IsTestRestore || IsPaused || IsPausing || TotalFiles == 0) { _workStart = null; _checkTimeLeft = null; return; }
+        var work = WorkDone;
+        if (_workStart is not { } start || work < start.Work) { _workStart = (now, work); _checkTimeLeft = null; return; }
+        var seconds = (now - start.Tick) / 1000d;
+        var gained = work - start.Work;
+        _checkTimeLeft = seconds >= 60 && gained > 0 ? TimeSpan.FromSeconds(Math.Min((1 - work) * seconds / gained, TimeSpan.FromDays(365).TotalSeconds)) : null;
+    }
+    /// <summary>A check's step while it recovers and compares files.</summary>
+    public string CheckingLabel => $"Restoring and comparing files · {RestoredCount:N0} of {TotalFiles:N0} files"
+        + (CheckTimeLeft is { } left ? $" · about {HumanFormat.Rough(left)} left" : "");
     /// <summary>restic is still reading the backup from the destination: with
     /// its counts until all has arrived, without them until the first bytes
     /// are written.</summary>
@@ -275,10 +311,16 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
         && (DownloadTotal > 0 ? BytesDownloaded < DownloadTotal : IsDownloadingFirstData);
     /// <summary>A check names no destination here: its card already shows
     /// where it reads from, and its session spans every destination.
-    /// "Downloading from Google Drive · 120 MB of 400 MB · 2.1 MB/s · about 2m left".</summary>
-    public string DownloadingLabel => DownloadTotal <= 0
-        ? (IsTestRestore ? "Downloading the files to check…" : $"Downloading from {DestinationName}…")
-        : (IsTestRestore ? "Downloading the files to check" : $"Downloading from {DestinationName}")
+    /// "Downloading from Google Drive · 120 MB of 400 MB · 2.1 MB/s · about 2m left".
+    /// A check downloads one batch at a time: its time left is the whole
+    /// check's (<see cref="CheckTimeLeft"/>), never the batch's (U373).</summary>
+    public string DownloadingLabel => IsTestRestore
+        ? (DownloadTotal <= 0 ? "Downloading the files to check…"
+            : $"Downloading the files to check · {HumanFormat.Size(Math.Min(BytesDownloaded, DownloadTotal))} of {HumanFormat.Size(DownloadTotal)}"
+              + (DownloadSpeed > 0 ? $" · {HumanFormat.Size((long)DownloadSpeed)}/s" : ""))
+            + (CheckTimeLeft is { } left ? $" · about {HumanFormat.Rough(left)} left for the whole check" : "")
+        : DownloadTotal <= 0 ? $"Downloading from {DestinationName}…"
+        : $"Downloading from {DestinationName}"
             + $" · {HumanFormat.Size(Math.Min(BytesDownloaded, DownloadTotal))} of {HumanFormat.Size(DownloadTotal)}"
             + (DownloadSpeed > 0 ? $" · {HumanFormat.Size((long)DownloadSpeed)}/s · about {HumanFormat.Rough(TimeSpan.FromSeconds(Math.Max(0, DownloadTotal - BytesDownloaded) / DownloadSpeed))} left" : "");
     public bool IsProgressIndeterminate => IsRunning && !IsPaused && ((TotalBytes == 0 && RestoredCount == 0) || (IsDownloadingFirstData && DownloadTotal <= 0));

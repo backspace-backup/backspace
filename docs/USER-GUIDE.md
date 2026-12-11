@@ -1003,7 +1003,11 @@ about 2m left**. The bar counts half for what has arrived and half for what has
 been written, so it moves from the start and ends when the last file is in
 place. After **Pause** and **Resume** the amounts start again from what is
 left; the bar doesn't go back. A restore check says **Downloading the files to
-check · …**. On Windows on ARM, the engine doesn't report what it downloads:
+check · …**; the time it gives is the whole check's, not the part being
+downloaded: **about 1h 5m left for the whole check**. It appears once the check
+has run for a minute, at the pace measured since it started (or since
+**Resume**), counting the files checked as much as their size, since many
+small files take about as long as a few large ones. On Windows on ARM, the engine doesn't report what it downloads:
 until the first files are written, the bar moves without amounts, then shows
 the percentage written.
 Restore checks don't show it; they check copies in Backspace's own folder.
@@ -1234,9 +1238,14 @@ you, and impossible for Backspace to delete. Restoring your files keeps their
 saved permissions. If Windows still refuses to delete a temporary copy for
 two minutes, Backspace stops waiting and says where it was left; a file
 another program has open is waited for as long as it takes. Copies are
-removed after each batch of up to 128 files or 256 MiB; a larger file is
-handled alone. Before each batch, Backspace checks for space for two copies
-plus 64 MiB of reserve. Original files are never replaced.
+removed after each batch of up to 4,096 files or 1 GiB (less when the disk
+has less than 6 GiB free); a larger file is handled alone. Each batch is one
+run of the engine, which opens the destination again: on a cloud drive that
+alone takes 10 seconds or more. The next batch is downloaded while the one
+before it is compared, and several files of a batch are compared at once.
+The check's log says how long each batch took to recover and to compare.
+Before each batch, Backspace checks for space for two copies plus 64 MiB of
+reserve. Original files are never replaced.
 
 A data check's sample is an approximate budget: restic selects whole packs,
 at least one when data exists. Metadata and retries add traffic, and cloud

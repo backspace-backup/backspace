@@ -451,7 +451,11 @@ data coverage.
 
 `TestRestoreService` owns manual and optional automatic sample/full checks independently
 of backup cards and navigation. `BackupVerifier` uses the production restore
-service for bounded batches and checks recovered file sizes. Restic validates
+service for bounded batches (up to 4,096 files or 1 GiB, fewer bytes on a
+nearly full disk) and checks recovered file sizes. Batch N+1 is recovered while
+batch N is compared, a few files at a time; only one restic run and one
+comparison are under way, and the publication record is released only between
+them (U373). Restic validates
 the saved data it reads. `TestRestoreOptions.CompareOriginals` defaults to false;
 when explicitly enabled, the verifier also compares recovered bytes with
 originals that have the recorded size and modification date. Those properties

@@ -788,71 +788,134 @@ public sealed class BackupVerifier
         // restore: each is judged by itself, never restored (U368).
         foreach (var special in files.Where(f => f.Special is not null && !done.Contains(f.Path)))
             results.Add(SavedWithoutContents(special, sourcePath) with { SourcePath = sourcePath, DestinationName = dest.Name });
-        foreach (var batch in VerificationBatches(files.Where(f => f.Special is null && !done.Contains(f.Path))))
+        var compareOriginals = context?.Journal.Options.CompareOriginals ?? true;
+        // A batch is compared while the next one is recovered (U373): restic
+        // opening the storage and downloading no longer waits for the
+        // comparison, nor the comparison for them. Only one restic run and one
+        // comparison are under way at a time; their files are distinct.
+        Task? comparing = null;
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            if (context?.Control is not null)
-            {
-                context.Control.ContinueNextBatch();
-                await context.Control.WaitWhilePausedAsync(ct);
-            }
-            context?.Phase($"{dest.Name} · recovering {batch.Length:N0} files from {sourcePath}");
-            if (context is not null)
-            {
-                // Restore staging and publication can briefly hold two copies.
-                var required = checked(batch.Sum(f => Math.Max(0, f.SizeBytes)) * 2 + 64L * 1024 * 1024);
-                var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(verifyRoot))!);
-                if (drive.AvailableFreeSpace < required)
-                    throw new IOException($"Not enough temporary space to test this batch. It needs about {required / 1048576d:N0} MiB free. Free some space, then run the restore check again.");
-            }
-            var request = new RestoreRequest
-            {
-                Control = context?.Control,
-                ProgressObserver = context is null ? null : p => context.PublishProgress(p.BytesRestored, p.ProgressBytes, p.BytesDownloaded, p.DownloadTotal),
-                MaintenanceLeaseHeld = true,
-                ShowInRegistry = false,
-                // Temporary copies, read then deleted: never their saved permissions (U219).
-                FolderPermissions = true,
-                Backup = backup, SourcePath = sourcePath, Destination = dest,
-                StorageName = storageName, Revision = revision, SnapshotId = snapshotId,
-                Files = batch.Select(f => f.Path).ToList(), TargetPath = verifyRoot,
-                Overwrite = true, PreserveStructure = true,
-                Threads = Math.Max(1, backup.Threads == 0 ? 4 : backup.Threads),
-            };
-            var outcome = await _restore.RunAsync(request, ct);
-            ct.ThrowIfCancellationRequested();
-            context?.Control?.ContinueNextBatch();
-            var compareOriginals = context?.Journal.Options.CompareOriginals ?? true;
-            context?.Phase(compareOriginals
-                ? $"{dest.Name} · comparing recovered files with eligible originals"
-                : $"{dest.Name} · checking recovered files");
-            foreach (var file in batch)
+            var batchBytes = BatchBytesFor(FreeBytes(verifyRoot));
+            foreach (var batch in VerificationBatches(files.Where(f => f.Special is null && !done.Contains(f.Path)), batchBytes))
             {
                 ct.ThrowIfCancellationRequested();
-                if (context?.Control is not null) await context.Control.WaitWhilePausedAsync(ct);
-                results.Add(await Task.Run(() => VerifyOneFile(file, sourcePath, verifyRoot, outcome, ct, compareOriginals), ct));
-                var restored = SafeVerificationPath(verifyRoot, file.Path);
-                try { File.Delete(restored); }
-                catch (Exception ex) { _log.Debug(ex, "Could not remove verified scratch file"); }
+                if (context?.Control is not null)
+                {
+                    context.Control.ContinueNextBatch();
+                    await context.Control.WaitWhilePausedAsync(ct);
+                }
+                context?.Phase($"{dest.Name} · recovering {batch.Length:N0} files from {sourcePath}");
+                if (context is not null)
+                {
+                    // Restore staging and publication can briefly hold two copies.
+                    var required = checked(batch.Sum(f => Math.Max(0, f.SizeBytes)) * 2 + 64L * 1024 * 1024);
+                    if (FreeBytes(verifyRoot) < required)
+                        throw new IOException($"Not enough temporary space to test this batch. It needs about {required / 1048576d:N0} MiB free. Free some space, then run the restore check again.");
+                }
+                var request = new RestoreRequest
+                {
+                    Control = context?.Control,
+                    ProgressObserver = context is null ? null : p => context.BatchProgress(p.BytesRestored, p.ProgressBytes, p.BytesDownloaded, p.DownloadTotal),
+                    MaintenanceLeaseHeld = true,
+                    ShowInRegistry = false,
+                    // Temporary copies, read then deleted: never their saved permissions (U219).
+                    FolderPermissions = true,
+                    Backup = backup, SourcePath = sourcePath, Destination = dest,
+                    StorageName = storageName, Revision = revision, SnapshotId = snapshotId,
+                    Files = batch.Select(f => f.Path).ToList(), TargetPath = verifyRoot,
+                    Overwrite = true, PreserveStructure = true,
+                    Threads = Math.Max(1, backup.Threads == 0 ? 4 : backup.Threads),
+                };
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var outcome = await _restore.RunAsync(request, ct);
+                var recovered = clock.Elapsed;
+                ct.ThrowIfCancellationRequested();
+                context?.Control?.ContinueNextBatch();
+                // The batch before this one: compared, checkpointed. Its copies
+                // are removed, and no restic run publishes now (U373).
+                if (comparing is not null) { var previous = comparing; comparing = null; await previous; }
+                if (context?.Control is { } control) await Task.Run(control.ReleaseVerifiedBatch).ConfigureAwait(false);
+                context?.BatchStarting();
+                comparing = Task.Run(() => CompareBatchAsync(batch, outcome, recovered, clock));
             }
+            if (comparing is not null)
+            {
+                context?.Phase(compareOriginals
+                    ? $"{dest.Name} · comparing recovered files with eligible originals"
+                    : $"{dest.Name} · checking recovered files");
+                var last = comparing; comparing = null; await last;
+                if (context?.Control is { } control) await Task.Run(control.ReleaseVerifiedBatch).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            // A restic run that failed or was stopped: the comparison under
+            // way ends before the scratch folder is removed.
+            if (comparing is not null)
+                try { await comparing.ConfigureAwait(false); }
+                catch (Exception ex) { _log.Debug(ex, "A batch's comparison ended with the check"); }
+        }
+        return results;
+
+        async Task CompareBatchAsync(RevisionFile[] batch, RestoreOutcome outcome, TimeSpan recovered, System.Diagnostics.Stopwatch clock)
+        {
+            var compareClock = System.Diagnostics.Stopwatch.StartNew();
+            // Several files at once: a batch of small files waited on one
+            // file's reads at a time (U373). Results keep the batch's order.
+            var checkedFiles = new FileVerifyResult[batch.Length];
+            await Parallel.ForEachAsync(Enumerable.Range(0, batch.Length),
+                new ParallelOptions { MaxDegreeOfParallelism = CompareParallelism, CancellationToken = ct }, async (i, token) =>
+                {
+                    if (context?.Control is not null) await context.Control.WaitWhilePausedAsync(token);
+                    var file = batch[i];
+                    checkedFiles[i] = VerifyOneFile(file, sourcePath, verifyRoot, outcome, token, compareOriginals);
+                    try { File.Delete(SafeVerificationPath(verifyRoot, file.Path)); }
+                    catch (Exception ex) { _log.Debug(ex, "Could not remove verified scratch file"); }
+                }).ConfigureAwait(false);
+            results.AddRange(checkedFiles);
             if (outcome.TerminalStatus == RestoreTerminalStatus.Cancelled)
                 throw new OperationCanceledException("Restore check stopped.", ct);
             if (outcome.TerminalStatus is RestoreTerminalStatus.Error or RestoreTerminalStatus.Warning)
                 results.Add(new FileVerifyResult(OperationRow, 0, 0, FileVerifyStatus.RestoreFailed,
                     outcome.ErrorMessage ?? $"The restore engine returned {outcome.TerminalStatus}."));
             if (cell is not null) context!.Checkpoint(cell, results);
-            // These copies have been checked and removed. Do not retain one
-            // publication record per file for a multi-day full verification.
-            if (context?.Control is { } control) await Task.Run(control.ReleaseVerifiedBatch).ConfigureAwait(false);
+            // Where a batch's time goes, in the check's log (U373).
+            try
+            {
+                _engine.RaiseLineWritten(FormattableString.Invariant(
+                    $"[backspace] restore check batch: {batch.Length:N0} files, {batch.Sum(f => Math.Max(0, f.SizeBytes)) / 1048576d:N1} MiB · recovered in {recovered.TotalSeconds:N1} s · compared in {compareClock.Elapsed.TotalSeconds:N1} s"));
+            }
+            catch (Exception ex) { _log.Debug(ex, "Batch timing line failed"); }
         }
-        return results;
+    }
+
+    /// <summary>Files compared at once within a batch (U373).</summary>
+    internal static int CompareParallelism => Math.Clamp(Environment.ProcessorCount, 1, 4);
+
+    private static long FreeBytes(string folder)
+    {
+        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace; }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return MaxBatchBytes * 8; }
     }
 
     /// <summary>Files per restic restore. Each restore opens the storage again
-    /// (about 45 s on the owner's Google Drive), so 128 per call made a
-    /// 5,209-file sample take about 35 minutes (U183). The patterns go in an
-    /// include file, so a longer list costs no command-line length.</summary>
-    internal const int MaxFilesPerBatch = 1024;
+    /// (about 45 s on the owner's Google Drive; 8 to 18 s on OneDrive for a
+    /// small repository, U373), so 128 per call made a 5,209-file sample take
+    /// about 35 minutes (U183), and 1,024 per call kept an 80,000-file check
+    /// on OneDrive restarting restic every minute (U373). The patterns go in
+    /// an include file, so a longer list costs no command-line length; restic
+    /// compares each entry it reads with every pattern, so a much longer list
+    /// costs seconds of its own.</summary>
+    internal const int MaxFilesPerBatch = 4096;
+
+    /// <summary>The most a batch recovers at once (U373; was 256 MiB).</summary>
+    internal const long MaxBatchBytes = 1L << 30;
+
+    /// <summary>A batch's bytes for this much free space: a batch can hold two
+    /// copies while it is published, beside the batch being compared.</summary>
+    internal static long BatchBytesFor(long freeBytes)
+        => Math.Clamp((freeBytes - 64L * 1024 * 1024) / 6, 64L * 1024 * 1024, MaxBatchBytes);
 
     /// <summary>The row a batch adds when its restore reported a problem;
     /// not a file.</summary>
@@ -942,9 +1005,8 @@ public sealed class BackupVerifier
               + "Recovered with the size the backup recorded, so not failures; the log lists them with their dates and sizes.";
     }
 
-    internal static IEnumerable<RevisionFile[]> VerificationBatches(IEnumerable<RevisionFile> files)
+    internal static IEnumerable<RevisionFile[]> VerificationBatches(IEnumerable<RevisionFile> files, long limit = MaxBatchBytes)
     {
-        const long limit = 256L * 1024 * 1024;
         var batch = new List<RevisionFile>(); long bytes = 0;
         foreach (var file in files)
         {
