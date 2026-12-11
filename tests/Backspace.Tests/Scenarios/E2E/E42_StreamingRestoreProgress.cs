@@ -111,7 +111,9 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         while (!run.IsCompleted) { states.Add(Shown(live)); await Task.Delay(50, deadline.Token); ctx.Driver.Pump(); }
         // Backspace's restic (all but Windows on ARM) says what it has downloaded (patch 0006).
         if (!(OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64))
-            Assert.Contains(states, s => s.StartsWith("downloading ", StringComparison.Ordinal));
+            Assert.True(states.Any(s => s.StartsWith("downloading ", StringComparison.Ordinal)),
+                $"No download state shown; seen: {string.Join("; ", states)}; restic reported (test clock {clock.Elapsed.TotalSeconds:0.0}s): "
+                + (reported.TryGetValue(target, out var heard) ? string.Join(", ", heard.Take(20)) : "nothing"));
         ctx.Report.RecordNote("What the restore showed", "While restic downloaded, the bar showed how much had arrived and the line said "
             + $"\"Downloading from {dest.Name} · … of …\"; then the percentage (U357). Seen: " + string.Join("; ", states.Distinct()));
         var result = await run;
