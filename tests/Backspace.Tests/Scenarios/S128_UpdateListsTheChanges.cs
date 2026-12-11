@@ -42,7 +42,7 @@ public sealed class S128_UpdateListsTheChanges : ScenarioBase
         var after = await Offer(ctx, notes, "v" + version, "after-changes-listed",
             $"After: under Update to {version}, 'What's new in {version}' with its changes, then 'From' each earlier version with theirs.");
         Assert.StartsWith("## What's new in " + version, after);
-        Assert.Contains("### From 1.1.87", after);
+        Assert.Contains("### From ", after);   // each earlier version kept in the notes (U377 cut them to the latest few)
         Assert.Contains("- **", after);
     }
 

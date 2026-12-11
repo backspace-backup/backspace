@@ -118,7 +118,8 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         Assert.Equal(BackupRunStatus.Failed, mismatch.Status);
         Assert.Contains("Files recovered successfully", mismatch.Summary);
         Assert.Contains("does not establish which copy changed", mismatch.Summary);
-        ServiceLocator.Config.Update(c => c.Backups[0].Checks.RemoveAll(x => x.Kind == CheckKind.TestRestore));
+        // The restore check stays scheduled: a structure check passing does not clear its
+        // failure (U381: only every scheduled check passing since does).
         var shallow = await ServiceLocator.Orchestrator.RunCheckAsync(saved, saved.Checks.First(c => c.Kind == CheckKind.Structure), deadline.Token);
         Assert.Equal(BackupRunStatus.Success, shallow.Status);
         await ctx.Driver.PumpAsync(300); card = cards.Cards.Single(); Assert.Equal("fail", card.VerifyClass);
@@ -129,7 +130,7 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         ctx.Snapshot(history, "failed-comparison-in-history", "The failed restore comparison and later successful repository check remain separate dated results."); history.Close();
         File.WriteAllText(changed, "original bytes"); File.SetLastWriteTimeUtc(changed, stamp);
         // A test restore after each backup (U179): its own check, run right after the backup ends.
-        ServiceLocator.Config.Update(c => c.Backups[0].Checks.Add(new BackupCheck { Kind = CheckKind.TestRestore, SamplePercent = 100, MaximumBytes = 0, Schedule = null }));
+        ServiceLocator.Config.Update(c => { c.Backups[0].Checks.RemoveAll(x => x.Kind == CheckKind.TestRestore); c.Backups[0].Checks.Add(new BackupCheck { Kind = CheckKind.TestRestore, SamplePercent = 100, MaximumBytes = 0, Schedule = null }); });
         // Hold the real automatic comparison at a pause checkpoint so the
         // native-card entry point can be exercised while its parent run owns it.
         ActiveRestoreSession? inlineSession = null;

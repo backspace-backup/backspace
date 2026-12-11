@@ -234,8 +234,12 @@ public sealed class BackupRemoval
         catch (JsonException ex)
         {
             // Never discard the record: keep the unreadable copy for support.
-            _log.Error(ex, "pending-removals.json is unreadable; it was kept as pending-removals.unreadable.json");
-            try { File.Copy(_path, Path.ChangeExtension(_path, ".unreadable.json"), overwrite: false); } catch { }
+            // An earlier unreadable copy is kept too: this one gets the time in
+            // its name (U378 audit), where the copy used to be skipped.
+            var kept = Path.ChangeExtension(_path, ".unreadable.json");
+            if (File.Exists(kept)) kept = Path.ChangeExtension(_path, ".unreadable." + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + ".json");
+            _log.Error(ex, "pending-removals.json is unreadable; it was kept as {Copy}", kept);
+            try { File.Copy(_path, kept, overwrite: false); } catch (Exception copyEx) { _log.Warning(copyEx, "Keeping the unreadable copy failed"); }
             return new();
         }
     }

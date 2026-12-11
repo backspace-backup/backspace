@@ -41,8 +41,17 @@ internal static class DuplicacyFilterTranslator
     /// <summary>One Duplicacy line of a contiguous run of filter lines.</summary>
     internal sealed record Line(bool Include, bool CaseInsensitive, string Regex, string Source);
 
-    internal static bool IsDuplicacyLine(string line) =>
-        line.StartsWith("e:", StringComparison.Ordinal) || line.StartsWith("i:", StringComparison.Ordinal);
+    /// <summary>A Duplicacy <c>e:</c>/<c>i:</c> line. One where a slash, or a
+    /// backslash and a letter that is no regex escape, follows is a restic rule
+    /// for drive E: or I: (<c>e:/Movies</c>, <c>i:\VMs\*</c>), never rewritten
+    /// (U378 audit): Duplicacy paths never start with a slash.</summary>
+    internal static bool IsDuplicacyLine(string line)
+    {
+        if (!line.StartsWith("e:", StringComparison.Ordinal) && !line.StartsWith("i:", StringComparison.Ordinal)) return false;
+        if (line.Length > 2 && line[2] == '/') return false;
+        if (line.Length > 3 && line[2] == '\\' && char.IsLetter(line[3]) && !"dDsSwWbBAzpPQEntrfvax".Contains(line[3])) return false;
+        return true;
+    }
 
     internal static Line Parse(string line)
     {

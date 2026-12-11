@@ -539,7 +539,7 @@ public partial class MainWindow : Window
     /// update itself stops it, which interrupts its runs the same way.</summary>
     internal static async System.Threading.Tasks.Task StopWorkForUpdateAsync()
     {
-        if (HasAnyRunningOperation()) AppLogger.For<MainWindow>().Information("Stopping what runs for the update; backups resume after it");
+        if (HasAnyRunningOperation()) AppLogger.For<MainWindow>().Information("Stopping the running backups to install an update; they continue after it");
         ScheduleLoop.HeldForUpdate = true;
         CancelEverything(RunRecord.InterruptedForUpdateReason);
 #if WINDOWS

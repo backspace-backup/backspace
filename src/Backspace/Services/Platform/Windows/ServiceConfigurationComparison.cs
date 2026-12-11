@@ -17,8 +17,13 @@ internal static class ServiceConfigurationComparison
         if (source.Length is <= 0 or > ServiceRunAuthorization.MaximumApprovalBytes)
             throw new InvalidDataException("The saved backup settings could not be checked.");
         SkipByteOrderMark(source);
-        return JsonSerializer.Deserialize<AppConfig>(source, ServiceRunAuthorization.Tolerant)
-            ?? throw new InvalidDataException("The saved backup settings are missing.");
+        // Through the same check as the window (U378 audit): settings this
+        // version can't use are refused (as InvalidDataException, so nothing runs),
+        // an older format is read as brought up to date.
+        using var reader = new StreamReader(source);
+        try { return SettingsMigrations.Read(reader.ReadToEnd(), ServiceRunAuthorization.Tolerant).Config; }
+        catch (JsonException ex) { throw new InvalidDataException("The saved backup settings could not be read.", ex); }
+        catch (SettingsMigrations.RefusedException ex) { throw new InvalidDataException(ex.Message, ex); }
     }
 
     /// <summary>The app saves by replacing the file, which keeps the old one as
