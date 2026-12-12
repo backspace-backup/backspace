@@ -342,6 +342,11 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>The run asked for (Open log, a notification) while the list
+    /// may not have it yet: the window's copy of the history can be a moment
+    /// old (U383). A reload meanwhile selects it once it's in.</summary>
+    private string? _wantedRunId;
+
     /// <summary>A notification refers to its own run even if a newer run has finished.</summary>
     public async void SelectRunById(string backupId, string runId)
     {
@@ -349,18 +354,23 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         // 30 November 2026), so the whole body is guarded.
         try
         {
+            _wantedRunId = runId;
             SelectBackupById(backupId);
             ReloadHistoryForSelected();
             SelectedRun = History.FirstOrDefault(r => r.Id == runId);
-            if (SelectedRun is not null) return;
+            if (SelectedRun is not null) { _wantedRunId = null; return; }
             var selectedBackup = SelectedBackup;
-            var generation = _logLoadGen;
+            // Read from the file itself, off the window's thread.
             var archived = await Task.Run(() => ServiceLocator.Logs.LoadTimelineByBackupId(backupId).FirstOrDefault(r => r.Id == runId));
-            if (archived is null || generation != _logLoadGen || SelectedBackup != selectedBackup) return;
-            History.Add(archived);
-            SelectedRun = archived;
+            // Something else was asked for meanwhile: leave it.
+            if (_wantedRunId != runId || SelectedBackup != selectedBackup) return;
+            _wantedRunId = null;
+            if (archived is null) return;
+            // A reload meanwhile may have brought it in.
+            if (History.FirstOrDefault(r => r.Id == runId) is not { } listed) History.Add(listed = archived);
+            SelectedRun = listed;
         }
-        catch (Exception ex) { _log.Warning(ex, "Could not open archived run {RunId}", runId); }
+        catch (Exception ex) { _wantedRunId = null; _log.Warning(ex, "Could not open archived run {RunId}", runId); }
     }
 
     public LogsViewModel()
@@ -434,7 +444,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         if (_disposed) return;
         if (UpdateServiceRun())
         {
-            var showingLive = SelectedRun is null;
+            var showingLive = SelectedRun is null && _wantedRunId is null;
             ReloadHistoryForSelected();
             if (showingLive) SelectedRun = null;
             PickWantedLiveRun();
@@ -917,7 +927,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     private void ReloadHistoryForSelected()
     {
         if (string.IsNullOrEmpty(SelectedBackup)) return;
-        var previouslySelectedRunId = SelectedRun?.Id;
+        var previouslySelectedRunId = _wantedRunId ?? SelectedRun?.Id;
         // Clearing the list makes the run picker clear the selection for a
         // moment; that is not the reader choosing live output (U176).
         _reloadingHistory = true;
