@@ -78,6 +78,19 @@ jobs:
           [ "$running" = 1 ] || { echo "Backspace did not stay open"; exit 1; }
           test -d "$dir/Backspace.config" || { echo "No settings folder beside the app"; exit 1; }
           test ! -e "$dir/Backspace.app/Contents/MacOS/Backspace.config"
+          # U386: a real backup and restore with the published program, which
+          # downloads restic and rclone on first use and checks them against
+          # the SHA-256 built into it (1.7.0 and earlier had no such list on
+          # Linux and macOS, so no backup could run).
+          files="$(mktemp -d)"; vault="$(mktemp -d)"; back="$(mktemp -d)"
+          echo "kept" > "$files/letter.txt"
+          printf %s "{\"name\":\"Check\",\"kind\":\"LocalFolder\",\"pathOrSubpath\":\"$vault/repo\"}" > "$dir/destination.json"
+          printf %s "{\"name\":\"check\",\"sourcePaths\":[\"$files\"],\"targets\":[{\"destinationId\":\"Check\"}],\"useVss\":false,\"vssDisabledAcknowledged\":true}" > "$dir/backup.json"
+          "$exe" --add-destination "$dir/destination.json" < /dev/null
+          "$exe" --add-backup "$dir/backup.json" < /dev/null
+          "$exe" --run check || { find "$dir/Backspace.config/logs" -name "*.log" -exec tail -n 60 {} +; exit 1; }
+          "$exe" --restore check --to "$back" < /dev/null
+          find "$back" -name letter.txt | grep -q . || { echo "letter.txt was not restored"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.rid }}

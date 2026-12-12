@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Backspace.Services;
@@ -246,6 +247,25 @@ public sealed class EngineInstallationTests
             }
         }
         finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    /// <summary>U386: the program built on this system carries the list of
+    /// its engines with their SHA-256, under this system's file names.
+    /// Without it, a release looks for restic beside the program and no
+    /// backup runs (Linux and macOS 1.7.0 and earlier, whose build wrote the
+    /// list only for restic.exe and rclone.exe).</summary>
+    [Fact]
+    public void The_program_carries_its_engines_list_on_every_system()
+    {
+        var manifest = EngineInstallation.Current;
+        Assert.NotNull(manifest);
+        Assert.Equal(EngineInstallation.Names.Order(StringComparer.Ordinal), manifest!.Files.Keys.Order(StringComparer.Ordinal));
+        Assert.All(manifest.Files.Values, hash => Assert.Equal(64, hash.Length));
+        Assert.NotNull(manifest.Engines);
+        Assert.StartsWith("v", manifest.Engines!["rclone"], StringComparison.Ordinal);
+        // Its file names name this system's engines: restic.exe never stands
+        // for Linux's restic, nor restic for Windows' restic.exe.
+        Assert.DoesNotContain(manifest.Files.Keys, k => k.EndsWith(".exe", StringComparison.Ordinal) != OperatingSystem.IsWindows());
     }
 
     [Fact]
