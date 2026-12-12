@@ -280,7 +280,10 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
 
     private void OnServiceHistoryTick(object? sender, EventArgs e)
     {
-        foreach (var card in Cards) _logs.RefreshBackgroundHistory(card.Id);
+        // Off the window's thread: listing and reading the history files
+        // waited on Windows' shadow copies and froze the window (U296).
+        var ids = Cards.Select(c => c.Id).ToArray();
+        _ = Task.Run(() => _logs.CheckForChanges(ids));
     }
 
     private void OnCheckAgeTick(object? sender, EventArgs e)

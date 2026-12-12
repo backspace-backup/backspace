@@ -36,6 +36,14 @@ internal static class RunHistoryFile
     internal static void Write(string path, List<RunRecord> records, JsonSerializerOptions options,
         Action<string, string, string>? replace = null)
     {
+        // Whatever happens, the window's copies of the history are reread (U296).
+        try { WriteCore(path, records, options, replace); }
+        finally { LogStore.HistoryChanged(); }
+    }
+
+    private static void WriteCore(string path, List<RunRecord> records, JsonSerializerOptions options,
+        Action<string, string, string>? replace)
+    {
         var recoveries = RecoveryFiles(path).ToArray();
         var latest = recoveries.Select(p => Sequence(path, p)).DefaultIfEmpty(0).Max();
         var sequence = Math.Max(DateTime.UtcNow.Ticks, checked(latest + 1));
