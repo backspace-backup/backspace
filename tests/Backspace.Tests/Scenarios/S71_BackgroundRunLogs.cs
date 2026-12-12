@@ -45,6 +45,10 @@ public sealed class S71_BackgroundRunLogs : ScenarioBase
         // "[Destinations]" history sorts first and would be selected instead.
         vm.SelectedBackup = backup.Name;
         await ctx.Driver.PumpAsync(50);
+        // The window may first show its copy of the history from a moment
+        // ago and reload once the fresh read is in (U383); under a full
+        // suite that read can take longer than the window waits.
+        Assert.True(ctx.Driver.WaitFor(() => vm.History.Any(r => r.Id == first.Id)), "The Logs page never showed the first run.");
         var picker = view.FindControl<ComboBox>("RunPicker")!;
         picker.SelectedItem = vm.History.Single(r => r.Id == first.Id);
         for (var n = 0; n < 50 && !vm.DisplayText.Contains("older background"); n++) await ctx.Driver.PumpAsync(20);

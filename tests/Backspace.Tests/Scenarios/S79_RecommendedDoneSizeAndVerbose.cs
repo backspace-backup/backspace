@@ -155,6 +155,10 @@ public sealed class S79_RecommendedDoneSizeAndVerbose : ScenarioBase
         var view = host.GetVisualDescendants().OfType<LogsView>().Single();
         view.FindControl<ComboBox>("BackupPicker")!.SelectedItem = ran.Name;
         await ctx.Driver.PumpAsync(300);
+        // The window may first show its copy of the history from a moment
+        // ago and reload once the fresh read is in (U383); under a full
+        // suite that read can take longer than the window waits.
+        Assert.True(ctx.Driver.WaitFor(() => main.Logs.SelectedRun?.Id == record.Id), "The Logs page never selected the run.");
         Assert.Equal(record.Id, main.Logs.SelectedRun?.Id);
         Assert.True(ctx.Driver.WaitFor(() => main.Logs.DisplayText.Contains("[recap]")));
         var verbose = view.FindControl<CheckBox>("VerboseLog")!;
