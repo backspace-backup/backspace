@@ -203,7 +203,7 @@ public class ScreenshotTests
             {
                 Name = "Dropbox — personal",
                 Kind = DestinationKind.DropboxAppScoped,
-                PathOrSubpath = "duplicacy-store",
+                PathOrSubpath = "backspace-store",
             });
             cfg.Destinations.Add(new Destination
             {
@@ -283,7 +283,7 @@ public class ScreenshotTests
             {
                 Name = "Dropbox — personal",
                 Kind = DestinationKind.DropboxAppScoped,
-                PathOrSubpath = "duplicacy-store",
+                PathOrSubpath = "backspace-store",
             });
             cfg.Destinations.Add(new Destination
             {

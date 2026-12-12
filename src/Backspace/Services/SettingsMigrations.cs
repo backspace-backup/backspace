@@ -28,7 +28,7 @@ namespace Backspace.Services;
 /// <para>Additions that older settings simply lack (a new setting with a
 /// default) need no step: reading fills the default. The conversions
 /// <see cref="ConfigStore"/> already makes as it reads (older notification
-/// settings, Duplicacy filters, recommended exclusions) stay where they are.</para>
+/// settings, recommended exclusions) stay where they are.</para>
 /// </summary>
 internal static class SettingsMigrations
 {

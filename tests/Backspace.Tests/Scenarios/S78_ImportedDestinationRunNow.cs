@@ -12,8 +12,8 @@ using Xunit;
 namespace Backspace.Tests.Scenarios;
 
 /// <summary>
-/// U082: an imported Duplicacy backup to Dropbox has no sign-in and no storage
-/// password yet. Run now opens that destination with a note saying what to
+/// U082: a backup to Dropbox whose destination was added without its sign-in
+/// or storage password (by a script or an import). Run now opens that destination with a note saying what to
 /// finish, instead of starting a run that fails four times on restic's
 /// "an empty password is not allowed".
 /// </summary>

@@ -44,14 +44,14 @@ public static class PickerExclusions
             if (trimmed.Contains('\\')) return null;
             folder = trimmed.TrimEnd('/');
             if (folder.Length < 2) return null;
-            rule = (DuplicacyFilterConverter.EscapeNames(folder) + "/").Replace("$", "$$");
+            rule = (FilterTranslator.EscapeNames(folder) + "/").Replace("$", "$$");
         }
         else
         {
             var path = trimmed.Replace('\\', '/').TrimEnd('/');
             if (path.Length < 4 || path[1] != ':' || path[2] != '/' || !char.IsAsciiLetter(path[0])) return null;
             folder = char.ToUpperInvariant(path[0]) + path[1..];
-            rule = (folder[..2] + DuplicacyFilterConverter.EscapeNames(folder[2..]) + "/").Replace("$", "$$");
+            rule = (folder[..2] + FilterTranslator.EscapeNames(folder[2..]) + "/").Replace("$", "$$");
         }
         // Restic's own matching decides: the folder and what is in it are
         // left out, a sibling whose name starts the same is not.

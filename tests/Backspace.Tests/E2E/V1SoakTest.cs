@@ -282,7 +282,6 @@ public class V1SoakTest
         foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(root, path).Replace('\\', '/');
-            if (rel.StartsWith(".duplicacy/", StringComparison.Ordinal)) continue;
             dict[rel] = File.ReadAllBytes(path);
         }
         return dict;

@@ -356,7 +356,7 @@ sessions. Read them once and treat them as load-bearing.
 6. **Before every commit, sweep markdown for staleness.** Run the
    pre-commit doc-check below. If anything fails, fix it in the same
    commit — stale docs poison every future read and the cost compounds.
-   The repo has had multiple "Duplicacy still everywhere in AGENTS.md"
+   The repo has had multiple "old engine still everywhere in AGENTS.md"
    surprises because past sessions only cleaned the code surface, not
    the prose.
 
@@ -370,23 +370,15 @@ git diff --cached --name-only | xargs -I{} basename {} .cs | sort -u > /tmp/touc
 grep -rhF -f /tmp/touched README.md AGENTS.md DESIGN.md docs/*.md \
   tests/Backspace.Tests/Scenarios/README.md 2>/dev/null | head -20
 
-# 2. Engine vocabulary check — these words should ONLY appear in
-#    legitimate Duplicacy-migration contexts (ConfigMigrator, the
-#    Settings "Import from existing Duplicacy" section, the
-#    --migrate CLI line, and the deferred copy-between-destinations
-#    backlog item). Any other hit is stale.
-#    Scope must include ROOT *.md and any nested README.md — earlier
-#    versions of the check missed DESIGN.md (`Duplicacy CLI` in the
-#    design principles) and tests/Backspace.Tests/Scenarios/README.md
-#    (`Live duplicacy.exe runs`). Both shipped stale until round 5.
-#    Excludes gitignored historical evidence in the local Review desk
-#    (archived migration material may retain Duplicacy references).
-for f in $(git ls-files '*.md'); do
-  case "$f" in
-    AGENTS.md) continue ;;  # AGENTS.md mentions Duplicacy in this very rule
-  esac
-  grep -inE "duplicacy|FetchDuplicacy|DuplicacyRunner|DuplicacyEmbedder" "$f" 2>/dev/null
-done
+# 2. Old-engine vocabulary check. Backspace keeps no Duplicacy code or
+#    text (U385, 12 December 2026): importing a Duplicacy setup is the
+#    separate backspace-import tool (github.com/backspace-backup/backspace-import).
+#    Duplicacy may appear ONLY in README.md's "Coming from Duplicacy?"
+#    section and in lines naming backspace-import. Any other hit, in docs,
+#    code, tests or the website, is stale.
+#    Excludes gitignored historical evidence in the local Review desk.
+git grep -inE "duplicacy" -- . ':!AGENTS.md' ':!*.png' \
+  | grep -v "backspace-import" | grep -v "^README.md:"   # README: its one section
 
 # 3. Filename-existence check — every backticked source filename ending
 #    in .cs, .axaml, .targets, or another listed suffix should still

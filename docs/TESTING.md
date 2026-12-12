@@ -51,14 +51,11 @@ E57 compares Left out (U177) and the savings estimate with restic's own
 backup and byte-verified recovery, for three backups: character classes,
 literal brackets, ordered `!` exceptions and a bare directory name; restic's
 syntax (`?:/` for the top of the drive, `$$`, `$USERNAME`, `**`, a trailing
-`/`, a plain leading `/`); and a stored Duplicacy filter converted when the
-settings load. The assertions require both the included files and the
-excluded files to agree across every path. `DuplicacyFilterConverterTests`
-converts the owner's three approved backups byte for byte
-(`Services/Fixtures/U151`, kept exact by `.gitattributes`), then in their U165
-form (the always-applied block moved into the Essentials group);
-`RecommendationUpdatesTests` checks that form excludes the same paths. S90
-shows the converted local_c in the editor after a settings load.
+`/`, a plain leading `/`); and rules tied to the backed-up folder as an
+import writes them. The assertions require both the included files and the
+excluded files to agree across every path. Converting filters from other
+backup programs is tested in the separate backspace-import repository (U385),
+byte for byte against the owner's three approved backups.
 
 `RunHistoryFileTests` exercises actual Windows replacement locks, bounded
 retry exhaustion, recovery after an interrupted rename, an undeletable old
@@ -990,7 +987,6 @@ older scenario comments that describe broader coverage.
 | Custom-block markers placed above generated | `S30_CustomExclusionMarkerPlacement` asserts merged strings, legacy-rule preservation and idempotence; no rendered editor in S30 | ✅ |
 | What these rules leave out (Filters › Advanced › Left out, U177) | `S97_WhatTheRulesLeaveOut` (pointer clicks: nothing before Run; Run; topmost rows sorted by size with their rules; total; search; By rule; a rule link selecting the line on the Rules tab; Keep this adding an exception; a second run compared with the saved rules, New and Back in; Stop while held before reading; light and dark). `LeftOutAnalyzerTests` (topmost collapsing, last-match attribution with `!` exceptions, rules matching nothing with lines, recommended ones apart, the backed-up folder left out whole, comparison with saved rules, cancel, missing folder, links not followed, Keep this rule). `CloudFileBehaviorTests` (online-only files counted apart) | ✅ |
 | Left out, estimate and real restic agree | `E57_CustomFilterParity` (restic `--dry-run` with the same exclude file, real backup and recovery) | ✅ |
-| Duplicacy rules converted once at load | `DuplicacyFilterConverterTests` (byte-for-byte against the approved texts, in their U165 form), `S90_DuplicacyRulesConvertedOnce`, E57 part 3 | ✅ |
 
 ### Settings
 
@@ -1038,7 +1034,6 @@ older scenario comments that describe broader coverage.
 |---|---|---|
 | `--run <backup-name>` | [Actual published workflows](../audit-dashboard/evidence/packaged-workflows-final/report.html): real option-shaped backup name `-h`, snapshot count and every fixture byte verified by SHA-256; missing backup exits 2 | ✅ |
 | `--run-all` | [Actual published workflows](../audit-dashboard/evidence/packaged-workflows-final/report.html): real snapshots for enabled/unpaused backups, skipped paused and disabled repositories, independent byte checks | ✅ |
-| `--migrate <duplicacy-path>` | [Actual published workflows](../audit-dashboard/evidence/packaged-workflows-final/report.html): isolated legacy import preserves names, source, destination, encryption setting and filters; second invocation preserves identity without duplicates | ✅ |
 | `--prune <name>`, `--check <name>` | [Actual published workflows](../audit-dashboard/evidence/packaged-workflows-final/report.html): both maintenance modes exit 0 against the disposable repository; all snapshot file hashes still match afterward | ✅ |
 | Generated Windows task action | [Actual action execution](../audit-dashboard/evidence/packaged-task-action-final/report.html): spaced executable path, real backup snapshot, hostile literal names, child wait/exit code, missing-main fallback and both-missing failure; no task registered | ✅ action execution |
 | `--version`, `--help` | [Actual published executable report](../audit-dashboard/evidence/packaged-vault-final/loader/report.html): output/version, exit status and PID-matched native-loader trace; parser aliases also covered | ✅ |

@@ -225,8 +225,7 @@ public sealed class Backup : IJsonOnDeserialized
     /// up to 700 days old, then thin to one every 30 days back
     /// to 365 days, one every 7 days back to 90, one a day back
     /// to 14". 0 in the interval slot means exhaustive. The
-    /// migrator parses this same shape from imported Duplicacy
-    /// configs; the engine maps it onto restic's keep options
+    /// engine maps it onto restic's keep options
     /// (<see cref="Services.KeepPolicyRules"/>, U172).
     /// </summary>
     public string KeepPolicy { get; set; } = "0:365 30:90 7:30 1:7";

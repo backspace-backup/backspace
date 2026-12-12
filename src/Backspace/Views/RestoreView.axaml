@@ -341,9 +341,9 @@
                        IsVisible="{Binding HasRevisions}">
                 <ListBox.ItemTemplate>
                   <DataTemplate DataType="svc:RevisionSummary">
-                    <!-- File count + bytes columns dropped: duplicacy
-                         -log list doesn't emit per-revision file/bytes
-                         counts, so they were always rendering "0 files"
+                    <!-- File count + bytes columns dropped: the snapshot
+                         list has no per-snapshot file/bytes counts, so
+                         they were always rendering "0 files"
                          and "0 B" — misleading. Just show revision
                          number + creation time, which is what the
                          user is actually picking by. The same drop

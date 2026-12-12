@@ -137,8 +137,7 @@ public class EncryptedLocalBackupRestoreTests
             if (IndexOf(bytes, probe) >= 0)
             {
                 Assert.Fail($"Plaintext '{probeWord}' found inside encrypted storage file {file} — " +
-                            $"encryption didn't apply. Check that -encrypt was passed to duplicacy init and " +
-                            $"DUPLICACY_PASSWORD was read by duplicacy.");
+                            $"encryption didn't apply. Check that restic got the storage password.");
             }
             filesChecked++;
         }

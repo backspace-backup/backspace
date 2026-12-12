@@ -339,11 +339,11 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     public Backup BuildSnapshot()
     {
         Working.SourcePaths = SourceChips.Select(c => c.Path).ToList();
-        // Storage names must be UNIQUE across a backup's targets —
-        // Duplicacy keys per-storage state by name. We derive the
+        // Storage names must be UNIQUE across a backup's targets:
+        // per-target state is keyed by name. We derive the
         // name from the destination's Id (`target-{Id[..8]}`) so
-        // the storage name in the Duplicacy preferences file is
-        // traceable to the destination it represents — matches the
+        // the storage name is traceable to the destination it
+        // represents — matches the
         // cloud subfolder convention (`backspace-{Id[..8]}`)
         // and removes the previous "default" / "target2" / "target3"
         // index-based naming that didn't tell the user which target
@@ -401,11 +401,10 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         ? "A list of things you almost certainly don't want in a backup, such as the page file, app caches and the recycle bin. Backspace keeps this list up to date for you."
         : "A list of things you almost certainly don't want in a backup, such as the page file, app caches and the recycle bin. When Backspace suggests changes to it, the backup's card offers them for you to review.";
 
-    /// <summary>Generate a stable, traceable Duplicacy storage name
+    /// <summary>Generate a stable, traceable storage name for a target
     /// from a destination's Id. Format: <c>target-{Id[..8]}</c>. The
     /// 8-char prefix is enough to be unique across a single backup's
-    /// targets and short enough to read at a glance in the
-    /// <c>.duplicacy/preferences</c> file.</summary>
+    /// targets and short enough to read at a glance.</summary>
     internal static string StorageNameForDestination(Destination d) =>
         $"target-{(string.IsNullOrEmpty(d.Id) ? "x" : d.Id.Substring(0, Math.Min(8, d.Id.Length)))}";
 
@@ -700,7 +699,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             // Lock in the snapshot id seed from the EXISTING name (if
             // any) before we overwrite it with the freshly-computed
             // one. Same rename-safety contract as the Advanced editor:
-            // the Duplicacy snapshot chain on storage stays addressable
+            // the snapshot chain on storage stays addressable
             // by its original id even if the user later renames the
             // backup. New backups (no prior name) get the seed set
             // from the just-assigned name below.

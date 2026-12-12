@@ -115,10 +115,9 @@ public sealed class Destination
     public DateTime? LastUsedUtc { get; set; }
 
     /// <summary>
-    /// Build the legacy storage URL for this destination. Kept only
-    /// for the ConfigMigrator's import path (Duplicacy-style URLs in
-    /// <c>.duplicacy/preferences</c>); production engine call paths
-    /// go through <see cref="Services.ResticUriResolver"/> instead.
+    /// A storage URL naming this destination's place, to spot two
+    /// destinations pointing at the same one. The engine's addresses
+    /// come from <see cref="Services.ResticUriResolver"/> instead.
     /// </summary>
     public string BuildStorageUrl()
     {

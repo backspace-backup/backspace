@@ -126,7 +126,7 @@ public class SavingsEstimatorTests
     }
 
     /// <summary>The folder as a restic rule writes it (?:/… on Windows).</summary>
-    private static string Top(string folder) => DuplicacyFilterConverter.Prefixes(new[] { folder })[0];
+    private static string Top(string folder) => Backspace.Tests.TestHelpers.RuleTop.Of(folder);
 
     private sealed class TempDir : IDisposable
     {

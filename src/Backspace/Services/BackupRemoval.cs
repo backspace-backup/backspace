@@ -147,8 +147,8 @@ public sealed class BackupRemoval
         IProgress<string>? progress, IProgress<int?>? percent, CancellationToken ct)
     {
         string? error = null;
-        // A backup that never ran, to a destination never set up (an imported
-        // Duplicacy destination without sign-in or password), stored nothing
+        // A backup that never ran, to a destination never set up (one added
+        // without its sign-in or password), stored nothing
         // there. Erasing tried to create the repository and was retried
         // forever (U096).
         if (NothingStored(backup, destination))

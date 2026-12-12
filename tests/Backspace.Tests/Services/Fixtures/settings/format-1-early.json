@@ -9,7 +9,7 @@
       "name": "Documents",
       "sourcePaths": [ "C:\\Users\\chris\\Documents" ],
       "targets": [ { "destinationId": "d1" } ],
-      "filtersText": "e:(?i)\\.tmp$"
+      "filtersText": "*.tmp"
     }
   ],
   "notifications": { "toastsEnabled": false, "playSound": false, "bypassDndOnFailure": true },

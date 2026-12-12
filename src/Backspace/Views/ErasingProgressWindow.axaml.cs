@@ -52,9 +52,8 @@ public partial class ErasingProgressWindow : Window
     /// Update the progress bar's value. A non-null value switches the
     /// bar to determinate mode; null (or out-of-range) flips it back
     /// to indeterminate / animating. The cleaner emits non-null only
-    /// while it's parsing "Deleted X of Y chunks" lines from duplicacy
-    /// prune — between snapshots, or during phases without a known
-    /// total (fossil marking, exhaustive sweep), it sends null so the
+    /// while it knows how much is left — during phases without a known
+    /// total, it sends null so the
     /// bar reverts to "I'm working, just don't know how much is left".
     /// </summary>
     public void SetPercent(int? percent)

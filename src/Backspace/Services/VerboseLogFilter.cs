@@ -33,10 +33,10 @@ internal static class VerboseLogFilter
         @"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? (?:DEBUG|TRACE) ",
         RegexOptions.Compiled);
 
-    /// <summary>True iff <paramref name="line"/> is a Duplicacy DEBUG-
+    /// <summary>True iff <paramref name="line"/> is a timestamped DEBUG-
     /// or TRACE-level entry that should be suppressed when verbose is
     /// off.</summary>
-    public static bool IsDuplicacyDebugLine(string line) =>
+    public static bool IsTimestampedDebugLine(string line) =>
         !string.IsNullOrEmpty(line) && SingleLineDebugRegex.IsMatch(line);
 
     /// <summary>The restic runner's debug records (<c>[restic] 21:31:49.992Z debug …</c>):

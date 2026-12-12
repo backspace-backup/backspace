@@ -206,11 +206,10 @@ virtual machine, have been run on earlier builds.
 
 ## Coming from Duplicacy?
 
-**Settings → Import existing backups** imports your Duplicacy backups' folders,
-destinations, filters and retention settings. Filter rules are converted once
-into plain restic rules with the same meaning, include rules too. Your existing Duplicacy storage and its history are
-left untouched; Backspace starts a fresh restic repository beside it.
-[Details](docs/USER-GUIDE.md#importing-from-duplicacy).
+[backspace-import](https://github.com/backspace-backup/backspace-import) moves a
+Duplicacy setup into Backspace: its folders, destinations, filters (converted
+to restic rules with the same meaning) and retention settings. It shows what it
+would create first. Your Duplicacy storage and its history stay untouched.
 
 ## Building from source
 

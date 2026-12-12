@@ -700,8 +700,8 @@ The file is rewritten before every backup, only when its text changed.
 Traps, each checked with restic 0.19.1:
 
 - **`$` in a rule.** `?:/$WinREAgent/` expands to `?://` when the variable is
-  unset: the whole drive. Literal dollars are written `$$`; the recommended
-  lists and the Duplicacy conversion do so.
+  unset: the whole drive. Literal dollars are written `$`; the recommended
+  lists do so.
 - **The drive.** On Windows restic matches `C:/Users/…`. A rule starting with a
   plain `/` matches nothing there; `?:/X` is X at the top of any drive (only a
   drive name holds `:`). An unanchored rule's first `*` can match `C:`, so
@@ -741,14 +741,15 @@ lists such rules (`RulesMatchingNothing`) without changing them. The
 environment is this process's; the background service's restic gets the
 service's own. E57 compares both with
 `restic backup --dry-run` on the same file. On 6 November 2026 the owner's
-converted lists, on real folders, kept the same files in Simulate and in
-restic (local_c 26,639 plus 17 files Chrome held locked, which restic could
-not read; local_d 956; local_dropbox 4,887).
+lists, on real folders, kept the same files in Simulate and in restic
+(local_c 26,639 plus 17 files Chrome held locked, which restic could not read;
+local_d 956; local_dropbox 4,887).
 
-Duplicacy lines are converted once (`DuplicacyFilterConverter`), when the
-settings load and at import, and the result is saved. Nothing reads `e:`/`i:`
-lines at run time any more; a text that still has them would reach restic as
-odd file names, and `[^/]` in them makes restic refuse the file.
+Backspace reads no other program's filter syntax. Rules from another backup
+program are converted before they reach Backspace (the separate
+backspace-import tool does it for Duplicacy); a line in another syntax would
+reach restic as an odd file name, and `[^/]` in one makes restic refuse the
+file.
 
 ## Restic's exclusion matching is slow
 
@@ -852,9 +853,9 @@ Both answers come from Backspace's own records since U175 (maintenance.json,
 successful full prune after a backup or on the cleanup schedule. A repository
 with no `lastFullPruneUtc` gets a full prune at its next cleanup after a backup.
 
-## Retention: Duplicacy rules on restic (U172)
+## Retention: `n:m` rules on restic (U172)
 
-The KeepPolicy keeps Duplicacy's `n:m` syntax, applied by Backspace's own
+The KeepPolicy is a list of `n:m` age bands, applied by Backspace's own
 `forget` after each backup (or on the cleanup schedule) with restic's
 keep-within options (`KeepPolicyRules.cs`). Before 9 November 2026 any `n:m` policy
 became a fixed `--keep-last=10 --keep-daily=7 --keep-weekly=4 --keep-monthly=12
@@ -864,18 +865,16 @@ became a fixed `--keep-last=10 --keep-daily=7 --keep-weekly=4 --keep-monthly=12
   with other rules (another tool, a second schedule): two forgets with
   different rules would delete the union.
 - `--keep-within*` durations count back from the **latest snapshot** in the
-  group, not from now (restic's documented behaviour). Duplicacy counts from
-  now. So restic never deletes more for age reasons, and deletes nothing more
-  once backups stop.
-- Restic keeps the last snapshot of each calendar period; Duplicacy keeps a
-  snapshot when it is n days (less 10 minutes) after the previous kept one,
-  starting from the oldest. Different snapshots survive. On a synthetic year
-  of daily backups (throwaway repository, Backspace's restic), the owner's
-  three policies kept 116/117, 55/55 and 65/67 snapshots (Duplicacy/restic),
-  the same in every band up to 90 days; a 180–365 day band of monthly
-  thinning kept 7 with Duplicacy and 6 with restic, with at most 31 days
-  between kept snapshots instead of 30. An n that is not 1, 7, 30 or 365 uses
-  the next shorter calendar period, so it keeps more.
+  group, not from now (restic's documented behaviour). So restic never
+  deletes more for age reasons, and deletes nothing more once backups stop.
+- Restic keeps the last snapshot of each calendar period, not one every n
+  days counted from the oldest kept one. On a synthetic year of daily backups
+  (throwaway repository, Backspace's restic), the owner's three policies kept
+  117, 55 and 67 snapshots where one-every-n-days thinning keeps 116, 55 and
+  65, the same in every band up to 90 days; a 180–365 day band of monthly
+  thinning kept 6 instead of 7, with at most 31 days between kept snapshots
+  instead of 30. An n that is not 1, 7, 30 or 365 uses the next shorter
+  calendar period, so it keeps more.
 - A policy that does not parse returns no options, and no options means no
   forget at all: restic refuses a forget with nothing to keep, and Backspace
   never sends one.

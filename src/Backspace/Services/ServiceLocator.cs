@@ -25,7 +25,6 @@ public static class ServiceLocator
     public static ISignInStart SignInStart => SignInStartOverride?.Invoke() ?? Services.SignInStart.Create();
     internal static Func<ISignInStart>? SignInStartOverride { get; set; }
     public static LeftOutAnalyzer LeftOut { get; private set; } = default!;
-    public static ConfigMigrator Migrator { get; private set; } = default!;
     public static RestoreEngine Restore { get; private set; } = default!;
     public static ActiveRestoreRegistry ActiveRestores { get; private set; } = default!;
     public static UpdateChecker UpdateCheck { get; private set; } = default!;
@@ -120,7 +119,6 @@ public static class ServiceLocator
         Orchestrator = new BackupOrchestrator(Config, Secrets, Engine, Logs, Healthcheck, Mail, Notifier, Progress);
         Scheduler = scheduler ?? SchedulerOverride?.Invoke() ?? TaskSchedulerService.Create();
         LeftOut = new LeftOutAnalyzer();
-        Migrator = new ConfigMigrator(Config);
         Restore = new RestoreEngine(Config, Engine, Secrets);
         ActiveRestores = new ActiveRestoreRegistry();
         Revisions = new RevisionBrowser(Engine, Secrets);

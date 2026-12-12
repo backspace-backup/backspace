@@ -362,8 +362,8 @@
                             <!-- No "storage: …" line (owner, 28 November 2026: "Why
                                  does it show blue_drive, I see no mention of this
                                  anywhere"). The storage name is an internal key of
-                                 the backup's snapshots, kept from a Duplicacy import
-                                 ("blue_drive") or made by Backspace ("target-…"). -->
+                                 the backup's snapshots, made by Backspace ("target-…")
+                                 or kept from an older setup ("blue_drive"). -->
                           </StackPanel>
                           <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6"
                                       VerticalAlignment="Center">

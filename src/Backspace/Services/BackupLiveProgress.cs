@@ -651,8 +651,7 @@ internal sealed class BackupLiveProgress
 
     internal const string RecapPrefix = "[recap] ";
 
-    /// <summary>The closing summary of a finished backup, like the totals
-    /// Duplicacy wrote at the end of its log (U112), from restic's own summary
+    /// <summary>The closing summary of a finished backup (U112), from restic's own summary
     /// message (U175). A failed or cancelled run has none.</summary>
     internal static string RecapOf(ResticBackupSummary s)
     {
@@ -663,7 +662,7 @@ internal sealed class BackupLiveProgress
             $"{Count(s.FilesNew)} new, {Count(s.FilesChanged)} changed, {Count(s.FilesUnmodified)} unchanged",
             $"{Bytes(s.DataAdded)} added to the storage",
             "took " + HumanFormat.Duration(duration))
-            // The snapshot it made, like Duplicacy's revision number (U115).
+            // The snapshot it made (U115).
             + (s.SnapshotId is { Length: >= 8 } snapshot ? $" · snapshot {snapshot[..8]}" : "");
     }
 

@@ -17,7 +17,7 @@ namespace Backspace.Tests.Services;
 public class VerboseLogFilterTests
 {
     [Fact]
-    public void IsDuplicacyDebugLine_AnchoredToHeader()
+    public void IsTimestampedDebugLine_AnchoredToHeader()
     {
         // Both DEBUG and TRACE at the standard restic header
         // position should classify as debug-level. INFO/WARN/ERROR
@@ -25,26 +25,26 @@ public class VerboseLogFilterTests
         // path or message body should NOT — earlier the predicate
         // was a bare Contains and a folder named "C:\My DEBUG Stuff"
         // disappeared from the restore pane.
-        Assert.True(VerboseLogFilter.IsDuplicacyDebugLine(
+        Assert.True(VerboseLogFilter.IsTimestampedDebugLine(
             "2026-04-22 15:56:29.939 DEBUG SOMETHING noisy detail"));
-        Assert.True(VerboseLogFilter.IsDuplicacyDebugLine(
+        Assert.True(VerboseLogFilter.IsTimestampedDebugLine(
             "2026-05-01 15:35:27.456 TRACE RESTORE_PATTERN +launcher.20251120.log"));
         // Without fractional seconds — restic occasionally omits.
-        Assert.True(VerboseLogFilter.IsDuplicacyDebugLine(
+        Assert.True(VerboseLogFilter.IsTimestampedDebugLine(
             "2026-04-22 15:56:29 DEBUG something"));
 
-        Assert.False(VerboseLogFilter.IsDuplicacyDebugLine(
+        Assert.False(VerboseLogFilter.IsTimestampedDebugLine(
             "2026-04-22 15:56:29.939 INFO RUN_BACKUP started"));
-        Assert.False(VerboseLogFilter.IsDuplicacyDebugLine(
+        Assert.False(VerboseLogFilter.IsTimestampedDebugLine(
             "2026-04-22 15:56:29.939 WARN something odd"));
-        Assert.False(VerboseLogFilter.IsDuplicacyDebugLine(
+        Assert.False(VerboseLogFilter.IsTimestampedDebugLine(
             "2026-04-22 15:56:29.939 ERROR FATAL kaboom"));
-        Assert.False(VerboseLogFilter.IsDuplicacyDebugLine(
+        Assert.False(VerboseLogFilter.IsTimestampedDebugLine(
             "2026-04-22 15:56:29.939 INFO RESTORE_FILE C:\\My DEBUG Stuff\\note.txt restored"));
-        Assert.False(VerboseLogFilter.IsDuplicacyDebugLine(
+        Assert.False(VerboseLogFilter.IsTimestampedDebugLine(
             "2026-04-22 15:56:29.939 INFO RUN_INFO Set debug level: from DEBUG to INFO"));
-        Assert.False(VerboseLogFilter.IsDuplicacyDebugLine("DEBUG something"));
-        Assert.False(VerboseLogFilter.IsDuplicacyDebugLine(""));
+        Assert.False(VerboseLogFilter.IsTimestampedDebugLine("DEBUG something"));
+        Assert.False(VerboseLogFilter.IsTimestampedDebugLine(""));
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class VerboseLogFilterTests
         Assert.True(VerboseLogFilter.IsVerboseOn());
     }
 
-    // U112/U113: the default view of a backup log reads like Duplicacy's:
+    // U112/U113: the default view of a backup log reads like a summary:
     // phases, progress, errors and the recap. Debug records and repeated
     // state polls appear with Verbose on. Lines taken from a real run log.
     [Fact]

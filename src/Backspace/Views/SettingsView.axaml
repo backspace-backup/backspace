@@ -835,35 +835,6 @@
         </Expander>
       </Border>
 
-      <!-- Import from existing Duplicacy — collapsed by default. -->
-      <Border Classes="settings-card">
-        <Expander Classes="settings" IsExpanded="False">
-        <Expander.Header>
-          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <Border Classes="section-glyph">
-              <PathIcon Data="{StaticResource Icon.FolderOpen}"/>
-            </Border>
-            <TextBlock Classes="section-title" Text="Import existing backups" Margin="0" VerticalAlignment="Center"/>
-          </StackPanel>
-        </Expander.Header>
-        <StackPanel Spacing="12" Margin="0,8,0,0">
-          <TextBlock Classes="body" Foreground="{DynamicResource BS.Brush.FgSecondary}" TextWrapping="Wrap"
-                     Text="Already using Duplicacy? Choose a folder containing a .duplicacy directory, or a parent folder containing several backups. Backspace imports the source and destination settings and any supported exclusion rules. Your existing backups stay untouched; the first run creates a separate Backspace backup. Cloud sign-ins are not imported, so you will need to connect those destinations again."/>
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Button Classes="ghost" Command="{Binding ImportLegacyCommand}">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="14" Height="14"/>
-                <TextBlock Text="Import existing backups" VerticalAlignment="Center"/>
-              </StackPanel>
-            </Button>
-          </StackPanel>
-          <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
-                     Text="{Binding MigrationStatus}"
-                     IsVisible="{Binding MigrationStatus, Converter={x:Static vm:NotEmpty.To}}"/>
-        </StackPanel>
-        </Expander>
-      </Border>
-
       <Border Classes="settings-card" Padding="20" IsVisible="{Binding CanRemoveFromPc}">
         <StackPanel Spacing="12">
           <TextBlock Classes="section-title" Text="{Binding RemoveFromPcTitle}" Margin="0"/>
