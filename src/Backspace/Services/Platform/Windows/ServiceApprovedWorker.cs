@@ -111,6 +111,9 @@ internal static class ServiceApprovedWorker
         Environment.SetEnvironmentVariable("BACKSPACE_NO_UPDATE_CHECK", "1");
         Environment.CurrentDirectory = binding.DataDirectory;
         HasVerifiedVssIdentity = true;
+        // Its shadow copy comes from the service, shared with the backups
+        // that start with it (U382).
+        ResticEngine.SharedShadowCopies = new SharedShadowCopies.Client(binding.ServiceName);
         try
         {
             ServiceLocator.InitializeCore(vault, new WorkerScheduler());

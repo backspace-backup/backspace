@@ -46,10 +46,13 @@ internal static class BackupServicePipe
     /// process may have created it); the others join it.</param>
     /// <param name="instances">How many clients can be connected at once
     /// (U224: one meant a Stop waited behind the runs' status checks).</param>
-    internal static NamedPipeServerStream CreateListener(string name, string serviceSid, string ownerSid, bool first = true, int instances = 1)
+    /// <param name="descriptor">Who may connect, when not the owner's
+    /// account (the shared shadow copies' pipe: Windows' own account only, U382).</param>
+    internal static NamedPipeServerStream CreateListener(string name, string serviceSid, string ownerSid, bool first = true, int instances = 1,
+        string? descriptor = null)
     {
         var fullName = PipePath(name);
-        var descriptor = SecurityDescriptor(serviceSid, ownerSid);
+        descriptor ??= SecurityDescriptor(serviceSid, ownerSid);
         using var identity = WindowsIdentity.GetCurrent();
         if (identity.User?.Value != serviceSid)
             throw new SecurityException("Only the configured service identity may create this endpoint.");

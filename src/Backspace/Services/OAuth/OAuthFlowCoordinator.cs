@@ -169,7 +169,7 @@ public sealed class OAuthFlowCoordinator
                 ? OAuthFlowResult.Failed("OAuth flow cancelled.")
                 : OAuthFlowResult.Failed(
                     $"Sign-in didn't complete within {TimeoutSeconds}s. " +
-                    $"Try again; Backspace will reopen the browser.");
+                    $"Try again; Backspace will reopen the browser.") with { TimedOut = true };
         }
 
         if (!string.IsNullOrEmpty(callback.Error))
@@ -472,4 +472,6 @@ public readonly record struct OAuthFlowResult(bool Succeeded, string? TokenJson,
 {
     public static OAuthFlowResult Ok(string tokenJson) => new(true, tokenJson, "Connected.");
     public static OAuthFlowResult Failed(string reason) => new(false, null, reason);
+    /// <summary>Nobody signed in before <see cref="OAuthFlowCoordinator.TimeoutSeconds"/> ran out.</summary>
+    public bool TimedOut { get; init; }
 }

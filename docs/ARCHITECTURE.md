@@ -512,6 +512,19 @@ failure or its date. History lookup uses immutable backup IDs across renames.
 If the timeline file is temporarily unavailable, detailed history keeps all
 pending results and transcripts. The next append retries the archive before
 allowing retention to remove anything.
+The window never opens history files on its own thread (U383): while Windows
+makes a shadow copy it holds file openings on the drive for up to a second
+each, and the window read history thousands of times (U296). `LogStore`'s
+`LoadHistory`, `LoadHistoryByBackupId` and `LoadTimelineByBackupId` called on
+the window's thread read on a worker thread and keep a copy of the result.
+The window waits up to 250 ms for a fresh read; past that it shows the copy
+and `HistoryRefreshed` redraws once the read is done (with no copy yet, it
+waits). A write through `RunHistoryFile` makes the copies stale
+(`HistoryChanged`), and the window's minute timer looks for the background
+service's new files off its thread (`CheckForChanges`). A thread holding a
+`StateFileLock` reads directly, so its own writes are seen at once.
+Setting `BACKSPACE_UI_IO_PROBE` to a file records every state file the
+window's thread still opens, with its call stack (`UiThreadFileAccess`).
 `RunHistoryFile` flushes new history before giving it a recoverable pending
 name. An interrupted serialization is therefore never read as a complete
 result. If Windows refuses publication, the pending list and any previous
@@ -897,6 +910,29 @@ only those files has no vault, and the first save asks for a password.
    waits behind another task on its repository, or five minutes pass; restic also gets
    `-o vss.timeout=30m`, so its own retry on VSS_E_SNAPSHOT_SET_IN_PROGRESS
    waits instead of backing up without a snapshot after two minutes.
+   **Shared shadow copies (U382).** Windows holds writes to a drive while it
+   makes a shadow copy, and three backups starting at 20:00 made three, each
+   freezing the window (U296). The background service's backups ask the
+   service for one instead, over a pipe only Windows' own account can open
+   (`<service>-shadow-copies`, `SharedShadowCopies`). The service makes it
+   through a holder process (`Backspace.exe --shadow-copy-holder C:\`,
+   `ShadowCopyHolder` and `VssBackupSnapshot`, the same writer-aware "copy"
+   shadow copy restic makes, made under `VssSnapshotGate`) and gives the same
+   one to each backup of that drive that asks within
+   `SharedShadowCopy.SharingWindow` (5 minutes) while Windows still has it.
+   The backup passes it to restic as `--snapshot-map <source>=\\?\GLOBALROOT\…`
+   (restic patch 0005) with `--time` set to when the copy was made, and no
+   `--use-fs-snapshot`. Closing the connection lets it go; the holder ends
+   with the last reader (or the service, through its job object), and
+   Windows removes a shadow copy whose maker ended. Anything else (no
+   service, a network folder, another drive mounted inside the source,
+   Windows on ARM's official restic, a failure) leaves restic to make its own,
+   as before, and the log says why. On macOS and Linux the root helper
+   (U338) shares its snapshots the same way: a filesystem's snapshot (btrfs,
+   LVM, blksnap, ZFS or APFS, with the btrfs top mount it is made on) made in
+   the last 5 minutes for a backup still reading it is given to the next
+   backup of that filesystem (`UnixFileSnapshots.Helper.Made`), which passes
+   `--time` too; it is removed when the last session reading it closes.
 2. **All destructive actions are type-to-confirm with the single token
    "OK"** (case-insensitive). Erase-destination, prune-to-latest,
    remove-backup, remove-destination, and restore-overwrite all gate on

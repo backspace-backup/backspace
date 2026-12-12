@@ -73,10 +73,15 @@ internal static class UnixFileSnapshots
     internal sealed class Session : IDisposable
     {
         private readonly Socket? _socket;
-        internal Session(Socket? socket, IReadOnlyList<(string Source, string Target)> maps, IReadOnlyList<string> notes, IReadOnlyList<string> errors, string mountRoot)
+        internal Session(Socket? socket, IReadOnlyList<(string Source, string Target)> maps, IReadOnlyList<string> notes, IReadOnlyList<string> errors, string mountRoot,
+            bool shared = false, DateTime madeUtc = default)
         {
-            _socket = socket; Maps = maps; Notes = notes; Errors = errors; MountRoot = mountRoot;
+            _socket = socket; Maps = maps; Notes = notes; Errors = errors; MountRoot = mountRoot; Shared = shared; MadeUtc = madeUtc;
         }
+        /// <summary>Made for a backup that started with this one (U382).</summary>
+        internal bool Shared { get; }
+        /// <summary>When the oldest snapshot read was made.</summary>
+        internal DateTime MadeUtc { get; }
         internal IReadOnlyList<(string Source, string Target)> Maps { get; }
         /// <summary>Parts read as they are because they can't be snapshotted.</summary>
         internal IReadOnlyList<string> Notes { get; }
@@ -96,6 +101,12 @@ internal static class UnixFileSnapshots
                 // The snapshots themselves, where the source shows them: their
                 // mounts, and btrfs's folder at the top of the filesystem.
                 if (Maps.Count > 0) { yield return "--exclude"; yield return MountRoot; yield return "--exclude"; yield return BtrfsFolder; }
+                // A snapshot made earlier for another backup: dated when it was made (U382).
+                if (Shared && MadeUtc != default)
+                {
+                    yield return "--time";
+                    yield return MadeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                }
             }
         }
 
@@ -127,7 +138,7 @@ internal static class UnixFileSnapshots
                 ?? throw new IOException("The snapshot helper closed the connection without answering.");
             var reply = JsonSerializer.Deserialize<Reply>(line) ?? throw new IOException("The snapshot helper's answer was empty.");
             var maps = (reply.Maps ?? []).Where(m => m.Length == 2).Select(m => (m[0], m[1])).ToList();
-            return new Session(socket, maps, reply.Notes ?? [], reply.Errors ?? [], MountRoot(executable));
+            return new Session(socket, maps, reply.Notes ?? [], reply.Errors ?? [], MountRoot(executable), reply.Shared, reply.MadeUtc);
         }
         catch (Exception ex) when (ex is SocketException or JsonException or OperationCanceledException && !ct.IsCancellationRequested)
         {
@@ -160,6 +171,8 @@ internal static class UnixFileSnapshots
         public List<string[]>? Maps { get; set; }
         public List<string>? Notes { get; set; }
         public List<string>? Errors { get; set; }
+        public bool Shared { get; set; }
+        public DateTime MadeUtc { get; set; }
     }
 
     /// <summary>Whether a snapshot of this folder is possible here, as far as
@@ -334,6 +347,30 @@ internal static class UnixFileSnapshots
         private readonly object _gate = new();
         private readonly HashSet<string> _active = new(StringComparer.Ordinal);
         private int _sessions;
+        // Snapshots backups read now, shared with the backups that start within
+        // SharedShadowCopy.SharingWindow (U382), under _gate.
+        private readonly List<Made> _shared = [];
+
+        /// <summary>Sessions, and the sessions whose snapshots another still reads:
+        /// the leftovers' cleanup keeps what carries their names.</summary>
+        private IEnumerable<string> ActiveIds => _active.Concat(_shared.Select(m => m.Creator));
+
+        /// <summary>A snapshot (or the mount it is made on) that backups read,
+        /// removed when the last lets it go (U382).</summary>
+        internal sealed class Made(string key, string creator, Stack<(string, Func<(int, string)>)> saved, Made? outer)
+        {
+            internal readonly string Key = key;
+            internal readonly string Creator = creator;
+            internal object? Value;
+            internal string? Check;
+            internal DateTime MadeUtc;
+            internal int Readers;
+            internal readonly Stack<(string, Func<(int, string)>)> Undo = new();
+            /// <summary>What it was made on (a btrfs snapshot, on its filesystem's top mounted).</summary>
+            internal readonly List<Made> On = [];
+            internal readonly Stack<(string, Func<(int, string)>)> Saved = saved;
+            internal readonly Made? Outer = outer;
+        }
         private readonly string _prefix = "bs" + UnixBackgroundService.Name(executable, mac: false)["backspace-".Length..];
 
         internal async Task RunAsync(CancellationToken ct)
@@ -387,6 +424,7 @@ internal static class UnixFileSnapshots
         private async Task ServeAsync(Socket client, CancellationToken ct)
         {
             var undo = new Stack<(string What, Func<(int Code, string Output)> Step)>();
+            var holding = new List<Made>();
             var id = Interlocked.Increment(ref _sessions).ToString(CultureInfo.InvariantCulture) + "-" + Environment.TickCount64.ToString("x", CultureInfo.InvariantCulture);
             try
             {
@@ -396,7 +434,7 @@ internal static class UnixFileSnapshots
                     if (line is null) return;
                     var request = JsonSerializer.Deserialize<Request>(line);
                     Reply reply;
-                    lock (_gate) { _active.Add(id); reply = Create(request?.Paths ?? [], id, undo); }
+                    lock (_gate) { _active.Add(id); reply = Create(request?.Paths ?? [], id, undo, holding); }
                     await client.SendAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(reply) + "\n"), SocketFlags.None, ct).ConfigureAwait(false);
                     // Held until the backup closes the connection.
                     var sink = new byte[256];
@@ -414,16 +452,17 @@ internal static class UnixFileSnapshots
                         var (code, output) = step();
                         if (code != 0) log($"Removing the snapshot ({what}) failed: {output.Trim()}");
                     }
+                    for (var i = holding.Count - 1; i >= 0; i--) Release(holding[i]);
                     _active.Remove(id);
                 }
             }
         }
 
         /// <summary>Snapshots for each path, recorded in <paramref name="undo"/>.</summary>
-        internal Reply Create(IReadOnlyList<string> paths, string id, Stack<(string, Func<(int, string)>)> undo)
+        internal Reply Create(IReadOnlyList<string> paths, string id, Stack<(string, Func<(int, string)>)> undo, List<Made>? holding = null)
         {
             var maps = new List<string[]>(); var notes = new List<string>(); var errors = new List<string>();
-            var context = new Context(id, undo, notes, errors);
+            var context = new Context(id, undo, notes, errors, holding ?? []);
             foreach (var source in paths.Distinct(StringComparer.Ordinal))
             {
                 if (!source.StartsWith('/') || !(Directory.Exists(source) || File.Exists(source)))
@@ -439,14 +478,86 @@ internal static class UnixFileSnapshots
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                 { errors.Add($"The snapshot of {source} failed: {ex.Message}"); }
             }
-            return new Reply { Maps = maps, Notes = notes, Errors = errors };
+            var read = context.Holding.Count > 0 ? context.Holding.Min(m => m.MadeUtc) : DateTime.UtcNow;
+            return new Reply { Maps = maps, Notes = notes, Errors = errors, Shared = context.Shared, MadeUtc = read };
         }
 
-        private sealed record Context(string Id, Stack<(string, Func<(int, string)>)> Undo, List<string> Notes, List<string> Errors)
+        private sealed class Context(string id, Stack<(string, Func<(int, string)>)> undo, List<string> notes, List<string> errors, List<Made> holding)
         {
+            internal readonly string Id = id;
+            internal Stack<(string, Func<(int, string)>)> Undo = undo;
+            internal readonly List<string> Notes = notes;
+            internal readonly List<string> Errors = errors;
+            /// <summary>Shared snapshots this session reads.</summary>
+            internal readonly List<Made> Holding = holding;
+            /// <summary>The one being made: what it is made on goes with it.</summary>
+            internal Made? Making;
+            /// <summary>Reads one made for another backup.</summary>
+            internal bool Shared;
             internal int Count;
             internal readonly Dictionary<string, string?> Made = new(StringComparer.Ordinal);
             internal string Next() => Id + "-" + (++Count).ToString(CultureInfo.InvariantCulture);
+        }
+
+        // ── shared snapshots (U382) ──
+
+        /// <summary>One made for <paramref name="key"/> in the last
+        /// <see cref="SharedShadowCopy.SharingWindow"/> that another backup
+        /// still reads, now read by this one too.</summary>
+        private Made? Reuse(string key, Context c)
+        {
+            var now = DateTime.UtcNow;
+            var made = _shared.LastOrDefault(m => m.Key == key && now - m.MadeUtc <= SharedShadowCopy.SharingWindow
+                && (m.Check is null || Directory.Exists(m.Check)));
+            if (made is null) return null;
+            made.Readers++;
+            Hold(made, c);
+            c.Shared = true;
+            return made;
+        }
+
+        private static void Hold(Made made, Context c)
+        {
+            if (c.Making is { } outer) outer.On.Add(made); else c.Holding.Add(made);
+        }
+
+        /// <summary>Its steps to remove it are kept with it from here.</summary>
+        private static Made Begin(string key, Context c)
+        {
+            var made = new Made(key, c.Id, c.Undo, c.Making);
+            c.Undo = made.Undo;
+            c.Making = made;
+            return made;
+        }
+
+        private void Done(Made made, Context c, object value, string check)
+        {
+            made.Value = value; made.Check = check; made.MadeUtc = DateTime.UtcNow; made.Readers = 1;
+            c.Undo = made.Saved; c.Making = made.Outer;
+            Hold(made, c);
+            _shared.Add(made);
+        }
+
+        /// <summary>Not shared after all (failed, or nothing to read): its steps
+        /// go back to the session, before what it was made on.</summary>
+        private static void Abandon(Made made, Context c)
+        {
+            c.Undo = made.Saved; c.Making = made.Outer;
+            foreach (var step in made.Undo.Reverse()) c.Undo.Push(step);
+            foreach (var on in made.On) Hold(on, c);
+        }
+
+        private void Release(Made made)
+        {
+            if (--made.Readers > 0) return;
+            _shared.Remove(made);
+            while (made.Undo.Count > 0)
+            {
+                var (what, step) = made.Undo.Pop();
+                var (code, output) = step();
+                if (code != 0) log($"Removing the snapshot ({what}) failed: {output.Trim()}");
+            }
+            for (var i = made.On.Count - 1; i >= 0; i--) Release(made.On[i]);
         }
 
         // ── Linux ──
@@ -510,14 +621,22 @@ internal static class UnixFileSnapshots
             for (var i = 1; i < chain.Count && i < devices.Length && devices[i] == devices[0]; i++) subvolume = chain[i];
             var key = "btrfs:" + subvolume;
             if (c.Made.TryGetValue(key, out var done)) return done is null ? null : new Root(subvolume, done, []);
-            var top = TopLevel(mount, c);
-            var folder = Path.Combine(top, BtrfsFolder);
-            Directory.CreateDirectory(folder);
-            RemoveBtrfsLeftovers(folder);
-            var nested = new List<(string, string)>();
-            var snapshot = BtrfsSnapshot(subvolume, folder, c, nested, depth: 0);
-            c.Made[key] = snapshot;
-            return new Root(subvolume, snapshot, nested);
+            if (Reuse(key, c) is { Value: Root shared }) { c.Made[key] = shared.Snapshot; return shared; }
+            var made = Begin(key, c);
+            try
+            {
+                var top = TopLevel(mount, c);
+                var folder = Path.Combine(top, BtrfsFolder);
+                Directory.CreateDirectory(folder);
+                RemoveBtrfsLeftovers(folder);
+                var nested = new List<(string, string)>();
+                var snapshot = BtrfsSnapshot(subvolume, folder, c, nested, depth: 0);
+                c.Made[key] = snapshot;
+                var root = new Root(subvolume, snapshot, nested);
+                Done(made, c, root, snapshot);
+                return root;
+            }
+            catch { Abandon(made, c); throw; }
         }
 
         private string BtrfsSnapshot(string subvolume, string folder, Context c, List<(string, string)> nested, int depth)
@@ -566,13 +685,20 @@ internal static class UnixFileSnapshots
         {
             var key = "top:" + mount.Source;
             if (c.Made.TryGetValue(key, out var made) && made is not null) return made;
-            var dir = Path.Combine(MountRoot(executable), "top-" + c.Next());
-            Directory.CreateDirectory(dir);
-            c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
-            Check(Cmd("mount", "-t", "btrfs", "-o", "subvolid=5", mount.Source, dir), "mount");
-            c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
-            c.Made[key] = dir;
-            return dir;
+            if (Reuse(key, c) is { Value: string shared }) { c.Made[key] = shared; return shared; }
+            var entry = Begin(key, c);
+            try
+            {
+                var dir = Path.Combine(MountRoot(executable), "top-" + c.Next());
+                Directory.CreateDirectory(dir);
+                c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
+                Check(Cmd("mount", "-t", "btrfs", "-o", "subvolid=5", mount.Source, dir), "mount");
+                c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
+                c.Made[key] = dir;
+                Done(entry, c, dir, dir);
+                return dir;
+            }
+            catch { Abandon(entry, c); throw; }
         }
 
         private void RemoveBtrfsLeftovers(string folder)
@@ -580,7 +706,7 @@ internal static class UnixFileSnapshots
             foreach (var old in Directory.EnumerateDirectories(folder, _prefix + "-*"))
             {
                 var name = Path.GetFileName(old)[(_prefix.Length + 1)..];
-                if (_active.Any(a => name.StartsWith(a + "-", StringComparison.Ordinal))) continue;
+                if (ActiveIds.Any(a => name.StartsWith(a + "-", StringComparison.Ordinal))) continue;
                 var (code, output) = Cmd("btrfs", "subvolume", "delete", old);
                 log(code == 0 ? "Removed a leftover snapshot " + old : "A leftover snapshot couldn't be removed: " + output.Trim());
             }
@@ -590,6 +716,7 @@ internal static class UnixFileSnapshots
         {
             var key = "lvm:" + mount.Source;
             if (c.Made.TryGetValue(key, out var done)) return done is null ? null : new Root(mount.MountPoint, done + (mount.Root == "/" ? "" : mount.Root), []);
+            if (Reuse(key, c) is { Value: string shared }) { c.Made[key] = shared; return new Root(mount.MountPoint, shared + (mount.Root == "/" ? "" : mount.Root), []); }
             var info = Cmd("lvs", "--noheadings", "--nosuffix", "--units", "b", "--separator", "|", "-o", "vg_name,lv_name,segtype,vg_free,vg_extent_size", mount.Source);
             Check(info, "lvs");
             var f = info.Output.Trim().Split('|').Select(s => s.Trim()).ToArray();
@@ -597,28 +724,31 @@ internal static class UnixFileSnapshots
             var (vg, lv, segtype) = (f[0], f[1], f[2]);
             RemoveLvmLeftovers();
             var name = _prefix + "-" + c.Next();
-            if (segtype == "thin")
-                Check(Cmd("lvcreate", "-s", "-kn", "-n", name, vg + "/" + lv), "lvcreate");
-            else
+            if (segtype != "thin"
+                && (!long.TryParse(f[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var free) || !long.TryParse(f[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var extent) || free < 4 * extent))
             {
-                if (!long.TryParse(f[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var free) || !long.TryParse(f[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var extent) || free < 4 * extent)
-                {
-                    c.Errors.Add($"The volume group {vg} has no free space for a snapshot of {mount.MountPoint}: its files are read as they are. Leave some space unallocated in {vg} for snapshots.");
-                    c.Made[key] = null;
-                    return null;
-                }
-                // Half the free space holds the changes made while the backup reads.
-                Check(Cmd("lvcreate", "-s", "-l", "50%FREE", "-n", name, vg + "/" + lv), "lvcreate");
+                c.Errors.Add($"The volume group {vg} has no free space for a snapshot of {mount.MountPoint}: its files are read as they are. Leave some space unallocated in {vg} for snapshots.");
+                c.Made[key] = null;
+                return null;
             }
-            c.Undo.Push(("lvm " + vg + "/" + name, () => Cmd("lvremove", "-f", vg + "/" + name)));
-            var dir = Path.Combine(MountRoot(executable), "lvm-" + c.Next());
-            Directory.CreateDirectory(dir);
-            c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
-            var options = mount.Type == "xfs" ? "ro,nouuid,norecovery" : "ro";
-            Check(Cmd("mount", "-t", mount.Type, "-o", options, "/dev/" + vg + "/" + name, dir), "mount");
-            c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
-            c.Made[key] = dir;
-            return new Root(mount.MountPoint, dir + (mount.Root == "/" ? "" : mount.Root), []);
+            var made = Begin(key, c);
+            try
+            {
+                // Half the free space holds the changes made while the backup reads.
+                Check(segtype == "thin" ? Cmd("lvcreate", "-s", "-kn", "-n", name, vg + "/" + lv)
+                    : Cmd("lvcreate", "-s", "-l", "50%FREE", "-n", name, vg + "/" + lv), "lvcreate");
+                c.Undo.Push(("lvm " + vg + "/" + name, () => Cmd("lvremove", "-f", vg + "/" + name)));
+                var dir = Path.Combine(MountRoot(executable), "lvm-" + c.Next());
+                Directory.CreateDirectory(dir);
+                c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
+                var options = mount.Type == "xfs" ? "ro,nouuid,norecovery" : "ro";
+                Check(Cmd("mount", "-t", mount.Type, "-o", options, "/dev/" + vg + "/" + name, dir), "mount");
+                c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
+                c.Made[key] = dir;
+                Done(made, c, dir, dir);
+                return new Root(mount.MountPoint, dir + (mount.Root == "/" ? "" : mount.Root), []);
+            }
+            catch { Abandon(made, c); throw; }
         }
 
         /// <summary>ext4 or xfs on a plain partition: a blksnap snapshot of
@@ -627,6 +757,7 @@ internal static class UnixFileSnapshots
         {
             var key = "blksnap:" + mount.Source;
             if (c.Made.TryGetValue(key, out var done)) return done is null ? null : new Root(mount.MountPoint, done + (mount.Root == "/" ? "" : mount.Root), []);
+            if (Reuse(key, c) is { Value: string shared }) { c.Made[key] = shared; return new Root(mount.MountPoint, shared + (mount.Root == "/" ? "" : mount.Root), []); }
             var device = RealPath(mount.Source);
             if (!device.StartsWith("/dev/", StringComparison.Ordinal) || !File.Exists(device))
             {
@@ -652,15 +783,21 @@ internal static class UnixFileSnapshots
                 c.Made[key] = null;
                 return null;
             }
-            c.Undo.Push(("blksnap " + device, () => { snapshot.Dispose(); Forget(snapshot.Id); return (0, ""); }));
-            var dir = Path.Combine(MountRoot(executable), "blk-" + c.Next());
-            Directory.CreateDirectory(dir);
-            c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
-            var options = mount.Type == "xfs" ? "ro,nouuid,norecovery" : "ro";
-            Check(Cmd("mount", "-t", mount.Type, "-o", options, snapshot.Image, dir), "mount");
-            c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
-            c.Made[key] = dir;
-            return new Root(mount.MountPoint, dir + (mount.Root == "/" ? "" : mount.Root), []);
+            var made = Begin(key, c);
+            try
+            {
+                c.Undo.Push(("blksnap " + device, () => { snapshot.Dispose(); Forget(snapshot.Id); return (0, ""); }));
+                var dir = Path.Combine(MountRoot(executable), "blk-" + c.Next());
+                Directory.CreateDirectory(dir);
+                c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
+                var options = mount.Type == "xfs" ? "ro,nouuid,norecovery" : "ro";
+                Check(Cmd("mount", "-t", mount.Type, "-o", options, snapshot.Image, dir), "mount");
+                c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
+                c.Made[key] = dir;
+                Done(made, c, dir, dir);
+                return new Root(mount.MountPoint, dir + (mount.Root == "/" ? "" : mount.Root), []);
+            }
+            catch { Abandon(made, c); throw; }
         }
 
         /// <summary>blksnap snapshots this helper made and hasn't removed yet,
@@ -728,7 +865,7 @@ internal static class UnixFileSnapshots
             {
                 if (recorded.Contains(old)) continue;
                 var name = Path.GetFileName(old)[(_prefix.Length + 1)..];
-                if (_active.Any(a => name.StartsWith(a + "-", StringComparison.Ordinal))) continue;
+                if (ActiveIds.Any(a => name.StartsWith(a + "-", StringComparison.Ordinal))) continue;
                 try { File.Delete(old); log("Removed a leftover snapshot storage " + old); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log("A leftover snapshot storage couldn't be deleted: " + ex.Message); }
             }
@@ -743,14 +880,21 @@ internal static class UnixFileSnapshots
             var dataset = mount.Source;
             var key = "zfs:" + dataset;
             if (c.Made.TryGetValue(key, out var done)) return done is null ? null : new Root(mount.MountPoint, done, []);
+            if (Reuse(key, c) is { Value: string shared }) { c.Made[key] = shared; return new Root(mount.MountPoint, shared + (mount.Root == "/" ? "" : mount.Root), []); }
             RemoveZfsLeftovers(dataset);
             var name = _prefix + "-" + c.Next();
-            Check(Cmd("zfs", "snapshot", dataset + "@" + name), "zfs snapshot");
-            c.Undo.Push(("zfs " + dataset + "@" + name, () => Cmd("zfs", "destroy", dataset + "@" + name)));
-            var shown = Path.Combine(mount.MountPoint, ".zfs", "snapshot", name);
-            if (!Directory.Exists(shown)) throw new IOException($"the snapshot {dataset}@{name} doesn't show at {shown}");
-            c.Made[key] = shown;
-            return new Root(mount.MountPoint, shown + (mount.Root == "/" ? "" : mount.Root), []);
+            var made = Begin(key, c);
+            try
+            {
+                Check(Cmd("zfs", "snapshot", dataset + "@" + name), "zfs snapshot");
+                c.Undo.Push(("zfs " + dataset + "@" + name, () => Cmd("zfs", "destroy", dataset + "@" + name)));
+                var shown = Path.Combine(mount.MountPoint, ".zfs", "snapshot", name);
+                if (!Directory.Exists(shown)) throw new IOException($"the snapshot {dataset}@{name} doesn't show at {shown}");
+                c.Made[key] = shown;
+                Done(made, c, shown, shown);
+                return new Root(mount.MountPoint, shown + (mount.Root == "/" ? "" : mount.Root), []);
+            }
+            catch { Abandon(made, c); throw; }
         }
 
         private void RemoveZfsLeftovers(string dataset)
@@ -762,7 +906,7 @@ internal static class UnixFileSnapshots
                 var at = line.IndexOf('@');
                 if (at < 0 || !line[(at + 1)..].StartsWith(_prefix + "-", StringComparison.Ordinal)) continue;
                 var rest = line[(at + 1 + _prefix.Length + 1)..];
-                if (_active.Any(a => rest.StartsWith(a + "-", StringComparison.Ordinal))) continue;
+                if (ActiveIds.Any(a => rest.StartsWith(a + "-", StringComparison.Ordinal))) continue;
                 var (code, output) = Cmd("zfs", "destroy", line);
                 log(code == 0 ? "Removed a leftover snapshot " + line : "A leftover snapshot couldn't be removed: " + output.Trim());
             }
@@ -777,7 +921,7 @@ internal static class UnixFileSnapshots
                 var f = line.Trim().Split('|');
                 if (f.Length < 2 || !f[1].StartsWith(_prefix + "-", StringComparison.Ordinal)) continue;
                 var rest = f[1][(_prefix.Length + 1)..];
-                if (_active.Any(a => rest.StartsWith(a + "-", StringComparison.Ordinal))) continue;
+                if (ActiveIds.Any(a => rest.StartsWith(a + "-", StringComparison.Ordinal))) continue;
                 var (code, output) = Cmd("lvremove", "-f", f[0] + "/" + f[1]);
                 log(code == 0 ? "Removed a leftover snapshot " + f[1] : "A leftover snapshot couldn't be removed: " + output.Trim());
             }
@@ -821,6 +965,7 @@ internal static class UnixFileSnapshots
         {
             var key = "apfs:" + volume.Device;
             if (c.Made.TryGetValue(key, out var made)) return made;
+            if (Reuse(key, c) is { Value: string shared }) { c.Made[key] = shared; return shared; }
             if (volume.Type != "apfs" || volume.MountPoint == "/")
             {
                 // The system volume is read-only already.
@@ -828,31 +973,39 @@ internal static class UnixFileSnapshots
                 c.Made[key] = null;
                 return null;
             }
-            string date;
-            lock (MacSnapshotGate)
+            var entry = Begin(key, c);
+            try
             {
-                // One a second at most: snapshots are named by the second.
-                Thread.Sleep(1100);
-                var made2 = Cmd("tmutil", "localsnapshot");
-                Check(made2, "tmutil localsnapshot");
-                date = SnapshotDate.Match(made2.Output) is { Success: true } m ? m.Value : throw new IOException("tmutil didn't name the snapshot: " + made2.Output.Trim());
+                string date;
+                lock (MacSnapshotGate)
+                {
+                    // One a second at most: snapshots are named by the second.
+                    Thread.Sleep(1100);
+                    var made2 = Cmd("tmutil", "localsnapshot");
+                    Check(made2, "tmutil localsnapshot");
+                    date = SnapshotDate.Match(made2.Output) is { Success: true } m ? m.Value : throw new IOException("tmutil didn't name the snapshot: " + made2.Output.Trim());
+                }
+                c.Undo.Push(("snapshot " + date, () => Cmd("tmutil", "deletelocalsnapshots", date)));
+                var name = "com.apple.TimeMachine." + date + ".local";
+                var listed = Cmd("tmutil", "listlocalsnapshots", volume.MountPoint);
+                if (listed.Code != 0 || !listed.Output.Contains(name, StringComparison.Ordinal))
+                {
+                    c.Notes.Add($"macOS made no snapshot of {volume.MountPoint} (only volumes Time Machine may back up get one): its files are read as they are.");
+                    c.Made[key] = null;
+                    // Nothing to share: removed with this session.
+                    Abandon(entry, c);
+                    return null;
+                }
+                var dir = Path.Combine(MountRoot(executable), "apfs-" + c.Next());
+                Directory.CreateDirectory(dir);
+                c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
+                Check(Cmd("mount_apfs", "-o", "rdonly,nobrowse", "-s", name, volume.Device, dir), "mount_apfs");
+                c.Undo.Push(("mount " + dir, () => Cmd("umount", "-f", dir)));
+                c.Made[key] = dir;
+                Done(entry, c, dir, dir);
+                return dir;
             }
-            c.Undo.Push(("snapshot " + date, () => Cmd("tmutil", "deletelocalsnapshots", date)));
-            var name = "com.apple.TimeMachine." + date + ".local";
-            var listed = Cmd("tmutil", "listlocalsnapshots", volume.MountPoint);
-            if (listed.Code != 0 || !listed.Output.Contains(name, StringComparison.Ordinal))
-            {
-                c.Notes.Add($"macOS made no snapshot of {volume.MountPoint} (only volumes Time Machine may back up get one): its files are read as they are.");
-                c.Made[key] = null;
-                return null;
-            }
-            var dir = Path.Combine(MountRoot(executable), "apfs-" + c.Next());
-            Directory.CreateDirectory(dir);
-            c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
-            Check(Cmd("mount_apfs", "-o", "rdonly,nobrowse", "-s", name, volume.Device, dir), "mount_apfs");
-            c.Undo.Push(("mount " + dir, () => Cmd("umount", "-f", dir)));
-            c.Made[key] = dir;
-            return dir;
+            catch when (c.Making == entry) { Abandon(entry, c); throw; }
         }
 
         private static (int Code, string Output) Cmd(string program, params string[] args)

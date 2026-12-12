@@ -20,9 +20,11 @@ namespace Backspace.Tests.Scenarios.E2E;
 /// with the real engine and only the commands. It adds a destination (its
 /// password on standard input) and a backup from JSON files, the backup runs,
 /// then it reads the status, history and snapshots and restores everything and
-/// one file. Each refusal (a password in the file, a sign-in destination, a
-/// restore into the sources or a folder in use, a backup that doesn't exist)
-/// saves nothing. Every command and its JSON answer are kept in
+/// one file. Each refusal (a password in the file, an unsupported cloud kind,
+/// a sign-in nobody finishes, a restore into the sources or a folder in use, a backup that doesn't exist)
+/// saves nothing. A cloud destination hands its sign-in address over on
+/// standard error and is added once a browser signs in through it (U195,
+/// 12 December 2026). Every command and its JSON answer are kept in
 /// agent-commands.md beside the screenshots.
 /// </summary>
 [Collection(ScenarioCollection.Name)]
@@ -34,15 +36,41 @@ public sealed class E80_AgentCommandLine : BackupE2EBase
 
     private readonly StringBuilder _transcript = new();
 
-    private async Task<(int Code, JsonObject Json)> Command(string stdin, params string[] args)
+    private Task<(int Code, JsonObject Json)> Command(string stdin, params string[] args) => Command(null, stdin, args);
+
+    private async Task<(int Code, JsonObject Json)> Command(TextWriter? progress, string stdin, params string[] args)
     {
         var output = new StringWriter();
-        var code = await Task.Run(() => AgentCommands.RunAsync(args, new StringReader(stdin), output, CancellationToken.None));
+        var code = await Task.Run(() => AgentCommands.RunAsync(args, new StringReader(stdin), output, CancellationToken.None, progress));
         var text = output.ToString();
         _transcript.AppendLine("```").AppendLine("$ Backspace " + string.Join(" ", args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))
-            + (stdin.Length > 0 ? "   (standard input: " + (stdin.Contains("assword") ? "{\"storagePassword\": \"…\"}" : stdin) + ")" : ""))
-            .Append(text).AppendLine($"exit code {code}").AppendLine("```").AppendLine();
+            + (stdin.Length > 0 ? "   (standard input: " + (stdin.Contains("assword") ? "{\"storagePassword\": \"…\"}" : stdin) + ")" : ""));
+        if (progress is not null)
+            _transcript.AppendLine("(standard error, while it waits:) " + progress.ToString()!.Trim());
+        _transcript.Append(text).AppendLine($"exit code {code}").AppendLine("```").AppendLine();
         return (code, (JsonObject)JsonNode.Parse(text)!);
+    }
+
+    /// <summary>What an agent does with the sign-in address: opens it in a
+    /// browser on this computer, which signs in and is sent back to Backspace.</summary>
+    private sealed class BrowserOnThisComputer(System.Net.Http.HttpClient http) : StringWriter
+    {
+        public Task? Answered;
+        public string Page = "";
+        public override void WriteLine(string? value)
+        {
+            base.WriteLine(value);
+            if (JsonNode.Parse(value!)?["signInUrl"]?.GetValue<string>() is not { } url) return;
+            var query = System.Web.HttpUtility.ParseQueryString(new Uri(url).Query);
+            Answered = Task.Run(async () =>
+                Page = await http.GetStringAsync(query["redirect_uri"] + "?code=agent-code&state=" + Uri.EscapeDataString(query["state"]!)));
+        }
+    }
+
+    private sealed class StubHttp(Func<System.Net.Http.HttpRequestMessage, string> answer) : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(answer(request)) });
     }
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
@@ -59,14 +87,63 @@ public sealed class E80_AgentCommandLine : BackupE2EBase
         // Refused: a password in the file (it belongs on standard input).
         var leaked = await Command("", "--add-destination", Json("leaked.json", new JsonObject { ["name"] = "Leaked", ["kind"] = "LocalFolder", ["pathOrSubpath"] = destPath, ["storagePassword"] = "x" }));
         Assert.Equal(AgentCommands.Exit.Rejected, leaked.Code);
-        // Refused: a destination that needs a browser sign-in.
-        var cloud = await Command("", "--add-destination", Json("cloud.json", new JsonObject { ["name"] = "Drive", ["kind"] = "GoogleDrive", ["pathOrSubpath"] = "Backups" }));
-        Assert.Equal(AgentCommands.Exit.Rejected, cloud.Code);
-        Assert.Contains("browser", cloud.Json["error"]!.GetValue<string>());
+        // Refused: a cloud kind the window doesn't offer either.
+        var full = await Command("", "--add-destination", Json("full.json", new JsonObject { ["name"] = "Whole Dropbox", ["kind"] = "DropboxFullAccess", ["pathOrSubpath"] = "Backups" }));
+        Assert.Equal(AgentCommands.Exit.Rejected, full.Code);
+        // A cloud sign-in nobody finishes: the address is handed over on
+        // standard error, then the command gives up and saves nothing.
+        var unanswered = new StringWriter();
+        var waitWas = AgentCommands.SignInSeconds;
+        AgentCommands.SignInSeconds = 3;
+        try
+        {
+            var late = await Command(unanswered, "", "--add-destination", Json("cloud.json", new JsonObject { ["name"] = "Drive", ["kind"] = "GoogleDrive", ["pathOrSubpath"] = "Backups" }));
+            Assert.Equal(AgentCommands.Exit.Failed, late.Code);
+            Assert.Contains("Nobody signed in", late.Json["error"]!.GetValue<string>());
+            Assert.DoesNotContain("reopen the browser", late.Json["error"]!.GetValue<string>());
+        }
+        finally { AgentCommands.SignInSeconds = waitWas; }
+        var asked = (JsonObject)JsonNode.Parse(unanswered.ToString().Trim())!;
+        Assert.StartsWith("https://accounts.google.com/", asked["signInUrl"]!.GetValue<string>());
+        Assert.Equal(3, asked["waitingSeconds"]!.GetValue<int>());
         // Refused: a password that isn't text, and one Backspace doesn't know.
         var local = Json("local.json", new JsonObject { ["name"] = "Agent folder", ["kind"] = "LocalFolder", ["pathOrSubpath"] = destPath });
         Assert.Equal(AgentCommands.Exit.Rejected, (await Command("{\"storagePassword\": 5}", "--add-destination", local)).Code);
         Assert.Equal(AgentCommands.Exit.Rejected, (await Command("{\"password\": \"x\"}", "--add-destination", local)).Code);
+        Assert.Equal(before, ServiceLocator.Config.Current.Destinations.Count);
+
+        // U195 (owner, 12 December 2026: "Shouldn't you then just return the
+        // sign in url to the agent so he can decide what to do with this?"):
+        // the agent receives the address and the sign-in completes in the
+        // browser it chose. Here that "browser" follows the address back to
+        // Backspace; Google's token answer and the account check are stand-ins.
+        using var google = new System.Net.Http.HttpClient(new StubHttp(req =>
+        {
+            Assert.Equal("https://oauth2.googleapis.com/token", req.RequestUri!.AbsoluteUri);
+            return System.Text.Json.JsonSerializer.Serialize(new { access_token = "agent-access", refresh_token = "agent-refresh", expires_in = 3600, scope = Backspace.Services.OAuth.CloudFolderAccess.GoogleScope });
+        }));
+        using var browser = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var signIn = new BrowserOnThisComputer(browser);
+        AgentCommands.SignInHttp = google;
+        Backspace.Services.OAuth.CloudAccountIdentity.Override = (_, _, _) =>
+            Task.FromResult<Backspace.Services.OAuth.CloudAccountIdentity.Account?>(new("agent-google-account", "agent@example.com"));
+        (int Code, JsonObject Json) drive;
+        try
+        {
+            drive = await Command(signIn, $"{{\"storagePassword\": \"{password}\"}}", "--add-destination",
+                Json("drive.json", new JsonObject { ["name"] = "Agent Drive", ["kind"] = "GoogleDrive", ["pathOrSubpath"] = "Backups" }));
+            await signIn.Answered!;
+        }
+        finally { AgentCommands.SignInHttp = null; Backspace.Services.OAuth.CloudAccountIdentity.Override = null; }
+        Assert.Equal(0, drive.Code);
+        Assert.Contains("connected", signIn.Page);
+        Assert.DoesNotContain("agent-refresh", drive.Json.ToJsonString());
+        var signedIn = ServiceLocator.Config.Current.Destinations.Single(d => d.Name == "Agent Drive");
+        Assert.Equal(DestinationKind.GoogleDrive, signedIn.Kind);
+        Assert.True(signedIn.CloudAppFolderOnly);
+        Assert.Equal("agent-google-account", signedIn.CloudAccountId);
+        Assert.Contains("agent-refresh", ServiceLocator.Secrets.Get(signedIn.OAuthTokenRef!));
+        ServiceLocator.Config.Update(c => c.Destinations.RemoveAll(d => d.Id == signedIn.Id));
         Assert.Equal(before, ServiceLocator.Config.Current.Destinations.Count);
 
         // A destination, its password on standard input.

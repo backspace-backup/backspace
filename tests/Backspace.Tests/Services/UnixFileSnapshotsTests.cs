@@ -201,6 +201,51 @@ public sealed class UnixFileSnapshotsTests
         finally { unmount(); }
     }
 
+    /// <summary>U382: two backups of one filesystem starting together read one
+    /// snapshot, dated when it was made, which goes when the last lets it go.</summary>
+    [Fact]
+    public async Task Linux_btrfs_backups_starting_together_share_one_snapshot_until_the_last_lets_it_go()
+    {
+        if (!OperatingSystem.IsLinux() || !CanSudo) Assert.Skip("Linux runners with passwordless sudo only.");
+        using var ws = new TempWorkspace("u382-btrfs");
+        var disk = Path.Combine(ws.Root, "data");
+        var unmount = MountBtrfs(Path.Combine(ws.Root, "disk.img"), disk);
+        try
+        {
+            var photos = Directory.CreateDirectory(Path.Combine(disk, "photos")).FullName;
+            var documents = Directory.CreateDirectory(Path.Combine(disk, "documents")).FullName;
+            File.WriteAllText(Path.Combine(photos, "a.txt"), "photo before");
+            File.WriteAllText(Path.Combine(documents, "b.txt"), "document before");
+            using var helper = new RootHelper(Path.Combine(ws.Root, "app"));
+            var ct = TestContext.Current.CancellationToken;
+            var first = await UnixFileSnapshots.OpenAsync(helper.Program, photos, ct);
+            File.WriteAllText(Path.Combine(documents, "b.txt"), "document after");
+            var second = await UnixFileSnapshots.OpenAsync(helper.Program, documents, ct);
+            Assert.Empty(first.Errors);
+            Assert.Empty(second.Errors);
+            Assert.False(first.Shared);
+            Assert.True(second.Shared);
+            var photosTarget = first.Maps.Single(m => m.Source == photos).Target;
+            var documentsTarget = second.Maps.Single(m => m.Source == documents).Target;
+            // One snapshot: the same folder above both.
+            Assert.Equal(Path.GetDirectoryName(photosTarget), Path.GetDirectoryName(documentsTarget));
+            // Read as it was when the first backup's snapshot was made.
+            Assert.Equal("document before", File.ReadAllText(Path.Combine(documentsTarget, "b.txt")));
+            var time = second.Flags.ToList();
+            Assert.Equal(second.MadeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), time[time.IndexOf("--time") + 1]);
+            Assert.DoesNotContain("--time", first.Flags);
+            first.Dispose();
+            await Task.Delay(1000, ct);
+            Assert.Equal("photo before", File.ReadAllText(Path.Combine(photosTarget, "a.txt")));
+            second.Dispose();
+            var until = DateTime.UtcNow.AddSeconds(30);
+            while (Directory.Exists(photosTarget) && DateTime.UtcNow < until) await Task.Delay(200, ct);
+            Assert.False(Directory.Exists(photosTarget));
+            Assert.DoesNotContain(".backspace-snapshots/bs", Sudo($"btrfs subvolume list {Q(disk)}").Output);
+        }
+        finally { unmount(); }
+    }
+
     [Fact]
     public async Task Linux_lvm_a_file_changed_after_the_snapshot_is_read_as_it_was_and_the_snapshot_goes()
     {

@@ -512,6 +512,15 @@ missing: Backspace backs up again at once from a new snapshot, and if that
 happens twice, the run warns and says to give shadow copies more space
 (System Protection, Configure, Max Usage).
 
+Backups the background service runs share shadow copies: one made in the
+last 5 minutes is read by every backup of that drive that starts meanwhile,
+so three backups scheduled at the same time make one shadow copy instead of
+three (each one briefly holds writes to the drive). The backup is dated when
+the shadow copy was made, and the run's log says whether it made the copy or
+shared one. Backups run from the window without the background service take
+their own shadow copy each. On macOS and Linux, backups share the snapshot
+helper's snapshots of a filesystem in the same way.
+
 Access to network shares and encrypted source files depends on the account
 that runs the backup. See
 [unattended Windows access](GOTCHAS.md#unattended-windows-access).
@@ -1738,7 +1747,7 @@ Backspace --backups                     # backups and destinations as saved (no 
 Backspace --history <backup-name>       # its runs, newest first
 Backspace --snapshots <backup-name>     # its snapshots at each destination
 Backspace --restore <backup-name> --to <folder> [--snapshot <id>] [--source <folder>] [--path <path>]... [--overwrite]
-Backspace --add-destination <file.json> # a folder, drive, network share or S3 destination
+Backspace --add-destination <file.json> # a folder, drive, network share, S3 or cloud destination
 Backspace --add-backup <file.json>      # a backup, and what runs it on schedule
 ```
 
@@ -1756,8 +1765,19 @@ Backspace --add-backup <file.json>      # a backup, and what runs it on schedule
   opened on this computer yet, `--add-destination`, `--snapshots` and
   `--restore` take that `vaultPassword` the same way. A backup names
   its destinations by name or id; it gets the recommended exclusions unless
-  the file has its own `filtersText`. Destinations that need a sign-in in the
-  browser (Google Drive, OneDrive, Dropbox) are added in the window.
+  the file has its own `filtersText`.
+- **Signing in to Google Drive, OneDrive or Dropbox.** Adding one of these
+  (`"kind": "GoogleDrive"`, `"OneDrivePersonal"` or `"DropboxAppScoped"`)
+  needs the person to sign in. Backspace opens no browser: it writes the
+  address on standard error, as one JSON line
+  (`{"signInUrl": "…", "waitingSeconds": 300, "message": "…"}`), and waits.
+  The program that started it decides what to do with it: open it, or show it
+  to the person. The browser must be on the same computer, because the
+  sign-in comes back to Backspace there. After 5 minutes without a sign-in
+  the command fails (exit code 1) and saves nothing. The JSON answer on
+  standard output comes once the sign-in is done and the account checked, as
+  in the window. Whole-Dropbox and OneDrive for work or school destinations
+  aren't supported yet.
 - **Restoring.** Without `--snapshot`, the latest is restored; give at least 8
   characters of a snapshot's id to choose another. `--path` restores one file
   or folder (a path inside the source, such as `letters/to-the-bank.txt`) and

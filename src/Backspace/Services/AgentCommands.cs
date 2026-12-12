@@ -48,11 +48,14 @@ internal static class AgentCommands
 
     private sealed class Refused(int code, string message) : Exception(message) { public int Code { get; } = code; }
 
-    internal static async Task<int> RunAsync(string[] args, TextReader input, TextWriter output, CancellationToken ct)
+    /// <param name="progress">Standard error: what a command waits for, as
+    /// one JSON line each (the address of a cloud sign-in). Standard output
+    /// keeps its one document.</param>
+    internal static async Task<int> RunAsync(string[] args, TextReader input, TextWriter output, CancellationToken ct, TextWriter? progress = null)
     {
         try
         {
-            var result = await DispatchAsync(args, input, ct).ConfigureAwait(false);
+            var result = await DispatchAsync(args, input, progress ?? TextWriter.Null, ct).ConfigureAwait(false);
             await output.WriteLineAsync(result.ToJsonString(Output)).ConfigureAwait(false);
             return result["ok"]?.GetValue<bool>() == false ? Exit.Failed : Exit.Ok;
         }
@@ -75,7 +78,7 @@ internal static class AgentCommands
         }
     }
 
-    private static async Task<JsonObject> DispatchAsync(string[] args, TextReader input, CancellationToken ct)
+    private static async Task<JsonObject> DispatchAsync(string[] args, TextReader input, TextWriter progress, CancellationToken ct)
     {
         var command = args[0];
         var options = ParseOptions(args.Skip(1).ToArray(), command);
@@ -102,7 +105,7 @@ internal static class AgentCommands
             {
                 var json = ReadJson(options.Name!);
                 var (secrets, missing) = await OpenSavedPasswordsAsync(input, mayCreate: true, ct).ConfigureAwait(false);
-                return AddDestination(json, secrets, createSavedPasswords: missing);
+                return await AddDestinationAsync(json, secrets, createSavedPasswords: missing, progress, ct).ConfigureAwait(false);
             }
             case "--add-backup": return AddBackup(ReadJson(options.Name!));
             default: throw new Refused(Exit.Usage, "Unknown command " + command + ".");
@@ -406,7 +409,7 @@ internal static class AgentCommands
 
     private static readonly string[] SecretNames = ["storagePassword", "networkPassword", "s3AccessKey", "s3SecretKey", "vaultPassword"];
 
-    private static JsonObject AddDestination(JsonObject json, JsonObject secrets, bool createSavedPasswords)
+    private static async Task<JsonObject> AddDestinationAsync(JsonObject json, JsonObject secrets, bool createSavedPasswords, TextWriter progress, CancellationToken ct)
     {
         if (json.Any(p => p.Key.EndsWith("Ref", StringComparison.OrdinalIgnoreCase) || p.Key.Equals("id", StringComparison.OrdinalIgnoreCase) || SecretNames.Contains(p.Key, StringComparer.OrdinalIgnoreCase)))
             throw new Refused(Exit.Rejected, "Leave out id, *Ref fields and passwords: Backspace sets the id, and passwords come on standard input as {\"storagePassword\": \"…\"}.");
@@ -431,9 +434,17 @@ internal static class AgentCommands
                 if (!secrets.ContainsKey("s3AccessKey") || !secrets.ContainsKey("s3SecretKey"))
                     throw new Refused(Exit.Rejected, "An S3 destination needs s3AccessKey and s3SecretKey on standard input.");
                 break;
+            case DestinationKind.DropboxFullAccess or DestinationKind.OneDriveBusiness:
+                throw new Refused(Exit.Rejected, $"{d.Kind} destinations aren't supported yet.");
+            case DestinationKind.DropboxAppScoped or DestinationKind.GoogleDrive or DestinationKind.OneDrivePersonal:
+                break;
             default:
-                throw new Refused(Exit.Rejected, $"A {d.Kind} destination needs a sign-in in the browser: add it in the Backspace window.");
+                throw new Refused(Exit.Rejected, $"Unknown destination kind {d.Kind}.");
         }
+        // Cloud: the person signs in; the address goes to whoever runs this (U195).
+        // Saved passwords that can't take the sign-in are said before it, not after.
+        if (d.NeedsOAuth && !createSavedPasswords) ServiceLocator.Secrets.RequireWritable();
+        var token = d.NeedsOAuth ? await SignInAsync(d, progress, ct).ConfigureAwait(false) : null;
         if (d.Kind != DestinationKind.ExternalDrive) { d.ExpectedDriveLetter = null; d.ExpectedVolumeLabel = null; }
         d.CreatedUtc = DateTime.UtcNow;
         d.Encrypted = d.Encrypted || secrets.ContainsKey("storagePassword") || !json.ContainsKey("encrypted");
@@ -456,6 +467,8 @@ internal static class AgentCommands
         { d.S3AccessKeyRef = $"dest:{d.Id}:s3ak"; store.Set(d.S3AccessKeyRef, access); }
         if (secrets["s3SecretKey"]?.GetValue<string>() is { Length: > 0 } secret)
         { d.S3SecretKeyRef = $"dest:{d.Id}:s3sk"; store.Set(d.S3SecretKeyRef, secret); }
+        if (token is not null)
+        { d.OAuthTokenRef = $"dest:{d.Id}:oauth"; store.Set(d.OAuthTokenRef, token); }
         ServiceLocator.Config.Update(c => c.Destinations.Add(d));
         var result = new JsonObject { ["added"] = WithoutSecretReferences(d) };
         if (createSavedPasswords)
@@ -466,6 +479,70 @@ internal static class AgentCommands
         if (generated is not null)
             result["generatedStoragePassword"] = generated;
         return result;
+    }
+
+    /// <summary>How long a cloud sign-in may take, as in the window.</summary>
+    internal static int SignInSeconds = 300;
+
+    private static readonly JsonSerializerOptions OneLine = new(Output) { WriteIndented = false };
+
+    /// <summary>Tests: the token exchange and the account checks.</summary>
+    internal static System.Net.Http.HttpClient? SignInHttp;
+
+    /// <summary>The cloud sign-in: its address is written to
+    /// <paramref name="progress"/> (standard error) as one JSON line, for the
+    /// program running this to open or show; nothing opens a browser. It
+    /// returns to this computer (127.0.0.1), so the browser must be on it.
+    /// The account is then checked as the window checks it.</summary>
+    private static async Task<string> SignInAsync(Destination d, TextWriter progress, CancellationToken ct)
+    {
+        OAuth.IOAuthProvider? provider;
+        try { provider = OAuth.OAuthProviderFactory.For(d.Kind, ServiceLocator.Config.Current, ServiceLocator.Secrets.Get); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        { throw new Refused(Exit.Credentials, "The saved cloud app credentials could not be read: " + ex.Message); }
+        if (provider is null) throw new Refused(Exit.Rejected, $"Signing in to {d.Kind} isn't available in this copy: add it in the Backspace window.");
+        using var own = SignInHttp is null ? new System.Net.Http.HttpClient() : null;
+        var http = SignInHttp ?? own!;
+        var flow = new OAuth.OAuthFlowCoordinator(http, url =>
+        {
+            progress.WriteLine(new JsonObject
+            {
+                ["signInUrl"] = url,
+                ["waitingSeconds"] = SignInSeconds,
+                ["message"] = "Open this address in a browser on this computer and sign in: the sign-in comes back to Backspace here.",
+            }.ToJsonString(OneLine));
+            progress.Flush();
+        }) { TimeoutSeconds = SignInSeconds };
+        var result = await flow.RunAsync(provider, ct).ConfigureAwait(false);
+        if (!result.Succeeded || result.TokenJson is not { } token)
+            throw new Refused(Exit.Failed, result.TimedOut
+                ? $"Nobody signed in within {(SignInSeconds >= 120 ? $"{SignInSeconds / 60} minutes" : $"{SignInSeconds} seconds")}. Run the command again for a new sign-in address."
+                : "The sign-in didn't finish: " + result.Message);
+        try
+        {
+            if (OAuth.CloudFolderAccess.AppliesTo(d.Kind))
+            {
+                using var grant = JsonDocument.Parse(token);
+                OAuth.CloudFolderAccess.RequireScope(grant.RootElement, d.Kind);
+                d.CloudAppFolderOnly = true;
+            }
+            if (d.Kind == DestinationKind.OneDrivePersonal)
+            {
+                var drive = await new OAuth.OneDriveDiscovery().DiscoverAsync(token, ct).ConfigureAwait(false);
+                if (drive.DriveType != "personal")
+                    throw new Refused(Exit.Rejected, "Use a personal Microsoft account. OneDrive for work or school is not supported yet.");
+                d.OneDriveDriveId = drive.Id; d.OneDriveDriveType = drive.DriveType; d.OneDriveAppFolderId = drive.AppFolderId;
+            }
+            if (OAuth.CloudAccountIdentity.AppliesTo(d.Kind)
+                && await new OAuth.CloudAccountIdentity().FindAsync(d.Kind, token, ct).ConfigureAwait(false) is { } account)
+            { d.CloudAccountId = account.Id; d.CloudAccountEmail = account.Email; }
+            if (d.Kind == DestinationKind.DropboxAppScoped && await ServiceLocator.DropboxProbe.HealthCheckAsync(token, ct).ConfigureAwait(false) is { Healthy: false } probe)
+                throw new Refused(Exit.Failed, probe.Message);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or System.Net.Http.HttpRequestException)
+        { throw new Refused(Exit.Failed, "The account couldn't be checked: " + ex.Message); }
+        d.LastTokenValidatedUtc = DateTime.UtcNow;
+        return token;
     }
 
     private static JsonObject AddBackup(JsonObject json)
