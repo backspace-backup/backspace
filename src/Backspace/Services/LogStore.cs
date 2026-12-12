@@ -72,6 +72,7 @@ public sealed class LogStore
         var signature = ServiceFilesSignature(logs);
         if (signature.Length == 0 || _seenServiceFiles.TryGetValue(backupId, out var seen) && seen == signature) return;
         _seenServiceFiles[backupId] = signature;
+        HistoryChanged();
         System.Threading.Tasks.Task.Run(() =>
         {
             try { HistoryRefreshed?.Invoke(backupId); } catch { /* views reload on their own next refresh */ }
@@ -135,7 +136,97 @@ public sealed class LogStore
     public string GetHistoryFile(string backupName)
         => Path.Combine(EngineLogsRoot, AppPaths.Sanitize(backupName), "history.json");
 
+    // ---- The window's copies (U296) ----
+    // The window's thread never waits on a history file while a copy is
+    // there: Windows holds file openings while it makes a shadow copy, and
+    // the window, rereading history every few seconds, froze for seconds.
+    // A read on the window's thread gets the file read on another thread,
+    // waiting at most WindowWait for it; past that it gets the last copy,
+    // and HistoryRefreshed tells the views once the fresh one is in. A copy
+    // is used until a history is written (any LogStore in this process) or
+    // CheckForChanges sees the files changed on disk (another process).
+
+    private static long _generation;
+    internal static void HistoryChanged() => System.Threading.Interlocked.Increment(ref _generation);
+    internal static TimeSpan WindowWait = TimeSpan.FromMilliseconds(250);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Generation, byte[] Json)> _windowCopies = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Threading.Tasks.Task<List<RunRecord>>> _windowReads = new(StringComparer.Ordinal);
+
+    private static bool OnWindowThread => Avalonia.Application.Current is not null && Avalonia.Threading.Dispatcher.UIThread.CheckAccess();
+
+    private List<RunRecord> ForWindow(string key, Func<List<RunRecord>> read, Func<string?> backupId)
+    {
+        // Read here when this thread holds a lock the read may need.
+        if (!OnWindowThread || StateFileLock.HeldByThisThread) return read();
+        var generation = System.Threading.Interlocked.Read(ref _generation);
+        var hasCopy = _windowCopies.TryGetValue(key, out var copy);
+        if (hasCopy && copy.Generation == generation) return Copy(copy.Json);
+        // Only the window's thread gets here: one read at a time per list.
+        if (!_windowReads.TryGetValue(key, out var reading))
+        {
+            // A promise fed from the thread pool: waiting for it never runs
+            // the read on this thread, as waiting for a queued task may.
+            var promise = new System.Threading.Tasks.TaskCompletionSource<List<RunRecord>>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+            reading = promise.Task;
+            _windowReads[key] = reading;
+            System.Threading.ThreadPool.UnsafeQueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    var records = read();
+                    _windowCopies[key] = (generation, JsonSerializer.SerializeToUtf8Bytes(records, JsonOpts));
+                    promise.SetResult(records);
+                }
+                catch (Exception ex) { promise.SetException(ex); }
+                finally { _windowReads.TryRemove(new KeyValuePair<string, System.Threading.Tasks.Task<List<RunRecord>>>(key, promise.Task)); }
+            }, null);
+        }
+        // The first read waits as long as it takes: there is nothing to show yet.
+        if (!hasCopy || reading.Wait(WindowWait)) return reading.GetAwaiter().GetResult();
+        _ = reading.ContinueWith(done =>
+        {
+            if (done.IsCompletedSuccessfully && backupId() is { Length: > 0 } id)
+                try { HistoryRefreshed?.Invoke(id); } catch { /* views reload on their own next refresh */ }
+        }, System.Threading.Tasks.TaskScheduler.Default);
+        return Copy(copy.Json);
+    }
+
+    private static List<RunRecord> Copy(byte[] json) => JsonSerializer.Deserialize<List<RunRecord>>(json, JsonOpts) ?? new();
+
+    private string _localSignature = "";
+    private int _checking;
+
+    /// <summary>Off the window's thread: notices history another process
+    /// wrote (its own and, with a background service, the service's), so the
+    /// window's copies are reread and the views told (U296).</summary>
+    internal void CheckForChanges(IEnumerable<string> backupIds)
+    {
+        if (System.Threading.Interlocked.Exchange(ref _checking, 1) == 1) return;
+        try
+        {
+            var ids = backupIds.ToArray();
+            var local = ReadServiceFilesSignature(EngineLogsRoot);
+            if (local != _localSignature)
+            {
+                var first = _localSignature.Length == 0 && _windowCopies.IsEmpty;
+                _localSignature = local;
+                if (!first)
+                {
+                    HistoryChanged();
+                    foreach (var id in ids)
+                        try { HistoryRefreshed?.Invoke(id); } catch { /* views reload on their own next refresh */ }
+                }
+            }
+            foreach (var id in ids) RefreshBackgroundHistory(id);
+        }
+        finally { System.Threading.Interlocked.Exchange(ref _checking, 0); }
+    }
+
     public List<RunRecord> LoadHistory(string backupName)
+        => ForWindow("name|" + backupName, () => ReadHistoryByName(backupName),
+            () => ServiceLocator.Config?.Current.Backups.FirstOrDefault(b => b.Name == backupName)?.Id);
+
+    private List<RunRecord> ReadHistoryByName(string backupName)
     {
         var file = GetHistoryFile(backupName);
         lock (_gate)
@@ -158,6 +249,11 @@ public sealed class LogStore
     public List<RunRecord> LoadHistoryByBackupId(string backupId)
     {
         if (string.IsNullOrEmpty(backupId)) return new();
+        return ForWindow("id|" + backupId, () => ReadHistoryByBackupId(backupId), () => backupId);
+    }
+
+    private List<RunRecord> ReadHistoryByBackupId(string backupId)
+    {
         if (!Directory.Exists(EngineLogsRoot)) return WithServiceHistory(backupId, new());
         var merged = new List<RunRecord>();
         lock (_gate)
@@ -325,6 +421,11 @@ public sealed class LogStore
     public List<RunRecord> LoadTimelineByBackupId(string backupId)
     {
         if (string.IsNullOrEmpty(backupId)) return new();
+        return ForWindow("timeline|" + backupId, () => ReadTimelineByBackupId(backupId), () => backupId);
+    }
+
+    private List<RunRecord> ReadTimelineByBackupId(string backupId)
+    {
         if (!Directory.Exists(EngineLogsRoot)) return WithServiceHistory(backupId, new());
         var merged = new List<RunRecord>();
         lock (_gate)

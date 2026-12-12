@@ -19,6 +19,9 @@ internal static class StateFileLock
         public int Depth { get; set; } = 1;
     }
 
+    /// <summary>This thread holds a lock: another thread waiting for one would wait for it.</summary>
+    internal static bool HeldByThisThread => _held is { Count: > 0 };
+
     public static IDisposable Acquire(string statePath, TimeSpan? timeout = null)
     {
         var path = Path.GetFullPath(statePath) + ".lock";
@@ -29,6 +32,7 @@ internal static class StateFileLock
             existing.Depth++;
             return new Lease(path);
         }
+        UiThreadFileAccess.Note(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // Without a limit it waits as long as it takes: the other Backspace
         // process releases it within moments, and Dropbox or a virus scanner

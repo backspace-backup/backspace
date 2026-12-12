@@ -565,7 +565,9 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     private void OnServiceHistoryTick(object? sender, EventArgs e)
     {
         var backup = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Name == SelectedBackup);
-        if (backup is not null) ServiceLocator.Logs.RefreshBackgroundHistory(backup.Id);
+        // Off the window's thread (U296), as on the Backups page.
+        var logs = ServiceLocator.Logs;
+        if (backup is not null) _ = System.Threading.Tasks.Task.Run(() => logs.CheckForChanges([backup.Id]));
     }
 
     private void OnHistoryRefreshed(string backupId) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
