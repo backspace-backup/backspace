@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Backspace.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Backspace.ViewModels"
              xmlns:v="using:Backspace.Views"
@@ -30,20 +31,20 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock Classes="page-title" Text="Your backups"/>
+            <TextBlock Classes="page-title" Text="{l:Tr BackupsView_YourBackups}"/>
             <Border x:Name="BackupCountBadge" Classes="count-badge" IsVisible="{Binding !IsEmpty}"
-                    ToolTip.Tip="Number of backups">
+                    ToolTip.Tip="{l:Tr BackupsView_NumberOfBackups}">
               <TextBlock Text="{Binding Cards.Count}"/>
             </Border>
           </StackPanel>
           <TextBlock Classes="page-subtitle"
-                     Text="Each backup copies the folders you choose to your destinations, on a schedule."/>
+                     Text="{l:Tr BackupsView_EachBackupCopiesTheFolders}"/>
         </StackPanel>
         <Button Grid.Column="1" Classes="primary header-action"
                 IsVisible="{Binding !IsEmpty}" Command="{Binding AddNewCommand}">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White"/>
-            <TextBlock Text="Add a backup" VerticalAlignment="Center"/>
+            <TextBlock Text="{l:Tr BackupsView_AddABackup}" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
       </Grid>
@@ -56,12 +57,12 @@
             <PathIcon Classes="status-icon warn"/>
           </Border>
           <TextBlock Grid.Column="2" Classes="body" VerticalAlignment="Center" TextWrapping="Wrap">
-            <Run Text="Restore only on this computer" FontSize="13.5" FontWeight="SemiBold"/>
+            <Run Text="{l:Tr BackupsView_RestoreOnlyOnThisComputer}" FontSize="13.5" FontWeight="SemiBold"/>
             <Run Text="   "/>
             <Run Text="{Binding RestoreOnlyDetail}" Classes="notice-detail"/>
           </TextBlock>
           <Button Grid.Column="4" Classes="primary" VerticalAlignment="Center"
-                  Content="Make this my computer" Command="{Binding MakeThisMyComputerCommand}"/>
+                  Content="{l:Tr BackupsView_MakeThisMyComputer}" Command="{Binding MakeThisMyComputerCommand}"/>
         </Grid>
       </Border>
 
@@ -214,19 +215,19 @@
           <PathIcon Data="{StaticResource Icon.Sparkle}"/>
         </Border>
         <StackPanel Grid.Column="2" Spacing="16">
-          <TextBlock Classes="card-title" Text="Let's set up your first backup"/>
+          <TextBlock Classes="card-title" Text="{l:Tr BackupsView_LetSSetUpYour}"/>
           <TextBlock Classes="body" TextWrapping="Wrap"
-                     Text="Pick a folder that matters: your photos, documents, or anywhere important lives. We'll keep a safe copy somewhere you choose: an external drive, Dropbox, OneDrive, Google Drive, or Amazon S3."/>
+                     Text="{l:Tr BackupsView_PickAFolderThatMatters}"/>
           <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
             <Button Classes="primary" Command="{Binding AddNewCommand}">
-              <TextBlock Text="Set up a backup"/>
+              <TextBlock Text="{l:Tr BackupsView_SetUpABackup}"/>
             </Button>
             <Button Classes="ghost" Command="{Binding GetMyBackupsBackCommand}">
-              <TextBlock Text="Get my backups back"/>
+              <TextBlock Text="{l:Tr BackupsView_GetMyBackupsBack}"/>
             </Button>
           </StackPanel>
           <TextBlock Classes="body" TextWrapping="Wrap" Opacity="0.75"
-                     Text="Used Backspace before, on a computer that's gone or was reinstalled? Get my backups back brings back your backups and settings from where they're kept."/>
+                     Text="{l:Tr BackupsView_UsedBackspaceBeforeOnA}"/>
         </StackPanel>
       </Grid>
     </Border>

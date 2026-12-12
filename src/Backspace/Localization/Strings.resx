@@ -1,0 +1,1950 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="App_CheckingSchedules" xml:space="preserve">
+    <value>Checking schedules…</value>
+  </data>
+  <data name="App_OpenBackspace" xml:space="preserve">
+    <value>Open Backspace</value>
+  </data>
+  <data name="App_QuitBackspace" xml:space="preserve">
+    <value>Quit Backspace</value>
+  </data>
+  <data name="App_ForceQuit" xml:space="preserve">
+    <value>Force quit…</value>
+  </data>
+  <data name="Controls_ShowThePassword" xml:space="preserve">
+    <value>Show the password</value>
+  </data>
+  <data name="Controls_ShowOrHideWhatYou" xml:space="preserve">
+    <value>Show or hide what you typed or pasted</value>
+  </data>
+  <data name="ActiveRestoresView_Restores" xml:space="preserve">
+    <value>Restores</value>
+  </data>
+  <data name="ActiveRestoresView_TrackTheFilesYouRestore" xml:space="preserve">
+    <value>Track the files you restore. Open a restore to pause, resume, cancel, or review its results.</value>
+  </data>
+  <data name="ActiveRestoresView_AllRestores" xml:space="preserve">
+    <value>← All restores</value>
+  </data>
+  <data name="ActiveRestoresView_TestRestoreTemporaryCopies" xml:space="preserve">
+    <value>TEST RESTORE · TEMPORARY COPIES</value>
+  </data>
+  <data name="ActiveRestoresView_PauseKeepsProgressCancelEnds" xml:space="preserve">
+    <value>Pause keeps progress. Cancel ends this restore and removes its temporary copies.</value>
+  </data>
+  <data name="ActiveRestoresView_RestoredFilesArriveInA" xml:space="preserve">
+    <value>Restored files arrive in a temporary folder until the restore finishes:</value>
+  </data>
+  <data name="ActiveRestoresView_TheseFilesArenTFinal" xml:space="preserve">
+    <value>These files aren’t final yet. Backspace moves them into place when the restore finishes. If you cancel, this folder is deleted.</value>
+  </data>
+  <data name="ActiveRestoresView_OpenFolder" xml:space="preserve">
+    <value>Open folder</value>
+  </data>
+  <data name="ActiveRestoresView_NothingBeingRestoredRightNow" xml:space="preserve">
+    <value>Nothing being restored right now.</value>
+  </data>
+  <data name="ActiveRestoresView_WhenARestoreStartsIt" xml:space="preserve">
+    <value>When a restore starts, it'll appear here as a card with live progress.</value>
+  </data>
+  <data name="ActiveRestoresView_TestRestore" xml:space="preserve">
+    <value>TEST RESTORE</value>
+  </data>
+  <data name="ActiveRestoresView_DismissResult" xml:space="preserve">
+    <value>Dismiss result</value>
+  </data>
+  <data name="ActiveRestoresView_RestoredFilesArriveInA2" xml:space="preserve">
+    <value>Restored files arrive in a temporary folder until the restore finishes. If you cancel, it is deleted.</value>
+  </data>
+  <data name="AdministratorAccessChoiceView_IncludeFilesThatAreIn" xml:space="preserve">
+    <value>Include files that are in use</value>
+  </data>
+  <data name="AdministratorAccessChoiceView_AllowAdministratorAccessRecommended" xml:space="preserve">
+    <value>Allow administrator access (recommended)</value>
+  </data>
+  <data name="BackupCard_SeeBackupRunsChecksAnd" xml:space="preserve">
+    <value>See backup runs, checks and restore comparisons together.</value>
+  </data>
+  <data name="BackupCard_Activity" xml:space="preserve">
+    <value>Activity</value>
+  </data>
+  <data name="BackupCard_LastBackup" xml:space="preserve">
+    <value>Last backup</value>
+  </data>
+  <data name="BackupCard_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="BackupCard_OpenThisBackupSRun" xml:space="preserve">
+    <value>Open this backup's run log.</value>
+  </data>
+  <data name="BackupCard_ViewLogs" xml:space="preserve">
+    <value>View logs</value>
+  </data>
+  <data name="BackupCard_BackupHealth" xml:space="preserve">
+    <value>Backup health</value>
+  </data>
+  <data name="BackupCard_OpenTheFailedCheckS" xml:space="preserve">
+    <value>Open the failed check's log.</value>
+  </data>
+  <data name="BackupCard_RunNow" xml:space="preserve">
+    <value>Run now</value>
+  </data>
+  <data name="BackupCard_RunNowAnyway" xml:space="preserve">
+    <value>Run now anyway</value>
+  </data>
+  <data name="BackupCard_Stop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="BackupCard_RestoreFiles" xml:space="preserve">
+    <value>Restore files</value>
+  </data>
+  <data name="BackupCard_More" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="BackupCard_MoreBackupActions" xml:space="preserve">
+    <value>More backup actions</value>
+  </data>
+  <data name="BackupCard_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="BackupCard_StopMountingThisBackup" xml:space="preserve">
+    <value>Stop mounting this backup.</value>
+  </data>
+  <data name="BackupCard_OpenTheMountedBackup" xml:space="preserve">
+    <value>Open the mounted backup.</value>
+  </data>
+  <data name="BackupCard_Dismiss" xml:space="preserve">
+    <value>Dismiss</value>
+  </data>
+  <data name="BackupCard_NewFilterSuggestions" xml:space="preserve">
+    <value>New filter suggestions:</value>
+  </data>
+  <data name="BackupCard_Review" xml:space="preserve">
+    <value>Review</value>
+  </data>
+  <data name="BackupCard_SeeWhatBackspaceNowSuggests" xml:space="preserve">
+    <value>See what Backspace now suggests leaving out of this backup, and what each suggestion changes, before you accept or hide it.</value>
+  </data>
+  <data name="BackupCard_KeepLonger" xml:space="preserve">
+    <value>Keep longer</value>
+  </data>
+  <data name="BackupCard_KeepIt6MoreMonths" xml:space="preserve">
+    <value>Keep it 6 more months.</value>
+  </data>
+  <data name="BackupCard_StopKeepingIt" xml:space="preserve">
+    <value>Stop keeping it</value>
+  </data>
+  <data name="BackupEditorWindow_BackupSettingsBackspace" xml:space="preserve">
+    <value>Backup settings - Backspace</value>
+  </data>
+  <data name="BackupEditorWindow_YouCanRefineAnythingLater" xml:space="preserve">
+    <value>You can refine anything later and switch easy/advanced mode at any time.</value>
+  </data>
+  <data name="BackupEditorWindow_EditorMode" xml:space="preserve">
+    <value>Editor mode</value>
+  </data>
+  <data name="BackupEditorWindow_Easy" xml:space="preserve">
+    <value>Easy</value>
+  </data>
+  <data name="BackupEditorWindow_EasyMode" xml:space="preserve">
+    <value>Easy mode</value>
+  </data>
+  <data name="BackupEditorWindow_Advanced" xml:space="preserve">
+    <value>Advanced</value>
+  </data>
+  <data name="BackupEditorWindow_AdvancedMode" xml:space="preserve">
+    <value>Advanced mode</value>
+  </data>
+  <data name="BackupEditorWindow_StopTheRun" xml:space="preserve">
+    <value>Stop the run</value>
+  </data>
+  <data name="BackupEditorWindow_StopsThisBackupSRun" xml:space="preserve">
+    <value>Stops this backup's run, as Stop on its card does. What it already stored is kept.</value>
+  </data>
+  <data name="BackupEditorWindow_TheRunHasEndedYou" xml:space="preserve">
+    <value>The run has ended: you can change the settings now.</value>
+  </data>
+  <data name="BackupEditorWindow_Overview" xml:space="preserve">
+    <value>Overview</value>
+  </data>
+  <data name="BackupEditorWindow_FriendlyName" xml:space="preserve">
+    <value>Friendly name</value>
+  </data>
+  <data name="BackupEditorWindow_OnlyChangesTheNameShown" xml:space="preserve">
+    <value>Only changes the name shown in Backspace. What’s already backed up is not affected.</value>
+  </data>
+  <data name="BackupEditorWindow_Sources" xml:space="preserve">
+    <value>Sources</value>
+  </data>
+  <data name="BackupEditorWindow_PickTheFoldersYouWant" xml:space="preserve">
+    <value>Pick the folders you want kept safe. Each folder gets its own snapshot chain, so you can restore any of them independently.</value>
+  </data>
+  <data name="BackupEditorWindow_Remove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="BackupEditorWindow_TickOrUntickDrivesAnd" xml:space="preserve">
+    <value>Tick or untick drives and folders, and the folders inside them that are left out.</value>
+  </data>
+  <data name="BackupEditorWindow_AddSingleFolder" xml:space="preserve">
+    <value>Add single folder…</value>
+  </data>
+  <data name="BackupEditorWindow_Destinations" xml:space="preserve">
+    <value>Destinations</value>
+  </data>
+  <data name="BackupEditorWindow_EditThisDestinationSSettings" xml:space="preserve">
+    <value>Edit this destination's settings</value>
+  </data>
+  <data name="BackupEditorWindow_Edit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="BackupEditorWindow_DeleteOlderRevisionsToReclaim" xml:space="preserve">
+    <value>Delete older revisions to reclaim space (latest revision is preserved)</value>
+  </data>
+  <data name="BackupEditorWindow_Prune" xml:space="preserve">
+    <value>Prune</value>
+  </data>
+  <data name="BackupEditorWindow_WipeAllDataThisBackup" xml:space="preserve">
+    <value>Wipe ALL data this backup has stored at this destination</value>
+  </data>
+  <data name="BackupEditorWindow_Erase" xml:space="preserve">
+    <value>Erase</value>
+  </data>
+  <data name="BackupEditorWindow_StopUsingThisDestinationFor" xml:space="preserve">
+    <value>Stop using this destination for this backup; asks whether to erase what it stored there</value>
+  </data>
+  <data name="BackupEditorWindow_NoDestinationsSetUpYet" xml:space="preserve">
+    <value>No destinations set up yet</value>
+  </data>
+  <data name="BackupEditorWindow_DestinationsAreWhereYourBackups" xml:space="preserve">
+    <value>Destinations are where your backups live: a drive, a cloud folder, or an S3 bucket. Add one now and it'll be available across all your backups.</value>
+  </data>
+  <data name="BackupEditorWindow_SetUpADestination" xml:space="preserve">
+    <value>Set up a destination</value>
+  </data>
+  <data name="BackupEditorWindow_Options" xml:space="preserve">
+    <value>Options</value>
+  </data>
+  <data name="BackupEditorWindow_RetentionPolicy" xml:space="preserve">
+    <value>RETENTION POLICY</value>
+  </data>
+  <data name="BackupEditorWindow_SpaceSeparatedNMPairs" xml:space="preserve">
+    <value>Space-separated n:m pairs: for backups older than m days, keep one every n days; n = 0 deletes them. Newer backups are all kept. A single number keeps that many latest backups.</value>
+  </data>
+  <data name="BackupEditorWindow_ThreadsBandwidthVssHealthchecks" xml:space="preserve">
+    <value>(threads, bandwidth, VSS, healthchecks)</value>
+  </data>
+  <data name="BackupEditorWindow_Threads" xml:space="preserve">
+    <value>THREADS</value>
+  </data>
+  <data name="BackupEditorWindow_LeaveAt0ForAuto" xml:space="preserve">
+    <value>Leave at 0 for auto: we pick 1 for local / NAS destinations and 4 for cloud. Any positive value overrides the auto choice for every destination.</value>
+  </data>
+  <data name="BackupEditorWindow_BandwidthLimitKbS" xml:space="preserve">
+    <value>BANDWIDTH LIMIT (KB/S)</value>
+  </data>
+  <data name="BackupEditorWindow_0Unlimited" xml:space="preserve">
+    <value>0 = unlimited</value>
+  </data>
+  <data name="BackupEditorWindow_SkipCloudOnlyPlaceholders" xml:space="preserve">
+    <value>Skip cloud-only placeholders</value>
+  </data>
+  <data name="BackupEditorWindow_SkipOnedriveDropboxIcloudFiles" xml:space="preserve">
+    <value>Skip OneDrive / Dropbox / iCloud files that are online-only (not downloaded to this computer).</value>
+  </data>
+  <data name="BackupEditorWindow_TurningThisOffMakesBackspace" xml:space="preserve">
+    <value>Turning this off makes Backspace read online-only files during backup. Your cloud provider may download them and keep them on this computer. Backing up 200 GB of online-only files could therefore use 200 GB of extra disk space until you make those files online-only again.</value>
+  </data>
+  <data name="BackupEditorWindow_ToMirrorACloudAccount" xml:space="preserve">
+    <value>To mirror a cloud account to another destination without cluttering local disk, use an rclone-backed source instead (coming in a later release).</value>
+  </data>
+  <data name="BackupEditorWindow_OpenOrLockedFilesMay" xml:space="preserve">
+    <value>Open or locked files may be missing from this backup</value>
+  </data>
+  <data name="BackupEditorWindow_HealthchecksIo" xml:space="preserve">
+    <value>HEALTHCHECKS.IO</value>
+  </data>
+  <data name="BackupEditorWindow_HeadsUpYouDonT" xml:space="preserve">
+    <value>Heads up: you don't have a Healthchecks.io API key in Settings yet. Paste one here and we'll save it for you (or visit Settings to set it up first).</value>
+  </data>
+  <data name="BackupEditorWindow_ApiKey" xml:space="preserve">
+    <value>API KEY</value>
+  </data>
+  <data name="BackupEditorWindow_ProjectKeyFromHealthchecksSettings" xml:space="preserve">
+    <value>Project key from Healthchecks → Settings → API Access</value>
+  </data>
+  <data name="BackupEditorWindow_HowToGetYourHealthchecks" xml:space="preserve">
+    <value>How to get your Healthchecks.io API key</value>
+  </data>
+  <data name="BackupEditorWindow_1SignInOrSign" xml:space="preserve">
+    <value>1.  Sign in (or sign up) at healthchecks.io.</value>
+  </data>
+  <data name="BackupEditorWindow_2OpenYourProjectThe" xml:space="preserve">
+    <value>2.  Open your project (the default project that gets created on signup is fine).</value>
+  </data>
+  <data name="BackupEditorWindow_3ClickTheProjectS" xml:space="preserve">
+    <value>3.  Click the project's "Settings" link at the top.</value>
+  </data>
+  <data name="BackupEditorWindow_4FindTheApiAccess" xml:space="preserve">
+    <value>4.  Find the "API Access" section and click "Create" next to API key.</value>
+  </data>
+  <data name="BackupEditorWindow_5CopyTheRegularApi" xml:space="preserve">
+    <value>5.  Copy the regular "API key" (NOT read-only; we need write access to create the check for this backup).</value>
+  </data>
+  <data name="BackupEditorWindow_BaseUrl" xml:space="preserve">
+    <value>BASE URL</value>
+  </data>
+  <data name="BackupEditorWindow_HttpsHealthchecksIo" xml:space="preserve">
+    <value>https://healthchecks.io</value>
+  </data>
+  <data name="BackupEditorWindow_OnlyChangeThisIfYou" xml:space="preserve">
+    <value>Only change this if you self-host Healthchecks.</value>
+  </data>
+  <data name="BackupEditorWindow_CreateUpdateCheck" xml:space="preserve">
+    <value>Create / update check</value>
+  </data>
+  <data name="BackupEditorWindow_UuidFromHealthchecksIoAuto" xml:space="preserve">
+    <value>UUID from healthchecks.io (auto-filled after create)</value>
+  </data>
+  <data name="BackupEditorWindow_Schedule" xml:space="preserve">
+    <value>Schedule</value>
+  </data>
+  <data name="BackupEditorWindow_Backups" xml:space="preserve">
+    <value>Backups</value>
+  </data>
+  <data name="BackupEditorWindow_Cleanup" xml:space="preserve">
+    <value>Cleanup</value>
+  </data>
+  <data name="BackupEditorWindow_Checks" xml:space="preserve">
+    <value>Checks</value>
+  </data>
+  <data name="BackupEditorWindow_RunThisBackupAutomaticallyOn" xml:space="preserve">
+    <value>Run this backup automatically on the schedule below</value>
+  </data>
+  <data name="BackupEditorWindow_Frequency" xml:space="preserve">
+    <value>FREQUENCY</value>
+  </data>
+  <data name="BackupEditorWindow_TimeOfDay" xml:space="preserve">
+    <value>TIME OF DAY</value>
+  </data>
+  <data name="BackupEditorWindow_RunEveryNHours" xml:space="preserve">
+    <value>RUN EVERY N HOURS</value>
+  </data>
+  <data name="BackupEditorWindow_Every" xml:space="preserve">
+    <value>Every</value>
+  </data>
+  <data name="BackupEditorWindow_Starting" xml:space="preserve">
+    <value>starting</value>
+  </data>
+  <data name="BackupEditorWindow_Conditions" xml:space="preserve">
+    <value>Conditions</value>
+  </data>
+  <data name="BackupEditorWindow_RunOnlyWhileOnAc" xml:space="preserve">
+    <value>Run only while on AC power</value>
+  </data>
+  <data name="BackupEditorWindow_RunOnlyWhileOnAn" xml:space="preserve">
+    <value>Run only while on an unmetered connection</value>
+  </data>
+  <data name="BackupEditorWindow_ARunWaitsUntilThese" xml:space="preserve">
+    <value>A run waits until these are met, and stops if they no longer are; it then runs again as soon as they are. They apply to the backup, its cleanup and its checks (a check can have its own, under Checks). A destination on this computer (a folder or a drive) never waits for the network: only cloud and network destinations do, and one that can't be reached is tried again when the network changes. A missed run runs as soon as possible.</value>
+  </data>
+  <data name="BackupEditorWindow_QuietSkippedRunAlertsFor" xml:space="preserve">
+    <value>Quiet skipped-run alerts for…</value>
+  </data>
+  <data name="BackupEditorWindow_DaysAfterASuccessfulBackup" xml:space="preserve">
+    <value>days after a successful backup</value>
+  </data>
+  <data name="BackupEditorWindow_ResetGracePeriod" xml:space="preserve">
+    <value>Reset grace period</value>
+  </data>
+  <data name="BackupEditorWindow_ClickBeforeAKnownAbsence" xml:space="preserve">
+    <value>Click before a known absence (e.g. going away for 2 weeks) to push the grace window forward without faking a backup success.</value>
+  </data>
+  <data name="BackupEditorWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
+    <value>During the grace window, Skipped runs don't trigger notifications. After it expires, Skipped runs can send warning notifications. Their status stays Skipped. Set to 0 to disable the grace window entirely.</value>
+  </data>
+  <data name="BackupEditorWindow_Cleanup2" xml:space="preserve">
+    <value>CLEANUP</value>
+  </data>
+  <data name="BackupEditorWindow_RemovesOldCopiesYourRetention" xml:space="preserve">
+    <value>Removes old copies your retention policy no longer keeps and frees the space they used. After each backup suits small backups; weekly is better once cleanup takes longer than the backup itself.</value>
+  </data>
+  <data name="BackupEditorWindow_HowOften" xml:space="preserve">
+    <value>HOW OFTEN</value>
+  </data>
+  <data name="BackupEditorWindow_Checks2" xml:space="preserve">
+    <value>CHECKS</value>
+  </data>
+  <data name="BackupEditorWindow_EachCheckBelowRunsOn" xml:space="preserve">
+    <value>Each check below runs on its own schedule. Checks due at the same time run one after another, never together, and backups wait for them. Checks find problems; they do not repair a damaged backup.</value>
+  </data>
+  <data name="BackupEditorWindow_NoChecksNothingConfirmsThat" xml:space="preserve">
+    <value>No checks. Nothing confirms that this backup can be restored until you add one.</value>
+  </data>
+  <data name="BackupEditorWindow_ShareOfFiles" xml:space="preserve">
+    <value>SHARE OF FILES (%)</value>
+  </data>
+  <data name="BackupEditorWindow_AtMostGib" xml:space="preserve">
+    <value>AT MOST (GiB)</value>
+  </data>
+  <data name="BackupEditorWindow_AllDataInsteadOfA" xml:space="preserve">
+    <value>All data (instead of a sample)</value>
+  </data>
+  <data name="BackupEditorWindow_DownloadsAllTheStoredData" xml:space="preserve">
+    <value>Downloads all the stored data and checks every piece. On a large cloud backup it can take many hours and download everything.</value>
+  </data>
+  <data name="BackupEditorWindow_AlsoCompareWithTodayS" xml:space="preserve">
+    <value>Also compare with today's originals (a difference can't tell which copy changed)</value>
+  </data>
+  <data name="BackupEditorWindow_SameConditionsAsTheBackup" xml:space="preserve">
+    <value>Same conditions as the backup</value>
+  </data>
+  <data name="BackupEditorWindow_AddACheck" xml:space="preserve">
+    <value>ADD A CHECK</value>
+  </data>
+  <data name="BackupEditorWindow_StructureCheck" xml:space="preserve">
+    <value>+ Structure check</value>
+  </data>
+  <data name="BackupEditorWindow_IsTheBackupCompleteChecks" xml:space="preserve">
+    <value>Is the backup complete? Checks its records and that every piece of data they point to is there. Quick; reads no file contents.</value>
+  </data>
+  <data name="BackupEditorWindow_DataCheck" xml:space="preserve">
+    <value>+ Data check</value>
+  </data>
+  <data name="BackupEditorWindow_IsTheStoredDataIntact" xml:space="preserve">
+    <value>Is the stored data intact? Checks the structure, then downloads a sample of the stored data, or all of it, and checks every piece.</value>
+  </data>
+  <data name="BackupEditorWindow_RestoreCheck" xml:space="preserve">
+    <value>+ Restore check</value>
+  </data>
+  <data name="BackupEditorWindow_CanYourFilesComeBack" xml:space="preserve">
+    <value>Can your files come back? Restores some files from the latest backup into a temporary folder and checks them. Your original files are never changed.</value>
+  </data>
+  <data name="BackupEditorWindow_Filters" xml:space="preserve">
+    <value>Filters</value>
+  </data>
+  <data name="BackupEditorWindow_Recommended" xml:space="preserve">
+    <value>Recommended</value>
+  </data>
+  <data name="BackupEditorWindow_NewFilterSuggestions" xml:space="preserve">
+    <value>New filter suggestions</value>
+  </data>
+  <data name="BackupEditorWindow_BackspaceSRecommendedExclusionsChanged" xml:space="preserve">
+    <value>Backspace's recommended exclusions changed since this backup's rules were written, or no longer fit its folders. Click Use ticked suggestions to put the ticked ones in this backup's rules; unticked ones are hidden for this backup, and ticking a group again doesn't bring them back. As with every change in this window, Save keeps it.</value>
+  </data>
+  <data name="BackupEditorWindow_UseTickedSuggestions" xml:space="preserve">
+    <value>Use ticked suggestions</value>
+  </data>
+  <data name="BackupEditorWindow_HideAll" xml:space="preserve">
+    <value>Hide all</value>
+  </data>
+  <data name="BackupEditorWindow_HideEverySuggestionForThis" xml:space="preserve">
+    <value>Hide every suggestion for this backup. Its rules stay as they are.</value>
+  </data>
+  <data name="BackupEditorWindow_ShowHiddenSuggestions" xml:space="preserve">
+    <value>Show hidden suggestions</value>
+  </data>
+  <data name="BackupEditorWindow_RecommendedExclusions" xml:space="preserve">
+    <value>Recommended exclusions</value>
+  </data>
+  <data name="BackupEditorWindow_Essentials" xml:space="preserve">
+    <value>Essentials</value>
+  </data>
+  <data name="BackupEditorWindow_FilesNoOneNeedsIn" xml:space="preserve">
+    <value>Files no one needs in a backup: page and hibernation files, System Volume Information, the Recycle Bin, Windows setup and upgrade leftovers, Windows.old, boot files, Windows app shortcuts a backup can't store.</value>
+  </data>
+  <data name="BackupEditorWindow_WindowsSystemFiles" xml:space="preserve">
+    <value>Windows system files</value>
+  </data>
+  <data name="BackupEditorWindow_TheWindowsFolderTheSearch" xml:space="preserve">
+    <value>The Windows folder, the search index, installer and update caches, driver setup folders. Reinstalling Windows brings them back.</value>
+  </data>
+  <data name="BackupEditorWindow_AppCachesAndTemporaryFiles" xml:space="preserve">
+    <value>App caches and temporary files</value>
+  </data>
+  <data name="BackupEditorWindow_CloudSyncedFoldersDetected" xml:space="preserve">
+    <value>CLOUD-SYNCED FOLDERS DETECTED</value>
+  </data>
+  <data name="BackupEditorWindow_TheseFoldersAreAlreadyReplicated" xml:space="preserve">
+    <value>These folders are already replicated in their providers' clouds. Leaving them out avoids keeping a second copy in your backup.</value>
+  </data>
+  <data name="BackupEditorWindow_EstimateSavings" xml:space="preserve">
+    <value>Estimate savings</value>
+  </data>
+  <data name="BackupEditorWindow_WhenBackspaceUpdatesTheseLists" xml:space="preserve">
+    <value>When Backspace updates these lists</value>
+  </data>
+  <data name="BackupEditorWindow_KeepThisBackupSLists" xml:space="preserve">
+    <value>Keep this backup's lists up to date automatically</value>
+  </data>
+  <data name="BackupEditorWindow_OnWhenABackspaceUpdate" xml:space="preserve">
+    <value>On: when a Backspace update adds or changes a rule in a ticked group, this backup gets it without asking, and a rule Backspace no longer recommends is removed. Suggestions you hid are never added back. Off: the backup's card shows New filter suggestions, and nothing changes until you review them here.</value>
+  </data>
+  <data name="BackupEditorWindow_Rules" xml:space="preserve">
+    <value>Rules</value>
+  </data>
+  <data name="BackupEditorWindow_BackspaceHandsThisTextTo" xml:space="preserve">
+    <value>Backspace hands this text to restic unchanged, as an exclude file (--iexclude-file on Windows, where upper and lower case don't matter; --exclude-file on macOS and Linux). Everything no rule excludes is backed up.</value>
+  </data>
+  <data name="BackupEditorWindow_ResticCanTReadThese" xml:space="preserve">
+    <value>restic can't read these rules, so the backup would stop. Fix or remove them:</value>
+  </data>
+  <data name="BackupEditorWindow_AnExceptionInTheseRules" xml:space="preserve">
+    <value>An exception in these rules keeps nothing</value>
+  </data>
+  <data name="BackupEditorWindow_RulesSavedWithTheBackup" xml:space="preserve">
+    <value>Rules, saved with the backup</value>
+  </data>
+  <data name="BackupEditorWindow_LeftOut" xml:space="preserve">
+    <value>Left out</value>
+  </data>
+  <data name="BackupEditorWindow_Run" xml:space="preserve">
+    <value>Run</value>
+  </data>
+  <data name="BackupEditorWindow_ReadsThisBackupSFolders" xml:space="preserve">
+    <value>Reads this backup's folders with these rules, as the backup will. Nothing is read until you run it.</value>
+  </data>
+  <data name="BackupEditorWindow_Stop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="BackupEditorWindow_StopsReadingNothingChangesIn" xml:space="preserve">
+    <value>Stops reading. Nothing changes in the rules.</value>
+  </data>
+  <data name="BackupEditorWindow_WhatTheseRulesLeaveOut" xml:space="preserve">
+    <value>What these rules leave out</value>
+  </data>
+  <data name="BackupEditorWindow_EachFolderLeftOutIs" xml:space="preserve">
+    <value>Each folder left out is listed once, with what it holds; a file alone only when its folder is kept. Click a rule to see it on the Rules tab.</value>
+  </data>
+  <data name="BackupEditorWindow_TheRulesChangedSinceThis" xml:space="preserve">
+    <value>The rules changed since this run. Run it again to see what they leave out now.</value>
+  </data>
+  <data name="BackupEditorWindow_SearchPathsAndRules" xml:space="preserve">
+    <value>Search paths and rules</value>
+  </data>
+  <data name="BackupEditorWindow_ByItem" xml:space="preserve">
+    <value>By item</value>
+  </data>
+  <data name="BackupEditorWindow_ByRule" xml:space="preserve">
+    <value>By rule</value>
+  </data>
+  <data name="BackupEditorWindow_SeeWhatTheseRulesLeave" xml:space="preserve">
+    <value>See what these rules leave out before the backup does.</value>
+  </data>
+  <data name="BackupEditorWindow_RunReadsThisBackupS" xml:space="preserve">
+    <value>Run reads this backup's folders with the rules as they are on the Rules tab, the way the backup reads them. It can take a while on a whole drive; you can stop it. Folders it can't read and online-only files are counted apart.</value>
+  </data>
+  <data name="BackupEditorWindow_NewWithYourEdits" xml:space="preserve">
+    <value>New with your edits</value>
+  </data>
+  <data name="BackupEditorWindow_LeftOutBy" xml:space="preserve">
+    <value> · left out by </value>
+  </data>
+  <data name="BackupEditorWindow_ShowThisRuleOnThe" xml:space="preserve">
+    <value>Show this rule on the Rules tab</value>
+  </data>
+  <data name="BackupEditorWindow_ListTheseItemsOneBy" xml:space="preserve">
+    <value>List these items one by one, each with Keep this</value>
+  </data>
+  <data name="BackupEditorWindow_KeepThis" xml:space="preserve">
+    <value>Keep this</value>
+  </data>
+  <data name="BackupEditorWindow_AddsAnExceptionForThis" xml:space="preserve">
+    <value>Adds an exception (!) for this item at the end of the rules, so the backup keeps it. Save keeps the change.</value>
+  </data>
+  <data name="BackupEditorWindow_KeptByANewException" xml:space="preserve">
+    <value>Kept by a new exception; Save keeps it</value>
+  </data>
+  <data name="BackupEditorWindow_DeleteThisRuleFromThe" xml:space="preserve">
+    <value>Delete this rule from the backup's rules. Save keeps the change; Run again shows what is left out then.</value>
+  </data>
+  <data name="BackupEditorWindow_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="BackupEditorWindow_Deleted" xml:space="preserve">
+    <value>Deleted</value>
+  </data>
+  <data name="BackupEditorWindow_DeletedFromTheRulesSave" xml:space="preserve">
+    <value>Deleted from the rules; Save keeps it.</value>
+  </data>
+  <data name="BackupEditorWindow_DeleteThisRuleFromThe2" xml:space="preserve">
+    <value>Delete this rule from the backup's rules: it matches nothing here. Save keeps the change.</value>
+  </data>
+  <data name="BackupEditorWindow_FilterChangesNotSavedYet" xml:space="preserve">
+    <value>Filter changes not saved yet</value>
+  </data>
+  <data name="BackupEditorWindow_SaveRun" xml:space="preserve">
+    <value>Save &amp; Run</value>
+  </data>
+  <data name="BackupEditorWindow_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="BackupHistoryWindow_NewestFirstWhatRunsNow" xml:space="preserve">
+    <value>Newest first · what runs now, then saved history</value>
+  </data>
+  <data name="BackupHistoryWindow_NoSavedActivityInThis" xml:space="preserve">
+    <value>No saved activity in this view yet.</value>
+  </data>
+  <data name="BackupHistoryWindow_FilesAdded" xml:space="preserve">
+    <value>Files added</value>
+  </data>
+  <data name="BackupHistoryWindow_ShowsTheFilesThisBackup" xml:space="preserve">
+    <value>Shows the files this backup added or changed, by folder</value>
+  </data>
+  <data name="BackupHistoryWindow_OpenLog" xml:space="preserve">
+    <value>Open log</value>
+  </data>
+  <data name="BackupHistoryWindow_OpenLiveLog" xml:space="preserve">
+    <value>Open live log</value>
+  </data>
+  <data name="BackupHistoryWindow_DetailedLogUnavailableTheSaved" xml:space="preserve">
+    <value>Detailed log unavailable; the saved result is kept here.</value>
+  </data>
+  <data name="BackupHistoryWindow_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="BackupsView_YourBackups" xml:space="preserve">
+    <value>Your backups</value>
+  </data>
+  <data name="BackupsView_NumberOfBackups" xml:space="preserve">
+    <value>Number of backups</value>
+  </data>
+  <data name="BackupsView_EachBackupCopiesTheFolders" xml:space="preserve">
+    <value>Each backup copies the folders you choose to your destinations, on a schedule.</value>
+  </data>
+  <data name="BackupsView_AddABackup" xml:space="preserve">
+    <value>Add a backup</value>
+  </data>
+  <data name="BackupsView_RestoreOnlyOnThisComputer" xml:space="preserve">
+    <value>Restore only on this computer</value>
+  </data>
+  <data name="BackupsView_MakeThisMyComputer" xml:space="preserve">
+    <value>Make this my computer</value>
+  </data>
+  <data name="BackupsView_LetSSetUpYour" xml:space="preserve">
+    <value>Let's set up your first backup</value>
+  </data>
+  <data name="BackupsView_PickAFolderThatMatters" xml:space="preserve">
+    <value>Pick a folder that matters: your photos, documents, or anywhere important lives. We'll keep a safe copy somewhere you choose: an external drive, Dropbox, OneDrive, Google Drive, or Amazon S3.</value>
+  </data>
+  <data name="BackupsView_SetUpABackup" xml:space="preserve">
+    <value>Set up a backup</value>
+  </data>
+  <data name="BackupsView_GetMyBackupsBack" xml:space="preserve">
+    <value>Get my backups back</value>
+  </data>
+  <data name="BackupsView_UsedBackspaceBeforeOnA" xml:space="preserve">
+    <value>Used Backspace before, on a computer that's gone or was reinstalled? Get my backups back brings back your backups and settings from where they're kept.</value>
+  </data>
+  <data name="ChangeStoragePasswordWindow_ChangeStoragePasswordBackspace" xml:space="preserve">
+    <value>Change storage password - Backspace</value>
+  </data>
+  <data name="ChangeStoragePasswordWindow_BackspaceChangesThePasswordProtecting" xml:space="preserve">
+    <value>Backspace changes the password protecting your backup's encryption key. It does not rewrite the backed-up files, so the amount of saved data does not affect how long this takes.</value>
+  </data>
+  <data name="ChangeStoragePasswordWindow_NewStoragePassword" xml:space="preserve">
+    <value>NEW STORAGE PASSWORD</value>
+  </data>
+  <data name="ChangeStoragePasswordWindow_AtLeast8Characters" xml:space="preserve">
+    <value>At least 8 characters</value>
+  </data>
+  <data name="ChangeStoragePasswordWindow_GenerateAStrongPassword" xml:space="preserve">
+    <value>Generate a strong password</value>
+  </data>
+  <data name="ChangeStoragePasswordWindow_GenerateAStrongPasswordBackspace" xml:space="preserve">
+    <value>Generate a strong password: Backspace shows it for you to save, then asks you to type it back</value>
+  </data>
+  <data name="ChangeStoragePasswordWindow_StoreItSomewhereSafeE" xml:space="preserve">
+    <value>Store it somewhere safe (e.g. your password manager). If you lose it the backup data on this destination becomes unreadable, even though you'll still have the backups locally.</value>
+  </data>
+  <data name="ChangeStoragePasswordWindow_ConfirmNewPassword" xml:space="preserve">
+    <value>CONFIRM NEW PASSWORD</value>
+  </data>
+  <data name="ChangeStoragePasswordWindow_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="ChangeStoragePasswordWindow_ChangePassword" xml:space="preserve">
+    <value>Change password</value>
+  </data>
+  <data name="DestinationAddPicker_PickAnExistingDestination" xml:space="preserve">
+    <value>Pick an existing destination</value>
+  </data>
+  <data name="DestinationAddPicker_Add" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="DestinationEditorWindow_DestinationBackspace" xml:space="preserve">
+    <value>Destination - Backspace</value>
+  </data>
+  <data name="DestinationEditorWindow_Destination" xml:space="preserve">
+    <value>Destination</value>
+  </data>
+  <data name="DestinationEditorWindow_WhereShouldYourBackupsLive" xml:space="preserve">
+    <value>Where should your backups live? Auth tokens and storage passwords stay on this machine.</value>
+  </data>
+  <data name="DestinationEditorWindow_Type" xml:space="preserve">
+    <value>TYPE </value>
+  </data>
+  <data name="DestinationEditorWindow_PickADestinationType" xml:space="preserve">
+    <value>Pick a destination type</value>
+  </data>
+  <data name="DestinationEditorWindow_DriveNameVolumeLabel" xml:space="preserve">
+    <value>DRIVE NAME (VOLUME LABEL)</value>
+  </data>
+  <data name="DestinationEditorWindow_EGMyPassport" xml:space="preserve">
+    <value>e.g. My Passport</value>
+  </data>
+  <data name="DestinationEditorWindow_LetterOptional" xml:space="preserve">
+    <value>LETTER (OPTIONAL)</value>
+  </data>
+  <data name="DestinationEditorWindow_Any" xml:space="preserve">
+    <value>Any</value>
+  </data>
+  <data name="DestinationEditorWindow_ThisDriveHasNoName" xml:space="preserve">
+    <value>This drive has no name, so its letter is used for now. To have Backspace recognise it whatever letter it gets, name it in File Explorer (right-click the drive › Rename), then type the same name here.</value>
+  </data>
+  <data name="DestinationEditorWindow_FolderOnTheDrive" xml:space="preserve">
+    <value>FOLDER ON THE DRIVE </value>
+  </data>
+  <data name="DestinationEditorWindow_EGBackupsBackspace" xml:space="preserve">
+    <value>e.g. Backups\Backspace</value>
+  </data>
+  <data name="DestinationEditorWindow_Browse" xml:space="preserve">
+    <value>Browse…</value>
+  </data>
+  <data name="DestinationEditorWindow_FolderPath" xml:space="preserve">
+    <value>FOLDER PATH </value>
+  </data>
+  <data name="DestinationEditorWindow_EGDBackupsBackspace" xml:space="preserve">
+    <value>e.g. D:\Backups\Backspace</value>
+  </data>
+  <data name="DestinationEditorWindow_MovedTheBackupFolder" xml:space="preserve">
+    <value>Moved the backup folder?</value>
+  </data>
+  <data name="DestinationEditorWindow_LocateMovedRepository" xml:space="preserve">
+    <value>Locate moved repository…</value>
+  </data>
+  <data name="DestinationEditorWindow_RunsAreSkippedNotFailed" xml:space="preserve">
+    <value>Runs are skipped (not failed) while the drive isn't attached. The first backup to the drive starts when you start it; after that, a drive that doesn't have the backup (another drive with the same name, or an erased one) is never used without asking you.</value>
+  </data>
+  <data name="DestinationEditorWindow_NetworkShare" xml:space="preserve">
+    <value>Network share</value>
+  </data>
+  <data name="DestinationEditorWindow_UncPath" xml:space="preserve">
+    <value>UNC PATH </value>
+  </data>
+  <data name="DestinationEditorWindow_ServerShareFolder" xml:space="preserve">
+    <value>\\server\share\folder</value>
+  </data>
+  <data name="DestinationEditorWindow_Password" xml:space="preserve">
+    <value>PASSWORD</value>
+  </data>
+  <data name="DestinationEditorWindow_TheFirstBackupToThis" xml:space="preserve">
+    <value>The first backup to this folder starts when you start it. After that, a share that doesn't have the backup (a replaced or erased network drive at the same address) is never used without asking you.</value>
+  </data>
+  <data name="DestinationEditorWindow_WithAdministratorAccessOnEvery" xml:space="preserve">
+    <value>With administrator access on, every backup runs in the background service, with snapshots and before you sign in. It signs in to the share with this user name and password, so they are required then.</value>
+  </data>
+  <data name="DestinationEditorWindow_ConnectYourCloudAccount" xml:space="preserve">
+    <value>Connect your cloud account</value>
+  </data>
+  <data name="DestinationEditorWindow_ClickConnectAndSignIn" xml:space="preserve">
+    <value>Click Connect and sign in through your browser. Backspace receives the result automatically and checks the connected account.</value>
+  </data>
+  <data name="DestinationEditorWindow_PasteFromClipboard" xml:space="preserve">
+    <value>Paste from clipboard</value>
+  </data>
+  <data name="DestinationEditorWindow_Paste" xml:space="preserve">
+    <value>Paste</value>
+  </data>
+  <data name="DestinationEditorWindow_CheckingYourTokenWithThe" xml:space="preserve">
+    <value>Checking your token with the provider…</value>
+  </data>
+  <data name="DestinationEditorWindow_ThisUsuallyTakesACouple" xml:space="preserve">
+    <value>This usually takes a couple of seconds. If you click Save before it finishes, you'll see a 'token check still in progress' message. That's not a real error; just wait a moment and try again.</value>
+  </data>
+  <data name="DestinationEditorWindow_CloudSubfolder" xml:space="preserve">
+    <value>CLOUD SUBFOLDER</value>
+  </data>
+  <data name="DestinationEditorWindow_EGBackspacePhotosLeave" xml:space="preserve">
+    <value>e.g. backspace-photos (leave blank and we'll auto-name from this destination)</value>
+  </data>
+  <data name="DestinationEditorWindow_ASubfolderInsideBackspaceS" xml:space="preserve">
+    <value>A subfolder inside Backspace's app folder for this destination. Backspace creates it on the first backup. Leave blank to choose a name automatically.</value>
+  </data>
+  <data name="DestinationEditorWindow_S3Storage" xml:space="preserve">
+    <value>S3 storage</value>
+  </data>
+  <data name="DestinationEditorWindow_Endpoint" xml:space="preserve">
+    <value>ENDPOINT</value>
+  </data>
+  <data name="DestinationEditorWindow_S3UsEast1Amazonaws" xml:space="preserve">
+    <value>s3.us-east-1.amazonaws.com</value>
+  </data>
+  <data name="DestinationEditorWindow_Bucket" xml:space="preserve">
+    <value>BUCKET </value>
+  </data>
+  <data name="DestinationEditorWindow_MyBucket" xml:space="preserve">
+    <value>my-bucket</value>
+  </data>
+  <data name="DestinationEditorWindow_AccessKey" xml:space="preserve">
+    <value>ACCESS KEY</value>
+  </data>
+  <data name="DestinationEditorWindow_SecretKey" xml:space="preserve">
+    <value>SECRET KEY</value>
+  </data>
+  <data name="DestinationEditorWindow_ProtectThisStorageWithA" xml:space="preserve">
+    <value>Protect this storage with a password</value>
+  </data>
+  <data name="DestinationEditorWindow_Recommended" xml:space="preserve">
+    <value>RECOMMENDED</value>
+  </data>
+  <data name="DestinationEditorWindow_OnOnlySomeoneWhoKnows" xml:space="preserve">
+    <value>ON: only someone who knows the storage password can read your backups. It is saved only on this PC, so keep a copy somewhere safe: without it the backups can't be restored. OFF: the backups are stored in the same encrypted format but with an empty password, so anyone who can open the storage files can read them. Recommended ON for cloud storage; your choice for a drive you keep with you.</value>
+  </data>
+  <data name="DestinationEditorWindow_StoragePassword" xml:space="preserve">
+    <value>STORAGE PASSWORD</value>
+  </data>
+  <data name="DestinationEditorWindow_GenerateAStrongPassword" xml:space="preserve">
+    <value>Generate a strong password</value>
+  </data>
+  <data name="DestinationEditorWindow_GenerateAStrongPasswordBackspace" xml:space="preserve">
+    <value>Generate a strong password: Backspace shows it for you to save, then asks you to type it back</value>
+  </data>
+  <data name="DestinationEditorWindow_ChangePassword" xml:space="preserve">
+    <value>Change password…</value>
+  </data>
+  <data name="DestinationEditorWindow_ReEncryptTheStorageS" xml:space="preserve">
+    <value>Re-encrypt the storage's master key with a new password (instant; only touches the small config file at the storage root)</value>
+  </data>
+  <data name="DestinationEditorWindow_APasswordIsAlreadySet" xml:space="preserve">
+    <value>A password is already set. Use Change password… to replace it. Backspace updates the password protecting the encryption key without rewriting your backed-up files.</value>
+  </data>
+  <data name="DestinationEditorWindow_AtLeast8CharactersLosing" xml:space="preserve">
+    <value>At least 8 characters. Losing this password means losing access to this backup, so store it safely (e.g. your password manager). Or use the key in the field, or leave it blank: Backspace makes a strong one, shows it to you, and asks you to type it back from where you saved it.</value>
+  </data>
+  <data name="DestinationEditorWindow_Name" xml:space="preserve">
+    <value>NAME</value>
+  </data>
+  <data name="DestinationEditorWindow_LeaveBlankAndWeLl" xml:space="preserve">
+    <value>Leave blank and we'll use the suggestion above. Must be unique across destinations.</value>
+  </data>
+  <data name="DestinationEditorWindow_Region" xml:space="preserve">
+    <value>REGION</value>
+  </data>
+  <data name="DestinationEditorWindow_UsEast1Auto" xml:space="preserve">
+    <value>us-east-1 / auto</value>
+  </data>
+  <data name="DestinationEditorWindow_BucketPrefix" xml:space="preserve">
+    <value>BUCKET PREFIX</value>
+  </data>
+  <data name="DestinationEditorWindow_OptionalSubfolder" xml:space="preserve">
+    <value>optional/subfolder</value>
+  </data>
+  <data name="DestinationEditorWindow_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="DestinationEditorWindow_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="DestinationsView_WhereBackupsLive" xml:space="preserve">
+    <value>Where backups live</value>
+  </data>
+  <data name="DestinationsView_NumberOfDestinations" xml:space="preserve">
+    <value>Number of destinations</value>
+  </data>
+  <data name="DestinationsView_PlacesYourBackupsAreStored" xml:space="preserve">
+    <value>Places your backups are stored: an external drive, a cloud account or a network share. One backup can use several.</value>
+  </data>
+  <data name="DestinationsView_AddADestination" xml:space="preserve">
+    <value>Add a destination</value>
+  </data>
+  <data name="DestinationsView_Edit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="DestinationsView_RemovesThisDestinationFromBackspace" xml:space="preserve">
+    <value>Removes this destination from Backspace AND erases the backup data stored there. Foreign data on the same folder is left alone. You'll be asked to type-confirm before anything is deleted.</value>
+  </data>
+  <data name="DestinationsView_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="DestinationsView_AddYourFirstDestination" xml:space="preserve">
+    <value>Add your first destination</value>
+  </data>
+  <data name="DestinationsView_PickWhateverMakesSenseFor" xml:space="preserve">
+    <value>Pick whatever makes sense for you: an external drive, a cloud folder you're already paying for, a network share at home, or an S3-compatible bucket. Backspace takes care of signing in.</value>
+  </data>
+  <data name="DestructiveConfirmWindow_ConfirmBackspace" xml:space="preserve">
+    <value>Confirm - Backspace</value>
+  </data>
+  <data name="DestructiveConfirmWindow_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="DestructiveConfirmWindow_Proceed" xml:space="preserve">
+    <value>Proceed</value>
+  </data>
+  <data name="ErasingProgressWindow_ErasingBackspace" xml:space="preserve">
+    <value>Erasing - Backspace</value>
+  </data>
+  <data name="ErasingProgressWindow_ThisMayTakeAFew" xml:space="preserve">
+    <value>This may take a few minutes for large or remote storage. Please don't close the app while it runs.</value>
+  </data>
+  <data name="FileWaitPanel_AnotherProgramIsHoldingThis" xml:space="preserve">
+    <value>Another program is holding this file, so Backspace can't change it yet. We'll keep trying and continue automatically when it becomes available.</value>
+  </data>
+  <data name="FileWaitPanel_ASyncAppSuchAs" xml:space="preserve">
+    <value>A sync app such as Dropbox may be using it. You can pause that app to release the file. If the wait continues, check the folder's permissions.</value>
+  </data>
+  <data name="FileWaitPanel_KeepWaiting" xml:space="preserve">
+    <value>Keep waiting</value>
+  </data>
+  <data name="FileWaitPanel_StillTryingYouCanStop" xml:space="preserve">
+    <value>Still trying. You can stop at any time.</value>
+  </data>
+  <data name="FileWaitPanel_ShowDetails" xml:space="preserve">
+    <value>Show details</value>
+  </data>
+  <data name="GeneratedPasswordWindow_SaveThisPasswordBackspace" xml:space="preserve">
+    <value>Save this password - Backspace</value>
+  </data>
+  <data name="GeneratedPasswordWindow_SaveThisPasswordSomewhereSafe" xml:space="preserve">
+    <value>Save this password somewhere safe</value>
+  </data>
+  <data name="GeneratedPasswordWindow_BackspaceMadeThisPasswordFor" xml:space="preserve">
+    <value>Backspace made this password for you and copied it. Save it in your password manager, or write it down and keep it somewhere safe.</value>
+  </data>
+  <data name="GeneratedPasswordWindow_IfYouLoseThisPassword" xml:space="preserve">
+    <value>If you lose this password, the encrypted backups can't be recovered.</value>
+  </data>
+  <data name="GeneratedPasswordWindow_Copy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="GeneratedPasswordWindow_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="GeneratedPasswordWindow_IVeSavedIt" xml:space="preserve">
+    <value>I've saved it</value>
+  </data>
+  <data name="GeneratedPasswordWindow_TypeItBackFromWhere" xml:space="preserve">
+    <value>Type it back from where you saved it</value>
+  </data>
+  <data name="GeneratedPasswordWindow_ToBeSureYouCan" xml:space="preserve">
+    <value>To be sure you can find it when you need it, type or paste the password from your password manager or your note. Backspace has removed it from the clipboard.</value>
+  </data>
+  <data name="GeneratedPasswordWindow_ThePasswordYouSaved" xml:space="preserve">
+    <value>THE PASSWORD YOU SAVED</value>
+  </data>
+  <data name="GeneratedPasswordWindow_XxxxxXxxxxXxxxxXxxxxXxxxx" xml:space="preserve">
+    <value>xxxxx-xxxxx-xxxxx-xxxxx-xxxxx</value>
+  </data>
+  <data name="GeneratedPasswordWindow_ThatSNotTheSame" xml:space="preserve">
+    <value>That's not the same password. Check your note, or go back to see it again.</value>
+  </data>
+  <data name="GeneratedPasswordWindow_ShowItAgain" xml:space="preserve">
+    <value>Show it again</value>
+  </data>
+  <data name="GeneratedPasswordWindow_UseThisPassword" xml:space="preserve">
+    <value>Use this password</value>
+  </data>
+  <data name="LogsView_ActivityLogs" xml:space="preserve">
+    <value>Activity &amp; logs</value>
+  </data>
+  <data name="LogsView_FollowCurrentActivityOrRevisit" xml:space="preserve">
+    <value>Follow current activity or revisit a past run.</value>
+  </data>
+  <data name="LogsView_Backup" xml:space="preserve">
+    <value>BACKUP</value>
+  </data>
+  <data name="LogsView_PickABackup" xml:space="preserve">
+    <value>Pick a backup</value>
+  </data>
+  <data name="LogsView_Run" xml:space="preserve">
+    <value>RUN</value>
+  </data>
+  <data name="LogsView_PickARun" xml:space="preserve">
+    <value>Pick a run</value>
+  </data>
+  <data name="LogsView_NoBackupsYet" xml:space="preserve">
+    <value>No backups yet</value>
+  </data>
+  <data name="LogsView_LiveOutputAndRunHistory" xml:space="preserve">
+    <value>Live output and run history will appear here once you set up a backup. The Backups tab is where to start.</value>
+  </data>
+  <data name="LogsView_GoToBackups" xml:space="preserve">
+    <value>Go to Backups</value>
+  </data>
+  <data name="LogsView_Live" xml:space="preserve">
+    <value>LIVE</value>
+  </data>
+  <data name="LogsView_CopyTheShownLogTo" xml:space="preserve">
+    <value>Copy the shown log to the clipboard. Select lines first (drag, or Ctrl+A) to copy only those with Ctrl+C.</value>
+  </data>
+  <data name="LogsView_Copy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="LogsView_OpenLogFile" xml:space="preserve">
+    <value>Open log file</value>
+  </data>
+  <data name="LogsView_Verbose" xml:space="preserve">
+    <value>Verbose</value>
+  </data>
+  <data name="LogsView_ShowEveryEngineLineIncluding" xml:space="preserve">
+    <value>Show every engine line, including debug details. Logs always record them; this changes only what is shown.</value>
+  </data>
+  <data name="LogsView_Timestamps" xml:space="preserve">
+    <value>Timestamps</value>
+  </data>
+  <data name="LogsView_ShowTheTimeEachLine" xml:space="preserve">
+    <value>Show the time each line was written, in a column on the left. Older logs did not record it.</value>
+  </data>
+  <data name="LogsView_ClearView" xml:space="preserve">
+    <value>Clear view</value>
+  </data>
+  <data name="LogsView_ClearTheLiveDisplaySaved" xml:space="preserve">
+    <value>Clear the live display. Saved run history is kept.</value>
+  </data>
+  <data name="LogsView_ThisCombinesOutputFromRunning" xml:space="preserve">
+    <value>This combines output from running backups and restores. Select a finished run above to read only that run’s saved log.</value>
+  </data>
+  <data name="LogsView_ShowThisLineInThe" xml:space="preserve">
+    <value>Show this line in the log</value>
+  </data>
+  <data name="LogsView_CopySelectedLines" xml:space="preserve">
+    <value>Copy selected lines</value>
+  </data>
+  <data name="LogsView_SelectAll" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="LogsView_CopyAll" xml:space="preserve">
+    <value>Copy all</value>
+  </data>
+  <data name="LogsView_JumpToLatest" xml:space="preserve">
+    <value>Jump to latest</value>
+  </data>
+  <data name="LogsView_NoRunsYetForThis" xml:space="preserve">
+    <value>No runs yet for this backup</value>
+  </data>
+  <data name="LogsView_OutputWillAppearHereThe" xml:space="preserve">
+    <value>Output will appear here the next time this backup runs. Click Run now on the backup card to start one.</value>
+  </data>
+  <data name="MainWindow_Backspace" xml:space="preserve">
+    <value>Backspace</value>
+  </data>
+  <data name="MainWindow_Backups" xml:space="preserve">
+    <value>Backups</value>
+  </data>
+  <data name="MainWindow_Destinations" xml:space="preserve">
+    <value>Destinations</value>
+  </data>
+  <data name="MainWindow_Restores" xml:space="preserve">
+    <value>Restores</value>
+  </data>
+  <data name="MainWindow_Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="MainWindow_ActivityLogs" xml:space="preserve">
+    <value>Activity &amp; logs</value>
+  </data>
+  <data name="MainWindow_LimitedProtectionSnapshotsAreOff" xml:space="preserve">
+    <value>Limited protection. Snapshots are off. Review protection.</value>
+  </data>
+  <data name="MainWindow_LimitedProtection" xml:space="preserve">
+    <value>Limited protection</value>
+  </data>
+  <data name="MainWindow_SnapshotsAreOffOpenFiles" xml:space="preserve">
+    <value>Snapshots are off.&#10;Open files may be missed.</value>
+  </data>
+  <data name="MainWindow_ReviewProtection" xml:space="preserve">
+    <value>Review protection</value>
+  </data>
+  <data name="MainWindow_ViewOnGithub" xml:space="preserve">
+    <value>View on GitHub</value>
+  </data>
+  <data name="MainWindow_Update" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="MainWindow_PoweredBy" xml:space="preserve">
+    <value>Powered by</value>
+  </data>
+  <data name="MainWindow_OpenResticSWebsite" xml:space="preserve">
+    <value>Open restic's website</value>
+  </data>
+  <data name="MainWindow_Restic" xml:space="preserve">
+    <value>restic</value>
+  </data>
+  <data name="MainWindow_Minimize" xml:space="preserve">
+    <value>Minimize</value>
+  </data>
+  <data name="MainWindow_Maximize" xml:space="preserve">
+    <value>Maximize</value>
+  </data>
+  <data name="MainWindow_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="MountRevisionPickerWindow_MountBackspace" xml:space="preserve">
+    <value>Mount - Backspace</value>
+  </data>
+  <data name="MountRevisionPickerWindow_WhichRevisionShouldTheDrive" xml:space="preserve">
+    <value>Which revision should the drive show? The latest is ticked; tick more to compare them side by side.</value>
+  </data>
+  <data name="MountRevisionPickerWindow_ReadingThisBackupSRevisions" xml:space="preserve">
+    <value>Reading this backup's revisions…</value>
+  </data>
+  <data name="MountRevisionPickerWindow_Latest" xml:space="preserve">
+    <value>Latest</value>
+  </data>
+  <data name="MountRevisionPickerWindow_TickEveryRevisionOrGo" xml:space="preserve">
+    <value>Tick every revision, or go back to the latest only.</value>
+  </data>
+  <data name="MountRevisionPickerWindow_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="OnboardingWindow_SetUpYourFirstBackup" xml:space="preserve">
+    <value>Set up your first backup - Backspace</value>
+  </data>
+  <data name="OnboardingWindow_YouCanRefineAnythingLater" xml:space="preserve">
+    <value>You can refine anything later and switch easy/advanced mode at any time.</value>
+  </data>
+  <data name="OnboardingWindow_EditorMode" xml:space="preserve">
+    <value>Editor mode</value>
+  </data>
+  <data name="OnboardingWindow_Easy" xml:space="preserve">
+    <value>Easy</value>
+  </data>
+  <data name="OnboardingWindow_EasyMode" xml:space="preserve">
+    <value>Easy mode</value>
+  </data>
+  <data name="OnboardingWindow_Advanced" xml:space="preserve">
+    <value>Advanced</value>
+  </data>
+  <data name="OnboardingWindow_AdvancedMode" xml:space="preserve">
+    <value>Advanced mode</value>
+  </data>
+  <data name="OnboardingWindow_WhatToBackUp" xml:space="preserve">
+    <value>What to back up</value>
+  </data>
+  <data name="OnboardingWindow_PickADestination" xml:space="preserve">
+    <value>Pick a destination</value>
+  </data>
+  <data name="OnboardingWindow_WhenItRuns" xml:space="preserve">
+    <value>When it runs</value>
+  </data>
+  <data name="OnboardingWindow_PickTheFoldersYouWant" xml:space="preserve">
+    <value>Pick the folders you want kept safe</value>
+  </data>
+  <data name="OnboardingWindow_MostPeopleStartWithTheir" xml:space="preserve">
+    <value>Most people start with their entire user folder (Documents, Pictures, etc.) or the whole C: drive. You can add more later.</value>
+  </data>
+  <data name="OnboardingWindow_Remove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="OnboardingWindow_TickOrUntickDrivesAnd" xml:space="preserve">
+    <value>Tick or untick drives and folders, and the folders inside them that are left out.</value>
+  </data>
+  <data name="OnboardingWindow_AddSingleFolder" xml:space="preserve">
+    <value>Add single folder…</value>
+  </data>
+  <data name="OnboardingWindow_WhereShouldTheSafeCopy" xml:space="preserve">
+    <value>Where should the safe copy live?</value>
+  </data>
+  <data name="OnboardingWindow_PickAnExternalDriveA" xml:space="preserve">
+    <value>Pick an external drive, a cloud folder you already pay for (Dropbox, OneDrive, Google Drive), a network share, or an S3 bucket. Backspace takes care of signing in.</value>
+  </data>
+  <data name="OnboardingWindow_NoDestinationsYet" xml:space="preserve">
+    <value>No destinations yet</value>
+  </data>
+  <data name="OnboardingWindow_SetOneUpAndWe" xml:space="preserve">
+    <value>Set one up and we'll come right back here.</value>
+  </data>
+  <data name="OnboardingWindow_SetUpADestination" xml:space="preserve">
+    <value>Set up a destination</value>
+  </data>
+  <data name="OnboardingWindow_Edit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="OnboardingWindow_EditThisDestinationSSettings" xml:space="preserve">
+    <value>Edit this destination's settings</value>
+  </data>
+  <data name="OnboardingWindow_StopUsingThisDestinationFor" xml:space="preserve">
+    <value>Stop using this destination for this backup (data on remote stays)</value>
+  </data>
+  <data name="OnboardingWindow_WhenShouldItRun" xml:space="preserve">
+    <value>When should it run?</value>
+  </data>
+  <data name="OnboardingWindow_Frequency" xml:space="preserve">
+    <value>FREQUENCY</value>
+  </data>
+  <data name="OnboardingWindow_TimeOfDay" xml:space="preserve">
+    <value>TIME OF DAY</value>
+  </data>
+  <data name="OnboardingWindow_RunsWheneverYouReSigned" xml:space="preserve">
+    <value>Runs whenever you're signed in, even with Backspace closed.</value>
+  </data>
+  <data name="OnboardingWindow_EveryNHours" xml:space="preserve">
+    <value>EVERY N HOURS</value>
+  </data>
+  <data name="OnboardingWindow_Every" xml:space="preserve">
+    <value>Every</value>
+  </data>
+  <data name="OnboardingWindow_Starting" xml:space="preserve">
+    <value>starting</value>
+  </data>
+  <data name="OnboardingWindow_QuietSkippedRunAlertsFor" xml:space="preserve">
+    <value>Quiet skipped-run alerts for…</value>
+  </data>
+  <data name="OnboardingWindow_DaysAfterASuccessfulBackup" xml:space="preserve">
+    <value>days after a successful backup</value>
+  </data>
+  <data name="OnboardingWindow_ResetGracePeriod" xml:space="preserve">
+    <value>Reset grace period</value>
+  </data>
+  <data name="OnboardingWindow_ClickBeforeAKnownAbsence" xml:space="preserve">
+    <value>Click before a known absence (e.g. going away for 2 weeks) to push the grace window forward without faking a backup success.</value>
+  </data>
+  <data name="OnboardingWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
+    <value>During the grace window, Skipped runs don't trigger notifications. After it expires, Skipped runs can send warning notifications. Their status stays Skipped. Set to 0 to disable the grace window entirely.</value>
+  </data>
+  <data name="OnboardingWindow_SkipJunkForMePage" xml:space="preserve">
+    <value>Skip junk for me (page file, temp folders, app caches, recycle bin, cloud-sync folders)</value>
+  </data>
+  <data name="OnboardingWindow_SoYouCanRightClick" xml:space="preserve">
+    <value>So you can right-click a file and pull back an older version without opening this app first. You can change this later in Settings, Startup and tray.</value>
+  </data>
+  <data name="OnboardingWindow_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="OnboardingWindow_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="OnboardingWindow_Continue" xml:space="preserve">
+    <value>Continue</value>
+  </data>
+  <data name="OnboardingWindow_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="RestoreCheckOptions_CheckASample" xml:space="preserve">
+    <value>Check a sample</value>
+  </data>
+  <data name="RestoreCheckOptions_BackspaceSelectsFilesAutomaticallyStarting" xml:space="preserve">
+    <value>Backspace selects files automatically, starting with those checked least recently. There is no file picker for this check.</value>
+  </data>
+  <data name="RestoreCheckOptions_PercentageOfFileSizes" xml:space="preserve">
+    <value>Percentage of file sizes</value>
+  </data>
+  <data name="RestoreCheckOptions_DownloadBudgetGib" xml:space="preserve">
+    <value>Download budget (GiB)</value>
+  </data>
+  <data name="RestoreCheckOptions_StopsAtTheSmallerOf" xml:space="preserve">
+    <value>Stops at the smaller of these limits, shared across sources and destinations. 0 GiB removes the budget limit. Whole files only: a file larger than what is left of the budget is passed over, so the budget is never exceeded.</value>
+  </data>
+  <data name="RestoreCheckOptions_CheckEveryFile" xml:space="preserve">
+    <value>Check every file</value>
+  </data>
+  <data name="RestoreCheckOptions_DownloadsTheLatestBackedUp" xml:space="preserve">
+    <value>Downloads the latest backed-up copy of every file, from every destination. Large cloud backups can take hours or days.</value>
+  </data>
+  <data name="RestoreCheckOptions_AlsoCompareWithTodayS" xml:space="preserve">
+    <value>Also compare with today's originals</value>
+  </data>
+  <data name="RestoreCheckOptions_OptionalDiagnosticBackspaceAlreadyChecks" xml:space="preserve">
+    <value>Optional diagnostic. Backspace already checks the saved data for damage. This extra comparison reads originals whose size and date still match the backup; a difference cannot tell which copy changed.</value>
+  </data>
+  <data name="RestoreView_PickABackupToRestore" xml:space="preserve">
+    <value>Pick a backup to restore from</value>
+  </data>
+  <data name="RestoreView_OpenBackupsAndClickRestore" xml:space="preserve">
+    <value>Open Backups and click Restore files on the backup you want. You’ll come back here to choose a date and the files to bring back.</value>
+  </data>
+  <data name="RestoreView_GoToBackups" xml:space="preserve">
+    <value>Go to Backups</value>
+  </data>
+  <data name="RestoreView_WhichFoldersDoYouWant" xml:space="preserve">
+    <value>Which folders do you want to restore?</value>
+  </data>
+  <data name="RestoreView_ThisBackupCoversMoreThan" xml:space="preserve">
+    <value>This backup covers more than one source folder. Tick one to walk through revision + file pickers, or tick several to restore the latest revision of each in one pass.</value>
+  </data>
+  <data name="RestoreView_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="RestoreView_WhichDestinationToReadFrom" xml:space="preserve">
+    <value>Which destination to read from?</value>
+  </data>
+  <data name="RestoreView_ThisBackupLivesOnMore" xml:space="preserve">
+    <value>This backup lives on more than one destination. They all contain the same revisions; pick whichever is reachable right now.</value>
+  </data>
+  <data name="RestoreView_GoBackToWhen" xml:space="preserve">
+    <value>Go back to when?</value>
+  </data>
+  <data name="RestoreView_PickARevisionPerSource" xml:space="preserve">
+    <value>Pick a revision per source</value>
+  </data>
+  <data name="RestoreView_ReadingRevisionsFromTheDestination" xml:space="preserve">
+    <value>Reading revisions from the destination…</value>
+  </data>
+  <data name="RestoreView_YouPickedMoreThanOne" xml:space="preserve">
+    <value>You picked more than one source folder. Each source has its own revision timeline. Choose which revision to restore for each. Latest is selected by default. Then click Next to choose where they go.</value>
+  </data>
+  <data name="RestoreView_NoRevisionsYet" xml:space="preserve">
+    <value>No revisions yet</value>
+  </data>
+  <data name="RestoreView_ThisBackupHasnTCompleted" xml:space="preserve">
+    <value>This backup hasn't completed a successful run yet. Run it once from the Backups page, then come back here to restore.</value>
+  </data>
+  <data name="RestoreView_WhereShouldTheFilesBe" xml:space="preserve">
+    <value>Where should the files be restored?</value>
+  </data>
+  <data name="RestoreView_ToTheOriginalFolderWhere" xml:space="preserve">
+    <value>To the original folder where they came from</value>
+  </data>
+  <data name="RestoreView_ToAnotherFolder" xml:space="preserve">
+    <value>To another folder</value>
+  </data>
+  <data name="RestoreView_PickAFolder" xml:space="preserve">
+    <value>Pick a folder</value>
+  </data>
+  <data name="RestoreView_Browse" xml:space="preserve">
+    <value>Browse…</value>
+  </data>
+  <data name="RestoreView_HowShouldTheyBeRestored" xml:space="preserve">
+    <value>How should they be restored?</value>
+  </data>
+  <data name="RestoreView_ReplaceFilesAlreadyThere" xml:space="preserve">
+    <value>Replace files already there</value>
+  </data>
+  <data name="RestoreView_KeepFilesInTheirFolders" xml:space="preserve">
+    <value>Keep files in their folders</value>
+  </data>
+  <data name="RestoreView_KeepTheFilesPermissions" xml:space="preserve">
+    <value>Keep the files' permissions</value>
+  </data>
+  <data name="RestoreView_Restore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="RestoreView_From" xml:space="preserve">
+    <value>From</value>
+  </data>
+  <data name="RestoreView_WhereShouldItGo" xml:space="preserve">
+    <value>Where should it go?</value>
+  </data>
+  <data name="RestoreView_ChooseAFolder" xml:space="preserve">
+    <value>Choose a folder</value>
+  </data>
+  <data name="RestoreView_BrowseAllFilesOfThis" xml:space="preserve">
+    <value>Browse all files of this backup</value>
+  </data>
+  <data name="RestoreView_WhichFiles" xml:space="preserve">
+    <value>Which files?</value>
+  </data>
+  <data name="RestoreView_LoadingFiles" xml:space="preserve">
+    <value>Loading files…</value>
+  </data>
+  <data name="RestoreView_SelectAll" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="RestoreView_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="RestoreView_FilteredTo" xml:space="preserve">
+    <value>Filtered to: </value>
+  </data>
+  <data name="RestoreView_TypeAPartOfA" xml:space="preserve">
+    <value>Type a part of a filename to narrow down…</value>
+  </data>
+  <data name="RestoreView_Files" xml:space="preserve">
+    <value> files · </value>
+  </data>
+  <data name="RestoreView_Selected" xml:space="preserve">
+    <value> selected</value>
+  </data>
+  <data name="RestoreView_FinalCountsAppearWhenThe" xml:space="preserve">
+    <value>Final counts appear when the restore finishes.</value>
+  </data>
+  <data name="RestoreView_Total" xml:space="preserve">
+    <value>TOTAL</value>
+  </data>
+  <data name="RestoreView_Restored" xml:space="preserve">
+    <value>RESTORED</value>
+  </data>
+  <data name="RestoreView_NotRestored" xml:space="preserve">
+    <value>NOT RESTORED</value>
+  </data>
+  <data name="RestoreView_PauseKeepsDownloadsSoYou" xml:space="preserve">
+    <value>Pause keeps downloads so you can resume while Backspace stays open. Cancel removes this restore’s output.</value>
+  </data>
+  <data name="RestoreView_RestoredFilesArriveInA" xml:space="preserve">
+    <value>Restored files arrive in a temporary folder until the restore finishes:</value>
+  </data>
+  <data name="RestoreView_TheseFilesArenTFinal" xml:space="preserve">
+    <value>These files aren’t final yet. Backspace moves them into place when the restore finishes. If you cancel, this folder is deleted.</value>
+  </data>
+  <data name="RestoreView_OpenFolder" xml:space="preserve">
+    <value>Open folder</value>
+  </data>
+  <data name="RestoreView_OpenTargetFolder" xml:space="preserve">
+    <value>Open target folder</value>
+  </data>
+  <data name="RestoreView_RestoreAnother" xml:space="preserve">
+    <value>Restore another</value>
+  </data>
+  <data name="RestoreView_RestoreLog" xml:space="preserve">
+    <value>Restore log</value>
+  </data>
+  <data name="RestoreView_RestoreDetails" xml:space="preserve">
+    <value>Restore details</value>
+  </data>
+  <data name="RunChangesWindow_WhatThisBackupAddedBackspace" xml:space="preserve">
+    <value>What this backup added - Backspace</value>
+  </data>
+  <data name="RunChangesWindow_Up" xml:space="preserve">
+    <value>Up</value>
+  </data>
+  <data name="RunChangesWindow_BackToTheFolderThat" xml:space="preserve">
+    <value>Back to the folder that holds this one</value>
+  </data>
+  <data name="RunChangesWindow_ExcludeThisFolder" xml:space="preserve">
+    <value>Exclude this folder</value>
+  </data>
+  <data name="RunChangesWindow_LeaveThisFolderOutOf" xml:space="preserve">
+    <value>Leave this folder out of this backup's next runs</value>
+  </data>
+  <data name="RunChangesWindow_ExcludedFromTheNextBackup" xml:space="preserve">
+    <value>Excluded from the next backup</value>
+  </data>
+  <data name="RunChangesWindow_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="RunChangesWindow_TakeTheRuleOutAgain" xml:space="preserve">
+    <value>Take the rule out again: the next backup includes this folder</value>
+  </data>
+  <data name="RunChangesWindow_AlreadyExcludedFromTheNext" xml:space="preserve">
+    <value>Already excluded from the next backup</value>
+  </data>
+  <data name="RunChangesWindow_BackupsAlreadyMadeKeepIt" xml:space="preserve">
+    <value>Backups already made keep it: you can still restore it from them.</value>
+  </data>
+  <data name="RunChangesWindow_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="RunChangesWindow_ExcludeFromNextBackups" xml:space="preserve">
+    <value>Exclude from next backups</value>
+  </data>
+  <data name="RunChangesWindow_LargestFiles" xml:space="preserve">
+    <value>LARGEST FILES</value>
+  </data>
+  <data name="RunChangesWindow_EachBoxIsAFolder" xml:space="preserve">
+    <value>Each box is a folder or file, sized by the bytes of the files this backup added or changed. Click a folder to open it. Sizes are of the files; the storage received less when parts were already stored.</value>
+  </data>
+  <data name="RunChangesWindow_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="SettingsView_Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="SettingsView_ChooseHowBackspaceLooksHow" xml:space="preserve">
+    <value>Choose how Backspace looks, how it notifies you, and how it reaches you.</value>
+  </data>
+  <data name="SettingsView_AdministratorAccess" xml:space="preserve">
+    <value>Administrator access</value>
+  </data>
+  <data name="SettingsView_RemoveAccess" xml:space="preserve">
+    <value>Remove access</value>
+  </data>
+  <data name="SettingsView_InstallSnapshotSupport" xml:space="preserve">
+    <value>Install snapshot support</value>
+  </data>
+  <data name="SettingsView_TheSystemAsksForYour" xml:space="preserve">
+    <value>The system asks for your password. It takes a few minutes.</value>
+  </data>
+  <data name="SettingsView_Appearance" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="SettingsView_Theme" xml:space="preserve">
+    <value>THEME</value>
+  </data>
+  <data name="SettingsView_SystemFollowsThisComputerS" xml:space="preserve">
+    <value>System follows this computer's light or dark setting.</value>
+  </data>
+  <data name="SettingsView_AccentColor" xml:space="preserve">
+    <value>ACCENT COLOR</value>
+  </data>
+  <data name="SettingsView_AppliesToPrimaryButtonsThe" xml:space="preserve">
+    <value>Applies to primary buttons, the active nav item and status highlights.</value>
+  </data>
+  <data name="SettingsView_StartupAndTray" xml:space="preserve">
+    <value>Startup and tray</value>
+  </data>
+  <data name="SettingsView_RightClickAFileOr" xml:space="preserve">
+    <value>Right-click a file or folder to pick an older version of it to restore, without opening Backspace first.</value>
+  </data>
+  <data name="SettingsView_WhenICloseTheWindow" xml:space="preserve">
+    <value>When I close the window, keep Backspace running in the tray</value>
+  </data>
+  <data name="SettingsView_QuitStopsActiveBackupsAnd" xml:space="preserve">
+    <value>Quit stops active backups and restores and waits for them to stop safely. Force quit is available if an operation gets stuck.</value>
+  </data>
+  <data name="SettingsView_SimultaneousBackups" xml:space="preserve">
+    <value>Simultaneous backups</value>
+  </data>
+  <data name="SettingsView_TheseLimitsAreForBackups" xml:space="preserve">
+    <value>These limits are for backups, run from this window or by the background service. A backup that has to wait its turn says “Queued” and why, then starts by itself.</value>
+  </data>
+  <data name="SettingsView_ChecksRestoreChecksIncludedAnd" xml:space="preserve">
+    <value>Checks (restore checks included) and cleanup are not counted here: each takes its destination alone, so it waits for the backups and checks using it, and a backup to it waits until it ends. Restoring your files never waits.</value>
+  </data>
+  <data name="SettingsView_PerDestination" xml:space="preserve">
+    <value>PER DESTINATION</value>
+  </data>
+  <data name="SettingsView_BackupsToTheSameDestination" xml:space="preserve">
+    <value>Backups to the same destination share its connection, so with 1 they take turns and the first one isn’t slowed down.</value>
+  </data>
+  <data name="SettingsView_InTotal" xml:space="preserve">
+    <value>IN TOTAL</value>
+  </data>
+  <data name="SettingsView_AllDestinationsTogetherALimit" xml:space="preserve">
+    <value>All destinations together. A limit keeps your computer’s disk from being overloaded.</value>
+  </data>
+  <data name="SettingsView_LongestRun" xml:space="preserve">
+    <value>Longest run</value>
+  </data>
+  <data name="SettingsView_AScheduledBackupOrCheck" xml:space="preserve">
+    <value>A scheduled backup or check still running after this many days is stopped. A backup’s next run reuses most of what it already sent; a check runs again at its next scheduled time, not straight away. Runs you start yourself are not limited.</value>
+  </data>
+  <data name="SettingsView_Days" xml:space="preserve">
+    <value>DAYS</value>
+  </data>
+  <data name="SettingsView_7DaysUnlessYouChange" xml:space="preserve">
+    <value>7 days unless you change it. Raise it when a first backup or a full data check needs longer.</value>
+  </data>
+  <data name="SettingsView_Notifications" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="SettingsView_AScheduledBackupEndsIn" xml:space="preserve">
+    <value>A scheduled backup ends in one of three ways. Pick the channels you want Backspace to use for each. One-off actions you trigger yourself (Restore complete, Send test email, etc.) always show on screen regardless of these settings.</value>
+  </data>
+  <data name="SettingsView_SuccessfulBackups" xml:space="preserve">
+    <value>Successful backups</value>
+  </data>
+  <data name="SettingsView_TheBackupFinishedSuccessfullyIts" xml:space="preserve">
+    <value>The backup finished successfully. Its separate check result is shown on the backup card.</value>
+  </data>
+  <data name="SettingsView_PlayAShortSound" xml:space="preserve">
+    <value>Play a short sound</value>
+  </data>
+  <data name="SettingsView_SendAnEmail" xml:space="preserve">
+    <value>Send an email</value>
+  </data>
+  <data name="SettingsView_SkippedRuns" xml:space="preserve">
+    <value>Skipped runs</value>
+  </data>
+  <data name="SettingsView_BackspaceDidnTRunThis" xml:space="preserve">
+    <value>Backspace didn't run this time: drive wasn't connected, network was metered, or you stopped it manually.</value>
+  </data>
+  <data name="SettingsView_FailuresAndWarnings" xml:space="preserve">
+    <value>Failures and warnings</value>
+  </data>
+  <data name="SettingsView_BackspaceTriedButCouldnT" xml:space="preserve">
+    <value>Backspace tried but couldn't finish, or finished with errors. The notification lists the affected destinations and opens the log for that run.</value>
+  </data>
+  <data name="SettingsView_EmailSetup" xml:space="preserve">
+    <value>Email setup</value>
+  </data>
+  <data name="SettingsView_PickAProviderPasteThe" xml:space="preserve">
+    <value>Pick a provider, paste the API key, set FROM and TO. Resend is free for 3,000 emails a month. Mailgun is here too if you already use it.</value>
+  </data>
+  <data name="SettingsView_EmailIsEnabledFinishSetting" xml:space="preserve">
+    <value>Email is enabled. Finish setting it up.</value>
+  </data>
+  <data name="SettingsView_Provider" xml:space="preserve">
+    <value>PROVIDER</value>
+  </data>
+  <data name="SettingsView_From" xml:space="preserve">
+    <value>FROM</value>
+  </data>
+  <data name="SettingsView_YourNameYouDomainCom" xml:space="preserve">
+    <value>Your name &lt;you@domain.com&gt;</value>
+  </data>
+  <data name="SettingsView_ResendWonTAcceptAny" xml:space="preserve">
+    <value>Resend won't accept any other sender until you verify a domain you own (Resend dashboard → Domains).</value>
+  </data>
+  <data name="SettingsView_SandboxAccountsCanOnlySend" xml:space="preserve">
+    <value>Sandbox accounts can only send from this fixed address. To use a custom sender, verify a real domain on your Mailgun account first.</value>
+  </data>
+  <data name="SettingsView_UseAnySenderOnThe" xml:space="preserve">
+    <value>Use any sender on the verified domain you entered, e.g. </value>
+  </data>
+  <data name="SettingsView_BackupsYourdomainCom" xml:space="preserve">
+    <value>backups@yourdomain.com</value>
+  </data>
+  <data name="SettingsView_MailgunRejectsSendersOnUnverified" xml:space="preserve">
+    <value>. Mailgun rejects senders on unverified domains.</value>
+  </data>
+  <data name="SettingsView_ToUpTo5" xml:space="preserve">
+    <value>TO (UP TO 5)</value>
+  </data>
+  <data name="SettingsView_RemoveThisAddress" xml:space="preserve">
+    <value>Remove this address</value>
+  </data>
+  <data name="SettingsView_YouExampleCom" xml:space="preserve">
+    <value>you@example.com</value>
+  </data>
+  <data name="SettingsView_Add" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="SettingsView_ResendApiKey" xml:space="preserve">
+    <value>RESEND API KEY</value>
+  </data>
+  <data name="SettingsView_ReXxxxxxxxxxxxxxxxxxxx" xml:space="preserve">
+    <value>re_xxxxxxxxxxxxxxxxxxxx</value>
+  </data>
+  <data name="SettingsView_HowToGetAResend" xml:space="preserve">
+    <value>How to get a Resend API key</value>
+  </data>
+  <data name="SettingsView_1ClickCreateAFree" xml:space="preserve">
+    <value>1.  Click "Create a free account" below (or sign in at resend.com).</value>
+  </data>
+  <data name="SettingsView_2InTheResendDashboard" xml:space="preserve">
+    <value>2.  In the Resend dashboard, click "API Keys" in the left sidebar.</value>
+  </data>
+  <data name="SettingsView_3ClickCreateApiKey" xml:space="preserve">
+    <value>3.  Click "Create API Key", name it (e.g. Backspace), and choose "Sending access".</value>
+  </data>
+  <data name="SettingsView_4CopyTheKeyStarts" xml:space="preserve">
+    <value>4.  Copy the key (starts with re_) and paste it here. Resend shows it only once, so save it elsewhere too if you might need it again.</value>
+  </data>
+  <data name="SettingsView_CreateAFreeAccount" xml:space="preserve">
+    <value>Create a free account</value>
+  </data>
+  <data name="SettingsView_YouNeedAVerifiedSending" xml:space="preserve">
+    <value>You need a verified sending domain on your Mailgun account plus a project API key.</value>
+  </data>
+  <data name="SettingsView_YouReOnAMailgun" xml:space="preserve">
+    <value>You're on a Mailgun sandbox domain.</value>
+  </data>
+  <data name="SettingsView_SandboxAccountsCanOnlySend2" xml:space="preserve">
+    <value>Sandbox accounts can only send to addresses you've explicitly added as "authorized recipients" (max 5). Each recipient must click a verification link before they'll receive mail. Add them in your Mailgun dashboard → Sending → Domain settings → Authorized Recipients.</value>
+  </data>
+  <data name="SettingsView_SendingDomain" xml:space="preserve">
+    <value>SENDING DOMAIN</value>
+  </data>
+  <data name="SettingsView_MgYourdomainCom" xml:space="preserve">
+    <value>mg.yourdomain.com</value>
+  </data>
+  <data name="SettingsView_TheVerifiedDomainOnYour" xml:space="preserve">
+    <value>The verified domain on your Mailgun account (e.g. mg.example.com). Mailgun won't accept sends from an unverified domain. Sandbox accounts only allow sending to addresses you've explicitly added as "authorized recipients".</value>
+  </data>
+  <data name="SettingsView_Region" xml:space="preserve">
+    <value>REGION</value>
+  </data>
+  <data name="SettingsView_UsApiMailgunNetFor" xml:space="preserve">
+    <value>US (api.mailgun.net) for accounts created on the global site; EU (api.eu.mailgun.net) for accounts created on the EU site. Picking the wrong one returns "domain not found".</value>
+  </data>
+  <data name="SettingsView_MailgunApiKey" xml:space="preserve">
+    <value>MAILGUN API KEY</value>
+  </data>
+  <data name="SettingsView_PrivateApiKeyFromMailgun" xml:space="preserve">
+    <value>Private API key from Mailgun → API security</value>
+  </data>
+  <data name="SettingsView_HowToGetAMailgun" xml:space="preserve">
+    <value>How to get a Mailgun API key</value>
+  </data>
+  <data name="SettingsView_1SignInAtMailgun" xml:space="preserve">
+    <value>1.  Sign in at mailgun.com (or sign up for a free trial).</value>
+  </data>
+  <data name="SettingsView_2InTheDashboardOpen" xml:space="preserve">
+    <value>2.  In the dashboard, open the dropdown menu under your account name (top-right) and click "API security".</value>
+  </data>
+  <data name="SettingsView_3ClickAddNewKey" xml:space="preserve">
+    <value>3.  Click "Add new key" (or copy an existing "Mailgun API key", NOT the public validation key).</value>
+  </data>
+  <data name="SettingsView_4PasteTheKeyHere" xml:space="preserve">
+    <value>4.  Paste the key here. Backspace uses it to POST to Mailgun's /messages API directly (no SMTP credentials needed).</value>
+  </data>
+  <data name="SettingsView_NoteMailgunAlsoRequiresA" xml:space="preserve">
+    <value>Note: Mailgun also requires a verified sending domain (above). For trial accounts, use the auto-created sandbox domain and add your inbox as an authorized recipient.</value>
+  </data>
+  <data name="SettingsView_SendTestEmail" xml:space="preserve">
+    <value>Send test email</value>
+  </data>
+  <data name="SettingsView_SendsToYourSavedRecipients" xml:space="preserve">
+    <value>Sends to your saved recipients. A valid address still in the entry box is added and saved first.</value>
+  </data>
+  <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
+    <value>Check the details above, then try again.</value>
+  </data>
+  <data name="SettingsView_Watchdog" xml:space="preserve">
+    <value>Watchdog</value>
+  </data>
+  <data name="SettingsView_IfBackspaceCanTReach" xml:space="preserve">
+    <value>If Backspace can’t reach you (say your PC is off for a week), Healthchecks.io will email you that your backup hasn’t run. Free for a handful of backups. Paste your API key and we’ll set up the rest automatically.</value>
+  </data>
+  <data name="SettingsView_UseHealthchecksIo" xml:space="preserve">
+    <value>Use Healthchecks.io</value>
+  </data>
+  <data name="SettingsView_ApiKey" xml:space="preserve">
+    <value>API KEY</value>
+  </data>
+  <data name="SettingsView_HowToGetYourHealthchecks" xml:space="preserve">
+    <value>How to get your Healthchecks.io API key</value>
+  </data>
+  <data name="SettingsView_1ClickCreateAFree2" xml:space="preserve">
+    <value>1.  Click "Create a free account" below (or sign in at healthchecks.io).</value>
+  </data>
+  <data name="SettingsView_2OpenTheProjectYou" xml:space="preserve">
+    <value>2.  Open the project you want Backspace to use (or create a new one; the default project is fine).</value>
+  </data>
+  <data name="SettingsView_3ClickTheProjectS" xml:space="preserve">
+    <value>3.  Click the project's "Settings" link (top of the page).</value>
+  </data>
+  <data name="SettingsView_4FindTheApiAccess" xml:space="preserve">
+    <value>4.  Find the "API Access" section and click "Create" next to API key.</value>
+  </data>
+  <data name="SettingsView_5CopyTheRegularApi" xml:space="preserve">
+    <value>5.  Copy the regular "API key" (NOT the read-only one; we need write access to create checks for you) and paste it here.</value>
+  </data>
+  <data name="SettingsView_FindThisUnderYourProject" xml:space="preserve">
+    <value>Find this under your project’s Settings → API Access on healthchecks.io.</value>
+  </data>
+  <data name="SettingsView_BaseUrlSelfHostedOnly" xml:space="preserve">
+    <value>BASE URL (SELF-HOSTED ONLY)</value>
+  </data>
+  <data name="SettingsView_OnlyChangeThisIfYou" xml:space="preserve">
+    <value>Only change this if you self-host Healthchecks. The hosted service at healthchecks.io is the default.</value>
+  </data>
+  <data name="SettingsView_LeaveAsIsForHealthchecks" xml:space="preserve">
+    <value>Leave as-is for healthchecks.io.</value>
+  </data>
+  <data name="SettingsView_SavedPasswords" xml:space="preserve">
+    <value>Saved passwords</value>
+  </data>
+  <data name="SettingsView_YourStoragePasswordsCloudSign" xml:space="preserve">
+    <value>Your storage passwords, cloud sign-ins and email keys are kept in one file beside Backspace (vault.bin), locked with a password. They travel with the Backspace folder: on another computer, Backspace asks for the password once.</value>
+  </data>
+  <data name="SettingsView_ForgotThePasswordStartOver" xml:space="preserve">
+    <value>Forgot the password? Start over</value>
+  </data>
+  <data name="SettingsView_LogsDiagnostics" xml:space="preserve">
+    <value>Logs &amp; diagnostics</value>
+  </data>
+  <data name="SettingsView_BackspaceWritesAStructuredLog" xml:space="preserve">
+    <value>Backspace writes a structured log of everything it does. The backup engine also writes a per-run transcript. If you ever need to send logs for help, these two folders are what to grab.</value>
+  </data>
+  <data name="SettingsView_KeepLogsFor" xml:space="preserve">
+    <value>KEEP LOGS FOR</value>
+  </data>
+  <data name="SettingsView_Days2" xml:space="preserve">
+    <value>days</value>
+  </data>
+  <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
+    <value>Older daily log files are deleted automatically.</value>
+  </data>
+  <data name="SettingsView_DetailLevel" xml:space="preserve">
+    <value>DETAIL LEVEL</value>
+  </data>
+  <data name="SettingsView_ShowVerboseDiagnosticLogs" xml:space="preserve">
+    <value>Show verbose diagnostic logs</value>
+  </data>
+  <data name="SettingsView_WhenOnTheLogAlso" xml:space="preserve">
+    <value>When on, the log also keeps each engine command and its details. Turn it on when looking into a specific problem.</value>
+  </data>
+  <data name="SettingsView_OpenAppLogFolder" xml:space="preserve">
+    <value>Open app log folder</value>
+  </data>
+  <data name="SettingsView_OpenEngineLogFolder" xml:space="preserve">
+    <value>Open engine log folder</value>
+  </data>
+  <data name="SettingsView_CloudOauthApps" xml:space="preserve">
+    <value>Cloud OAuth apps</value>
+  </data>
+  <data name="SettingsView_DropboxOnedriveAndGoogleDrive" xml:space="preserve">
+    <value>Dropbox, OneDrive and Google Drive connect using Backspace's own registered apps. You don't need to fill in anything here.</value>
+  </data>
+  <data name="SettingsView_ToUseAnAppYou" xml:space="preserve">
+    <value>To use an app you registered yourself, enter its client ID below. Leave a field blank to use Backspace's app. A client secret is optional; use the settings required by your provider's app registration.</value>
+  </data>
+  <data name="SettingsView_Dropbox" xml:space="preserve">
+    <value>DROPBOX</value>
+  </data>
+  <data name="SettingsView_ClientIdEG1a2b3c4d5e6f7g8" xml:space="preserve">
+    <value>client_id (e.g. 1a2b3c4d5e6f7g8)</value>
+  </data>
+  <data name="SettingsView_ClientSecretOptional" xml:space="preserve">
+    <value>client_secret (optional)</value>
+  </data>
+  <data name="SettingsView_Onedrive" xml:space="preserve">
+    <value>ONEDRIVE</value>
+  </data>
+  <data name="SettingsView_ApplicationClientIdFromMicrosoft" xml:space="preserve">
+    <value>Application (client) ID from Microsoft Entra</value>
+  </data>
+  <data name="SettingsView_GoogleDrive" xml:space="preserve">
+    <value>GOOGLE DRIVE</value>
+  </data>
+  <data name="SettingsView_ClientIdFromGoogleCloud" xml:space="preserve">
+    <value>client_id from Google Cloud Console</value>
+  </data>
+  <data name="SettingsView_AlsoUninstallWinfspTheDriver" xml:space="preserve">
+    <value>Also uninstall WinFsp, the driver that mounts backups as drives (other apps may use it)</value>
+  </data>
+  <data name="SettingsView_AppUpdates" xml:space="preserve">
+    <value>App updates</value>
+  </data>
+  <data name="SettingsView_OpensBackspaceSReleasesOn" xml:space="preserve">
+    <value>Opens Backspace's releases on GitHub</value>
+  </data>
+  <data name="SettingsView_ReleaseNotes" xml:space="preserve">
+    <value>Release notes</value>
+  </data>
+  <data name="SettingsView_CheckNow" xml:space="preserve">
+    <value>Check now</value>
+  </data>
+  <data name="SettingsView_SkipThisVersion" xml:space="preserve">
+    <value>Skip this version</value>
+  </data>
+  <data name="SettingsView_AutomaticChecksWonTMention" xml:space="preserve">
+    <value>Automatic checks won't mention this version again.</value>
+  </data>
+  <data name="SettingsView_DownloadAndRestart" xml:space="preserve">
+    <value>Download and restart</value>
+  </data>
+  <data name="SettingsView_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="SettingsView_CancelTheRestart" xml:space="preserve">
+    <value>Cancel the restart</value>
+  </data>
+  <data name="SettingsView_TheUpdateStaysDownloadedInstall" xml:space="preserve">
+    <value>The update stays downloaded; install it later with Download and restart.</value>
+  </data>
+  <data name="SettingsView_CheckAutomatically" xml:space="preserve">
+    <value>Check automatically</value>
+  </data>
+  <data name="SettingsView_InstallUpdatesAutomatically" xml:space="preserve">
+    <value>Install updates automatically</value>
+  </data>
+  <data name="SettingsView_WhenACheckFindsA" xml:space="preserve">
+    <value>When a check finds a new version, Backspace downloads it and restarts once no backup, check, cleanup or restore runs and no backup is mounted. It reopens in the tray if its window was closed.</value>
+  </data>
+  <data name="SettingsView_Saved" xml:space="preserve">
+    <value>Saved</value>
+  </data>
+  <data name="SourceTreePickerWindow_PickFoldersToBackUp" xml:space="preserve">
+    <value>Pick folders to back up - Backspace</value>
+  </data>
+  <data name="SourceTreePickerWindow_PickFoldersToBackUp2" xml:space="preserve">
+    <value>Pick folders to back up</value>
+  </data>
+  <data name="SourceTreePickerWindow_TickADriveOrFolder" xml:space="preserve">
+    <value>Tick a drive or folder to back up everything in it, including folders added later. Untick a folder inside it to leave just that folder out.</value>
+  </data>
+  <data name="SourceTreePickerWindow_Loading" xml:space="preserve">
+    <value>Loading…</value>
+  </data>
+  <data name="SourceTreePickerWindow_Loading2" xml:space="preserve">
+    <value>loading…</value>
+  </data>
+  <data name="SourceTreePickerWindow_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="SourceTreePickerWindow_UseTheseSources" xml:space="preserve">
+    <value>Use these sources</value>
+  </data>
+  <data name="TestRestoreOptionsWindow_TestRestore" xml:space="preserve">
+    <value>Test restore</value>
+  </data>
+  <data name="TestRestoreOptionsWindow_TestYourBackup" xml:space="preserve">
+    <value>Test your backup</value>
+  </data>
+  <data name="TestRestoreOptionsWindow_RecoverFilesFromTheLatest" xml:space="preserve">
+    <value>Recover files from the latest backup into a temporary folder. Backspace checks the saved data for damage and confirms that the recovered files were written successfully. Your originals are never replaced.</value>
+  </data>
+  <data name="TestRestoreOptionsWindow_ThisTestsRecoveryOfThe" xml:space="preserve">
+    <value>This tests recovery of the files below. It does not check the whole repository catalog or older backup versions. Scheduled checks always check the catalog first.</value>
+  </data>
+  <data name="TestRestoreOptionsWindow_TemporaryRecoveredFilesAreRemoved" xml:space="preserve">
+    <value>Temporary recovered files are removed after checking. Follow progress or stop the check in Restores. If Backspace closes unexpectedly, it resumes from its saved batches.</value>
+  </data>
+  <data name="TestRestoreOptionsWindow_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="TestRestoreOptionsWindow_StartSampleCheck" xml:space="preserve">
+    <value>Start sample check</value>
+  </data>
+  <data name="VaultPasswordWindow_SavedPasswordsBackspace" xml:space="preserve">
+    <value>Saved passwords - Backspace</value>
+  </data>
+  <data name="VaultPasswordWindow_Password" xml:space="preserve">
+    <value>PASSWORD</value>
+  </data>
+  <data name="VaultPasswordWindow_GenerateAStrongPassword" xml:space="preserve">
+    <value>Generate a strong password</value>
+  </data>
+  <data name="VaultPasswordWindow_GenerateAStrongPasswordBackspace" xml:space="preserve">
+    <value>Generate a strong password: Backspace shows it for you to save, then asks you to type it back</value>
+  </data>
+  <data name="VaultPasswordWindow_TypeItAgain" xml:space="preserve">
+    <value>TYPE IT AGAIN</value>
+  </data>
+  <data name="VaultPasswordWindow_IDonTRememberIt" xml:space="preserve">
+    <value>I don't remember it</value>
+  </data>
+  <data name="VaultPasswordWindow_NotNow" xml:space="preserve">
+    <value>Not now</value>
+  </data>
+  <data name="VaultPasswordWindow_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="VerifyWindow_Verify" xml:space="preserve">
+    <value>Verify</value>
+  </data>
+  <data name="VerifyWindow_ChooseWhatToCheckNow" xml:space="preserve">
+    <value>Choose what to check now. The checks run one after another; follow them under Backup health on the card. Your original files are never changed.</value>
+  </data>
+  <data name="VerifyWindow_ThisBackupSChecks" xml:space="preserve">
+    <value>THIS BACKUP'S CHECKS</value>
+  </data>
+  <data name="VerifyWindow_SomethingElseOnce" xml:space="preserve">
+    <value>SOMETHING ELSE, ONCE</value>
+  </data>
+  <data name="VerifyWindow_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+</root>

@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Backspace.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Backspace.ViewModels"
              xmlns:svc="using:Backspace.Services"
@@ -6,19 +7,19 @@
              x:DataType="vm:ActiveRestoresViewModel">
   <Border Padding="36,28">
     <Grid RowDefinitions="Auto,Auto,Auto,*">
-      <TextBlock Grid.Row="0" Classes="page-title" Text="Restores"/>
+      <TextBlock Grid.Row="0" Classes="page-title" Text="{l:Tr ActiveRestoresView_Restores}"/>
       <TextBlock Grid.Row="1" Classes="dim" Margin="0,4,0,18"
-                 TextWrapping="Wrap" Text="Track the files you restore. Open a restore to pause, resume, cancel, or review its results."/>
+                 TextWrapping="Wrap" Text="{l:Tr ActiveRestoresView_TrackTheFilesYouRestore}"/>
 
       <!-- Empty state -->
       <ScrollViewer Grid.Row="3" IsVisible="{Binding HasSelectedSession}" HorizontalScrollBarVisibility="Disabled">
       <Border
               Background="{DynamicResource BS.Brush.BgSurface}" CornerRadius="12" Padding="18" Margin="0,0,0,18">
         <StackPanel Spacing="12">
-        <Button Content="← All restores" Classes="ghost" Command="{Binding BackToListCommand}"/>
+        <Button Content="{l:Tr ActiveRestoresView_AllRestores}" Classes="ghost" Command="{Binding BackToListCommand}"/>
         <StackPanel DataContext="{Binding SelectedSession}" x:DataType="svc:ActiveRestoreSession" Spacing="8">
           <Border IsVisible="{Binding IsTestRestore}" Background="{DynamicResource BS.Brush.WarnTint}" CornerRadius="6" Padding="10,6" HorizontalAlignment="Left">
-            <TextBlock Text="TEST RESTORE · TEMPORARY COPIES" FontWeight="SemiBold" Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+            <TextBlock Text="{l:Tr ActiveRestoresView_TestRestoreTemporaryCopies}" FontWeight="SemiBold" Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
           </Border>
           <TextBlock Text="{Binding BackupName}" Classes="section-title"/>
           <TextBlock Text="{Binding SourcePath}" TextWrapping="Wrap" Classes="body"/>
@@ -35,15 +36,15 @@
           <Button Content="{Binding CancelLabel}" Classes="danger" IsVisible="{Binding IsRunning}" IsEnabled="{Binding CanCancel}"
                   Command="{Binding $parent[UserControl].((vm:ActiveRestoresViewModel)DataContext).CancelSessionCommand}" CommandParameter="{Binding}" HorizontalAlignment="Left"/>
           </StackPanel>
-          <TextBlock Text="Pause keeps progress. Cancel ends this restore and removes its temporary copies." TextWrapping="Wrap" Classes="dim" IsVisible="{Binding IsRunning}"/>
+          <TextBlock Text="{l:Tr ActiveRestoresView_PauseKeepsProgressCancelEnds}" TextWrapping="Wrap" Classes="dim" IsVisible="{Binding IsRunning}"/>
           <!-- U154: name the staging folder while restored files arrive there. -->
           <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0" IsVisible="{Binding HasStagingFolder}">
             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-              <TextBlock Classes="body" TextWrapping="Wrap" Text="Restored files arrive in a temporary folder until the restore finishes:"/>
+              <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr ActiveRestoresView_RestoredFilesArriveInA}"/>
               <SelectableTextBlock Text="{Binding StagingPath}" TextWrapping="Wrap" FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12.5"/>
-              <TextBlock Classes="dim" TextWrapping="Wrap" Text="These files aren’t final yet. Backspace moves them into place when the restore finishes. If you cancel, this folder is deleted."/>
+              <TextBlock Classes="dim" TextWrapping="Wrap" Text="{l:Tr ActiveRestoresView_TheseFilesArenTFinal}"/>
             </StackPanel>
-            <Button Grid.Column="1" Classes="ghost" Content="Open folder" Margin="12,0,0,0" VerticalAlignment="Center"
+            <Button Grid.Column="1" Classes="ghost" Content="{l:Tr ActiveRestoresView_OpenFolder}" Margin="12,0,0,0" VerticalAlignment="Center"
                     Command="{Binding $parent[UserControl].((vm:ActiveRestoresViewModel)DataContext).OpenStagingFolderCommand}" CommandParameter="{Binding}"/>
           </Grid>
         </StackPanel>
@@ -56,9 +57,9 @@
               CornerRadius="12" Padding="32" HorizontalAlignment="Stretch">
         <StackPanel Spacing="6" HorizontalAlignment="Center">
           <TextBlock Classes="body" HorizontalAlignment="Center"
-                     Text="Nothing being restored right now."/>
+                     Text="{l:Tr ActiveRestoresView_NothingBeingRestoredRightNow}"/>
           <TextBlock Classes="dim" HorizontalAlignment="Center"
-                     Text="When a restore starts, it'll appear here as a card with live progress."/>
+                     Text="{l:Tr ActiveRestoresView_WhenARestoreStartsIt}"/>
         </StackPanel>
       </Border>
 
@@ -80,7 +81,7 @@
                 <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" Margin="6">
                   <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
                     <Border IsVisible="{Binding IsTestRestore}" Background="{DynamicResource BS.Brush.WarnTint}" CornerRadius="5" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,6">
-                      <TextBlock Text="TEST RESTORE" FontSize="12" FontWeight="SemiBold"/>
+                      <TextBlock Text="{l:Tr ActiveRestoresView_TestRestore}" FontSize="12" FontWeight="SemiBold"/>
                     </Border>
                     <TextBlock Classes="body" FontWeight="SemiBold"
                                Text="{Binding BackupName}"/>
@@ -113,7 +114,7 @@
                 <Button Classes="danger" Padding="12,6" Content="{Binding CancelLabel}" IsVisible="{Binding IsRunning}" IsEnabled="{Binding CanCancel}"
                         Command="{Binding $parent[UserControl].((vm:ActiveRestoresViewModel)DataContext).CancelSessionCommand}"
                         CommandParameter="{Binding}"/>
-                <Button Classes="ghost" Padding="12,6" Content="Dismiss result" IsVisible="{Binding IsComplete}"
+                <Button Classes="ghost" Padding="12,6" Content="{l:Tr ActiveRestoresView_DismissResult}" IsVisible="{Binding IsComplete}"
                         Command="{Binding $parent[UserControl].((vm:ActiveRestoresViewModel)DataContext).DismissSessionCommand}"
                         CommandParameter="{Binding}"/>
                 <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Classes="dim" VerticalAlignment="Center"/>
@@ -121,10 +122,10 @@
               <!-- U154: where files wait until the restore finishes. -->
               <Grid ColumnDefinitions="*,Auto" Margin="8,-8,0,16" IsVisible="{Binding HasStagingFolder}">
                 <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                  <TextBlock Classes="dim" FontSize="14" TextWrapping="Wrap" Text="Restored files arrive in a temporary folder until the restore finishes. If you cancel, it is deleted."/>
+                  <TextBlock Classes="dim" FontSize="14" TextWrapping="Wrap" Text="{l:Tr ActiveRestoresView_RestoredFilesArriveInA2}"/>
                   <TextBlock Classes="dim" FontSize="12.5" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource BS.Font.Mono}" Text="{Binding StagingPath}" ToolTip.Tip="{Binding StagingPath}"/>
                 </StackPanel>
-                <Button Grid.Column="1" Classes="ghost" Padding="12,6" Content="Open folder" Margin="12,0,0,0" VerticalAlignment="Center"
+                <Button Grid.Column="1" Classes="ghost" Padding="12,6" Content="{l:Tr ActiveRestoresView_OpenFolder}" Margin="12,0,0,0" VerticalAlignment="Center"
                         Command="{Binding $parent[UserControl].((vm:ActiveRestoresViewModel)DataContext).OpenStagingFolderCommand}" CommandParameter="{Binding}"/>
               </Grid>
               </StackPanel>

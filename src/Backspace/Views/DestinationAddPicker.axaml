@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Backspace.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Backspace.ViewModels"
              xmlns:m="using:Backspace.Models"
@@ -29,7 +30,7 @@
                 ItemsSource="{Binding AvailableDestinations, ElementName=Self}"
                 SelectedItem="{Binding SelectedDestination, ElementName=Self, Mode=TwoWay}"
                 HorizontalAlignment="Stretch"
-                PlaceholderText="Pick an existing destination">
+                PlaceholderText="{l:Tr DestinationAddPicker_PickAnExistingDestination}">
         <ComboBox.ItemTemplate>
           <DataTemplate DataType="m:Destination">
             <StackPanel Orientation="Horizontal" Spacing="10">
@@ -48,7 +49,7 @@
            button is dead until SelectedDestination is non-null,
            same gate in Easy and Advanced modes. -->
       <Button Grid.Column="1"
-              Classes="ghost" Content="Add"
+              Classes="ghost" Content="{l:Tr DestinationAddPicker_Add}"
               Margin="10,0,0,0"
               Padding="14,6"
               VerticalAlignment="Center"

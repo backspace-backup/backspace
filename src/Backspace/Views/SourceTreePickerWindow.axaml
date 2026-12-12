@@ -1,9 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Backspace.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Backspace.ViewModels"
         x:Class="Backspace.Views.SourceTreePickerWindow"
         x:DataType="vm:SourceTreePickerViewModel"
-        Title="Pick folders to back up - Backspace"
+        Title="{l:Tr SourceTreePickerWindow_PickFoldersToBackUp}"
         Width="640" Height="720"
         MinWidth="480" MinHeight="480"
         Background="{DynamicResource BS.Brush.BgBase}"
@@ -13,9 +14,9 @@
 
     <!-- Header -->
     <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,18">
-      <TextBlock Classes="page-title" FontSize="22" Text="Pick folders to back up"/>
+      <TextBlock Classes="page-title" FontSize="22" Text="{l:Tr SourceTreePickerWindow_PickFoldersToBackUp2}"/>
       <TextBlock Classes="page-subtitle" MaxWidth="560"
-                 Text="Tick a drive or folder to back up everything in it, including folders added later. Untick a folder inside it to leave just that folder out."/>
+                 Text="{l:Tr SourceTreePickerWindow_TickADriveOrFolder}"/>
     </StackPanel>
 
     <!-- Tree -->
@@ -53,13 +54,13 @@
                    than a frame on a local disk. -->
               <TextBlock Grid.Column="2"
                          Classes="dim" FontStyle="Italic"
-                         Text="Loading…"
+                         Text="{l:Tr SourceTreePickerWindow_Loading}"
                          VerticalAlignment="Center"
                          IsVisible="{Binding IsPlaceholder}"/>
 
               <TextBlock Grid.Column="3"
                          Classes="dim" FontSize="12"
-                         Text="loading…"
+                         Text="{l:Tr SourceTreePickerWindow_Loading2}"
                          VerticalAlignment="Center"
                          Margin="10,0,0,0"
                          IsVisible="{Binding IsLoadingChildren}"/>
@@ -85,8 +86,8 @@
                IsVisible="{Binding Error, Converter={x:Static vm:NotEmpty.To}}"/>
     <StackPanel Orientation="Horizontal"
                 HorizontalAlignment="Right" Spacing="10">
-      <Button Classes="ghost" Content="Cancel" Click="OnCancel"/>
-      <Button Classes="primary" Content="Use these sources" Click="OnConfirm"/>
+      <Button Classes="ghost" Content="{l:Tr SourceTreePickerWindow_Cancel}" Click="OnCancel"/>
+      <Button Classes="primary" Content="{l:Tr SourceTreePickerWindow_UseTheseSources}" Click="OnConfirm"/>
     </StackPanel>
     </StackPanel>
 

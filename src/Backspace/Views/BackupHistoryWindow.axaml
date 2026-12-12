@@ -1,4 +1,5 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Backspace.Localization" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Backspace.ViewModels" x:Class="Backspace.Views.BackupHistoryWindow"
         x:DataType="vm:BackupHistoryViewModel" Title="{Binding Title}" Width="800" Height="680"
         MinWidth="520" MinHeight="420" WindowStartupLocation="CenterOwner" Background="{DynamicResource BS.Brush.BgBase}">
@@ -13,10 +14,10 @@
     </StackPanel>
     <Grid Grid.Row="1" ColumnDefinitions="Auto,16,*" Margin="0,18">
       <ComboBox Name="HistoryFilter" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" MinWidth="180"/>
-      <TextBlock Grid.Column="2" Text="Newest first · what runs now, then saved history" Classes="dim" VerticalAlignment="Center"/>
+      <TextBlock Grid.Column="2" Text="{l:Tr BackupHistoryWindow_NewestFirstWhatRunsNow}" Classes="dim" VerticalAlignment="Center"/>
     </Grid>
     <Grid Grid.Row="2">
-      <TextBlock IsVisible="{Binding IsEmpty}" Text="No saved activity in this view yet." Margin="0,24"/>
+      <TextBlock IsVisible="{Binding IsEmpty}" Text="{l:Tr BackupHistoryWindow_NoSavedActivityInThis}" Margin="0,24"/>
         <!-- Rows are read, not selected: no list selection, and the hover
              outlines the card itself rather than a square around it (U139). -->
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -35,17 +36,17 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
                       <!-- U143: the files this backup added, as a map and a list. -->
-                      <Button Content="Files added" Classes="ghost" IsVisible="{Binding CanShowChanges}" Click="OnShowChanges"
-                              ToolTip.Tip="Shows the files this backup added or changed, by folder"/>
-                      <Button Content="Open log" Classes="ghost" IsVisible="{Binding HasLog}" Click="OnOpenLog"/>
+                      <Button Content="{l:Tr BackupHistoryWindow_FilesAdded}" Classes="ghost" IsVisible="{Binding CanShowChanges}" Click="OnShowChanges"
+                              ToolTip.Tip="{l:Tr BackupHistoryWindow_ShowsTheFilesThisBackup}"/>
+                      <Button Content="{l:Tr BackupHistoryWindow_OpenLog}" Classes="ghost" IsVisible="{Binding HasLog}" Click="OnOpenLog"/>
                       <!-- U216: the run going on now, live. -->
-                      <Button Name="OpenLiveButton" Content="Open live log" Classes="primary" IsVisible="{Binding IsLive}" Click="OnOpenLive"/>
+                      <Button Name="OpenLiveButton" Content="{l:Tr BackupHistoryWindow_OpenLiveLog}" Classes="primary" IsVisible="{Binding IsLive}" Click="OnOpenLive"/>
                     </StackPanel>
                   </Grid>
                   <TextBlock Text="{Binding Timestamp}" Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
                   <TextBlock Text="{Binding Added}" IsVisible="{Binding HasAdded}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                   <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="14"/>
-                  <TextBlock Text="Detailed log unavailable; the saved result is kept here." Classes="dim" TextWrapping="Wrap">
+                  <TextBlock Text="{l:Tr BackupHistoryWindow_DetailedLogUnavailableTheSaved}" Classes="dim" TextWrapping="Wrap">
                     <TextBlock.IsVisible>
                       <MultiBinding Converter="{x:Static BoolConverters.And}">
                         <Binding Path="!HasLog"/>
@@ -60,6 +61,6 @@
         </ItemsControl>
         </ScrollViewer>
     </Grid>
-    <Button Grid.Row="3" Content="Close" Classes="ghost" Click="OnClose" HorizontalAlignment="Right" Margin="0,16,0,0"/>
+    <Button Grid.Row="3" Content="{l:Tr BackupHistoryWindow_Close}" Classes="ghost" Click="OnClose" HorizontalAlignment="Right" Margin="0,16,0,0"/>
   </Grid>
 </Window>

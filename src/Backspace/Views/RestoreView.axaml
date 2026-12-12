@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Backspace.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Backspace.ViewModels"
              xmlns:m="using:Backspace.Models"
@@ -141,12 +142,12 @@
                 <PathIcon Data="{StaticResource Icon.Clock}"/>
               </Border>
               <StackPanel Grid.Column="2" Spacing="16">
-                <TextBlock Classes="card-title" Text="Pick a backup to restore from"/>
+                <TextBlock Classes="card-title" Text="{l:Tr RestoreView_PickABackupToRestore}"/>
                 <TextBlock Classes="body" TextWrapping="Wrap"
-                           Text="Open Backups and click Restore files on the backup you want. You’ll come back here to choose a date and the files to bring back."/>
+                           Text="{l:Tr RestoreView_OpenBackupsAndClickRestore}"/>
                 <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
                   <Button Classes="primary"
-                          Content="Go to Backups"
+                          Content="{l:Tr RestoreView_GoToBackups}"
                           Command="{Binding GoToBackupsCommand}"/>
                 </StackPanel>
               </StackPanel>
@@ -166,9 +167,9 @@
              ticked source in one pass. Single tick falls back to the
              original per-source flow with revision + file pickers. -->
         <StackPanel IsVisible="{Binding IsStepPickSource}" Spacing="14">
-          <TextBlock Classes="section-title" Text="Which folders do you want to restore?"/>
+          <TextBlock Classes="section-title" Text="{l:Tr RestoreView_WhichFoldersDoYouWant}"/>
           <TextBlock Classes="body" Foreground="{DynamicResource BS.Brush.FgSecondary}" TextWrapping="Wrap"
-                     Text="This backup covers more than one source folder. Tick one to walk through revision + file pickers, or tick several to restore the latest revision of each in one pass."/>
+                     Text="{l:Tr RestoreView_ThisBackupCoversMoreThan}"/>
           <ItemsControl ItemsSource="{Binding SourcesForBackup}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:SourcePickRow">
@@ -205,7 +206,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-            <Button Classes="ghost" Content="Back"
+            <Button Classes="ghost" Content="{l:Tr RestoreView_Back}"
                     IsVisible="{Binding CanGoBack}"
                     Command="{Binding BackCommand}"/>
             <Button Classes="primary" Content="{Binding NextLabelAfterSource}"
@@ -218,9 +219,9 @@
              Same compact chip layout + left-side selector as the source
              step above. -->
         <StackPanel IsVisible="{Binding IsStepPickDestination}" Spacing="14">
-          <TextBlock Classes="section-title" Text="Which destination to read from?"/>
+          <TextBlock Classes="section-title" Text="{l:Tr RestoreView_WhichDestinationToReadFrom}"/>
           <TextBlock Classes="body" Foreground="{DynamicResource BS.Brush.FgSecondary}"
-                     Text="This backup lives on more than one destination. They all contain the same revisions; pick whichever is reachable right now."/>
+                     Text="{l:Tr RestoreView_ThisBackupLivesOnMore}"/>
           <ItemsControl ItemsSource="{Binding DestinationPickRows}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:DestinationPickRow">
@@ -267,7 +268,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-            <Button Classes="ghost" Content="Back"
+            <Button Classes="ghost" Content="{l:Tr RestoreView_Back}"
                     IsVisible="{Binding CanGoBack}"
                     Command="{Binding BackCommand}"/>
             <!-- Disable Next until the user actually picks a destination
@@ -297,10 +298,10 @@
         <StackPanel IsVisible="{Binding IsStepPickRevision}" Spacing="16">
           <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
             <TextBlock Grid.Column="0" Classes="section-title"
-                       Text="Go back to when?"
+                       Text="{l:Tr RestoreView_GoBackToWhen}"
                        IsVisible="{Binding !MultiSourceMode}"/>
             <TextBlock Grid.Column="0" Classes="section-title"
-                       Text="Pick a revision per source"
+                       Text="{l:Tr RestoreView_PickARevisionPerSource}"
                        IsVisible="{Binding MultiSourceMode}"/>
             <!-- Loading affordance: indeterminate progress bar + label so
                  the user has visual proof the app is doing work, instead
@@ -313,7 +314,7 @@
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource BS.Brush.Accent}"
                            Background="{DynamicResource BS.Brush.AccentTint}"/>
-              <TextBlock Classes="dim" Text="Reading revisions from the destination…" VerticalAlignment="Center"/>
+              <TextBlock Classes="dim" Text="{l:Tr RestoreView_ReadingRevisionsFromTheDestination}" VerticalAlignment="Center"/>
             </StackPanel>
           </Grid>
           <Border Classes="callout" IsVisible="{Binding LoadError, Converter={x:Static vm:NotEmpty.To}}">
@@ -329,7 +330,7 @@
           <TextBlock Classes="body" Foreground="{DynamicResource BS.Brush.FgSecondary}"
                      TextWrapping="Wrap"
                      IsVisible="{Binding MultiSourceMode}"
-                     Text="You picked more than one source folder. Each source has its own revision timeline. Choose which revision to restore for each. Latest is selected by default. Then click Next to choose where they go."/>
+                     Text="{l:Tr RestoreView_YouPickedMoreThanOne}"/>
 
           <!-- Single-source picker. Hidden in multi-source mode. -->
           <Border Classes="surface" MinHeight="240" Padding="0"
@@ -367,10 +368,10 @@
                           Spacing="6" Margin="32"
                           IsVisible="{Binding ShowNoRevisionsHint}">
                 <TextBlock Classes="dim" HorizontalAlignment="Center" FontSize="14"
-                           Text="No revisions yet"/>
+                           Text="{l:Tr RestoreView_NoRevisionsYet}"/>
                 <TextBlock Classes="dim" HorizontalAlignment="Center" TextWrapping="Wrap"
                            MaxWidth="420" TextAlignment="Center"
-                           Text="This backup hasn't completed a successful run yet. Run it once from the Backups page, then come back here to restore."/>
+                           Text="{l:Tr RestoreView_ThisBackupHasnTCompleted}"/>
               </StackPanel>
             </Grid>
           </Border>
@@ -434,7 +435,7 @@
           </Border>
 
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-            <Button Classes="ghost" Content="Back"
+            <Button Classes="ghost" Content="{l:Tr RestoreView_Back}"
                     IsVisible="{Binding CanGoBack}"
                     Command="{Binding BackCommand}"/>
             <!-- Single-source: needs a SelectedRevision before advancing.
@@ -463,7 +464,7 @@
              under the choice it explains, in that choice's words, and says
              what happens as the choice is set now. -->
         <StackPanel IsVisible="{Binding IsStepPickTarget}" Spacing="10" MaxWidth="760" HorizontalAlignment="Left">
-          <TextBlock Classes="section-title" Text="Where should the files be restored?"/>
+          <TextBlock Classes="section-title" Text="{l:Tr RestoreView_WhereShouldTheFilesBe}"/>
 
           <Border Classes="settings-card" Padding="20,16">
             <StackPanel Spacing="12">
@@ -478,7 +479,7 @@
               <StackPanel Spacing="4">
                 <RadioButton x:Name="TargetOriginalRadio" GroupName="target"
                              IsChecked="{Binding TargetOriginalSource, Mode=OneWay}"
-                             Content="To the original folder where they came from"
+                             Content="{l:Tr RestoreView_ToTheOriginalFolderWhere}"
                              FontWeight="SemiBold"
                              Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <TextBlock x:Name="OriginalPlace" Classes="dim" Margin="28,0,0,0"
@@ -490,27 +491,27 @@
               <StackPanel Spacing="8">
                 <RadioButton x:Name="TargetDifferentRadio" GroupName="target"
                              IsChecked="{Binding TargetDifferentFolder, Mode=OneWay}"
-                             Content="To another folder"
+                             Content="{l:Tr RestoreView_ToAnotherFolder}"
                              FontWeight="SemiBold"
                              Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <!-- Shown once chosen: a greyed-out path read as a choice already made. -->
                 <Grid ColumnDefinitions="*,Auto" Margin="28,0,0,0" IsVisible="{Binding TargetDifferentFolder}">
                   <TextBox Grid.Column="0" Text="{Binding CustomTargetPath}"
-                           PlaceholderText="Pick a folder"/>
-                  <Button Grid.Column="1" Classes="ghost" Content="Browse…" Margin="10,0,0,0"
+                           PlaceholderText="{l:Tr RestoreView_PickAFolder}"/>
+                  <Button Grid.Column="1" Classes="ghost" Content="{l:Tr RestoreView_Browse}" Margin="10,0,0,0"
                           Command="{Binding BrowseCustomTargetCommand}"/>
                 </Grid>
               </StackPanel>
             </StackPanel>
           </Border>
 
-          <TextBlock Classes="section-title" Text="How should they be restored?" Margin="0,14,0,0"/>
+          <TextBlock Classes="section-title" Text="{l:Tr RestoreView_HowShouldTheyBeRestored}" Margin="0,14,0,0"/>
           <Border x:Name="RestoreOptions" Classes="settings-card" Padding="20,16">
             <StackPanel Spacing="12">
               <StackPanel Spacing="2">
                 <CheckBox x:Name="ReplaceFilesOption"
                           IsChecked="{Binding OverwriteExisting}"
-                          Content="Replace files already there"
+                          Content="{l:Tr RestoreView_ReplaceFilesAlreadyThere}"
                           Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <TextBlock x:Name="ReplaceHelp" Classes="dim" Margin="28,0,0,0" Text="{Binding ReplaceHelp}"/>
               </StackPanel>
@@ -518,7 +519,7 @@
               <StackPanel Spacing="2">
                 <CheckBox x:Name="PreserveFoldersOption"
                           IsChecked="{Binding PreserveStructure}"
-                          Content="Keep files in their folders"
+                          Content="{l:Tr RestoreView_KeepFilesInTheirFolders}"
                           Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <TextBlock x:Name="FoldersHelp" Classes="dim" Margin="28,0,0,0" Text="{Binding FoldersHelp}"/>
               </StackPanel>
@@ -526,7 +527,7 @@
               <!-- U217: the files' saved permissions, or the folder's. -->
               <StackPanel Spacing="2">
                 <CheckBox x:Name="KeepPermissionsOption" IsChecked="{Binding KeepPermissions}"
-                          Content="Keep the files' permissions"
+                          Content="{l:Tr RestoreView_KeepTheFilesPermissions}"
                           Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <TextBlock x:Name="PermissionsHelp" Classes="dim" Margin="28,0,0,0" Text="{Binding PermissionsHelp}"/>
               </StackPanel>
@@ -537,10 +538,10 @@
             <TextBlock x:Name="RestoreWhat" Grid.Column="0" Classes="dim" VerticalAlignment="Center" Margin="0,0,16,0"
                        Text="{Binding RestoreWhatLabel}"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
-              <Button Classes="ghost" Content="Back"
+              <Button Classes="ghost" Content="{l:Tr RestoreView_Back}"
                       IsVisible="{Binding CanGoBack}"
                       Command="{Binding BackCommand}"/>
-              <Button Classes="primary" Content="Restore" Command="{Binding NextFromTargetCommand}"/>
+              <Button Classes="primary" Content="{l:Tr RestoreView_Restore}" Command="{Binding NextFromTargetCommand}"/>
             </StackPanel>
           </Grid>
         </StackPanel>
@@ -559,7 +560,7 @@
                          ToolTip.Tip="{Binding ItemPath}"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasSeveralDestinations}">
-              <TextBlock Classes="body" Text="From" VerticalAlignment="Center"/>
+              <TextBlock Classes="body" Text="{l:Tr RestoreView_From}" VerticalAlignment="Center"/>
               <ComboBox ItemsSource="{Binding Destinations}" SelectedItem="{Binding SelectedDestination}" MinWidth="240">
                 <ComboBox.ItemTemplate>
                   <DataTemplate DataType="m:Destination">
@@ -596,7 +597,7 @@
               </Grid>
             </Border>
 
-            <TextBlock Classes="section-title" Text="Where should it go?" Margin="0,6,0,0"/>
+            <TextBlock Classes="section-title" Text="{l:Tr RestoreView_WhereShouldItGo}" Margin="0,6,0,0"/>
             <Border Classes="settings-card" Padding="20,16">
               <StackPanel Spacing="12">
                 <StackPanel Spacing="2">
@@ -618,8 +619,8 @@
                                Content="{Binding ElsewhereLabel}" FontWeight="SemiBold"
                                Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                   <Grid ColumnDefinitions="*,Auto" Margin="28,0,0,0" IsVisible="{Binding ChoiceElsewhere}">
-                    <TextBox Grid.Column="0" Text="{Binding OtherFolder}" PlaceholderText="Choose a folder"/>
-                    <Button x:Name="ItemBrowseButton" Grid.Column="1" Classes="ghost" Content="Browse…" Margin="10,0,0,0"/>
+                    <TextBox Grid.Column="0" Text="{Binding OtherFolder}" PlaceholderText="{l:Tr RestoreView_ChooseAFolder}"/>
+                    <Button x:Name="ItemBrowseButton" Grid.Column="1" Classes="ghost" Content="{l:Tr RestoreView_Browse}" Margin="10,0,0,0"/>
                   </Grid>
                   <TextBlock Classes="dim" Margin="28,0,0,0" TextWrapping="Wrap" Text="{Binding ElsewhereHelp}"/>
                 </StackPanel>
@@ -627,7 +628,7 @@
             </Border>
           </StackPanel>
           <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
-            <Button Grid.Column="0" Classes="ghost" HorizontalAlignment="Left" Content="Browse all files of this backup"
+            <Button Grid.Column="0" Classes="ghost" HorizontalAlignment="Left" Content="{l:Tr RestoreView_BrowseAllFilesOfThis}"
                     Command="{Binding BrowseWholeBackupCommand}"/>
             <Button Grid.Column="1" Classes="primary" DataContext="{Binding ItemVersions}" x:DataType="vm:ItemVersionsViewModel"
                     Content="{Binding RestoreLabel}" Command="{Binding RestoreCommand}"/>
@@ -670,12 +671,12 @@
                  Margin="0,0,0,12"/>
 
       <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,12">
-        <TextBlock Grid.Column="0" Classes="section-title" Text="Which files?"/>
-        <TextBlock Grid.Column="1" Classes="dim" Text="Loading files…"
+        <TextBlock Grid.Column="0" Classes="section-title" Text="{l:Tr RestoreView_WhichFiles}"/>
+        <TextBlock Grid.Column="1" Classes="dim" Text="{l:Tr RestoreView_LoadingFiles}"
                    IsVisible="{Binding LoadingFiles}" VerticalAlignment="Center"/>
-        <Button Grid.Column="2" Classes="ghost" Content="Select all"
+        <Button Grid.Column="2" Classes="ghost" Content="{l:Tr RestoreView_SelectAll}"
                 Margin="12,0,0,0" Command="{Binding SelectAllCommand}"/>
-        <Button Grid.Column="3" Classes="ghost" Content="Clear"
+        <Button Grid.Column="3" Classes="ghost" Content="{l:Tr RestoreView_Clear}"
                 Margin="8,0,0,0" Command="{Binding ClearSelectionCommand}"/>
       </Grid>
 
@@ -698,11 +699,11 @@
           <TextBlock Grid.Column="0" Classes="body" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis"
                      Foreground="{DynamicResource BS.Brush.FgPrimary}">
-            <Run Text="Filtered to: "/>
+            <Run Text="{l:Tr RestoreView_FilteredTo}"/>
             <Run Text="{Binding ShellLaunchFilterPath}" FontWeight="SemiBold"/>
           </TextBlock>
           <Button Grid.Column="1" Classes="row-action"
-                  Content="Clear"
+                  Content="{l:Tr RestoreView_Clear}"
                   Command="{Binding ClearShellLaunchFilterCommand}"/>
         </Grid>
       </Border>
@@ -710,7 +711,7 @@
       <TextBox DockPanel.Dock="Top"
                Margin="0,0,0,10"
                Text="{Binding FileFilter}"
-               PlaceholderText="Type a part of a filename to narrow down…"/>
+               PlaceholderText="{l:Tr RestoreView_TypeAPartOfA}"/>
 
       <!-- Bottom strip: counts on the left, Back/Next on the right.
            Docked Bottom so it stays glued to the page bottom no
@@ -718,12 +719,12 @@
       <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
         <TextBlock Grid.Column="0" Classes="dim" VerticalAlignment="Center">
           <Run Text="{Binding SelectedFilesCount}"/>
-          <Run Text=" files · "/>
+          <Run Text="{l:Tr RestoreView_Files}"/>
           <Run Text="{Binding SelectedFilesBytes, Converter={x:Static vm:HumanSize.To}}"/>
-          <Run Text=" selected"/>
+          <Run Text="{l:Tr RestoreView_Selected}"/>
         </TextBlock>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
-          <Button Classes="ghost" Content="Back"
+          <Button Classes="ghost" Content="{l:Tr RestoreView_Back}"
                   IsVisible="{Binding CanGoBack}"
                   Command="{Binding BackCommand}"/>
           <Button Classes="primary" Content="{Binding NextLabelAfterFiles}"
@@ -782,7 +783,7 @@
       <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="14" IsVisible="{Binding IsStepProgress}">
         <TextBlock Classes="section-title" Text="{Binding RestorePhaseLabel}"/>
         <ProgressBar IsIndeterminate="True" IsVisible="{Binding !IsRestorePaused}" Width="96" Height="4" VerticalAlignment="Center"/>
-        <TextBlock Classes="dim" Text="Final counts appear when the restore finishes." VerticalAlignment="Center"/>
+        <TextBlock Classes="dim" Text="{l:Tr RestoreView_FinalCountsAppearWhenThe}" VerticalAlignment="Center"/>
       </StackPanel>
       <TextBlock Grid.Row="0" Classes="section-title"
                  Text="{Binding SummaryHeading}"
@@ -790,16 +791,16 @@
 
       <Grid Grid.Row="1" ColumnDefinitions="*,*,*" Margin="0,6,0,14">
         <StackPanel Grid.Column="0" Spacing="4">
-          <TextBlock Classes="label-caps" Text="TOTAL"/>
+          <TextBlock Classes="label-caps" Text="{l:Tr RestoreView_Total}"/>
           <TextBlock Text="{Binding TotalFiles}" Classes="stat-value"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Spacing="4">
-          <TextBlock Classes="label-caps" Text="RESTORED"/>
+          <TextBlock Classes="label-caps" Text="{l:Tr RestoreView_Restored}"/>
           <TextBlock Text="{Binding RestoredCount}" Classes="stat-value"
                      Foreground="{DynamicResource BS.Brush.Accent}"/>
         </StackPanel>
         <StackPanel Grid.Column="2" Spacing="4">
-          <TextBlock Classes="label-caps" Text="NOT RESTORED"/>
+          <TextBlock Classes="label-caps" Text="{l:Tr RestoreView_NotRestored}"/>
           <TextBlock Text="{Binding FailedCount}" Classes="stat-value"
                      Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
         </StackPanel>
@@ -819,15 +820,15 @@
                 Command="{Binding CancelCommand}"
                 IsVisible="{Binding IsRunning}"/>
         </StackPanel>
-        <TextBlock Classes="dim" TextWrapping="Wrap" Text="Pause keeps downloads so you can resume while Backspace stays open. Cancel removes this restore’s output."/>
+        <TextBlock Classes="dim" TextWrapping="Wrap" Text="{l:Tr RestoreView_PauseKeepsDownloadsSoYou}"/>
         <!-- U154: name the staging folder while restored files arrive there. -->
         <Grid x:Name="RestoreStagingFolder" ColumnDefinitions="*,Auto" Margin="0,4,0,0" IsVisible="{Binding HasStagingFolder}">
           <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Classes="body" TextWrapping="Wrap" Text="Restored files arrive in a temporary folder until the restore finishes:"/>
+            <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr RestoreView_RestoredFilesArriveInA}"/>
             <SelectableTextBlock Text="{Binding StagingFolder}" TextWrapping="Wrap" FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12.5"/>
-            <TextBlock Classes="dim" TextWrapping="Wrap" Text="These files aren’t final yet. Backspace moves them into place when the restore finishes. If you cancel, this folder is deleted."/>
+            <TextBlock Classes="dim" TextWrapping="Wrap" Text="{l:Tr RestoreView_TheseFilesArenTFinal}"/>
           </StackPanel>
-          <Button Grid.Column="1" Classes="ghost" Content="Open folder" Margin="12,0,0,0" VerticalAlignment="Center"
+          <Button Grid.Column="1" Classes="ghost" Content="{l:Tr RestoreView_OpenFolder}" Margin="12,0,0,0" VerticalAlignment="Center"
                   Command="{Binding OpenStagingFolderCommand}"/>
         </Grid>
         </StackPanel>
@@ -838,9 +839,9 @@
                    Text="{Binding SummaryLine}" TextWrapping="Wrap" Margin="0,0,0,10"/>
         <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10"
                     IsVisible="{Binding IsStepSummary}">
-          <Button Classes="primary" Content="Open target folder"
+          <Button Classes="primary" Content="{l:Tr RestoreView_OpenTargetFolder}"
                   Command="{Binding OpenTargetFolderCommand}"/>
-          <Button Classes="ghost" Content="Restore another"
+          <Button Classes="ghost" Content="{l:Tr RestoreView_RestoreAnother}"
                   Command="{Binding StartOverCommand}"/>
         </StackPanel>
       </Grid>
@@ -872,7 +873,7 @@
                   <Ellipse Width="11" Height="11" Fill="#27C93F"/>
                 </StackPanel>
                 <TextBlock Grid.Column="2"
-                           Text="Restore log"
+                           Text="{l:Tr RestoreView_RestoreLog}"
                            FontFamily="{DynamicResource BS.Font.Mono}"
                            FontSize="12" FontWeight="SemiBold"
                            Foreground="#C9D1D9"
@@ -899,7 +900,7 @@
 
         <Border Grid.Column="2" Classes="surface" Padding="18,14">
           <DockPanel LastChildFill="True">
-            <TextBlock DockPanel.Dock="Top" Classes="section-title" Text="Restore details"/>
+            <TextBlock DockPanel.Dock="Top" Classes="section-title" Text="{l:Tr RestoreView_RestoreDetails}"/>
             <ScrollViewer>
               <StackPanel Spacing="10">
                 <TextBlock Classes="body" TextWrapping="Wrap" IsVisible="{Binding IsStepProgress}"

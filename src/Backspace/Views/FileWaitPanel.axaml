@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Backspace.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="using:Backspace.Services"
              x:Class="Backspace.Views.FileWaitPanel">
@@ -17,23 +18,23 @@
                         IsEnabled="{Binding CanStop}" Classes="ghost"/>
               </Grid>
               <StackPanel IsVisible="{Binding ShowDetails}" Spacing="8">
-                <TextBlock Text="Another program is holding this file, so Backspace can't change it yet. We'll keep trying and continue automatically when it becomes available."
+                <TextBlock Text="{l:Tr FileWaitPanel_AnotherProgramIsHoldingThis}"
                            FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <TextBlock Text="{Binding Path}" FontSize="12" TextWrapping="Wrap"
                            Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
-                <TextBlock Text="A sync app such as Dropbox may be using it. You can pause that app to release the file. If the wait continues, check the folder's permissions."
+                <TextBlock Text="{l:Tr FileWaitPanel_ASyncAppSuchAs}"
                            FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Text="{Binding Consequence}" FontSize="14" TextWrapping="Wrap"
                              Margin="0,0,20,0" Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
-                  <Button Grid.Column="1" Content="Keep waiting" Command="{Binding KeepWaitingCommand}" Classes="primary"
+                  <Button Grid.Column="1" Content="{l:Tr FileWaitPanel_KeepWaiting}" Command="{Binding KeepWaitingCommand}" Classes="primary"
                           VerticalAlignment="Bottom"/>
                 </Grid>
               </StackPanel>
               <StackPanel IsVisible="{Binding !ShowDetails}" Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="Still trying. You can stop at any time." FontSize="14"
+                <TextBlock Text="{l:Tr FileWaitPanel_StillTryingYouCanStop}" FontSize="14"
                            Foreground="{DynamicResource BS.Brush.FgSecondary}" VerticalAlignment="Center"/>
-                <Button Classes="text-link" Content="Show details" Command="{Binding DetailsCommand}"/>
+                <Button Classes="text-link" Content="{l:Tr FileWaitPanel_ShowDetails}" Command="{Binding DetailsCommand}"/>
               </StackPanel>
             </StackPanel>
           </DataTemplate>

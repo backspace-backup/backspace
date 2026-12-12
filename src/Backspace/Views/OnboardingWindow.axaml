@@ -1,11 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Backspace.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Backspace.ViewModels"
         xmlns:m="using:Backspace.Models"
         xmlns:v="using:Backspace.Views"
         x:Class="Backspace.Views.OnboardingWindow"
         x:DataType="vm:OnboardingViewModel"
-        Title="Set up your first backup - Backspace"
+        Title="{l:Tr OnboardingWindow_SetUpYourFirstBackup}"
         Width="820" Height="700"
         MinWidth="720" MinHeight="500"
         Background="{DynamicResource BS.Brush.BgBase}"
@@ -20,7 +21,7 @@
       <StackPanel Grid.Column="0" Spacing="6">
         <TextBlock Classes="page-title" Text="{Binding HeaderTitle}"/>
         <TextBlock Classes="page-subtitle"
-                   Text="You can refine anything later and switch easy/advanced mode at any time."/>
+                   Text="{l:Tr OnboardingWindow_YouCanRefineAnythingLater}"/>
       </StackPanel>
       <!-- Mode toggle, top-right. Both segments are the same control
            type (Button.toggle-segment) so the renderer treats them
@@ -40,23 +41,23 @@
       <StackPanel Grid.Column="1" Orientation="Horizontal"
                   Height="32"
                   VerticalAlignment="Center"
-                  AutomationProperties.Name="Editor mode"
+                  AutomationProperties.Name="{l:Tr OnboardingWindow_EditorMode}"
                   AutomationProperties.HelpText="Two-segment toggle: Easy or Advanced.">
         <!-- Focusable + IsTabStop ensure keyboard / screen-reader users
              can still reach the active segment to hear its "Currently
              selected" announcement. IsHitTestVisible=False prevents
              pointer click-on-self that would do nothing. -->
         <Button Classes="toggle-segment toggle-segment-active toggle-segment-left"
-                Content="Easy"
+                Content="{l:Tr OnboardingWindow_Easy}"
                 IsHitTestVisible="False"
                 Focusable="True"
                 IsTabStop="True"
-                AutomationProperties.Name="Easy mode"
+                AutomationProperties.Name="{l:Tr OnboardingWindow_EasyMode}"
                 AutomationProperties.HelpText="Currently selected. Easy mode hides advanced options."/>
         <Button Classes="toggle-segment toggle-segment-right"
-                Content="Advanced"
+                Content="{l:Tr OnboardingWindow_Advanced}"
                 Click="OnSwitchToAdvanced"
-                AutomationProperties.Name="Advanced mode"
+                AutomationProperties.Name="{l:Tr OnboardingWindow_AdvancedMode}"
                 AutomationProperties.HelpText="Switch to Advanced mode (shows every option)."/>
       </StackPanel>
     </Grid>
@@ -80,7 +81,7 @@
                      FontWeight="SemiBold" FontSize="13"
                      Foreground="{Binding IsStep1, Converter={x:Static vm:BoolToAccent.WhiteOrDim}}"/>
         </Border>
-        <TextBlock Text="What to back up" VerticalAlignment="Center" FontWeight="SemiBold"
+        <TextBlock Text="{l:Tr OnboardingWindow_WhatToBackUp}" VerticalAlignment="Center" FontWeight="SemiBold"
                    Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
       </StackPanel>
       <Border Grid.Column="1" Width="40" Height="1" Margin="14,0"
@@ -98,7 +99,7 @@
                      FontWeight="SemiBold" FontSize="13"
                      Foreground="{Binding IsStep2, Converter={x:Static vm:BoolToAccent.WhiteOrDim}}"/>
         </Border>
-        <TextBlock Text="Pick a destination" VerticalAlignment="Center"
+        <TextBlock Text="{l:Tr OnboardingWindow_PickADestination}" VerticalAlignment="Center"
                    Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
       </StackPanel>
       <Border Grid.Column="3" Width="40" Height="1" Margin="14,0"
@@ -116,7 +117,7 @@
                      FontWeight="SemiBold" FontSize="13"
                      Foreground="{Binding IsStep3, Converter={x:Static vm:BoolToAccent.WhiteOrDim}}"/>
         </Border>
-        <TextBlock Text="When it runs" VerticalAlignment="Center"
+        <TextBlock Text="{l:Tr OnboardingWindow_WhenItRuns}" VerticalAlignment="Center"
                    Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
       </StackPanel>
     </Grid>
@@ -128,9 +129,9 @@
 
           <!-- ===== Step 1: Sources ===== -->
           <StackPanel Spacing="14" IsVisible="{Binding IsStep1}">
-            <TextBlock Classes="section-title" Text="Pick the folders you want kept safe" Margin="0"/>
+            <TextBlock Classes="section-title" Text="{l:Tr OnboardingWindow_PickTheFoldersYouWant}" Margin="0"/>
             <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
-                       Text="Most people start with their entire user folder (Documents, Pictures, etc.) or the whole C: drive. You can add more later."/>
+                       Text="{l:Tr OnboardingWindow_MostPeopleStartWithTheir}"/>
 
             <TextBlock Classes="field-error" FontSize="13"
                        Text="{Binding SourcesError}"
@@ -165,7 +166,7 @@
                               CommandParameter="{Binding Path}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <PathIcon Data="{StaticResource Icon.Trash}" Width="13" Height="13"/>
-                          <TextBlock Text="Remove"/>
+                          <TextBlock Text="{l:Tr OnboardingWindow_Remove}"/>
                         </StackPanel>
                       </Button>
                       </StackPanel>
@@ -176,7 +177,7 @@
             </ItemsControl>
 
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <Button Classes="primary" Name="ChangeSources" Command="{Binding AddSourceFromTreeCommand}" ToolTip.Tip="Tick or untick drives and folders, and the folders inside them that are left out.">
+              <Button Classes="primary" Name="ChangeSources" Command="{Binding AddSourceFromTreeCommand}" ToolTip.Tip="{l:Tr OnboardingWindow_TickOrUntickDrivesAnd}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <PathIcon Data="{StaticResource Icon.Edit}" Width="14" Height="14" Foreground="White" IsVisible="{Binding HasSourceChips}"/>
                   <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White" IsVisible="{Binding !HasSourceChips}"/>
@@ -186,7 +187,7 @@
               <Button Classes="ghost" Command="{Binding AddSourceByPathCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="14" Height="14"/>
-                  <TextBlock Text="Add single folder…" VerticalAlignment="Center"/>
+                  <TextBlock Text="{l:Tr OnboardingWindow_AddSingleFolder}" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
             </StackPanel>
@@ -194,9 +195,9 @@
 
           <!-- ===== Step 2: Destination ===== -->
           <StackPanel Spacing="14" IsVisible="{Binding IsStep2}">
-            <TextBlock Classes="section-title" Text="Where should the safe copy live?" Margin="0"/>
+            <TextBlock Classes="section-title" Text="{l:Tr OnboardingWindow_WhereShouldTheSafeCopy}" Margin="0"/>
             <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
-                       Text="Pick an external drive, a cloud folder you already pay for (Dropbox, OneDrive, Google Drive), a network share, or an S3 bucket. Backspace takes care of signing in."/>
+                       Text="{l:Tr OnboardingWindow_PickAnExternalDriveA}"/>
 
             <TextBlock Classes="field-error" FontSize="13"
                        Text="{Binding DestinationError}"
@@ -205,15 +206,15 @@
             <Border Classes="callout" IsVisible="{Binding HasNoDestinations}">
               <StackPanel Spacing="10">
                 <TextBlock Classes="body" FontWeight="SemiBold"
-                           Text="No destinations yet"
+                           Text="{l:Tr OnboardingWindow_NoDestinationsYet}"
                            Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
-                           Text="Set one up and we'll come right back here."/>
+                           Text="{l:Tr OnboardingWindow_SetOneUpAndWe}"/>
                 <Button Classes="primary" HorizontalAlignment="Left"
                         Command="{Binding CreateDestinationInlineCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White"/>
-                    <TextBlock Text="Set up a destination" VerticalAlignment="Center"/>
+                    <TextBlock Text="{l:Tr OnboardingWindow_SetUpADestination}" VerticalAlignment="Center"/>
                   </StackPanel>
                 </Button>
               </StackPanel>
@@ -256,12 +257,12 @@
                         </StackPanel>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6"
                                     VerticalAlignment="Center">
-                          <Button Classes="row-action" Content="Edit"
-                                  ToolTip.Tip="Edit this destination's settings"
+                          <Button Classes="row-action" Content="{l:Tr OnboardingWindow_Edit}"
+                                  ToolTip.Tip="{l:Tr OnboardingWindow_EditThisDestinationSSettings}"
                                   Command="{Binding $parent[ItemsControl].((vm:OnboardingViewModel)DataContext).EditDestinationCommand}"
                                   CommandParameter="{Binding}"/>
-                          <Button Classes="row-action-danger" Content="Remove"
-                                  ToolTip.Tip="Stop using this destination for this backup (data on remote stays)"
+                          <Button Classes="row-action-danger" Content="{l:Tr OnboardingWindow_Remove}"
+                                  ToolTip.Tip="{l:Tr OnboardingWindow_StopUsingThisDestinationFor}"
                                   Command="{Binding $parent[ItemsControl].((vm:OnboardingViewModel)DataContext).RemoveDestinationCommand}"
                                   CommandParameter="{Binding}"/>
                         </StackPanel>
@@ -289,42 +290,42 @@
 
           <!-- ===== Step 3: Schedule + extras ===== -->
           <StackPanel Spacing="18" IsVisible="{Binding IsStep3}">
-            <TextBlock Classes="section-title" Text="When should it run?" Margin="0"/>
+            <TextBlock Classes="section-title" Text="{l:Tr OnboardingWindow_WhenShouldItRun}" Margin="0"/>
             <Grid ColumnDefinitions="*,22,*">
               <StackPanel Grid.Column="0" Spacing="6">
-                <TextBlock Classes="label-caps" Text="FREQUENCY"/>
+                <TextBlock Classes="label-caps" Text="{l:Tr OnboardingWindow_Frequency}"/>
                 <ComboBox ItemsSource="{Binding AvailableFrequencies}" SelectedItem="{Binding Frequency}"
                           HorizontalAlignment="Stretch"/>
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="6">
-                <TextBlock Classes="label-caps" Text="TIME OF DAY"/>
+                <TextBlock Classes="label-caps" Text="{l:Tr OnboardingWindow_TimeOfDay}"/>
                 <TimePicker SelectedTime="{Binding TimeOfDay}" ClockIdentifier="24HourClock"/>
               </StackPanel>
             </Grid>
             <!-- Scheduling needs no further step: saving registers it. Mention
                  the one optional upgrade here, where people choose the time. -->
             <TextBlock Classes="helper" Margin="0,-8,0,0"
-                       Text="Runs whenever you're signed in, even with Backspace closed."/>
+                       Text="{l:Tr OnboardingWindow_RunsWheneverYouReSigned}"/>
             <!-- Maintenance and checks in one plain sentence, no settings (U179). -->
             <TextBlock Name="EasyChecksSentence" Classes="helper" TextWrapping="Wrap"
                        Text="{Binding ChecksSentence}"/>
             <StackPanel Spacing="6"
                         IsVisible="{Binding Frequency, Converter={x:Static vm:Eq.To}, ConverterParameter=Hourly}">
-              <TextBlock Classes="label-caps" Text="EVERY N HOURS"/>
+              <TextBlock Classes="label-caps" Text="{l:Tr OnboardingWindow_EveryNHours}"/>
               <NumericUpDown Value="{Binding HourlyInterval}" Minimum="1" Maximum="168"/>
             </StackPanel>
             <!-- U305: Custom, every N hours, days or weeks from a start day. -->
             <StackPanel Name="CustomSchedule" Spacing="6"
                         IsVisible="{Binding Frequency, Converter={x:Static vm:Eq.To}, ConverterParameter=Custom}">
               <Grid ColumnDefinitions="Auto,10,120,10,140,22,*">
-                <TextBlock Grid.Column="0" Text="Every" VerticalAlignment="Center"
+                <TextBlock Grid.Column="0" Text="{l:Tr OnboardingWindow_Every}" VerticalAlignment="Center"
                            Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <NumericUpDown Grid.Column="2" Value="{Binding CustomEvery}" Minimum="1" Maximum="{Binding CustomMaximum}"
                                FormatString="0" ParsingNumberStyle="Integer"/>
                 <ComboBox Grid.Column="4" ItemsSource="{Binding AvailableUnits}" SelectedItem="{Binding CustomUnit}"
                           HorizontalAlignment="Stretch"/>
                 <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="10">
-                  <TextBlock Text="starting" VerticalAlignment="Center"
+                  <TextBlock Text="{l:Tr OnboardingWindow_Starting}" VerticalAlignment="Center"
                              Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                   <CalendarDatePicker SelectedDate="{Binding StartDate}"/>
                 </StackPanel>
@@ -348,23 +349,23 @@
               <StackPanel Spacing="10">
                 <TextBlock FontWeight="SemiBold"
                            Foreground="{DynamicResource BS.Brush.FgPrimary}"
-                           Text="Quiet skipped-run alerts for…"/>
+                           Text="{l:Tr OnboardingWindow_QuietSkippedRunAlertsFor}"/>
                 <Grid ColumnDefinitions="Auto,10,Auto,10,Auto" VerticalAlignment="Center">
                   <NumericUpDown x:Name="GraceDays" Grid.Column="0"
                                  Value="{Binding SkipNotificationGraceDays}"
                                  Minimum="0" Maximum="365"
                                  Width="110"/>
                   <TextBlock Grid.Column="2" Classes="dim" VerticalAlignment="Center"
-                             Text="days after a successful backup"/>
+                             Text="{l:Tr OnboardingWindow_DaysAfterASuccessfulBackup}"/>
                   <Button Grid.Column="4" Classes="ghost"
                           Command="{Binding ResetGracePeriodCommand}"
-                          Content="Reset grace period"
-                          ToolTip.Tip="Click before a known absence (e.g. going away for 2 weeks) to push the grace window forward without faking a backup success."/>
+                          Content="{l:Tr OnboardingWindow_ResetGracePeriod}"
+                          ToolTip.Tip="{l:Tr OnboardingWindow_ClickBeforeAKnownAbsence}"/>
                 </Grid>
                 <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
                            Text="{Binding GraceReferenceLabel}"/>
                 <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
-                           Text="During the grace window, Skipped runs don't trigger notifications. After it expires, Skipped runs can send warning notifications. Their status stays Skipped. Set to 0 to disable the grace window entirely."/>
+                           Text="{l:Tr OnboardingWindow_DuringTheGraceWindowSkipped}"/>
               </StackPanel>
             </Border>
 
@@ -372,7 +373,7 @@
                     CornerRadius="8" Padding="14,12">
               <StackPanel Spacing="10">
                 <CheckBox IsChecked="{Binding ApplyRecommendedExclusions}"
-                          Content="Skip junk for me (page file, temp folders, app caches, recycle bin, cloud-sync folders)"
+                          Content="{l:Tr OnboardingWindow_SkipJunkForMePage}"
                           FontWeight="SemiBold"
                           Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Name="RecommendedExclusionsNote"
@@ -386,7 +387,7 @@
                           Margin="0,4,0,0"/>
                 <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
                            IsVisible="{Binding IsShellExtensionAvailable}"
-                           Text="So you can right-click a file and pull back an older version without opening this app first. You can change this later in Settings, Startup and tray."/>
+                           Text="{l:Tr OnboardingWindow_SoYouCanRightClick}"/>
               </StackPanel>
             </Border>
 
@@ -406,18 +407,18 @@
          machine — feedback flagged the lack of "save without running"
          as confusing. -->
     <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" Margin="0,18,0,0">
-      <Button Grid.Column="0" Classes="ghost" Content="Back"
+      <Button Grid.Column="0" Classes="ghost" Content="{l:Tr OnboardingWindow_Back}"
               IsVisible="{Binding CanGoBack}"
               IsEnabled="{Binding !SaveBusy}"
               Command="{Binding GoBackCommand}"/>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
-        <Button Classes="ghost" Content="Cancel" Click="OnCancel"
+        <Button Classes="ghost" Content="{l:Tr OnboardingWindow_Cancel}" Click="OnCancel"
                 IsEnabled="{Binding !SaveBusy}"/>
-        <Button Classes="primary" Content="Continue"
+        <Button Classes="primary" Content="{l:Tr OnboardingWindow_Continue}"
                 IsVisible="{Binding CanGoForward}"
                 IsEnabled="{Binding !SaveBusy}"
                 Command="{Binding GoForwardCommand}"/>
-        <Button Classes="ghost" Content="Save"
+        <Button Classes="ghost" Content="{l:Tr OnboardingWindow_Save}"
                 IsVisible="{Binding IsFinalStep}"
                 IsEnabled="{Binding !SaveBusy}"
                 Click="OnSaveOnly"/>
