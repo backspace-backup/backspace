@@ -59,13 +59,19 @@ public sealed class S101_SidebarHoverFade : ScenarioBase
             Assert.True(host.TryFindResource("BS.Brush.NeutralHover", theme, out var hoverBrush));
             var hover = ((ISolidColorBrush)hoverBrush!).Color;
 
-            // A busy machine (GitHub Linux, 10 December 2026) can stall
-            // through most of the fade before the first sample: hover again,
-            // up to three times, before deciding the fade did not run.
+            // A busy machine (GitHub Linux, 10 and 11 December 2026) can stall
+            // through the whole fade before the first sample: hover again, up
+            // to five times, each from a row that has faded out completely,
+            // before deciding the fade did not run.
             var frames = new List<Color>();
-            for (var attempt = 0; attempt < 3; attempt++)
+            var restedAt = new List<string>();
+            for (var attempt = 0; attempt < 5; attempt++)
             {
                 if (attempt > 0) { host.MouseMove(new Point(600, 700)); await Settle(ctx); }
+                var restDeadline = DateTime.UtcNow.AddSeconds(2);
+                while (DateTime.UtcNow < restDeadline && surface.Background is ISolidColorBrush { Color.A: > 0 })
+                { AvaloniaHeadlessPlatform.ForceRenderTimerTick(); ctx.Driver.Pump(); await Task.Delay(10); }
+                restedAt.Add(surface.Background is ISolidColorBrush rest ? rest.Color.A.ToString() : "none");
                 host.MouseMove(row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), host)!.Value);
                 frames = new List<Color>();
                 var deadline = DateTime.UtcNow.AddSeconds(1);
@@ -82,7 +88,7 @@ public sealed class S101_SidebarHoverFade : ScenarioBase
             Assert.Equal(hover, frames[^1]);
             // The fade really ran (at least two partial frames; a slow machine samples fewer), and every frame is
             // the hover colour at some opacity: never a lighter tone.
-            Assert.True(frames.Count(c => c.A is > 0 and < 255) >= 2, $"{theme}: the fade was not sampled ({frames.Count} frames; alpha seen: {string.Join(", ", frames.Select(c => c.A).Distinct())}).");
+            Assert.True(frames.Count(c => c.A is > 0 and < 255) >= 2, $"{theme}: the fade was not sampled ({frames.Count} frames; alpha seen: {string.Join(", ", frames.Select(c => c.A).Distinct())}; alpha before each hover: {string.Join(", ", restedAt)}).");
             var off = frames.Where(c => c.A > 0 && (c.R, c.G, c.B) != (hover.R, hover.G, hover.B)).ToArray();
             Assert.True(off.Length == 0, $"{theme}: frames off the hover hue: {string.Join(", ", off.Select(c => c.ToString()))}");
             ctx.Snapshot(host, $"destinations hovered {theme}",
