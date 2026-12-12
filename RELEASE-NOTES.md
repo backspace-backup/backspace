@@ -1,5 +1,6 @@
 ## What's new in 1.8.0
 
+- **Fixed: on Linux and macOS, backups failed with "A required backup component is missing".** The Linux and macOS downloads never fetched restic and rclone: the list of engines to download was built into the Windows program only. Each release is now checked by backing up and restoring a folder with the published Linux and macOS programs.
 - **Importing from Duplicacy is now a separate tool.** Settings no longer has **Import existing backups**, and `Backspace --migrate` is gone: [backspace-import](https://github.com/backspace-backup/backspace-import) reads a Duplicacy setup, shows what it would create, then adds the destinations and backups through Backspace's commands for scripts. Backspace itself no longer converts filters written in Duplicacy's syntax when it starts (backspace-import converts them).
 
 ### From 1.7.0

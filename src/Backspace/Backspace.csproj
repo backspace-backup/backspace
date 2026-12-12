@@ -165,7 +165,7 @@
                       Exclude="Assets\restic;Assets\restic.exe;Assets\rclone;Assets\rclone.exe"/>
   </ItemGroup>
 
-  <!-- U100: the SHA-256 of each Windows engine, built into Backspace.exe.
+  <!-- U100: the SHA-256 of each engine, built into the program.
        Releases ship Backspace.exe alone and fetch the engines from the same
        GitHub release; EngineInstallation accepts only these exact files. -->
   <!-- U100: a Windows release publishes Backspace.exe alone; its engines are
@@ -177,8 +177,11 @@
 
   <Target Name="EmbedEngineManifest" BeforeTargets="AssignTargetPaths;PrepareResources"
           DependsOnTargets="EnsureEngineBinaries"
-          Condition="Exists('Assets\restic.exe') and Exists('Assets\rclone.exe')">
-    <GetFileHash Files="Assets\restic.exe;Assets\rclone.exe" Algorithm="SHA256">
+          Condition="Exists('Assets\restic$(EngineAssetExt)') and Exists('Assets\rclone$(EngineAssetExt)')">
+    <!-- restic.exe and rclone.exe on Windows, restic and rclone on Linux and macOS
+         (U386: the Linux and macOS packages had no list, so never fetched
+         their engines). -->
+    <GetFileHash Files="Assets\restic$(EngineAssetExt);Assets\rclone$(EngineAssetExt)" Algorithm="SHA256">
       <Output TaskParameter="Items" ItemName="_EngineHash" />
     </GetFileHash>
     <PropertyGroup>
