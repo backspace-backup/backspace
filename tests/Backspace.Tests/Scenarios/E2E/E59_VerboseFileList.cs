@@ -13,7 +13,7 @@ namespace Backspace.Tests.Scenarios.E2E;
 
 /// <summary>
 /// U115 (4 November 2026): with Verbose on, a backup's log lists each file it
-/// added, changed or removed, like Duplicacy's "Uploaded" lines, with full
+/// added, changed or removed, with full
 /// paths and no cap; a first backup lists every file. Real restic, local
 /// repository: the opening lines, the time-left estimate's absence on a tiny
 /// run, the snapshot in the recap and the file list are read back from the

@@ -169,7 +169,7 @@ public static class AppPaths
         }
 
         // Deep paths can blow past Windows MAX_PATH when combined with
-        // the repos\<name>\<slug>\.duplicacy\ prefix. Cap at ~50 chars.
+        // the folders Backspace keeps per source. Cap at ~50 chars.
         // Naive truncation collides when two sources share a long common
         // prefix (think two subfolders under
         // `C:\Users\me\AppData\Local\Temp\backspace-…-{guid}\`) — so we

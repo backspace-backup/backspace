@@ -31,9 +31,8 @@ public static class OAuthProviderFactory
                 new DropboxOAuthProvider(byoClientId ?? OAuthAppRegistry.DropboxClientId),
 
             // DropboxFullAccess intentionally NOT mapped — Backspace
-            // doesn't register a full-access app today; the
-            // duplicacy.com helper was the only path and it's
-            // gone. Future work: register a full-access app and
+            // doesn't register a full-access app today. Future
+            // work: register a full-access app and
             // add DropboxFullAccessOAuthProvider.
 
             DestinationKind.OneDrivePersonal or DestinationKind.OneDriveBusiness =>

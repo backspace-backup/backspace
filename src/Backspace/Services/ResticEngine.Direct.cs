@@ -1021,7 +1021,7 @@ public sealed partial class ResticEngine
     }
 
     /// <summary>With Verbose on, lists the files this backup added, changed
-    /// or removed (U115), like Duplicacy's "Uploaded" lines: restic diff
+    /// or removed (U115): restic diff
     /// against the previous snapshot, or every file of a first backup. Both
     /// read the snapshots' file lists (cached locally), not file data, without
     /// a repository lock (snapshots never change). The list is streamed and

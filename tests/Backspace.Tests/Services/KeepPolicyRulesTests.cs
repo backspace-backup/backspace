@@ -5,13 +5,13 @@ using Xunit;
 namespace Backspace.Tests.Services;
 
 /// <summary>U172 (9 November 2026): the retention policy is applied as its
-/// Duplicacy rules say, not as a fixed daily/weekly/monthly count.</summary>
+/// n:m age bands say, not as a fixed daily/weekly/monthly count.</summary>
 public sealed class KeepPolicyRulesTests
 {
     private static string Options(string policy) => string.Join(' ', KeepPolicyRules.ResticOptions(KeepPolicyRules.Parse(policy)));
 
     [Theory]
-    // The owner's three backups, imported from Duplicacy.
+    // The owner's three backups.
     [InlineData("0:365 30:180 7:90 1:14", "--keep-within=14d --keep-within-daily=90d --keep-within-weekly=180d --keep-within-monthly=365d")]
     [InlineData("0:365 30:90 7:30 1:7", "--keep-within=7d --keep-within-daily=30d --keep-within-weekly=90d --keep-within-monthly=365d")]
     [InlineData("0:365 30:180 7:30 1:7", "--keep-within=7d --keep-within-daily=30d --keep-within-weekly=180d --keep-within-monthly=365d")]

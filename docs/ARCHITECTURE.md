@@ -12,7 +12,6 @@ Program.cs
  ├── --prune / --check <name>  → RunUnattendedMaintenance(...)   [headless]
  ├── --status / --backups / --history / --snapshots / --restore /
  │   --add-destination / --add-backup → AgentCommands (JSON out)  [headless]
- ├── --migrate <path>         → RunMigrate(...)                 [one-shot]
  ├── --version / --help       → print and exit
  ├── --background             → RunGui(...), tray only          [sign-in start]
  └── no arguments            → RunGui(...)                     [Avalonia]
@@ -816,7 +815,7 @@ only those files has no vault, and the first save asks for a password.
    backup's plan and instance tags, restic run directly after a backup or on
    the cleanup schedule. That forget command is the only thing that deletes
    snapshots. Its options
-   come from `KeepPolicyRules.cs`: Duplicacy `n:m` rules become `--keep-within`
+   come from `KeepPolicyRules.cs`: the `n:m` rules become `--keep-within`
    for the newest window and `--keep-within-daily|weekly|monthly|yearly` up to
    the next rule's age (U172). A policy that does not parse deletes nothing.
    A backup's previous snapshot (restic's `--parent`, its "[setup]" log line,
@@ -1266,9 +1265,9 @@ only those files has no vault, and the first save asks for a password.
   and test-restore completeness read the same text with
   `FilterTranslator.CompileRules`/`Evaluate`, restic's matching on full paths
   (`C:/…`, `?:` for any drive, last match wins); E57 checks them against
-  `restic backup --dry-run`. Duplicacy lines are converted once
-  (`DuplicacyFilterConverter`: when settings load and at import) and saved; no
-  code path reads them at run time. Recommended rules
+  `restic backup --dry-run`. Backspace reads no other program's filter
+  syntax: the separate backspace-import tool converts Duplicacy filters before
+  they reach Backspace (U385). Recommended rules
   (`RecommendedFilters`) are written in the same syntax, `$` as `$$`, in one
   marked block below the person's own rules, read back by its group headings.
 - Recommended exclusions (U165): three tickable groups (`RecommendedFilters.Group`:
@@ -1352,7 +1351,7 @@ only those files has no vault, and the first save asks for a password.
   (`Prune`). The boxes are two-state on click (`IsThreeState=False`); the
   dash is display only.
 - A destination missing its sign-in, S3 keys or storage password
-  (`DestinationReadiness`, typically imported from Duplicacy) never reaches
+  (`DestinationReadiness`, typically added by a script or an import) never reaches
   restic: Run now opens it for setup, and a run's cell fails at once with the
 ## Mounted snapshots (WinFsp)
 
@@ -1478,7 +1477,6 @@ A mount that starts while a change holds the destination waits and says so.
 - `Backspace --run-all`                    — run all enabled backups now, without the GUI
 - `Backspace --prune <backup-name>`        — standalone retention and repository cleanup
 - `Backspace --check <backup-name>`        — standalone repository integrity check
-- `Backspace --migrate <path>`             — one-off import from an existing Duplicacy / duplicacy-util setup (single repo or parent-of-many)
 - `Backspace --version`
 - `Backspace --help | -h | /?`
 

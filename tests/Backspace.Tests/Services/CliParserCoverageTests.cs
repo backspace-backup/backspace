@@ -29,7 +29,7 @@ public sealed class CliParserCoverageTests
     [InlineData("--run-all", "extra", null)]
     [InlineData("--help", "extra", null)]
     [InlineData("--version", "extra", null)]
-    [InlineData("--migrate", "", null)]
+    [InlineData("--migrate", "fixture", null)] // removed: importing moved to the separate backspace-import tool (U385)
     public void Mixed_unknown_trailing_or_missing_value_arguments_fail_before_restore_state_changes(string first, string second, string? third)
     {
         var original = Backspace.Program.PendingRestorePath;
@@ -52,7 +52,6 @@ public sealed class CliParserCoverageTests
     [InlineData("--run", "RunOne", "BackupName")]
     [InlineData("--prune", "PruneOne", "BackupName")]
     [InlineData("--check", "CheckOne", "BackupName")]
-    [InlineData("--migrate", "Migrate", "Path")]
     public void Supported_value_commands_keep_their_argument(string argument, string mode, string property)
     {
         var parsed = Parse(argument, "fixture with spaces");

@@ -32,8 +32,7 @@ public sealed class SettingsMigrationsTests
         var backup = Assert.Single(store.Current.Backups);
         Assert.Equal("Documents", backup.Name);
         Assert.Equal("d1", Assert.Single(backup.Targets).DestinationId);
-        Assert.Contains("\n*.tmp\n", backup.FiltersText);                // Duplicacy rule became a restic one
-        Assert.Contains("# was: e:", backup.FiltersText);              // the old line kept as a note only
+        Assert.StartsWith("*.tmp", backup.FiltersText);                // the rules as saved
         Assert.False(store.Current.Notifications.OnSuccess.Toast);     // toasts were off
         Assert.True(store.Current.Notifications.OnFailure.Toast);      // failures broke through
         Assert.True(store.Current.Notifications.OnFailure.Email);      // mail on failure kept

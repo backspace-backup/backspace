@@ -32,7 +32,7 @@ public class BackupRemovalTests
     [Fact]
     public void Only_a_never_run_backup_to_a_destination_never_set_up_has_nothing_to_erase()
     {
-        // An imported Duplicacy destination: no Dropbox sign-in, no storage password.
+        // A destination added without its Dropbox sign-in or storage password.
         var imported = new Destination { Name = "Dropbox - local_c", Kind = DestinationKind.DropboxAppScoped, Encrypted = true };
         var never = new Backup { Name = "local_c" };
         Assert.True(BackupRemoval.NothingStored(never, imported));

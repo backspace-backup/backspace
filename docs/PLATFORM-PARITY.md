@@ -71,7 +71,6 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/DownloadsRelocation.cs` | 16 | Each system's Downloads and Documents folders, alerts and program bundle; the program's own name (Backspace.exe, Backspace.app, Backspace) when moving (U346) |
 | `Services/DriveRepositoryGuard.cs` | 2 | Drive letters don't exist; a missing drive's folder is not there |
 | `Services/DropboxAuthProbe.cs` | 1 | The probe's file private to the account |
-| `Services/DuplicacyFilterConverter.cs` | 2 | Rules from `/` instead of `?:` |
 | `Services/EngineInstallation.cs` | 4 | No `.exe`; each system's restic and rclone downloads, made executable |
 | `Services/FileAccessRetry.cs` | 1 | Locks are advisory: nothing to wait for |
 | `Services/FileReplacementErrors.cs` | 1 | Locks are advisory: nothing to wait for |

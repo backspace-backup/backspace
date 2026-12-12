@@ -1,16 +1,8 @@
-# Your rules, converted from Duplicacy. restic lets the last matching rule decide,
-# so a rule starting with ! comes after the rules it overrides.
-# was: e:(?i)^\.dropbox\.cache/
 ?:/Users/Chris/Dropbox/.dropbox.cache/*
-# was: e:(?i)^Applications/Duplicacy/
-?:/Users/Chris/Dropbox/Applications/Duplicacy/*
-# was: e:(?i)^Apps/SiteBackup/
+?:/Users/Chris/Dropbox/Applications/OldTool/*
 ?:/Users/Chris/Dropbox/Apps/SiteBackup/*
-# was: e:(?i)^Apps/PhoneBackup/
 ?:/Users/Chris/Dropbox/Apps/PhoneBackup/*
-# was: e:(?i)^Backup/Duplicacy/[^/]+/shadow/
-?:/Users/Chris/Dropbox/Backup/Duplicacy/*/shadow/*
-# was: e:(?i)^Backup/Data/Tablet/
+?:/Users/Chris/Dropbox/Backup/OldTool/*/shadow/*
 ?:/Users/Chris/Dropbox/Backup/Data/Tablet/*
 
 

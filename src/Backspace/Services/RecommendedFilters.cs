@@ -301,17 +301,6 @@ public static class RecommendedFilters
     internal const string LegacyAlwaysBlockHeader = "# === Backspace essential exclusions (always applied) ===";
     internal const string LegacyEssentialsHeading = "# Essentials: always excluded; safe for any source.";
 
-    /// <summary>What the always-applied block held, for Duplicacy filters
-    /// converted now: they were given that block (U151).</summary>
-    private static readonly IReadOnlyList<string> LegacyAlwaysRules = ForThisPlatform(new[]
-    {
-        "?:/pagefile.sys", "?:/hiberfil.sys", "?:/swapfile.sys", "?:/DumpStack.log.tmp",
-        "?:/System Volume Information/", "?:/Config.Msi/", "?:/$$WinREAgent/", "?:/$$GetCurrent/",
-        "?:/$$SysReset/", "?:/$$Windows.~BT/", "?:/$$Windows.~WS/", "?:/Windows10Upgrade/",
-        "?:/bootmgr", "?:/BOOTNXT", "?:/BOOTSECT.BAK", "?:/OneDriveTemp/",
-        "?:/Users/*/AppData/Local/Microsoft/WindowsApps/",
-    });
-
     /// <summary>True when <paramref name="text"/> was written before U165.</summary>
     internal static bool HasLegacyEssentials(string? text)
         => (text ?? "").Split('\n').Any(l => l.Trim() is LegacyAlwaysBlockHeader or LegacyEssentialsHeading);
@@ -325,13 +314,11 @@ public static class RecommendedFilters
     /// (the old block was the same for every backup), so the group offers no
     /// removals. Any other text is returned unchanged.
     /// </summary>
-    /// <param name="formerlyAlways">For Duplicacy filters converted now: they
-    /// get the Essentials the always-applied block would have given them.</param>
-    internal static string UpgradeEssentials(string text, IReadOnlyCollection<string>? sources, bool formerlyAlways = false)
+    internal static string UpgradeEssentials(string text, IReadOnlyCollection<string>? sources)
     {
-        if (!formerlyAlways && !HasLegacyEssentials(text)) return text;
+        if (!HasLegacyEssentials(text)) return text;
         var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
-        var essentials = new List<string>(formerlyAlways ? LegacyAlwaysRules : Array.Empty<string>());
+        var essentials = new List<string>();
 
         var always = lines.FindIndex(l => l.Trim() == LegacyAlwaysBlockHeader);
         if (always >= 0)
@@ -972,8 +959,8 @@ public static class RecommendedFilters
         if (ToSourceRelativePath(fullPath) is null) return null;
         var path = fullPath.Trim().Replace('\\', '/').TrimEnd('/');
         var rule = path.Length >= 2 && path[1] == ':'
-            ? "?:" + DuplicacyFilterConverter.EscapeNames(path[2..])
-            : DuplicacyFilterConverter.EscapeNames(path);
+            ? "?:" + FilterTranslator.EscapeNames(path[2..])
+            : FilterTranslator.EscapeNames(path);
         return (rule + "/").Replace("$", "$$");
     }
 
@@ -1157,48 +1144,6 @@ public static class RecommendedFilters
             changed.Add(backup.Name);
         }
         return changed;
-    }
-
-    /// <summary>
-    /// Splits imported Duplicacy filters into the rules that are exactly
-    /// one of Backspace's recommended patterns (counted as recommended) and
-    /// the rest, kept as the person's own rules (U056). A line counts only
-    /// when every rule it converts to, for these sources, is a recommended
-    /// one; anything else, including includes, stays as written.
-    /// </summary>
-    internal static (string Custom, IReadOnlyList<string> Recommended) RecognizeImported(string duplicacyFilters, IReadOnlyCollection<string>? sources = null)
-    {
-        var byKey = Groups.SelectMany(g => g.Patterns)
-            .GroupBy(Key, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        var prefixes = DuplicacyFilterConverter.Prefixes(sources);
-        var recognized = new List<string>();
-        var custom = new List<string>();
-        foreach (var raw in duplicacyFilters.Replace("\r\n", "\n").Split('\n'))
-        {
-            var line = raw.Trim();
-            if (line.StartsWith("e:(?i)", StringComparison.Ordinal)
-                && DuplicacyFilterTranslator.ToGlobs(line[6..]) is { Count: > 0 } globs)
-            {
-                var rules = globs.SelectMany(g => DuplicacyFilterConverter.Anchor(g.Glob.EndsWith('/') ? g.Glob + "*" : g.Glob, prefixes)).ToList();
-                if (rules.All(r => byKey.ContainsKey(Key(r))))
-                {
-                    foreach (var r in rules) if (!recognized.Contains(byKey[Key(r)])) recognized.Add(byKey[Key(r)]);
-                    continue;
-                }
-            }
-            custom.Add(raw.TrimEnd('\r'));
-        }
-        return (string.Join("\n", custom).Trim('\n'), recognized);
-    }
-
-    /// <summary>A folder rule and the same rule for its contents mean the
-    /// same thing here; letter case does not matter on Windows.</summary>
-    private static string Key(string glob)
-    {
-        var g = glob.Replace('\\', '/');
-        if (g.EndsWith("/*", StringComparison.Ordinal)) g = g[..^2];
-        return g.TrimEnd('/');
     }
 
     /// <summary>

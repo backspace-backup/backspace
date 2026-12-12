@@ -412,7 +412,7 @@ public class RecommendedFiltersTests
         Assert.DoesNotContain("ntuser.dat", normalised);
         Assert.DoesNotContain("UsrClass.dat", normalised);
 
-        // The OLD Duplicacy regex must be gone — a future refactor
+        // The old e:(?i) regex form must be gone — a future refactor
         // shouldn't silently reintroduce it without us noticing.
         Assert.DoesNotContain(@"e:(?i)ntuser\.dat", block);
     }

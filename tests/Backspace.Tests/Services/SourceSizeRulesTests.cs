@@ -17,16 +17,16 @@ namespace Backspace.Tests.Services;
 /// <summary>
 /// U123 (4 November 2026): local_c showed "about 791.54 GB" although its own
 /// rules leave out the Dropbox folder, and local_d 1.03 TB, much more than
-/// its Duplicacy backup. The size counted every file in the folder. It now
+/// its backup held. The size counted every file in the folder. It now
 /// counts what the backup holds: its exclusion rules applied (excluded
 /// folders aren't even read), files kept only in the cloud left out.
 /// </summary>
 public sealed class SourceSizeRulesTests
 {
-    // The shape of local_c's rules: Duplicacy regexes converted once (U151)
-    // for a backup of this folder, and a glob.
+    // The shape of local_c's rules for a backup of this folder: a rule from
+    // its top, one at any depth below it, and a glob.
     private static string Rules(string root) =>
-        DuplicacyFilterConverter.Convert("e:(?i)^Users/[^/]+/Dropbox/\ne:(?i)/node_modules/\ncache/\n", new[] { root });
+        RuleTop.Of(root) + "/Users/*/Dropbox/*\n*/**/node_modules/*\ncache/\n";
 
     private static string Tree(TempWorkspace workspace)
     {

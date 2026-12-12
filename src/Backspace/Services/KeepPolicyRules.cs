@@ -13,7 +13,7 @@ namespace Backspace.Services;
 /// <list type="bullet">
 /// <item>Empty: keep everything (no forget runs).</item>
 /// <item>A whole number N: keep the latest N snapshots.</item>
-/// <item>Duplicacy's <c>n:m</c> pairs, e.g. <c>0:365 30:180 7:90 1:14</c>:
+/// <item><c>n:m</c> age bands, e.g. <c>0:365 30:180 7:90 1:14</c>:
 ///   for snapshots older than m days keep one every n days; n = 0 deletes
 ///   snapshots older than m days; everything younger than the smallest m
 ///   is kept.</item>
@@ -26,9 +26,9 @@ namespace Backspace.Services;
 /// when no larger m follows). The period is the longest calendar period
 /// that is not longer than n days (1 day, 7 days, a month = 30, a year = 365),
 /// so a rule whose n is none of those keeps at least as many snapshots as
-/// Duplicacy would (n = 10 keeps one per week). Restic measures every
-/// duration back from the latest snapshot, Duplicacy from the current time:
-/// when backups stop, restic removes nothing more.</para>
+/// asked (n = 10 keeps one per week). Every age is measured back from the
+/// latest snapshot, not from today: when backups stop, nothing more is
+/// removed.</para>
 /// </summary>
 public static class KeepPolicyRules
 {

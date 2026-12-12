@@ -248,7 +248,6 @@ internal static class Program
                 RunMode.RunAll      => RunUnattended(null, onlyThisOne: false, scheduledSession?.Token ?? default).GetAwaiter().GetResult(),
                 RunMode.PruneOne    => RunUnattendedMaintenance(mode.BackupName!, Models.RunKind.Prune, scheduledSession?.Token ?? default).GetAwaiter().GetResult(),
                 RunMode.CheckOne    => RunUnattendedMaintenance(mode.BackupName!, Models.RunKind.Check, scheduledSession?.Token ?? default).GetAwaiter().GetResult(),
-                RunMode.Migrate     => RunMigrate(mode.Path!),
                 RunMode.Agent       => RunAgentCommand(args),
                 RunMode.Version     => PrintVersion(),
                 RunMode.Help        => PrintUsage(exitCode: 0),
@@ -630,23 +629,6 @@ internal static class Program
         return AgentCommands.RunAsync(args, input, output, cts.Token, progress).GetAwaiter().GetResult();
     }
 
-    // ---- migration ----
-
-    private static int RunMigrate(string legacyPath)
-    {
-        ServiceLocator.InitializeCore();
-        var report = ServiceLocator.Migrator.MigrateFrom(legacyPath);
-        if (report.Skipped)
-        {
-            Console.WriteLine($"Skipped: {report.Reason}");
-            return 0;
-        }
-        Console.WriteLine($"Imported {report.ImportedBackups.Count} backup(s) from {legacyPath}");
-        foreach (var name in report.ImportedBackups) Console.WriteLine("  - " + name);
-        foreach (var e in report.Errors) Console.Error.WriteLine("  ! " + e);
-        return report.Errors.Count > 0 ? 1 : 0;
-    }
-
     // ---- version ----
 
     private static int PrintVersion()
@@ -662,8 +644,7 @@ internal static class Program
     /// usage/argument errors). Triggered by <c>--help</c>, <c>-h</c>,
     /// <c>/?</c>, AND any malformed CLI invocation that
     /// <see cref="ParseMode"/> classifies as <c>RunMode.Help</c>
-    /// (e.g. <c>--run</c> with no backup name, <c>--migrate</c> with
-    /// no path). Without this dispatch, those misuses silently
+    /// (e.g. <c>--run</c> with no backup name). Without this dispatch, those misuses silently
     /// fell through to <c>RunGui</c> — a scheduled task with a
     /// broken <c>--run</c> would launch the GUI under SYSTEM.
     /// </summary>
@@ -681,7 +662,6 @@ internal static class Program
         Console.WriteLine($"  {bin} --run-all          Run every enabled backup now.");
         Console.WriteLine($"  {bin} --prune <name>     Apply the backup's retention policy (forget + repack).");
         Console.WriteLine($"  {bin} --check <name>     Check the backup's repositories.");
-        Console.WriteLine($"  {bin} --migrate <path>   Import an existing Duplicacy setup (a repo folder or a parent of many).");
         Console.WriteLine();
         Console.WriteLine("For scripts and AI agents (each prints one JSON document, also when it fails):");
         Console.WriteLine($"  {bin} --status                 Every backup: last result, last check, running or paused.");
@@ -757,9 +737,9 @@ internal static class Program
 
     internal const string SetupFailureFile = "setup-failure.txt";
 
-    private enum RunMode { Gui, RunOne, RunAll, Migrate, Version, Help, UsageError, VssElevatedHelper, PruneOne, CheckOne, Agent }
+    private enum RunMode { Gui, RunOne, RunAll, Version, Help, UsageError, VssElevatedHelper, PruneOne, CheckOne, Agent }
 
-    private readonly record struct ParsedMode(RunMode Mode, string? BackupName = null, string? Path = null);
+    private readonly record struct ParsedMode(RunMode Mode, string? BackupName = null);
 
     private static ParsedMode ParseMode(string[] args)
     {
@@ -779,8 +759,6 @@ internal static class Program
                 return new(RunMode.PruneOne, BackupName: args[1]);
             case "--check" when hasValue:
                 return new(RunMode.CheckOne, BackupName: args[1]);
-            case "--migrate" when hasValue:
-                return new(RunMode.Migrate, Path: args[1]);
             case "--restore-prompt" when hasValue:
                 PendingRestorePath = args[1];
                 return new(RunMode.Gui);

@@ -7,8 +7,8 @@ namespace Backspace.Services;
 /// <summary>
 /// Whether a destination has what a backup needs before it can start: the
 /// cloud sign-in, S3 keys and, for an encrypted destination, a storage
-/// password. Imported Duplicacy destinations have none of these yet
-/// (sign-ins and passwords are not imported). Run now opens the destination
+/// password. A destination added by a script may have none of these yet.
+/// Run now opens the destination
 /// to finish them, and a scheduled run stops with this reason instead of
 /// retrying restic four times (U082, 2 November 2026). With the background
 /// service set up, a network share also needs its network path and its own

@@ -26,8 +26,8 @@ namespace Backspace.Tests.Scenarios.E2E;
 ///   2. restic's own syntax: ?:/ for the top of the drive, $$ for a literal $,
 ///      $NAME from the environment, **, a trailing / that also matches a file,
 ///      and a plain leading / that matches nothing on Windows;
-///   3. a stored Duplicacy filter, converted when the settings load (as at app
-///      start), then backed up.
+///   3. rules tied to the backed-up folder, as an import from another backup
+///      program writes them (backspace-import, U385).
 /// Each is compared with <c>restic backup --dry-run -vv</c> run directly with
 /// the same exclude file.
 /// </summary>
@@ -57,7 +57,7 @@ public sealed class E57_CustomFilterParity(ITestOutputHelper output) : BackupE2E
 
         // 2. restic's own syntax, from the top of the drive.
         var syntax = Path.Combine(ctx.SourcesDir, "restic-syntax");
-        var top = DuplicacyFilterConverter.Prefixes(new[] { syntax })[0];
+        var top = RuleTop.Of(syntax);
         var user = Environment.UserName;
         var kept2 = new[] { "top.txt", "Chrome/Keep/ext.json", "notes/Folder.txt", "cache", "money.txt", "Deep/keep.me", "env-other/x.txt" };
         var omitted2 = new[] { "cache/x.bin", "Chrome/History", "Chrome/Cache/data", "$money/x.txt", "env-" + user + "/x.txt",
@@ -82,34 +82,29 @@ public sealed class E57_CustomFilterParity(ITestOutputHelper output) : BackupE2E
             "Folder/");                       // restic drops the trailing /: a file named Folder goes too
         await Check(ctx, view, destination, "restic syntax", syntax, rules2, kept2.Where(k => k != "cache").ToArray(), omitted2);
 
-        // 3. A Duplicacy filter stored by an earlier version, converted when
-        //    the settings load (as when the app starts), then backed up.
+        // 3. Rules tied to the backed-up folder (?:/…/Dropbox/X/*), as an
+        //    import from another backup program writes them (U385).
         var dropbox = Path.Combine(ctx.SourcesDir, "Dropbox");
-        var kept3 = new[] { "Apps/Other/a.txt", "Apps/SiteBackup.txt", "Backup/Data/PC/doc.txt", "Backup/Duplicacy/repo/chunks/c1",
-            "notes.txt", "Sub/Applications/Duplicacy/kept.txt" };
-        var omitted3 = new[] { ".dropbox.cache/x", "Applications/Duplicacy/dup.exe", "Apps/SiteBackup/w.zip", "Apps/PhoneBackup/s.xml",
-            "Backup/Duplicacy/repo/shadow/s1", "Backup/Data/Tablet/i.bin" };
+        var kept3 = new[] { "Apps/Other/a.txt", "Apps/SiteBackup.txt", "Backup/Data/PC/doc.txt", "Backup/OldTool/repo/chunks/c1",
+            "notes.txt", "Sub/Applications/OldTool/kept.txt" };
+        var omitted3 = new[] { ".dropbox.cache/x", "Applications/OldTool/tool.exe", "Apps/SiteBackup/w.zip", "Apps/PhoneBackup/s.xml",
+            "Backup/OldTool/repo/shadow/s1", "Backup/Data/Tablet/i.bin" };
         await Write(dropbox, kept3.Concat(omitted3));
-        var duplicacy = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Services", "Fixtures", "U151", "local_dropbox.txt"));
-        var stored = new Backup { Name = "Dropbox (Duplicacy rules)", SourcePaths = { dropbox }, FiltersText = duplicacy,
+        var dtop = RuleTop.Of(dropbox);
+        var rules3 = string.Join("\n", "# Rules from an import: each tied to the top of this folder",
+            dtop + "/.dropbox.cache/*", dtop + "/Applications/OldTool/*", dtop + "/Apps/SiteBackup/*",
+            dtop + "/Apps/PhoneBackup/*", dtop + "/Backup/OldTool/*/shadow/*", dtop + "/Backup/Data/Tablet/*") + "\n";
+        var stored = new Backup { Name = "Dropbox (imported rules)", SourcePaths = { dropbox }, FiltersText = rules3,
             UseVss = false, VssDisabledAcknowledged = true, PruneSchedule = new(), CheckSchedule = new(),
             Targets = { new BackupTarget { DestinationId = destination.Id, StorageName = "default" } } };
         ServiceLocator.Config.Update(c => c.Backups.Add(stored));
-        Assert.Contains("\\ne:(?i)^Applications/Duplicacy/", File.ReadAllText(AppPaths.ConfigFile));
-        ServiceLocator.Config.Load();
-        var converted = ServiceLocator.Config.Current.Backups.Single(b => b.Id == stored.Id);
-        Assert.False(DuplicacyFilterConverter.NeedsConversion(converted.FiltersText));
-        Assert.StartsWith(DuplicacyFilterConverter.RunHeader1, converted.FiltersText);
-        Assert.Contains("# was: e:(?i)^Applications/Duplicacy/", converted.FiltersText);
-        Assert.Contains(top.Replace("/restic-syntax", "/Dropbox") + "/Applications/Duplicacy/*", converted.FiltersText);
-        // The recommended block comes with a conversion on Windows, where Duplicacy setups come from.
-        if (OperatingSystem.IsWindows()) Assert.Contains(RecommendedFilters.EssentialsHeading, converted.FiltersText);
-        Assert.DoesNotContain("\\ne:(?i)", File.ReadAllText(AppPaths.ConfigFile));
+        var imported = ServiceLocator.Config.Current.Backups.Single(b => b.Id == stored.Id);
+        Assert.Equal(rules3, imported.FiltersText);                       // kept exactly as written
         ctx.Driver.Pump();
-        await Check(ctx, view, destination, null, dropbox, converted.FiltersText, kept3, omitted3, converted);
+        await Check(ctx, view, destination, null, dropbox, imported.FiltersText, kept3, omitted3, imported);
 
-        // The editor shows the converted text; Left out lists what restic leaves out (U177).
-        var vm = new BackupEditorViewModel(converted, isNew: false);
+        // The editor shows the rules; Left out lists what restic leaves out (U177).
+        var vm = new BackupEditorViewModel(imported, isNew: false);
         // Wide: the test folder's path is long.
         var editor = new BackupEditorWindow { DataContext = vm, Width = 1600, Height = 900 };
         ctx.Driver.Show(editor);
@@ -120,13 +115,13 @@ public sealed class E57_CustomFilterParity(ITestOutputHelper output) : BackupE2E
         await vm.RunLeftOutCommand.ExecuteAsync(null);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         await ctx.Driver.PumpAsync(200);
-        Assert.Contains(vm.LeftOutResult!.Items, i => i.Rule == top.Replace("/restic-syntax", "/Dropbox") + "/Applications/Duplicacy/*");
+        Assert.Contains(vm.LeftOutResult!.Items, i => i.Rule == dtop + "/Applications/OldTool/*");
         Assert.DoesNotContain(vm.LeftOutResult.Items, i => i.Path == Path.Combine(dropbox, "notes.txt"));
         Assert.Null(vm.FilterInvalidWarning);
-        ctx.Snapshot(editor, "converted-duplicacy-rules-left-out",
-            "Filters > Advanced > Left out for a backup whose stored Duplicacy rules were converted when the settings loaded: each folder the converted rules leave out, " +
-            "once, with its size and the rule responsible (…/Dropbox/Applications/Duplicacy/*).");
-        ctx.Report.RecordNote("Left out for the converted Dropbox rules",
+        ctx.Snapshot(editor, "imported-rules-left-out",
+            "Filters > Advanced > Left out for a backup with imported rules tied to its folder: each folder the rules leave out, " +
+            "once, with its size and the rule responsible (…/Dropbox/Applications/OldTool/*).");
+        ctx.Report.RecordNote("Left out for the imported Dropbox rules",
             string.Join("\n", vm.LeftOutResult.Items.Select(i => $"{i.Path}  {i.Files} files  {i.Bytes} B  ({i.Rule})")));
         editor.Close();
 
@@ -154,7 +149,7 @@ public sealed class E57_CustomFilterParity(ITestOutputHelper output) : BackupE2E
 
         ctx.Report.RecordNote("Restic parity",
             "Three backups: character classes and exceptions; restic syntax (?:/, $$, $USERNAME, **, a trailing /, a plain leading /); " +
-            "and a stored Duplicacy filter converted at load. For each, Left out, the byte estimate, restic's own dry run with the same " +
+            "and imported rules tied to the backed-up folder. For each, Left out, the byte estimate, restic's own dry run with the same " +
             "exclude file, the real backup and the recovered files agree.");
     }
 

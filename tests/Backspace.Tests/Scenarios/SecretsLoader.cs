@@ -150,12 +150,11 @@ public sealed class SecretsLoader
 #
 # This file is gitignored. Tokens here never leave the test
 # process; the SecretsStore round-trips them through DPAPI when
-# they end up persisted via a scenario that runs duplicacy.
+# they end up persisted via a scenario.
 
 # ----- Dropbox (App-scoped or full-access) -----
-# Take the long-lived OAuth token out of `~/.duplicacy/preferences`
-# under your existing local install, or generate a new one via
-# https://duplicacy.com/dropbox_start.
+# A Dropbox OAuth token for Backspace's app (sign in once in the
+# Backspace window and copy it from a disposable test setup).
 DROPBOX_TOKEN=
 # Optional refresh token for long-running scheduled scenarios.
 DROPBOX_REFRESH_TOKEN=

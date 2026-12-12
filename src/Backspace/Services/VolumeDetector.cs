@@ -39,7 +39,7 @@ public static class VolumeDetector
             return new(Verdict.Mounted, "No volume-matching requested");
 
         // Drive-letter matching is Windows-only. On Linux/macOS a
-        // migrated Duplicacy config carrying an ExpectedDriveLetter
+        // destination carrying an ExpectedDriveLetter (settings copied from Windows)
         // would otherwise crash DriveInfo with ArgumentException and
         // misreport the run as DriveNotAttached. Skip the check and
         // let the orchestrator proceed with the rest of the path

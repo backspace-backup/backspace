@@ -11,8 +11,8 @@ using Xunit;
 namespace Backspace.Tests.Services;
 
 /// <summary>
-/// U082: an imported Duplicacy destination has no cloud sign-in and no
-/// storage password yet. A run must say what to finish instead of retrying
+/// U082: a destination added without its cloud sign-in and storage password
+/// (by a script or an import). A run must say what to finish instead of retrying
 /// restic four times on "an empty password is not allowed".
 /// </summary>
 public sealed class DestinationReadinessTests

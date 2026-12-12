@@ -7,8 +7,8 @@ namespace Backspace.Services;
 /// <summary>
 /// Explains a backup's retention policy in plain English for the Backup
 /// editor, as it actually runs (<see cref="KeepPolicyRules"/>, U172): the
-/// policy keeps Duplicacy's <c>n:m</c> syntax (ConfigMigrator imports it
-/// directly), and Backspace applies it with restic's keep-within options.
+/// policy is a list of <c>n:m</c> age bands, and Backspace applies it with
+/// restic's keep-within options.
 /// Ages count back from the latest backup, so when backups stop nothing
 /// more is removed.
 /// </summary>

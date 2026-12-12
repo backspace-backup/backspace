@@ -18,7 +18,7 @@ of Backspace behaves, including its limits.
 - [Metered networks](#metered-networks)
 - [App updates](#app-updates)
 - [Portability](#portability)
-- [Importing from Duplicacy](#importing-from-duplicacy)
+- [When the recommended lists change](#when-the-recommended-lists-change)
 - [Command line](#command-line)
 
 ## Saving changes
@@ -245,7 +245,7 @@ operation.
 
 ### Retention policy (which old backups are kept)
 
-The **Retention policy** box in the backup editor takes Duplicacy's `n:m`
+The **Retention policy** box in the backup editor takes `n:m`
 rules: for backups older than m days, keep one every n days; `0:m` deletes
 backups older than m days; everything younger than the smallest m is kept.
 `0:365 30:180 7:90 1:14` keeps every backup of the last 14 days, the last
@@ -256,14 +256,14 @@ runs, under the box.
 
 Backspace applies it with restic's keep-within options
 (`--keep-within=14d --keep-within-daily=90d --keep-within-weekly=180d
---keep-within-monthly=365d` for the example). Two differences from Duplicacy:
+--keep-within-monthly=365d` for the example). Two things to know:
 
 - Ages count back from the **latest backup**, not from today. If backups
   stop, for a holiday or an unplugged drive, nothing more is deleted.
-- Restic keeps the last backup of each calendar day, week, month or year;
-  Duplicacy keeps one every n days, starting from the oldest. Over a year
-  they keep about the same number (a month band can hold one more or one
-  fewer, as months have 28 to 31 days). An n other than 1, 7, 30 or 365
+- Backspace keeps the last backup of each calendar day, week, month or year,
+  rather than one every n days counted from the oldest. Over a year that is
+  about the same number (a month band can hold one more or one fewer, as
+  months have 28 to 31 days). An n other than 1, 7, 30 or 365
   uses the next shorter period (one every 10 days is kept as one per week),
   so it never keeps fewer than the rule asks; the editor says so.
 
@@ -1638,44 +1638,7 @@ Dolphin, Nemo and Caja entries) and Backspace's local folder
 (`~/Library/Application Support/Backspace` on a Mac,
 `~/.local/share/Backspace` on Linux), the same way.
 
-## Importing from Duplicacy
-
-**Settings → Import existing backups** reads either layout:
-
-- the folder containing your `.duplicacy/` directory (or the `.duplicacy`
-  file that `-pref-dir` setups leave), or
-- a parent folder containing several such repositories (the duplicacy-util
-  convention). Restore profiles that reuse a backup's snapshot ID are skipped.
-
-Backspace imports storage URLs, repository paths, filters, and per-storage
-threads, keep, prune and check settings. A storage on another drive becomes
-an external drive matched by its volume name, read from the drive or, while it
-is unplugged, from a run script's check such as
-`wmic logicaldisk where "VolumeName='My Passport' and Name='M:'"`. Your
-Duplicacy storage is **left
-untouched**: Backspace starts a fresh restic repository beside it (a
-`Duplicacy` folder in the path becomes `Backspace`; Dropbox uses Backspace's
-own app folder). Cloud sign-ins and storage passwords aren't imported: until a
-destination has them, **Run now** opens it with a note saying what to finish
-(connect the account, choose a storage password), and a scheduled run stops
-with the same reason instead of retrying. Older versions stay in Duplicacy.
-
-Filters are converted once, at import, into plain restic rules with
-Duplicacy's meaning; backups imported by an earlier version are converted the
-first time Backspace starts. Duplicacy lets the first matching `e:`/`i:` (or
-`-`/`+`) line decide and restic the last, so each converted rule sits in
-restic's order under a `# was:` comment naming the line it came from. A rule
-tied to the top of the backed-up folder (`^Apps/…`) becomes a rule from the
-top of the drive with the folder's path (`?:/Users/me/Dropbox/Apps/…`); the
-others match at any depth. The Duplicacy explanation comments are dropped, and
-a line restic can't express is named in a comment rather than guessed. Rules
-that are exactly one of Backspace's recommended exclusions move into the
-recommended block. Restic's patterns cannot tell files from folders, so two
-cases differ: a folder named like a file-only rule (such as `\.tmp$`) is
-skipped with its contents, and files lying directly in a folder kept only to
-reach a subfolder are kept. One list ignores case or doesn't, so on Windows a
-line without `(?i)` ignores case too. Email and Healthchecks settings are not
-imported; set them up in Settings.
+## When the recommended lists change
 
 When a Backspace update changes the recommended lists, what happens depends
 on the backup's **Keep this backup's lists up to date automatically**
@@ -1717,7 +1680,6 @@ Backspace --run <backup-name>      # run one backup now, without the app
 Backspace --run-all                # run every enabled backup
 Backspace --prune <backup-name>    # apply the backup's retention policy
 Backspace --check <backup-name>    # run every check of the backup, one after another
-Backspace --migrate <path>         # import an existing Duplicacy setup
 Backspace --version
 Backspace --help
 ```

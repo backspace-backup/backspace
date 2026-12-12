@@ -154,18 +154,13 @@ public sealed class ConfigStore
                     // it consumed a legacy field; persist immediately
                     // so the next load deserializes the canonical shape.
                     var migrated = MigrateLegacyNotificationModel(_current);
-                    // Duplicacy filter lines become plain restic rules once
-                    // (U151); converted text holds none, so this runs once.
-                    var converted = DuplicacyFilterConverter.ConvertStored(_current);
-                    if (converted.Count > 0)
-                        _log.Information("Converted the Duplicacy filters of {Backups} to restic rules", string.Join(", ", converted));
                     // Texts written before U165 get the Essentials group, and
                     // backups that take updated recommendations automatically
                     // get them, before any run reads the rules.
                     var updated = RecommendedFilters.UpdateStored(_current);
                     if (updated.Count > 0)
                         _log.Information("Updated the recommended exclusions of {Backups}", string.Join(", ", updated));
-                    if (newFormat || migrated || converted.Count > 0 || updated.Count > 0)
+                    if (newFormat || migrated || updated.Count > 0)
                     {
                         try { Save_NoLock(); }
                         catch (Exception ex) { _log.Warning(ex, "Persisting a settings conversion failed (will retry next save)"); }

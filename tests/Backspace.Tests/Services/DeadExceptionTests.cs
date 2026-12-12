@@ -27,23 +27,28 @@ public sealed class DeadExceptionTests
         => Assert.Empty(FilterTranslator.DeadExceptions(rules));
 
     [Fact]
-    public void Converted_Duplicacy_includes_apply()
+    public void Exceptions_that_reopen_an_excluded_folder_level_by_level_apply()
     {
-        // local_c's Chrome rules, converted (U151): Chrome is excluded except its extension settings.
-        const string imported = """
-            i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/$
-            i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/User Data/$
-            i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/User Data/[^/]+/$
-            i:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/User Data/[^/]+/Local Extension Settings/
-            e:(?i)^Users/[^/]+/AppData/[^/]+/Google/Chrome/
-            i:(?i)^Program Files[^/]*/$
-            i:(?i)^Program Files[^/]*/[^/]+/$
-            e:(?i)^Program Files[^/]*/
+        // local_c's Chrome and Program Files rules: Chrome is excluded except
+        // its extension settings, each level reopened before the next is
+        // emptied, as an import from another backup program writes them.
+        const string rules = """
+            ?:/Program Files*/*
+            !?:/Program Files*
+            ?:/Program Files*/*
+            !?:/Program Files*/*
+            ?:/Program Files*/*/*
+            ?:/Users/*/AppData/*/Google/Chrome/*
+            !?:/Users/*/AppData/*/Google/Chrome
+            ?:/Users/*/AppData/*/Google/Chrome/*
+            !?:/Users/*/AppData/*/Google/Chrome/User Data
+            ?:/Users/*/AppData/*/Google/Chrome/User Data/*
+            !?:/Users/*/AppData/*/Google/Chrome/User Data/*
+            ?:/Users/*/AppData/*/Google/Chrome/User Data/*/*
+            !?:/Users/*/AppData/*/Google/Chrome/User Data/*/Local Extension Settings
             """;
-        Assert.Empty(FilterTranslator.DeadExceptions(DuplicacyFilterConverter.Convert(imported, new[] { @"C:\" })));
-        // The owner's converted local_c and local_d (U151) have none either.
-        foreach (var name in new[] { "local_c-after.txt", "local_d-after.txt" })
-            Assert.Empty(FilterTranslator.DeadExceptions(System.IO.File.ReadAllText(
-                System.IO.Path.Combine(System.AppContext.BaseDirectory, "Services", "Fixtures", "U151", name))));
+        Assert.Empty(FilterTranslator.DeadExceptions(rules));
+        // Without the levels above it reopened, the same exception is dead.
+        Assert.NotEmpty(FilterTranslator.DeadExceptions("!?:/Users/*/AppData/*/Google/Chrome/User Data/*/Local Extension Settings\n?:/Users/*/AppData/*/Google/Chrome/*\n"));
     }
 }

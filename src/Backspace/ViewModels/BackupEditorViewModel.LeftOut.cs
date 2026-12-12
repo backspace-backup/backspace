@@ -229,8 +229,8 @@ public sealed partial class BackupEditorViewModel
     {
         var p = fullPath.Replace('\\', '/').TrimEnd('/');
         var rule = p.Length >= 2 && p[1] == ':'
-            ? p[..2] + DuplicacyFilterConverter.EscapeNames(p[2..])
-            : DuplicacyFilterConverter.EscapeNames(p);
+            ? p[..2] + FilterTranslator.EscapeNames(p[2..])
+            : FilterTranslator.EscapeNames(p);
         return "!" + rule.Replace("$", "$$");
     }
 

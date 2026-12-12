@@ -206,8 +206,7 @@ public sealed partial class ResticEngine : IBackupEngine
         return () => counted.IsCompletedSuccessfully ? counted.Result : 0;
     }
 
-    /// <summary>What a backup starts from, like the opening lines of a
-    /// Duplicacy log (U115): the previous backup, the exclusion rules and
+    /// <summary>What a backup starts from (U115): the previous backup, the exclusion rules and
     /// whether a shadow copy is used.</summary>
     internal const string SnapshotOffLine = "[setup] Snapshot off: a file that changes while the backup reads it may be saved half-written.";
 

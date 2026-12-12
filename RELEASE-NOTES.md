@@ -1,4 +1,8 @@
-## What's new in 1.7.0
+## What's new in 1.8.0
+
+- **Importing from Duplicacy is now a separate tool.** Settings no longer has **Import existing backups**, and `Backspace --migrate` is gone: [backspace-import](https://github.com/backspace-backup/backspace-import) reads a Duplicacy setup, shows what it would create, then adds the destinations and backups through Backspace's commands for scripts. Backspace itself no longer converts filters written in Duplicacy's syntax when it starts (backspace-import converts them).
+
+### From 1.7.0
 
 - **Commands for scripts and AI agents.** `Backspace --status`, `--backups`, `--history`, `--snapshots`, `--restore`, `--add-destination` and `--add-backup` each print one JSON answer, so a script or an AI agent can set up and look after your backups. Passwords are read from standard input, never from the file or the command line. The user guide's "For scripts and AI agents" has the details.
 - **Cloud destinations can be added by a command too.** For Google Drive, OneDrive and Dropbox, Backspace hands the sign-in address to the program that asked, which opens it or shows it to you; you sign in in a browser on the same computer, and the destination is added once the account is checked.

@@ -830,8 +830,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         // The saved passwords must be open on this computer (U153): a new
         // computer asks for their password here, once.
         if (!await VaultGate.EnsureReadableAsync("Backspace needs your saved passwords to run this backup.")) return;
-        // A destination without its sign-in or storage password (an imported
-        // Duplicacy one, for example) opens for setup instead of failing (U082).
+        // A destination without its sign-in or storage password (one added by
+        // a script, for example) opens for setup instead of failing (U082).
         // With the background service set up, it runs this backup: a network
         // share also needs the sign-in the service uses (U171).
         var serviceRuns = DestinationEditorViewModel.BackgroundServiceActive();

@@ -220,8 +220,8 @@ public static class DirectoryHash
 {
     public static string Compute(string rootPath, params string[] skipSegments)
     {
-        // Always skip .restic/ — callers can opt in to more.
-        var skipSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".duplicacy" };
+        // Callers name the folders to skip.
+        var skipSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in skipSegments) skipSet.Add(s);
 
         var entries = new List<(string rel, string hash)>();

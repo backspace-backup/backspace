@@ -38,7 +38,7 @@ public class LocalBackupRestoreTests
 
         using var ws = new TempWorkspace("e2e-local");
         var sourceDir  = ws.Sub("source");
-        var storageDir = ws.Sub("storage");   // where duplicacy writes chunks
+        var storageDir = ws.Sub("storage");   // where restic writes its repository
         var restoreDir = ws.Sub("restored");  // where we pull back
 
         const int seed = 1337;

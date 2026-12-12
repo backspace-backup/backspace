@@ -45,7 +45,7 @@ public class StorageCleanerTests
         using var tmp = new TempWorkspace("cleanup-unrelated");
         var config = new ConfigStore(); config.Load();
         var root = tmp.Sub("user-folder");
-        foreach (var folder in new[] { "data", "index", "snapshots", "keys", "locks", "chunks", ".duplicacy" })
+        foreach (var folder in new[] { "data", "index", "snapshots", "keys", "locks", "chunks", "config-backup" })
         {
             Directory.CreateDirectory(Path.Combine(root, folder));
             File.WriteAllText(Path.Combine(root, folder, "my-file"), "keep");

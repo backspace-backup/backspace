@@ -164,9 +164,15 @@ public static class FilterTranslator
         return best.Length >= 2 && best.All(char.IsAscii) ? best : null;
     }
 
-    /// <summary>Time limit for the imported Duplicacy regexes, which run only
-    /// while a rule is converted.</summary>
-    internal static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
+    /// <summary>Folder names as literal text in a restic rule: <c>[</c>, <c>*</c>
+    /// and <c>?</c> each become a one-character class.</summary>
+    internal static string EscapeNames(string path)
+    {
+        var sb = new StringBuilder(path.Length);
+        foreach (var c in path)
+            sb.Append(c is '[' or '*' or '?' ? $"[{c}]" : c.ToString());
+        return sb.ToString();
+    }
 
     /// <summary>The rules of a Filters text, compiled, as restic gets them on
     /// this system.</summary>

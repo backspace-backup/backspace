@@ -23,7 +23,7 @@ namespace Backspace.Tests.Services;
 public sealed class RecommendationUpdatesTests
 {
     private static string Fixture(string name) =>
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Services", "Fixtures", "U151", name));
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Services", "Fixtures", "saved-filters", name));
 
     private static readonly RecommendedFilters.CloudSyncFolder[] NoCloud = Array.Empty<RecommendedFilters.CloudSyncFolder>();
 
@@ -71,7 +71,7 @@ public sealed class RecommendationUpdatesTests
     public void The_owners_saved_texts_keep_excluding_the_same_files(string backup, string source)
     {
         if (!OperatingSystem.IsWindows()) return;
-        var before = Fixture(backup + "-after.txt");
+        var before = Fixture(backup + ".txt");
         Assert.True(RecommendedFilters.HasLegacyEssentials(before));
         var after = RecommendedFilters.UpgradeEssentials(before, new[] { source });
 
@@ -103,7 +103,7 @@ public sealed class RecommendationUpdatesTests
     {
         if (!OperatingSystem.IsWindows()) return;
         // Falsifiable: dropping the app aliases or the page file is noticed.
-        var before = Fixture("local_c-after.txt");
+        var before = Fixture("local_c.txt");
         var after = RecommendedFilters.UpgradeEssentials(before, new[] { @"C:\" });
         var broken = after.Replace("?:/Users/*/AppData/Local/Microsoft/WindowsApps/\n", "").Replace("?:/pagefile.sys\n", "");
         var differences = Differences(before, broken, @"C:\");
@@ -116,7 +116,7 @@ public sealed class RecommendationUpdatesTests
     {
         if (!OperatingSystem.IsWindows()) return;
         // Easy mode with "Skip junk" unticked wrote the person's rules and the always-applied block.
-        var always = Fixture("local_c-after.txt");
+        var always = Fixture("local_c.txt");
         always = always[always.IndexOf(RecommendedFilters.LegacyAlwaysBlockHeader, StringComparison.Ordinal)..];
         var before = "my-own/\n\n" + always;
         foreach (var source in new[] { @"C:\", @"C:\Users\me", @"D:\Photos" })
@@ -145,11 +145,11 @@ public sealed class RecommendationUpdatesTests
         using var workspace = new TempWorkspace("u165-load");
         var writer = new ConfigStore();
         writer.Load();
-        writer.Update(c => c.Backups.Add(new Backup { Name = "local_c", SourcePaths = { @"C:\" }, FiltersText = Fixture("local_c-after.txt") }));
+        writer.Update(c => c.Backups.Add(new Backup { Name = "local_c", SourcePaths = { @"C:\" }, FiltersText = Fixture("local_c.txt") }));
         var store = new ConfigStore();
         store.Load();
         var text = store.Current.Backups.Single().FiltersText;
-        Assert.Equal(RecommendedFilters.UpgradeEssentials(Fixture("local_c-after.txt"), new[] { @"C:\" }), text);
+        Assert.Equal(RecommendedFilters.UpgradeEssentials(Fixture("local_c.txt"), new[] { @"C:\" }), text);
         Assert.DoesNotContain(RecommendedFilters.LegacyAlwaysBlockHeader, File.ReadAllText(AppPaths.ConfigFile));
         Assert.Empty(RecommendedFilters.UpdateStored(store.Current));
     }

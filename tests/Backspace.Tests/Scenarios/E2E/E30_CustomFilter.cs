@@ -71,7 +71,7 @@ public sealed class E30_CustomFilter : BackupE2EBase
         var destPath   = ctx.MakeLocalDestination("filter-local");
         var restoreDir = ctx.MakeRestoreTarget("restored");
 
-        var top = DuplicacyFilterConverter.Prefixes(new[] { sourceRoot })[0];
+        var top = RuleTop.Of(sourceRoot);
         Assert.Contains("tree[[]1]", top);
         var dest = new Destination
         {

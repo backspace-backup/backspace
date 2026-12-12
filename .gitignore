@@ -78,7 +78,7 @@ Backspace.exe - Shortcut.lnk
 
 ## Local-only design notes (kept on disk for reference, never committed)
 ## Context.txt + BACKSPACE_PORT_DESIGN.md + backup-engine-comparison.html
-## are the original port-from-Duplicacy planning docs. AGENT.md is the
+## are the original planning docs. AGENT.md is the
 ## single source of truth for the current codebase; do not resurrect
 ## CLAUDE.md (a prior transient handoff that's been folded into AGENT.md).
 BACKSPACE_PORT_DESIGN.md

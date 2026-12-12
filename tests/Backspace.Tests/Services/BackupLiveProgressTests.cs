@@ -296,7 +296,7 @@ public sealed class BackupLiveProgressTests
         Assert.Null(BackupLiveProgress.FromResticSummary(JsonDocument.Parse("[]").RootElement.Clone()));
     }
 
-    // ---- U115 (4 November 2026): what Duplicacy's logs showed ----
+    // ---- U115 (4 November 2026): what a backup's log shows ----
 
     [Fact]
     public void Time_left_appears_once_data_has_moved_for_a_while()
