@@ -335,6 +335,8 @@ internal static class Program
             // Watches the window's thread once it runs (U247): a stall is logged,
             // with how long it lasted.
             Avalonia.Threading.Dispatcher.UIThread.Post(UiStallWatchdog.Start);
+            // The window's language (P011), before any layout reads its texts.
+            Localization.Tr.Use(ServiceLocator.Initialized && ServiceLocator.Config.IsLoaded ? ServiceLocator.Config.Current.Preferences.Language : null);
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         catch (OperationCanceledException) { /* clean shutdown */ }

@@ -1503,6 +1503,15 @@
   <data name="SettingsView_SystemFollowsThisComputerS" xml:space="preserve">
     <value>System follows this computer's light or dark setting.</value>
   </data>
+  <data name="SettingsView_Language" xml:space="preserve">
+    <value>LANGUAGE</value>
+  </data>
+  <data name="SettingsView_SystemFollowsThisComputersLanguage" xml:space="preserve">
+    <value>System follows this computer's language. A change shows when Backspace next starts.</value>
+  </data>
+  <data name="Code_SettingsView_LanguageSystem" xml:space="preserve">
+    <value>System</value>
+  </data>
   <data name="SettingsView_AccentColor" xml:space="preserve">
     <value>ACCENT COLOR</value>
   </data>

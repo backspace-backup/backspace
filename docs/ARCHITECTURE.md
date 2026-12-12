@@ -694,6 +694,11 @@ Portuguese, Portugal's included, gets it until a `pt-PT` exists.
   checks English texts word for word.
 - Log lines, file names and what the command line prints for scripts stay
   English, so support can read them.
+- The language follows the computer's unless Settings > Appearance >
+  Language names one (`Preferences.Language`, empty for the computer's;
+  owner, 12 December 2026). `Tr.Use` applies it as the window starts, before
+  any layout reads its texts, so a change shows from the next start. It sets
+  only the texts' language: numbers and dates keep the computer's format.
 
 ## File layout
 
@@ -1525,6 +1530,9 @@ A mount that starts while a change holds the destination waits and says so.
 - `Backspace --run-all`                    — run all enabled backups now, without the GUI
 - `Backspace --prune <backup-name>`        — standalone retention and repository cleanup
 - `Backspace --check <backup-name>`        — standalone repository integrity check
+- `Backspace --status`, `--backups`, `--history`, `--snapshots`, `--restore`,
+  `--add-destination`, `--add-backup` — the commands for scripts and AI
+  agents, printing JSON (docs/USER-GUIDE.md, "For scripts and AI agents")
 - `Backspace --version`
 - `Backspace --help | -h | /?`
 

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -500,5 +501,42 @@ public class InteractionTests
 
         Assert.Equal(different, vm.Accent);
         Assert.Equal(different, ServiceLocator.Config.Current.Preferences.Accent);
+    }
+
+    // ---- 9: Settings language (P011): System first, saved by code ----
+
+    [AvaloniaFact]
+    public void SettingsLanguage_Selection_PersistsToConfig_and_starts_at_System()
+    {
+        ResetConfig();
+        var vm = new SettingsViewModel();
+        // Settings saved before the choice existed have no language: System.
+        Assert.Equal("", vm.Language!.Code);
+        Assert.Equal("System", vm.Language.Name);
+        Assert.Equal(new[] { "", "en", "fr", "es", "it", "pt-BR", "de" }, vm.AvailableLanguages.Select(l => l.Code));
+        Assert.Equal("Português (Brasil)", vm.AvailableLanguages.Single(l => l.Code == "pt-BR").Name);
+
+        vm.Language = vm.AvailableLanguages.Single(l => l.Code == "fr");
+        Assert.Equal("fr", ServiceLocator.Config.Current.Preferences.Language);
+        // Reopened, Settings shows the saved choice.
+        Assert.Equal("fr", new SettingsViewModel().Language!.Code);
+
+        vm.Language = vm.AvailableLanguages[0];
+        Assert.Equal("", ServiceLocator.Config.Current.Preferences.Language);
+    }
+
+    [Fact]
+    public void Starting_in_a_chosen_language_sets_only_the_texts_language()
+    {
+        var (ui, format, defaultUi) = (CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture, CultureInfo.DefaultThreadCurrentUICulture);
+        try
+        {
+            Assert.Equal("de", Backspace.Localization.Tr.Use("de").Name);
+            Assert.Equal("de", CultureInfo.CurrentUICulture.Name);
+            Assert.Equal(format, CultureInfo.CurrentCulture); // dates and numbers keep the computer's format
+            // Empty follows the computer's language, which this test machine sets.
+            Assert.Equal(Backspace.Localization.Tr.Choose(null, Backspace.Localization.Tr.Computer).Name, Backspace.Localization.Tr.Use("").Name);
+        }
+        finally { CultureInfo.CurrentUICulture = ui; CultureInfo.DefaultThreadCurrentUICulture = defaultUi; }
     }
 }
