@@ -131,7 +131,7 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
                 // a real bar and the amounts, on the card too.
                 Assert.False(session.IsProgressIndeterminate);
                 var card = vm.Backups.Cards.Single(c => c.Id == backup.Id);
-                ctx.Driver.WaitFor(() => card.RunningActivityStep.StartsWith("Downloading the files to check · ") || session.BytesRestored > 0 || !session.IsRunning, 3000);
+                ctx.Driver.WaitFor(() => card.RunningActivityStep.StartsWith("Downloading the files to check · ") || session.BytesRestored > 0 || !session.IsRunning, 400);
                 if (session.BytesRestored == 0 && session.IsRunning && session.BytesDownloaded < session.DownloadTotal)
                 {
                     Assert.StartsWith("Downloading the files to check · ", card.RunningActivityStep);
@@ -150,7 +150,9 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
                 // Once everything has arrived and before restic writes the first file,
                 // the card rightly says it prepares the files: on a fast machine that
                 // comes within the card's one-second update (U331, GitHub Windows).
-                ctx.Driver.WaitFor(() => card.RunningActivityStep == downloading || session.BytesRestored > 0 || !session.IsRunning || !session.IsDownloading, 3000);
+                // The card follows the session as it changes, not that update: it shows
+                // the session's step well within half a second (U331).
+                ctx.Driver.WaitFor(() => card.RunningActivityStep == downloading || session.BytesRestored > 0 || !session.IsRunning || !session.IsDownloading, 400);
                 if (session.BytesRestored == 0 && session.IsRunning && session.IsDownloading)
                 {
                     Assert.Equal(downloading, card.RunningActivityStep);

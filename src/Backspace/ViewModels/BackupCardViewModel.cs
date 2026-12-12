@@ -610,21 +610,29 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// (U205): its progress comes from its session.</summary>
     private void FollowTestRestore(bool running)
     {
-        var session = running ? ServiceLocator.ActiveRestores?.RunningTestFor(Id) : null;
+        Follow(running ? ServiceLocator.ActiveRestores?.RunningTestFor(Id) : null);
+        ApplyTestSession();
+    }
+
+    private void Follow(ActiveRestoreSession? session)
+    {
         if (!ReferenceEquals(session, _testSession))
         {
             if (_testSession is not null) _testSession.PropertyChanged -= OnTestSessionChanged;
             _testSession = session;
             if (session is not null) session.PropertyChanged += OnTestSessionChanged;
         }
-        ApplyTestSession();
     }
 
     private void OnTestSessionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ApplyTestSession();
 
     private void ApplyTestSession()
     {
-        if (!IsChecking)
+        if (IsChecking)
+        {
+            if (_testSession is { } running && RunningActivity.Length > 0) ApplyCheckStep(running);
+        }
+        else
         {
             if (_testSession is { } s && IsVerifying)
             {
@@ -1424,6 +1432,20 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// <summary>A check run in this app (scheduled, or after a backup): the
     /// card says "Checking · {check}" while it runs, then shows its stored
     /// state again. The background service's runs come through its activity.</summary>
+    /// <summary>A restore check run in this app: its step follows the
+    /// session as it changes, as the orchestrator reports it once a second
+    /// (U331: the card still said "Preparing the files to restore" while the
+    /// files downloaded).</summary>
+    private void ApplyCheckStep(ActiveRestoreSession s)
+    {
+        if (BackgroundRunId is not null || !s.IsRunning) return;
+        var known = !s.IsProgressIndeterminate && s.TotalBytes > 0;
+        RunningActivityStep = s.IsDownloading ? s.DownloadingLabel
+            : known ? s.CheckingLabel
+            : Tr.Get("Code_BackupCard_PreparingTheFilesToRestore");
+        RunningActivityPercent = known ? s.PercentComplete * 100 : -1;
+    }
+
     private void ApplyCheckActivity(BackupProgressService.BackupProgress? snap)
     {
         if (BackgroundRunId is not null) return;
@@ -1437,6 +1459,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 RunningActivityStep = snap!.ActivityStep;
                 RunningActivityWhere = snap.ActivityWhere;
                 RunningActivityPercent = snap.ActivityPercent;
+                if (ServiceLocator.ActiveRestores?.RunningTestFor(Id) is { } test) { Follow(test); ApplyCheckStep(test); }
             }
         }
         else if (IsRunning && RunningOperation == "check" && !ServiceLocator.Orchestrator.IsRunning(Id))
