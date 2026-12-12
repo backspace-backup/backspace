@@ -1,4 +1,12 @@
-## What's new in 1.8.0
+## What's new in 1.9.0
+
+- **Backspace in French, Spanish, Italian, German and Brazilian Portuguese.** The window follows the computer's language; **Settings > Appearance > Language** picks another, from the next start. Dates and numbers keep the computer's format, and logs stay in English so anyone helping you can read them. English screens are unchanged.
+- **Activity & logs keeps the run you opened.** A run you opened from Activity, or picked further down the list, stays shown when another run ends; the new one is listed above it. While you read the newest run or the live output, a run that ends is picked as it ends.
+- **The Activity list no longer redraws itself while nothing changed,** so a click on **Open log** is no longer lost while a backup runs.
+- **A running backup keeps the size it counted.** Changing a setting during a backup no longer puts back the size from the previous run.
+- **A restore check says Downloading as soon as it downloads,** instead of "Preparing the files to restore" for up to a second longer.
+
+### From 1.8.0
 
 - **Fixed: on Linux and macOS, backups failed with "A required backup component is missing".** The Linux and macOS downloads never fetched restic and rclone: the list of engines to download was built into the Windows program only. Each release is now checked by backing up and restoring a folder with the published Linux and macOS programs.
 - **Importing from Duplicacy is now a separate tool.** Settings no longer has **Import existing backups**, and `Backspace --migrate` is gone: [backspace-import](https://github.com/backspace-backup/backspace-import) reads a Duplicacy setup, shows what it would create, then adds the destinations and backups through Backspace's commands for scripts. Backspace itself no longer converts filters written in Duplicacy's syntax when it starts (backspace-import converts them).

@@ -229,6 +229,32 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task A_waiting_backup_whose_name_is_not_saved_yet_is_named_or_still_given_way_to()
+    {
+        // Its gate is taken a moment before its name is saved beside it: the
+        // check looked in between and said "another backup" (U331, full suite).
+        var poll = RepositoryAccess.GiveWayPoll;
+        RepositoryAccess.GiveWayPoll = TimeSpan.FromMilliseconds(100);
+        try
+        {
+            var gate = Gate(); var limits = new BackupLimits { PerDestination = 1, Total = 8 };
+            var check = await Take(RepositoryAccess.Kind.Exclusive, gate, "local_c", limits).WaitAsync(Patience);
+            using var run = new CancellationTokenSource();
+            using (check.GiveWayToBackups(run))
+            {
+                // A waiter without a name (one that could not be saved) is still
+                // given way to, on a later look.
+                using var unnamed = new CrossProcessGate(RepositoryAccess.WaitingName(gate, 0));
+                Assert.True(unnamed.TryAcquire());
+                await WaitFor(() => run.IsCancellationRequested);
+                Assert.Equal(RepositoryAccess.UnnamedBackup, check.GaveWayTo);
+            }
+            check.Dispose();
+        }
+        finally { RepositoryAccess.GiveWayPoll = poll; }
+    }
+
+    [Fact]
     public async Task Two_backups_sharing_a_destination_both_reach_cleanup_without_deadlock()
     {
         var gate = Gate(); var limits = new BackupLimits { PerDestination = 2, Total = 8 }; var reasons = new ConcurrentQueue<string>();
