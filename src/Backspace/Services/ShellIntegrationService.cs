@@ -13,7 +13,10 @@ namespace Backspace.Services;
 public static class ShellIntegrationService
 {
     /// <summary>Every system Backspace runs on has a right-click entry.</summary>
-    public static bool IsSupportedOnThisPlatform => true;
+    /// <summary>Not in the Microsoft Store edition yet (U354): Windows keeps a
+    /// packaged program's registry entries to itself, so Explorer would never
+    /// see the right-click entry.</summary>
+    public static bool IsSupportedOnThisPlatform => !StoreEdition.IsPackaged;
 
     public static bool IsInstalled()
     {

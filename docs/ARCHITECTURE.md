@@ -647,6 +647,33 @@ for a bounded 1.55 seconds. Each retry repeats containment and reparse checks.
 Permanent failures retain the remaining files, and cleanup failure cannot turn
 a successful application replacement into a failed update.
 
+## The Microsoft Store edition (U354)
+
+The Store package is built by `scripts/package-store.ps1` and checked by the
+"Microsoft Store package" workflow (`store-package.yml`), which installs a
+test-signed package on a GitHub runner and backs up and restores a folder with
+it through the `backspace` alias. It is the same program with three
+differences, all keyed on `StoreEdition.IsPackaged` (the process has a
+package identity):
+
+- **It carries .NET, restic and rclone.** `-p:StoreEdition=true` publishes
+  self-contained without the native startup component, and keeps the engines
+  beside `Backspace.exe` (its engine list says `release: false`). This is the
+  owner's exception for the Store only (11 December 2026); the .exe never
+  bundles .NET.
+- **Its settings folder is `%USERPROFILE%\Backspace\Backspace.config`**
+  (`AppPaths.OwnConfigRoot`): Windows installs the package read-only. Not
+  under AppData, which Windows redirects into the package and deletes with it.
+- **The Store updates it**, so the updater and its Settings section are off.
+
+Not in it yet, and said so in Settings > Startup and tray: starting at
+sign-in (Windows keeps a packaged program's registry entries to itself; it
+needs the package's startup task), right-click restore (the same reason), and
+the background service with administrator access, which the package must
+declare and Microsoft must grant. Partner Center's identity values
+(`Package/Identity/Name`, `Publisher`, `PublisherDisplayName`) are inputs
+of the script and the workflow; the Store signs what it is given.
+
 ## File layout
 
 ```

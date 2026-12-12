@@ -54,7 +54,8 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     private bool _loading;
     private DateTime _lastAttempt;
     /// <summary>Windows, and since U245 Linux and macOS.</summary>
-    public bool Supported => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
+    /// <summary>The Microsoft Store edition is updated by the Store (U354).</summary>
+    public bool Supported => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && !StoreEdition.IsPackaged;
     public string CurrentVersionText => "Backspace " + WindowsUpdatePackage.CurrentVersion;
     public string[] Frequencies { get; } = { "Daily", "Weekly", "Monthly", "Never" };
     public bool InstallAvailable { get; }

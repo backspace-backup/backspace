@@ -11,7 +11,12 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     internal const string RunAllTheTime = "Allow administrator access";
     private readonly IBackgroundBackupSetup _setup;
     private long _generation;
-    public bool Supported => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
+    /// <summary>Not in the Microsoft Store edition yet (U354): its package
+    /// must declare the service, and Microsoft grant it.</summary>
+    public bool Supported => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && !StoreEdition.IsPackaged;
+
+    /// <summary>The Microsoft Store edition says where it differs from the .exe.</summary>
+    public bool StoreEditionNote => StoreEdition.IsPackaged;
     /// <summary>Who asks for approval: Windows, or a password prompt on macOS
     /// and Linux (U332).</summary>
     private static string Approve => OperatingSystem.IsWindows() ? "Windows asks for approval." : OperatingSystem.IsMacOS() ? "macOS asks for your password." : "The system asks for your password.";
@@ -59,7 +64,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     /// Windows' prompt. Nothing failed, so callers need not show an error.</summary>
     [ObservableProperty] private bool _lastApplyCancelled;
     /// <summary>Access is off and one Windows approval would turn it on.</summary>
-    public bool CanOffer => !IsOn && HasAction && ActionText == RunAllTheTime;
+    public bool CanOffer => Supported && !IsOn && HasAction && ActionText == RunAllTheTime;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanApply)), NotifyPropertyChangedFor(nameof(NeedsAttention)), NotifyCanExecuteChangedFor(nameof(ApplyCommand)), NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
     private bool _isBusy;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanApply)), NotifyCanExecuteChangedFor(nameof(ApplyCommand))]

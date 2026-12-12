@@ -112,7 +112,9 @@ internal static class DesktopSchedule
         try
         {
             var executable = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(executable) || ComputerClaim.RestoreOnly) return;
+            // The Store edition can't add a sign-in entry yet (U354): Windows
+            // keeps a packaged program's registry entries to itself.
+            if (string.IsNullOrEmpty(executable) || ComputerClaim.RestoreOnly || StoreEdition.IsPackaged) return;
             var wanted = ServiceLocator.Config.Current.Preferences.StartAtSignIn;
 #if DEBUG
             const bool mayAdd = false;

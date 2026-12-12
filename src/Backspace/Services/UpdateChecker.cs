@@ -60,6 +60,8 @@ public sealed class UpdateChecker
         // live GitHub GET (plus a possible update toast) per window
         // injects network-timed work at unpredictable points mid-run.
         if (Environment.GetEnvironmentVariable("BACKSPACE_NO_UPDATE_CHECK") == "1") return;
+        // The Microsoft Store updates its edition (U354).
+        if (StoreEdition.IsPackaged) return;
         // Every system that can install from here checks on its own cadence
         // and installs what it finds (U317, owner: "Always ensure feature
         // parity"); a copy that can't (a development build, a read-only
