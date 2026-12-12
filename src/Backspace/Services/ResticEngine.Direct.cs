@@ -64,9 +64,14 @@ public sealed partial class ResticEngine
         var resticProcess = 0;
         var liveProgress = new BackupLiveProgress(ExpectedSize(backup, sourcePath, ct),
             SentBytesMeter(destination, () => Volatile.Read(ref resticProcess)), changes);
+        // The background service's shadow copy, shared with the backups that
+        // start with this one (U382); otherwise restic makes its own below.
+        using var sharedCopy = backup.UseVss && Platform.PlatformInfo.IsWindows
+            ? await OpenSharedShadowCopyAsync(sourcePath, lineSink, ct).ConfigureAwait(false)
+            : null;
         // One Windows snapshot made at a time across Backspace (U156): held
         // until restic reads files, or this backup waits for its turn here.
-        using var snapshotTurn = backup.UseVss && Platform.PlatformInfo.IsWindows
+        using var snapshotTurn = backup.UseVss && Platform.PlatformInfo.IsWindows && sharedCopy is null
             ? await VssSnapshotGate.AcquireAsync(backup.Name, reason =>
                 { if (reason.Length > 0) RepositoryAccess.Waiting(reason); else RepositoryAccess.NotWaiting(); }, ct).ConfigureAwait(false)
             : null;
@@ -87,9 +92,11 @@ public sealed partial class ResticEngine
         using var unixSnapshotHeld = unixSnapshot;
         var resticStarted = DateTime.UtcNow;
         var (terminalStatus, details, summary) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,
-            previous?.Id, liveProgress, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink, unixSnapshot?.Flags).ConfigureAwait(false);
+            previous?.Id, liveProgress, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink, sharedCopy?.Flags ?? unixSnapshot?.Flags).ConfigureAwait(false);
         snapshotTurn?.Dispose();
         unixSnapshot?.Dispose();
+        // Let go now: a backup starting later never gets one Windows deleted.
+        sharedCopy?.Dispose();
         // Windows deleted the shadow copy while restic read it (owner, 2
         // December 2026: local_c's backup "with warnings" had read 471,669 of
         // about 680,000 files when Windows removed it, as its storage could
@@ -270,9 +277,12 @@ public sealed partial class ResticEngine
             var session = await Platform.Unix.UnixFileSnapshots.OpenAsync(program!, sourcePath, ct).ConfigureAwait(false);
             // A snapshot that failed says why below, not that none was possible.
             if (session.Snapshotted || session.Errors.Count == 0)
-                Announce(session.Snapshotted
-                    ? "[setup] Snapshot on: files are read from a snapshot taken as the backup started, so a file that changes meanwhile is saved as it was."
-                    : "[setup] " + UnixSnapshotNotPossible, lineSink);
+                Announce(!session.Snapshotted ? "[setup] " + UnixSnapshotNotPossible
+                    // Made for a backup that started with this one (U382).
+                    : session.Shared ? "[setup] Snapshot on: files are read from a snapshot made at "
+                        + session.MadeUtc.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+                        + " for a backup that started with this one, so a file that changes meanwhile is saved as it was then."
+                    : "[setup] Snapshot on: files are read from a snapshot taken as the backup started, so a file that changes meanwhile is saved as it was.", lineSink);
             foreach (var note in session.Notes) Announce("[setup] " + note, lineSink);
             foreach (var error in session.Errors) Announce("[backspace] " + error, lineSink);
             return (session, session.Errors.Count > 0 ? string.Join(" ", session.Errors) : null);
@@ -289,11 +299,38 @@ public sealed partial class ResticEngine
         ? "No snapshot: this disk isn't APFS, so files are read as they are."
         : "No snapshot: snapshots need btrfs, ZFS, LVM, or the blksnap module for ext4 and xfs (Settings, Administrator access), so files are read as they are.";
 
+    /// <summary>Set in the background service's backups (U382).</summary>
+    internal static ISharedShadowCopies? SharedShadowCopies;
+
+    /// <summary>The service's shared shadow copy of the source, or null for
+    /// restic to make its own: outside the service, on Windows on ARM (its
+    /// official restic has no <c>--snapshot-map</c>), or when it failed.</summary>
+    private async Task<SharedShadowCopy?> OpenSharedShadowCopyAsync(string sourcePath, Action<string>? lineSink, CancellationToken ct)
+    {
+        if (SharedShadowCopies is not { } sharing
+            || System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
+            return null;
+        try
+        {
+            var copy = await sharing.OpenAsync(sourcePath, ct).ConfigureAwait(false);
+            Announce(copy.Describe(sourcePath), lineSink);
+            return copy;
+        }
+        catch (IOException ex)
+        {
+            Announce($"[setup] No shared shadow copy ({ex.Message.TrimEnd('.')}): restic makes this backup's own.", lineSink);
+            return null;
+        }
+    }
+
     private async Task<(string Status, string Details, ResticBackupSummary? Summary)> RunDirectBackupAsync(string restic, string repoId,
         ResticRepository repository, Backup backup, string sourcePath, string planId, string? parentId, BackupLiveProgress liveProgress,
         Action<int> onStarted, CancellationToken ct, Action<string>? lineSink, IEnumerable<string>? snapshotFlags = null)
     {
-        var trailing = BackupTrailing(backup, planId, parentId);
+        // A shadow copy given (U382): restic reads it and makes none itself.
+        var snapshotList = snapshotFlags?.ToList();
+        var trailing = BackupTrailing(backup, planId, parentId, ownShadowCopy: snapshotList is null || !snapshotList.Contains("--snapshot-map"));
+        snapshotFlags = snapshotList;
         if (snapshotFlags is not null) trailing.InsertRange(0, snapshotFlags);
         var command = new ResticCommand(restic, repository, BackupArguments(sourcePath), trailing) { ProgressFps = 2 };
         ResticBackupSummary? summary = null;
@@ -494,11 +531,11 @@ public sealed partial class ResticEngine
 
     /// <summary>The options after the repository's: the plan's labels and
     /// parent, then the backup's own options and its exclude file (U151).</summary>
-    internal static List<string> BackupTrailing(Backup backup, string planId, string? parentId)
+    internal static List<string> BackupTrailing(Backup backup, string planId, string? parentId, bool ownShadowCopy = true)
     {
         var trailing = new List<string> { "--exclude-caches", "--tag", "plan:" + planId, "--tag", "created-by:" + InstanceTag };
         if (parentId is not null) { trailing.Add("--parent"); trailing.Add(parentId); }
-        trailing.AddRange(BuildBackupFlags(backup));
+        trailing.AddRange(BuildBackupFlags(backup, ownShadowCopy));
         trailing.Add(FilterTranslator.ExcludeFileFlag);
         trailing.Add(ExcludeFilePath(planId));
         return trailing;

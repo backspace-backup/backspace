@@ -1856,7 +1856,9 @@ public sealed partial class ResticEngine : IBackupEngine
     /// so a portable Backspace install running on macOS/Linux doesn't
     /// pass them through and trip restic's "unknown flag" error.
     /// </summary>
-    internal static List<string> BuildBackupFlags(Backup backup)
+    /// <param name="ownShadowCopy">False when the backup reads a shadow copy
+    /// it was given (<c>--snapshot-map</c>, U382): restic makes none.</param>
+    internal static List<string> BuildBackupFlags(Backup backup, bool ownShadowCopy = true)
     {
         // Restic's separate counting walk only feeds its totals: it looks up
         // every file and folder a second time and cost as much CPU as the
@@ -1866,7 +1868,7 @@ public sealed partial class ResticEngine : IBackupEngine
         var flags = new List<string> { "--no-scan" };
         if (Services.Platform.PlatformInfo.IsWindows)
         {
-            if (backup.UseVss)
+            if (backup.UseVss && ownShadowCopy)
             {
                 flags.Add("--use-fs-snapshot");
                 // Windows makes one snapshot at a time, and restic retries

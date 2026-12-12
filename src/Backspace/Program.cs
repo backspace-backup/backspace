@@ -39,6 +39,10 @@ internal static class Program
     public static int Main(string[] args)
     {
 #if WINDOWS
+        // A shadow copy the background service shares (U382): first, before
+        // anything else in this process uses COM.
+        if (args.Length == 2 && args[0] == Services.Platform.Windows.ShadowCopyHolder.Argument)
+            return Services.Platform.Windows.ShadowCopyHolder.Host(args[1]);
         Services.Platform.Windows.CliConsole.AttachIfStartedFromConsole(args);
 #else
         // Opened where it was downloaded, macOS runs Backspace from a
@@ -621,7 +625,9 @@ internal static class Program
         // Not disposed: after a refusal for an input left open, a thread is
         // still reading it, and closing it under that read can block.
         var input = Console.IsInputRedirected ? new System.IO.StreamReader(Console.OpenStandardInput(), utf8) : System.IO.TextReader.Null;
-        return AgentCommands.RunAsync(args, input, output, cts.Token).GetAwaiter().GetResult();
+        // What a command waits for (a cloud sign-in's address, U195), one JSON line each.
+        using var progress = new System.IO.StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true };
+        return AgentCommands.RunAsync(args, input, output, cts.Token, progress).GetAwaiter().GetResult();
     }
 
     // ---- migration ----

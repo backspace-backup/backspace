@@ -147,6 +147,7 @@
     <Compile Remove="Services/ServiceStartRaceTests.cs" />
     <Compile Remove="Services/ServiceWorkerTests.cs" />
     <Compile Remove="Services/SessionTaskControlTests.cs" />
+    <Compile Remove="Services/SharedShadowCopiesTests.cs" />
     <Compile Remove="Services/SourceSizeRulesTests.cs" />
     <Compile Remove="Services/SystemServiceTests.cs" />
     <Compile Remove="Services/UnreadableFolderSizeTests.cs" />

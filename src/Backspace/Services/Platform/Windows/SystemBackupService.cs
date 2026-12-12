@@ -288,6 +288,9 @@ internal sealed class SystemBackupService : ServiceBase
             // desktop reads this service's history and logs from the portable
             // folder, where they inherit its permissions.
             var notifications = new ServiceNotificationProtocol(new(_binding.DataDirectory)).ServeAsync(_binding, _stop.Token);
+            // One shadow copy for the backups that start together (U382).
+            _ = new SharedShadowCopies(SharedShadowCopies.HolderMaker(Path.Combine(_installation, "Backspace.exe")))
+                .ServeAsync(_binding.ServiceName, _binding.ServiceSid, _stop.Token);
             var schedule = _commandOnly ? CommandOnlyAsync() : ScheduleAsync();
             var ended = await Task.WhenAny(commands, notifications, schedule).ConfigureAwait(false);
             await ended.ConfigureAwait(false);
