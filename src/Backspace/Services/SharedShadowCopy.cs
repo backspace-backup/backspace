@@ -51,7 +51,7 @@ internal sealed class SharedShadowCopy(IReadOnlyList<(string Source, string Targ
         var drive = System.IO.Path.GetPathRoot(sourcePath)?.TrimEnd('\\') ?? sourcePath;
         var at = MadeUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         return Shared
-            ? $"[setup] Shadow copy of {drive} made at {at} for a backup that started with this one: read by both, so Windows made one instead of two."
+            ? $"[setup] Shadow copy of {drive} made at {at} for a backup that started just before this one: this one reads it too, so Windows makes no other."
             : $"[setup] Shadow copy of {drive} made at {at}; backups starting in the next {SharingWindowText} read it too.";
     }
 

@@ -166,7 +166,7 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             foreach (var line in lines) output.WriteLine(line);
             Assert.DoesNotContain(lines, l => l.Contains("No shared shadow copy"));
             Assert.Contains(lines, l => l.Contains("backups starting in the next"));
-            Assert.Contains(lines, l => l.Contains("read by both"));
+            Assert.Contains(lines, l => l.Contains("this one reads it too"));
             // Removed once both were done (the holder lets it go within moments).
             var waitedForRemoval = System.Diagnostics.Stopwatch.StartNew();
             while (ShadowCopyIds().Except(copiesBefore).Any() && waitedForRemoval.Elapsed < TimeSpan.FromMinutes(2))
