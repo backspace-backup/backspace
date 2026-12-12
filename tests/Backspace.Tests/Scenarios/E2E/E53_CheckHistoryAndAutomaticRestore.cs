@@ -49,7 +49,7 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         Assert.Equal("ok", card.VerifyClass); Assert.Null(ServiceLocator.Config.Current.Backups.Single().LastVerifyUtc);
         Assert.Contains("stored data not read", card.CheckScopeLabel);
         ctx.Snapshot(main, "scheduled-check-on-card", "A real repository check turns the check line green without a manual Test restore. The result says Backup records intact; its details explain that file contents were not read.");
-        Click(main, FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
+        Click(main, () => FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
         var history = main.OwnedWindows.OfType<BackupHistoryWindow>().Single();
         Assert.Equal("All activity", ((BackupHistoryViewModel)history.DataContext!).SelectedFilter);
         // The backup, its structure check right after it (never run before, U283), and the one run here.
@@ -58,13 +58,13 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         Assert.Single(((BackupHistoryViewModel)history.DataContext!).Rows);
         ctx.Snapshot(history, "backup-run-history", "The actual History button opens this backup's dated run list, newest first.");
         var backupRunId = ((BackupHistoryViewModel)history.DataContext!).Rows.Single().RunId;
-        Click(history, FindButton(history, "Open log")); await ctx.Driver.PumpAsync(200);
+        Click(history, () => FindButton(history, "Open log")); await ctx.Driver.PumpAsync(200);
         // Activity loads its list in the background: on GitHub's Macs the
         // run was selected after more than 200 ms (another run showed first).
         ctx.Driver.WaitFor(() => mainVm.Logs.SelectedRun?.Id == backupRunId, 10_000);
         Assert.Equal(backupRunId, mainVm.Logs.SelectedRun?.Id);
         AppNavigator.Go(NavItem.Backups); await ctx.Driver.PumpAsync(200);
-        Click(main, FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
+        Click(main, () => FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
         history = main.OwnedWindows.OfType<BackupHistoryWindow>().Single();
         Assert.Equal("All activity", ((BackupHistoryViewModel)history.DataContext!).SelectedFilter);
         ((BackupHistoryViewModel)history.DataContext!).SelectedFilter = "Checks";
@@ -124,7 +124,7 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         Assert.Equal(BackupRunStatus.Success, shallow.Status);
         await ctx.Driver.PumpAsync(300); card = cards.Cards.Single(); Assert.Equal("fail", card.VerifyClass);
         ctx.Snapshot(main, "shallow-success-keeps-comparison-failure", "After a same-size, same-date content mismatch, a later structure-only check succeeds. The card still says Check needs attention.");
-        Click(main, FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
+        Click(main, () => FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
         history = main.OwnedWindows.OfType<BackupHistoryWindow>().Single();
         Assert.Contains(((BackupHistoryViewModel)history.DataContext!).Rows, r => r.Status == BackupRunStatus.Failed);
         ctx.Snapshot(history, "failed-comparison-in-history", "The failed restore comparison and later successful repository check remain separate dated results."); history.Close();
@@ -206,6 +206,25 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
     private static Button FindButton(Window window, string text) => window.GetVisualDescendants().OfType<Button>()
         .Single(b => b.IsEffectivelyVisible && (b.Content is string label ? label
             : string.Join(" ", b.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text))) == text);
+    /// <summary>Finds the button again on each try: a list refreshed in the
+    /// background (the window's history copy, U383) can replace its rows
+    /// between finding a button and clicking it.</summary>
+    private static void Click(Window window, Func<Control> find)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var control = find();
+            if (attempt == 4 || Placed(window, control) is not null) { Click(window, control); return; }
+            Screenshots.ScreenshotDiffTests.SettleInitialTransitions(window);
+        }
+    }
+
+    private static Point? Placed(Window window, Control control)
+    {
+        window.UpdateLayout();
+        return control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window);
+    }
+
     private static void Click(Window window, Control control)
     {
         control.BringIntoView(); window.UpdateLayout(); Screenshots.ScreenshotDiffTests.SettleInitialTransitions(window);
@@ -214,7 +233,7 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         Point? placed = null;
         for (var attempt = 0; attempt < 20 && placed is null; attempt++)
         {
-            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Screenshots.ScreenshotDiffTests.SettleInitialTransitions(window);
             window.UpdateLayout();
             placed = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window);
         }
