@@ -295,7 +295,13 @@
               <StackPanel Grid.Column="0" Spacing="6">
                 <TextBlock Classes="label-caps" Text="{l:Tr OnboardingWindow_Frequency}"/>
                 <ComboBox ItemsSource="{Binding AvailableFrequencies}" SelectedItem="{Binding Frequency}"
-                          HorizontalAlignment="Stretch"/>
+                          HorizontalAlignment="Stretch">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding ., Converter={x:Static l:ShownConverter.Instance}}"/>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="6">
                 <TextBlock Classes="label-caps" Text="{l:Tr OnboardingWindow_TimeOfDay}"/>

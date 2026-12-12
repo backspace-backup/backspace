@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -145,7 +146,7 @@ public sealed partial class FileSystemNode : ObservableObject
     }
 
     private static FileSystemNode CreatePlaceholder() =>
-        new FileSystemNode(PlaceholderPath, "Loading…", isDirectory: false, isMounted: false);
+        new FileSystemNode(PlaceholderPath, Tr.Get("Code_FileSystemNode_Loading"), isDirectory: false, isMounted: false);
 
     partial void OnIsExpandedChanged(bool value)
     {

@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -30,12 +31,12 @@ internal sealed class UpdateBusyWindow : Window
         this[!BackgroundProperty] = new DynamicResourceExtension("BS.Brush.BgBase");
         var one = running.Count == 1;
 
-        var heading = new TextBlock { Text = $"Restart to install Backspace {version}?", TextWrapping = TextWrapping.Wrap };
+        var heading = new TextBlock { Text = Tr.Format("Code_UpdateBusy_RestartToInstallBackspace", version), TextWrapping = TextWrapping.Wrap };
         heading.Classes.Add("card-title");
         var lead = new TextBlock
         {
-            Text = one ? "This is still running. Backspace can restart as soon as it is done, or stop it now:"
-                       : "These are still running. Backspace can restart as soon as they are done, or stop them now:",
+            Text = one ? Tr.Get("Code_UpdateBusy_ThisIsStillRunningBackspace")
+                       : Tr.Get("Code_UpdateBusy_TheseAreStillRunningBackspace"),
             TextWrapping = TextWrapping.Wrap,
         };
         lead.Classes.Add("body");
@@ -62,19 +63,18 @@ internal sealed class UpdateBusyWindow : Window
 
         var note = new TextBlock
         {
-            Text = "Stopping is safe: a backup resumes by itself once Backspace has restarted, going on from what it had finished, and a check runs again later. "
-                 + "Your settings stay in place; mounted snapshots close when Backspace restarts.",
+            Text = Tr.Get("Code_UpdateBusy_StoppingIsSafeABackup"),
             TextWrapping = TextWrapping.Wrap,
         };
         note.Classes.Add("helper");
 
-        var cancel = new Button { Content = "Not now", IsCancel = true };
+        var cancel = new Button { Content = Tr.Get("Code_UpdateBusy_NotNow"), IsCancel = true };
         cancel.Classes.Add("ghost");
         cancel.Click += (_, _) => Close();
-        var stop = new Button { Name = "StopAndRestart", Content = one ? "Stop it and restart now" : "Stop them and restart now" };
+        var stop = new Button { Name = "StopAndRestart", Content = one ? Tr.Get("Code_UpdateBusy_StopItAndRestartNow") : Tr.Get("Code_UpdateBusy_StopThemAndRestartNow") };
         stop.Classes.Add("ghost");
         stop.Click += (_, _) => { _choice = Choice.StopNow; Close(); };
-        var wait = new Button { Name = "RestartWhenDone", Content = "Restart when done", IsDefault = true };
+        var wait = new Button { Name = "RestartWhenDone", Content = Tr.Get("Code_UpdateBusy_RestartWhenDone"), IsDefault = true };
         wait.Classes.Add("primary");
         wait.Click += (_, _) => { _choice = Choice.WhenDone; Close(); };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10,

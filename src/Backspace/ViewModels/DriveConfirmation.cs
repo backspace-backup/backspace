@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.Views;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -44,20 +45,16 @@ internal static class DriveConfirmation
 
             var where = DriveRepositoryGuard.RepositoryPath(destination) ?? destination.PathOrSubpath;
             var share = destination.Kind == DestinationKind.NetworkShare;
-            var place = share ? "network share" : "drive";
-            var attached = share ? "network share" : "drive attached";
+            var place = share ? Tr.Get("Code_DriveConfirmation_NetworkShare") : Tr.Get("Code_DriveConfirmation_Drive");
+            var attached = share ? Tr.Get("Code_DriveConfirmation_NetworkShare") : Tr.Get("Code_DriveConfirmation_DriveAttached");
             var question = state == DriveRepositoryGuard.State.Declined
-                ? new Question($"This {place} is set aside for this backup",
-                    $"You chose not to back up «{backup.Name}» to the {attached} for «{destination.Name}». Use it for this backup now? "
-                    + $"Backspace will start a new backup at {where}.",
-                    $"Use this {place}", null)
-                : new Question($"This {place} doesn't have this backup",
-                    $"«{backup.Name}» has backed up to «{destination.Name}» before, but the {attached} now has no backup at {where}. "
-                    + (share ? "It may be a different or erased network drive at the same address.\n\n"
-                             : "It may be a different drive with the same name, or the drive was erased.\n\n")
-                    + $"Start a new backup there, or set this {place} aside for this backup: Backspace then skips it for "
-                    + "«" + backup.Name + "» and doesn't ask again. Other backups and other computers decide for themselves.",
-                    "Start a new backup here", $"Don't use this {place}");
+                ? new Question(Tr.Format("Code_DriveConfirmation_ThisIsSetAsideFor", place),
+                    Tr.Format("Code_DriveConfirmation_YouChoseNotToBack", backup.Name, attached, destination.Name, where),
+                    Tr.Format("Code_DriveConfirmation_UseThis", place), null)
+                : new Question(Tr.Format("Code_DriveConfirmation_ThisDoesntHaveThisBackup", place),
+                    Tr.Format("Code_DriveConfirmation_HasBackedUpToBefore", backup.Name, destination.Name, attached, where, (share ? Tr.Get("Code_DriveConfirmation_ItMayBeADifferent")
+                             : Tr.Get("Code_DriveConfirmation_ItMayBeADifferent2")), place, backup.Name),
+                    Tr.Get("Code_DriveConfirmation_StartANewBackupHere"), Tr.Format("Code_DriveConfirmation_DontUseThis", place));
             var choice = AskOverride is not null
                 ? await AskOverride(question)
                 : await new DriveChoiceWindow(question.Title, question.Body, question.UseLabel, question.DeclineLabel).AskAsync(owner);

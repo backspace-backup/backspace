@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -39,15 +40,13 @@ public sealed partial class BackupEditorViewModel
 
     public bool CanChange => !IsViewOnly;
     public bool HasRunWaiting => RunWaitingMessage is not null;
-    public string CancelLabel => IsViewOnly ? "Close" : "Cancel";
+    public string CancelLabel => IsViewOnly ? Tr.Get("Code_BackupEditor_Close") : Tr.Get("Code_BackupEditor_Cancel");
 
     /// <summary>True when this editor holds the settings: Save may write them.</summary>
     internal bool HoldsSettings => _session is null || _session.Holds;
 
-    internal const string RunningMessage = "This backup is running, so its settings are shown read-only. " +
-        "Stop it to change them, or keep this window open: it unlocks by itself when the run ends.";
-    internal const string ElsewhereMessage = "These settings are open for editing in another Backspace window. " +
-        "Close them there to change them here; this window unlocks by itself.";
+    internal static string RunningMessage => Tr.Get("Code_BackupEditor_ThisBackupIsRunningSo");
+    internal static string ElsewhereMessage => Tr.Get("Code_BackupEditor_TheseSettingsAreOpenFor");
 
     /// <summary>Takes the backup's settings for editing, or shows them
     /// read-only until it can (U362).</summary>
@@ -77,7 +76,7 @@ public sealed partial class BackupEditorViewModel
         {
             if (!_session.Holds) Apply(_session.TryTake(attempts: 1), first: false);
             else RunWaitingMessage = _session.RunWaiting
-                ? $"«{Working.Name}» is due to run and waits until you save or close this window."
+                ? Tr.Format("Code_BackupEditor_IsDueToRunAnd", Working.Name)
                 : null;
         }
         catch (Exception ex) { _log.Warning(ex, "Could not check whether {Backup} runs", Working.Name); }
@@ -91,8 +90,7 @@ public sealed partial class BackupEditorViewModel
             {
                 _log.Information("Edit backup settings for {Backup}: the run ended, the settings can change now", Working.Name);
                 UnlockedAfterRun = true;
-                const string viewing = "Settings of «";
-                if (HeaderTitle.StartsWith(viewing, StringComparison.Ordinal)) HeaderTitle = "Edit «" + HeaderTitle[viewing.Length..];
+                if (HeaderTitle == Tr.Format("Code_BackupEditor_SettingsOf", Working.Name)) HeaderTitle = Tr.Format("Code_BackupEditor_EditName", Working.Name);
             }
             IsViewOnly = false;
             CanStopRun = false;
@@ -109,7 +107,7 @@ public sealed partial class BackupEditorViewModel
         IsViewOnly = true;
         CanStopRun = block == EditBlock.Running && _stopRun is not null && !Stopping;
         ViewOnlyMessage = block == EditBlock.Running
-            ? (Stopping ? "Stopping the run… This window unlocks as soon as it has ended." : RunningMessage)
+            ? (Stopping ? Tr.Get("Code_BackupEditor_StoppingTheRunThisWindow") : RunningMessage)
             : ElsewhereMessage;
     }
 
@@ -119,14 +117,14 @@ public sealed partial class BackupEditorViewModel
         if (_stopRun is null || Stopping) return;
         Stopping = true;
         CanStopRun = false;
-        ViewOnlyMessage = "Stopping the run… This window unlocks as soon as it has ended.";
+        ViewOnlyMessage = Tr.Get("Code_BackupEditor_StoppingTheRunThisWindow");
         try { await _stopRun(); }
         catch (Exception ex)
         {
             _log.Warning(ex, "Stopping {Backup} from its settings failed", Working.Name);
             Stopping = false;
             CanStopRun = true;
-            ViewOnlyMessage = "The run could not be stopped: " + ex.Message;
+            ViewOnlyMessage = Tr.Format("Code_BackupEditor_TheRunCouldNotBe", Tr.Shown(ex.Message));
         }
     }
 

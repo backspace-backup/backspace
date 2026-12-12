@@ -7,6 +7,7 @@ using Backspace.Models;
 using Backspace.Services;
 using Backspace.Services.Platform;
 using Backspace.Views;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -87,18 +88,18 @@ internal static class ManualRunConditions
     internal static string RunAnywayTip(IReadOnlyList<Condition> waiting) =>
         (waiting.Contains(Condition.Battery), waiting.Contains(Condition.Metered)) switch
         {
-            (true, true) => "Start now, on battery and over this metered connection, until the run ends.",
-            (true, false) => "Start now, on battery, until the run ends.",
-            (false, true) => "Start now over this metered connection, until the run ends.",
+            (true, true) => Tr.Get("Code_ManualRun_StartNowOnBatteryAnd"),
+            (true, false) => Tr.Get("Code_ManualRun_StartNowOnBatteryUntil"),
+            (false, true) => Tr.Get("Code_ManualRun_StartNowOverThisMetered"),
             _ => "",
         };
 
     /// <summary>What to wait for, in the card's words: "AC power".</summary>
     internal static string Awaited(Condition condition) => condition switch
     {
-        Condition.Battery => "AC power",
-        Condition.Metered => "an unmetered connection",
-        _ => "a network connection",
+        Condition.Battery => Tr.Get("Code_ManualRun_ACPower"),
+        Condition.Metered => Tr.Get("Code_ManualRun_AnUnmeteredConnection"),
+        _ => Tr.Get("Code_ManualRun_ANetworkConnection"),
     };
 
     internal static async Task<Decision?> AskAsync(string name, bool checks, Assessment assessment, Avalonia.Controls.Window? owner)

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Resources;
+using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 [assembly: System.Resources.NeutralResourcesLanguage("en")]
 
@@ -68,6 +70,10 @@ public static class Tr
         return culture;
     }
 
+    /// <summary>The culture for day and month names in texts: the window's
+    /// language, and the invariant (English) names in English as before.</summary>
+    public static CultureInfo NamesCulture => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? CultureInfo.InvariantCulture : CultureInfo.CurrentUICulture;
+
     /// <summary>The text for <paramref name="key"/>.</summary>
     public static string Get(string key)
     {
@@ -79,6 +85,140 @@ public static class Tr
     /// <summary>The text for <paramref name="key"/> with its {0}, {1}… filled in.</summary>
     public static string Format(string key, params object?[] values)
         => string.Format(CultureInfo.CurrentCulture, Get(key), values);
+
+    /// <summary>A text Backspace keeps in English because it is also data:
+    /// saved in the run history, written by the background service, or read
+    /// back by Backspace itself (progress lines, run results). Shown in the
+    /// person's language when Strings.resx has it as a <c>Shown_</c> entry,
+    /// exact or with {0}… parts; a line of several parts joined by " · " or
+    /// line breaks is translated part by part. In English it is returned
+    /// unchanged.</summary>
+    public static string Shown(string? english)
+    {
+        if (string.IsNullOrEmpty(english)) return english ?? "";
+        var culture = CultureInfo.CurrentUICulture;
+        if (!Pseudo && culture.TwoLetterISOLanguageName == "en") return english;
+        // Progress lines come back every second: each text is worked out once.
+        var cacheKey = culture.Name + "\u0000" + english;
+        lock (ShownCache)
+            if (ShownCache.TryGetValue(cacheKey, out var known)) return known;
+        var shown = ShownCore(english, 0);
+        lock (ShownCache)
+        {
+            if (ShownCache.Count > 4096) ShownCache.Clear();
+            ShownCache[cacheKey] = shown;
+        }
+        return shown;
+    }
+
+    private static readonly Dictionary<string, string> ShownCache = new(StringComparer.Ordinal);
+    private static readonly string Verbatim = new('\u0000', 1);
+
+    private static string ShownCore(string text, int depth)
+    {
+        var (exact, patterns) = ShownEntries.Value;
+        if (exact.TryGetValue(text, out var key)) return Entry(key);
+        if (depth > 6) return text;
+        foreach (var (pattern, holes, specs, patternKey, longest) in patterns)
+        {
+            // Most texts are far from most patterns: a quick look first.
+            if (!text.Contains(longest, StringComparison.Ordinal)) continue;
+            var m = pattern.Match(text);
+            if (!m.Success) continue;
+            var values = new object?[holes];
+            for (var i = 0; i < holes; i++)
+            {
+                if (m.Groups["h" + i] is not { Success: true, Length: > 0 } g) { values[i] = ""; continue; }
+                // A number written with a format ({0:N0}) is written again in
+                // the person's format; any other part is translated in turn.
+                values[i] = ReferenceEquals(specs[i], Verbatim) ? g.Value
+                    : specs[i] is not null && decimal.TryParse(g.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)
+                    ? number
+                    : ShownCore(g.Value, depth + 1);
+            }
+            return string.Format(CultureInfo.CurrentCulture, Entry(patternKey), values);
+        }
+        if (text.Contains('\n')) return string.Join("\n", text.Split('\n').Select(line => ShownCore(line, depth + 1)));
+        // A label ended with a full stop ("Restore check not run yet.").
+        if (text.Length > 1 && text[^1] == '.' && text[^2] != '.' && ShownCore(text[..^1], depth + 1) is var bare && bare != text[..^1])
+            return bare + ".";
+        if (text.Contains(" · ", StringComparison.Ordinal)) return string.Join(" · ", text.Split(" · ").Select(part => ShownCore(part, depth + 1)));
+        // Sentences put together from several texts: each on its own.
+        var sentences = Sentence.Split(text);
+        if (sentences.Length > 1) return string.Join(" ", sentences.Select(part => ShownCore(part, depth + 1)));
+        // A list of known words inside a text ("Weekly (Mon, Fri)"): each word.
+        if (depth > 0 && text.Contains(", ", StringComparison.Ordinal))
+        {
+            var items = text.Split(", ");
+            if (items.All(exact.ContainsKey)) return string.Join(", ", items.Select(item => Entry(exact[item])));
+        }
+        return text;
+    }
+
+    private static readonly Regex Sentence = new(@"(?<=[.!?…])\s+(?=[A-Z“""«(])", RegexOptions.CultureInvariant);
+
+    private static readonly Lazy<(Dictionary<string, string> Exact, List<(Regex Pattern, int Holes, string?[] Specs, string Key, string Longest)> Patterns)> ShownEntries = new(() =>
+    {
+        var exact = new Dictionary<string, string>(StringComparer.Ordinal);
+        var patterns = new List<(Regex, int, string?[], string, int, string)>();
+        var set = Resources.GetResourceSet(CultureInfo.InvariantCulture, createIfNotExists: true, tryParents: true);
+        var entries = new List<(string Key, string English)>();
+        if (set is not null)
+            foreach (System.Collections.DictionaryEntry entry in set)
+            {
+                if (entry.Key is not string key || !key.StartsWith("Shown_", StringComparison.Ordinal) || entry.Value is not string english) continue;
+                entries.Add((key, english));
+                // A part of a sentence (" · about {0} of files", "\n\nLatest
+                // check: {0}") is also found on its own once the text is cut
+                // at its " · ", lines or sentences: without its edges.
+                var trimmed = english.Trim(Edges);
+                if (trimmed.Length > 0 && trimmed.Length != english.Length) entries.Add((key + Trimmed, trimmed));
+            }
+        foreach (var (key, english) in entries)
+            {
+                var marked = english.Replace("{{", "\u0001").Replace("}}", "\u0002");
+                var found = Hole.Matches(marked);
+                if (found.Count == 0) { exact[english.Replace("{{", "{").Replace("}}", "}")] = key; continue; }
+                var regex = new StringBuilder("^");
+                var holes = 0; var literal = 0; var longest = ""; var seen = new HashSet<int>(); var specs = new Dictionary<int, string?>();
+                var at = 0;
+                foreach (Match hole in found)
+                {
+                    var lit = marked[at..hole.Index].Replace('\u0001', '{').Replace('\u0002', '}');
+                    literal += lit.Length;
+                    if (lit.Length > longest.Length) longest = lit;
+                    regex.Append(Regex.Escape(lit));
+                    var n = int.Parse(hole.Groups[1].Value, CultureInfo.InvariantCulture);
+                    if (!specs.ContainsKey(n) || specs[n] is null) specs[n] = hole.Groups[2].Success ? hole.Groups[2].Value : null;
+                    // A name in quotes («{0}», '{0}') is the person's own: kept as written.
+                    if (lit.EndsWith('«') || lit.EndsWith('“') || lit.EndsWith('"') || lit.EndsWith('\'')) specs[n] = Verbatim;
+                    holes = Math.Max(holes, n + 1);
+                    // A number's place ({0:N0} files) takes only a number, so
+                    // "Selected files" is not read as a count of files.
+                    var number = hole.Groups[2].Success && NumberSpec.IsMatch(hole.Groups[2].Value);
+                    regex.Append(seen.Add(n) ? "(?<h" + n + ">" + (number ? "~?[0-9][0-9.,]*" : ".*?") + ")" : "\\k<h" + n + ">");
+                    at = hole.Index + hole.Length;
+                }
+                var tail = marked[at..].Replace('\u0001', '{').Replace('\u0002', '}');
+                literal += tail.Length;
+                if (tail.Length > longest.Length) longest = tail;
+                regex.Append(Regex.Escape(tail));
+                var specList = new string?[holes];
+                foreach (var (n, spec) in specs) specList[n] = spec;
+                patterns.Add((new Regex(regex.Append('$').ToString(), RegexOptions.Singleline | RegexOptions.CultureInvariant), holes, specList, key, literal, longest));
+            }
+        return (exact, patterns.OrderByDescending(p => p.Item5).Select(p => (p.Item1, p.Item2, p.Item3, p.Item4, p.Item6)).ToList());
+    });
+
+    private static readonly char[] Edges = [' ', '\n', '\r'];
+    private const string Trimmed = "\u0001";
+
+    // An entry found without its edges is shown without them too.
+    private static string Entry(string key) => key.EndsWith(Trimmed, StringComparison.Ordinal) ? Get(key[..^1]).Trim(Edges) : Get(key);
+
+    private static readonly Regex NumberSpec = new(@"^(?:[NnFfPp]\d*|[0#.,]+)$", RegexOptions.CultureInvariant);
+
+    private static readonly Regex Hole = new(@"\{(\d+)(?:,-?\d+)?(?::([^}]*))?\}", RegexOptions.CultureInvariant);
 
     /// <summary>The text for a number of things: <c>key_one</c> or
     /// <c>key_other</c>, as the language says (French counts 0 and 1 as one).</summary>

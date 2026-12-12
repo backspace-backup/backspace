@@ -13,7 +13,13 @@
       <TextBlock Text="{Binding Schedule}" TextWrapping="Wrap"/>
     </StackPanel>
     <Grid Grid.Row="1" ColumnDefinitions="Auto,16,*" Margin="0,18">
-      <ComboBox Name="HistoryFilter" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" MinWidth="180"/>
+      <ComboBox Name="HistoryFilter" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" MinWidth="180">
+        <ComboBox.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding ., Converter={x:Static l:ShownConverter.Instance}}"/>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
       <TextBlock Grid.Column="2" Text="{l:Tr BackupHistoryWindow_NewestFirstWhatRunsNow}" Classes="dim" VerticalAlignment="Center"/>
     </Grid>
     <Grid Grid.Row="2">
@@ -32,7 +38,7 @@
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="4">
                       <TextBlock Text="{Binding Result}" FontWeight="SemiBold" FontSize="17" Classes="result" Classes.passed="{Binding Passed}" Classes.failed="{Binding Failed}"/>
-                      <TextBlock Text="{Binding Kind}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding Kind, Converter={x:Static l:ShownConverter.Instance}}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
                       <!-- U143: the files this backup added, as a map and a list. -->
@@ -45,7 +51,7 @@
                   </Grid>
                   <TextBlock Text="{Binding Timestamp}" Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
                   <TextBlock Text="{Binding Added}" IsVisible="{Binding HasAdded}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-                  <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="14"/>
+                  <TextBlock Text="{Binding Summary, Converter={x:Static l:ShownConverter.Instance}}" TextWrapping="Wrap" FontSize="14"/>
                   <TextBlock Text="{l:Tr BackupHistoryWindow_DetailedLogUnavailableTheSaved}" Classes="dim" TextWrapping="Wrap">
                     <TextBlock.IsVisible>
                       <MultiBinding Converter="{x:Static BoolConverters.And}">

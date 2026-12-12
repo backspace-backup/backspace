@@ -2,6 +2,7 @@ using System;
 using Backspace.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -92,7 +93,7 @@ public sealed partial class CheckEntryViewModel : ObservableObject
     public string Title => ToModel(validate: false).Title;
 
     /// <summary>"Weekly on Sunday at 03:00" or "After each backup".</summary>
-    public string When => ToModel(validate: false).Schedule is { } s ? s.DescribePeriod() : "After each backup that reaches the destination";
+    public string When => ToModel(validate: false).Schedule is { } s ? s.DescribePeriod() : Tr.Get("Code_CheckEntry_AfterEachBackupThatReaches");
 
     /// <summary>What the check does and proves, for someone who isn't technical.</summary>
     public string Explanation => Explain(Kind);
@@ -100,23 +101,18 @@ public sealed partial class CheckEntryViewModel : ObservableObject
     public static string Explain(CheckKind kind) => kind switch
     {
         CheckKind.Structure =>
-            "Is the backup complete? Checks that its records are readable and complete, and that every piece of data they point to is still there. "
-            + "It reads no file contents, so it is quick.",
+            Tr.Get("Code_CheckEntry_IsTheBackupCompleteChecks"),
         CheckKind.DataSample =>
-            "Is the stored data intact? Downloads a random sample of the stored data, from any backup old or new, and checks each piece against its fingerprint. "
-            + "It checks the structure first, so a separate structure check isn't needed. It doesn't rebuild any file: the restore check does.",
+            Tr.Get("Code_CheckEntry_IsTheStoredDataIntact"),
         CheckKind.TestRestore =>
-            "Can your files come back? Rebuilds real files from the latest backup into a temporary folder, the way a restore does: following the folder list, unlocking them with your password, "
-            + "and writing them to disk. This proves the whole way back to usable files works. Each time it takes files never tested first, "
-            + "then those tested longest ago. With “compare with today's originals” it also catches files that were read wrongly when they were backed up.",
+            Tr.Get("Code_CheckEntry_CanYourFilesComeBack"),
         _ =>
-            "Is the stored data intact? Downloads all the stored data and checks every piece against its fingerprint, after the structure. The most thorough check of the storage, and the slowest: "
-            + "on a large cloud backup it can take many hours and download everything.",
+            Tr.Get("Code_CheckEntry_IsTheStoredDataIntact2"),
     };
 
     public string LimitHelp => Kind == CheckKind.DataSample
-        ? "Reads 1% of the stored data, up to this amount. Whole pieces are read, so a little more can be downloaded. Cloud downloads may cost money."
-        : "Stops at the smaller of the two. Whole files only: a file larger than the limit is passed over. 0 GiB means no limit.";
+        ? Tr.Get("Code_CheckEntry_Reads1OfTheStored")
+        : Tr.Get("Code_CheckEntry_StopsAtTheSmallerOf");
 
     [RelayCommand]
     private void Remove() => _remove(this);
@@ -143,9 +139,9 @@ public sealed partial class CheckEntryViewModel : ObservableObject
         if (validate)
         {
             if (Kind == CheckKind.DataSample && MaximumGiB <= 0)
-                throw new ArgumentException("Give the data check a sample above 0 GiB, or tick All data.");
+                throw new ArgumentException(Tr.Get("Code_CheckEntry_GiveTheDataCheckA"));
             if (Kind == CheckKind.TestRestore && (SamplePercent <= 0 || SamplePercent > 100 || MaximumGiB < 0))
-                throw new ArgumentException("Give the restore check a share above 0% and at most 100%, and a limit of 0 GiB or more.");
+                throw new ArgumentException(Tr.Get("Code_CheckEntry_GiveTheRestoreCheckA"));
         }
         return new BackupCheck
         {

@@ -737,6 +737,25 @@ dotnet test tests/Backspace.Tests --filter "FullyQualifiedName~E2E&FullyQualifie
 dotnet test tests/Backspace.Tests --filter "FullyQualifiedName~E07_DropboxRoundTrip|FullyQualifiedName~E08_OneDriveRoundTrip|FullyQualifiedName~E09_GoogleDriveRoundTrip|FullyQualifiedName~E10_TwoConcurrentMultiCloud"
 ```
 
+### Other languages
+
+`TranslationsTests` checks the five translations (every key present, the
+same `{0}` holes, no empty text) and how `Tr.Shown` translates texts built in
+English. English screens must not change at all for a translation: compare
+the screenshot tests' PNGs before and after a change, pixel for pixel. To
+look at a language, run the screenshot tests with
+`BACKSPACE_TEST_LANGUAGE=fr` (or `es`, `it`, `pt-BR`, `de`) and check the
+pictures for cut or overflowing text and English left over. To find English
+left over without looking at every picture, set
+`BACKSPACE_TEST_UNTRANSLATED` to a file: every text the window shows without a
+translation is written there once. With a language set, the file lists what
+stayed English on screen; in English, nothing on screen changes and each text
+is only looked up in French, so the English tests run whole and every
+scenario is covered. Texts the tests themselves make up (backup names, test
+messages) are listed too and need no translation. A longer word is
+fixed in the translation (a shorter synonym or a line break the layout
+already allows), never by changing the English layout.
+
 ### Linux and macOS
 
 The test project builds for `net10.0` on Linux and macOS (or on Windows with

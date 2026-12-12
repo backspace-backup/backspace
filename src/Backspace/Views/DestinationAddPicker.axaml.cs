@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Backspace.Models;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -85,7 +86,7 @@ public partial class DestinationAddPicker : UserControl
 
     public static readonly StyledProperty<string> CreateNewLabelProperty =
         AvaloniaProperty.Register<DestinationAddPicker, string>(
-            nameof(CreateNewLabel), defaultValue: "Or set up a new destination…");
+            nameof(CreateNewLabel), defaultValue: Tr.Get("Code_DestinationAddPicker_OrSetUpANew"));
 
     /// <summary>Label for the create-new link. Host VMs flex this
     /// between "Or set up a new destination…" (no destinations

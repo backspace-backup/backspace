@@ -674,10 +674,10 @@ declare and Microsoft must grant. Partner Center's identity values
 (`Package/Identity/Name`, `Publisher`, `PublisherDisplayName`) are inputs
 of the script and the workflow; the Store signs what it is given.
 
-## Languages (P011, in progress)
+## Languages
 
-The window is being translated into French, Spanish, Italian, German and
-Portuguese. **Portuguese means Brazilian Portuguese, `pt-BR`** (owner, 11
+The window speaks English, French, Spanish, Italian, German and
+Portuguese (P011). **Portuguese means Brazilian Portuguese, `pt-BR`** (owner, 11
 December 2026: "Brazilian for now (but document it so we know it is
 pt-BR)"): its file is `Strings.pt-BR.resx`, and a computer set to any
 Portuguese, Portugal's included, gets it until a `pt-PT` exists.
@@ -685,20 +685,41 @@ Portuguese, Portugal's included, gets it until a `pt-PT` exists.
 - `src/Backspace/Localization/Strings.resx` holds each English text
   exactly as the window showed it before; the other languages are
   `Strings.<code>.resx` beside it. A text a language lacks shows in English.
+  `TranslationsTests` checks every language has every key, with the same
+  `{0}` holes and no empty text.
 - Layouts use `{l:Tr Key}` (`TrExtension`, with
   `xmlns:l="using:Backspace.Localization"`); keys are named
-  `<File>_<Words>`. Code uses `Tr.Get` and `Tr.Format`.
+  `<File>_<Words>`. Code uses `Tr.Get`, `Tr.Format` and `Tr.Plural`.
+- Texts that services and view models build in English (statuses, sentences
+  on cards, dialogs) are translated where they are shown: the `ShownText`
+  hook passes every `TextBlock`, `Run` and window title through
+  `Tr.Shown`. `Tr.Shown` looks the English text up among the
+  `Shown_<File>_<Words>` entries, exactly first, then as a pattern whose
+  `{0}` holes are translated in turn (numbers are written in the computer's
+  format). A hole right after «, “, " or ' is a name the person chose and
+  stays as written. Unknown text is shown unchanged, and in English
+  `Tr.Shown` returns its input untouched. A sentence built from parts is
+  given one whole-sentence entry, or is built from `Code_` entries where it
+  is made (`BackupCheck.Sentence`), so each language keeps its own word
+  order.
+- Text that must stay as written (logs, file and folder names, command
+  output) sits under `ShownText.Keep="True"`, which children inherit.
 - English screens must stay pixel for pixel the same (the owner's
   condition). `LayoutTextsTests` refuses a literal text left in a layout, a
   key without an English text and an English text no layout uses, and
   checks English texts word for word.
 - Log lines, file names and what the command line prints for scripts stay
-  English, so support can read them.
+  English, so support can read them. Emails are written in the language set
+  in Settings (`MailService`).
 - The language follows the computer's unless Settings > Appearance >
   Language names one (`Preferences.Language`, empty for the computer's;
   owner, 12 December 2026). `Tr.Use` applies it as the window starts, before
   any layout reads its texts, so a change shows from the next start. It sets
   only the texts' language: numbers and dates keep the computer's format.
+- `BACKSPACE_TEST_LANGUAGE=fr` (or es, it, pt-BR, de) makes the headless
+  screenshot tests render in that language, to look for cut or overflowing
+  text; `BACKSPACE_PSEUDO_LANGUAGE=1` shows every translatable text marked,
+  to find English left untranslated.
 
 ## File layout
 

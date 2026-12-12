@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -50,7 +51,7 @@ public partial class ChangeStoragePasswordWindow : Window
         _oldPassword = oldPassword ?? "";
 
         InitializeComponent();
-        TitleBlock.Text = $"Change password for «{destination.Name}»";
+        TitleBlock.Text = Tr.Format("Code_ChangeStoragePassword_ChangePasswordFor", destination.Name);
 
         Opened += (_, _) => NewPasswordBox.Focus();
         Closing += (_, e) =>
@@ -131,7 +132,7 @@ public partial class ChangeStoragePasswordWindow : Window
     {
         try { _busyCts?.Cancel(); } catch { }
         CancelButton.IsEnabled = false;
-        StatusInfo.Text = "Stopping safely. If the password change has started, it will finish and save the new password first.";
+        StatusInfo.Text = Tr.Get("Code_ChangeStoragePassword_StoppingSafelyIfThePassword");
     }
 
     private async void OnConfirm(object? sender, RoutedEventArgs e)
@@ -156,29 +157,28 @@ public partial class ChangeStoragePasswordWindow : Window
         // Validate first; only allocate when we're committed to running.
         if (newPwd.Length < 8)
         {
-            ShowError("Use at least 8 characters for the new password.");
+            ShowError(Tr.Get("Code_ChangeStoragePassword_UseAtLeast8Characters"));
             NewPasswordBox.Focus();
             ConfirmButton.IsEnabled = true;
             return;
         }
         if (newPwd != confirm)
         {
-            ShowError("The two passwords don't match. Re-type the confirmation to make sure.");
+            ShowError(Tr.Get("Code_ChangeStoragePassword_TheTwoPasswordsDontMatch"));
             ConfirmPasswordBox.Focus();
             ConfirmButton.IsEnabled = true;
             return;
         }
         if (newPwd == _oldPassword)
         {
-            ShowError("That's the same as the current password. Pick a different one to actually rotate.");
+            ShowError(Tr.Get("Code_ChangeStoragePassword_ThatsTheSameAsThe"));
             NewPasswordBox.Focus();
             ConfirmButton.IsEnabled = true;
             return;
         }
         if (string.IsNullOrEmpty(_oldPassword))
         {
-            ShowError("Backspace couldn't read the existing password from this machine's secret store. " +
-                      "Without it we can't decrypt the storage's master key. Try removing this destination and creating it afresh.");
+            ShowError(Tr.Get("Code_ChangeStoragePassword_BackspaceCouldntReadTheExisting"));
             ConfirmButton.IsEnabled = true;
             return;
         }
@@ -198,7 +198,7 @@ public partial class ChangeStoragePasswordWindow : Window
         var localCts = _busyCts;
         var ct = localCts.Token;
 
-        SetBusy("Connecting to the destination and re-encrypting the master key…");
+        SetBusy(Tr.Get("Code_ChangeStoragePassword_ConnectingToTheDestinationAnd"));
         try
         {
             var (exit, output) = await ServiceLocator.Engine.ChangeStoragePasswordAsync(
@@ -221,9 +221,7 @@ public partial class ChangeStoragePasswordWindow : Window
             // Trim to the last few lines so the dialog stays compact.
             var tail = TailLines(output, maxLines: 6);
             ShowError(
-                $"Backspace could not change the password (error code {exit}). " +
-                $"Most common cause: the saved old password no longer matches what's on the repository. " +
-                $"Output:\n{tail}");
+                Tr.Format("Code_ChangeStoragePassword_BackspaceCouldNotChangeThe", exit, tail));
             _log.Warning(
                 "Storage password change failed: dest={Name} exit={Exit} tail={Tail}",
                 _destination.Name, exit, tail);
@@ -238,7 +236,7 @@ public partial class ChangeStoragePasswordWindow : Window
         }
         catch (Exception ex)
         {
-            ShowError("Unexpected error: " + ex.Message);
+            ShowError(Tr.Format("Code_ChangeStoragePassword_UnexpectedError", Tr.Shown(ex.Message)));
             _log.Error(ex, "Storage password change threw: dest={Name}", _destination.Name);
         }
         finally

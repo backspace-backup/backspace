@@ -28,7 +28,7 @@
           <Button Name="UndoExclude" Classes="ghost" Content="{l:Tr RunChangesWindow_Undo}" Command="{Binding UndoExcludeCommand}" IsVisible="{Binding IsExcluded}"
                   ToolTip.Tip="{l:Tr RunChangesWindow_TakeTheRuleOutAgain}"/>
           <TextBlock Name="AlreadyExcludedNote" Classes="dim" Text="{l:Tr RunChangesWindow_AlreadyExcludedFromTheNext}" VerticalAlignment="Center"
-                     IsVisible="{Binding IsAlreadyExcluded}" ToolTip.Tip="{Binding AlreadyExcludedBy, StringFormat='By the rule {0}'}"/>
+                     IsVisible="{Binding IsAlreadyExcluded}" ToolTip.Tip="{Binding AlreadyExcludedBy, StringFormat={l:Tr RunChangesWindow_ByTheRule0}}"/>
         </StackPanel>
         <TextBlock Name="MapLocation" Classes="mono" FontSize="13" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" Text="{Binding Location}" ToolTip.Tip="{Binding TopFolder}"/>

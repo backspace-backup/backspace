@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -29,14 +30,12 @@ internal sealed class AvastTipWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = new DynamicResourceExtension("BS.Brush.BgBase");
 
-        var title = new TextBlock { Text = $"{product} may hold Backspace up each time it opens", TextWrapping = TextWrapping.Wrap };
+        var title = new TextBlock { Text = Tr.Format("Code_AvastTip_MayHoldBackspaceUpEach", product), TextWrapping = TextWrapping.Wrap };
         title.Classes.Add("card-title");
         var why = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            Text = $"{product} checks programs few of its users have run (CyberCapture) before letting them start, and each Backspace "
-                + "release is new to it. That can delay Backspace, or open it a second time in its sandbox. Adding Backspace to "
-                + $"{product}'s exceptions stops this:",
+            Text = Tr.Format("Code_AvastTip_ChecksProgramsFewOfIts", product, product),
         };
         why.Classes.Add("body");
 
@@ -50,9 +49,9 @@ internal sealed class AvastTipWindow : Window
         }
 
         var pathBox = new TextBox { Text = path, IsReadOnly = true, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center };
-        var copy = new Button { Content = "Copy path", VerticalAlignment = VerticalAlignment.Center };
+        var copy = new Button { Content = Tr.Get("Code_AvastTip_CopyPath"), VerticalAlignment = VerticalAlignment.Center };
         copy.Classes.Add("ghost");
-        _copied = new TextBlock { Text = "Copied.", FontSize = 12, IsVisible = false };
+        _copied = new TextBlock { Text = Tr.Get("Code_AvastTip_Copied"), FontSize = 12, IsVisible = false };
         _copied[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("BS.Brush.FgSecondary");
         copy.Click += async (_, _) =>
         {
@@ -71,9 +70,9 @@ internal sealed class AvastTipWindow : Window
         row.Children.Add(pathBox);
         row.Children.Add(copy);
 
-        var note = new TextBlock { Text = "Shown once. Backspace can't add the exception itself: antivirus programs only let you do that.", FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        var note = new TextBlock { Text = Tr.Get("Code_AvastTip_ShownOnceBackspaceCantAdd"), FontSize = 12, TextWrapping = TextWrapping.Wrap };
         note[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("BS.Brush.FgSecondary");
-        var done = new Button { Content = "Done", IsDefault = true, IsCancel = true };
+        var done = new Button { Content = Tr.Get("Code_AvastTip_Done"), IsDefault = true, IsCancel = true };
         done.Classes.Add("primary");
         done.Click += (_, _) => Close();
 

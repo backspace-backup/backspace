@@ -5,6 +5,7 @@ using System.Linq;
 using Backspace.Models;
 using Backspace.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -13,8 +14,8 @@ public sealed partial class BackupHistoryViewModel : ObservableObject
     private readonly Backup _backup;
     private IReadOnlyList<RunRecord> _runs;
     private Dictionary<string, RunRecord> _byId;
-    public string Title => _backup.Name + " · history";
-    public string Schedule => _backup.Enabled ? "Backup schedule: " + _backup.Schedule.DescribeNextRun(DateTime.Now) : "Automatic backups are off.";
+    public string Title => Tr.Format("Code_History_History", _backup.Name);
+    public string Schedule => _backup.Enabled ? Tr.Format("Code_History_BackupSchedule", _backup.Schedule.DescribeNextRun(DateTime.Now)) : Tr.Get("Code_History_AutomaticBackupsAreOff");
     public string[] Filters { get; } = { "Backup runs", "Checks", "All activity" };
     [ObservableProperty] private string _selectedFilter;
     public ObservableCollection<BackupHistoryRow> Rows { get; } = new();
@@ -51,7 +52,7 @@ public sealed partial class BackupHistoryViewModel : ObservableObject
             // A restore check run as a check is one row: its check (U232).
             foreach (var run in LogsViewModel.WithoutFoldedRestoreRecords(_runs).Where(r => r.BackupId == _backup.Id && (SelectedFilter == "All activity" || r.Kind == RunKind.Backup)).OrderByDescending(r => r.StartedUtc))
                 Rows.Add(new(run.Id, _backup.Id, run.StartedUtc, run.Status,
-                    run.Kind switch { RunKind.TestRestore => run.TriggeredAutomatically ? "Automatic restore check" : "Restore check", RunKind.Check => run.CheckKind is { } check ? BackupCheck.Name(check) : "Repository check", RunKind.Prune => "Cleanup", _ => run.Kind.ToString() }, run.Summary,
+                    run.Kind switch { RunKind.TestRestore => run.TriggeredAutomatically ? Tr.Get("Code_History_AutomaticRestoreCheck") : Tr.Get("Code_History_RestoreCheck"), RunKind.Check => run.CheckKind is { } check ? BackupCheck.Name(check) : Tr.Get("Code_History_RepositoryCheck"), RunKind.Prune => Tr.Get("Code_History_Cleanup"), _ => run.Kind.ToString() }, run.Summary,
                     HasLog(run)) { Added = Added(run), CanShowChanges = run.Kind == RunKind.Backup && run.Status is BackupRunStatus.Success or BackupRunStatus.Warning });
         OnPropertyChanged(nameof(IsEmpty));
     }
@@ -69,13 +70,13 @@ public sealed partial class BackupHistoryViewModel : ObservableObject
         // What the cleanup after it freed (U142, 6 November 2026), only when
         // it freed something: with what was added, it shows why the storage
         // doesn't only grow.
-        var freed = run.BytesFreed > 0 ? $"{BackupLiveProgress.Bytes(run.BytesFreed)} freed" : "";
+        var freed = run.BytesFreed > 0 ? Tr.Format("Code_History_Freed", BackupLiveProgress.Bytes(run.BytesFreed)) : "";
         if (run.Kind == RunKind.Prune && run.Status is (BackupRunStatus.Success or BackupRunStatus.Warning) && freed.Length > 0)
             return run.SnapshotsRemoved switch
             {
                 0 => freed,
-                1 => "1 old backup removed · " + freed,
-                var n => $"{n.ToString("N0", culture)} old backups removed · {freed}",
+                1 => Tr.Format("Code_History_N1OldBackupRemoved", freed),
+                var n => Tr.Format("Code_History_OldBackupsRemoved", n.ToString("N0", culture), freed),
             };
         if (run.Kind != RunKind.Backup || run.Status is not (BackupRunStatus.Success or BackupRunStatus.Warning)) return "";
         var stats = run.FilesNew + run.FilesModified > 0 || run.BytesUploaded > 0
@@ -87,8 +88,8 @@ public sealed partial class BackupHistoryViewModel : ObservableObject
         // (owner, 2 December 2026, U299: "if 0 new and 0 change then there
         // shouldn't be anything added").
         var added = s.Item1 + s.Item2 == 0
-            ? "No file changed"
-            : $"{s.Item1.ToString("N0", culture)} new · {s.Item2.ToString("N0", culture)} changed · {BackupLiveProgress.Bytes(s.Item3)} added";
+            ? Tr.Get("Code_History_NoFileChanged")
+            : Tr.Format("Code_History_NewChangedAdded", s.Item1.ToString("N0", culture), s.Item2.ToString("N0", culture), BackupLiveProgress.Bytes(s.Item3));
         return freed.Length > 0 ? added + " · " + freed : added;
     }
 
@@ -105,8 +106,8 @@ public sealed record BackupHistoryRow(string RunId, string BackupId, DateTime Wh
     /// <summary>The run going on now (U216).</summary>
     public bool IsLive { get; init; }
     public bool HasAdded => Added.Length > 0;
-    public string Timestamp => IsLive ? "Now" : When.ToLocalTime().ToString("ddd d MMM yyyy · HH:mm:ss") + " · " + HumanFormat.Ago(When);
-    public string Result => Status switch { BackupRunStatus.Running => "Running", BackupRunStatus.Success => "Passed", BackupRunStatus.Failed => "Failed", BackupRunStatus.Skipped => "Skipped / cancelled", BackupRunStatus.Warning => "Needs attention", _ => Status.ToString() };
+    public string Timestamp => IsLive ? Tr.Get("Code_History_Now") : When.ToLocalTime().ToString("ddd d MMM yyyy · HH:mm:ss") + " · " + HumanFormat.Ago(When);
+    public string Result => Status switch { BackupRunStatus.Running => Tr.Get("Code_History_Running"), BackupRunStatus.Success => Tr.Get("Code_History_Passed"), BackupRunStatus.Failed => Tr.Get("Code_History_Failed"), BackupRunStatus.Skipped => Tr.Get("Code_History_SkippedCancelled"), BackupRunStatus.Warning => Tr.Get("Code_History_NeedsAttention"), _ => Status.ToString() };
     public bool Failed => Status == BackupRunStatus.Failed;
     public bool Passed => Status == BackupRunStatus.Success;
 }

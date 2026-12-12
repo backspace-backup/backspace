@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Backspace.ViewModels;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -31,7 +32,7 @@ internal sealed class RunConditionsWindow : Window
 
         var heading = new TextBlock
         {
-            Text = checks ? $"The checks of «{name}» are set to wait right now" : $"«{name}» is set to wait right now",
+            Text = checks ? Tr.Format("Code_RunConditions_TheChecksOfAreSet", name) : Tr.Format("Code_RunConditions_IsSetToWaitRight", name),
             TextWrapping = TextWrapping.Wrap,
         };
         heading.Classes.Add("card-title");
@@ -42,13 +43,13 @@ internal sealed class RunConditionsWindow : Window
         {
             var (title, detail, anyway) = condition switch
             {
-                ManualRunConditions.Condition.Battery => ("Runs only on AC power", "This computer is on battery.", "Run on battery anyway"),
-                ManualRunConditions.Condition.Metered => ("Runs only on an unmetered connection",
-                    "This connection is metered" + (assessment.LocalAlsoRuns
-                        ? $". Destinations on this computer are backed up now either way; this concerns {Names(assessment.NetworkDestinations)}."
-                        : "."),
-                    "Use this metered connection anyway"),
-                _ => ("Needs a network connection", $"There is none now, and {Names(assessment.NetworkDestinations)} {(assessment.NetworkDestinations.Count == 1 ? "is" : "are")} only reachable over one.", null),
+                ManualRunConditions.Condition.Battery => (Tr.Get("Code_RunConditions_RunsOnlyOnACPower"), Tr.Get("Code_RunConditions_ThisComputerIsOnBattery"), Tr.Get("Code_RunConditions_RunOnBatteryAnyway")),
+                ManualRunConditions.Condition.Metered => (Tr.Get("Code_RunConditions_RunsOnlyOnAnUnmetered"),
+                    Tr.Format("Code_RunConditions_ThisConnectionIsMetered", (assessment.LocalAlsoRuns
+                        ? Tr.Format("Code_RunConditions_DestinationsOnThisComputerAre", Names(assessment.NetworkDestinations))
+                        : ".")),
+                    Tr.Get("Code_RunConditions_UseThisMeteredConnectionAnyway")),
+                _ => (Tr.Get("Code_RunConditions_NeedsANetworkConnection"), Tr.Plural("Code_RunConditions_ThereIsNoneNowAnd", assessment.NetworkDestinations.Count, Names(assessment.NetworkDestinations)), null),
             };
             var icon = new PathIcon { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
             icon.Classes.Add("status-icon");
@@ -83,14 +84,14 @@ internal sealed class RunConditionsWindow : Window
         {
             var decision = Current();
             var blocking = ManualRunConditions.Blocking(assessment, decision);
-            go.Content = blocking.Count == 0 ? "Run now" : "Run when ready";
+            go.Content = blocking.Count == 0 ? Tr.Get("Code_RunConditions_RunNow") : Tr.Get("Code_RunConditions_RunWhenReady");
             note.Text = (blocking.Count == 0
-                    ? "It starts now."
-                    : $"It waits on its card for {string.Join(" and ", blocking.Select(ManualRunConditions.Awaited))}, then starts by itself; Stop on the card cancels it.")
+                    ? Tr.Get("Code_RunConditions_ItStartsNow")
+                    : Tr.Format("Code_RunConditions_ItWaitsOnItsCard", string.Join(" and ", blocking.Select(ManualRunConditions.Awaited))))
                 + (decision.WaiveBattery || decision.WaiveMetered
-                    ? " What you ignore stays ignored until this run ends."
+                    ? Tr.Get("Code_RunConditions_WhatYouIgnoreStaysIgnored")
                     : "")
-                + " A condition that stops holding while it runs pauses it, and Backspace tells you, so you can continue anyway.";
+                + Tr.Get("Code_RunConditions_AConditionThatStopsHolding");
         }
         ManualRunConditions.Decision Current() => new(battery?.IsChecked == true, metered?.IsChecked == true);
         if (battery is not null) battery.IsCheckedChanged += (_, _) => Refresh();
@@ -98,7 +99,7 @@ internal sealed class RunConditionsWindow : Window
         Refresh();
         go.Click += (_, _) => { _decision = Current(); Close(); };
 
-        var cancel = new Button { Content = "Not now", IsCancel = true };
+        var cancel = new Button { Content = Tr.Get("Code_RunConditions_NotNow"), IsCancel = true };
         cancel.Classes.Add("ghost");
         cancel.Click += (_, _) => Close();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10,
@@ -112,7 +113,7 @@ internal sealed class RunConditionsWindow : Window
         };
     }
 
-    private static string Names(IReadOnlyList<string> names) => names.Count == 0 ? "its network destinations" : string.Join(", ", names.Select(n => "«" + n + "»"));
+    private static string Names(IReadOnlyList<string> names) => names.Count == 0 ? Tr.Get("Code_RunConditions_ItsNetworkDestinations") : string.Join(", ", names.Select(n => "«" + n + "»"));
 
     internal async Task<ManualRunConditions.Decision?> AskAsync(Window? owner)
     {

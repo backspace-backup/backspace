@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using Avalonia.Data.Converters;
 using Backspace.Models;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -26,11 +27,11 @@ public static class MaintenanceCadenceHumanizer
 
     public static string Humanize(MaintenanceCadence c) => c switch
     {
-        MaintenanceCadence.AfterEachBackup => "After each backup",
-        MaintenanceCadence.Daily           => "Daily",
-        MaintenanceCadence.Weekly          => "Weekly",
-        MaintenanceCadence.Monthly         => "Monthly",
-        MaintenanceCadence.Yearly          => "Yearly",
+        MaintenanceCadence.AfterEachBackup => Tr.Get("Code_Cadence_AfterEachBackup"),
+        MaintenanceCadence.Daily           => Tr.Get("Code_Cadence_Daily"),
+        MaintenanceCadence.Weekly          => Tr.Get("Code_Cadence_Weekly"),
+        MaintenanceCadence.Monthly         => Tr.Get("Code_Cadence_Monthly"),
+        MaintenanceCadence.Yearly          => Tr.Get("Code_Cadence_Yearly"),
         _                                   => c.ToString(),
     };
 }

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Backspace.Models;
 using Backspace.ViewModels;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -20,14 +21,14 @@ public partial class OnboardingWindow : Window
     public OnboardingWindow(Backup? seed, bool isFirstBackup, bool isEdit = false)
     {
         _vm = new OnboardingViewModel(seed);
-        if (isEdit)               _vm.HeaderTitle = $"Edit «{seed?.Name ?? "backup"}»";
-        else if (isFirstBackup)   _vm.HeaderTitle = "Let's get your first backup running";
-        else                      _vm.HeaderTitle = "Let's add a new backup";
-        if (isEdit || !isFirstBackup) _vm.FinishLabel = "Save and run";
+        if (isEdit)               _vm.HeaderTitle = Tr.Format("Code_BackupEditor_EditName", seed?.Name ?? "backup");
+        else if (isFirstBackup)   _vm.HeaderTitle = Tr.Get("Code_Onboarding_LetsGetYourFirstBackup");
+        else                      _vm.HeaderTitle = Tr.Get("Code_Onboarding_LetsAddANewBackup");
+        if (isEdit || !isFirstBackup) _vm.FinishLabel = Tr.Get("Code_Onboarding_SaveAndRun");
         DataContext = _vm;
         InitializeComponent();
-        if (isEdit) Title = "Edit backup - Backspace";
-        else if (!isFirstBackup) Title = "Add a backup - Backspace";
+        if (isEdit) Title = Tr.Get("Code_Onboarding_EditBackupBackspace");
+        else if (!isFirstBackup) Title = Tr.Get("Code_Onboarding_AddABackupBackspace");
         WindowPlacement.Attach(this);
     }
 

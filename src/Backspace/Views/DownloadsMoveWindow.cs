@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -39,12 +40,12 @@ internal sealed class DownloadsMoveWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = new DynamicResourceExtension("BS.Brush.BgBase");
 
-        var title = new TextBlock { Text = "Move Backspace out of Downloads?", TextWrapping = TextWrapping.Wrap };
+        var title = new TextBlock { Text = Tr.Get("Code_DownloadsMove_MoveBackspaceOutOfDownloads"), TextWrapping = TextWrapping.Wrap };
         title.Classes.Add("card-title");
         var why = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            Text = "Downloads often gets cleaned out, and Backspace keeps your settings right beside it. It's safer in a folder of its own.",
+            Text = Tr.Get("Code_DownloadsMove_DownloadsOftenGetsCleanedOut"),
         };
         why.Classes.Add("body");
 
@@ -55,7 +56,7 @@ internal sealed class DownloadsMoveWindow : Window
         _place[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("BS.Brush.FgPrimary");
         _path = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.PrefixCharacterEllipsis };
         _path[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("BS.Brush.FgSecondary");
-        var change = new Button { Content = "Change…", VerticalAlignment = VerticalAlignment.Center };
+        var change = new Button { Content = Tr.Get("Code_DownloadsMove_Change"), VerticalAlignment = VerticalAlignment.Center };
         change.Classes.Add("ghost");
         change.Click += async (_, _) => await ChangeAsync();
 
@@ -75,13 +76,13 @@ internal sealed class DownloadsMoveWindow : Window
         _where[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("BS.Brush.FgSecondary");
         _error = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false };
         _error[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("BS.Brush.Danger");
-        var note = new TextBlock { Text = "Only Backspace moves. You won't be asked again.", FontSize = 12 };
+        var note = new TextBlock { Text = Tr.Get("Code_DownloadsMove_OnlyBackspaceMovesYouWont"), FontSize = 12 };
         note[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("BS.Brush.FgSecondary");
 
-        var keep = new Button { Content = "Keep it here", IsCancel = true };
+        var keep = new Button { Content = Tr.Get("Code_DownloadsMove_KeepItHere"), IsCancel = true };
         keep.Classes.Add("ghost");
         keep.Click += (_, _) => { _choice = Choice.Keep; Close(_choice); };
-        var move = new Button { Content = "Move Backspace", IsDefault = true };
+        var move = new Button { Content = Tr.Get("Code_DownloadsMove_MoveBackspace"), IsDefault = true };
         move.Classes.Add("primary");
         move.Click += (_, _) => { _choice = Choice.Move; Close(_choice); };
 
@@ -112,10 +113,10 @@ internal sealed class DownloadsMoveWindow : Window
         // What happens to the folder, said plainly (U346): a folder you chose
         // is used as it is, never with a Backspace folder made inside it.
         _where.Text = !Directory.Exists(folder)
-            ? $"Backspace makes this folder, “{name}”, and moves into it with its settings."
+            ? Tr.Format("Code_DownloadsMove_BackspaceMakesThisFolderAnd", name)
             : Directory.EnumerateFileSystemEntries(folder).Any()
-                ? $"Backspace moves straight into “{name}”: {DownloadsRelocation.ProgramName} and its {AppPaths.AppFolderName} folder go beside what is already there. No Backspace folder is made, and nothing else in it changes."
-                : $"Backspace moves straight into this empty folder, “{name}”, with its {AppPaths.AppFolderName} folder. No Backspace folder is made inside it.";
+                ? Tr.Format("Code_DownloadsMove_BackspaceMovesStraightIntoAnd", name, DownloadsRelocation.ProgramName, AppPaths.AppFolderName)
+                : Tr.Format("Code_DownloadsMove_BackspaceMovesStraightIntoThis", name, AppPaths.AppFolderName);
         _place.Text = Friendly(folder);
         _path.Text = folder;
         ToolTip.SetTip(_path, folder);
@@ -129,14 +130,14 @@ internal sealed class DownloadsMoveWindow : Window
         {
             var picks = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
             {
-                Title = "Choose where Backspace lives",
+                Title = Tr.Get("Code_DownloadsMove_ChooseWhereBackspaceLives"),
                 AllowMultiple = false,
             });
             chosen = picks.Count == 0 ? null : Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(picks[0]);
         }
         if (chosen is null) return;
         var target = DownloadsRelocation.TargetFor(chosen);
-        var refused = target is null ? "That folder is in Downloads too. Choose another one." : DownloadsRelocation.Taken(target);
+        var refused = target is null ? Tr.Get("Code_DownloadsMove_ThatFolderIsInDownloads") : DownloadsRelocation.Taken(target);
         if (refused is not null)
         {
             _error.Text = refused;

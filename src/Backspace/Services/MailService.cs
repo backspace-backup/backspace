@@ -50,6 +50,7 @@ public sealed class MailService
 
     public async Task<MailSendResult> SendAsync(string subject, string plainBody, CancellationToken ct)
     {
+        (subject, plainBody) = InLanguage(subject, plainBody);
         var m = _config.Current.Mail;
         if (m.Provider == MailProvider.Disabled)
         {
@@ -186,6 +187,19 @@ public sealed class MailService
     /// settings the user has typed (which may not yet be saved). Returns
     /// (success, detail) — the caller surfaces detail in a banner.
     /// </summary>
+    // Emails are written in the language chosen in Settings (P011), also
+    // when the background service sends them; English texts stay as they were.
+    private (string Subject, string Body) InLanguage(string subject, string body)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = Backspace.Localization.Tr.Choose(_config.Current.Preferences.Language, Backspace.Localization.Tr.Computer);
+            return (Backspace.Localization.Tr.Shown(subject), Backspace.Localization.Tr.Shown(body));
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = previous; }
+    }
+
     public async Task<(bool ok, string detail)> SendTestAsync(
         MailSettings testSettings, IReadOnlyList<string> recipients, CancellationToken ct,
         IReadOnlyDictionary<string, string>? keys = null)
@@ -202,6 +216,7 @@ public sealed class MailService
             $"From: {testSettings.FromAddress}\n" +
             $"To: {string.Join(", ", recipients)}\n" +
             $"Sent at: {DateTime.UtcNow:o}\n";
+        (subject, body) = InLanguage(subject, body);
 
         try
         {

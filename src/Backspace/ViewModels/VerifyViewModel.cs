@@ -6,6 +6,7 @@ using System.Linq;
 using Backspace.Models;
 using Backspace.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -43,24 +44,24 @@ public sealed partial class VerifyViewModel : ObservableObject
 
     public VerifyViewModel(Backup backup, IReadOnlyList<BackupCheckEntry> entries, DateTime nowUtc)
     {
-        Heading = $"Verify “{backup.Name}”";
+        Heading = Tr.Format("Code_Verify_Verify", backup.Name);
         foreach (var check in BackupCheck.InRunOrder(backup.Checks))
             Own.Add(Choice(check, check.Title, Capitalize(BackupCheckHistory.LatestOf(backup, check, entries, nowUtc)), selected: true));
         var restore = backup.Checks.FirstOrDefault(c => c.Kind == CheckKind.TestRestore);
         RestoreOptions = new RestoreCheckOptionsViewModel(restore?.RestoreOptions() ?? new TestRestoreOptions(false, 1, BackupCheck.OneGiB, false));
         var kinds = backup.Checks.Select(c => c.Kind).ToHashSet();
         if (!kinds.Contains(CheckKind.Structure))
-            Other.Add(Choice(new BackupCheck { Kind = CheckKind.Structure }, "Structure check",
-                "Is the backup complete? Fast: reads its records and confirms all their data is there. Reads no file contents.", selected: false));
+            Other.Add(Choice(new BackupCheck { Kind = CheckKind.Structure }, Tr.Get("Code_Verify_StructureCheck"),
+                Tr.Get("Code_Verify_IsTheBackupCompleteFast"), selected: false));
         if (!kinds.Contains(CheckKind.DataSample))
-            Other.Add(Choice(new BackupCheck { Kind = CheckKind.DataSample, MaximumBytes = BackupCheck.OneGiB }, "Data check (1 GiB sample)",
-                "Is the stored data intact? Checks the structure, then downloads about 1 GiB of the stored data and checks it.", selected: false));
-        _otherRestore = Choice(new BackupCheck { Kind = CheckKind.TestRestore }, "Restore check",
-            "Can your files come back? Restores some files into a temporary folder and checks them. Choose how many below.", selected: false, RestoreOptions);
+            Other.Add(Choice(new BackupCheck { Kind = CheckKind.DataSample, MaximumBytes = BackupCheck.OneGiB }, Tr.Get("Code_Verify_DataCheck1GiBSample"),
+                Tr.Get("Code_Verify_IsTheStoredDataIntact"), selected: false));
+        _otherRestore = Choice(new BackupCheck { Kind = CheckKind.TestRestore }, Tr.Get("Code_Verify_RestoreCheck"),
+            Tr.Get("Code_Verify_CanYourFilesComeBack"), selected: false, RestoreOptions);
         Other.Add(_otherRestore);
         if (!kinds.Contains(CheckKind.FullDataRead))
-            Other.Add(Choice(new BackupCheck { Kind = CheckKind.FullDataRead }, "Data check (all data)",
-                "Checks the structure, then downloads all the stored data and checks every piece. The most thorough, and the slowest.", selected: false));
+            Other.Add(Choice(new BackupCheck { Kind = CheckKind.FullDataRead }, Tr.Get("Code_Verify_DataCheckAllData"),
+                Tr.Get("Code_Verify_ChecksTheStructureThenDownloads"), selected: false));
         // Nothing of its own: the structure check is ticked, the fast one.
         if (Own.Count == 0 && Other.FirstOrDefault() is { } first) first.IsSelected = true;
         RestoreOptions.PropertyChanged += (_, _) => Changed();
@@ -83,7 +84,7 @@ public sealed partial class VerifyViewModel : ObservableObject
     public bool ShowsRestoreOptions => _otherRestore?.IsSelected == true;
     private int Count => Own.Count(c => c.IsSelected) + Other.Count(c => c.IsSelected);
     public bool CanRun => Count > 0;
-    public string RunLabel => Count switch { 0 => "Run checks", 1 => "Run 1 check", var n => $"Run {n} checks" };
+    public string RunLabel => Count switch { 0 => Tr.Get("Code_Verify_RunChecks"), 1 => Tr.Get("Code_Verify_Run1Check"), var n => Tr.Format("Code_Verify_RunChecks2", n) };
 
     /// <summary>The ticked checks, in run order: this backup's first, then the
     /// once-only ones, cheapest first. A once-only check has an id of its own,

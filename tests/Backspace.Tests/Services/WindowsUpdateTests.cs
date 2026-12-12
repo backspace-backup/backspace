@@ -614,7 +614,15 @@ public sealed class WindowsUpdateTests
         {
             // The junction itself first: a recursive delete refuses it.
             if (Directory.Exists(Path.Combine(root, "link"))) Directory.Delete(Path.Combine(root, "link"));
-            Directory.Delete(root, recursive: true);
+            // A sync client watching the build folder (Dropbox here) can hold
+            // the new folder open for a moment: the cleanup waits for it,
+            // and a folder still held is left for the next build to drop.
+            for (var attempt = 0; Directory.Exists(root); attempt++)
+            {
+                try { Directory.Delete(root, recursive: true); }
+                catch (IOException) when (attempt < 50) { Thread.Sleep(100); }
+                catch (IOException) { break; }
+            }
         }
 
         // This checkout's own files when it sits in Dropbox or OneDrive (the

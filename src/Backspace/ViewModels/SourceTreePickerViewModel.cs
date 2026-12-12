@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -179,11 +180,11 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
 
     private static string DescribeDriveType(DriveType t) => t switch
     {
-        DriveType.Fixed      => "Local disk",
-        DriveType.Removable  => "Removable",
-        DriveType.Network    => "Network",
+        DriveType.Fixed      => Tr.Get("Code_SourceTree_LocalDisk"),
+        DriveType.Removable  => Tr.Get("Code_SourceTree_Removable"),
+        DriveType.Network    => Tr.Get("Code_SourceTree_Network"),
         DriveType.CDRom      => "CD/DVD",
-        _                    => "Drive",
+        _                    => Tr.Get("Code_SourceTree_Drive"),
     };
 
     private static bool PathEquals(string a, string b) =>
@@ -258,8 +259,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         var unwritable = excluded.Where(e => Services.PickerExclusions.Rule(e) is null).ToList();
         if (unwritable.Count > 0)
         {
-            Error = "Backspace can't leave out " + string.Join(", ", unwritable)
-                + " with a filter rule. Tick it again, or back up the folders you want one by one.";
+            Error = Tr.Format("Code_SourceTree_BackspaceCantLeaveOutWith", string.Join(", ", unwritable));
             Result = null;
             return;
         }

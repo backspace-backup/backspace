@@ -13,6 +13,7 @@ using CommunityToolkit.Mvvm.Input;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.Views;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -31,7 +32,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>Header title — "Backup", "Edit «name»", or one of the
     /// unified creation copy variants. Settable by the calling window.</summary>
-    [ObservableProperty] private string _headerTitle = "Backup";
+    [ObservableProperty] private string _headerTitle = Tr.Get("Code_BackupEditor_Backup");
 
     // ---- common ----
     [ObservableProperty] private string _name;
@@ -52,7 +53,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     public ObservableCollection<SourceChipVm> SourceChips { get; } = new();
     /// <summary>The folder tree's button (U371): it changes the whole set of
     /// sources and the folders left out inside them, as when they were chosen.</summary>
-    public string ChangeSourcesLabel => HasSourceChips ? "Change sources…" : "Add sources…";
+    public string ChangeSourcesLabel => HasSourceChips ? Tr.Get("Code_BackupEditor_ChangeSources") : Tr.Get("Code_BackupEditor_AddSources");
     /// <summary>U371: with no source yet the button adds them (+ icon), then changes them (pencil).</summary>
     public bool HasSourceChips => SourceChips.Count > 0;
     [ObservableProperty] private int _threads;
@@ -63,41 +64,41 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     public bool ShowVssWarning => !UseVss;
     /// <summary>The system options: shadow copies (Windows), online-only files
     /// (Windows and macOS, U334). Linux has no online-only placeholders.</summary>
-    public static string SystemOptionsHeading => OperatingSystem.IsWindows() ? "WINDOWS BEHAVIOR" : "FILES";
+    public static string SystemOptionsHeading => OperatingSystem.IsWindows() ? Tr.Get("Code_BackupEditor_WINDOWSBEHAVIOR") : Tr.Get("Code_BackupEditor_FilesHeading");
     /// <summary>Snapshots of open files: Windows' shadow copies, APFS on macOS,
     /// btrfs, ZFS and LVM on Linux (U338).</summary>
     public static bool OffersShadowCopy => true;
-    public static string SnapshotLabel => OperatingSystem.IsWindows() ? "Use Windows snapshots (VSS)"
-        : OperatingSystem.IsMacOS() ? "Use APFS snapshots" : "Use snapshots (btrfs, ZFS, LVM, blksnap)";
+    public static string SnapshotLabel => OperatingSystem.IsWindows() ? Tr.Get("Code_BackupEditor_UseWindowsSnapshotsVSS")
+        : OperatingSystem.IsMacOS() ? Tr.Get("Code_BackupEditor_UseAPFSSnapshots") : Tr.Get("Code_BackupEditor_UseSnapshotsBtrfsZFSLVM");
     public static string SnapshotTip => OperatingSystem.IsWindows()
-        ? "Recommended. Read files from a consistent Windows snapshot, including files held open by other apps. Windows asks for administrator permission when needed. NAS folders and some filesystems do not support snapshots."
+        ? Tr.Get("Code_BackupEditor_RecommendedReadFilesFromA")
         : OperatingSystem.IsMacOS()
-        ? "Recommended. Read files from an APFS snapshot taken as the backup starts, so a file that changes meanwhile is saved whole. Needs administrator access (the background service). Disks that aren't APFS are read as they are."
-        : "Recommended. Read files from a snapshot taken as the backup starts (btrfs, ZFS, LVM, or blksnap for ext4 and xfs), so a file that changes meanwhile is saved whole. Needs administrator access (the background service). ext4 and xfs without LVM need the blksnap module, which Settings installs; until then they are read as they are.";
+        ? Tr.Get("Code_BackupEditor_RecommendedReadFilesFromAn")
+        : Tr.Get("Code_BackupEditor_RecommendedReadFilesFromA2");
     public static string SnapshotsOffText => OperatingSystem.IsWindows()
-        ? "Windows snapshots are off. Files in use may be skipped, and files changing during the backup may not form a consistent copy. Keep snapshots on whenever the source supports them. If Windows denies permission, approve its administrator prompt or ask your administrator for access."
-        : "Snapshots are off. A file changing during the backup may be saved half-written. Keep snapshots on: disks without them are read as they are anyway.";
+        ? Tr.Get("Code_BackupEditor_WindowsSnapshotsAreOffFiles")
+        : Tr.Get("Code_BackupEditor_SnapshotsAreOffAFile");
     public static string SnapshotsOffAcknowledgement => OperatingSystem.IsWindows()
-        ? "I cannot use Windows snapshots for this backup and accept these limitations."
-        : "I cannot use snapshots for this backup and accept these limitations.";
+        ? Tr.Get("Code_BackupEditor_ICannotUseWindowsSnapshots")
+        : Tr.Get("Code_BackupEditor_ICannotUseSnapshotsFor");
     public static string SnapshotsOffSaveError => OperatingSystem.IsWindows()
-        ? "Windows snapshots are off. Enable them, or accept the locked-file limitation in Advanced settings before saving."
-        : "Snapshots are off. Enable them, or accept the limitation in Advanced settings before saving.";
+        ? Tr.Get("Code_BackupEditor_WindowsSnapshotsAreOffEnable")
+        : Tr.Get("Code_BackupEditor_SnapshotsAreOffEnableThem");
     public static bool HasCloudOnlyFiles => !OperatingSystem.IsLinux();
     /// <summary>Essentials and Windows system files are Windows' own files:
     /// empty groups elsewhere, so not shown there.</summary>
     public static bool HasEssentials => RecommendedFilters.EssentialPatterns.Count > 0;
     public static bool HasWindowsSystemFiles => RecommendedFilters.WindowsSystemPatterns.Count > 0;
     public static string CachesDescription => OperatingSystem.IsWindows()
-        ? "Browser caches, GPU and shader caches, Windows temp folders, *.tmp, node_modules, .DS_Store and similar files apps rebuild by themselves."
-        : "GPU and shader caches, *.tmp, node_modules, npm, NuGet, Gradle and Go caches, .DS_Store and similar files apps rebuild by themselves.";
+        ? Tr.Get("Code_BackupEditor_BrowserCachesGPUAndShader")
+        : Tr.Get("Code_BackupEditor_GPUAndShaderCachesTmp");
 
     /// <summary>U331: whether this computer says a connection is metered; where
     /// it doesn't (macOS, Linux without NetworkManager) the box is greyed and
     /// says why, instead of doing nothing.</summary>
     public static bool CanTellMetered => Services.MeteredNetworkWatchdog.IsSupportedOnThisPlatform;
     public static bool CannotTellMetered => !CanTellMetered;
-    public const string MeteredUnknown = "This computer doesn't tell programs whether a connection is metered (Linux without NetworkManager), so Backspace can't wait for an unmetered one here.";
+    public static string MeteredUnknown => Tr.Get("Code_BackupEditor_ThisComputerDoesntTellPrograms");
     partial void OnUseVssChanged(bool value) => VssDisabledAcknowledged = false;
     [ObservableProperty] private bool _excludeCloudFiles;
     [ObservableProperty] private string _keepPolicy;
@@ -178,7 +179,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>Under a custom schedule: "Next: Sat 20:00 (Every 3 days)".</summary>
     public string CustomPreview => DraftSchedule().ComputeNextFire(DateTime.Now) is null ? ""
-        : "Next: " + DraftSchedule().DescribeNextRun(DateTime.Now);
+        : Tr.Format("Code_BackupEditor_Next", DraftSchedule().DescribeNextRun(DateTime.Now));
     [ObservableProperty] private bool _skipOnBattery;
     [ObservableProperty] private bool _stopOnBattery;
     [ObservableProperty] private bool _requireNetwork;
@@ -192,8 +193,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private int _skipNotificationGraceDays = 7;
     [ObservableProperty] private DateTime? _skipNotificationGraceResetUtc;
     public string GraceReferenceLabel => SkipNotificationGraceResetUtc is { } r
-        ? $"Manual reset {HumanFormat.Ago(r)}; grace window starts from then"
-        : "Grace clock counts from the last successful backup";
+        ? Tr.Format("Code_BackupEditor_ManualResetGraceWindowStarts", Tr.Shown(HumanFormat.Ago(r)))
+        : Tr.Get("Code_BackupEditor_GraceClockCountsFromThe");
     partial void OnSkipNotificationGraceResetUtcChanged(DateTime? value)
         => OnPropertyChanged(nameof(GraceReferenceLabel));
     [RelayCommand]
@@ -232,13 +233,13 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     {
         get
         {
-            if (!Enabled) return "Not automatic: runs when you start it";
+            if (!Enabled) return Tr.Get("Code_BackupEditor_NotAutomaticRunsWhenYou");
             var when = DraftSchedule().DescribePeriod();
             var only = (SkipOnBattery, AbortOnMeteredNetwork) switch
             {
-                (true, true) => " · only on AC power and an unmetered connection",
-                (true, false) => " · only on AC power",
-                (false, true) => " · only on an unmetered connection",
+                (true, true) => Tr.Get("Code_BackupEditor_OnlyOnACPowerAnd"),
+                (true, false) => Tr.Get("Code_BackupEditor_OnlyOnACPower"),
+                (false, true) => Tr.Get("Code_BackupEditor_OnlyOnAnUnmeteredConnection"),
                 _ => "",
             };
             return when + only;
@@ -246,15 +247,15 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>"After each backup" or "Weekly at 03:00".</summary>
-    public string SummaryCleanup => PruneCadence == MaintenanceCadence.AfterEachBackup ? "After each backup"
-        : new BackupSchedule { Frequency = ToScheduleFrequency(PruneCadence), TimeOfDay = PruneTimeOfDay, WeeklyDaysBitmask = 1 }.DescribePeriod();
+    public string SummaryCleanup => PruneCadence == MaintenanceCadence.AfterEachBackup ? Tr.Get("Code_BackupEditor_AfterEachBackup")
+        : new BackupSchedule { Frequency = ToScheduleFrequency(PruneCadence), TimeOfDay = PruneTimeOfDay, WeeklyDaysBitmask = 1 }.DescribePeriod() is var period ? Tr.Shown(period) : "";
 
     /// <summary>One line per check: "Data check (1 GiB sample): monthly on the 1st at 21:00".</summary>
     public IReadOnlyList<string> SummaryChecks => Checks.Count == 0
-        ? new[] { "None: nothing confirms this backup can be restored" }
-        : Checks.Select(c => c.Title + ": " + LowerFirst(c.When)).ToList();
+        ? new[] { Tr.Get("Code_BackupEditor_NoneNothingConfirmsThisBackup") }
+        : Checks.Select(c => Tr.Format("Code_BackupEditor_CheckLine", Tr.Shown(c.Title), LowerFirst(Tr.Shown(c.When)))).ToList();
 
-    public string ChecksTabHeader => Checks.Count == 0 ? "Checks" : $"Checks ({Checks.Count})";
+    public string ChecksTabHeader => Checks.Count == 0 ? Tr.Get("Code_BackupEditor_Checks") : Tr.Format("Code_BackupEditor_Checks2", Checks.Count);
 
     private static string LowerFirst(string text) => text.Length > 1 && char.IsUpper(text[0]) && !char.IsUpper(text[1])
         ? char.ToLowerInvariant(text[0]) + text[1..] : text;
@@ -322,7 +323,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     /// toggle itself unrenderable.
     /// </summary>
     [ObservableProperty] private bool _isAdvancedOpen;
-    public string AdvancedToggleLabel => IsAdvancedOpen ? "Hide advanced options" : "Show advanced options";
+    public string AdvancedToggleLabel => IsAdvancedOpen ? Tr.Get("Code_BackupEditor_HideAdvancedOptions") : Tr.Get("Code_BackupEditor_ShowAdvancedOptions");
     partial void OnIsAdvancedOpenChanged(bool value) => OnPropertyChanged(nameof(AdvancedToggleLabel));
 
     [RelayCommand] private void ToggleAdvanced() => IsAdvancedOpen = !IsAdvancedOpen;
@@ -390,8 +391,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     /// </summary>
     public string CreateDestinationButtonLabel =>
         Targets.Count > 0
-            ? "Add another destination"
-            : "Or set up a new destination…";
+            ? Tr.Get("Code_BackupEditor_AddAnotherDestination")
+            : Tr.Get("Code_BackupEditor_OrSetUpANew");
 
     // ---- filters ----
     [ObservableProperty] private string _filtersText;
@@ -418,8 +419,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>How rules are written, for this system's restic (U151).</summary>
     public static string RuleSyntaxHint => Services.Platform.PlatformInfo.IsWindows
-        ? "One restic rule per line, exactly as restic reads an exclude file; # starts a comment. ?:/ is the top of any drive (?:/Users/*/AppData/Local/Temp/); a rule without it matches at any depth. * matches within one name, ** any number of folders, and the last matching rule decides: a rule starting with ! keeps what an earlier one left out. Write a $ as $$."
-        : "One restic rule per line, exactly as restic reads an exclude file; # starts a comment. A rule starting with / is a full path from the top (/home/*/.cache/); a rule without it matches at any depth. * matches within one name, ** any number of folders, and the last matching rule decides: a rule starting with ! keeps what an earlier one left out. Write a $ as $$.";
+        ? Tr.Get("Code_BackupEditor_OneResticRulePerLine")
+        : Tr.Get("Code_BackupEditor_OneResticRulePerLine2");
 
     private void RefreshFilterExceptionWarning()
     {
@@ -579,7 +580,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     public string RecEstimatedSavingsLabel => RecEstimatedSavingsBytes switch
     {
         -1 => "",
-        -2 => "Estimating savings… (walking your source folders)",
+        -2 => Tr.Get("Code_BackupEditor_EstimatingSavingsWalkingYourSource"),
         // Adversarial self-review (per AGENT.md rule 7): a truncated
         // walk that hit zero matches could mean "no match in the
         // partial scan we ran" — not "nothing in your sources
@@ -587,21 +588,16 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // case so the user knows the answer may grow on a longer
         // walk.
         0 when RecEstimatedTruncated && RecScannedBytes > 0 =>
-            "Walk hit the time cap before finding a match. Try again; " +
-            "your sources are large enough that a longer scan may find " +
-            "files matching the recommended rules.",
+            Tr.Get("Code_BackupEditor_WalkHitTheTimeCap"),
         0 when RecScannedBytes > 0 =>
-            "Nothing in your sources matched the recommended rules. That's normal " +
-            "for narrow source folders, and the rules still protect you if you later " +
-            "add a drive root or user profile.",
+            Tr.Get("Code_BackupEditor_NothingInYourSourcesMatched"),
         0 when RecScannedBytes == 0 =>
-            "Couldn't read any files under your sources to estimate savings. " +
-            "Check the source paths exist and have files.",
+            Tr.Get("Code_BackupEditor_CouldntReadAnyFilesUnder"),
         // Only the ticked recommendations (U149, 5 November 2026): what all
         // the rules leave out is on the Advanced tab.
         _  => RecEstimatedTruncated
-              ? $"The ticked recommended exclusions leave out at least {HumanBytes(RecEstimatedSavingsBytes)} of this backup's folders (the count stopped early: the folders are too large to read in full)."
-              : $"The ticked recommended exclusions leave out {HumanBytes(RecEstimatedSavingsBytes)} of this backup's folders.",
+              ? Tr.Format("Code_BackupEditor_TheTickedRecommendedExclusionsLeave", HumanBytes(RecEstimatedSavingsBytes))
+              : Tr.Format("Code_BackupEditor_TheTickedRecommendedExclusionsLeave2", HumanBytes(RecEstimatedSavingsBytes)),
     };
 
     private CancellationTokenSource? _savingsCts;
@@ -611,12 +607,12 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     /// There is no separate Apply: a tick changes the rules at once, and the
     /// window's Save keeps them, as on every other tab.</summary>
     public string RecommendedStatus => IsNew
-        ? "Ticked groups become part of this new backup when you click Save."
+        ? Tr.Get("Code_BackupEditor_TickedGroupsBecomePartOf")
         : FiltersUnsaved
-            ? "Not saved yet. Your changes on this page take effect when you click Save; Cancel leaves the backup as it was."
+            ? Tr.Get("Code_BackupEditor_NotSavedYetYourChanges")
             : HasRecommendationUpdate
-                ? "Saved. The ticked groups below are what this backup uses now; the new suggestions change nothing unless you use them."
-                : "Saved. This page shows what this backup uses now; there is nothing to do here.";
+                ? Tr.Get("Code_BackupEditor_SavedTheTickedGroupsBelow")
+                : Tr.Get("Code_BackupEditor_SavedThisPageShowsWhat");
 
     /// <summary>Kept for the page's green line: nothing here waits for Save.</summary>
     public bool RecommendedSaved => !IsNew && !FiltersUnsaved;
@@ -1044,7 +1040,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         if (owner is null) return;
         var picks = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Add a folder to back up",
+            Title = Tr.Get("Code_BackupEditor_AddAFolderToBack"),
             AllowMultiple = true,
         });
         if (picks is null) return;
@@ -1179,10 +1175,9 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             && saved.Targets.Any(t => t.DestinationId == row.DestinationId && string.Equals(t.StorageName, row.StorageName, StringComparison.OrdinalIgnoreCase));
         if (!stored) { Targets.Remove(row); return; }
         var choice = await (RemoveTargetChoiceOverride?.Invoke(row) ?? new Views.DriveChoiceWindow(
-            $"Remove «{row.DestinationName}» from «{Name}»?",
-            $"«{Name}» stops backing up there. What it already stored at «{row.DestinationName}» can be erased now, " +
-            "which most people want, or kept there (Backspace then no longer shows it or cleans it up). Other backups at that destination are not affected.",
-            useLabel: "Erase its backups there…", declineLabel: "Keep them there", useIsDanger: true).AskAsync(Owner()));
+            Tr.Format("Code_BackupEditor_RemoveFrom", row.DestinationName, Name),
+            Tr.Format("Code_BackupEditor_StopsBackingUpThereWhat", Name, row.DestinationName),
+            useLabel: Tr.Get("Code_BackupEditor_EraseItsBackupsThere"), declineLabel: Tr.Get("Code_BackupEditor_KeepThemThere"), useIsDanger: true).AskAsync(Owner()));
         switch (choice)
         {
             case Views.DriveChoiceWindow.Choice.Decline:
@@ -1281,9 +1276,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
     public bool HasHiddenRecommendations => _hiddenRecommendationChanges.Count > 0;
 
-    public string HiddenRecommendationsText => _hiddenRecommendationChanges.Count == 1
-        ? "1 suggested change is hidden for this backup."
-        : $"{_hiddenRecommendationChanges.Count} suggested changes are hidden for this backup.";
+    public string HiddenRecommendationsText => Tr.Plural("Code_BackupEditor_HiddenSuggestedChanges", _hiddenRecommendationChanges.Count);
 
     private void RefreshRecommendationUpdate()
     {
@@ -1334,7 +1327,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         _suggestionsCts = new CancellationTokenSource();
         try { prev?.Cancel(); prev?.Dispose(); } catch { }
         var ct = _suggestionsCts.Token;
-        foreach (var row in rows) row.EffectLabel = "Measuring what it changes in this backup…";
+        foreach (var row in rows) row.EffectLabel = Tr.Get("Code_BackupEditor_Measuring");
         try
         {
             var effects = await ServiceLocator.Savings.MeasureChangesAsync(SourcePaths.ToList(), FiltersText ?? "",
@@ -1346,7 +1339,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _log.Warning(ex, "Measuring the filter suggestions failed");
-            foreach (var row in rows) row.EffectLabel = "Couldn't measure it in this backup's folders.";
+            foreach (var row in rows) row.EffectLabel = Tr.Get("Code_BackupEditor_CouldntMeasureItInThis");
         }
     }
 
@@ -1478,19 +1471,19 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     {
         var saved = CommitToWorking();
         if (saved is null) return;
-        HealthcheckStatus = "Creating…";
+        HealthcheckStatus = Tr.Get("Code_BackupEditor_Creating");
         HealthcheckService.HealthcheckRecord? rec;
         try { rec = await ServiceLocator.Healthcheck.UpsertCheckAsync(saved, CancellationToken.None); }
         catch (Exception ex)
         {
             // An escape here ended the app (review, 30 November 2026).
             AppLogger.For<BackupEditorViewModel>().Warning(ex, "Could not create the Healthchecks.io check");
-            HealthcheckStatus = "Failed: " + ex.Message;
+            HealthcheckStatus = Tr.Format("Code_BackupEditor_Failed", Tr.Shown(ex.Message));
             return;
         }
         if (rec is null)
         {
-            HealthcheckStatus = "Failed: " + (ServiceLocator.Healthcheck.KeyProblem ?? "set your Healthchecks.io API key in Settings first.");
+            HealthcheckStatus = Tr.Format("Code_BackupEditor_Failed", (ServiceLocator.Healthcheck.KeyProblem ?? Tr.Get("Code_BackupEditor_SetYourHealthchecksIoAPI")));
             return;
         }
         HealthcheckId = rec.ExtractPingUuid();
@@ -1516,7 +1509,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                 : "?";
             redacted = $"{u.Scheme}://{u.Host}/…{tail}";
         }
-        HealthcheckStatus = $"Created. Ping URL: {redacted}";
+        HealthcheckStatus = Tr.Format("Code_BackupEditor_CreatedPingURL", redacted);
     }
 
     [RelayCommand]
@@ -1528,10 +1521,9 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         var owner = Owner();
         if (owner is null) return false;
         var dlg = new DestructiveConfirmWindow(
-            title: "Erase this backup’s storage?",
+            title: Tr.Get("Code_BackupEditor_EraseThisBackupsStorage"),
             subtitle:
-                $"Every revision of «{Name}» stored at «{row.DestinationName}» will be removed. " +
-                "Copies at other destinations are untouched. There’s no undo. Type OK to confirm.",
+                Tr.Format("Code_BackupEditor_EveryRevisionOfStoredAt", Name, row.DestinationName),
             confirmString: "OK",
             caseInsensitive: true);
         var ok = await (EraseConfirmOverride?.Invoke() ?? dlg.ShowDialog<bool>(owner));
@@ -1564,11 +1556,11 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         {
             await ErasingProgressWindow.RunAsync(
                 owner,
-                $"Erasing «{Name}» from «{row.DestinationName}»",
+                Tr.Format("Code_BackupEditor_ErasingFrom", Name, row.DestinationName),
                 async (progress, chunkPct, ct) =>
                 {
                     using var maintenance = await ServiceLocator.Maintenance.AcquireAsync(
-                        $"Erasing «{Name}» from «{row.DestinationName}»", progress, cancelGracePeriod: null, ct);
+                        Tr.Format("Code_BackupEditor_ErasingFrom", Name, row.DestinationName), progress, cancelGracePeriod: null, ct);
                     var report = await ServiceLocator.Cleaner.EraseBackupFromDestinationAsync(
                         saved, dest, row.StorageName, ct, progress, chunkPct);
                     if (report.Errors.Count > 0)
@@ -1579,8 +1571,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             await DestructiveConfirmWindow.ShowInfoAsync(owner,
-                title: "Could not finish erasing this backup",
-                subtitle: ex.Message + " Open Activity & logs for details. Existing backup status was kept; inspect the stored snapshots before trying again.");
+                title: Tr.Get("Code_BackupEditor_CouldNotFinishErasingThis"),
+                subtitle: Tr.Format("Code_BackupEditor_OpenActivityLogsForDetails", Tr.Shown(ex.Message)));
             return false;
         }
 
@@ -1627,10 +1619,9 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         var owner = Owner();
         if (owner is null) return;
         var dlg = new DestructiveConfirmWindow(
-            title: "Keep only the latest revision?",
+            title: Tr.Get("Code_BackupEditor_KeepOnlyTheLatestRevision"),
             subtitle:
-                $"All earlier revisions of «{Name}» on «{row.DestinationName}» will be deleted to reclaim space. " +
-                "The most recent one is kept. Type OK to confirm.",
+                Tr.Format("Code_BackupEditor_AllEarlierRevisionsOfOn", Name, row.DestinationName),
             confirmString: "OK",
             caseInsensitive: true);
         var ok = await dlg.ShowDialog<bool>(owner);
@@ -1654,11 +1645,11 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         {
             await ErasingProgressWindow.RunAsync(
                 owner,
-                $"Pruning «{Name}» on «{row.DestinationName}»",
+                Tr.Format("Code_BackupEditor_PruningOn", Name, row.DestinationName),
                 async (progress, ct) =>
                 {
                     using var maintenance = await ServiceLocator.Maintenance.AcquireAsync(
-                        $"Pruning «{Name}» on «{row.DestinationName}»", progress, cancelGracePeriod: null, ct);
+                        Tr.Format("Code_BackupEditor_PruningOn", Name, row.DestinationName), progress, cancelGracePeriod: null, ct);
 
                     Action<string> handler = line =>
                     {
@@ -1678,11 +1669,11 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                             ct.ThrowIfCancellationRequested();
                             doneSources++;
                             progress.Report(totalSources > 1
-                                ? $"Pruning source {doneSources} of {totalSources}…"
-                                : "Pruning revisions…");
+                                ? Tr.Format("Code_BackupEditor_PruningSourceOf", doneSources, totalSources)
+                                : Tr.Get("Code_BackupEditor_PruningRevisions"));
                             var result = await ServiceLocator.Engine.PruneToLatestAsync(saved, src, dest, row.StorageName, ct);
                             if (result.Status != BackupRunStatus.Success)
-                                throw new System.IO.IOException(result.Summary ?? "Could not finish freeing space. Check Activity & logs.");
+                                throw new System.IO.IOException(result.Summary ?? Tr.Get("Code_BackupEditor_CouldNotFinishFreeingSpace"));
                         }
                     }
                     finally
@@ -1694,8 +1685,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             await DestructiveConfirmWindow.ShowInfoAsync(owner,
-                title: "Could not finish freeing space",
-                subtitle: ex.Message + " Open Activity & logs for details. Existing backup status was kept; inspect the stored snapshots before trying again.");
+                title: Tr.Get("Code_BackupEditor_CouldNotFinishFreeingSpace2"),
+                subtitle: Tr.Format("Code_BackupEditor_OpenActivityLogsForDetails", Tr.Shown(ex.Message)));
             return;
         }
 
@@ -1728,14 +1719,14 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
         if (SourcePaths.Count == 0)
         {
-            SourcesError = "Add at least one folder to back up.";
-            errors.Add("No source folders.");
+            SourcesError = Tr.Get("Code_BackupEditor_AddAtLeastOneFolder");
+            errors.Add(Tr.Get("Code_BackupEditor_NoSourceFolders"));
         }
 
         if (Targets.Count == 0)
         {
-            TargetsError = "Pick at least one destination.";
-            errors.Add("No destinations.");
+            TargetsError = Tr.Get("Code_BackupEditor_PickAtLeastOneDestination");
+            errors.Add(Tr.Get("Code_BackupEditor_NoDestinations"));
         }
 
         foreach (var check in Checks)
@@ -1752,8 +1743,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             // filesystem-segment-derived path.
             if (Name.Trim().Length > Backup.MaxNameLength)
             {
-                NameError = $"Name must be {Backup.MaxNameLength} characters or fewer.";
-                errors.Add("Name is too long.");
+                NameError = Tr.Format("Code_BackupEditor_NameMustBeCharactersOr", Backup.MaxNameLength);
+                errors.Add(Tr.Get("Code_BackupEditor_NameIsTooLong"));
             }
             else
             {
@@ -1762,8 +1753,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                               && string.Equals(b.Name?.Trim(), Name.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (taken)
                 {
-                    NameError = "Another backup already uses this name.";
-                    errors.Add("Name is not unique.");
+                    NameError = Tr.Get("Code_BackupEditor_AnotherBackupAlreadyUsesThis");
+                    errors.Add(Tr.Get("Code_BackupEditor_NameIsNotUnique"));
                 }
             }
         }
@@ -1771,7 +1762,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         if (!KeepPolicyExplanation.Valid && !string.IsNullOrWhiteSpace(KeepPolicy))
         {
             KeepPolicyError = KeepPolicyExplanation.Summary;
-            errors.Add("Retention policy is invalid.");
+            errors.Add(Tr.Get("Code_BackupEditor_RetentionPolicyIsInvalid"));
         }
 
         // Healthcheck UUID format check. We only verify shape here (a
@@ -1783,15 +1774,15 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         if (!string.IsNullOrWhiteSpace(HealthcheckId)
             && !System.Guid.TryParse(HealthcheckId.Trim(), out _))
         {
-            HealthcheckIdError = "That doesn't look like a valid Healthchecks.io UUID.";
-            errors.Add("Healthchecks.io UUID is invalid.");
+            HealthcheckIdError = Tr.Get("Code_BackupEditor_ThatDoesntLookLikeA");
+            errors.Add(Tr.Get("Code_BackupEditor_HealthchecksIoUUIDIsInvalid"));
         }
 
         if (errors.Count > 0)
         {
             SummaryError = errors.Count == 1
                 ? errors[0]
-                : $"{errors.Count} things need attention:  " + string.Join("  ·  ", errors);
+                : Tr.Format("Code_BackupEditor_ThingsNeedAttention", errors.Count, string.Join("  ·  ", errors));
             OnPropertyChanged(nameof(HasAnyError));
             _log.Information("BackupEditor validation failed: {Errors}", string.Join(" | ", errors));
             return false;
@@ -1967,8 +1958,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             // Save & Run additionally hints that they need to Stop the
             // current run if they want to apply changes and re-run.
             var msg = RunAfterSaveRequested
-                ? "This backup is already running. Stop it from the Backups list (the Stop button), then come back to save your changes and run again."
-                : "This backup is currently running. Wait for it to finish (or stop it from the Backups list) before saving changes.";
+                ? Tr.Get("Code_BackupEditor_ThisBackupIsAlreadyRunning")
+                : Tr.Get("Code_BackupEditor_ThisBackupIsCurrentlyRunning");
             SummaryError = msg;
             OnPropertyChanged(nameof(HasAnyError));
             _log.Information("BackupEditor save refused — backup {Name} is running (saveAndRun={SaveAndRun})",
@@ -1992,7 +1983,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         if (!string.IsNullOrWhiteSpace(HealthcheckId))
         {
             SaveBusy = true;
-            SaveStatus = "Checking the Healthchecks.io UUID…";
+            SaveStatus = Tr.Get("Code_BackupEditor_CheckingTheHealthchecksIoUUID");
             try
             {
                 var verify = await ServiceLocator.Healthcheck.VerifyCheckUuidAsync(
@@ -2023,7 +2014,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                     // an unverified UUID. The inline API-key + base-URL
                     // fields are right above the UUID input so the user
                     // can fix it without leaving the dialog.
-                    var msg = "Add a Healthchecks.io API key (above, or in Settings) so we can verify this UUID before saving.";
+                    var msg = Tr.Get("Code_BackupEditor_AddAHealthchecksIoAPI");
                     HealthcheckIdError = msg;
                     SummaryError = msg;
                     OnPropertyChanged(nameof(HasAnyError));
@@ -2051,9 +2042,9 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         {
             // The key joins the saved passwords: ask for their password
             // before anything is written; cancel saves nothing (U153).
-            if (!await VaultGate.EnsureWritableAsync("Backspace saves your Healthchecks.io key with your other saved passwords."))
+            if (!await VaultGate.EnsureWritableAsync(Tr.Get("Code_BackupEditor_BackspaceSavesYourHealthchecksIo")))
             {
-                SummaryError = "Nothing was saved: your saved passwords are locked. Save again to enter the password.";
+                SummaryError = Tr.Get("Code_BackupEditor_NothingWasSavedYourSaved");
                 OnPropertyChanged(nameof(HasAnyError));
                 RunAfterSaveRequested = false;
                 return null;
@@ -2086,7 +2077,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         if (Targets.Count > 0 && targetsChanged)
         {
             SaveBusy = true;
-            SaveStatus = "Checking destinations for existing backups…";
+            SaveStatus = Tr.Get("Code_BackupEditor_CheckingDestinationsForExistingBackups");
             try
             {
                 foreach (var row in Targets)
@@ -2110,7 +2101,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                     {
                         _log.Warning("Snapshot-id probe timed out for destination {Name} — proceeding without remote collision check", dest.Name);
-                        probeFailures.Add($"«{dest.Name}»: timeout");
+                        probeFailures.Add(Tr.Format("Code_BackupEditor_Timeout", dest.Name));
                     }
                     catch (Exception ex)
                     {
@@ -2140,9 +2131,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         if (probeFailures.Count > 0)
         {
             newWarning =
-                "Couldn't fully check the destination(s) for existing backups before saving. " +
-                "If a backup with the same name already exists there, the new chain may share " +
-                "snapshots with it. " + string.Join(" · ", probeFailures);
+                Tr.Format("Code_BackupEditor_CouldntFullyCheckTheDestination", string.Join(" · ", probeFailures));
         }
 
         // Resolve name here (rather than inside CommitToWorking) so the
@@ -2179,10 +2168,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                 var ids = string.Join(", ", collidingIds);
                 // Collision warning supersedes (or merges with) any
                 // probe-failure warning we already collected.
-                newWarning = (newWarning is null ? "" : newWarning + " · ") +
-                    $"A backup with this name (or one starting with «{typedSnapshotPrefix}») already exists at the destination(s): {ids}. " +
-                    "If that's another machine pointing at the same storage, this backup will share its snapshot chain (data merges). " +
-                    "Pick a different Name above if you want a separate chain.";
+                newWarning = Tr.Format("Code_BackupEditor_ABackupWithThisName", (newWarning is null ? "" : newWarning + " · "), typedSnapshotPrefix, ids);
             }
         }
 
@@ -2348,7 +2334,7 @@ public sealed partial class SourceChipVm : ObservableObject
 {
     public string Path { get; }
 
-    [ObservableProperty] private string _sizeLabel = "Estimating size…";
+    [ObservableProperty] private string _sizeLabel = Tr.Get("Code_BackupEditor_EstimatingSize");
     [ObservableProperty] private bool _sizeReady;
     /// <summary>What the size leaves out, when folders couldn't be opened (U106).</summary>
     [ObservableProperty] private string? _sizeTooltip;
@@ -2360,7 +2346,7 @@ public sealed partial class SourceChipVm : ObservableObject
     /// <summary>"Except Windows, UsersPublic": the folders left out, named
     /// from the source; null when there are none.</summary>
     public static string? ExceptLabel(string source, System.Collections.Generic.IReadOnlyList<string> excluded)
-        => excluded.Count == 0 ? null : "Except " + string.Join(", ", excluded.Select(e => System.IO.Path.GetRelativePath(source, e)));
+        => excluded.Count == 0 ? null : Tr.Format("Code_BackupEditor_Except", string.Join(", ", excluded.Select(e => System.IO.Path.GetRelativePath(source, e))));
 
     public async System.Threading.Tasks.Task StartSizeProbeAsync(SourceSizeRules? rules = null)
     {
@@ -2375,8 +2361,8 @@ public sealed partial class SourceChipVm : ObservableObject
         {
             if (SizeReady) return; // walk finished while a stale Report was in flight
             SizeLabel = p.FileCount == 0
-                ? "Reading folder…"
-                : $"{HumanBytes(p.Bytes)} · {p.FileCount:N0} files…";
+                ? Tr.Get("Code_BackupEditor_ReadingFolder")
+                : Tr.Format("Code_BackupEditor_Files", HumanBytes(p.Bytes), p.FileCount);
         });
 
         try
@@ -2385,12 +2371,12 @@ public sealed partial class SourceChipVm : ObservableObject
                 Path, System.Threading.CancellationToken.None, progress, rules);
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                SizeLabel = result.FileCount == 0 ? "Empty or unreadable"
-                    : result.Approximate ? $"About {HumanBytes(result.Bytes)} (space used on the drive)"
-                    : result.Truncated ? $"At least {HumanBytes(result.Bytes)} · {result.FileCount:N0}+ files"
-                    : $"{HumanBytes(result.Bytes)} · {result.FileCount:N0} files";
+                SizeLabel = result.FileCount == 0 ? Tr.Get("Code_BackupEditor_EmptyOrUnreadable")
+                    : result.Approximate ? Tr.Format("Code_BackupEditor_AboutSpaceUsedOnThe", HumanBytes(result.Bytes))
+                    : result.Truncated ? Tr.Format("Code_BackupEditor_AtLeastFiles", HumanBytes(result.Bytes), result.FileCount)
+                    : Tr.Format("Code_BackupEditor_Files2", HumanBytes(result.Bytes), result.FileCount);
                 if (result.FileCount > 0 && result.UnreadableFolders > 0 && !result.MeasuredByService)
-                    SizeLabel += result.UnreadableFolders == 1 ? " · 1 folder won't be backed up" : $" · {result.UnreadableFolders:N0} folders won't be backed up";
+                    SizeLabel += Tr.Plural("Code_BackupEditor_FoldersWontBeBackedUp", result.UnreadableFolders);
                 SizeTooltip = string.Join(System.Environment.NewLine,
                     new[] { result.UnreadableNote, result.CloudOnlyNote }.Where(n => n is not null)) is { Length: > 0 } notes ? notes : null;
                 SizeReady = true;
@@ -2400,7 +2386,7 @@ public sealed partial class SourceChipVm : ObservableObject
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                SizeLabel = "Size unavailable";
+                SizeLabel = Tr.Get("Code_BackupEditor_SizeUnavailable");
                 SizeReady = true;
             });
         }
@@ -2437,11 +2423,11 @@ public sealed record RecommendedGroupState(GroupStatus Status, IReadOnlyList<str
 {
     public string StatusText => Status switch
     {
-        GroupStatus.InPlace => "In place",
-        GroupStatus.WillBeAdded => "Will be added when you save",
-        GroupStatus.WillBeRemoved => "Will be removed when you save",
-        GroupStatus.WillChange => "Will change when you save",
-        _ => "Off: these files are backed up",
+        GroupStatus.InPlace => Tr.Get("Code_BackupEditor_InPlace"),
+        GroupStatus.WillBeAdded => Tr.Get("Code_BackupEditor_WillBeAddedWhenYou"),
+        GroupStatus.WillBeRemoved => Tr.Get("Code_BackupEditor_WillBeRemovedWhenYou"),
+        GroupStatus.WillChange => Tr.Get("Code_BackupEditor_WillChangeWhenYouSave"),
+        _ => Tr.Get("Code_BackupEditor_OffTheseFilesAreBacked"),
     };
 
     public bool IsInPlace => Status == GroupStatus.InPlace;
@@ -2450,17 +2436,16 @@ public sealed record RecommendedGroupState(GroupStatus Status, IReadOnlyList<str
     public bool IsNotUsed => Status == GroupStatus.NotUsed;
 
     public bool HasRules => Rules.Count > 0;
-    private string RulesNoun => Rules.Count == 1 ? "its rule" : $"its {Rules.Count} rules";
     /// <summary>The toggle under the group (owner, 11 November: "Show its 20 rules").</summary>
-    public string RulesShowText => "Show " + RulesNoun + (IsNotUsed || Status == GroupStatus.WillBeRemoved ? " (if ticked)" : "");
-    public string RulesHideText => "Hide " + RulesNoun;
+    public string RulesShowText => Tr.Plural(IsNotUsed || Status == GroupStatus.WillBeRemoved ? "Code_BackupEditor_ShowItsRulesIfTicked" : "Code_BackupEditor_ShowItsRules", Rules.Count);
+    public string RulesHideText => Tr.Plural("Code_BackupEditor_HideItsRules", Rules.Count);
     public string RulesText => string.Join("\n", Rules);
 
     /// <summary>For a group with no rule that fits this backup's folders.</summary>
-    public string NoRulesText => "Nothing to leave out in this backup's folders: none of these files can be inside them.";
+    public string NoRulesText => Tr.Get("Code_BackupEditor_NothingToLeaveOutIn");
 
     public bool HasPending => Pending > 0;
-    public string PendingText => Pending == 1 ? "1 new suggestion for this group, above" : $"{Pending} new suggestions for this group, above";
+    public string PendingText => Tr.Plural("Code_BackupEditor_NewSuggestionsForThisGroup", Pending);
 }
 
 public sealed partial class CloudExcludeChoice : ObservableObject
@@ -2490,7 +2475,7 @@ public sealed partial class RecommendationChangeChoice : ObservableObject
     /// <summary>The group the rule belongs to, or why it is removed.</summary>
     public string GroupLabel { get; }
 
-    internal bool IsMeasuring => EffectLabel.StartsWith("Measuring", StringComparison.Ordinal);
+    internal bool IsMeasuring => EffectLabel == Tr.Get("Code_BackupEditor_Measuring");
 
     public RecommendationChangeChoice(string pattern, bool isAddition = true)
     {
@@ -2498,8 +2483,8 @@ public sealed partial class RecommendationChangeChoice : ObservableObject
         IsAddition = isAddition;
         var group = RecommendedFilters.GroupOf(pattern);
         GroupLabel = group is { } g
-            ? (isAddition ? RecommendedFilters.NameOf(g) : RecommendedFilters.NameOf(g) + " · can't match in this backup's folders")
-            : "No longer recommended";
+            ? (isAddition ? RecommendedFilters.NameOf(g) : Tr.Format("Code_BackupEditor_CantMatchInThisBackups", RecommendedFilters.NameOf(g)))
+            : Tr.Get("Code_BackupEditor_NoLongerRecommended");
     }
 
     /// <summary>"leaves out N files (X GB)" for an addition, "brings back N
@@ -2507,10 +2492,11 @@ public sealed partial class RecommendationChangeChoice : ObservableObject
     /// in the backup's folders changes.</summary>
     internal void ShowEffect(SuggestionEffect effect, bool truncated)
     {
-        if (effect.Files == 0) { EffectLabel = truncated ? "Matched nothing in the part of this backup's folders read so far." : "Matches nothing here today."; return; }
-        var files = effect.Files == 1 ? "1 file" : $"{effect.Files:N0} files";
-        var verb = IsAddition ? "Leaves out" : "Removing it backs up";
-        EffectLabel = $"{verb} {(truncated ? "at least " : "")}{files} ({HumanSize(effect.Bytes)}) of this backup.";
+        if (effect.Files == 0) { EffectLabel = truncated ? Tr.Get("Code_BackupEditor_MatchedNothingInThePart") : Tr.Get("Code_BackupEditor_MatchesNothingHereToday"); return; }
+        var files = Tr.Plural("Code_BackupEditor_NFiles", effect.Files);
+        EffectLabel = Tr.Format(IsAddition
+            ? truncated ? "Code_BackupEditor_LeavesOutAtLeast" : "Code_BackupEditor_LeavesOut"
+            : truncated ? "Code_BackupEditor_RemovingItBacksUpAtLeast" : "Code_BackupEditor_RemovingItBacksUp", files, HumanSize(effect.Bytes));
     }
 
     private static string HumanSize(long b) => b switch

@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -65,8 +66,8 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
     public string RelativePath { get; }
     public bool IsFolder { get; }
 
-    public string Title => $"Older versions of “{ItemName}”";
-    public string FromLine => $"{ItemPath} · backup “{Backup.Name}”";
+    public string Title => Tr.Format("Code_ItemVersions_OlderVersionsOf", ItemName);
+    public string FromLine => Tr.Format("Code_ItemVersions_Backup", ItemPath, Backup.Name);
 
     public ObservableCollection<Destination> Destinations { get; } = new();
     public bool HasSeveralDestinations => Destinations.Count > 1;
@@ -79,8 +80,8 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
     [ObservableProperty] private string? _loadError;
     public bool ShowNoVersions => !Loading && LoadError is null && Versions.Count == 0;
     public string NoVersionsText => IsFolder
-        ? "No backup on this destination holds this folder yet."
-        : "No backup on this destination holds this file yet.";
+        ? Tr.Get("Code_ItemVersions_NoBackupOnThisDestination")
+        : Tr.Get("Code_ItemVersions_NoBackupOnThisDestination2");
 
     [ObservableProperty] private ItemPlacementChoice _choice = ItemPlacementChoice.Beside;
     [ObservableProperty] private string _otherFolder = "";
@@ -91,24 +92,24 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
 
     /// <summary>The name a copy beside the current one gets.</summary>
     public string BesideName => SelectedVersion is { } v ? CopyName(ItemName, v.NameTime, IsFolder) : CopyName(ItemName, DateTime.Now, IsFolder);
-    public string BesideLabel => $"Beside it, as “{BesideName}”";
+    public string BesideLabel => Tr.Format("Code_ItemVersions_BesideItAs", BesideName);
     public string BesideHelp => IsFolder
-        ? "Nothing is replaced: the folder as it was comes back next to the current one."
-        : "Nothing is replaced: you get both files, side by side.";
-    public string ReplaceLabel => IsFolder ? "In place, replacing what changed" : "In place, replacing the current file";
+        ? Tr.Get("Code_ItemVersions_NothingIsReplacedTheFolder")
+        : Tr.Get("Code_ItemVersions_NothingIsReplacedYouGet");
+    public string ReplaceLabel => IsFolder ? Tr.Get("Code_ItemVersions_InPlaceReplacingWhatChanged") : Tr.Get("Code_ItemVersions_InPlaceReplacingTheCurrent");
     public string ReplaceHelp => IsFolder
-        ? "Its files come back as they were in that backup, replacing the current ones. Files added since are kept. There is no undo."
-        : "The current file is replaced by this version. There is no undo.";
-    public string ElsewhereLabel => "In another folder";
+        ? Tr.Get("Code_ItemVersions_ItsFilesComeBackAs")
+        : Tr.Get("Code_ItemVersions_TheCurrentFileIsReplaced");
+    public string ElsewhereLabel => Tr.Get("Code_ItemVersions_InAnotherFolder");
     public string ElsewhereHelp => OtherFolder.Trim().Length == 0
-        ? $"Choose the folder; “{ItemName}” goes into it under its own name."
-        : $"“{ItemName}” goes into {OtherFolder.Trim()} (with a number added if that name is taken).";
+        ? Tr.Format("Code_ItemVersions_ChooseTheFolderGoesInto", ItemName)
+        : Tr.Format("Code_ItemVersions_GoesIntoWithANumber", ItemName, OtherFolder.Trim());
 
     public string RestoreLabel => Choice switch
     {
-        ItemPlacementChoice.Replace => IsFolder ? "Restore in place" : $"Replace {ItemName}",
-        ItemPlacementChoice.Elsewhere => "Restore there",
-        _ => "Restore a copy",
+        ItemPlacementChoice.Replace => IsFolder ? Tr.Get("Code_ItemVersions_RestoreInPlace") : Tr.Format("Code_ItemVersions_Replace", ItemName),
+        ItemPlacementChoice.Elsewhere => Tr.Get("Code_ItemVersions_RestoreThere"),
+        _ => Tr.Get("Code_ItemVersions_RestoreACopy"),
     };
 
     public bool CanRestore => SelectedVersion is not null && SelectedDestination is not null && !Running
@@ -165,7 +166,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
         _userPicked = false;
         LoadError = null;
         Loading = true;
-        LoadingText = "Reading the backups on " + destination.Name + "…";
+        LoadingText = Tr.Format("Code_ItemVersions_ReadingTheBackupsOn", destination.Name);
         OnPropertyChanged(nameof(ShowNoVersions));
         try
         {
@@ -200,7 +201,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
                 {
                     gate.Release();
                     var n = Interlocked.Increment(ref done);
-                    Dispatcher.UIThread.Post(() => { if (!ct.IsCancellationRequested) LoadingText = $"Reading the backups on {destination.Name}… {n} of {rows.Count}"; });
+                    Dispatcher.UIThread.Post(() => { if (!ct.IsCancellationRequested) LoadingText = Tr.Format("Code_ItemVersions_ReadingTheBackupsOnOf", destination.Name, n, rows.Count); });
                 }
             }));
             if (ct.IsCancellationRequested) return;
@@ -211,7 +212,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
         catch (Exception ex)
         {
             AppLogger.For<ItemVersionsViewModel>().Warning(ex, "Listing versions of {Item} failed", ItemPath);
-            if (!ct.IsCancellationRequested) LoadError = "Backspace couldn't read the backups on " + destination.Name + ". " + ex.Message;
+            if (!ct.IsCancellationRequested) LoadError = Tr.Format("Code_ItemVersions_BackspaceCouldntReadTheBackups", destination.Name, Tr.Shown(ex.Message));
         }
         finally
         {
@@ -323,7 +324,7 @@ public sealed partial class ItemVersionRow : ObservableObject
     public ItemVersionRow(RevisionSummary revision)
     {
         Revision = revision;
-        _detail = "Reading…";
+        _detail = Tr.Get("Code_ItemVersions_Reading");
     }
 
     public RevisionSummary Revision { get; }
@@ -347,7 +348,7 @@ public sealed partial class ItemVersionRow : ObservableObject
     internal void Set(RevisionDirEntry? entry, (long Size, DateTime ModifiedUtc)? current)
     {
         Known = true;
-        if (entry is null) { Missing = true; Detail = "Not in this backup"; return; }
+        if (entry is null) { Missing = true; Detail = Tr.Get("Code_ItemVersions_NotInThisBackup"); return; }
         Size = entry.IsDirectory ? null : entry.SizeBytes;
         ModifiedUtc = entry.ModifiedUtc == default ? null : entry.ModifiedUtc;
         SameAsCurrent = current is { } now && Size == now.Size && ModifiedUtc is { } m && Math.Abs((m - now.ModifiedUtc).TotalSeconds) < 2;
@@ -363,7 +364,7 @@ public sealed partial class ItemVersionRow : ObservableObject
         Refresh();
     }
 
-    internal void Unreadable() { Known = true; Detail = "Couldn't be read"; }
+    internal void Unreadable() { Known = true; Detail = Tr.Get("Code_ItemVersions_CouldntBeRead"); }
 
     internal bool SameContentAs(ItemVersionRow other) =>
         Known && other.Known && Size is not null && Size == other.Size && ModifiedUtc is not null && ModifiedUtc == other.ModifiedUtc;
@@ -372,14 +373,14 @@ public sealed partial class ItemVersionRow : ObservableObject
     {
         if (!Known || Missing) return;
         var parts = new List<string>();
-        var backedUp = "backed up " + HumanFormat.When(Revision.CreatedUtc.ToLocalTime());
+        var backedUp = Tr.Format("Code_ItemVersions_BackedUp", HumanFormat.When(Revision.CreatedUtc.ToLocalTime()));
         if (Size is { } size) { parts.Add(BackupLiveProgress.Bytes(size)); parts.Add(backedUp); }
         else
         {
-            if (_whole && Revision.FileCount > 0) parts.Add($"{Revision.FileCount:N0} files · {BackupLiveProgress.Bytes(Revision.TotalBytes)}");
+            if (_whole && Revision.FileCount > 0) parts.Add(Tr.Format("Code_ItemVersions_Files", Revision.FileCount, BackupLiveProgress.Bytes(Revision.TotalBytes)));
         }
-        if (SameAsCurrent) parts.Add("same as your current file");
-        if (AlsoIn > 0) parts.Add(AlsoIn == 1 ? "unchanged in 1 later backup" : $"unchanged in {AlsoIn} later backups");
+        if (SameAsCurrent) parts.Add(Tr.Get("Code_ItemVersions_SameAsYourCurrentFile"));
+        if (AlsoIn > 0) parts.Add(Tr.Plural("Code_ItemVersions_UnchangedInLaterBackups", AlsoIn));
         Detail = parts.Count == 0 ? "" : char.ToUpperInvariant(parts[0][0]) + string.Join(" · ", parts)[1..];
         OnPropertyChanged(nameof(WhenLabel));
     }

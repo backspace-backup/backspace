@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -20,7 +21,7 @@ namespace Backspace.Views;
 /// </summary>
 public partial class ErasingProgressWindow : Window
 {
-    public ErasingProgressWindow() : this("Erasing…") { }
+    public ErasingProgressWindow() : this(Tr.Get("Code_ErasingProgress_Erasing")) { }
 
     public ErasingProgressWindow(string title)
     {

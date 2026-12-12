@@ -148,7 +148,7 @@ internal sealed class TrayStatusPresenter
             _icons.Add(key, image);
         }
         icon.Icon = image;
-        icon.ToolTipText = "Backspace · " + (busy ? "Work in progress · " : "") + status.Title;
+        icon.ToolTipText = Backspace.Localization.Tr.Shown("Backspace · " + (busy ? "Work in progress · " : "") + status.Title);
         if (icon.Menu is { } menu) Fill(menu, status, open);
     }
 
@@ -159,13 +159,14 @@ internal sealed class TrayStatusPresenter
     {
         var keep = 0;
         for (var i = 0; i < menu.Items.Count; i++)
-            if (menu.Items[i] is NativeMenuItem { Header: "Open Backspace" }) { keep = i; break; }
+            if (menu.Items[i] is NativeMenuItem item && item.Header == Backspace.Localization.Tr.Get("App_OpenBackspace")) { keep = i; break; }
             else keep = menu.Items.Count;
         for (var i = keep - 1; i >= 0; i--) menu.Items.RemoveAt(i);
         var at = 0;
         NativeMenuItem Item(string header, string? tone)
         {
-            var item = new NativeMenuItem(header);
+            // The status texts are English data, shown in the person's language (P011).
+            var item = new NativeMenuItem(Backspace.Localization.Tr.Shown(header));
             if (tone is not null) item.Icon = Glyph(tone);
             if (open is not null) item.Click += (_, _) => open();
             else item.IsEnabled = false;

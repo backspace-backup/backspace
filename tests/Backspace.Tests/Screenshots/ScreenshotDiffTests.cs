@@ -39,7 +39,9 @@ public class ScreenshotDiffTests
         var backups = model is Backspace.ViewModels.MainWindowViewModel main ? main.Backups
             : model as Backspace.ViewModels.BackupsViewModel;
         if (backups is null) return;
-        foreach (var card in backups.Cards) card.NextRunLabel = "Tonight 20:00 (Daily)";
+        // In the language the screenshots are taken in (BACKSPACE_TEST_LANGUAGE).
+        var label = Backspace.Localization.Tr.Format("Code_BackupSchedule_NextRun", Backspace.Localization.Tr.Shown("Tonight 20:00"), Backspace.Localization.Tr.Shown("Daily"));
+        foreach (var card in backups.Cards) card.NextRunLabel = label;
         window.UpdateLayout();
     }
 

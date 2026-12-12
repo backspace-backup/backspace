@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -68,7 +69,7 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
                 failed.Add(b);
                 failedChecks++;
                 checks.Add(b.Id);
-                reasons[b.Id] = "A saved check is failing";
+                reasons[b.Id] = Tr.Get("Code_Health_ASavedCheckIsFailing");
             }
             // Only when the card says a check is failing: a saved restore result
             // the card does not count (one that could not reach its destination,
@@ -81,7 +82,7 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
                 failed.Add(b);
                 failedTestRestores++;
                 checks.Add(b.Id);
-                reasons[b.Id] = "Its restore check failed";
+                reasons[b.Id] = Tr.Get("Code_Health_ItsRestoreCheckFailed");
                 if (mostRecent is null || verifiedAt > mostRecent) mostRecent = verifiedAt;
             }
             else if (checkTone == "stale" && runStatus != BackupRunStatus.Failed)
@@ -92,19 +93,19 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
                 warned.Add(b);
                 incompleteChecks++;
                 checks.Add(b.Id);
-                reasons[b.Id] = facts.ChecksPending ? "Not every check has passed yet" : "A check is incomplete, overdue, or unavailable";
+                reasons[b.Id] = facts.ChecksPending ? Tr.Get("Code_Health_NotEveryCheckHasPassed") : Tr.Get("Code_Health_ACheckIsIncompleteOverdue");
             }
             else switch (runStatus)
             {
-                case BackupRunStatus.Failed:  failed.Add(b);  reasons[b.Id] = "Its last run failed"; break;
-                case BackupRunStatus.Warning: warned.Add(b);  reasons[b.Id] = "Its last run finished with warnings"; break;
+                case BackupRunStatus.Failed:  failed.Add(b);  reasons[b.Id] = Tr.Get("Code_Health_ItsLastRunFailed"); break;
+                case BackupRunStatus.Warning: warned.Add(b);  reasons[b.Id] = Tr.Get("Code_Health_ItsLastRunFinishedWith"); break;
                 // Never backed up a day after it was made (U257): orange, whatever its skips.
                 case BackupRunStatus.NeverRun or BackupRunStatus.Skipped when facts.NeverBackedUp:
-                    warned.Add(b); notBackedUp++; reasons[b.Id] = "It has not been backed up yet"; break;
-                case BackupRunStatus.Skipped: skipped.Add(b); reasons[b.Id] = "Its last run was skipped"; break;
+                    warned.Add(b); notBackedUp++; reasons[b.Id] = Tr.Get("Code_Health_ItHasNotBeenBacked"); break;
+                case BackupRunStatus.Skipped: skipped.Add(b); reasons[b.Id] = Tr.Get("Code_Health_ItsLastRunWasSkipped"); break;
                 case BackupRunStatus.Success when facts.Missed:
                     // Its tile is orange (U265): the banner cannot say all is well.
-                    warned.Add(b); missedRuns++; reasons[b.Id] = "A scheduled backup was missed"; break;
+                    warned.Add(b); missedRuns++; reasons[b.Id] = Tr.Get("Code_Health_AScheduledBackupWasMissed"); break;
                 case BackupRunStatus.Success:
                     if (checkTone == "loading") loadingChecks++; else okCount++;
                     break;
@@ -123,7 +124,7 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
 
         // A backup running now is the latest activity (4 November 2026: the
         // banner said "Last activity: 19m ago" while local_c was running).
-        var ago = runningCount > 0 ? "now" : mostRecent is DateTime when ? HumanFormat.Ago(when, nowUtc) : "never";
+        var ago = runningCount > 0 ? Tr.Get("Code_BackupHealthSummary_Now") : mostRecent is DateTime when ? Tr.Shown(HumanFormat.Ago(when, nowUtc)) : Tr.Get("Code_BackupHealthSummary_Never");
         var affectedList = new List<HealthAffected>();
         string Reason(Backup b) => reasons.TryGetValue(b.Id, out var why) ? why : "";
         // Headlines are count-based only: the pills name the backups (owner:
@@ -137,15 +138,15 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
             var others = warned.Count + skipped.Count;
             string headline, detail;
             if (failedChecks > 0 || others > 0 || failedRuns > 0 && failedTestRestores > 0)
-            { headline = affected == 1 ? "1 backup needs attention" : $"{affected} backups need attention"; detail = ""; }
+            { headline = Tr.Plural("Code_Health_BackupsNeedAttention", affected); detail = ""; }
             else if (failedTestRestores > 0)
-            { headline = failed.Count == 1 ? "Restore check failed for 1 backup" : $"Restore check failed for {failed.Count} backups"; detail = $"Last activity: {ago}"; }
+            { headline = Tr.Plural("Code_Health_RestoreCheckFailedForBackups", failed.Count); detail = Tr.Format("Code_Health_LastActivity", ago); }
             else
             {
                 headline = failed.Count == 1
-                    ? "1 backup failed on its last run and needs attention"
-                    : $"{failed.Count} backups failed on their last run and need attention";
-                detail = $"Last activity: {ago}";
+                    ? Tr.Get("Code_Health_N1BackupFailedOnIts")
+                    : Tr.Format("Code_Health_BackupsFailedOnTheirLast", failed.Count);
+                detail = Tr.Format("Code_Health_LastActivity", ago);
             }
             foreach (var b in failed) affectedList.Add(new(b, "fail", Reason(b), checks.Contains(b.Id)));
             foreach (var b in warned) affectedList.Add(new(b, "warn", Reason(b), checks.Contains(b.Id)));
@@ -163,33 +164,33 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
             if (generic)
             {
                 var affected = warned.Count + skipped.Count;
-                headline = affected == 1 ? "1 backup needs attention" : $"{affected} backups need attention";
+                headline = Tr.Plural("Code_Health_BackupsNeedAttention", affected);
             }
             else if (warned.Count > 0)
-                headline = warned.Count == 1 ? "1 backup finished with warnings" : $"{warned.Count} backups finished with warnings";
+                headline = Tr.Plural("Code_Health_BackupsFinishedWithWarnings", warned.Count);
             else
-                headline = skipped.Count == 1 ? "1 backup was skipped on its last run" : $"{skipped.Count} backups were skipped on their last run";
+                headline = Tr.Plural("Code_Health_BackupsWereSkippedOnTheir", skipped.Count);
             foreach (var b in warned) affectedList.Add(new(b, "warn", Reason(b), checks.Contains(b.Id)));
             foreach (var b in skipped) affectedList.Add(new(b, "skipped", Reason(b)));
-            return new("warn", headline, generic ? "" : $"Last activity: {ago}", affectedList);
+            return new("warn", headline, generic ? "" : Tr.Format("Code_Health_LastActivity", ago), affectedList);
         }
         if (neverRun.Count > 0)
         {
             // A first backup cut short after a source (U344) has run, but
             // has not finished: it resumes at its next run.
-            foreach (var b in neverRun) affectedList.Add(new(b, "idle", unfinished.Contains(b.Id) ? "Its first backup hasn't finished yet" : "It hasn't run yet"));
+            foreach (var b in neverRun) affectedList.Add(new(b, "idle", unfinished.Contains(b.Id) ? Tr.Get("Code_Health_ItsFirstBackupHasntFinished") : Tr.Get("Code_Health_ItHasntRunYet")));
             var headline = unfinished.Count == neverRun.Count
-                ? (neverRun.Count == 1 ? "1 backup hasn't finished its first backup" : $"{neverRun.Count} backups haven't finished their first backup")
-                : neverRun.Count == 1 ? "1 backup hasn't run yet" : $"{neverRun.Count} backups haven't run yet";
+                ? (Tr.Plural("Code_Health_BackupsHaventFinishedTheirFirst", neverRun.Count))
+                : Tr.Plural("Code_Health_BackupsHaventRunYet", neverRun.Count);
             return new("idle", headline,
-                $"Last activity: {ago}", affectedList);
+                Tr.Format("Code_Health_LastActivity", ago), affectedList);
         }
         if (loadingChecks > 0)
-            return new("idle", "Reading backup health…", "Checking saved results before showing an all-clear.", []);
+            return new("idle", Tr.Get("Code_Health_ReadingBackupHealth"), Tr.Get("Code_Health_CheckingSavedResultsBeforeShowing"), []);
         if (okCount > 0)
             // The last run that succeeded, not the one under way (U379: it said "now" while one ran).
-            return new("ok", okCount == 1 ? "Everything looks good" : $"All {okCount} backups are healthy",
-                $"Last successful run: {(lastSuccess is DateTime success ? HumanFormat.Ago(success, nowUtc) : ago)}", []);
+            return new("ok", Tr.Plural("Code_Health_AllBackupsAreHealthy", okCount),
+                Tr.Format("Code_Health_LastSuccessfulRun", (lastSuccess is DateTime success ? Tr.Shown(HumanFormat.Ago(success, nowUtc)) : ago)), []);
         // Only running backups: the cards' live progress is the signal.
         return new("idle", "", "", []);
     }

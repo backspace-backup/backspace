@@ -158,8 +158,11 @@ public sealed class BackupCheck
             });
         var order = new[] { "after each backup", "every day", "every week", "every month", "every year" };
         groups = groups.OrderBy(g => Array.IndexOf(order, g.Cadence)).ToList();
-        var parts = groups.Select((g, i) => (i == 0 ? Capitalise(g.Cadence) + " Backspace " : g.Cadence + " it ") + Join(g.Things));
-        return string.Join("; ", parts) + ".";
+        // Shown in the window only: each piece in the chosen language (English unchanged).
+        var parts = groups.Select((g, i) => i == 0
+            ? Backspace.Localization.Tr.Format("Code_BackupCheck_First", Capitalise(Backspace.Localization.Tr.Shown(g.Cadence)), Join(g.Things.Select(t => Backspace.Localization.Tr.Shown(t)).ToList()))
+            : Backspace.Localization.Tr.Format("Code_BackupCheck_Next", Backspace.Localization.Tr.Shown(g.Cadence), Join(g.Things.Select(t => Backspace.Localization.Tr.Shown(t)).ToList())));
+        return Backspace.Localization.Tr.Format("Code_BackupCheck_Sentence", string.Join("; ", parts));
     }
 
     private static string Capitalise(string text) => char.ToUpperInvariant(text[0]) + text[1..];
@@ -167,6 +170,6 @@ public sealed class BackupCheck
     private static string Join(IReadOnlyList<string> things) => things.Count switch
     {
         1 => things[0],
-        _ => string.Join(", ", things.Take(things.Count - 1)) + " and " + things[^1],
+        _ => Backspace.Localization.Tr.Format("Code_BackupCheck_And", string.Join(", ", things.Take(things.Count - 1)), things[^1]),
     };
 }

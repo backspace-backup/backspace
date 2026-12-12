@@ -12,6 +12,7 @@ using CommunityToolkit.Mvvm.Input;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.Views;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -65,7 +66,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     public ObservableCollection<SourceChipVm> SourceChips { get; } = new();
     /// <summary>The folder tree's button (U371): it changes the whole set of
     /// sources and the folders left out inside them, as when they were chosen.</summary>
-    public string ChangeSourcesLabel => HasSourceChips ? "Change sources…" : "Add sources…";
+    public string ChangeSourcesLabel => HasSourceChips ? Tr.Get("Code_Onboarding_ChangeSources") : Tr.Get("Code_Onboarding_AddSources");
     /// <summary>U371: with no source yet the button adds them (+ icon), then changes them (pencil).</summary>
     public bool HasSourceChips => SourceChips.Count > 0;
     [ObservableProperty] private string? _sourcesError;
@@ -114,8 +115,8 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     /// </summary>
     public string CreateDestinationButtonLabel =>
         SelectedDestinations.Count > 0
-            ? "Add another destination"
-            : "Or set up a new destination…";
+            ? Tr.Get("Code_Onboarding_AddAnotherDestination")
+            : Tr.Get("Code_Onboarding_OrSetUpANew");
 
     // (CanAddDestinationCandidate removed — the shared
     // DestinationAddPicker UserControl gates its Add button
@@ -145,7 +146,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         {
             var schedule = new BackupSchedule { Frequency = ScheduleFrequency.Custom, TimeOfDay = TimeOfDay, CustomEvery = Math.Max(1, CustomEvery),
                 CustomUnit = CustomUnit, StartDate = StartDate?.Date ?? DateTime.Today };
-            return "Next: " + schedule.DescribeNextRun(DateTime.Now);
+            return Tr.Format("Code_Onboarding_Next", schedule.DescribeNextRun(DateTime.Now));
         }
     }
 
@@ -190,7 +191,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     /// <summary>Drives <c>IsVisible</c> on the "Add right-click restore"
     /// checkbox in <see cref="Views.OnboardingWindow"/>.</summary>
     public bool IsShellExtensionAvailable => ShellIntegrationService.IsSupportedOnThisPlatform;
-    public string ShellExtensionLabel => "Add 'Restore an older version' to " + ShellIntegrationService.MenuName;
+    public string ShellExtensionLabel => Tr.Format("Code_Onboarding_AddRestoreAnOlderVersion", ShellIntegrationService.MenuName);
 
     // ---- runtime ----
     [ObservableProperty] private bool _saveBusy;
@@ -209,11 +210,11 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     /// <summary>Header title — varies by entry point. "Let's get your
     /// first backup running" for first-time users, "Let's add a new
     /// backup" otherwise. Settable by the calling window.</summary>
-    [ObservableProperty] private string _headerTitle = "Let's get your first backup running";
+    [ObservableProperty] private string _headerTitle = Tr.Get("Code_Onboarding_LetsGetYourFirstBackup");
 
     /// <summary>The final step's main button: "Save and run my first
     /// backup" for a first backup, "Save and run" once others exist.</summary>
-    [ObservableProperty] private string _finishLabel = "Save and run my first backup";
+    [ObservableProperty] private string _finishLabel = Tr.Get("Code_Onboarding_SaveAndRunMyFirst");
 
     public OnboardingViewModel() : this(seed: null) { }
 
@@ -398,8 +399,8 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     /// <summary>What Easy mode says under "Skip junk for me": whether
     /// Backspace keeps the list up to date by itself (U165).</summary>
     public string RecommendedExclusionsNote => Working.AutoApplyRecommendations
-        ? "A list of things you almost certainly don't want in a backup, such as the page file, app caches and the recycle bin. Backspace keeps this list up to date for you."
-        : "A list of things you almost certainly don't want in a backup, such as the page file, app caches and the recycle bin. When Backspace suggests changes to it, the backup's card offers them for you to review.";
+        ? Tr.Get("Code_Onboarding_AListOfThingsYou")
+        : Tr.Get("Code_Onboarding_AListOfThingsYou2");
 
     /// <summary>Generate a stable, traceable storage name for a target
     /// from a destination's Id. Format: <c>target-{Id[..8]}</c>. The
@@ -436,8 +437,8 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         get
         {
             if (SkipNotificationGraceResetUtc is { } r)
-                return $"Manual reset {HumanFormat.Ago(r)}; grace window starts from then";
-            return "Grace clock counts from the last successful backup";
+                return Tr.Format("Code_Onboarding_ManualResetGraceWindowStarts", Tr.Shown(HumanFormat.Ago(r)));
+            return Tr.Get("Code_Onboarding_GraceClockCountsFromThe");
         }
     }
 
@@ -468,7 +469,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             case 1:
                 if (SourceChips.Count == 0)
                 {
-                    SourcesError = "Pick at least one folder to back up.";
+                    SourcesError = Tr.Get("Code_Onboarding_PickAtLeastOneFolder");
                     return false;
                 }
                 SourcesError = null;
@@ -480,7 +481,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
                 if (SelectedDestinations.Count == 0 && DestinationCandidate is not null) AddDestination();
                 if (SelectedDestinations.Count == 0)
                 {
-                    DestinationError = "Pick at least one destination, or set one up.";
+                    DestinationError = Tr.Get("Code_Onboarding_PickAtLeastOneDestination");
                     return false;
                 }
                 DestinationError = null;
@@ -516,7 +517,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         if (owner is null) return;
         var picks = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Add a folder to back up",
+            Title = Tr.Get("Code_Onboarding_AddAFolderToBack"),
             AllowMultiple = true,
         });
         if (picks is null) return;
@@ -666,13 +667,13 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         if (existing && ServiceLocator.Orchestrator.IsRunning(Working.Id))
         {
             if (Owner() is { } owner)
-                await Views.DestructiveConfirmWindow.ShowInfoAsync(owner, "This backup is running",
-                    "Wait for it to finish (or stop it from the Backups list) before saving changes.");
+                await Views.DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_Onboarding_ThisBackupIsRunning"),
+                    Tr.Get("Code_Onboarding_WaitForItToFinish"));
             return;
         }
 
         SaveBusy = true;
-        SaveStatus = "Saving your backup…";
+        SaveStatus = Tr.Get("Code_Onboarding_SavingYourBackup");
         try
         {
             // Build the Backup model from wizard state. Multi-target:
@@ -778,8 +779,8 @@ public sealed partial class OnboardingViewModel : ViewModelBase
                     {
                         await ServiceLocator.Notifier.NotifyAsync(
                             // One message, stated once: the reason, then what still works.
-                            title: $"{name} was saved but isn't scheduled",
-                            detail: reason.TrimEnd('.') + ". You can still run it from Your backups; reopening Backspace retries the schedule.",
+                            title: Tr.Format("Code_Onboarding_WasSavedButIsntScheduled", name),
+                            detail: Tr.Format("Code_Onboarding_YouCanStillRunIt", reason.TrimEnd('.')),
                             severity: NotificationSeverity.Failure);
                     }
                     catch (Exception nx) { _log.Warning(nx, "NotifyAsync (onboarding schedule) threw"); }
@@ -797,8 +798,8 @@ public sealed partial class OnboardingViewModel : ViewModelBase
                         try
                         {
                             await ServiceLocator.Notifier.NotifyAsync(
-                                "Couldn't add Explorer right-click",
-                                "We tried to add 'Restore an older version' to the Windows right-click menu but it didn't take. You can try again from Settings.",
+                                Tr.Get("Code_Onboarding_CouldntAddExplorerRightClick"),
+                                Tr.Get("Code_Onboarding_WeTriedToAddRestore"),
                                 NotificationSeverity.Warning);
                         }
                         catch (Exception nx) { _log.Warning(nx, "NotifyAsync (shell-ext) threw"); }
@@ -821,7 +822,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             // first run, so that run can already include files in use.
             if (AdministratorAccess.WillApply(Working.UseVss))
             {
-                SaveStatus = "Waiting for Windows approval…";
+                SaveStatus = Tr.Get("Code_Onboarding_WaitingForWindowsApproval");
                 AdministratorAccessError = await AdministratorAccess.ApplyIfChosenAsync(Working.UseVss);
             }
 

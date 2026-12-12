@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.Views;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -26,7 +27,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
     /// Mirrors BackupsViewModel.BackupsCountWord so the two pages
     /// share the same count-figure + count-word visual treatment.
     /// </summary>
-    public string DestinationsCountWord => Rows.Count == 1 ? "DESTINATION" : "DESTINATIONS";
+    public string DestinationsCountWord => Tr.Plural("Code_Destinations_DESTINATIONS", Rows.Count);
 
     private readonly UiThreadDebouncer _refreshDebouncer;
 
@@ -135,13 +136,9 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             if (ownerForBlock is null) return;
             // Informational block — no typing gate; user just acknowledges.
             await DestructiveConfirmWindow.ShowInfoAsync(ownerForBlock,
-                title: "Can't edit: a backup is using it right now",
+                title: Tr.Get("Code_Destinations_CantEditABackupIs"),
                 subtitle:
-                    $"«{dest.Name}» is currently in use by " +
-                    $"{(runningUsers.Count == 1 ? "the running backup" : "running backups")}: " +
-                    $"{string.Join(", ", runningUsers)}. " +
-                    "Stop the run from the Backups page first; changing credentials or paths " +
-                    "while a backup is writing can break the snapshot chain.");
+                    Tr.Format("Code_Destinations_IsCurrentlyInUseBy", dest.Name, (Tr.Plural("Code_Destinations_RunningBackups", runningUsers.Count)), string.Join(", ", runningUsers)));
             return;
         }
 
@@ -195,32 +192,23 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         if (orphaned.Count > 0 && diminished.Count > 0)
         {
             usedBySuffix =
-                $" «{dest.Name}» is also used by: " +
-                $"{string.Join(", ", orphaned.Concat(diminished))}. " +
-                $"Removing it will leave {string.Join(", ", orphaned)} " +
-                $"with no destination at all (won't run until you add one back); " +
-                $"{string.Join(", ", diminished)} will keep their other destinations.";
+                Tr.Format("Code_Destinations_IsAlsoUsedByRemoving", dest.Name, string.Join(", ", orphaned.Concat(diminished)), string.Join(", ", orphaned), string.Join(", ", diminished));
         }
         else if (orphaned.Count > 0)
         {
             usedBySuffix =
-                $" «{dest.Name}» is currently used by: {string.Join(", ", orphaned)}. " +
-                $"Removing it will leave {(orphaned.Count == 1 ? "that backup" : "those backups")} " +
-                "with no destination at all; they won't run again until you add one back.";
+                Tr.Format("Code_Destinations_IsCurrentlyUsedByRemoving", dest.Name, string.Join(", ", orphaned), (orphaned.Count == 1 ? "that backup" : "those backups"));
         }
         else if (diminished.Count > 0)
         {
             usedBySuffix =
-                $" «{dest.Name}» is currently used by: {string.Join(", ", diminished)}. " +
-                $"They keep their other destinations after the removal.";
+                Tr.Format("Code_Destinations_IsCurrentlyUsedByThey", dest.Name, string.Join(", ", diminished));
         }
 
         return new DestructiveConfirmWindow(
-            title: "Remove this destination and its data?",
+            title: Tr.Get("Code_Destinations_RemoveThisDestinationAndIts"),
             subtitle:
-                $"The destination will disappear from Backspace, and snapshots belonging to its configured backups will be erased. " +
-                "Other snapshots, unrelated files and the repository folder will stay in place. " +
-                "There's no undo. Type OK to confirm." + usedBySuffix,
+                Tr.Format("Code_Destinations_TheDestinationWillDisappearFrom", usedBySuffix),
             confirmString: "OK",
             caseInsensitive: true);
     }
@@ -251,14 +239,9 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         {
             // Informational block — no typing gate.
             await DestructiveConfirmWindow.ShowInfoAsync(owner,
-                title: "Can't remove: a backup is using it right now",
+                title: Tr.Get("Code_Destinations_CantRemoveABackupIs"),
                 subtitle:
-                    $"«{dest.Name}» is currently in use by " +
-                    $"{(runningUsers.Count == 1 ? "the running backup" : "running backups")}: " +
-                    $"{string.Join(", ", runningUsers)}. " +
-                    "Stop the run from the Backups page (Stop button on the card) and try again. " +
-                    "Removing a destination mid-run can corrupt the snapshot chain or destroy data " +
-                    "the live backup is currently writing.");
+                    Tr.Format("Code_Destinations_IsCurrentlyInUseBy2", dest.Name, (Tr.Plural("Code_Destinations_RunningBackups", runningUsers.Count)), string.Join(", ", runningUsers)));
             return;
         }
 
@@ -285,11 +268,9 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         {
             // Informational block — no typing gate.
             await DestructiveConfirmWindow.ShowInfoAsync(owner,
-                title: "Can't wipe: storage is shared",
+                title: Tr.Get("Code_Destinations_CantWipeStorageIsShared"),
                 subtitle:
-                    $"«{dest.Name}» writes to the same place as: {string.Join(", ", sharedWith)}. " +
-                    "Wiping it would destroy data those destinations rely on. Remove the duplicate destinations first, " +
-                    "then come back here.");
+                    Tr.Format("Code_Destinations_WritesToTheSamePlace", dest.Name, string.Join(", ", sharedWith)));
             return;
         }
 
@@ -320,14 +301,14 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         {
             await ErasingProgressWindow.RunAsync(
                 owner,
-                $"Erasing «{dest.Name}»",
+                Tr.Format("Code_Destinations_Erasing", dest.Name),
                 async (progress, chunkPct, ct) =>
                 {
                     // Take the global maintenance lock so no backup /
                     // restore / test-restore overlaps the wipe. Cancels
                     // any in-flight backup before proceeding.
                     using var maintenance = await ServiceLocator.Maintenance.AcquireAsync(
-                        $"Erasing «{dest.Name}»", progress, cancelGracePeriod: null, ct);
+                        Tr.Format("Code_Destinations_Erasing", dest.Name), progress, cancelGracePeriod: null, ct);
                     try
                     {
                         report = await ServiceLocator.Cleaner.WipeEntireDestinationAsync(dest, ct, progress, chunkPct);
@@ -409,24 +390,21 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         {
             // Post-action info dialog — no typing gate.
             await DestructiveConfirmWindow.ShowInfoAsync(owner,
-                title: "Removed from Backspace, but storage cleanup failed",
+                title: Tr.Get("Code_Destinations_RemovedFromBackspaceButStorage"),
                 subtitle:
-                    $"«{dest.Name}» is gone from the app, but the cleanup of its stored data ran into an error: " +
-                    $"{wipeError.Message}. You may want to delete the data by hand on the destination side.");
+                    Tr.Format("Code_Destinations_IsGoneFromTheApp", dest.Name, wipeError.Message));
         }
         else if (report is not null && report.Errors.Count > 0)
         {
             await DestructiveConfirmWindow.ShowInfoAsync(owner,
-                title: "Removed from Backspace, but cleanup is partial",
+                title: Tr.Get("Code_Destinations_RemovedFromBackspaceButCleanup"),
                 subtitle:
-                    $"«{dest.Name}» is gone from the app. The storage cleanup reported: " +
-                    $"{string.Join(" · ", report.Errors)}. " +
-                    "Anything left on the destination is yours to remove if you'd like.");
+                    Tr.Format("Code_Destinations_IsGoneFromTheApp2", dest.Name, string.Join(" · ", report.Errors)));
         }
         else if (report is not null)
         {
             await DestructiveConfirmWindow.ShowInfoAsync(owner,
-                title: $"«{dest.Name}» removed",
+                title: Tr.Format("Code_Destinations_Removed", dest.Name),
                 subtitle: string.Join(" ", report.Notes));
         }
     }
@@ -490,14 +468,14 @@ public sealed partial class DestinationRow : ObservableObject
 
     private static string Humanize(DestinationKind k) => k switch
     {
-        DestinationKind.LocalFolder       => "Local folder",
-        DestinationKind.ExternalDrive     => "External drive",
-        DestinationKind.NetworkShare      => "Network share",
-        DestinationKind.DropboxAppScoped  => "Dropbox (app-scoped)",
-        DestinationKind.DropboxFullAccess => "Dropbox (full access)",
+        DestinationKind.LocalFolder       => Tr.Get("Code_Destinations_LocalFolder"),
+        DestinationKind.ExternalDrive     => Tr.Get("Code_Destinations_ExternalDrive"),
+        DestinationKind.NetworkShare      => Tr.Get("Code_Destinations_NetworkShare"),
+        DestinationKind.DropboxAppScoped  => Tr.Get("Code_Destinations_DropboxAppScoped"),
+        DestinationKind.DropboxFullAccess => Tr.Get("Code_Destinations_DropboxFullAccess"),
         DestinationKind.OneDrivePersonal  => "OneDrive",
-        DestinationKind.OneDriveBusiness  => "OneDrive for Business",
-        DestinationKind.GoogleDrive       => "Google Drive",
+        DestinationKind.OneDriveBusiness  => Tr.Get("Code_Destinations_OneDriveForBusiness"),
+        DestinationKind.GoogleDrive       => Tr.Get("Code_Destinations_GoogleDrive"),
         DestinationKind.S3Compatible      => "S3-compatible",
         _                                  => k.ToString(),
     };

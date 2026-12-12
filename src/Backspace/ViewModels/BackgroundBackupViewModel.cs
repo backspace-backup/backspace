@@ -3,12 +3,13 @@ using System.Threading.Tasks;
 using Backspace.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
 public sealed partial class BackgroundBackupViewModel : ViewModelBase
 {
-    internal const string RunAllTheTime = "Allow administrator access";
+    internal static string RunAllTheTime => Tr.Get("Code_BackgroundBackup_AllowAdministratorAccess");
     private readonly IBackgroundBackupSetup _setup;
     private long _generation;
     /// <summary>Not in the Microsoft Store edition yet (U354): its package
@@ -19,13 +20,13 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     public bool StoreEditionNote => StoreEdition.IsPackaged;
     /// <summary>Who asks for approval: Windows, or a password prompt on macOS
     /// and Linux (U332).</summary>
-    private static string Approve => OperatingSystem.IsWindows() ? "Windows asks for approval." : OperatingSystem.IsMacOS() ? "macOS asks for your password." : "The system asks for your password.";
-    public string RemoveHint => Approve + " Your backups, history and sign-ins are kept.";
+    private static string Approve => OperatingSystem.IsWindows() ? Tr.Get("Code_BackgroundBackup_WindowsAsksForApproval") : OperatingSystem.IsMacOS() ? Tr.Get("Code_BackgroundBackup_MacOSAsksForYourPassword") : Tr.Get("Code_BackgroundBackup_TheSystemAsksForYour");
+    public string RemoveHint => Tr.Format("Code_BackgroundBackup_YourBackupsHistoryAndSign", Approve);
     private static bool Win => OperatingSystem.IsWindows();
-    internal static string OnTitle => Win ? "Files in use are included" : "Backups run even when you're signed out";
-    internal static string OffTitle => Win ? "Files that are open may be skipped" : "Backups run only while you're signed in";
-    private static string PromptStep => Win ? "Approve the Windows prompt" : "Enter your password when asked";
-    [ObservableProperty] private string _title = "Checking administrator access…";
+    internal static string OnTitle => Win ? Tr.Get("Code_BackgroundBackup_FilesInUseAreIncluded") : Tr.Get("Code_BackgroundBackup_BackupsRunEvenWhenYoure");
+    internal static string OffTitle => Win ? Tr.Get("Code_BackgroundBackup_FilesThatAreOpenMay") : Tr.Get("Code_BackgroundBackup_BackupsRunOnlyWhileYoure");
+    private static string PromptStep => Win ? Tr.Get("Code_BackgroundBackup_ApproveTheWindowsPrompt") : Tr.Get("Code_BackgroundBackup_EnterYourPasswordWhenAsked");
+    [ObservableProperty] private string _title = Tr.Get("Code_BackgroundBackup_CheckingAdministratorAccess");
     [ObservableProperty] private string _detail = "";
     /// <summary>"ok" once files in use are included, otherwise "warn".</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(FilesInUseIncluded)), NotifyPropertyChangedFor(nameof(NeedsAttention))]
@@ -111,14 +112,14 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
             Title = state.State switch
             {
                 BackgroundBackupState.Ready => OnTitle,
-                BackgroundBackupState.ChangesPending => applying ? OnTitle : "Your latest changes aren't applied yet",
-                BackgroundBackupState.SetupPending => "Setup isn't finished",
+                BackgroundBackupState.ChangesPending => applying ? OnTitle : Tr.Get("Code_BackgroundBackup_YourLatestChangesArentApplied"),
+                BackgroundBackupState.SetupPending => Tr.Get("Code_BackgroundBackup_SetupIsntFinished"),
                 _ => OffTitle,
             };
             StatusClass = state.State == BackgroundBackupState.Ready || applying ? "ok" : "warn";
             IsOn = state.State is BackgroundBackupState.Ready or BackgroundBackupState.ChangesPending;
             ChangesPending = state.State == BackgroundBackupState.ChangesPending;
-            Detail = applying ? "Applying your latest changes to the background service…"
+            Detail = applying ? Tr.Get("Code_BackgroundBackup_ApplyingYourLatestChangesTo")
                 : state.State == BackgroundBackupState.ChangesPending ? _applyFailure! : state.Detail;
             if (state.State == BackgroundBackupState.Ready) Error = "";
             CanRemove = state.CanRemove;
@@ -128,20 +129,20 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
                 || (state.State == BackgroundBackupState.ChangesPending && !applying);
             ActionText = state.State switch
             {
-                BackgroundBackupState.ChangesPending => "Try again",
-                BackgroundBackupState.SetupPending => "Finish setup",
+                BackgroundBackupState.ChangesPending => Tr.Get("Code_BackgroundBackup_TryAgain"),
+                BackgroundBackupState.SetupPending => Tr.Get("Code_BackgroundBackup_FinishSetup"),
                 _ => RunAllTheTime,
             };
             ActionHint = state.State == BackgroundBackupState.Off
-                ? (Win ? "Windows asks you to approve this once." : OperatingSystem.IsMacOS() ? "macOS asks for your password once." : "The system asks for your password once.")
-                : HasAction && state.State != BackgroundBackupState.ChangesPending ? (Win ? "Windows asks for administrator approval." : Approve) : "";
+                ? (Win ? Tr.Get("Code_BackgroundBackup_WindowsAsksYouToApprove") : OperatingSystem.IsMacOS() ? Tr.Get("Code_BackgroundBackup_MacOSAsksForYourPassword2") : Tr.Get("Code_BackgroundBackup_TheSystemAsksForYour2"))
+                : HasAction && state.State != BackgroundBackupState.ChangesPending ? (Win ? Tr.Get("Code_BackgroundBackup_WindowsAsksForAdministratorApproval") : Approve) : "";
         }
         catch (Exception ex)
         {
             if (generation != _generation) return;
             Title = OffTitle;
             StatusClass = "warn";
-            Detail = "Backspace could not check its administrator access: " + ex.Message;
+            Detail = Tr.Format("Code_BackgroundBackup_BackspaceCouldNotCheckIts", Tr.Shown(ex.Message));
             HasAction = false;
             ChangesPending = false;
             CanRemove = false;
@@ -152,8 +153,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     private bool _installingModule;
 
     internal static string MokSteps(string password) =>
-        "Restart the computer to finish. Secure Boot asks once whether to trust the module: in the blue screen that appears, choose Enroll MOK, Continue, Yes, "
-        + "type the password " + password + ", then Reboot. Snapshots of these sources start with the next backup after that.";
+        Tr.Format("Code_BackgroundBackup_RestartTheComputerToFinish", password);
 
     /// <summary>Linux only, and only with access on: the helper that uses the module is part of it.</summary>
     private async Task RefreshSnapshotModuleAsync()
@@ -172,10 +172,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
             });
             if (mok is not null && !available) { SnapshotModuleOffer = MokSteps(mok); CanInstallSnapshotModule = false; return; }
             if (available || sources.Count == 0 || !IsOn) { SnapshotModuleOffer = ""; CanInstallSnapshotModule = false; return; }
-            SnapshotModuleOffer = (sources.Count == 1 ? sources[0] + " is" : string.Join(", ", sources) + " are")
-                + " on ext4 or xfs without LVM, which Linux can't snapshot by itself, so files that change during a backup may be saved half-written. "
-                + "Veeam's open-source blksnap module adds snapshots to these disks, as Veeam's own backup agent does. "
-                + "Installing it adds DKMS, a compiler and this kernel's headers through your package manager, and rebuilds the module after each kernel update.";
+            SnapshotModuleOffer = Tr.Plural("Code_BackgroundBackup_BlksnapOffer", sources.Count, string.Join(", ", sources));
             CanInstallSnapshotModule = true;
         }
         catch (Exception ex) { AppLogger.For<BackgroundBackupViewModel>().Warning(ex, "Checking blksnap failed"); SnapshotModuleOffer = ""; CanInstallSnapshotModule = false; }
@@ -185,7 +182,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     private async Task InstallSnapshotModuleAsync()
     {
         _installingModule = true; CanInstallSnapshotModule = false; IsBusy = true; Error = "";
-        SnapshotModuleOffer = "Installing blksnap: enter your password when asked. Building the module takes a few minutes.";
+        SnapshotModuleOffer = Tr.Get("Code_BackgroundBackup_InstallingBlksnapEnterYourPassword");
         try
         {
             var outcome = await Services.Platform.Unix.BlksnapInstaller.InstallAsync();
@@ -196,7 +193,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
         catch (Exception ex)
         {
             AppLogger.For<BackgroundBackupViewModel>().Warning(ex, "Installing blksnap failed");
-            Error = "Snapshot support couldn't be installed: " + ex.Message;
+            Error = Tr.Format("Code_BackgroundBackup_SnapshotSupportCouldntBeInstalled", Tr.Shown(ex.Message));
             SnapshotModuleOffer = "";
         }
         finally
@@ -238,7 +235,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
         {
             outcome = await _setup.ApplyChangesQuietlyAsync();
             _applyFailure = outcome.Result == QuietApplyResult.Failed
-                ? outcome.Reason ?? "Your saved settings are kept. Try again." : null;
+                ? outcome.Reason ?? Tr.Get("Code_BackgroundBackup_YourSavedSettingsAreKept") : null;
         }
         catch (Exception ex) { _applyFailure = ex.Message; AppLogger.For<BackgroundBackupViewModel>().Warning(ex, "Applying saved settings to the background service failed"); }
         finally { LastQuietResult = outcome.Result; IsBusy = false; await RefreshAsync(); }
@@ -257,14 +254,14 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     {
         // The service gets this computer's key to the saved passwords: they
         // must be open here first (U153). Without a vault nothing is asked.
-        if (!await VaultGate.EnsureReadableAsync("The background service uses your saved passwords too."))
+        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_BackgroundBackup_TheBackgroundServiceUsesYour")))
         {
-            Error = "Administrator access wasn't set up: your saved passwords are locked.";
+            Error = Tr.Get("Code_BackgroundBackup_AdministratorAccessWasntSetUp");
             return;
         }
         IsBusy = true; Error = ""; ActionHint = ""; LastApplyCancelled = false; ++_generation;
-        Title = "Setting up…";
-        Detail = PromptStep + " to continue.";
+        Title = Tr.Get("Code_BackgroundBackup_SettingUp");
+        Detail = Tr.Format("Code_BackgroundBackup_ToContinue", PromptStep);
         try { await _setup.ApplyAsync(); }
         catch (OperationCanceledException ex) { Error = ex.Message; LastApplyCancelled = true; }
         catch (Exception ex) { Error = ex.Message; }
@@ -275,8 +272,8 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     private async Task RemoveAsync()
     {
         IsBusy = true; Error = ""; ++_generation;
-        Title = "Removing access…";
-        Detail = PromptStep + ". Your backups, history and sign-ins are kept.";
+        Title = Tr.Get("Code_BackgroundBackup_RemovingAccess");
+        Detail = Tr.Format("Code_BackgroundBackup_YourBackupsHistoryAndSign2", PromptStep);
         string? failure = null;
         try { await _setup.RemoveAsync(); }
         catch (Exception ex) { failure = ex.Message; }

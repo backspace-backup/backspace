@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 using Backspace.Models;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -56,7 +57,7 @@ public static class VerifyButtonLabel
     private sealed class Conv : IValueConverter
     {
         public object? Convert(object? v, Type t, object? p, CultureInfo c) =>
-            v is bool b && b ? "Verifying…" : "Verify";
+            v is bool b && b ? Tr.Get("Code_Converters_Verifying") : Tr.Get("Code_Converters_Verify");
         public object? ConvertBack(object? v, Type t, object? p, CultureInfo c) =>
             Avalonia.Data.BindingOperations.DoNothing;
     }
@@ -369,8 +370,8 @@ public static class MailProviderDisplay
     {
         public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
         {
-            MailProvider.Disabled => "Disabled",
-            MailProvider.Resend   => "Resend (recommended)",
+            MailProvider.Disabled => Tr.Get("Code_Converters_Disabled"),
+            MailProvider.Resend   => Tr.Get("Code_Converters_ResendRecommended"),
             MailProvider.Mailgun  => "Mailgun",
             _                     => value?.ToString() ?? "",
         };
@@ -459,8 +460,8 @@ public static class RunRecordRowText
             // test-restore activity.
             var kindPrefix = r.Kind switch
             {
-                RunKind.Restore     => "↺ Restore  ·  ",
-                RunKind.TestRestore => "✓ Restore check  ·  ",
+                RunKind.Restore     => Tr.Get("Code_Converters_Restore"),
+                RunKind.TestRestore => Tr.Get("Code_Converters_RestoreCheck"),
                 _                   => "",
             };
             // De-dupe: if the summary is empty, OR is just the status
@@ -478,12 +479,12 @@ public static class RunRecordRowText
                     || (string.Equals(status, "Skipped", StringComparison.OrdinalIgnoreCase)
                         && (summary.Contains("skipped", StringComparison.OrdinalIgnoreCase) || summary.StartsWith("Stopped", StringComparison.OrdinalIgnoreCase))));
             if (summary.Length == 0)
-                return $"{kindPrefix}{when}  ·  {status}";
+                return $"{kindPrefix}{when}  ·  {Tr.Shown(status)}";
             // When the summary already implies the status, prefer the
             // summary alone (it's the more descriptive of the two).
             if (summaryEchoesStatus)
-                return $"{kindPrefix}{when}  ·  {summary}";
-            return $"{kindPrefix}{when}  ·  {status}  ·  {summary}";
+                return $"{kindPrefix}{when}  ·  {Tr.Shown(summary)}";
+            return $"{kindPrefix}{when}  ·  {Tr.Shown(status)}  ·  {Tr.Shown(summary)}";
         }
         public object? ConvertBack(object? v, Type t, object? p, CultureInfo c)
             => Avalonia.Data.BindingOperations.DoNothing;

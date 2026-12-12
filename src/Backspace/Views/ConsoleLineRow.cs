@@ -11,6 +11,7 @@ using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Backspace.Services;
 using Backspace.ViewModels;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -25,9 +26,11 @@ namespace Backspace.Views;
 public sealed class ConsoleLineRow : Border
 {
     private readonly Border _rule = new() { Classes = { "ln-rule" }, IsVisible = false };
-    private readonly TextBlock _time = new() { Classes = { "ln-time" } };
-    private readonly TextBlock _text = new() { Classes = { "ln" }, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _subtitle = new() { Classes = { "ln-subtitle" }, IsVisible = false, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _time = Kept(new TextBlock { Classes = { "ln-time" } });
+    private readonly TextBlock _text = Kept(new TextBlock { Classes = { "ln" }, TextWrapping = TextWrapping.Wrap });
+    private readonly TextBlock _subtitle = Kept(new TextBlock { Classes = { "ln-subtitle" }, IsVisible = false, TextTrimming = TextTrimming.CharacterEllipsis });
+    // Log lines stay as written, for support (P011).
+    private static T Kept<T>(T block) where T : AvaloniaObject { Backspace.Localization.ShownText.SetKeep(block, true); return block; }
     private readonly Button _copy;
     private ConsoleLine? _line;
     private string? _kindClass;
@@ -38,11 +41,11 @@ public sealed class ConsoleLineRow : Border
         _copy = new Button
         {
             Classes = { "ghost", "console-action", "ln-copy" },
-            Content = "Copy",
+            Content = Tr.Get("Code_ConsoleLine_Copy"),
             IsVisible = false,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        ToolTip.SetTip(_copy, "Copy this part of the log");
+        ToolTip.SetTip(_copy, Tr.Get("Code_ConsoleLine_CopyThisPartOfThe"));
         _copy.Click += OnCopyClick;
         var grid = new Grid
         {

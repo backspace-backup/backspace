@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -46,7 +47,7 @@ public partial class DestructiveConfirmWindow : Window
         }
         else
         {
-            PromptLabel.Text = $"TYPE “{confirmString}” TO CONFIRM";
+            PromptLabel.Text = Tr.Format("Code_DestructiveConfirm_TYPETOCONFIRM", confirmString);
         }
 
         // Focus the right control on open: input box in confirm mode,
@@ -91,7 +92,7 @@ public partial class DestructiveConfirmWindow : Window
     /// </summary>
     public static System.Threading.Tasks.Task<bool> ShowConfirmAsync(
         Window owner, string title, string subtitle,
-        string confirmLabel = "OK", string cancelLabel = "Cancel")
+        string confirmLabel = "OK", string? cancelLabel = null)
     {
         var dlg = new DestructiveConfirmWindow(title, subtitle, confirmString: "", caseInsensitive: true);
         // Override the info-mode button setup: re-show Cancel, restore
@@ -100,7 +101,7 @@ public partial class DestructiveConfirmWindow : Window
         // existing info-mode wiring stays intact for the single-button
         // callers.
         dlg.CancelButton.IsVisible = true;
-        dlg.CancelButton.Content = cancelLabel;
+        dlg.CancelButton.Content = cancelLabel ?? Tr.Get("Code_DestructiveConfirm_Cancel");
         dlg.ProceedButton.Content = confirmLabel;
         // Confirm button stays styled as "primary" (not "danger") —
         // this is a "are you sure?" prompt, not an erase confirmation.

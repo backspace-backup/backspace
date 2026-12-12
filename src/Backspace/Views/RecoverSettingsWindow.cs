@@ -12,6 +12,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -137,24 +138,24 @@ internal sealed class RecoverSettingsWindow : Window
         Where.GoogleDrive => "Google Drive",
         Where.Dropbox => "Dropbox",
         Where.OneDrive => "OneDrive",
-        Where.OneDriveWork => "OneDrive for work or school",
-        Where.Folder => "a drive or folder",
-        _ => "S3-compatible storage",
+        Where.OneDriveWork => Tr.Get("Code_RecoverSettings_OneDriveForWorkOrSchool"),
+        Where.Folder => Tr.Get("Code_RecoverSettings_ADriveOrFolder"),
+        _ => Tr.Get("Code_RecoverSettings_S3CompatibleStorage"),
     };
 
     // ---- Step 1: where the backups are ----
 
     private void ShowWhere()
     {
-        Page("Get your backups back",
-            "Backspace keeps a copy of your settings with your backups. Choose where your backups are. Nothing changes until you've seen what comes back.",
+        Page(Tr.Get("Code_RecoverSettings_GetYourBackupsBack"),
+            Tr.Get("Code_RecoverSettings_BackspaceKeepsACopyOf"),
             Option("Icon.BrandGoogleDrive", "Google Drive", "", () => _ = SearchCloudAsync(Where.GoogleDrive)),
             Option("Icon.BrandDropbox", "Dropbox", "", () => _ = SearchCloudAsync(Where.Dropbox)),
             Option("Icon.BrandOneDrive", "OneDrive", "", () => _ = SearchCloudAsync(Where.OneDrive)),
-            Option("Icon.BrandOneDrive", "OneDrive for work or school", "", () => _ = SearchCloudAsync(Where.OneDriveWork)),
-            Option("Icon.HardDrive", "A drive or folder", "An external drive, a network share, or a folder on this computer.", () => _ = SearchFolderAsync()),
-            Option("Icon.Database", "S3-compatible storage", "Amazon S3, Backblaze B2, Cloudflare R2, Wasabi…", ShowS3),
-            Buttons(Plain("Cancel", () => Close(false))));
+            Option("Icon.BrandOneDrive", Tr.Get("Code_RecoverSettings_OneDriveForWorkOrSchool"), "", () => _ = SearchCloudAsync(Where.OneDriveWork)),
+            Option("Icon.HardDrive", Tr.Get("Code_RecoverSettings_ADriveOrFolder2"), Tr.Get("Code_RecoverSettings_AnExternalDriveANetwork"), () => _ = SearchFolderAsync()),
+            Option("Icon.Database", Tr.Get("Code_RecoverSettings_S3CompatibleStorage"), Tr.Get("Code_RecoverSettings_AmazonS3BackblazeB2Cloudflare"), ShowS3),
+            Buttons(Plain(Tr.Get("Code_RecoverSettings_Cancel"), () => Close(false))));
     }
 
     // ---- Step 2: the search ----
@@ -162,7 +163,7 @@ internal sealed class RecoverSettingsWindow : Window
     private void ShowSearching(string what)
     {
         var bar = new ProgressBar { IsIndeterminate = true, Height = 4 };
-        Page("Looking for your settings", what, bar, Buttons(Plain("Cancel", () => { _work?.Cancel(); ShowWhere(); })));
+        Page(Tr.Get("Code_RecoverSettings_LookingForYourSettings"), what, bar, Buttons(Plain(Tr.Get("Code_RecoverSettings_Cancel"), () => { _work?.Cancel(); ShowWhere(); })));
     }
 
     private CancellationToken Begin()
@@ -175,15 +176,15 @@ internal sealed class RecoverSettingsWindow : Window
     private async Task SearchCloudAsync(Where where)
     {
         var ct = Begin();
-        ShowSearching($"Sign in to {WhereName(where)} in your browser. Backspace only reads its own folder there.");
+        ShowSearching(Tr.Format("Code_RecoverSettings_SignInToInYour", WhereName(where)));
         IDisposable? lease = null;
         try
         {
             var (place, l, problem, kept) = await SignIn(where, ct);
             lease = l;
             if (ct.IsCancellationRequested) return;
-            if (place is null) { ShowNothing(where, problem ?? "The sign-in didn't finish."); return; }
-            ShowSearching($"Looking in Backspace's folder in {WhereName(where)}…");
+            if (place is null) { ShowNothing(where, problem ?? Tr.Get("Code_RecoverSettings_TheSignInDidntFinish")); return; }
+            ShowSearching(Tr.Format("Code_RecoverSettings_LookingInBackspacesFolderIn", WhereName(where)));
             var found = await Find(place, ct);
             if (ct.IsCancellationRequested) return;
             ShowFound(where, found, kept);
@@ -198,7 +199,7 @@ internal sealed class RecoverSettingsWindow : Window
         var folder = await PickFolder();
         if (folder is null) return;
         var ct = Begin();
-        ShowSearching($"Looking in {folder} and the folders inside it…");
+        ShowSearching(Tr.Format("Code_RecoverSettings_LookingInAndTheFolders", folder));
         try
         {
             var found = await Find(new SettingsRecoveryPlace(folder, Folder: folder), ct);
@@ -212,20 +213,20 @@ internal sealed class RecoverSettingsWindow : Window
     {
         TextBox Field(string name, string watermark, bool secret = false)
             => new() { Name = name, PlaceholderText = watermark, PasswordChar = secret ? '•' : default };
-        var endpoint = Field("S3Endpoint", "Endpoint, e.g. s3.eu-central-1.amazonaws.com");
-        var region = Field("S3Region", "Region (if your provider needs one)");
-        var bucket = Field("S3Bucket", "Bucket");
-        var access = Field("S3AccessKey", "Access key");
-        var secret = Field("S3SecretKey", "Secret key", secret: true);
+        var endpoint = Field("S3Endpoint", Tr.Get("Code_RecoverSettings_EndpointEGS3Eu"));
+        var region = Field("S3Region", Tr.Get("Code_RecoverSettings_RegionIfYourProviderNeeds"));
+        var bucket = Field("S3Bucket", Tr.Get("Code_RecoverSettings_Bucket"));
+        var access = Field("S3AccessKey", Tr.Get("Code_RecoverSettings_AccessKey"));
+        var secret = Field("S3SecretKey", Tr.Get("Code_RecoverSettings_SecretKey"), secret: true);
         var problem = Problem("S3Problem");
-        Page("S3-compatible storage", "The details your backups were set up with. Backspace looks through the whole bucket.",
+        Page(Tr.Get("Code_RecoverSettings_S3CompatibleStorage"), Tr.Get("Code_RecoverSettings_TheDetailsYourBackupsWere"),
             endpoint, region, bucket, access, secret, problem,
-            Buttons(Plain("Back", ShowWhere), Plain("Look for my settings", () =>
+            Buttons(Plain(Tr.Get("Code_RecoverSettings_Back"), ShowWhere), Plain(Tr.Get("Code_RecoverSettings_LookForMySettings"), () =>
             {
                 if (string.IsNullOrWhiteSpace(endpoint.Text) || string.IsNullOrWhiteSpace(bucket.Text)
                     || string.IsNullOrWhiteSpace(access.Text) || string.IsNullOrWhiteSpace(secret.Text))
                 {
-                    problem.Text = "Fill in the endpoint, the bucket and both keys.";
+                    problem.Text = Tr.Get("Code_RecoverSettings_FillInTheEndpointThe");
                     problem.IsVisible = true;
                     return;
                 }
@@ -237,7 +238,7 @@ internal sealed class RecoverSettingsWindow : Window
     private async Task SearchPlaceAsync(Where where, SettingsRecoveryPlace place, SettingsRecovery.SignIn? kept)
     {
         var ct = Begin();
-        ShowSearching($"Looking in {place.Display}…");
+        ShowSearching(Tr.Format("Code_RecoverSettings_LookingIn", place.Display));
         try
         {
             var found = await Find(place, ct);
@@ -253,11 +254,10 @@ internal sealed class RecoverSettingsWindow : Window
     {
         var lines = new List<Control>();
         if (problem is not null) { var p = Problem("SearchProblem"); p.Text = problem; p.IsVisible = true; lines.Add(p); }
-        lines.Add(Quiet("A copy is kept after each backup, from Backspace 1.6.1 on. "
-            + "Backups saved elsewhere? Choose another place. Otherwise, set up a backup and connect its destination again: your earlier backups are there to restore."));
-        lines.Add(Buttons(Plain("Choose another place", ShowWhere), Plain("Close", () => Close(false))));
-        Page(problem is null ? "No settings found there" : "Backspace couldn't look there",
-            problem is null ? $"Backspace found no settings copy in {(folder ?? WhereName(where))}." : null, lines.ToArray());
+        lines.Add(Quiet(Tr.Get("Code_RecoverSettings_ACopyIsKeptAfter")));
+        lines.Add(Buttons(Plain(Tr.Get("Code_RecoverSettings_ChooseAnotherPlace"), ShowWhere), Plain(Tr.Get("Code_RecoverSettings_Close"), () => Close(false))));
+        Page(problem is null ? Tr.Get("Code_RecoverSettings_NoSettingsFoundThere") : Tr.Get("Code_RecoverSettings_BackspaceCouldntLookThere"),
+            problem is null ? Tr.Format("Code_RecoverSettings_BackspaceFoundNoSettingsCopy", (folder ?? WhereName(where))) : null, lines.ToArray());
     }
 
     // ---- Step 3: which settings, and the backups' password if they have one ----
@@ -272,13 +272,13 @@ internal sealed class RecoverSettingsWindow : Window
         if (found.Count == 1 && !found[0].Header.NeedsBackupsPassword)
         {
             if (TryOpen(found[0], null, out var only, out var onlyProblem)) ShowSummary(only!, kept, ShowWhere);
-            else Page("These settings can't be read", onlyProblem, Buttons(Plain("Back", ShowWhere)));
+            else Page(Tr.Get("Code_RecoverSettings_TheseSettingsCantBeRead"), onlyProblem, Buttons(Plain(Tr.Get("Code_RecoverSettings_Back"), ShowWhere)));
             return;
         }
         var radios = new List<(RadioButton Radio, SettingsRecovery.Found Copy)>();
         var list = new StackPanel { Spacing = 8 };
-        var password = new TextBox { Name = "BackupsPassword", PasswordChar = '•', PlaceholderText = "Password of these backups" };
-        var hint = Quiet("The password chosen for these backups when they were set up. It's needed to restore them anyway; no other password is asked.", 12);
+        var password = new TextBox { Name = "BackupsPassword", PasswordChar = '•', PlaceholderText = Tr.Get("Code_RecoverSettings_PasswordOfTheseBackups") };
+        var hint = Quiet(Tr.Get("Code_RecoverSettings_ThePasswordChosenForThese"), 12);
         var passwordPanel = new StackPanel { Spacing = 6, Children = { password, hint } };
         var problem = Problem("PasswordProblem");
         SettingsRecovery.Found Chosen() => radios.First(r => r.Radio.IsChecked == true).Copy;
@@ -295,8 +295,8 @@ internal sealed class RecoverSettingsWindow : Window
                     Spacing = 1,
                     Children =
                     {
-                        Text($"Settings from {(h.Computer.Length > 0 ? h.Computer : "a computer")}", "body"),
-                        Quiet($"Saved {SavedLabel(h.SavedUtc)} · {(h.Backups == 1 ? "1 backup" : $"{h.Backups} backups")} · {copy.RelativePath}", 12),
+                        Text(Tr.Format("Code_RecoverSettings_SettingsFrom", (h.Computer.Length > 0 ? h.Computer : Tr.Get("Code_RecoverSettings_AComputer"))), "body"),
+                        Quiet(Tr.Format("Code_RecoverSettings_Saved", SavedLabel(h.SavedUtc), (Tr.Plural("Code_RecoverSettings_Backups", h.Backups)), copy.RelativePath), 12),
                     },
                 },
             };
@@ -314,7 +314,7 @@ internal sealed class RecoverSettingsWindow : Window
                 else { problem.Text = why; problem.IsVisible = true; }
                 return;
             }
-            if (typed.Length == 0) { problem.Text = "Type the password of these backups."; problem.IsVisible = true; return; }
+            if (typed.Length == 0) { problem.Text = Tr.Get("Code_RecoverSettings_TypeThePasswordOfThese"); problem.IsVisible = true; return; }
             // The chosen settings first; a password that opens another
             // computer's instead goes on with those, named on the next page.
             string? damaged = null;
@@ -323,15 +323,14 @@ internal sealed class RecoverSettingsWindow : Window
                 if (TryOpen(copy, typed, out var opened, out var why)) { ShowSummary(opened!, kept, () => ShowFound(where, found, kept, folder)); return; }
                 if (copy == chosen) damaged = why;
             }
-            problem.Text = damaged ?? $"This password doesn't open the settings from {chosen.Header.Computer}. Type the password of the backups kept here.";
+            problem.Text = damaged ?? Tr.Format("Code_RecoverSettings_ThisPasswordDoesntOpenThe", chosen.Header.Computer);
             problem.IsVisible = true;
         }
         password.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Open(); };
         Refresh(found[0]);
-        Page(found.Count == 1 ? "Your settings are there" : "Choose your settings",
-            found.Count == 1 ? "These backups have a password: Backspace needs it to read the settings kept with them."
-                : "Several computers keep settings there. Choose the one whose backups you want.",
-            list, passwordPanel, problem, Buttons(Plain("Back", ShowWhere), Plain("Open", Open, primary: true)));
+        Page(Tr.Plural("Code_RecoverSettings_ChooseYourSettings", found.Count),
+            Tr.Plural("Code_RecoverSettings_SeveralComputersKeepSettingsThere", found.Count),
+            list, passwordPanel, problem, Buttons(Plain(Tr.Get("Code_RecoverSettings_Back"), ShowWhere), Plain(Tr.Get("Code_RecoverSettings_Open"), Open, primary: true)));
     }
 
     /// <summary>Opens a copy; false with the reason shown (wrong password: no reason).</summary>
@@ -351,7 +350,7 @@ internal sealed class RecoverSettingsWindow : Window
         try { summary = SettingsRecovery.Describe(opened); }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or System.IO.IOException)
         {
-            Page("These settings can't be read", ex.Message, Buttons(Plain("Back", back)));
+            Page(Tr.Get("Code_RecoverSettings_TheseSettingsCantBeRead"), ex.Message, Buttons(Plain(Tr.Get("Code_RecoverSettings_Back"), back)));
             return;
         }
         static string Names(IReadOnlyList<string> names) => names.Count == 0 ? "none" : string.Join(", ", names);
@@ -360,9 +359,9 @@ internal sealed class RecoverSettingsWindow : Window
             Spacing = 6,
             Children =
             {
-                Text($"Backups: {Names(summary.Backups)}", "body"),
-                Text($"Destinations: {Names(summary.Destinations)}", "body"),
-                Quiet("With their options. Each backup's history is read again from the backups themselves.", 12),
+                Text(Tr.Format("Code_RecoverSettings_Backups", Names(summary.Backups)), "body"),
+                Text(Tr.Format("Code_RecoverSettings_Destinations", Names(summary.Destinations)), "body"),
+                Quiet(Tr.Get("Code_RecoverSettings_WithTheirOptionsEachBackups"), 12),
             },
         };
         var card = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 12), Child = what };
@@ -377,39 +376,38 @@ internal sealed class RecoverSettingsWindow : Window
             foreach (var line in summary.AskedLater) later.Children.Add(Quiet("•  " + line, 12));
             if (opened.Header.HasSavedPasswords)
             {
-                saved = new TextBox { Name = "SavedPasswordsPassword", PasswordChar = '•', PlaceholderText = "Saved-passwords password (optional)" };
-                body.Add(Text("Your other sign-ins and passwords", "body"));
-                body.Add(Quiet("If you remember the password of Backspace's saved passwords, type it to bring them all back now. "
-                    + "Otherwise leave it empty: Backspace asks for each of these the first time it's needed.", 12));
+                saved = new TextBox { Name = "SavedPasswordsPassword", PasswordChar = '•', PlaceholderText = Tr.Get("Code_RecoverSettings_SavedPasswordsPasswordOptional") };
+                body.Add(Text(Tr.Get("Code_RecoverSettings_YourOtherSignInsAnd"), "body"));
+                body.Add(Quiet(Tr.Get("Code_RecoverSettings_IfYouRememberThePassword"), 12));
                 body.Add(later);
                 body.Add(saved);
             }
             else
             {
-                body.Add(Quiet("Backspace asks for these the first time they're needed:", 12));
+                body.Add(Quiet(Tr.Get("Code_RecoverSettings_BackspaceAsksForTheseThe"), 12));
                 body.Add(later);
             }
         }
-        body.Add(Quiet($"Nothing runs yet. Next, you choose whether this computer only gets files back, or backs up from now on instead of {summary.Computer}."));
+        body.Add(Quiet(Tr.Format("Code_RecoverSettings_NothingRunsYetNextYou", summary.Computer)));
         CheckBox? replace = null;
         if (_current.Backups.Count > 0 || _current.Destinations.Count > 0)
         {
             replace = new CheckBox
             {
                 Name = "ReplaceCurrent",
-                Content = Text($"Replace this computer's settings ({(_current.Backups.Count == 1 ? "1 backup" : $"{_current.Backups.Count} backups")}). They're kept in the Backspace folder, beside the new ones.", "body"),
+                Content = Text(Tr.Format("Code_RecoverSettings_ReplaceThisComputersSettingsTheyre", (Tr.Plural("Code_RecoverSettings_Backups", _current.Backups.Count))), "body"),
             };
             body.Add(replace);
         }
         var problem = Problem("ApplyProblem");
         body.Add(problem);
         var busy = false;
-        body.Add(Buttons(Plain("Back", back), Plain("Bring back these settings", async () =>
+        body.Add(Buttons(Plain(Tr.Get("Code_RecoverSettings_Back"), back), Plain(Tr.Get("Code_RecoverSettings_BringBackTheseSettings"), async () =>
         {
             if (busy) return;
             if (replace is { IsChecked: not true })
             {
-                problem.Text = "Tick the box to replace this computer's settings, or go back.";
+                problem.Text = Tr.Get("Code_RecoverSettings_TickTheBoxToReplace");
                 problem.IsVisible = true;
                 return;
             }
@@ -418,7 +416,7 @@ internal sealed class RecoverSettingsWindow : Window
             try { done = await Apply(opened, saved?.Text is { Length: > 0 } t ? t : null, kept); }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                problem.Text = "The settings couldn't be put in place: " + ex.Message;
+                problem.Text = Tr.Format("Code_RecoverSettings_TheSettingsCouldntBePut", Tr.Shown(ex.Message));
                 problem.IsVisible = true;
                 return;
             }
@@ -427,15 +425,15 @@ internal sealed class RecoverSettingsWindow : Window
             {
                 case SettingsRecovery.Applied.Done: Close(true); return;
                 case SettingsRecovery.Applied.WrongSavedPasswordsPassword:
-                    problem.Text = "That isn't the saved-passwords password. Check it, or leave it empty to go on without it.";
+                    problem.Text = Tr.Get("Code_RecoverSettings_ThatIsntTheSavedPasswords");
                     break;
                 default:
-                    problem.Text = $"Backspace needs its saved passwords to keep the password and sign-in of {summary.FoundAt?.Name}. Choose a password for them (or none) to go on.";
+                    problem.Text = Tr.Format("Code_RecoverSettings_BackspaceNeedsItsSavedPasswords", summary.FoundAt?.Name);
                     break;
             }
             problem.IsVisible = true;
         }, primary: true)));
-        Page($"Settings from {summary.Computer}", $"Saved {SavedLabel(summary.SavedUtc)}.", body.ToArray());
+        Page(Tr.Format("Code_RecoverSettings_SettingsFrom", summary.Computer), Tr.Format("Code_RecoverSettings_Saved2", SavedLabel(summary.SavedUtc)), body.ToArray());
     }
 
     /// <summary>True once settings were brought back.</summary>
@@ -445,7 +443,7 @@ internal sealed class RecoverSettingsWindow : Window
 
     private async Task<string?> PickFolderAsync()
     {
-        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Where are your backups?", AllowMultiple = false });
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = Tr.Get("Code_RecoverSettings_WhereAreYourBackups"), AllowMultiple = false });
         return picked.FirstOrDefault()?.TryGetLocalPath();
     }
 
@@ -460,7 +458,7 @@ internal sealed class RecoverSettingsWindow : Window
         };
         await EngineInstallation.EnsureAsync(null, ct);
         var provider = Services.OAuth.OAuthProviderFactory.For(kind, _current, ServiceLocator.Secrets.Get);
-        if (provider is null) return (null, null, $"Signing in to {WhereName(where)} isn't available in this version.", null);
+        if (provider is null) return (null, null, Tr.Format("Code_RecoverSettings_SigningInToIsntAvailable", WhereName(where)), null);
         var result = await ServiceLocator.OAuthFlow.RunAsync(provider, ct);
         if (!result.Succeeded || string.IsNullOrWhiteSpace(result.TokenJson)) return (null, null, result.Message, null);
         Services.OAuth.OneDriveIdentity? oneDrive = null;

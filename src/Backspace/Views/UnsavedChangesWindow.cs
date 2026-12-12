@@ -2,6 +2,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -22,9 +23,9 @@ internal sealed class UnsavedChangesWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("BS.Brush.BgBase");
 
-        var heading = new TextBlock { Name = "Heading", Text = "Save your changes?", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var heading = new TextBlock { Name = "Heading", Text = Tr.Get("Code_UnsavedChanges_SaveYourChanges"), TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         heading.Classes.Add("card-title");
-        var text = new TextBlock { Text = $"You changed {what}. Closing without saving discards these changes.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var text = new TextBlock { Text = Tr.Format("Code_UnsavedChanges_YouChangedClosingWithoutSaving", what), TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         text.Classes.Add("body");
 
         Button Make(string name, string label, string style, Choice choice)
@@ -34,10 +35,10 @@ internal sealed class UnsavedChangesWindow : Window
             button.Click += (_, _) => { _choice = choice; Close(); };
             return button;
         }
-        var keep = Make("KeepEditingButton", "Keep editing", "ghost", Choice.KeepEditing);
+        var keep = Make("KeepEditingButton", Tr.Get("Code_UnsavedChanges_KeepEditing"), "ghost", Choice.KeepEditing);
         keep.IsCancel = true;
-        var discard = Make("DiscardButton", "Don't save", "ghost", Choice.Discard);
-        var save = Make("SaveButton", "Save", "primary", Choice.Save);
+        var discard = Make("DiscardButton", Tr.Get("Code_UnsavedChanges_DontSave"), "ghost", Choice.Discard);
+        var save = Make("SaveButton", Tr.Get("Code_UnsavedChanges_Save"), "primary", Choice.Save);
         save.IsDefault = true;
 
         Content = new StackPanel
