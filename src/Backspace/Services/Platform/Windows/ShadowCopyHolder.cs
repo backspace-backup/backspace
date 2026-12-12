@@ -28,6 +28,20 @@ internal static class ShadowCopyHolder
     /// deadline for it is <see cref="VssSnapshotGate.ResticTimeout"/>).</summary>
     internal static TimeSpan MakeTimeout = TimeSpan.FromMinutes(30);
 
+    /// <summary>The shadow copy's root folder is there. Not Directory.Exists:
+    /// .NET drops the final backslash, which turns
+    /// \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyN\ into the device
+    /// itself, never a folder, so every shadow copy looked gone and none was
+    /// shared (the installed-service test on GitHub, 12 December 2026).</summary>
+    internal static bool RootExists(string device)
+    {
+        var attributes = GetFileAttributesW(device.TrimEnd('\\') + "\\");
+        return attributes != uint.MaxValue && (attributes & 0x10 /* FILE_ATTRIBUTE_DIRECTORY */) != 0;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFileAttributesW(string path);
+
     internal sealed class Answer
     {
         public string? Device { get; set; }
@@ -93,7 +107,7 @@ internal static class ShadowCopyHolder
         {
             get
             {
-                try { return !_process.HasExited && Directory.Exists(Device + "\\"); }
+                try { return !_process.HasExited && RootExists(Device); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
             }
         }

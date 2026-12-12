@@ -123,6 +123,26 @@ public sealed class SharedShadowCopiesTests
         Assert.Single(maker.Made);
     }
 
+    /// <summary>A device's root folder, as a shadow copy's is named, is seen
+    /// there. Directory.Exists says no to every one (it drops the final
+    /// backslash), so the real service never shared a shadow copy: the fakes
+    /// above say "usable" themselves and couldn't show it (installed-service
+    /// test on GitHub, 12 December 2026).</summary>
+    [Fact]
+    public void A_shadow_copys_root_is_seen_where_Directory_Exists_says_no()
+    {
+        PlatformTest.WindowsOnly("shadow copies");
+        var name = new System.Text.StringBuilder(260);
+        Assert.NotEqual(0u, QueryDosDeviceW(Path.GetPathRoot(Environment.SystemDirectory)!.TrimEnd('\\'), name, 260));
+        var device = @"\\?\GLOBALROOT" + name;   // \\?\GLOBALROOT\Device\HarddiskVolumeN, like a shadow copy's
+        Assert.True(ShadowCopyHolder.RootExists(device));
+        Assert.True(ShadowCopyHolder.RootExists(device + @"\"));
+        Assert.False(ShadowCopyHolder.RootExists(@"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy987654"));
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern uint QueryDosDeviceW(string device, System.Text.StringBuilder target, int max);
+
     [Fact]
     public void A_source_is_found_on_its_drive_and_in_the_shadow_copy()
     {
@@ -342,9 +362,9 @@ public sealed class SharedShadowCopiesTests
             Assert.Equal(new[] { rig.Source.TrimEnd('\\') }, snapshot.GetProperty("paths").EnumerateArray().Select(p => p.GetString()).ToArray());
             // Let go by the last backup reading it: the holder ends and Windows removes it.
             var deadline = DateTime.UtcNow.AddSeconds(60);
-            while ((pool.Count > 0 || Directory.Exists(device + @"\")) && DateTime.UtcNow < deadline) await Task.Delay(250, Ct);
+            while ((pool.Count > 0 || ShadowCopyHolder.RootExists(device)) && DateTime.UtcNow < deadline) await Task.Delay(250, Ct);
             Assert.Equal(0, pool.Count);
-            Assert.False(Directory.Exists(device + @"\"), device + " is still there");
+            Assert.False(ShadowCopyHolder.RootExists(device), device + " is still there");
         }
         finally
         {
