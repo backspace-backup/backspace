@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/backspace-backup/backspace/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/backspace-backup/backspace?style=flat-square&color=0061FF"></a>
   <a href="LICENSE"><img alt="License: BSD-2-Clause" src="https://img.shields.io/badge/license-BSD--2--Clause-0061FF?style=flat-square"></a>
-  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-0061FF?style=flat-square">
+  <img alt="Windows 11: stable" src="https://img.shields.io/badge/Windows%2011-stable-0061FF?style=flat-square">
   <img alt="Linux and macOS: beta" src="https://img.shields.io/badge/Linux%20%26%20macOS-beta-F59E0B?style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square">
   <a href="https://restic.net"><img alt="Powered by restic" src="https://img.shields.io/badge/powered%20by-restic-2E7D32?style=flat-square"></a>
@@ -191,7 +191,7 @@ virtual machine, have been run on earlier builds.
 
 | | |
 |---|---|
-| **Windows 11** | Supported and tested |
+| **Windows 11** | Stable: supported, tested, and running real backups every day |
 | **Windows 10** | Not tested yet |
 | **Linux, macOS** | Beta. The automated test suite runs on both after every change. Every feature works there too ([what differs](docs/PLATFORM-PARITY.md)). We're looking for early testers: [download it](https://github.com/backspace-backup/backspace/releases/latest) (Linux x64 or ARM, Mac with Apple silicon or Intel; on a Mac, the first time, right-click Backspace and choose Open), try your own backups and restores, and [open an issue](https://github.com/backspace-backup/backspace/issues) with what works and what doesn't |
 | **OneDrive for Business** | Not supported yet |
