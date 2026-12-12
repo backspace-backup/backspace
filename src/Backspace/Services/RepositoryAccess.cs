@@ -459,10 +459,14 @@ internal sealed class RepositoryAccess : IDisposable
             if (_waiting?.Name == name) continue;
             var probe = new CrossProcessGate(name);
             if (TryTake(probe)) { probe.Dispose(); continue; }
-            return CrossProcessGate.Holders.Read(name) ?? "another backup";
+            return CrossProcessGate.Holders.Read(name) ?? UnnamedBackup;
         }
         return null;
     }
+
+    /// <summary>A waiting backup whose name is not written yet: its gate is
+    /// taken a moment before its name is saved beside it.</summary>
+    internal const string UnnamedBackup = "another backup";
 
     /// <summary>The backup this check gave way to, once it has (U267).</summary>
     internal string? GaveWayTo { get; private set; }
@@ -479,10 +483,15 @@ internal sealed class RepositoryAccess : IDisposable
         {
             try
             {
+                // A backup seen before its name is saved is named on the next
+                // look; one that stays unnamed (a name that could not be
+                // saved) is still given way to then (U331).
+                var unnamed = false;
                 while (!stop.IsCancellationRequested)
                 {
                     await Task.Delay(GiveWayPoll, stop.Token).ConfigureAwait(false);
-                    if (_disposed || stop.IsCancellationRequested || WaitingBackup() is not { } who) continue;
+                    if (_disposed || stop.IsCancellationRequested || WaitingBackup() is not { } who) { unnamed = false; continue; }
+                    if (who == UnnamedBackup && !unnamed) { unnamed = true; continue; }
                     GaveWayTo = who;
                     AppLogger.For<RepositoryAccess>().Information("{Holder} gives way to {Backup}'s backup on «{Destination}»", _holder, who, _destination);
                     try { run.Cancel(); } catch (ObjectDisposedException) { }

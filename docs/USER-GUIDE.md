@@ -19,6 +19,7 @@ of Backspace behaves, including its limits.
 - [App updates](#app-updates)
 - [Portability](#portability)
 - [When the recommended lists change](#when-the-recommended-lists-change)
+- [Language](#language)
 - [Command line](#command-line)
 
 ## Saving changes
@@ -1672,6 +1673,17 @@ stays hidden: neither automatic updates nor ticking its group again
 bring it back. Hidden suggestions are counted below the list; **Show hidden
 suggestions** lists them again, unticked. A hidden suggestion that Backspace
 no longer recommends is dropped, so it never comes back.
+
+## Language
+
+The window is in English, French, Spanish, Italian, German or Brazilian
+Portuguese. It follows the computer's language (a computer set to
+Portuguese from Portugal gets Brazilian Portuguese), and English for any
+other. **Settings > Appearance > Language** picks one instead; the change
+shows the next time Backspace starts. Only the texts change: dates, times
+and numbers keep the computer's format. Logs and the commands for scripts
+stay in English, so anyone helping you can read them; emails are written in
+the language set when they are sent.
 
 ## Command line
 
