@@ -725,7 +725,13 @@
                       <StackPanel Grid.Column="0" Spacing="6">
                         <TextBlock Classes="label-caps" Text="{l:Tr BackupEditorWindow_Frequency}"/>
                         <ComboBox ItemsSource="{Binding AvailableFrequencies}" SelectedItem="{Binding Frequency}"
-                                  HorizontalAlignment="Stretch"/>
+                                  HorizontalAlignment="Stretch">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                              <TextBlock Text="{Binding ., Converter={x:Static l:ShownConverter.Instance}}"/>
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
                       </StackPanel>
                       <StackPanel Grid.Column="2" Spacing="6">
                         <TextBlock Classes="label-caps" Text="{l:Tr BackupEditorWindow_TimeOfDay}"/>
@@ -874,7 +880,7 @@
                                 </StackPanel>
                                 <Button Grid.Column="1" Classes="ghost" Content="{l:Tr BackupEditorWindow_Remove}" VerticalAlignment="Top"
                                         Command="{Binding RemoveCommand}"
-                                        AutomationProperties.Name="{Binding Title, StringFormat='Remove {0}'}"/>
+                                        AutomationProperties.Name="{Binding Title, StringFormat={l:Tr BackupEditorWindow_Remove0}}"/>
                               </Grid>
                               <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" FontSize="13"
                                          Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
@@ -1002,7 +1008,7 @@
                     <TextBlock Classes="helper" Margin="0" TextWrapping="Wrap"
                                Text="{l:Tr BackupEditorWindow_BackspaceSRecommendedExclusionsChanged}"/>
                     <StackPanel IsVisible="{Binding HasRecommendedAdditions}" Spacing="2">
-                      <TextBlock Classes="label-caps" Text="{Binding RecommendedAdditions.Count, StringFormat='TO ADD ({0})'}"/>
+                      <TextBlock Classes="label-caps" Text="{Binding RecommendedAdditions.Count, StringFormat={l:Tr BackupEditorWindow_ToAdd0}}"/>
                       <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding RecommendedAdditions}">
                           <ItemsControl.ItemTemplate>
@@ -1022,7 +1028,7 @@
                       </ScrollViewer>
                     </StackPanel>
                     <StackPanel IsVisible="{Binding HasRecommendedRemovals}" Spacing="2">
-                      <TextBlock Classes="label-caps" Text="{Binding RecommendedRemovals.Count, StringFormat='TO REMOVE ({0})'}"/>
+                      <TextBlock Classes="label-caps" Text="{Binding RecommendedRemovals.Count, StringFormat={l:Tr BackupEditorWindow_ToRemove0}}"/>
                       <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding RecommendedRemovals}">
                           <ItemsControl.ItemTemplate>

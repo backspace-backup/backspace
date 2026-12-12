@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -44,7 +45,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     // instead of element-name binding, so the ScrollViewer reliably
     // includes the toggle row in its measured content extent). ----
     [ObservableProperty] private bool _isOptionsOpen;
-    public string OptionsToggleLabel => IsOptionsOpen ? "Hide options" : "Show options";
+    public string OptionsToggleLabel => IsOptionsOpen ? Tr.Get("Code_DestinationEditor_HideOptions") : Tr.Get("Code_DestinationEditor_ShowOptions");
     partial void OnIsOptionsOpenChanged(bool value) => OnPropertyChanged(nameof(OptionsToggleLabel));
 
     [RelayCommand] private void ToggleOptions() => IsOptionsOpen = !IsOptionsOpen;
@@ -142,8 +143,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// they don't need to re-paste just to edit other fields.</summary>
     public string TokenInputWatermark =>
         Working.LastTokenValidatedUtc is not null
-            ? "Token on file; paste a new one only if you want to replace it"
-            : "Paste the token from the browser here";
+            ? Tr.Get("Code_DestinationEditor_TokenOnFilePasteA")
+            : Tr.Get("Code_DestinationEditor_PasteTheTokenFromThe");
 
     /// <summary>Watermark for the storage-password TextBox.
     /// For an already-encrypted destination the field is DISABLED (see
@@ -154,7 +155,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     public string StoragePasswordWatermark =>
         StoragePasswordIsLocked
             ? "••••••••••••••"
-            : StoragePasswordMissing ? "The password of its backups" : "Leave blank to generate one on save";
+            : StoragePasswordMissing ? Tr.Get("Code_DestinationEditor_ThePasswordOfItsBackups") : Tr.Get("Code_DestinationEditor_LeaveBlankToGenerateOne");
 
     /// <summary>An existing encrypted destination whose password isn't in
     /// the saved passwords on this computer (settings brought back without
@@ -234,26 +235,26 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     public string OAuthScopeExplanation => Kind switch
     {
         DestinationKind.DropboxAppScoped =>
-            "Backspace will only see the Apps/Backspace folder in your Dropbox, not your personal files.",
+            Tr.Get("Code_DestinationEditor_BackspaceWillOnlySeeThe"),
         DestinationKind.DropboxFullAccess =>
-            "Backspace will have access to your entire Dropbox. Only use this if you're backing up Dropbox-wide paths.",
+            Tr.Get("Code_DestinationEditor_BackspaceWillHaveAccessTo"),
         DestinationKind.OneDrivePersonal =>
-            "Backspace can only access its own folder in Apps/Backspace on your OneDrive.",
+            Tr.Get("Code_DestinationEditor_BackspaceCanOnlyAccessIts"),
         DestinationKind.OneDriveBusiness =>
-            "Backspace can only access its own app folder on your work or school OneDrive.",
+            Tr.Get("Code_DestinationEditor_BackspaceCanOnlyAccessIts2"),
         DestinationKind.GoogleDrive =>
-            "Backspace can only access its private app-data folder. Google hides this folder from the Drive file list; browse and restore your backups in Backspace.",
+            Tr.Get("Code_DestinationEditor_BackspaceCanOnlyAccessIts3"),
         _ => "",
     };
 
     public string OAuthConnectButtonText => Kind switch
     {
-        DestinationKind.DropboxAppScoped  => "Connect to Dropbox (app folder)",
-        DestinationKind.DropboxFullAccess => "Connect to Dropbox (full access)",
-        DestinationKind.OneDrivePersonal  => "Connect to OneDrive",
-        DestinationKind.OneDriveBusiness  => "Connect to OneDrive for Business",
-        DestinationKind.GoogleDrive       => "Connect to Google Drive",
-        _ => "Connect",
+        DestinationKind.DropboxAppScoped  => Tr.Get("Code_DestinationEditor_ConnectToDropboxAppFolder"),
+        DestinationKind.DropboxFullAccess => Tr.Get("Code_DestinationEditor_ConnectToDropboxFullAccess"),
+        DestinationKind.OneDrivePersonal  => Tr.Get("Code_DestinationEditor_ConnectToOneDrive"),
+        DestinationKind.OneDriveBusiness  => Tr.Get("Code_DestinationEditor_ConnectToOneDriveForBusiness"),
+        DestinationKind.GoogleDrive       => Tr.Get("Code_DestinationEditor_ConnectToGoogleDrive"),
+        _ => Tr.Get("Code_DestinationEditor_Connect"),
     };
 
     private CancellationTokenSource? _validationCts;
@@ -264,8 +265,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     private readonly bool _originalCloudAppFolderOnly;
     private readonly string? _originalCloudAccountId;
     private readonly string? _originalCloudAccountEmail;
-    private const string LegacyCloudConnectionMessage =
-        "This destination uses an older cloud connection. Create a new destination for Backspace's app folder. Your existing backups will stay where they are.";
+    private static string LegacyCloudConnectionMessage =>
+        Tr.Get("Code_DestinationEditor_ThisDestinationUsesAnOlder");
     private bool HasLegacyCloudConnection => Kind is { } kind
         && Services.OAuth.CloudFolderAccess.AppliesTo(kind)
         && !_originalCloudAppFolderOnly && !string.IsNullOrWhiteSpace(Working.OAuthTokenRef);
@@ -302,7 +303,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     public bool ShowNetworkPath => Kind == DestinationKind.NetworkShare;
     public bool ShowNetworkCreds => Kind == DestinationKind.NetworkShare;
 
-    public string NetworkUsernameLabel => BackgroundServiceActive() ? "USERNAME" : "USERNAME (OPTIONAL)";
+    public string NetworkUsernameLabel => BackgroundServiceActive() ? Tr.Get("Code_DestinationEditor_USERNAME") : Tr.Get("Code_DestinationEditor_USERNAMEOPTIONAL");
 
     /// <summary>Test seam for whether this copy's background service is set up.</summary>
     internal static Func<bool>? BackgroundServiceActiveOverride { get; set; }
@@ -319,7 +320,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         return false;
     }
     /// <summary>Says a password is already saved; leaving the box empty keeps it.</summary>
-    public string NetworkPasswordWatermark => string.IsNullOrEmpty(Working.NetworkPasswordRef) ? "" : "Saved; type to replace";
+    public string NetworkPasswordWatermark => string.IsNullOrEmpty(Working.NetworkPasswordRef) ? "" : Tr.Get("Code_DestinationEditor_SavedTypeToReplace");
     /// <summary>
     /// Expected-drive-letter + expected-volume-label only meaningfully
     /// apply to ExternalDrive destinations — a removable drive can land
@@ -361,10 +362,10 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// drive is known by its name (U341).</summary>
     public static bool UsesDriveLetters => OperatingSystem.IsWindows();
     public static string VolumeMatchHelp => UsesDriveLetters
-        ? "How Backspace recognises this drive. The drive's name is enough: Windows can give a removable drive a different letter each time. Add a letter only to require both. Picking a folder fills in its drive's name."
+        ? Tr.Get("Code_DestinationEditor_HowBackspaceRecognisesThisDrive")
         : OperatingSystem.IsMacOS()
-            ? "How Backspace recognises this drive: by its name, as Finder shows it under Locations. Picking a folder fills it in. Backups wait while the drive isn't plugged in."
-            : "How Backspace recognises this drive: by its name, wherever the system mounts it (/media, /run/media or /mnt). Picking a folder fills it in. Backups wait while the drive isn't plugged in.";
+            ? Tr.Get("Code_DestinationEditor_HowBackspaceRecognisesThisDrive2")
+            : Tr.Get("Code_DestinationEditor_HowBackspaceRecognisesThisDrive3");
 
     /// <summary>"M:\" for a letter typed as m, M:, M:\ or M; null without one.</summary>
     private string? LetterRoot()
@@ -411,7 +412,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         {
             if (LetterRoot() is { } letter && !string.Equals(letter, root, StringComparison.OrdinalIgnoreCase))
             {
-                PathError = $"This folder is on {root.TrimEnd('\\')}, but the drive's letter is set to {letter.TrimEnd('\\')}. Enter a folder on {letter.TrimEnd('\\')}, or clear the letter.";
+                PathError = Tr.Format("Code_DestinationEditor_ThisFolderIsOnBut", root.TrimEnd('\\'), letter.TrimEnd('\\'), letter.TrimEnd('\\'));
                 return;
             }
             _driveRoot = root;
@@ -445,8 +446,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// LocalFolder. Re-evaluated on every Kind change.
     /// </summary>
     public string LocalPathSectionTitle => Kind == DestinationKind.ExternalDrive
-        ? "Folder on the external drive"
-        : "Folder on this PC";
+        ? Tr.Get("Code_DestinationEditor_FolderOnTheExternalDrive")
+        : Tr.Get("Code_DestinationEditor_FolderOnThisPC");
     public bool ShowCloudSubpath => Kind is DestinationKind.DropboxAppScoped
         or DestinationKind.DropboxFullAccess
         or DestinationKind.OneDrivePersonal
@@ -455,7 +456,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     public bool ShowOAuth => Working.NeedsOAuth;
     public bool ShowS3 => Kind == DestinationKind.S3Compatible;
     /// <summary>What Options holds for this kind, shown beside its toggle.</summary>
-    public string OptionsHint => ShowS3 ? "(name, region, bucket prefix)" : "(name)";
+    public string OptionsHint => ShowS3 ? Tr.Get("Code_DestinationEditor_NameRegionBucketPrefix") : Tr.Get("Code_DestinationEditor_Name");
 
     /// <summary>
     /// Cloud / S3 destinations send data outside the user's physical
@@ -539,7 +540,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         // negates against.
         _authOk = working.LastTokenValidatedUtc is not null;
         _authStatus = working.LastTokenValidatedUtc is DateTime d
-            ? $"Saved · last validated {d.ToLocalTime():yyyy-MM-dd}"
+            ? Tr.Format("Code_DestinationEditor_SavedLastValidated", d.ToLocalTime())
             : "";
         if (HasLegacyCloudConnection)
         {
@@ -620,15 +621,15 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         {
             var label = ExpectedVolumeLabel?.Trim();
             if (!UsesDriveLetters)
-                return string.IsNullOrEmpty(label) ? "Add the drive's name so Backspace can recognise it."
-                    : $"Backs up to the drive named “{label}”, wherever it is mounted.";
+                return string.IsNullOrEmpty(label) ? Tr.Get("Code_DestinationEditor_AddTheDrivesNameSo")
+                    : Tr.Format("Code_DestinationEditor_BacksUpToTheDrive", label);
             var letter = string.IsNullOrWhiteSpace(ExpectedDriveLetter) ? null : ExpectedDriveLetter.Trim().TrimEnd('\\', ':').ToUpperInvariant() + ":";
             return (string.IsNullOrEmpty(label), letter is null) switch
             {
-                (false, true) => $"Backs up to the drive named “{label}”, whatever letter Windows gives it.",
-                (false, false) => $"Backs up only when the drive at {letter} is named “{label}”.",
-                (true, false) => $"Backs up to whatever drive is at {letter}. Add the drive's name so that another drive given this letter isn't used by mistake.",
-                _ => "Add the drive's name so Backspace can recognise it.",
+                (false, true) => Tr.Format("Code_DestinationEditor_BacksUpToTheDrive2", label),
+                (false, false) => Tr.Format("Code_DestinationEditor_BacksUpOnlyWhenThe", letter, label),
+                (true, false) => Tr.Format("Code_DestinationEditor_BacksUpToWhateverDrive", letter),
+                _ => Tr.Get("Code_DestinationEditor_AddTheDrivesNameSo"),
             };
         }
     }
@@ -807,8 +808,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         var picks = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = Kind == DestinationKind.ExternalDrive
-                ? "Pick a folder on the external drive"
-                : "Pick the destination folder",
+                ? Tr.Get("Code_DestinationEditor_PickAFolderOnThe")
+                : Tr.Get("Code_DestinationEditor_PickTheDestinationFolder"),
             AllowMultiple = false,
             SuggestedStartLocation = await TryStartAtAsync(owner, PathOrSubpath),
         });
@@ -832,10 +833,10 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     internal string? PickedOnAnotherDrive(string path)
     {
         var (root, _) = SplitDrivePath(path);
-        if (root is null) return UsesDriveLetters ? "Pick a folder on a drive (a path that starts with its letter)."
-            : OperatingSystem.IsMacOS() ? "Pick a folder on an external drive (under /Volumes)." : "Pick a folder on an external drive (under /media, /run/media or /mnt).";
+        if (root is null) return UsesDriveLetters ? Tr.Get("Code_DestinationEditor_PickAFolderOnA")
+            : OperatingSystem.IsMacOS() ? Tr.Get("Code_DestinationEditor_PickAFolderOnAn") : Tr.Get("Code_DestinationEditor_PickAFolderOnAn2");
         if (LetterRoot() is { } letter && !string.Equals(letter, root, StringComparison.OrdinalIgnoreCase))
-            return $"This folder is on {root.TrimEnd('\\')}, but the drive's letter is set to {letter.TrimEnd('\\')}. Pick a folder on {letter.TrimEnd('\\')}, or clear the letter.";
+            return Tr.Format("Code_DestinationEditor_ThisFolderIsOnBut2", root.TrimEnd('\\'), letter.TrimEnd('\\'), letter.TrimEnd('\\'));
         var label = ExpectedVolumeLabel?.Trim();
         if (!string.IsNullOrEmpty(label))
         {
@@ -843,8 +844,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             try { found = VolumeLabelReader(root); } catch { }
             if (found is not null && !string.Equals(found.Trim(), label, StringComparison.OrdinalIgnoreCase))
                 return found.Length == 0
-                    ? $"This folder is on a drive without a name, not on “{label}”. Pick a folder on “{label}”, or clear the drive's name."
-                    : $"This folder is on the drive named “{found}”, not “{label}”. Pick a folder on “{label}”, or change the drive's name above.";
+                    ? Tr.Format("Code_DestinationEditor_ThisFolderIsOnA", label, label)
+                    : Tr.Format("Code_DestinationEditor_ThisFolderIsOnThe", found, label, label);
         }
         return null;
     }
@@ -888,11 +889,11 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         var owner = MainWindowOrNull();
         if (owner is null) return;
         if (!ShowLocateMovedRepository) return;
-        if (!await VaultGate.EnsureReadableAsync("Backspace checks the moved backup with its saved password.")) return;
+        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_DestinationEditor_BackspaceChecksTheMovedBackup"))) return;
 
         var picks = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Locate the moved backup repository",
+            Title = Tr.Get("Code_DestinationEditor_LocateTheMovedBackupRepository"),
             AllowMultiple = false,
             SuggestedStartLocation = await TryStartAtAsync(owner, PathOrSubpath),
         });
@@ -950,15 +951,11 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             {
                 var ok = await Views.DestructiveConfirmWindow.ShowConfirmAsync(
                     owner,
-                    title: "Use this repository?",
+                    title: Tr.Get("Code_DestinationEditor_UseThisRepository"),
                     subtitle:
-                        $"Backspace can open the repository at:\n\n{newPath}\n\n" +
-                        "The saved password works. This does not prove it is the same " +
-                        "repository you used before; check that you selected the folder you moved.\n\n" +
-                        "Only this destination's folder path will change when you save. " +
-                        "Existing backups in either location will not be changed by this selection.",
-                    confirmLabel: "Use this repository",
-                    cancelLabel: "Cancel");
+                        Tr.Format("Code_DestinationEditor_BackspaceCanOpenTheRepository", newPath),
+                    confirmLabel: Tr.Get("Code_DestinationEditor_UseThisRepository2"),
+                    cancelLabel: Tr.Get("Code_DestinationEditor_Cancel"));
                 if (ok) UseLocatedPath(newPath);
                 return;
             }
@@ -967,25 +964,17 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             {
                 await Views.DestructiveConfirmWindow.ShowInfoAsync(
                     owner,
-                    title: "Different repository: can't use this folder",
+                    title: Tr.Get("Code_DestinationEditor_DifferentRepositoryCantUseThis"),
                     subtitle:
-                        $"The folder at {newPath} looks like a backup repository, " +
-                        "but Backspace couldn't open it with this destination's " +
-                        "stored password. Either it's a different repo (maybe " +
-                        "from another machine or another backup tool with the " +
-                        "same on-disk layout) or the password doesn't match.\n\n" +
-                        "If it really is your repo, change the password in the " +
-                        "destination editor first; otherwise pick a different folder.");
+                        Tr.Format("Code_DestinationEditor_TheFolderAtLooksLike", newPath));
                 return;
             }
 
             case ResticRepoLayout.Verdict.VerificationUnavailable:
             {
                 await Views.DestructiveConfirmWindow.ShowInfoAsync(owner,
-                    title: "Couldn't verify this repository",
-                    subtitle: "Backspace could not open and check this folder. It may be unavailable, " +
-                        "the check may have timed out, or the bundled engine may not be working. " +
-                        "The destination has not changed. Check the folder is accessible and try again.");
+                    title: Tr.Get("Code_DestinationEditor_CouldntVerifyThisRepository"),
+                    subtitle: Tr.Get("Code_DestinationEditor_BackspaceCouldNotOpenAnd"));
                 return;
             }
 
@@ -993,15 +982,11 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             {
                 var ok = await Views.DestructiveConfirmWindow.ShowConfirmAsync(
                     owner,
-                    title: "Start fresh here?",
+                    title: Tr.Get("Code_DestinationEditor_StartFreshHere"),
                     subtitle:
-                        $"The folder you picked doesn't contain a compatible backup repository:\n\n{newPath}\n\n" +
-                        "Backspace will initialise a new repository here on the next run. " +
-                        "If your old backup is still sitting at " +
-                        $"\"{PathOrSubpath}\" or somewhere else on disk, " +
-                        "it will remain there. Keep it until you have checked that the new backup contains everything you need.",
-                    confirmLabel: "Start fresh",
-                    cancelLabel: "Cancel");
+                        Tr.Format("Code_DestinationEditor_TheFolderYouPickedDoesnt", newPath, PathOrSubpath),
+                    confirmLabel: Tr.Get("Code_DestinationEditor_StartFresh"),
+                    cancelLabel: Tr.Get("Code_DestinationEditor_Cancel"));
                 if (ok) UseLocatedPath(newPath);
                 return;
             }
@@ -1010,11 +995,9 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             {
                 await Views.DestructiveConfirmWindow.ShowInfoAsync(
                     owner,
-                    title: "Can't use this folder",
+                    title: Tr.Get("Code_DestinationEditor_CantUseThisFolder"),
                     subtitle:
-                        $"The folder at {newPath} contains some backup files but is " +
-                        "missing others. This might be a partial copy or a different " +
-                        "kind of folder. Pick the complete repository folder. The destination has not changed.");
+                        Tr.Format("Code_DestinationEditor_TheFolderAtContainsSome", newPath));
                 return;
             }
 
@@ -1023,10 +1006,9 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             {
                 await Views.DestructiveConfirmWindow.ShowInfoAsync(
                     owner,
-                    title: "Folder not found",
+                    title: Tr.Get("Code_DestinationEditor_FolderNotFound"),
                     subtitle:
-                        $"Backspace couldn't open {newPath}. This shouldn't happen " +
-                        "via the folder picker. Try again.");
+                        Tr.Format("Code_DestinationEditor_BackspaceCouldntOpenThisShouldnt", newPath));
                 return;
             }
         }
@@ -1063,7 +1045,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     {
         if (Kind is null)
         {
-            AuthStatus = "Pick a destination type first.";
+            AuthStatus = Tr.Get("Code_DestinationEditor_PickADestinationTypeFirst");
             AuthOk = false;
             return;
         }
@@ -1077,9 +1059,9 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
 
         // The sign-in is saved with the other saved passwords: ask for their
         // password before the browser opens, not after (U153).
-        if (!await VaultGate.EnsureWritableAsync("Backspace saves this cloud sign-in with your other saved passwords."))
+        if (!await VaultGate.EnsureWritableAsync(Tr.Get("Code_DestinationEditor_BackspaceSavesThisCloudSign")))
         {
-            AuthStatus = "Sign-in wasn't started: your saved passwords are locked.";
+            AuthStatus = Tr.Get("Code_DestinationEditor_SignInWasntStartedYour");
             AuthOk = false;
             return;
         }
@@ -1092,15 +1074,15 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         }
         catch (Exception)
         {
-            AuthStatus = "The saved cloud app credentials could not be read. Check the app settings and try again.";
+            AuthStatus = Tr.Get("Code_DestinationEditor_TheSavedCloudAppCredentials");
             AuthOk = false;
             return;
         }
         if (provider is null)
         {
             AuthStatus = Kind == DestinationKind.DropboxFullAccess
-                ? "Full-Dropbox access isn't wired yet; only the App-folder flow works today."
-                : "OAuth sign-in isn't wired for this destination kind yet.";
+                ? Tr.Get("Code_DestinationEditor_FullDropboxAccessIsntWired")
+                : Tr.Get("Code_DestinationEditor_OAuthSignInIsntWired");
             AuthOk = false;
             return;
         }
@@ -1119,7 +1101,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
 
         AuthBusy = true;
         AuthOk = false;
-        AuthStatus = "Opening your browser for sign-in…";
+        AuthStatus = Tr.Get("Code_DestinationEditor_OpeningYourBrowserForSign");
         bool flowSucceeded = false;
         using var oauthCts = new CancellationTokenSource();
         _oauthCts = oauthCts;
@@ -1145,11 +1127,11 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             else
                 OAuthTokenInput = result.TokenJson!;
         }
-        catch (OperationCanceledException) when (oauthCts.IsCancellationRequested) { AuthStatus = "Sign-in cancelled."; }
+        catch (OperationCanceledException) when (oauthCts.IsCancellationRequested) { AuthStatus = Tr.Get("Code_DestinationEditor_SignInCancelled"); }
         catch (Exception ex)
         {
             AppLogger.For<DestinationEditorViewModel>().Error(ex, "OAuth flow threw for {Kind}", Kind);
-            AuthStatus = "Sign-in failed: " + ex.Message;
+            AuthStatus = Tr.Format("Code_DestinationEditor_SignInFailed", Tr.Shown(ex.Message));
         }
         finally
         {
@@ -1213,12 +1195,12 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
 
             AuthBusy = true;
             AuthOk = false;
-            AuthStatus = "Checking the connected account…";
+            AuthStatus = Tr.Get("Code_DestinationEditor_CheckingTheConnectedAccount");
 
             if (Kind is { } cloudKind && Services.OAuth.CloudFolderAccess.AppliesTo(cloudKind))
             {
                 if (!_originalCloudAppFolderOnly && !string.IsNullOrWhiteSpace(Working.OAuthTokenRef))
-                    throw new InvalidOperationException("Create a new destination for Backspace's app folder. Existing backups will not be moved.");
+                    throw new InvalidOperationException(Tr.Get("Code_DestinationEditor_CreateANewDestinationFor"));
                 using var grant = System.Text.Json.JsonDocument.Parse(token);
                 Services.OAuth.CloudFolderAccess.RequireScope(grant.RootElement, cloudKind);
             }
@@ -1229,13 +1211,12 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 var drive = await (OneDriveDiscoveryOverride ?? new Services.OAuth.OneDriveDiscovery()).DiscoverAsync(token, ct);
                 ct.ThrowIfCancellationRequested();
                 if (Kind == DestinationKind.OneDrivePersonal && drive.DriveType != "personal")
-                    throw new InvalidOperationException("Use a personal Microsoft account. OneDrive for work or school is not supported yet.");
+                    throw new InvalidOperationException(Tr.Get("Code_DestinationEditor_UseAPersonalMicrosoftAccount"));
                 Working.OneDriveDriveId = drive.Id;
                 Working.OneDriveDriveType = drive.DriveType;
                 Working.OneDriveAppFolderId = drive.AppFolderId;
                 oneDriveOther = string.IsNullOrWhiteSpace(_originalOneDriveDriveId) || _originalOneDriveDriveId == drive.Id ? null
-                    : "This is another OneDrive account than the one this destination's backups are in. Once you save, backups start afresh in this account's folder; "
-                      + "the earlier backups stay in the other account, and Restore shows this account's backups.";
+                    : Tr.Get("Code_DestinationEditor_ThisIsAnotherOneDriveAccount");
             }
 
             // Which Dropbox or Google account this is (U292): another account
@@ -1257,8 +1238,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 DestinationKind.DropboxAppScoped or DestinationKind.DropboxFullAccess
                     => await probe.HealthCheckAsync(token, ct),
                 DestinationKind.OneDrivePersonal or DestinationKind.OneDriveBusiness
-                    => ProbeResult.Ok("Connected. Your OneDrive is ready for backups."),
-                _ => ProbeResult.Ok("Token captured. It will be validated on first backup."),
+                    => ProbeResult.Ok(Tr.Get("Code_DestinationEditor_ConnectedYourOneDriveIsReady")),
+                _ => ProbeResult.Ok(Tr.Get("Code_DestinationEditor_TokenCapturedItWillBe")),
             };
 
             if (ct.IsCancellationRequested) return;
@@ -1275,7 +1256,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         }
         catch (Exception ex)
         {
-            AuthStatus = $"Couldn't verify: {ex.Message}";
+            AuthStatus = Tr.Format("Code_DestinationEditor_CouldntVerify", Tr.Shown(ex.Message));
             AuthOk = false;
         }
         finally
@@ -1291,8 +1272,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         if (string.IsNullOrWhiteSpace(originalId) || account is null || string.Equals(originalId, account.Id, StringComparison.Ordinal)) return null;
         var service = kind == DestinationKind.GoogleDrive ? "Google" : "Dropbox";
         static string Named(string? email) => string.IsNullOrWhiteSpace(email) ? "" : " (" + email + ")";
-        return $"This is another {service} account{Named(account.Email)} than the one this destination's backups are in{Named(originalEmail)}. "
-            + "Once you save, backups start afresh in this account's folder; the earlier backups stay in the other account, and Restore shows this account's backups.";
+        return Tr.Format("Code_DestinationEditor_ThisIsAnotherAccountThan", service, Named(account.Email), Named(originalEmail));
     }
 
     [RelayCommand]
@@ -1301,7 +1281,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         // Manual "Validate again" button. Runs the same probe synchronously.
         if (string.IsNullOrWhiteSpace(OAuthTokenInput))
         {
-            AuthStatus = "Paste a token from the browser flow first.";
+            AuthStatus = Tr.Get("Code_DestinationEditor_PasteATokenFromThe");
             AuthOk = false;
             return;
         }
@@ -1336,12 +1316,12 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// <summary>The vault must be open before restic changes a repository's
     /// key, or the new password could not be saved (U153).</summary>
     internal Task<bool> EnsureVaultForPasswordChangeAsync()
-        => VaultGate.EnsureWritableAsync("Backspace saves the new storage password with your other saved passwords.");
+        => VaultGate.EnsureWritableAsync(Tr.Get("Code_DestinationEditor_BackspaceSavesTheNewStorage"));
 
     public string? CheckCanChangeStoragePassword()
     {
         if (IsNew || !Encrypted || string.IsNullOrEmpty(Working.StoragePasswordRef))
-            return "There's no existing password on this destination to change yet. Encryption needs to have been set up first.";
+            return Tr.Get("Code_DestinationEditor_TheresNoExistingPasswordOn");
 
         var runningUsers = ServiceLocator.Config.Current.Backups
             .Where(b => b.Targets.Any(t => t.DestinationId == Working.Id))
@@ -1349,14 +1329,10 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             .Select(b => b.Name)
             .ToList();
         if (runningUsers.Count > 0)
-            return $"«{Working.Name}» is currently in use by " +
-                   $"{(runningUsers.Count == 1 ? "the running backup" : "running backups")}: " +
-                   $"{string.Join(", ", runningUsers)}. Stop the run from the Backups page and try again.";
+            return Tr.Format("Code_DestinationEditor_IsCurrentlyInUseBy", Working.Name, (runningUsers.Count == 1 ? Tr.Get("Code_DestinationEditor_TheRunningBackup") : Tr.Get("Code_DestinationEditor_RunningBackups")), string.Join(", ", runningUsers));
 
         if (!ServiceLocator.Secrets.TryGet(Working.StoragePasswordRef!, out var oldPwd) || string.IsNullOrEmpty(oldPwd))
-            return "Backspace couldn't read the saved password for this destination from this machine's secret store " +
-                   "(DPAPI failure, or the config was copied from another user/machine). Without it we can't decrypt " +
-                   "the storage's master key to re-encrypt it. Remove this destination and create a fresh one to recover.";
+            return Tr.Get("Code_DestinationEditor_BackspaceCouldntReadTheSaved");
 
         return null;
     }
@@ -1408,8 +1384,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
 
         if (Kind is null)
         {
-            KindError = "Pick a destination type.";
-            errors.Add("Destination type is required.");
+            KindError = Tr.Get("Code_DestinationEditor_PickADestinationType");
+            errors.Add(Tr.Get("Code_DestinationEditor_DestinationTypeIsRequired"));
         }
 
         // Name is optional — blank will fall back to SuggestedName. But if
@@ -1421,8 +1397,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                           && string.Equals(d.Name?.Trim(), Name.Trim(), StringComparison.OrdinalIgnoreCase));
             if (taken)
             {
-                NameError = "Another destination already uses this name.";
-                errors.Add("Name is not unique.");
+                NameError = Tr.Get("Code_DestinationEditor_AnotherDestinationAlreadyUsesThis");
+                errors.Add(Tr.Get("Code_DestinationEditor_NameIsNotUnique"));
             }
         }
 
@@ -1431,29 +1407,29 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         {
             if (string.IsNullOrWhiteSpace(ExpectedVolumeLabel) && LetterRoot() is null)
             {
-                PathError = UsesDriveLetters ? "Enter the drive's name (or its letter), so Backspace can recognise the drive." : "Enter the drive's name, so Backspace can recognise the drive.";
-                errors.Add("The drive's name or letter is required.");
+                PathError = UsesDriveLetters ? Tr.Get("Code_DestinationEditor_EnterTheDrivesNameOr") : Tr.Get("Code_DestinationEditor_EnterTheDrivesNameSo");
+                errors.Add(Tr.Get("Code_DestinationEditor_TheDrivesNameOrLetter"));
             }
             else if (string.IsNullOrWhiteSpace(DriveFolder))
             {
-                PathError = "Enter the folder on the drive, or pick it with Browse.";
-                errors.Add("Folder on the drive is required.");
+                PathError = Tr.Get("Code_DestinationEditor_EnterTheFolderOnThe");
+                errors.Add(Tr.Get("Code_DestinationEditor_FolderOnTheDriveIs"));
             }
         }
         else if (Kind == DestinationKind.LocalFolder)
         {
             if (string.IsNullOrWhiteSpace(PathOrSubpath))
             {
-                PathError = "Pick a folder on this PC.";
-                errors.Add("Folder path is required.");
+                PathError = Tr.Get("Code_DestinationEditor_PickAFolderOnThis");
+                errors.Add(Tr.Get("Code_DestinationEditor_FolderPathIsRequired"));
             }
         }
         else if (Kind == DestinationKind.NetworkShare)
         {
             if (string.IsNullOrWhiteSpace(PathOrSubpath))
             {
-                PathError = "Enter a UNC path like \\\\server\\share\\folder.";
-                errors.Add("UNC path is required.");
+                PathError = Tr.Get("Code_DestinationEditor_EnterAUNCPathLike");
+                errors.Add(Tr.Get("Code_DestinationEditor_UNCPathIsRequired"));
             }
             // With administrator access on, the background service runs every
             // backup, and its account reaches a share only with the share's own
@@ -1462,16 +1438,16 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 && (string.IsNullOrWhiteSpace(NetworkUsername)
                     || string.IsNullOrEmpty(NetworkPasswordInput) && string.IsNullOrEmpty(Working.NetworkPasswordRef)))
             {
-                NetworkSignInError = "Enter the share's user name and password. With administrator access on, backups run in the background service, which signs in to the share with them.";
-                errors.Add("The share's user name and password are required.");
+                NetworkSignInError = Tr.Get("Code_DestinationEditor_EnterTheSharesUserName");
+                errors.Add(Tr.Get("Code_DestinationEditor_TheSharesUserNameAnd"));
             }
         }
         else if (Kind == DestinationKind.S3Compatible)
         {
             if (string.IsNullOrWhiteSpace(S3Bucket))
             {
-                BucketError = "Enter a bucket name.";
-                errors.Add("Bucket is required.");
+                BucketError = Tr.Get("Code_DestinationEditor_EnterABucketName");
+                errors.Add(Tr.Get("Code_DestinationEditor_BucketIsRequired"));
             }
         }
 
@@ -1521,8 +1497,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             && StoragePasswordInput.Length < 8)
         {
             errors.Add(
-                "Storage password must be at least 8 characters. " +
-                "Pick a longer one, or clear the field; we'll auto-generate a strong password for you.");
+                Tr.Get("Code_DestinationEditor_StoragePasswordMustBeAt"));
             SummaryError = errors[^1];
             OnPropertyChanged(nameof(HasAnyError));
             return false;
@@ -1553,9 +1528,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             if (current.Length > 0 && !string.Equals(current, StoragePasswordInput, StringComparison.Ordinal))
             {
                 errors.Add(
-                    "The storage password can't be changed in place: the encryption key is bound to the password the repository was first set up with. " +
-                    "Existing data would become unreadable. Either delete this destination and recreate it with a new password (you'll lose the historical revisions), " +
-                    "or clear this field to keep using the saved password.");
+                    Tr.Get("Code_DestinationEditor_TheStoragePasswordCantBe"));
                 SummaryError = errors[^1];
                 OnPropertyChanged(nameof(HasAnyError));
                 return false;
@@ -1618,7 +1591,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
 
                 if (!userOptedToConnect && !adoptingUnencryptedAsIs)
                 {
-                    PathError = "This folder already contains a backup repository.";
+                    PathError = Tr.Get("Code_DestinationEditor_ThisFolderAlreadyContainsA");
                     // Structured multi-line message so the validation
                     // banner renders as a heading + two bulleted options
                     // rather than a 380-char wall of prose. The
@@ -1636,10 +1609,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                     if (existingEncrypted)
                     {
                         errors.Add(
-                            "This folder already contains an encrypted backup repository.\n\n" +
-                            "Two ways forward:\n" +
-                            "  • USE that repository: turn on Encryption above and paste the existing repository password; the next backup will read the existing data.\n" +
-                            "  • START FRESH: pick a different folder, or manually delete the existing 'config' file plus the 'data', 'index', 'keys', 'locks' and 'snapshots' folders inside this path (this destroys any backup history kept there).");
+                            Tr.Get("Code_DestinationEditor_ThisFolderAlreadyContainsAn"));
                     }
                     else
                     {
@@ -1650,10 +1620,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                         // chunks. Tell them to mirror the existing
                         // state instead.
                         errors.Add(
-                            "This folder already contains an unencrypted backup repository.\n\n" +
-                            "Two ways forward:\n" +
-                            "  • USE that repository: turn Encryption OFF (the existing repository has no password); the next backup will read the existing data.\n" +
-                            "  • START FRESH: pick a different folder, or manually delete the existing 'config' file plus the 'data', 'index', 'keys', 'locks' and 'snapshots' folders inside this path (this destroys any backup history kept there).");
+                            Tr.Get("Code_DestinationEditor_ThisFolderAlreadyContainsAn2"));
                     }
                     SummaryError = errors[^1];
                     OnPropertyChanged(nameof(HasAnyError));
@@ -1672,8 +1639,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             var hasPersistedToken = Working.LastTokenValidatedUtc is not null;
             if (string.IsNullOrWhiteSpace(OAuthTokenInput) && !hasPersistedToken)
             {
-                AuthStatus = "Click Connect and finish signing in before saving.";
-                errors.Add("Cloud destinations need a verified token.");
+                AuthStatus = Tr.Get("Code_DestinationEditor_ClickConnectAndFinishSigning");
+                errors.Add(Tr.Get("Code_DestinationEditor_CloudDestinationsNeedAVerified"));
             }
             else if (!string.IsNullOrWhiteSpace(OAuthTokenInput) && !AuthOk)
             {
@@ -1684,13 +1651,13 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                     // wrong". The validation banner picks up this
                     // exact string, so it must clearly signal the
                     // transient nature of the state.
-                    AuthStatus = "Still checking your token with the provider. Please wait a moment and click Save again.";
-                    errors.Add("Token check still in progress. Wait a moment and try Save again. (This isn't a real error; the token verification just hasn't finished yet.)");
+                    AuthStatus = Tr.Get("Code_DestinationEditor_StillCheckingYourTokenWith");
+                    errors.Add(Tr.Get("Code_DestinationEditor_TokenCheckStillInProgress"));
                 }
                 else
                 {
-                    AuthStatus = "Token couldn't be verified. Fix the issue above, or clear the field to keep the previously-validated token.";
-                    errors.Add("OAuth token is not verified.");
+                    AuthStatus = Tr.Get("Code_DestinationEditor_TokenCouldntBeVerifiedFix");
+                    errors.Add(Tr.Get("Code_DestinationEditor_OAuthTokenIsNotVerified"));
                 }
             }
         }
@@ -1699,7 +1666,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         {
             SummaryError = errors.Count == 1
                 ? errors[0]
-                : $"{errors.Count} things need attention:  " + string.Join("  ·  ", errors);
+                : Tr.Format("Code_DestinationEditor_ThingsNeedAttention", errors.Count, string.Join("  ·  ", errors));
             OnPropertyChanged(nameof(HasAnyError));
             return false;
         }
@@ -1740,11 +1707,11 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         if (SaveWritesCredential || !string.IsNullOrEmpty(Working.StoragePasswordRef))
         {
             var ready = SaveWritesCredential
-                ? await VaultGate.EnsureWritableAsync("Backspace saves this destination's password with your other saved passwords.")
-                : await VaultGate.EnsureReadableAsync("Backspace checks this destination's saved password before saving.");
+                ? await VaultGate.EnsureWritableAsync(Tr.Get("Code_DestinationEditor_BackspaceSavesThisDestinationsPassword"))
+                : await VaultGate.EnsureReadableAsync(Tr.Get("Code_DestinationEditor_BackspaceChecksThisDestinationsSaved"));
             if (!ready)
             {
-                SummaryError = "Nothing was saved: your saved passwords are locked. Save again to enter the password.";
+                SummaryError = Tr.Get("Code_DestinationEditor_NothingWasSavedYourSaved");
                 OnPropertyChanged(nameof(HasAnyError));
                 return null;
             }

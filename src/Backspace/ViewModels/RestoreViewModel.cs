@@ -14,6 +14,7 @@ using CommunityToolkit.Mvvm.Input;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.Views;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -78,32 +79,32 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     /// (U217, owner: help text in the words of what it comments on).
     /// </summary>
     public string OriginalSourceTargetLabel => MultiSourceMode
-        ? $"Each of the {CheckedSourcePaths.Count} folders you chose, as it was backed up"
+        ? Tr.Format("Code_Restore_EachOfTheFoldersYou", CheckedSourcePaths.Count)
         : SelectedSourcePath is { } path && SelectedBackup is { } backup
             ? EarlierComputers.OriginalPlace(backup, path, DateTime.UtcNow) : SelectedSourcePath ?? "";
 
     /// <summary>What "Replace files already there" does, as it is set (U217).</summary>
     public string ReplaceHelp => OverwriteExisting
         ? (TargetOriginalSource
-            ? "A file already there is replaced by its backed-up copy. You confirm this before anything is changed."
-            : "A file already there is replaced by its backed-up copy.")
-        : "A file already there stays as it is, and its backed-up copy is skipped.";
+            ? Tr.Get("Code_Restore_AFileAlreadyThereIs")
+            : Tr.Get("Code_Restore_AFileAlreadyThereIs2"))
+        : Tr.Get("Code_Restore_AFileAlreadyThereStays");
 
     /// <summary>What "Keep files in their folders" does, as it is set (U217).</summary>
     public string FoldersHelp => PreserveStructure
-        ? "Each file goes back into its folder, as in the backup."
-        : "Every file goes straight into the chosen folder. If two have the same name, the restore stops, so neither is lost.";
+        ? Tr.Get("Code_Restore_EachFileGoesBackInto")
+        : Tr.Get("Code_Restore_EveryFileGoesStraightInto");
 
     /// <summary>What "Keep the files' permissions" does, as it is set (U217).</summary>
     public string PermissionsHelp => KeepPermissions
-        ? "Each file gets back who may read and change it, as when it was backed up. You own the files either way."
-        : "Each file gets the permissions of the folder it lands in, like a file you copy there. You own the files either way.";
+        ? Tr.Get("Code_Restore_EachFileGetsBackWho")
+        : Tr.Get("Code_Restore_EachFileGetsThePermissions");
 
     /// <summary>What this restore brings back, above its button (U217).</summary>
     public string RestoreWhatLabel => MultiSourceMode
-        ? $"{CheckedSourcePaths.Count} folders, each as backed up on the date you chose."
+        ? Tr.Format("Code_Restore_FoldersEachAsBackedUp", CheckedSourcePaths.Count)
         : SelectedRevision is { } revision
-            ? $"{SelectedFilesCount:N0} {(SelectedFilesCount == 1 ? "file" : "files")} ({HumanFormat.Size(SelectedFilesBytes)}), as backed up on {revision.CreatedUtc.ToLocalTime():d MMM yyyy, HH:mm}."
+            ? Tr.Plural("Code_Restore_FilesAsBackedUpOn", SelectedFilesCount, HumanFormat.Size(SelectedFilesBytes), revision.CreatedUtc.ToLocalTime())
             : "";
 
     /// <summary>
@@ -272,8 +273,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     }
 
     internal static string CannotWriteMessage(string target) =>
-        $"Backspace can't write to «{target}»: your account isn't allowed to add files there (Program Files, Windows and other accounts' folders are like this). "
-        + "Restore to another folder, then move the files with administrator rights if you need them there. Nothing was changed.";
+        Tr.Format("Code_Restore_BackspaceCantWriteToYour", target);
 
     [ObservableProperty] private string _customTargetPath = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(FoldersHelp))] private bool _preserveStructure = true;
@@ -292,27 +292,27 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     // Step 7 (summary)
     [ObservableProperty] private bool _anyFailures;
     [ObservableProperty] private string _summaryLine = "";
-    [ObservableProperty] private string _summaryHeading = "Restore complete";
+    [ObservableProperty] private string _summaryHeading = Tr.Get("Code_Restore_RestoreComplete");
     [ObservableProperty] private string _summaryDetails = "";
 
     // Internal
     private CancellationTokenSource? _cts;
     private RestoreControl? _control;
     private bool _cancelRequested;
-    public string PauseLabel => _control?.State == RestoreControlState.Paused ? "Resume" : _control?.State == RestoreControlState.Pausing ? "Pausing…" : "Pause";
+    public string PauseLabel => _control?.State == RestoreControlState.Paused ? Tr.Get("Code_Restore_Resume") : _control?.State == RestoreControlState.Pausing ? Tr.Get("Code_Restore_Pausing") : Tr.Get("Code_Restore_Pause");
     public bool CanTogglePause => IsRunning && !_cancelRequested && _control?.State is RestoreControlState.Running or RestoreControlState.Paused;
     public bool CanCancelRestore => IsRunning && !_cancelRequested;
     public bool IsRestorePaused => _control?.State == RestoreControlState.Paused;
-    public string CancelLabel => _cancelRequested ? "Cancelling…" : "Cancel";
+    public string CancelLabel => _cancelRequested ? Tr.Get("Code_Restore_Cancelling") : Tr.Get("Code_Restore_Cancel");
     public string RestoreProgressExplanation => IsRestorePaused
-        ? "The transfer is paused. Resume continues the same snapshot. Cancel ends this attempt and preserves your existing originals."
-        : "Backspace is restoring your selection. The final result will explain any files left unchanged or not restored.";
-    public string RestorePhaseLabel => _cancelRequested ? "Cancelling…" : _control?.State switch
+        ? Tr.Get("Code_Restore_TheTransferIsPausedResume")
+        : Tr.Get("Code_Restore_BackspaceIsRestoringYourSelection");
+    public string RestorePhaseLabel => _cancelRequested ? Tr.Get("Code_Restore_Cancelling") : _control?.State switch
     {
-        RestoreControlState.Paused => "Paused",
-        RestoreControlState.Pausing => "Pausing…",
-        RestoreControlState.Finishing => "Finishing…",
-        _ => "Restoring…",
+        RestoreControlState.Paused => Tr.Get("Code_Restore_Paused"),
+        RestoreControlState.Pausing => Tr.Get("Code_Restore_Pausing"),
+        RestoreControlState.Finishing => Tr.Get("Code_Restore_Finishing"),
+        _ => Tr.Get("Code_Restore_Restoring"),
     };
     private RestoreRequest? _currentRequest;
     private RestoreOutcome? _currentOutcome;
@@ -583,7 +583,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             // with a banner. We can't auto-pick, but the message
             // explains why.
             CurrentStep = Step.PickBackup;
-            PickBackupNoticeText = $"No backup keeps older versions of {path}. Add its folder to a backup in Backups, and its versions appear here after the next backup.";
+            PickBackupNoticeText = Tr.Format("Code_Restore_NoBackupKeepsOlderVersions", path);
             return;
         }
 
@@ -602,10 +602,10 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
     /// <summary>The page's title: the right-click entry is about one item.</summary>
     public string PageTitle => IsStepItemVersions || (IsStepProgressOrSummary && ItemVersions is not null)
-        ? "Restore an older version" : "Bring files back";
+        ? Tr.Get("Code_Restore_RestoreAnOlderVersion") : Tr.Get("Code_Restore_BringFilesBack");
     public string PageSubtitle => IsStepItemVersions || (IsStepProgressOrSummary && ItemVersions is not null)
-        ? "Pick the version you need. It comes back beside the current one, in its place or in another folder."
-        : "Choose a backup, a date and the files you need. They are restored to the original folder where they came from, or to another folder if you’d rather not overwrite anything.";
+        ? Tr.Get("Code_Restore_PickTheVersionYouNeed")
+        : Tr.Get("Code_Restore_ChooseABackupADate");
 
     /// <summary>Browse every file of the item's backup instead, in the full
     /// wizard (the files of that backup, with the item's path as a filter).</summary>
@@ -644,8 +644,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             case ItemPlacementChoice.Replace:
                 target = item.SourcePath;
                 if (owner is not null && !await DestructiveConfirmWindow.ShowConfirmAsync(owner,
-                        item.IsFolder ? $"Restore “{item.ItemName}” in place?" : $"Replace “{item.ItemName}”?",
-                        item.ReplaceHelp, item.IsFolder ? "Restore in place" : "Replace"))
+                        item.IsFolder ? Tr.Format("Code_Restore_RestoreInPlace", item.ItemName) : Tr.Format("Code_Restore_Replace", item.ItemName),
+                        item.ReplaceHelp, item.IsFolder ? Tr.Get("Code_Restore_RestoreInPlace2") : Tr.Get("Code_Restore_Replace2")))
                     return;
                 break;
             case ItemPlacementChoice.Elsewhere:
@@ -660,7 +660,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         }
         if (!CanWriteInto(target))
         {
-            if (owner is not null) await DestructiveConfirmWindow.ShowInfoAsync(owner, "Backspace can't write there", CannotWriteMessage(target));
+            if (owner is not null) await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_Restore_BackspaceCantWriteThere"), CannotWriteMessage(target));
             return;
         }
         // A copy comes out in a folder of its own beside where it goes, then
@@ -792,11 +792,11 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     {
         if (SelectedBackup is null)
         {
-            PickBackupNoticeText = "Pick a backup first by clicking one of the rows above.";
+            PickBackupNoticeText = Tr.Get("Code_Restore_PickABackupFirstBy");
             return;
         }
         // The saved passwords open the backup's storage (U153).
-        if (!await VaultGate.EnsureReadableAsync("Backspace needs your saved passwords to read this backup.")) return;
+        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_Restore_BackspaceNeedsYourSavedPasswords"))) return;
 
         // Don't try to restore from a backup that's currently writing
         // snapshots — the snapshot list is in flux, and the user almost
@@ -805,9 +805,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (ServiceLocator.Orchestrator.IsRunning(SelectedBackup.Id))
         {
             PickBackupNoticeText =
-                $"«{SelectedBackup.Name}» is running a backup right now. Wait for it to finish " +
-                "(Activity & logs shows progress) and try again; restoring mid-run can read a " +
-                "half-finished snapshot.";
+                Tr.Format("Code_Restore_IsRunningABackupRight", SelectedBackup.Name);
             return;
         }
 
@@ -821,8 +819,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (!await Task.Run(() => RestorableRuns.Any(selected, ServiceLocator.Logs)))
         {
             PickBackupNoticeText =
-                $"«{SelectedBackup.Name}» hasn't completed a successful run yet, so there's " +
-                "nothing to restore. Run it first (Backups tab → Run now), then come back here.";
+                Tr.Format("Code_Restore_HasntCompletedASuccessfulRun", SelectedBackup.Name);
             return;
         }
         PickBackupNoticeText = "";
@@ -843,9 +840,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             .Where(f => !SourcesForBackup.Any(r => r.Path == f.Path)))
             SourcesForBackup.Add(new SourcePickRow(folder.Path, this, isSelected: false)
             {
-                Note = $"{folder.From.Computer}'s folder, not on this computer" + (folder.Into is { } to
-                    ? $" · its history continues as {to}, under the keep settings"
-                    : $" · kept until {folder.From.KeepUntilUtc.ToLocalTime():d MMMM yyyy}"),
+                Note = Tr.Format("Code_Restore_SFolderNotOnThis", folder.From.Computer, (folder.Into is { } to
+                    ? Tr.Format("Code_Restore_ItsHistoryContinuesAsUnder", to)
+                    : Tr.Format("Code_Restore_KeptUntil", folder.From.KeepUntilUtc.ToLocalTime()))),
             });
         OnPropertyChanged(nameof(HasAnyCheckedSource));
         // Source count just changed → Next labels may differ.
@@ -1049,7 +1046,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     {
         if (SelectedDestination is not { } destination) return false;
         if (DestinationReadiness.Steps(destination, ServiceLocator.Secrets) is not { } steps) return true;
-        var notice = $"To restore from «{destination.Name}», first {steps}, then save.";
+        var notice = Tr.Format("Code_Restore_ToRestoreFromFirstThen", destination.Name, steps);
         Destination? saved;
         if (FinishDestinationOverride is { } finish) saved = await finish(destination, notice);
         else
@@ -1072,7 +1069,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if ((saved ?? destination) is var now && DestinationReadiness.Steps(now, ServiceLocator.Secrets) is { } left)
         {
             LoadingRevisions = false;
-            LoadError = $"«{now.Name}» isn't set up on this computer yet: {left}. Go Back and choose it again to finish.";
+            LoadError = Tr.Format("Code_Restore_IsntSetUpOnThis", now.Name, left);
             return false;
         }
         return true;
@@ -1124,9 +1121,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             }
             OnPropertyChanged(nameof(HasMultiSourceRevisions));
             if (MultiSourceRevisions.Any(r => r.LoadFailed))
-                LoadError = "Couldn't read snapshots for every selected folder. Go Back to check the selection, then try again.";
+                LoadError = Tr.Get("Code_Restore_CouldntReadSnapshotsForEvery");
             else if (MultiSourceRevisions.Any(r => !r.HasRevisions))
-                LoadError = "Some selected folders have no saved snapshots at this destination. Go Back and choose another destination or deselect those folders.";
+                LoadError = Tr.Get("Code_Restore_SomeSelectedFoldersHaveNo");
         }
         finally
         {
@@ -1234,14 +1231,14 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             : (CustomTargetPath?.Trim() ?? "");
         if (string.IsNullOrWhiteSpace(target))
         {
-            ResetProgressLog("Pick a target folder first.\n");
+            ResetProgressLog(Tr.Get("Code_Restore_PickATargetFolderFirst"));
             return;
         }
 
         // A folder you can't write to is said before anything starts (U217).
         if (!CanWriteInto(target))
         {
-            if (OwnerWindow() is { } blocked) await DestructiveConfirmWindow.ShowInfoAsync(blocked, "Backspace can't write there", CannotWriteMessage(target));
+            if (OwnerWindow() is { } blocked) await DestructiveConfirmWindow.ShowInfoAsync(blocked, Tr.Get("Code_Restore_BackspaceCantWriteThere"), CannotWriteMessage(target));
             else ResetProgressLog(CannotWriteMessage(target) + "\n");
             return;
         }
@@ -1258,10 +1255,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             // gating word is the same one used everywhere else so users
             // don't have to remember per-destructive-action keywords.
             var dlg = new DestructiveConfirmWindow(
-                title: "Restore will overwrite original files",
+                title: Tr.Get("Code_Restore_RestoreWillOverwriteOriginalFiles"),
                 subtitle:
-                    $"Files under «{target}» will be replaced with their state at revision {capturedRevisionNumber}. " +
-                    "There's no undo.",
+                    Tr.Format("Code_Restore_FilesUnderWillBeReplaced", target, capturedRevisionNumber),
                 confirmString: "OK",
                 caseInsensitive: true);
             var ok = await dlg.ShowDialog<bool>(owner);
@@ -1343,7 +1339,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             try
             {
                 await ServiceLocator.Notifier.NotifyAsync(
-                    title: "Restore couldn't start",
+                    title: Tr.Get("Code_Restore_RestoreCouldntStart"),
                     detail: ex.Message,
                     severity: NotificationSeverity.Failure);
             }
@@ -1362,8 +1358,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             try
             {
                 await ServiceLocator.Notifier.NotifyAsync(
-                    title: "Restore failed",
-                    detail: ex.Message + " (see Activity & logs for details)",
+                    title: Tr.Get("Code_Restore_RestoreFailed"),
+                    detail: Tr.Format("Code_Restore_SeeActivityLogsForDetails", Tr.Shown(ex.Message)),
                     severity: NotificationSeverity.Failure);
             }
             catch { /* notification failure shouldn't escape */ }
@@ -1420,7 +1416,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (!CanContinueMultiSource)
         {
             CurrentStep = Step.PickRevision;
-            LoadError = "Choose a snapshot for every selected folder before starting the restore.";
+            LoadError = Tr.Get("Code_Restore_ChooseASnapshotForEvery");
             return;
         }
 
@@ -1446,7 +1442,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         var targetRoot = capturedTargetOriginalSource ? null : (CustomTargetPath?.Trim() ?? "");
         if (!capturedTargetOriginalSource && string.IsNullOrWhiteSpace(targetRoot))
         {
-            ResetProgressLog("Pick a target folder first.\n");
+            ResetProgressLog(Tr.Get("Code_Restore_PickATargetFolderFirst"));
             return;
         }
         if (capturedTargetOriginalSource && capturedOverwrite)
@@ -1454,10 +1450,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             var owner = OwnerWindow();
             if (owner is null) return;
             var dlg = new DestructiveConfirmWindow(
-                title: $"Restore will overwrite {pickedSources.Count} source folders",
+                title: Tr.Format("Code_Restore_RestoreWillOverwriteSourceFolders", pickedSources.Count),
                 subtitle:
-                    "Each source you ticked will be restored from the snapshot you selected for it. " +
-                    "There's no undo.",
+                    Tr.Get("Code_Restore_EachSourceYouTickedWill"),
                 confirmString: "OK",
                 caseInsensitive: true);
             var ok = await dlg.ShowDialog<bool>(owner);
@@ -1513,7 +1508,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 // over originals, to be undone (review, 30 November 2026).
                 if (_control!.RollbackRequired)
                 {
-                    sourceErrors.Add("The remaining sources were not restored: an earlier source failed, so this restore is being undone.");
+                    sourceErrors.Add(Tr.Get("Code_Restore_TheRemainingSourcesWereNot"));
                     break;
                 }
                 _control!.ContinueNextBatch();
@@ -1523,7 +1518,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 // Never silently choose a revision the user did not see.
                 if (!perSourcePick.TryGetValue(src, out var picked))
                 {
-                    sourceErrors.Add($"{src}: no snapshot was selected. Return to the snapshot step and choose one.");
+                    sourceErrors.Add(Tr.Format("Code_Restore_NoSnapshotWasSelectedReturn", src));
                     continue;
                 }
                 IReadOnlyList<RevisionSummary> revs;
@@ -1542,7 +1537,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 if (revs.Count == 0)
                 {
                     AppendProgressLine($"[skip] no snapshots at this destination for {src}");
-                    sourceErrors.Add($"{src}: no snapshots found");
+                    sourceErrors.Add(Tr.Format("Code_Restore_NoSnapshotsFound", src));
                     continue;
                 }
                 var pickedNumber = picked.Number;
@@ -1550,7 +1545,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                     ? r.SnapshotId == picked.SnapshotId : r.Number == pickedNumber);
                 if (latest.Number == 0 && pickedNumber != 0)
                 {
-                    sourceErrors.Add($"{src}: selected revision #{pickedNumber} no longer exists; no other revision was substituted.");
+                    sourceErrors.Add(Tr.Format("Code_Restore_SelectedRevisionNoLongerExists", src, pickedNumber));
                     continue;
                 }
                 AppendProgressLine($"  using revision #{latest.Number} from {latest.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}");
@@ -1783,12 +1778,12 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                     if (_control.RollbackRequired && !cancelled)
                     {
                         _currentOutcome.TerminalStatus = RestoreTerminalStatus.Error;
-                        _currentOutcome.ErrorMessage ??= "Restore could not finish. Files copied by this attempt were removed; open the log for the original error.";
+                        _currentOutcome.ErrorMessage ??= Tr.Get("Code_Restore_RestoreCouldNotFinishFiles");
                     }
                     if (cancelled && _currentOutcome.TerminalStatus != RestoreTerminalStatus.Error)
                     {
                         _currentOutcome.TerminalStatus = RestoreTerminalStatus.Cancelled;
-                        _currentOutcome.ErrorMessage = "Restore cancelled. Its output was removed and existing originals were preserved.";
+                        _currentOutcome.ErrorMessage = Tr.Get("Code_Restore_RestoreCancelledItsOutputWas");
                     }
                 }
             }
@@ -1938,7 +1933,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (owner is null) return;
         var picks = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Pick a folder to restore into",
+            Title = Tr.Get("Code_Restore_PickAFolderToRestore"),
             AllowMultiple = false,
         });
         if (picks?.Count > 0)
@@ -2086,7 +2081,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         var source = SelectedSourcePath ?? SelectedBackup.SourcePaths.FirstOrDefault();
         if (string.IsNullOrEmpty(source))
         {
-            LoadError = "This backup has no source paths configured.";
+            LoadError = Tr.Get("Code_Restore_ThisBackupHasNoSource");
             return;
         }
         // Snapshot the previously-selected revision number so we can
@@ -2133,7 +2128,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                     : Revisions[0];
                 SelectedRevision = match.Number > 0 ? match : null;
                 if (SelectedRevision is null)
-                    LoadError = "The snapshot you selected is no longer available. Choose another snapshot to continue.";
+                    LoadError = Tr.Get("Code_Restore_TheSnapshotYouSelectedIs");
             }
             // No LoadError on an empty result — the dedicated empty-state
             // placeholder ("no revisions yet — run the backup once first")
@@ -2145,7 +2140,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         catch (OperationCanceledException) { return; }
         catch (Exception ex)
         {
-            LoadError = "Something went wrong while reading revisions: " + ex.Message;
+            LoadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading", Tr.Shown(ex.Message));
         }
         finally
         {
@@ -2178,7 +2173,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         var source = SelectedSourcePath ?? SelectedBackup.SourcePaths.FirstOrDefault();
         if (string.IsNullOrEmpty(source))
         {
-            LoadError = "This backup has no source paths configured.";
+            LoadError = Tr.Get("Code_Restore_ThisBackupHasNoSource");
             return false;
         }
         LoadingFiles = true;
@@ -2196,8 +2191,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
             if (list.Count > MaxFilesInRestoreList)
             {
-                LoadError = $"This revision has {list.Count:N0} files; showing the first " +
-                            $"{MaxFilesInRestoreList:N0}. Search applies only to those files. Use Browse backup to access files beyond this list.";
+                LoadError = Tr.Format("Code_Restore_ThisRevisionHasFilesShowing", list.Count, MaxFilesInRestoreList);
                 foreach (var f in list.Take(MaxFilesInRestoreList))
                     AllFiles.Add(new RevisionFileRow(f, this));
             }
@@ -2210,7 +2204,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            LoadError = "Something went wrong while reading files: " + ex.Message;
+            LoadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading2", Tr.Shown(ex.Message));
             return false;
         }
         finally { LoadingFiles = false; RecomputeSelectionTotals(); }
@@ -2544,34 +2538,34 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             (_cts?.IsCancellationRequested == true ? RestoreTerminalStatus.Cancelled : RestoreTerminalStatus.Error);
         SummaryHeading = status switch
         {
-            RestoreTerminalStatus.Success => "Restore complete",
-            RestoreTerminalStatus.Warning => "Restore needs attention",
-            RestoreTerminalStatus.Cancelled => "Restore cancelled",
-            _ => "Restore failed",
+            RestoreTerminalStatus.Success => Tr.Get("Code_Restore_RestoreComplete"),
+            RestoreTerminalStatus.Warning => Tr.Get("Code_Restore_RestoreNeedsAttention"),
+            RestoreTerminalStatus.Cancelled => Tr.Get("Code_Restore_RestoreCancelled"),
+            _ => Tr.Get("Code_Restore_RestoreFailed"),
         };
         AnyFailures = status != RestoreTerminalStatus.Success;
         if (_currentOutcome is null)
         {
-            SummaryLine = "No completed restore result. See the log below for details.";
+            SummaryLine = Tr.Get("Code_Restore_NoCompletedRestoreResultSee");
             SummaryDetails = status == RestoreTerminalStatus.Cancelled
-                ? "The restore was cancelled before a completed result was available. Check the target folder before starting again."
-                : "Backspace could not confirm a completed restore. Read the log for the error and check the target folder before trying again.";
+                ? Tr.Get("Code_Restore_TheRestoreWasCancelledBefore")
+                : Tr.Get("Code_Restore_BackspaceCouldNotConfirmA");
             return;
         }
         TotalFiles = _currentOutcome.TotalFiles;
         RestoredCount = _currentOutcome.RestoredCount;
         FailedCount = _currentOutcome.FailedCount;
         SummaryLine = _currentOutcome.PlacedAs is { } placed
-            ? $"Restored as “{Path.GetFileName(placed)}” in {Path.GetDirectoryName(placed)}"
-            : $"{RestoredCount} restored · {FailedCount} not restored · into {_currentOutcome.TargetPath}";
+            ? Tr.Format("Code_Restore_RestoredAsIn", Path.GetFileName(placed), Path.GetDirectoryName(placed))
+            : Tr.Format("Code_Restore_RestoredNotRestoredInto", RestoredCount, FailedCount, _currentOutcome.TargetPath);
         SummaryDetails = !string.IsNullOrWhiteSpace(_currentOutcome.ErrorMessage)
             ? _currentOutcome.ErrorMessage
             : status switch
             {
-                RestoreTerminalStatus.Success => "The restore finished successfully. Open the target folder to review the restored files.",
-                RestoreTerminalStatus.Warning => "Some selected files were not restored. Read the log for details before deciding whether to try again.",
-                RestoreTerminalStatus.Cancelled => "The restore was cancelled. Files already copied remain in the target folder; the remaining files were not restored.",
-                _ => "The restore stopped because of an error. Files already copied remain in the target folder. Read the log for details before trying again.",
+                RestoreTerminalStatus.Success => Tr.Get("Code_Restore_TheRestoreFinishedSuccessfullyOpen"),
+                RestoreTerminalStatus.Warning => Tr.Get("Code_Restore_SomeSelectedFilesWereNot"),
+                RestoreTerminalStatus.Cancelled => Tr.Get("Code_Restore_TheRestoreWasCancelledFiles"),
+                _ => Tr.Get("Code_Restore_TheRestoreStoppedBecauseOf"),
             };
         if (!string.IsNullOrWhiteSpace(_currentOutcome.ErrorMessage))
             AppendProgressLine($"[restore] {_currentOutcome.ErrorMessage}");
@@ -2650,7 +2644,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             ordered.Add(Step.PickTarget);
             var idx = ordered.IndexOf(CurrentStep);
             if (idx < 0) return "";
-            return $"STEP {idx + 1} OF {ordered.Count}";
+            return Tr.Format("Code_Restore_STEPOF", idx + 1, ordered.Count);
         }
     }
 
@@ -2673,21 +2667,21 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
     public string NextLabelAfterSource =>
         DestinationsForBackup.Count > 1
-            ? "Next: pick destination"
+            ? Tr.Get("Code_Restore_NextPickDestination")
             : MultiSourceMode
-                ? "Next: pick a revision"          // multi-source goes to PickRevision (summary)
-                : "Next: pick a revision";          // single-source also lands on PickRevision
+                ? Tr.Get("Code_Restore_NextPickARevision")          // multi-source goes to PickRevision (summary)
+                : Tr.Get("Code_Restore_NextPickARevision");          // single-source also lands on PickRevision
 
     public string NextLabelAfterDestination =>
-        "Next: pick a revision";
+        Tr.Get("Code_Restore_NextPickARevision");
 
     public string NextLabelAfterRevision =>
         MultiSourceMode
-            ? "Next: where to restore"             // multi-source skips PickFiles
-            : "Next: pick files to restore";
+            ? Tr.Get("Code_Restore_NextWhereToRestore")             // multi-source skips PickFiles
+            : Tr.Get("Code_Restore_NextPickFilesToRestore");
 
     public string NextLabelAfterFiles =>
-        "Next: where to restore";
+        Tr.Get("Code_Restore_NextWhereToRestore");
 
     /// <summary>
     /// True iff the current step has a previous USER-VISIBLE step to
@@ -2792,9 +2786,9 @@ public sealed partial class MultiSourceRevisionRow : ObservableObject
     /// short label shown next to the source path. Updates when
     /// <see cref="SelectedRevision"/> changes.</summary>
     public string VerdictLabel =>
-        LoadFailed ? "Couldn't read snapshots" : SelectedRevision is { } r
+        LoadFailed ? Tr.Get("Code_Restore_CouldntReadSnapshots") : SelectedRevision is { } r
             ? $"#{r.Number} · {r.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}"
-            : "no revisions yet";
+            : Tr.Get("Code_Restore_NoRevisionsYet");
 
     partial void OnSelectedRevisionChanged(Backspace.Services.RevisionSummary? value)
         => OnPropertyChanged(nameof(VerdictLabel));

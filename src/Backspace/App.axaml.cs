@@ -11,6 +11,7 @@ using Backspace.Models;
 using Backspace.Services;
 using Backspace.ViewModels;
 using Backspace.Views;
+using Backspace.Localization;
 
 namespace Backspace;
 
@@ -33,7 +34,7 @@ public partial class App : Application
     private AccentColor? _lastAppliedAccent;
     private AppTheme? _lastAppliedTheme;
     private readonly TrayStatusPresenter _trayPresenter = new();
-    private TrayScheduleStatus _trayStatus = new(ScheduleReadiness.Unknown, "Checking schedules…", "");
+    private TrayScheduleStatus _trayStatus = new(ScheduleReadiness.Unknown, Tr.Get("App_CheckingSchedules"), "");
     private bool _trayRefreshRunning;
     private int _trayRefreshVersion;
     private DispatcherTimer? _trayPauseTimer;
@@ -50,6 +51,8 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        // Texts the services write in English, shown in the person's language (P011).
+        ShownText.Start();
         BundledFonts.Apply(Resources);
         Views.NumericInput.Install();
     }
@@ -59,7 +62,7 @@ public partial class App : Application
     /// <summary>The only window shown when the settings can't be used (U378):
     /// why, and which version to install; closing it quits.</summary>
     internal static Views.DestructiveConfirmWindow SettingsRefusalWindow(string refusal)
-        => new("Backspace can't open these settings", refusal, confirmString: "");
+        => new(Tr.Get("Code_App_BackspaceCantOpenTheseSettings"), refusal, confirmString: "");
 
     public override void OnFrameworkInitializationCompleted()
     {
@@ -217,15 +220,11 @@ public partial class App : Application
                 winFspRegistry.RequestInstallConsent = () =>
                     DestructiveConfirmWindow.ShowConfirmAsync(
                         desktop.MainWindow!,
-                        title: "One-time install needed",
+                        title: Tr.Get("Code_App_OneTimeInstallNeeded"),
                         subtitle:
-                            "Mount needs Windows' WinFSP filesystem driver, a Microsoft-signed " +
-                            "user-mode driver that lets Backspace expose your snapshot as a " +
-                            "regular drive letter. The installer ships with Backspace; Windows " +
-                            "will prompt you to allow it. After this, Mount works instantly " +
-                            "every time.",
-                        confirmLabel: "Install",
-                        cancelLabel: "Not now");
+                            Tr.Get("Code_App_MountNeedsWindowsWinFSPFilesystem"),
+                        confirmLabel: Tr.Get("Code_App_Install"),
+                        cancelLabel: Tr.Get("Code_App_NotNow"));
             }
 #endif
             // Linux (U333): FUSE, installed the same way when it's missing.
@@ -233,27 +232,20 @@ public partial class App : Application
                 macRegistry.RequestFuseTConsent = () =>
                     DestructiveConfirmWindow.ShowConfirmAsync(
                         desktop.MainWindow!,
-                        title: "Install FUSE-T?",
+                        title: Tr.Get("Code_App_InstallFUSET"),
                         subtitle:
-                            "Backspace opens a backup as a folder fastest through FUSE-T, a small macOS add-on " +
-                            "that needs no kernel extension and no restart. Backspace downloads it from its " +
-                            "authors' GitHub page and macOS asks for your password. FUSE-T is free for personal " +
-                            "use; a business needs a licence from its authors. Without it, Backspace uses macOS's " +
-                            "own WebDAV client, which is slower and isn't asked about again.",
-                        confirmLabel: "Install",
-                        cancelLabel: "Use WebDAV");
+                            Tr.Get("Code_App_BackspaceOpensABackupAs"),
+                        confirmLabel: Tr.Get("Code_App_Install"),
+                        cancelLabel: Tr.Get("Code_App_UseWebDAV"));
             if (ServiceLocator.SnapshotMounts is Services.Platform.Unix.UnixSnapshotMountRegistry unixRegistry)
                 unixRegistry.RequestInstallConsent = () =>
                     DestructiveConfirmWindow.ShowConfirmAsync(
                         desktop.MainWindow!,
-                        title: "One-time install needed",
+                        title: Tr.Get("Code_App_OneTimeInstallNeeded"),
                         subtitle:
-                            "Mount needs FUSE, the part of Linux that lets Backspace show your backup as a " +
-                            "regular folder. Backspace installs it (the fuse3 package) with your system's " +
-                            "package manager; Linux will ask for your password. After this, Mount works " +
-                            "every time.",
-                        confirmLabel: "Install",
-                        cancelLabel: "Not now");
+                            Tr.Get("Code_App_MountNeedsFUSEThePart"),
+                        confirmLabel: Tr.Get("Code_App_Install"),
+                        cancelLabel: Tr.Get("Code_App_NotNow"));
 
             // Cleanup on shutdown — both branches run regardless of
             // why we're closing (user clicked X, OS asked us to quit,
@@ -314,8 +306,8 @@ public partial class App : Application
                 {
                     AppLogger.For<App>().Error(ex, "Could not resume scheduled tasks");
                     _windowHost!.Show();
-                    await DestructiveConfirmWindow.ShowInfoAsync(_windowHost.GetOrCreate(), "Scheduled tasks are still paused",
-                        "Backspace could not save the change that resumes them. Reopen the app to try again. " + ex.Message);
+                    await DestructiveConfirmWindow.ShowInfoAsync(_windowHost.GetOrCreate(), Tr.Get("Code_App_ScheduledTasksAreStillPaused"),
+                        Tr.Format("Code_App_BackspaceCouldNotSaveThe", Tr.Shown(ex.Message)));
                 }
                 finally
                 {
@@ -444,9 +436,9 @@ public partial class App : Application
                 _windowHost.Show();
                 // Said without the service (owner: "Users are not even supposed to know
                 // there is a background service"); the approval itself can't be avoided.
-                if (!await DestructiveConfirmWindow.ShowConfirmAsync(_windowHost.GetOrCreate(), "Backspace was moved",
-                        $"Backspace moved from {old}. To keep backing up on schedule from this folder, also while you are signed out, Windows needs to approve it once.",
-                        "Continue", "Not now")) return;
+                if (!await DestructiveConfirmWindow.ShowConfirmAsync(_windowHost.GetOrCreate(), Tr.Get("Code_App_BackspaceWasMoved"),
+                        Tr.Format("Code_App_BackspaceMovedFromToKeep", old),
+                        Tr.Get("Code_App_Continue"), Tr.Get("Code_App_NotNow"))) return;
             }
             await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.InstallationHandover.PointServiceHere(here));
             AppLogger.For<App>().Information("The background service now runs this copy ({Here})", here);
@@ -454,7 +446,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             AppLogger.For<App>().Warning(ex, "Could not point the background service at this copy");
-            if (_windowHost is not null) await DestructiveConfirmWindow.ShowInfoAsync(_windowHost.GetOrCreate(), "The background service still runs the old folder", ex.Message);
+            if (_windowHost is not null) await DestructiveConfirmWindow.ShowInfoAsync(_windowHost.GetOrCreate(), Tr.Get("Code_App_TheBackgroundServiceStillRuns"), ex.Message);
         }
     }
 #endif
@@ -529,7 +521,7 @@ public partial class App : Application
                 {
                     AppLogger.For<App>().Warning(ex, "Could not move Backspace out of Downloads");
                     ServiceLocator.Config.Update(c => c.Preferences.DownloadsMoveAnswered = false);
-                    await DestructiveConfirmWindow.ShowInfoAsync(owner, "Backspace could not move there", ex.Message);
+                    await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_App_BackspaceCouldNotMoveThere"), ex.Message);
                     continue;
                 }
                 AppLogger.For<App>().Information("Moving Backspace out of Downloads to {Target}", target);
@@ -548,7 +540,7 @@ public partial class App : Application
         Services.Platform.Windows.InstallationHandover.Other other)
     {
         var thisVersion = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
-        var reason = other.ThisCopyHasSettings ? "Moving isn't offered because this folder has backups of its own." : null;
+        var reason = other.ThisCopyHasSettings ? Tr.Get("Code_App_MovingIsntOfferedBecauseThis") : null;
         var window = new Views.InstallationChoiceWindow(other.Installation, other.Version, thisVersion, reason is null, reason);
         desktop.MainWindow = window;
         var choice = await window.AskAsync();
@@ -562,7 +554,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             AppLogger.For<App>().Warning(ex, "Handing over to the other copy did not finish");
-            var info = new DestructiveConfirmWindow("Backspace could not do that", ex.Message, "");
+            var info = new DestructiveConfirmWindow(Tr.Get("Code_App_BackspaceCouldNotDoThat"), ex.Message, "");
             var closed = new System.Threading.Tasks.TaskCompletionSource();
             info.Closed += (_, _) => closed.TrySetResult();
             desktop.MainWindow = info;
@@ -674,7 +666,7 @@ public partial class App : Application
                 // While an ordinary quit waits for work to stop: once QuitRequested
                 // is set, there is nothing left to force, and Force quit
                 // refused it, so the item never did anything (review, 30 November 2026).
-                if (item.Header == "Force quit…") item.IsVisible = QuitUnderWay && !QuitRequested;
+                if (item.Header == Tr.Get("App_ForceQuit")) item.IsVisible = QuitUnderWay && !QuitRequested;
         RefreshTrayStatus();
     }
 
@@ -737,7 +729,7 @@ public partial class App : Application
                 }
                 catch (TimeoutException)
                 {
-                    _trayStatus = new(ScheduleReadiness.Unknown, "Schedules not verified", "Windows did not answer in time.");
+                    _trayStatus = new(ScheduleReadiness.Unknown, Tr.Get("Code_App_SchedulesNotVerified"), Tr.Get("Code_App_WindowsDidNotAnswerIn"));
                     ApplyTrayStatus();
                     // Keep only one outstanding OS query, even if menus reopen.
                     try { await query; } catch { }
@@ -749,7 +741,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             AppLogger.For<App>().Warning(ex, "Tray schedule check failed");
-            _trayStatus = new(ScheduleReadiness.Unknown, "Schedules not verified", "Could not read the current schedules.");
+            _trayStatus = new(ScheduleReadiness.Unknown, Tr.Get("Code_App_SchedulesNotVerified"), Tr.Get("Code_App_CouldNotReadTheCurrent"));
             ApplyTrayStatus();
         }
         finally { _trayRefreshRunning = false; }

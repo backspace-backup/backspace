@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -107,32 +108,29 @@ internal sealed class OtherComputerWindow : Window
     internal bool SameName => _sameName;
 
     private string LastBackupLine()
-        => _lastBackupUtc is { } last ? $"{_other} last backed up {HumanFormat.Ago(last, _now)}." : $"{_other} hasn't finished a backup yet.";
+        => _lastBackupUtc is { } last ? Tr.Format("Code_OtherComputer_LastBackedUp", _other, Tr.Shown(HumanFormat.Ago(last, _now))) : Tr.Format("Code_OtherComputer_HasntFinishedABackupYet", _other);
 
     private void ShowChoice()
     {
-        var takeOver = Option("Icon.Backup", "Make this my computer",
-            $"Backups run from here from now on, adding to the same history, and {_other} stops backing up. "
-            + $"Its backups stay: you can still get files back from them in Restore files, and its last backup is kept {EarlierComputers.KeepMonths} months whatever your keep settings say. "
-            + $"For {_other} itself after reinstalling its system, or a computer that replaces it.",
+        var takeOver = Option("Icon.Backup", Tr.Get("Code_OtherComputer_MakeThisMyComputer"),
+            Tr.Format("Code_OtherComputer_BackupsRunFromHereFrom", _other, EarlierComputers.KeepMonths, _other),
             () =>
             {
                 if (_moves.Count > 0) ShowFolders(); else Close(Choice.TakeOver);
             });
         takeOver.Name = "TakeOverOption";
-        var restore = Option("Icon.Restore", "Get my files back",
-            $"Restore from your backups. Nothing is backed up from this computer, and {_other} carries on. "
-            + "For a borrowed or second computer.",
+        var restore = Option("Icon.Restore", Tr.Get("Code_OtherComputer_GetMyFilesBack"),
+            Tr.Format("Code_OtherComputer_RestoreFromYourBackupsNothing", _other),
             () => { Close(Choice.RestoreOnly); });
         restore.Name = "RestoreOnlyOption";
         var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };
-        head.Children.Add(Text($"Backspace was set up on {_other}", "card-title"));
-        head.Children.Add(Text("Your backups are safe. Choose what this computer does with them: a reinstalled system counts as another computer.", "body"));
+        head.Children.Add(Text(Tr.Format("Code_OtherComputer_BackspaceWasSetUpOn", _other), "card-title"));
+        head.Children.Add(Text(Tr.Get("Code_OtherComputer_YourBackupsAreSafeChoose"), "body"));
         head.Children.Add(Quiet(LastBackupLine()));
         var options = new StackPanel { Spacing = 12, Children = { head } };
         if (_sameName)
         {
-            var likely = Quiet($"This computer is also called {_other}: if you reinstalled it, choose Make this my computer.");
+            var likely = Quiet(Tr.Format("Code_OtherComputer_ThisComputerIsAlsoCalled", _other));
             likely.Name = "SameNameHint";
             head.Children.Add(likely);
             options.Children.Add(takeOver); options.Children.Add(restore);
@@ -147,14 +145,13 @@ internal sealed class OtherComputerWindow : Window
     /// Backspace folder, so a new or reinstalled one doesn't have it yet.</summary>
     internal void ShowBackgroundOffer(Action setUp, Action later)
     {
-        var title = Text("This computer backs up from now on", "card-title");
-        var why = Text("Backups run on schedule while you're signed in.", "body");
-        var more = Quiet($"If {_other} also backed up when nobody was signed in, set that up here too: it belongs to each computer, "
-            + "not to the Backspace folder.");
-        var setUpButton = new Button { Content = "Set it up", Name = "SetUpBackground" };
+        var title = Text(Tr.Get("Code_OtherComputer_ThisComputerBacksUpFrom"), "card-title");
+        var why = Text(Tr.Get("Code_OtherComputer_BackupsRunOnScheduleWhile"), "body");
+        var more = Quiet(Tr.Format("Code_OtherComputer_IfAlsoBackedUpWhen", _other));
+        var setUpButton = new Button { Content = Tr.Get("Code_OtherComputer_SetItUp"), Name = "SetUpBackground" };
         setUpButton.Classes.Add("primary");
         setUpButton.Click += (_, _) => setUp();
-        var laterButton = new Button { Content = "Not now", Name = "BackgroundLater" };
+        var laterButton = new Button { Content = Tr.Get("Code_OtherComputer_NotNow"), Name = "BackgroundLater" };
         laterButton.Classes.Add("ghost");
         laterButton.Click += (_, _) => later();
         Content = new StackPanel
@@ -174,8 +171,8 @@ internal sealed class OtherComputerWindow : Window
     /// and decide folder by folder).</summary>
     private void ShowFolders()
     {
-        var title = Text(_moves.Count == 1 ? "A folder isn't on this computer" : "Some folders aren't on this computer", "card-title");
-        var why = Text(_moves.Count == 1 ? "Choose what its backup does with it." : "Choose what each backup does with them.", "body");
+        var title = Text(Tr.Plural("Code_OtherComputer_SomeFoldersArentOnThis", _moves.Count), "card-title");
+        var why = Text(Tr.Plural("Code_OtherComputer_ChooseWhatEachBackupDoes", _moves.Count), "body");
         var list = new StackPanel { Spacing = 10 };
         _choices.Clear();
         for (var i = 0; i < _moves.Count; i++)
@@ -187,17 +184,17 @@ internal sealed class OtherComputerWindow : Window
         problem.IsVisible = false;
         problem.Name = "EmptiedBackup";
 
-        var back = new Button { Content = "Back" };
+        var back = new Button { Content = Tr.Get("Code_OtherComputer_Back") };
         back.Classes.Add("ghost");
         back.Click += (_, _) => { ShowChoice(); };
-        var go = new Button { Content = "Make this my computer", IsDefault = true };
+        var go = new Button { Content = Tr.Get("Code_OtherComputer_MakeThisMyComputer"), IsDefault = true };
         go.Classes.Add("primary");
         go.Click += (_, _) =>
         {
             var decisions = CurrentDecisions();
             if (_config is not null && SourceRemap.Emptied(_config, decisions) is [var emptied, ..])
             {
-                problem.Text = $"«{emptied}» would have no folder left. Keep one of its folders, or remove the backup later in Backups.";
+                problem.Text = Tr.Format("Code_OtherComputer_WouldHaveNoFolderLeft", emptied);
                 problem.IsVisible = true;
                 return;
             }
@@ -232,8 +229,8 @@ internal sealed class OtherComputerWindow : Window
         head.Children.Add(icon);
         head.Children.Add(path);
         var where = Quiet(move.To is null
-            ? $"In «{move.BackupName}». Not on this computer: on a drive that isn't connected, perhaps."
-            : $"In «{move.BackupName}». Not on this computer.", 12);
+            ? Tr.Format("Code_OtherComputer_InNotOnThisComputer", move.BackupName)
+            : Tr.Format("Code_OtherComputer_InNotOnThisComputer2", move.BackupName), 12);
         where.Margin = new Thickness(24, 0, 0, 0); // Under the folder's name.
 
         var options = new StackPanel { Spacing = 6, Margin = new Thickness(0, 4, 0, 0) };
@@ -250,12 +247,12 @@ internal sealed class OtherComputerWindow : Window
             options.Children.Add(radio);
         }
         if (move.To is { } found)
-            Add(SourceRemap.Choice.UseFound, $"Back up {found} instead",
-                $"The same folder in this account: the backup carries on from it. {_other}'s backups of the old folder stay in Restore files for {EarlierComputers.KeepMonths} months.");
-        Add(SourceRemap.Choice.Keep, "Keep it in the backup",
-            "Backed up again when it's back. Until then, each backup reports it missing.");
-        Add(SourceRemap.Choice.Stop, "Stop backing it up",
-            $"What was already backed up stays in Restore files for {EarlierComputers.KeepMonths} months, then is removed.");
+            Add(SourceRemap.Choice.UseFound, Tr.Format("Code_OtherComputer_BackUpInstead", found),
+                Tr.Format("Code_OtherComputer_TheSameFolderInThis", _other, EarlierComputers.KeepMonths));
+        Add(SourceRemap.Choice.Keep, Tr.Get("Code_OtherComputer_KeepItInTheBackup"),
+            Tr.Get("Code_OtherComputer_BackedUpAgainWhenIts"));
+        Add(SourceRemap.Choice.Stop, Tr.Get("Code_OtherComputer_StopBackingItUp"),
+            Tr.Format("Code_OtherComputer_WhatWasAlreadyBackedUp", EarlierComputers.KeepMonths));
         _choices.Add((move, () => radios.First(r => r.Button.IsChecked == true).Choice));
 
         var card = new Border

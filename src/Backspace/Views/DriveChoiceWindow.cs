@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -25,7 +26,7 @@ internal sealed class DriveChoiceWindow : Window
         var text = new TextBlock { Text = body, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         text.Classes.Add("body");
 
-        var cancel = new Button { Content = "Not now", IsCancel = true };
+        var cancel = new Button { Content = Tr.Get("Code_DriveChoice_NotNow"), IsCancel = true };
         cancel.Classes.Add("ghost");
         cancel.Click += (_, _) => Close();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10 };

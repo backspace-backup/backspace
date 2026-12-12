@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Backspace.ViewModels;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -43,7 +44,7 @@ public partial class RestoreView : UserControl
             if (DataContext is not RestoreViewModel { ItemVersions: { } item } || TopLevel.GetTopLevel(this) is not { } top) return;
             var picks = await top.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
             {
-                Title = "Choose where it goes",
+                Title = Tr.Get("Code_RestoreView_ChooseWhereItGoes"),
                 AllowMultiple = false,
             });
             if (picks.Count > 0 && Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(picks[0]) is { Length: > 0 } folder)

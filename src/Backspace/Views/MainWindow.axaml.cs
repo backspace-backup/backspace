@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.ViewModels;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -22,16 +23,16 @@ public partial class MainWindow : Window
             var affected = ServiceLocator.Config.Current.Backups.Where(b => !b.UseVss).ToList();
             var names = string.Join(", ", affected.Select(b => b.Name));
             var enable = await DestructiveConfirmWindow.ShowConfirmAsync(this,
-                "Some backups cannot capture locked files",
+                Tr.Get("Code_MainWindow_SomeBackupsCannotCaptureLocked"),
                 OperatingSystem.IsWindows()
-                    ? $"Windows snapshots are off for: {names}.\n\nOpen files may be skipped, and changing files may not form a consistent copy. Enable snapshots to restore protection. Snapshots need administrator access; if it is not on yet, the sidebar offers it. If you cannot approve that, ask your administrator.\n\nNAS folders and unsupported filesystems may require snapshots to stay off. Their source applications should be closed before backing up."
-                    : $"Snapshots are off for: {names}.\n\nA file changing during the backup may be saved half-written. Enable snapshots to restore protection. Snapshots need administrator access; if it is not on yet, the sidebar offers it.\n\nDisks without snapshots ({(OperatingSystem.IsMacOS() ? "other than APFS" : "other than btrfs, ZFS or LVM, and ext4 or xfs until Settings installs blksnap")}) are read as they are either way.",
-                "Enable snapshots", "Keep current settings");
+                    ? Tr.Format("Code_MainWindow_WindowsSnapshotsAreOffFor", names)
+                    : Tr.Format("Code_MainWindow_SnapshotsAreOffForA", names, (OperatingSystem.IsMacOS() ? Tr.Get("Code_MainWindow_OtherThanAPFS") : Tr.Get("Code_MainWindow_OtherThanBtrfsZFSOr"))),
+                Tr.Get("Code_MainWindow_EnableSnapshots"), Tr.Get("Code_MainWindow_KeepCurrentSettings"));
             if (!enable) return;
             if (affected.Any(b => ServiceLocator.Orchestrator.IsRunning(b.Id)))
             {
-                await DestructiveConfirmWindow.ShowInfoAsync(this, "Wait for the current backup",
-                    "Stop the affected backups or let them finish, then enable snapshots here. Running backups were left unchanged.");
+                await DestructiveConfirmWindow.ShowInfoAsync(this, Tr.Get("Code_MainWindow_WaitForTheCurrentBackup"),
+                    Tr.Get("Code_MainWindow_StopTheAffectedBackupsOr"));
                 return;
             }
             var ids = affected.Select(b => b.Id).ToHashSet();
@@ -46,7 +47,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            await DestructiveConfirmWindow.ShowInfoAsync(this, "Could not update snapshot protection", ex.Message);
+            await DestructiveConfirmWindow.ShowInfoAsync(this, Tr.Get("Code_MainWindow_CouldNotUpdateSnapshotProtection"), ex.Message);
         }
     }
 
@@ -314,7 +315,7 @@ public partial class MainWindow : Window
     private bool _savingQuitPause;
     private string? _sessionPauseGeneration;
     internal SessionTaskControl SessionTasks { get; set; } = new();
-    private static string QuitScheduleExplanation => "Automatic backups stop until Backspace starts again.";
+    private static string QuitScheduleExplanation => Tr.Get("Code_MainWindow_AutomaticBackupsStopUntilBackspace");
 
     private bool _closeToTrayRequested;
 
@@ -373,19 +374,17 @@ public partial class MainWindow : Window
         try
         {
             if (!await DestructiveConfirmWindow.ShowConfirmAsync(this,
-                "Force quit Backspace?",
-                "Active backups, restores and maintenance will be interrupted immediately. " +
-                "An unfinished restore may contain incomplete files. Mounted drives may need reopening. " +
-                QuitScheduleExplanation,
-                "Force quit now", "Keep running")) return;
+                Tr.Get("Code_MainWindow_ForceQuitBackspace"),
+                Tr.Format("Code_MainWindow_ActiveBackupsRestoresAndMaintenance", QuitScheduleExplanation),
+                Tr.Get("Code_MainWindow_ForceQuitNow"), Tr.Get("Code_MainWindow_KeepRunning"))) return;
             App.CancelPendingStartupTaskResume();
             try { _sessionPauseGeneration = await System.Threading.Tasks.Task.Run(() => SessionTasks.PauseForCurrentSession(force: true)); }
             catch (OperationCanceledException) { return; }
             catch (Exception ex)
             {
                 AppLogger.For<MainWindow>().Warning(ex, "Could not save the task pause before forced quit");
-                await DestructiveConfirmWindow.ShowInfoAsync(this, "Could not pause scheduled tasks",
-                    "Backspace is staying open because Windows could not save or verify the pause. Try Quit again. " + ex.Message);
+                await DestructiveConfirmWindow.ShowInfoAsync(this, Tr.Get("Code_MainWindow_CouldNotPauseScheduledTasks"),
+                    Tr.Format("Code_MainWindow_BackspaceIsStayingOpenBecause", Tr.Shown(ex.Message)));
                 return;
             }
             if (_shutdownAdmission is null)
@@ -447,9 +446,8 @@ public partial class MainWindow : Window
             if (HasAnyRunningOperation())
             {
                 await DestructiveConfirmWindow.ShowInfoAsync(this,
-                    "Still stopping safely",
-                    "An operation has not finished stopping, or storage maintenance is still running. " +
-                    "Backspace will stay open to protect your files. Quitting has been cancelled; try Quit again after it finishes.");
+                    Tr.Get("Code_MainWindow_StillStoppingSafely"),
+                    Tr.Get("Code_MainWindow_AnOperationHasNotFinished"));
                 return;
             }
             // Keep admission closed through desktop.Exit and daemon cleanup.
@@ -460,9 +458,9 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { /* Cancel quit leaves the window and previous task state intact. */ }
         catch (Exception ex)
         {
-            AppLogger.For<MainWindow>().Warning(ex, "Could not finish safe shutdown");
-            await DestructiveConfirmWindow.ShowInfoAsync(this, "Backspace could not finish quitting",
-                "The app is staying open because it could not safely pause tasks or stop active work. " + ex.Message);
+            AppLogger.For<MainWindow>().Warning(ex, Tr.Get("Code_MainWindow_CouldNotFinishSafeShutdown"));
+            await DestructiveConfirmWindow.ShowInfoAsync(this, Tr.Get("Code_MainWindow_BackspaceCouldNotFinishQuitting"),
+                Tr.Format("Code_MainWindow_TheAppIsStayingOpen", Tr.Shown(ex.Message)));
         }
         finally
         {
@@ -482,11 +480,9 @@ public partial class MainWindow : Window
 
     private System.Threading.Tasks.Task<bool> ConfirmStopAsync() =>
         DestructiveConfirmWindow.ShowConfirmAsync(this,
-            title: "Work is still running.",
-            subtitle: "Quitting stops active backups, checks and restores. " +
-                "Backspace will wait for them to stop safely. Storage maintenance must finish first. " +
-                QuitScheduleExplanation,
-            confirmLabel: "Stop work and quit", cancelLabel: "Keep running");
+            title: Tr.Get("Code_MainWindow_WorkIsStillRunning"),
+            subtitle: Tr.Format("Code_MainWindow_QuittingStopsActiveBackupsChecks", QuitScheduleExplanation),
+            confirmLabel: Tr.Get("Code_MainWindow_StopWorkAndQuit"), cancelLabel: Tr.Get("Code_MainWindow_KeepRunning"));
     internal static bool HasAnyRunningOperation() =>
         ServiceLocator.Orchestrator.SnapshotRunningBackupIds().Count > 0
         || ServiceLocator.ActiveRestores.HasRunning
@@ -516,16 +512,16 @@ public partial class MainWindow : Window
     {
         var items = new System.Collections.Generic.List<string>();
         var backups = ServiceLocator.Config.Current.Backups;
-        string Name(string id) => backups.FirstOrDefault(b => b.Id == id)?.Name is { } n ? "«" + n + "»" : "a backup";
-        foreach (var id in ServiceLocator.Orchestrator.SnapshotRunningBackupIds()) items.Add(Name(id) + " backup");
-        if (ServiceLocator.ActiveRestores.HasRunning) items.Add("a restore");
-        if (ServiceLocator.SnapshotMounts?.HasPendingOperations == true) items.Add("a snapshot being mounted");
-        if (ServiceLocator.Maintenance.IsActive || ServiceLocator.Maintenance.HasReaders) items.Add("storage maintenance");
+        string Name(string id) => backups.FirstOrDefault(b => b.Id == id)?.Name is { } n ? "«" + n + "»" : Tr.Get("Code_MainWindow_ABackup");
+        foreach (var id in ServiceLocator.Orchestrator.SnapshotRunningBackupIds()) items.Add(Tr.Format("Code_MainWindow_Backup", Name(id)));
+        if (ServiceLocator.ActiveRestores.HasRunning) items.Add(Tr.Get("Code_MainWindow_ARestore"));
+        if (ServiceLocator.SnapshotMounts?.HasPendingOperations == true) items.Add(Tr.Get("Code_MainWindow_ASnapshotBeingMounted"));
+        if (ServiceLocator.Maintenance.IsActive || ServiceLocator.Maintenance.HasReaders) items.Add(Tr.Get("Code_MainWindow_StorageMaintenance"));
         var activity = ServiceLocator.BackgroundActivity?.Current;
         var runs = activity?.Runs is { Length: > 0 } list ? list : activity is null ? [] : [activity];
         foreach (var run in runs.Where(r => r.State is "starting" or "running" or "stopping" && r.BackupId is not null))
-            items.Add(Name(run.BackupId!) + (run.Operation switch { "check" => " check", "prune" => " cleanup", _ => " backup" }) + " in the background");
-        if (items.Count == 0 && ServiceHasRunningTasks()) items.Add("work in the background");
+            items.Add(Name(run.BackupId!) + (run.Operation switch { "check" => Tr.Get("Code_MainWindow_Check"), "prune" => Tr.Get("Code_MainWindow_Cleanup"), _ => Tr.Get("Code_MainWindow_Backup2") }) + Tr.Get("Code_MainWindow_InTheBackground"));
+        if (items.Count == 0 && ServiceHasRunningTasks()) items.Add(Tr.Get("Code_MainWindow_WorkInTheBackground"));
         return items.Distinct().ToList();
     }
 

@@ -33,6 +33,10 @@ public static class HeadlessApp
         Backspace.ViewModels.ManualRunConditions.OnBattery = () => false;
         Backspace.ViewModels.ManualRunConditions.Metered = () => false;
         Backspace.ViewModels.ManualRunConditions.Online = () => true;
+        // P011: BACKSPACE_TEST_LANGUAGE=fr (es, it, pt-BR, de) renders the
+        // screenshots in that language, to look for cut or overflowing texts.
+        if (Environment.GetEnvironmentVariable("BACKSPACE_TEST_LANGUAGE") is { Length: > 0 } language)
+            Backspace.Localization.Tr.Use(language);
         var builder = AppBuilder.Configure<App>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions
             {

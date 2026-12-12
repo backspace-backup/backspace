@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -54,9 +55,8 @@ public partial class VaultPasswordWindow : Window
         };
     }
 
-    internal const string NoPasswordWarning =
-        "Without a password, your saved passwords are only obscured, not protected: anyone who gets a copy of " +
-        "the Backspace folder (for example from your Dropbox) can read them, along with access to your backups.";
+    internal static string NoPasswordWarning =>
+        Tr.Get("Code_VaultPassword_WithoutAPasswordYourSaved");
 
     private bool AllowsEmpty => _mode is VaultPromptMode.Create or VaultPromptMode.Change
         or VaultPromptMode.StartOver;
@@ -64,34 +64,30 @@ public partial class VaultPasswordWindow : Window
 
     private void Apply(VaultPromptMode mode)
     {
-        const string travels = "They travel with the Backspace folder, so a copy on another computer works after you enter this password there once.";
+        var travels = Tr.Get("Code_VaultPassword_TheyTravelWithTheBackspace");
         (string title, string intro, string action, string cancel) = mode switch
         {
-            VaultPromptMode.Create => ("Choose a password for your saved passwords",
-                "Backspace keeps your storage passwords, cloud sign-ins and email keys in one file beside the app, locked with this password. "
-                + travels + " On this computer, Backspace remembers it.",
-                "Save password", "Cancel"),
-            VaultPromptMode.Unlock => ("Enter your saved-passwords password",
-                "This computer doesn't have the key to your saved passwords yet. Enter the password once; Backspace remembers it on this computer.",
-                "Unlock", "Not now"),
-            VaultPromptMode.Change => ("Change the password for your saved passwords",
-                "Your saved passwords stay as they are; only the password that locks them changes. Other computers that already "
-                + "use this Backspace folder keep working without it.",
-                "Change password", "Cancel"),
+            VaultPromptMode.Create => (Tr.Get("Code_VaultPassword_ChooseAPasswordForYour"),
+                Tr.Format("Code_VaultPassword_BackspaceKeepsYourStoragePasswords", travels),
+                Tr.Get("Code_VaultPassword_SavePassword"), Tr.Get("Code_VaultPassword_Cancel")),
+            VaultPromptMode.Unlock => (Tr.Get("Code_VaultPassword_EnterYourSavedPasswordsPassword"),
+                Tr.Get("Code_VaultPassword_ThisComputerDoesntHaveThe"),
+                Tr.Get("Code_VaultPassword_Unlock"), Tr.Get("Code_VaultPassword_NotNow")),
+            VaultPromptMode.Change => (Tr.Get("Code_VaultPassword_ChangeThePasswordForYour"),
+                Tr.Get("Code_VaultPassword_YourSavedPasswordsStayAs"),
+                Tr.Get("Code_VaultPassword_ChangePassword"), Tr.Get("Code_VaultPassword_Cancel")),
             _ when _detail?.StartsWith(VaultGate.ForgottenDetail, StringComparison.Ordinal) == true =>
-                ("Start over without the password", _detail + "\n\nChoose a password for the new saved passwords, or continue without one.",
-                "Start over", "Cancel"),
-            _ => ("Your saved passwords can't be opened",
-                (_detail ?? "The file holding them is damaged.")
-                + "\n\nYou can start over: Backspace keeps the old file beside a new, empty one. You'll then enter "
-                + "your storage passwords and sign in to cloud destinations again.",
-                "Start over", "Cancel"),
+                (Tr.Get("Code_VaultPassword_StartOverWithoutThePassword"), Tr.Format("Code_VaultPassword_ChooseAPasswordForThe", _detail),
+                Tr.Get("Code_VaultPassword_StartOver"), Tr.Get("Code_VaultPassword_Cancel")),
+            _ => (Tr.Get("Code_VaultPassword_YourSavedPasswordsCantBe"),
+                Tr.Format("Code_VaultPassword_YouCanStartOverBackspace", (_detail ?? Tr.Get("Code_VaultPassword_TheFileHoldingThemIs"))),
+                Tr.Get("Code_VaultPassword_StartOver"), Tr.Get("Code_VaultPassword_Cancel")),
         };
         TitleBlock.Text = title;
         IntroBlock.Text = intro;
         ConfirmButton.Content = action;
         CancelButton.Content = cancel;
-        PasswordLabel.Text = mode is VaultPromptMode.Change or VaultPromptMode.StartOver ? "NEW PASSWORD" : "PASSWORD";
+        PasswordLabel.Text = mode is VaultPromptMode.Change or VaultPromptMode.StartOver ? Tr.Get("Code_VaultPassword_NEWPASSWORD") : Tr.Get("Code_VaultPassword_PASSWORD");
         ConfirmPanel.IsVisible = Confirms;
         GenerateButton.IsVisible = Confirms;
         NoPasswordText.Text = NoPasswordWarning;
@@ -102,10 +98,10 @@ public partial class VaultPasswordWindow : Window
         var empty = string.IsNullOrEmpty(PasswordBox.Text) && string.IsNullOrEmpty(ConfirmBox.Text);
         NoPasswordNotice.IsVisible = AllowsEmpty && empty;
         if (AllowsEmpty && _mode != VaultPromptMode.StartOver)
-            ConfirmButton.Content = empty ? "Continue without a password" : _mode switch
+            ConfirmButton.Content = empty ? Tr.Get("Code_VaultPassword_ContinueWithoutAPassword") : _mode switch
             {
-                VaultPromptMode.Create => "Save password",
-                _ => "Change password",
+                VaultPromptMode.Create => Tr.Get("Code_VaultPassword_SavePassword"),
+                _ => Tr.Get("Code_VaultPassword_ChangePassword"),
             };
     }
 
@@ -123,7 +119,7 @@ public partial class VaultPasswordWindow : Window
         try
         {
             if (await GeneratedPasswordWindow.AskAsync(this,
-                    "If you lose this password, a copy of the Backspace folder on another computer can't open your saved passwords.") is not { } generated) return;
+                    Tr.Get("Code_VaultPassword_IfYouLoseThisPassword")) is not { } generated) return;
             PasswordBox.Text = ConfirmBox.Text = generated;
         }
         catch (Exception ex) { AppLogger.For<VaultPasswordWindow>().Error(ex, "Generate threw"); }
@@ -136,7 +132,7 @@ public partial class VaultPasswordWindow : Window
         var password = PasswordBox.Text ?? "";
         if (Confirms && password != (ConfirmBox.Text ?? ""))
         {
-            ShowError("The two passwords don't match. Type them again.");
+            ShowError(Tr.Get("Code_VaultPassword_TheTwoPasswordsDontMatch"));
             ConfirmBox.Focus();
             return;
         }
@@ -184,7 +180,7 @@ public partial class VaultPasswordWindow : Window
     {
         _busy = busy;
         StatusRow.IsVisible = busy;
-        StatusInfo.Text = "Working…";
+        StatusInfo.Text = Tr.Get("Code_VaultPassword_Working");
         ConfirmButton.IsEnabled = !busy;
         CancelButton.IsEnabled = !busy;
         PasswordBox.IsEnabled = !busy;

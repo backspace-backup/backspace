@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -58,7 +59,7 @@ public partial class GeneratedPasswordWindow : Window
     private async void OnCopy(object? sender, RoutedEventArgs e)
     {
         await CopyAsync();
-        CopyLabel.Text = "Copied";
+        CopyLabel.Text = Tr.Get("Code_GeneratedPassword_Copied");
     }
 
     private void OnCancel(object? sender, RoutedEventArgs e) => Close(false);
@@ -77,7 +78,7 @@ public partial class GeneratedPasswordWindow : Window
     {
         CheckStep.IsVisible = false;
         ShowStep.IsVisible = true;
-        CopyLabel.Text = "Copy";
+        CopyLabel.Text = Tr.Get("Code_GeneratedPassword_Copy");
     }
 
     private void OnUse(object? sender, RoutedEventArgs e)

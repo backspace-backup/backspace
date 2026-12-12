@@ -9,6 +9,7 @@ using Backspace.Models;
 using Backspace.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -27,10 +28,10 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
     private readonly IReadOnlyList<RunRecord> _history;
     private readonly CancellationTokenSource _cts = new();
 
-    public string Title => "What this backup added";
+    public string Title => Tr.Get("Code_RunChanges_WhatThisBackupAdded");
     public string Subtitle { get; }
 
-    [ObservableProperty] private string _status = "Starting…";
+    [ObservableProperty] private string _status = Tr.Get("Code_RunChanges_Starting");
     [ObservableProperty] private bool _isLoading = true;
     [ObservableProperty] private string _summary = "";
     [ObservableProperty] private string _hoverText = "";
@@ -86,9 +87,11 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
         if (!node.IsFile && node.HasChildren) Current = node.Collapsed();
     }
 
+    private static string FirstBackupNote => Tr.Get("Code_RunChanges_FirstBackupNote");
+
     public void Hover(ChangeNode? node) => HoverText = node is null ? ""
         : $"{Relative(node.Path)} · {BackupLiveProgress.Bytes(node.Bytes)}"
-          + (node.IsFile ? (node.IsNew ? " · new" : " · changed") : $" · {node.Files.ToString("N0", CultureInfo.InvariantCulture)} files");
+          + (node.IsFile ? (node.IsNew ? Tr.Get("Code_RunChanges_New") : Tr.Get("Code_RunChanges_Changed")) : Tr.Format("Code_RunChanges_Files", node.Files.ToString("N0", CultureInfo.InvariantCulture)));
 
     /// <summary>Reads and compares the snapshots of each source this run backed up.</summary>
     public async Task LoadAsync(IBackupEngine engine)
@@ -102,7 +105,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
                 .GroupBy(c => c.SourcePath, StringComparer.OrdinalIgnoreCase).Select(g => g.ToList()).ToList();
             if (cells.Count == 0)
             {
-                Finish("This run made no snapshot to compare.");
+                Finish(Tr.Get("Code_RunChanges_ThisRunMadeNoSnapshot"));
                 return;
             }
             // The snapshots of backups that could not read every file.
@@ -125,7 +128,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
                 if (result is null) { missing.Add(source); continue; }
                 var prefix = source.Replace('\\', '/').TrimEnd('/');
                 all.AddRange(result.Files.Select(f => f with { Path = prefix + "/" + f.Path.TrimStart('/') }));
-                if (result.PreviousId is null) missing.Add(source + " (first backup: every file is new)");
+                if (result.PreviousId is null) missing.Add(source + FirstBackupNote);
             }
             _sources = cells.Select(g => g[0].SourcePath).ToList();
             var tree = await Task.Run(() => ChangeNode.Build(_backup.Name, all), ct);
@@ -140,28 +143,28 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
             {
                 var slash = f.Path.LastIndexOf('/');
                 var size = BackupLiveProgress.Bytes(f.Size)
-                    + (uploaded.TryGetValue(f.Path.Replace("//", "/"), out var sent) ? $" ({sent} uploaded)" : "");
-                return new ChangedFileRow(f.Path[(slash + 1)..], Relative(f.Path[..Math.Max(0, slash)]), size, f.IsNew ? "new" : "changed");
+                    + (uploaded.TryGetValue(f.Path.Replace("//", "/"), out var sent) ? Tr.Format("Code_RunChanges_Uploaded", sent) : "");
+                return new ChangedFileRow(f.Path[(slash + 1)..], Relative(f.Path[..Math.Max(0, slash)]), size, f.IsNew ? Tr.Get("Code_RunChanges_New2") : Tr.Get("Code_RunChanges_Changed2"));
             });
             foreach (var row in largest) LargestFiles.Add(row);
             OnPropertyChanged(nameof(HasFiles));
             var c = CultureInfo.InvariantCulture;
-            Summary = $"{all.Count(f => f.IsNew).ToString("N0", c)} new · {all.Count(f => !f.IsNew).ToString("N0", c)} changed · {BackupLiveProgress.Bytes(all.Sum(f => f.Size))} of files"
+            Summary = Tr.Format("Code_RunChanges_NewChangedOfFiles", all.Count(f => f.IsNew).ToString("N0", c), all.Count(f => !f.IsNew).ToString("N0", c), BackupLiveProgress.Bytes(all.Sum(f => f.Size)))
                 // The files' sizes, then what the storage received: less when
                 // parts were already stored or compressed (owner, U298).
-                + (_run.BytesUploaded > 0 ? $" ({BackupLiveProgress.Bytes(_run.BytesUploaded)} uploaded)" : "");
+                + (_run.BytesUploaded > 0 ? Tr.Format("Code_RunChanges_Uploaded", BackupLiveProgress.Bytes(_run.BytesUploaded)) : "");
             var notes = new List<string>();
-            if (all.Count == 0) notes.Add("No file was added or changed.");
-            var unavailable = missing.Where(m => !m.Contains("first backup", StringComparison.Ordinal)).ToList();
-            if (unavailable.Count > 0) notes.Add("Not shown, its snapshot is no longer kept or its log has no recap: " + string.Join(", ", unavailable) + ".");
-            var first = missing.Where(m => m.Contains("first backup", StringComparison.Ordinal)).ToList();
+            if (all.Count == 0) notes.Add(Tr.Get("Code_RunChanges_NoFileWasAddedOr"));
+            var unavailable = missing.Where(m => !m.EndsWith(FirstBackupNote, StringComparison.Ordinal)).ToList();
+            if (unavailable.Count > 0) notes.Add(Tr.Format("Code_RunChanges_NotShownItsSnapshotIs", string.Join(", ", unavailable)));
+            var first = missing.Where(m => m.EndsWith(FirstBackupNote, StringComparison.Ordinal)).ToList();
             if (first.Count > 0) notes.Add(string.Join(", ", first) + ".");
             Finish(string.Join(" ", notes));
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Finish("The file lists couldn't be read: " + ex.Message);
+            Finish(Tr.Format("Code_RunChanges_TheFileListsCouldntBe", Tr.Shown(ex.Message)));
         }
     }
 
@@ -257,14 +260,14 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
     {
         if (!CanExclude || ExcludePath is not { } path || SavedBackup() is not { } backup) return;
         var name = Current?.Name ?? System.IO.Path.GetFileName(path);
-        ExcludeQuestion = $"Leave {name} out of the next backups?";
-        ExcludeRuleIntro = $"Backspace adds this rule to {backup.Name}'s own filter rules:";
+        ExcludeQuestion = Tr.Format("Code_RunChanges_LeaveOutOfTheNext", name);
+        ExcludeRuleIntro = Tr.Format("Code_RunChanges_BackspaceAddsThisRuleTo", backup.Name);
         var after = FolderExclusion.Add(backup.FiltersText, ExcludeRule);
         ExcludeWarning = FolderExclusion.KeptBy(after, path) is { } keeper
-            ? $"This rule would change nothing: an exception further down keeps the folder in ({keeper}). To leave it out, change that exception in the backup's filters."
+            ? Tr.Format("Code_RunChanges_ThisRuleWouldChangeNothing", keeper)
             : "";
         ExcludeError = "";
-        ExcludeOnDisk = "Counting what it holds now…";
+        ExcludeOnDisk = Tr.Get("Code_RunChanges_CountingWhatItHoldsNow");
         IsConfirmingExclude = true;
         CancelMeasure();
         var cts = _measureCts = new CancellationTokenSource();
@@ -272,7 +275,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
         if (cts.IsCancellationRequested || !ReferenceEquals(cts, _measureCts)) return;
         var c = CultureInfo.InvariantCulture;
         ExcludeOnDisk = measured is { } m
-            ? $"It holds about {m.Files.ToString("N0", c)} {(m.Files == 1 ? "file" : "files")}, {BackupLiveProgress.Bytes(m.Bytes)} on disk now."
+            ? Tr.Plural("Code_RunChanges_ItHoldsAboutFilesOn", m.Files, m.Files.ToString("N0", c), BackupLiveProgress.Bytes(m.Bytes))
             : "";
     }
 
@@ -303,10 +306,10 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            ExcludeError = "The settings couldn't be saved: " + ex.Message;
+            ExcludeError = Tr.Format("Code_RunChanges_TheSettingsCouldntBeSaved", Tr.Shown(ex.Message));
             return;
         }
-        if (before is null || after is null) { ExcludeError = "This backup no longer exists."; return; }
+        if (before is null || after is null) { ExcludeError = Tr.Get("Code_RunChanges_ThisBackupNoLongerExists"); return; }
         if (after != before) _excluded[path] = (rule, before, after);
         RefreshExclusion();
     }
@@ -328,7 +331,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            ExcludeError = "The settings couldn't be saved: " + ex.Message;
+            ExcludeError = Tr.Format("Code_RunChanges_TheSettingsCouldntBeSaved", Tr.Shown(ex.Message));
             return;
         }
         _excluded.Remove(path);

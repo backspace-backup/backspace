@@ -44,6 +44,19 @@ public sealed class LayoutTextsTests
         Assert.True(left.Count == 0, "Texts written in the layout instead of Strings.resx (P011):\n" + string.Join("\n", left));
     }
 
+    // A binding's StringFormat='Next: {0}' is a text too: {l:Tr Key} instead.
+    [Fact]
+    public void No_binding_formats_a_text_itself()
+    {
+        var format = new Regex("StringFormat='([^']*)'", RegexOptions.CultureInvariant);
+        var left = Layouts().SelectMany(f => format.Matches(File.ReadAllText(f))
+                // A date or number format ({0:yyyy-MM-dd}) is not a text.
+                .Where(m => Regex.IsMatch(Regex.Replace(m.Groups[1].Value, "\\{\\d+:[^}]*\\}", ""), "[A-Za-z]{2,}"))
+                .Select(m => Path.GetFileName(f) + ": " + m.Value))
+            .ToList();
+        Assert.True(left.Count == 0, "Texts written in a binding's StringFormat instead of Strings.resx (P011):\n" + string.Join("\n", left));
+    }
+
     [Fact]
     public void Every_text_a_layout_names_is_in_Strings_resx_and_every_entry_is_used()
     {
@@ -51,9 +64,9 @@ public sealed class LayoutTextsTests
         var used = Layouts().SelectMany(f => Key.Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value)).ToHashSet();
         Assert.NotEmpty(used);
         Assert.Empty(used.Where(k => !english.ContainsKey(k)));
-        // Entries for the program's own sentences come later; for now every
-        // entry belongs to a layout.
-        Assert.Empty(english.Keys.Where(k => !used.Contains(k) && !k.StartsWith("Code_", StringComparison.Ordinal)));
+        // Code_ entries are the program's own sentences, Shown_ the texts it
+        // keeps in English as data and shows translated (Tr.Shown).
+        Assert.Empty(english.Keys.Where(k => !used.Contains(k) && !k.StartsWith("Code_", StringComparison.Ordinal) && !k.StartsWith("Shown_", StringComparison.Ordinal)));
     }
 
     [Fact]

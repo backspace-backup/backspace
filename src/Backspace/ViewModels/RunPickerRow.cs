@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Avalonia.Data.Converters;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -36,19 +37,19 @@ public sealed record RunPickerRow(string Title, string When, string Outcome, str
         var firstLine = summary.Split('\n', 2)[0].Trim();
         if (firstLine.StartsWith("Running: ", StringComparison.Ordinal)) firstLine = firstLine[9..];
         var title = TitleOf(r, firstLine);
-        var took = r.EndedUtc is { } ended ? " · " + MaintenanceRunLog.Took(ended - r.StartedUtc) : "";
-        var outcome = running ? "Running" : r.Status switch
+        var took = r.EndedUtc is { } ended ? " · " + Tr.Shown(MaintenanceRunLog.Took(ended - r.StartedUtc)) : "";
+        var outcome = running ? Tr.Get("Code_RunPicker_Running") : r.Status switch
         {
             BackupRunStatus.Success => (r.Kind switch
             {
-                RunKind.Backup => "Completed",
-                RunKind.Prune => "Done",
-                RunKind.Restore => "Restored",
-                _ => "Passed",
+                RunKind.Backup => Tr.Get("Code_RunPicker_Completed"),
+                RunKind.Prune => Tr.Get("Code_RunPicker_Done"),
+                RunKind.Restore => Tr.Get("Code_RunPicker_Restored"),
+                _ => Tr.Get("Code_RunPicker_Passed"),
             }) + took,
-            BackupRunStatus.Warning => "Needs attention" + took,
-            BackupRunStatus.Failed => "Failed" + took,
-            BackupRunStatus.Skipped => "Skipped" + took,
+            BackupRunStatus.Warning => Tr.Format("Code_RunPicker_NeedsAttention", took),
+            BackupRunStatus.Failed => Tr.Format("Code_RunPicker_Failed", took),
+            BackupRunStatus.Skipped => Tr.Format("Code_RunPicker_Skipped", took),
             _ => r.Status.ToString(),
         };
         // The detail adds to the title and the pill; it doesn't repeat them.
@@ -59,8 +60,8 @@ public sealed record RunPickerRow(string Title, string When, string Outcome, str
         // The pill has the duration already.
         detail = Regex.Replace(detail, @"\s*·\s*in \d+[hms][\w ]*$", "");
         if (detail.Length > 0) detail = char.ToUpper(detail[0], CultureInfo.InvariantCulture) + detail[1..];
-        return new RunPickerRow(title, WhenLabel(r.StartedUtc.ToLocalTime(), now), outcome, detail,
-            string.IsNullOrWhiteSpace(summary) ? title : summary,
+        return new RunPickerRow(Tr.Shown(title), WhenLabel(r.StartedUtc.ToLocalTime(), now), outcome, Tr.Shown(detail),
+            Tr.Shown(string.IsNullOrWhiteSpace(summary) ? title : summary),
             IsOk: !running && r.Status == BackupRunStatus.Success,
             IsWarn: !running && r.Status is BackupRunStatus.Warning or BackupRunStatus.Skipped,
             IsFail: !running && r.Status == BackupRunStatus.Failed,
@@ -105,16 +106,18 @@ public sealed record RunPickerRow(string Title, string When, string Outcome, str
     }
 
     /// <summary>"Today 14:38", "Yesterday 20:00", "Tue 14:38" this week, then "10 Nov 2026 14:38".</summary>
-    internal static string WhenLabel(DateTime local, DateTime now)
+    internal static string WhenLabel(DateTime local, DateTime now, bool inSentence = false)
     {
         var time = local.ToString("HH:mm", CultureInfo.InvariantCulture);
         var days = (now.Date - local.Date).Days;
+        // Day and month names in the window's language (English names in English).
+        var names = Tr.NamesCulture;
         return days switch
         {
-            0 => "Today " + time,
-            1 => "Yesterday " + time,
-            > 1 and < 7 => local.ToString("ddd ", CultureInfo.InvariantCulture) + time,
-            _ => local.ToString("d MMM yyyy ", CultureInfo.InvariantCulture) + time,
+            0 => Tr.Format(inSentence ? "Code_RunPicker_TodayInSentence" : "Code_RunPicker_Today", time),
+            1 => Tr.Format(inSentence ? "Code_RunPicker_YesterdayInSentence" : "Code_RunPicker_Yesterday", time),
+            > 1 and < 7 => local.ToString("ddd ", names) + time,
+            _ => local.ToString("d MMM yyyy ", names) + time,
         };
     }
 }
@@ -134,7 +137,7 @@ public sealed record BackupPickerRow(string Name, string Last, bool IsOk, bool I
     internal static BackupPickerRow From(string name, System.Collections.Generic.IEnumerable<Backup> backups, DateTime now)
     {
         if (name == StorageCleaner.DestinationsBucketName)
-            return new BackupPickerRow("Removed destinations", "Erasing a destination's data", false, false, false, true);
+            return new BackupPickerRow(Tr.Get("Code_RunPicker_RemovedDestinations"), Tr.Get("Code_RunPicker_ErasingADestinationsData"), false, false, false, true);
         var backup = System.Linq.Enumerable.FirstOrDefault(backups, b => b.Name == name);
         if (backup is null) return new BackupPickerRow(name, "", false, false, false, true);
         // The last run its card shows, from the run history (U285): the
@@ -144,16 +147,16 @@ public sealed record BackupPickerRow(string Name, string Last, bool IsOk, bool I
             ? shown is { } s ? (s.Status, (DateTime?)s.EndUtc) : (BackupRunStatus.NeverRun, null)
             : (backup.LastRunStatus, backup.LastRunEndUtc);
         var last = end is { } at && status != BackupRunStatus.NeverRun
-            ? "Last backup " + RunPickerRow.WhenLabel(at.ToLocalTime(), now).Replace("Today", "today").Replace("Yesterday", "yesterday") + " · " + status switch
+            ? Tr.Format("Code_RunPicker_LastBackup", RunPickerRow.WhenLabel(at.ToLocalTime(), now, inSentence: true), status switch
             {
-                BackupRunStatus.Success => "completed",
-                BackupRunStatus.Warning => "needs attention",
-                BackupRunStatus.Failed => "failed",
-                BackupRunStatus.Skipped => "skipped",
-                _ => status.ToString().ToLowerInvariant(),
-            }
-            : "Not backed up yet";
-        if (!backup.Enabled) last += " · automatic backups off";
+                BackupRunStatus.Success => Tr.Get("Code_RunPicker_StatusCompleted"),
+                BackupRunStatus.Warning => Tr.Get("Code_RunPicker_StatusNeedsAttention"),
+                BackupRunStatus.Failed => Tr.Get("Code_RunPicker_StatusFailed"),
+                BackupRunStatus.Skipped => Tr.Get("Code_RunPicker_StatusSkipped"),
+                _ => Tr.Shown(status.ToString()).ToLowerInvariant(),
+            })
+            : Tr.Get("Code_RunPicker_NotBackedUpYet");
+        if (!backup.Enabled) last += Tr.Get("Code_RunPicker_AutomaticBackupsOff");
         return new BackupPickerRow(name, last,
             IsOk: status == BackupRunStatus.Success, IsWarn: status is BackupRunStatus.Warning or BackupRunStatus.Skipped,
             IsFail: status == BackupRunStatus.Failed, IsOff: status == BackupRunStatus.NeverRun);

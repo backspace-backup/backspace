@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -57,14 +58,14 @@ public sealed partial class VaultBannerViewModel : ViewModelBase, IDisposable
         switch (state)
         {
             case VaultState.Locked:
-                Show("warn", "Your saved passwords are locked on this computer",
-                    "Backups that need a storage password or cloud sign-in won't run until you enter your saved-passwords password once.",
-                    "Enter password");
+                Show("warn", Tr.Get("Code_VaultBanner_YourSavedPasswordsAreLocked"),
+                    Tr.Get("Code_VaultBanner_BackupsThatNeedAStorage"),
+                    Tr.Get("Code_VaultBanner_EnterPassword"));
                 break;
             case VaultState.Unreadable:
-                Show("fail", "Backspace can't open your saved passwords",
-                    FirstParagraph(loadError) ?? "The file holding them is damaged. It was kept as it is.",
-                    "See what to do");
+                Show("fail", Tr.Get("Code_VaultBanner_BackspaceCantOpenYourSaved"),
+                    FirstParagraph(loadError) ?? Tr.Get("Code_VaultBanner_TheFileHoldingThemIs"),
+                    Tr.Get("Code_VaultBanner_SeeWhatToDo"));
                 break;
             default:
                 IsVisible = false;

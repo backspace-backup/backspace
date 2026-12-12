@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.Views;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -46,7 +47,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     {
         var other = ComputerClaim.OtherComputer();
         IsRestoreOnly = other is not null;
-        RestoreOnlyDetail = other is null ? "" : $"{other} backs up from these settings.";
+        RestoreOnlyDetail = other is null ? "" : Tr.Format("Code_Backups_BacksUpFromTheseSettings", other);
     }
 
     private void OnComputerChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(() => { RefreshComputer(); Refresh(); });
@@ -84,8 +85,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     {
         if (ComputerClaim.OtherComputer() is not { } other) return false;
         if ((TestRestoreOwner?.Invoke() ?? Owner()) is { } owner)
-            await DestructiveConfirmWindow.ShowInfoAsync(owner, "This computer only restores",
-                $"{other} backs up from these settings. To back up from here instead, choose Make this my computer at the top of Backups.");
+            await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_Backups_ThisComputerOnlyRestores"),
+                Tr.Format("Code_Backups_BacksUpFromTheseSettings2", other));
         return true;
     }
 
@@ -93,7 +94,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// rendered as a section-title rather than the previous dim
     /// throwaway. Recomputed on every Refresh.</summary>
     public string BackupsCountLabel =>
-        Cards.Count == 1 ? "1 Backup" : $"{Cards.Count} Backups";
+        Tr.Plural("Code_Backups_Backups", Cards.Count);
 
     /// <summary>
     /// Singular / plural word ("Backup" / "Backups") to pair with
@@ -103,7 +104,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// word need to bind separately rather than as one
     /// <see cref="BackupsCountLabel"/> string.
     /// </summary>
-    public string BackupsCountWord => Cards.Count == 1 ? "BACKUP" : "BACKUPS";
+    public string BackupsCountWord => Tr.Plural("Code_Backups_CountWord", Cards.Count);
 
     // ---- health summary banner (was on Dashboard) ----
     [ObservableProperty] private bool _hasHealthBanner;
@@ -149,7 +150,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         public IRelayCommand<string> Jump { get; }
         /// <summary>Why this backup is in the banner (U199), on hover.</summary>
         public string Reason { get; }
-        public string Tooltip => Reason.Length > 0 ? $"{Reason}. Click to jump to this backup's card." : "Click to jump to this backup's card";
+        public string Tooltip => Reason.Length > 0 ? Tr.Format("Code_Backups_ClickToJumpToThis", Reason) : Tr.Get("Code_Backups_ClickToJumpToThis2");
         public HealthBackupReference(string id, string name, string statusClass, IRelayCommand<string> jump, string reason = "")
         { Id = id; Name = name; StatusClass = statusClass; Jump = jump; Reason = reason; }
     }
@@ -274,7 +275,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         if (!await AdministratorAccessActionableAsync()) return;
         await AdministratorAccess.ApplyCommand.ExecuteAsync(null);
         if (!string.IsNullOrEmpty(AdministratorAccess.Error) && !AdministratorAccess.LastApplyCancelled && Owner() is { } owner)
-            await new Views.DestructiveConfirmWindow("Administrator access was not turned on", AdministratorAccess.Error, "").ShowDialog(owner);
+            await new Views.DestructiveConfirmWindow(Tr.Get("Code_Backups_AdministratorAccessWasNotTurned"), AdministratorAccess.Error, "").ShowDialog(owner);
         await RefreshAdministratorAccessAsync();
     }
 
@@ -422,8 +423,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             if (active)
             {
                 var msg = string.IsNullOrEmpty(reason)
-                    ? "A storage-maintenance task is running. Please wait."
-                    : $"A storage-maintenance task is running ({reason}). Please wait.";
+                    ? Tr.Get("Code_Backups_AStorageMaintenanceTaskIs")
+                    : Tr.Format("Code_Backups_AStorageMaintenanceTaskIs2", reason);
                 foreach (var c in Cards) c.RunBlockedReason = msg;
             }
             else
@@ -461,7 +462,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 if (cfg.Backups.FirstOrDefault(b => b.Id == id) is { } b)
                     foreach (var e in EarlierComputers.Kept(b, now)) e.RemindedUtc = now;
             });
-            try { _ = ServiceLocator.Notifier.NotifyAsync($"«{backup.Name}»: {entry.Computer}'s last backup is kept until {EarlierComputers.Date(entry.KeepUntilUtc)}", text, NotificationSeverity.Warning); }
+            try { _ = ServiceLocator.Notifier.NotifyAsync(Tr.Format("Code_Backups_SLastBackupIsKept", backup.Name, entry.Computer, EarlierComputers.Date(entry.KeepUntilUtc)), text, NotificationSeverity.Warning); }
             catch (Exception ex) { _log.Debug(ex, "Could not show the reminder about {Computer}'s backups", entry.Computer); }
         }
     }
@@ -624,8 +625,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             var accessError = dlg.AdministratorAccessError;
             if (dlg.AdministratorAccessToApply is { } access) accessError ??= await access.ApplyIfChosenAsync(result.UseVss);
             if (accessError is not null)
-                await new DestructiveConfirmWindow("Administrator access was not turned on",
-                    accessError + " Your backup was saved. Files that are open may be skipped until you allow access from Your backups.", "").ShowDialog(owner);
+                await new DestructiveConfirmWindow(Tr.Get("Code_Backups_AdministratorAccessWasNotTurned"),
+                    Tr.Format("Code_Backups_YourBackupWasSavedFiles", accessError), "").ShowDialog(owner);
             await RefreshAdministratorAccessAsync();
             if (dlg.RunAfterSave) FireBackgroundRun(result);
         }
@@ -695,9 +696,9 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         var backup = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == card.Id);
         if (backup is null || EarlierComputers.Shown(backup, DateTime.UtcNow) is not { } entry) return;
         if ((TestRestoreOwner?.Invoke() ?? Owner()) is not { } owner) return;
-        if (!await (StopKeepingConfirmOverride?.Invoke() ?? DestructiveConfirmWindow.ShowConfirmAsync(owner, $"Stop keeping {entry.Computer}'s last backup?",
+        if (!await (StopKeepingConfirmOverride?.Invoke() ?? DestructiveConfirmWindow.ShowConfirmAsync(owner, Tr.Format("Code_Backups_StopKeepingSLastBackup", entry.Computer),
                 EarlierComputers.StopKeepingText(backup, entry, DateTime.UtcNow),
-                confirmLabel: "Stop keeping it", cancelLabel: "Keep it")))
+                confirmLabel: Tr.Get("Code_Backups_StopKeepingIt"), cancelLabel: Tr.Get("Code_Backups_KeepIt"))))
             return;
         ServiceLocator.Config.Update(cfg =>
         {
@@ -764,14 +765,14 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         BackupRemoval.Outcome? outcome = null;
         try
         {
-            await ErasingProgressWindow.RunAsync(owner, $"Removing «{b.Name}»",
+            await ErasingProgressWindow.RunAsync(owner, Tr.Format("Code_Backups_Removing", b.Name),
                 async (progress, percent, ct) => outcome = await ServiceLocator.Removals.RemoveAsync(b, progress, percent, ct));
         }
         catch (Exception ex)
         {
             _log.Warning(ex, "Removing {Name} did not finish", b.Name);
-            await DestructiveConfirmWindow.ShowInfoAsync(owner, "The backup could not be removed completely",
-                ex.Message + " Anything not yet deleted is retried while Backspace is open.");
+            await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_Backups_TheBackupCouldNotBe"),
+                Tr.Format("Code_Backups_AnythingNotYetDeletedIs", Tr.Shown(ex.Message)));
             return;
         }
         _log.Information("Backup removed: {Name} erased={Erased} deferred={Deferred}", b.Name,
@@ -792,19 +793,16 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             .Select(t => ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == t.DestinationId)?.Name)
             .Where(n => n is not null).Distinct().Select(n => $"«{n}»"));
         return new DestructiveConfirmWindow(
-            title: $"Remove «{b.Name}»?",
+            title: Tr.Format("Code_Backups_Remove", b.Name),
             subtitle:
-                $"It stops running, and every copy it stored{(places.Length > 0 ? " at " + places : "")} is deleted. " +
-                "You won't be able to restore files from it afterwards. Other backups are not affected. " +
-                "A destination that isn't connected is cleaned up the next time Backspace can reach it.",
+                Tr.Format("Code_Backups_ItStopsRunningAndEvery", (places.Length > 0 ? Tr.Format("Code_Backups_At", places) : "")),
             confirmString: "OK",
             caseInsensitive: true);
     }
 
     internal static (string Title, string Detail) DeferredRemovalNotice(string name, IReadOnlyList<string> deferred) =>
-        ($"«{name}» was removed",
-         $"Its copies at {string.Join(", ", deferred.Select(n => $"«{n}»"))} couldn't be reached yet. " +
-         "Backspace deletes them automatically the next time it can reach them while it's open.");
+        (Tr.Format("Code_Backups_WasRemoved", name),
+         Tr.Format("Code_Backups_ItsCopiesAtCouldntBe", string.Join(", ", deferred.Select(n => $"«{n}»"))));
 
     /// <summary>
     /// Run-now is shared by every card via the parent VM. Async
@@ -829,7 +827,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         if (_conditionWaits.ContainsKey(card.Id)) { RunNowAnyway(card); return; }
         // The saved passwords must be open on this computer (U153): a new
         // computer asks for their password here, once.
-        if (!await VaultGate.EnsureReadableAsync("Backspace needs your saved passwords to run this backup.")) return;
+        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_Backups_BackspaceNeedsYourSavedPasswords"))) return;
         // A destination without its sign-in or storage password (one added by
         // a script, for example) opens for setup instead of failing (U082).
         // With the background service set up, it runs this backup: a network
@@ -840,7 +838,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             if (ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == target.DestinationId) is not { } destination
                 || DestinationReadiness.Problem(destination, ServiceLocator.Secrets, serviceRuns) is not { } notReady) continue;
             card.LastRunLabel = notReady;
-            await EditDestinationByIdAsync(destination.Id, $"To back up to «{destination.Name}», first {DestinationReadiness.Steps(destination, ServiceLocator.Secrets, serviceRuns)}, then save and run the backup again.");
+            await EditDestinationByIdAsync(destination.Id, Tr.Format("Code_Backups_ToBackUpToFirst", destination.Name, DestinationReadiness.Steps(destination, ServiceLocator.Secrets, serviceRuns)));
             return;
         }
         if (!await DriveConfirmation.ConfirmAsync(card.Snapshot, Owner())) return;
@@ -886,7 +884,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     private async Task RunFollowingConditionsAsync(BackupCardViewModel card, IReadOnlyList<BackupCheck>? checks,
         ManualRunConditions.Decision decision, Func<CancellationToken, ManualRunConditions.Decision, IReadOnlyList<string>?, Task<RunRecord?>> run)
     {
-        var what = checks is null ? "backup" : checks.Count == 1 ? checks[0].Title.ToLowerInvariant() : "checks";
+        var what = checks is null ? Tr.Get("Code_Backups_WhatBackup") : checks.Count == 1 ? Tr.Shown(checks[0].Title).ToLowerInvariant() : Tr.Get("Code_Backups_WhatChecks");
         IReadOnlyList<string>? only = null;
         while (true)
         {
@@ -910,7 +908,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                         stoppedOnBattery = true;
                         _log.Information("Stopping the {What} of {Name}, started by you: the computer is on battery", what, backup.Name);
                         if (checks is null)
-                            await OnUiThreadAsync(() => StopForConditionAsync(card, "Stopped: the computer is on battery; it runs again once plugged in"));
+                            await OnUiThreadAsync(() => StopForConditionAsync(card, Tr.Get("Code_Backups_StoppedTheComputerIsOn")));
                         else stop.Cancel();
                     }
                     catch (OperationCanceledException) { }
@@ -938,12 +936,12 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             {
                 var owner = TestRestoreOwner?.Invoke() ?? Owner();
                 if (await DestructiveConfirmWindow.ShowConfirmAsync(owner!,
-                        condition == ManualRunConditions.Condition.Battery ? $"Continue the {what} of «{backup.Name}» on battery?" : $"Use the metered connection for «{backup.Name}»?",
+                        condition == ManualRunConditions.Condition.Battery ? Tr.Format("Code_Backups_ContinueTheOfOnBattery", what, backup.Name) : Tr.Format("Code_Backups_UseTheMeteredConnectionFor", backup.Name),
                         condition == ManualRunConditions.Condition.Battery
-                            ? "It runs now and isn't stopped by the battery until it ends."
-                            : "Its cloud part runs now over this metered connection, until this run ends.",
-                        condition == ManualRunConditions.Condition.Battery ? "Continue on battery" : "Use the metered connection",
-                        "Keep waiting"))
+                            ? Tr.Get("Code_Backups_ItRunsNowAndIsnt")
+                            : Tr.Get("Code_Backups_ItsCloudPartRunsNow"),
+                        condition == ManualRunConditions.Condition.Battery ? Tr.Get("Code_Backups_ContinueOnBattery") : Tr.Get("Code_Backups_UseTheMeteredConnection"),
+                        Tr.Get("Code_Backups_KeepWaiting")))
                 {
                     continueAnyway = true;
                     try { anyway.Cancel(); } catch (ObjectDisposedException) { }
@@ -966,10 +964,10 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         try
         {
             return ServiceLocator.Notifier.NotifyAsync(
-                condition == ManualRunConditions.Condition.Battery ? $"«{name}» paused: on battery" : $"«{name}» paused: metered connection",
+                condition == ManualRunConditions.Condition.Battery ? Tr.Format("Code_Backups_PausedOnBattery", name) : Tr.Format("Code_Backups_PausedMeteredConnection", name),
                 condition == ManualRunConditions.Condition.Battery
-                    ? $"The {what} you started stopped when the computer was unplugged. It runs again once plugged in. Click to continue on battery."
-                    : $"The cloud part of the {what} you started waits for an unmetered connection. Click to use this one anyway.",
+                    ? Tr.Format("Code_Backups_TheYouStartedStoppedWhen", what)
+                    : Tr.Format("Code_Backups_TheCloudPartOfThe", what),
                 NotificationSeverity.Warning, onClick);
         }
         catch (Exception) { return Task.CompletedTask; }
@@ -1015,12 +1013,12 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 await activity.CancelAsync(backgroundRun, timeout.Token);
-                card.LastRunLabel = "Stopping background backup…";
+                card.LastRunLabel = Tr.Get("Code_Backups_StoppingBackgroundBackup");
             }
             catch (Exception ex)
             {
                 _log.Warning(ex, "The background stop request could not be confirmed");
-                card.LastRunLabel = "The stop request could not be confirmed. The backup may still be running; try Stop again.";
+                card.LastRunLabel = Tr.Get("Code_Backups_TheStopRequestCouldNot");
             }
             return;
         }
@@ -1063,9 +1061,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 {
                     ServiceLocator.Orchestrator.ForceFinaliseRun(
                         backupId,
-                        "You asked to stop this backup, but its background operation has not confirmed that it stopped. " +
-                        "Backspace is keeping the destination reserved while it finishes stopping. " +
-                        "If it remains stuck, save the run details and quit Backspace before trying again.");
+                        Tr.Get("Code_Backups_YouAskedToStopThis"));
                 }
             }
             finally
@@ -1089,7 +1085,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         {
             var runs = await Task.Run(() => _logs.LoadTimelineByBackupId(card.Id));
             var history = new BackupHistoryViewModel(card.Snapshot, runs, checks);
-            if (all) history.SelectedFilter = "All activity";
+            if (all) history.SelectedFilter = Tr.Get("Code_Backups_AllActivity");
             void Updated(string id)
             {
                 if (id == card.Id) OnUiThread(() => history.UpdateRuns(_logs.LoadTimelineByBackupId(id)));
@@ -1098,12 +1094,12 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             // What runs now heads the list, as the card shows it (U216).
             void Live()
             {
-                var started = card.RunStartedUtc is { } at ? "Started at " + at.ToLocalTime().ToString("HH:mm") + " · " : "";
+                var started = card.RunStartedUtc is { } at ? Tr.Format("Code_Backups_StartedAt", at.ToLocalTime().ToString("HH:mm")) : "";
                 if (card.ShowsHealthActivity)
-                    history.SetLive(card.RunningActivity.Length > 0 ? BackupCardViewModel.ShortCheckName(card.RunningActivity) : card.ShowsTestRestore ? "Restore check" : "Check",
-                        started + "follow it as it happens in its live log.");
+                    history.SetLive(card.RunningActivity.Length > 0 ? Tr.Shown(BackupCardViewModel.ShortCheckName(card.RunningActivity)) : card.ShowsTestRestore ? Tr.Get("Code_Backups_RestoreCheck") : Tr.Get("Code_Backups_Check"),
+                        Tr.Format("Code_Backups_FollowItAsItHappens", started));
                 else if (card.IsRunning)
-                    history.SetLive(card.IsQueued ? "Backup · queued" : "Backup", started + "follow it as it happens in its live log.");
+                    history.SetLive(card.IsQueued ? Tr.Get("Code_Backups_BackupQueued") : Tr.Get("Code_Backups_Backup"), Tr.Format("Code_Backups_FollowItAsItHappens", started));
                 else history.SetLive(null, "");
             }
             void CardChanged(object? s, System.ComponentModel.PropertyChangedEventArgs e)
@@ -1122,7 +1118,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             }
             finally { _logs.HistoryRefreshed -= Updated; card.PropertyChanged -= CardChanged; }
         }
-        catch (Exception ex) { await DestructiveConfirmWindow.ShowInfoAsync(owner, "Could not open history", ex.Message); }
+        catch (Exception ex) { await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_Backups_CouldNotOpenHistory"), ex.Message); }
     }
 
     [RelayCommand]
@@ -1133,10 +1129,10 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         if (owner is null) return;
         if (ServiceLocator.TestRestores.FindRunning(card.Id) is not null)
         {
-            await DestructiveConfirmWindow.ShowInfoAsync(owner, "A restore check is running", "This backup's restore check is running: follow it on the card, or stop it there.");
+            await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_Backups_ARestoreCheckIsRunning"), Tr.Get("Code_Backups_ThisBackupsRestoreCheckIs"));
             return;
         }
-        if (!await VaultGate.EnsureReadableAsync("Backspace needs your saved passwords to read this backup.")) return;
+        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_Backups_BackspaceNeedsYourSavedPasswords2"))) return;
         // Verify (U213): this backup's checks now, or another check once.
         var saved = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == card.Id) ?? card.Snapshot;
         IReadOnlyList<BackupCheckEntry> entries;
@@ -1149,7 +1145,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         if (backup is null) return;
         if (ServiceLocator.Orchestrator.IsRunning(backup.Id) || _verifications.ContainsKey(backup.Id))
         {
-            await DestructiveConfirmWindow.ShowInfoAsync(owner, "Could not start the checks", "This backup started running while the window was open. Let it finish, then verify it.");
+            await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_Backups_CouldNotStartTheChecks"), Tr.Get("Code_Backups_ThisBackupStartedRunningWhile"));
             return;
         }
         // Their conditions not met: ask (U226).
@@ -1163,7 +1159,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     private async Task RetryCheck(BackupCardViewModel card)
     {
         if (card?.FailedCheck is not { } failed || !card.CanRetryCheck) return;
-        if (!await VaultGate.EnsureReadableAsync("Backspace needs your saved passwords to read this backup.")) return;
+        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_Backups_BackspaceNeedsYourSavedPasswords2"))) return;
         var backup = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == card.Id);
         if (backup is null || ServiceLocator.Orchestrator.IsRunning(backup.Id) || _verifications.ContainsKey(backup.Id)) return;
         IReadOnlyList<BackupCheck> checks = [BackupCheckHistory.RetryFor(backup, failed)];
@@ -1264,7 +1260,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 if (ended) return;
                 var waiting = blocking();
                 if (waiting.Count == 0) return;
-                card.SetQueuedReason($"waiting for {string.Join(" and ", waiting.Select(ManualRunConditions.Awaited))} since {since:HH:mm}; it starts by itself");
+                card.SetQueuedReason(Tr.Format("Code_Backups_WaitingForSinceItStarts", string.Join(" and ", waiting.Select(ManualRunConditions.Awaited)), since));
                 // Battery and a metered connection can be ignored; no network can't.
                 card.RunAnywayTip = ManualRunConditions.RunAnywayTip(waiting);
             }

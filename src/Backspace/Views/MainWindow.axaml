@@ -183,7 +183,7 @@
             <Button Name="AdministratorAccessBadge" Classes="access-badge" Margin="16,0,16,8"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                     IsVisible="{Binding Backups.NeedsAdministratorAccess}"
-                    AutomationProperties.Name="{Binding AdministratorAccess.Title, StringFormat='{}{0}. Show details.'}">
+                    AutomationProperties.Name="{Binding AdministratorAccess.Title, StringFormat={l:Tr MainWindow_ShowDetails0}}">
               <Grid ColumnDefinitions="Auto,8,*,6,Auto">
                 <PathIcon Grid.Column="0" Data="{StaticResource Icon.Warn}" Width="14" Height="14" VerticalAlignment="Top" Margin="0,2,0,0"
                           Foreground="{DynamicResource BS.Brush.WarnLightFg}"/>

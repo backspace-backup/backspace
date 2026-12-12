@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.ViewModels;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -32,9 +33,9 @@ public partial class BackupEditorWindow : Window
         // Header copy mirrors the Easy mode wizard so a mid-flow toggle
         // lands the user on a familiar phrasing rather than "Backup
         // settings".
-        if (!isNew)               _vm.HeaderTitle = (_vm.IsViewOnly ? "Settings of «" : "Edit «") + working.Name + "»";
-        else if (isFirstBackup)   _vm.HeaderTitle = "Let's get your first backup running";
-        else                      _vm.HeaderTitle = "Let's add a new backup";
+        if (!isNew)               _vm.HeaderTitle = Tr.Format(_vm.IsViewOnly ? "Code_BackupEditor_SettingsOf" : "Code_BackupEditor_EditName", working.Name);
+        else if (isFirstBackup)   _vm.HeaderTitle = Tr.Get("Code_Onboarding_LetsGetYourFirstBackup");
+        else                      _vm.HeaderTitle = Tr.Get("Code_Onboarding_LetsAddANewBackup");
         DataContext = _vm;
         InitializeComponent();
         WindowPlacement.Attach(this);

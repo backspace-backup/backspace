@@ -23,7 +23,7 @@
           </Border>
           <TextBlock Text="{Binding BackupName}" Classes="section-title"/>
           <TextBlock Text="{Binding SourcePath}" TextWrapping="Wrap" Classes="body"/>
-          <TextBlock IsVisible="{Binding !IsTestRestore}" Text="{Binding Revision, StringFormat='Snapshot revision {0}'}" Classes="dim"/>
+          <TextBlock IsVisible="{Binding !IsTestRestore}" Text="{Binding Revision, StringFormat={l:Tr ActiveRestoresView_SnapshotRevision0}}" Classes="dim"/>
           <TextBlock Text="{Binding TargetLabel}" TextWrapping="Wrap" Classes="dim"/>
           <ProgressBar Minimum="0" Maximum="1" Value="{Binding PercentComplete}" IsIndeterminate="{Binding IsProgressIndeterminate}"/>
           <TextBlock Text="{Binding StatusLabel}" Classes="body"/>
@@ -85,7 +85,7 @@
                     </Border>
                     <TextBlock Classes="body" FontWeight="SemiBold"
                                Text="{Binding BackupName}"/>
-                    <TextBlock Classes="dim" TextTrimming="CharacterEllipsis" Text="{Binding SourcePath, StringFormat='From {0}'}"/>
+                    <TextBlock Classes="dim" TextTrimming="CharacterEllipsis" Text="{Binding SourcePath, StringFormat={l:Tr ActiveRestoresView_From0}}"/>
                     <TextBlock Classes="dim" TextTrimming="CharacterEllipsis" Text="{Binding TargetLabel}"/>
                   </StackPanel>
                   <StackPanel Grid.Row="0" Grid.Column="1" Spacing="8" Margin="16,0,0,0">

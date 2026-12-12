@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -21,12 +22,12 @@ public sealed partial class AdministratorAccessChoice : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Hint))] private bool _allow = true;
 
     public string Hint => Allow
-        ? (OperatingSystem.IsWindows() ? "Windows asks you to approve this once, when you save." : "Your password is asked once, when you save.")
-        : "Files that are open when a backup runs may be skipped. You can allow access later from Your backups.";
+        ? (OperatingSystem.IsWindows() ? Tr.Get("Code_AdminChoice_WindowsAsksYouToApprove") : Tr.Get("Code_AdminChoice_YourPasswordIsAskedOnce"))
+        : Tr.Get("Code_AdminChoice_FilesThatAreOpenWhen");
 
     public static string Explanation => OperatingSystem.IsWindows()
-        ? "Some apps keep their files open while they run. Backspace needs administrator access to back those up too. It also lets backups run when nobody is signed in."
-        : "Some apps change their files while they run. Backspace needs administrator access to read them from a snapshot, so they are saved whole. It also lets backups run when nobody is signed in.";
+        ? Tr.Get("Code_AdminChoice_SomeAppsKeepTheirFiles")
+        : Tr.Get("Code_AdminChoice_SomeAppsChangeTheirFiles");
 
     public AdministratorAccessChoice() : this(() => new BackgroundBackupViewModel()) { }
     internal AdministratorAccessChoice(Func<BackgroundBackupViewModel> create) => _create = create;

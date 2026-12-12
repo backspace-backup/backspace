@@ -10,6 +10,7 @@ using Backspace.Services;
 using Backspace.Services.WebDav;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -36,7 +37,7 @@ public sealed partial class MountRevisionPickerViewModel : ObservableObject
         _now = now ?? (() => DateTime.Now);
     }
 
-    public string Title => $"Mount “{_backup.Name}”";
+    public string Title => Tr.Format("Code_MountPicker_Mount", _backup.Name);
 
     public ObservableCollection<MountRevisionGroup> Groups { get; } = new();
 
@@ -61,16 +62,15 @@ public sealed partial class MountRevisionPickerViewModel : ObservableObject
     public bool ShowSelectAll => RevisionCount > Groups.Count;
 
     public string MountLabel => SelectedCount <= Groups.Count(g => g.Rows.Any(r => r.IsSelected))
-        ? "Mount" : $"Mount {SelectedCount} revisions";
-    public string SelectAllLabel => AllSelected ? "Latest only" : $"Select all {RevisionCount}";
+        ? Tr.Get("Code_MountPicker_Mount2") : Tr.Format("Code_MountPicker_MountRevisions", SelectedCount);
+    public string SelectAllLabel => AllSelected ? Tr.Get("Code_MountPicker_LatestOnly") : Tr.Format("Code_MountPicker_SelectAll", RevisionCount);
 
     /// <summary>Said under the list: what the choice costs.</summary>
     public string Hint => SelectedCount == 0
-        ? "Tick at least one revision to mount."
+        ? Tr.Get("Code_MountPicker_TickAtLeastOneRevision")
         : SeveralPerSource
-            ? $"Before the drive opens, Backspace loads the list of files of each of the {SelectedCount} revisions; for a large backup that takes about as long per revision as mounting one. " +
-              "The drive shows one folder per revision, named by its date and time. Browsing is then instant, and a file is downloaded only when it's used: opened, previewed or shown as a thumbnail."
-            : "Before the drive opens, Backspace loads this revision's list of files. Browsing is then instant, and a file is downloaded only when it's used: opened, previewed or shown as a thumbnail.";
+            ? Tr.Format("Code_MountPicker_BeforeTheDriveOpensBackspace", SelectedCount)
+            : Tr.Get("Code_MountPicker_BeforeTheDriveOpensBackspace2");
 
     private bool SeveralPerSource => Groups.Any(g => g.Rows.Count(r => r.IsSelected) > 1);
 
@@ -96,13 +96,13 @@ public sealed partial class MountRevisionPickerViewModel : ObservableObject
                 Groups.Add(new MountRevisionGroup(folders.TryGetValue(path, out var folder) ? folder : path, path, rows,
                     ShowHeading: _backup.SourcePaths.Count > 1));
             }
-            if (Groups.Count == 0) Error = "No snapshots yet. Run a backup first, then come back to mount it.";
+            if (Groups.Count == 0) Error = Tr.Get("Code_MountPicker_NoSnapshotsYetRunA");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             AppLogger.For<MountRevisionPickerViewModel>().Warning(ex, "Listing revisions to mount failed for {Backup}", _backup.Name);
-            Error = "Couldn't read this backup's revisions. Check the destination is reachable and try again. " + ex.Message;
+            Error = Tr.Format("Code_MountPicker_CouldntReadThisBackupsRevisions", Tr.Shown(ex.Message));
         }
         finally
         {
@@ -160,9 +160,9 @@ public sealed partial class MountRevisionRow : ObservableObject
         _changed = changed;
         var local = revision.CreatedUtc.ToLocalTime();
         var en = CultureInfo.InvariantCulture;
-        When = (local.Date == now.Date ? "Today"
-            : local.Date == now.Date.AddDays(-1) ? "Yesterday"
-            : local.ToString(local.Year == now.Year ? "ddd d MMM" : "ddd d MMM yyyy", en))
+        When = (local.Date == now.Date ? Tr.Get("Code_MountPicker_Today")
+            : local.Date == now.Date.AddDays(-1) ? Tr.Get("Code_MountPicker_Yesterday")
+            : local.ToString(local.Year == now.Year ? "ddd d MMM" : "ddd d MMM yyyy", Tr.NamesCulture))
             + ", " + local.ToString("HH:mm", en);
         Details = revision.FileCount > 0 || revision.TotalBytes > 0
             ? string.Join(" · ", new[]

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -20,25 +21,22 @@ internal sealed class InstallationChoiceWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         this[!BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("BS.Brush.BgBase");
 
-        var title = new TextBlock { Text = "Backspace is already set up on this PC", TextWrapping = TextWrapping.Wrap };
+        var title = new TextBlock { Text = Tr.Get("Code_InstallationChoice_BackspaceIsAlreadySetUp"), TextWrapping = TextWrapping.Wrap };
         title.Classes.Add("card-title");
         var body = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            Text = $"Your settings and backups are in {otherFolder} (version {otherVersion}). This copy is version {thisVersion}.\n\n"
-                + "Backspace keeps one copy per Windows account. Update that copy with this version, or move Backspace here: "
-                + "your settings, history and saved sign-ins come along, and the other Backspace.exe is deleted."
-                + (canMove ? "" : "\n\n" + moveUnavailableReason),
+            Text = Tr.Format("Code_InstallationChoice_YourSettingsAndBackupsAre", otherFolder, otherVersion, thisVersion, (canMove ? "" : "\n\n" + moveUnavailableReason)),
         };
         body.Classes.Add("body");
 
-        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        var cancel = new Button { Content = Tr.Get("Code_InstallationChoice_Cancel"), IsCancel = true };
         cancel.Classes.Add("ghost");
         cancel.Click += (_, _) => Close();
-        var move = new Button { Content = "Move Backspace here", IsEnabled = canMove };
+        var move = new Button { Content = Tr.Get("Code_InstallationChoice_MoveBackspaceHere"), IsEnabled = canMove };
         move.Classes.Add("ghost");
         move.Click += (_, _) => { _choice = Choice.Move; Close(); };
-        var update = new Button { Content = "Update that copy", IsDefault = true };
+        var update = new Button { Content = Tr.Get("Code_InstallationChoice_UpdateThatCopy"), IsDefault = true };
         update.Classes.Add("primary");
         update.Click += (_, _) => { _choice = Choice.Update; Close(); };
 

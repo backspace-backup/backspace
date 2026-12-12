@@ -1,4 +1,5 @@
 using System;
+using Backspace.Localization;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -158,18 +159,22 @@ internal static class EarlierComputers
 
     internal static bool EndsSoon(EarlierComputer entry, DateTime nowUtc) => entry.KeepUntilUtc - nowUtc <= RemindBefore;
 
-    internal static string Date(DateTime utc) => utc.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.CurrentCulture);
+    // Month names in the window's language (P011); unchanged in English.
+    internal static string Date(DateTime utc) => utc.ToLocalTime().ToString("d MMMM yyyy",
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? CultureInfo.CurrentCulture : Tr.NamesCulture);
 
-    private static string Folders(int n) => n == 1 ? "1 folder" : $"{n} folders";
+    // These texts are put together in the window's language (P011): in
+    // English each is exactly the sentence it was.
+    private static string Folders(int n) => Tr.Plural("Shown_EarlierComputers_Folders", n);
 
     /// <summary>The card's line: "STUDY-PC's last backup is kept until 10 June
     /// 2027 · about 48 GB of files", and what happens then.</summary>
     internal static string CardLine(Backup backup, EarlierComputer entry, DateTime nowUtc)
     {
-        var size = entry.Bytes > 0 ? $" · about {HumanFormat.Size(entry.Bytes)} of files" : "";
+        var size = entry.Bytes > 0 ? Tr.Format("Shown_EarlierComputers_AboutOfFiles", HumanFormat.Size(entry.Bytes)) : "";
         var folders = OldFolders(backup, nowUtc).Count(f => f.From == entry);
-        var line = $"{entry.Computer}'s last backup is kept until {Date(entry.KeepUntilUtc)}{size}.";
-        if (folders > 0) line += $" With it, its backups of {Folders(folders)} not on this computer, in Restore files.";
+        var line = Tr.Format("Shown_EarlierComputers_SLastBackupIsKept", entry.Computer, Date(entry.KeepUntilUtc), size);
+        if (folders > 0) line += Tr.Format("Shown_EarlierComputers_WithItItsBackupsOf", Folders(folders));
         return line;
     }
 
@@ -177,8 +182,8 @@ internal static class EarlierComputers
     internal static string AfterwardsText(Backup backup, EarlierComputer entry, DateTime nowUtc)
     {
         var dropped = OldFolders(backup, nowUtc).Count(f => f.From == entry && f.Into is null);
-        var text = $"After {Date(entry.KeepUntilUtc)}, {entry.Computer}'s last backup goes under this backup's keep settings, like every other backup";
-        text += dropped > 0 ? $", and its backups of the {Folders(dropped)} no longer backed up are removed at the next cleanup." : ".";
+        var text = Tr.Format("Shown_EarlierComputers_AfterSLastBackupGoes", Date(entry.KeepUntilUtc), entry.Computer);
+        text += dropped > 0 ? Tr.Format("Shown_EarlierComputers_AndItsBackupsOfThe", Folders(dropped)) : ".";
         return text;
     }
 
@@ -186,14 +191,14 @@ internal static class EarlierComputers
     internal static string StopKeepingText(Backup backup, EarlierComputer entry, DateTime nowUtc)
     {
         var dropped = OldFolders(backup, nowUtc).Count(f => f.From == entry && f.Into is null);
-        var text = $"{entry.Computer}'s last backup goes under this backup's keep settings now, like every other backup: the next cleanup removes it unless they keep it.";
-        if (dropped > 0) text += $" Its backups of the {Folders(dropped)} no longer backed up are removed at the next cleanup.";
+        var text = Tr.Format("Shown_EarlierComputers_SLastBackupGoesUnder", entry.Computer);
+        if (dropped > 0) text += Tr.Format("Shown_EarlierComputers_ItsBackupsOfTheNo", Folders(dropped));
         return text;
     }
 
     /// <summary>The reminder two weeks before the end.</summary>
     internal static string ReminderText(Backup backup, EarlierComputer entry, DateTime nowUtc)
-        => AfterwardsText(backup, entry, nowUtc) + " Take what you need from it in Restore files, or choose Keep longer on the backup's card.";
+        => Tr.Format("Shown_EarlierComputers_TakeWhatYouNeedFrom", AfterwardsText(backup, entry, nowUtc));
 
     /// <summary>Keep longer: <see cref="KeepMonths"/> more from the later of now and the current end.</summary>
     internal static void KeepLonger(Backup backup, DateTime nowUtc)

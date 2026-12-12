@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -57,7 +58,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     private List<ConsoleLine?> _serviceObjects = new();
     private ConsoleLogParser _serviceParser = new();
     private ConsoleLine? _serviceErrorLine;
-    private readonly ConsoleLine _serviceHeader = new("Background service", ConsoleLineKind.Section);
+    private readonly ConsoleLine _serviceHeader = new(Tr.Get("Code_Logs_BackgroundService"), ConsoleLineKind.Section);
     // Lines above this many leave the live view from the top.
     internal const int LiveLineCap = 100_000;
     private const int LiveLinesKeepAfterTrim = 80_000;
@@ -66,7 +67,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     /// log; each jumps to its line.</summary>
     public ObservableCollection<ConsoleLine> ErrorLines { get; } = new();
     public bool HasErrorList => ErrorLines.Count > 0;
-    public string ErrorListTitle => ErrorLines.Count == 1 ? "1 error in this run" : $"{ErrorLines.Count:N0} errors in this run";
+    public string ErrorListTitle => Tr.Plural("Code_Logs_ErrorsInThisRun", ErrorLines.Count);
     /// <summary>Raised to show a line: the view scrolls to it and highlights it.</summary>
     public event Action<ConsoleLine>? JumpRequested;
 
@@ -109,7 +110,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     {
         get
         {
-            if (SelectedRun is null) return "All current activity";
+            if (SelectedRun is null) return Tr.Get("Code_Logs_AllCurrentActivity");
             if (IsShowingLive) return DisplayContext;
             return $"{DisplayContext} · {RunStatusLabel}";
         }
@@ -123,11 +124,11 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         get
         {
             var r = SelectedRun;
-            if (r is null) return "All current activity";
+            if (r is null) return Tr.Get("Code_Logs_AllCurrentActivity");
             // The running run picked (U229): what it is, not "all activity".
             // The service reports each backup's output apart: its run is named.
             // This app's own runs share one stream, labelled as such (N034).
-            if (IsShowingLive) return ReferenceEquals(r, _serviceRun) ? RunningTitle(r) : "All current activity";
+            if (IsShowingLive) return ReferenceEquals(r, _serviceRun) ? RunningTitle(r) : Tr.Get("Code_Logs_AllCurrentActivity");
             // What the run was and when, as the run picker says it (U232):
             // "Data check (1 GiB sample) · Today 14:38".
             var row = RunPickerRow.From(r);
@@ -138,7 +139,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     /// <summary>"local_d · Restore check (2 of 2)": a running run's title.</summary>
     internal static string RunningTitle(RunRecord r)
     {
-        var what = (r.Summary ?? "").StartsWith("Running: ", StringComparison.Ordinal) ? r.Summary![9..]
+        var what = (r.Summary ?? "").StartsWith("Running: ", StringComparison.Ordinal) ? Tr.Shown(r.Summary![9..])
             : RunPickerRow.From(r).Title;
         return $"{r.BackupName} · {what}";
     }
@@ -146,11 +147,11 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     /// <summary>Outcome of the past run being read; null while live.</summary>
     public string? RunStatusLabel => SelectedRun is not { } r || IsShowingLive ? null : r.Status switch
     {
-        BackupRunStatus.Success => "Success",
-        BackupRunStatus.Warning => "Completed with warnings",
-        BackupRunStatus.Failed  => "Failed",
-        BackupRunStatus.Skipped => "Skipped",
-        BackupRunStatus.Running => "Running",
+        BackupRunStatus.Success => Tr.Get("Code_Logs_Success"),
+        BackupRunStatus.Warning => Tr.Get("Code_Logs_CompletedWithWarnings"),
+        BackupRunStatus.Failed  => Tr.Get("Code_Logs_Failed"),
+        BackupRunStatus.Skipped => Tr.Get("Code_Logs_Skipped"),
+        BackupRunStatus.Running => Tr.Get("Code_Logs_Running"),
         _                       => r.Status.ToString(),
     };
     public bool RunStatusIsOk => RunStatusLabel is not null && SelectedRun!.Status == BackupRunStatus.Success;
@@ -884,7 +885,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
             {
                 _liveLinesTruncated = true;
                 _liveLines.Insert(0, new ConsoleLine(
-                    $"[live-tail truncated to the last {LiveLinesKeepAfterTrim:N0} lines; the run's log file has them all]",
+                    Tr.Format("Code_Logs_LiveTailTruncatedToThe", LiveLinesKeepAfterTrim),
                     ConsoleLineKind.Notice, now));
             }
         }
@@ -1128,7 +1129,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
                     {
                         _liveBufferTruncated = true;
                         _liveBuffer.Insert(0,
-                            $"[live-tail truncated to last ~{LiveTailKeepAfterTrim / 1024} KB; the per-run log file on disk has the full history]\n\n");
+                            Tr.Format("Code_Logs_LiveTailTruncatedToLast", LiveTailKeepAfterTrim / 1024));
                     }
                 }
                 // The buffer holds the RAW restic stream — verbose
@@ -1304,15 +1305,13 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
             // restic log line, so it doesn't go through the
             // verbose filter.
             SetRunLines(ConsoleLogParser.ParseText(
-                "[The log file for this run is no longer on disk.]\n\n" +
-                $"Expected at: {logPath}\n" +
-                "Older logs are pruned automatically by the retention policy."));
+                Tr.Format("Code_Logs_TheLogFileForThis", logPath)));
             return;
         }
 
         // Show "loading…" placeholder immediately so the user knows we
         // got the click; the actual read runs off the UI thread.
-        SetRunLines(new List<ConsoleLine> { new("Loading…", ConsoleLineKind.Notice) });
+        SetRunLines(new List<ConsoleLine> { new(Tr.Get("Code_Logs_Loading"), ConsoleLineKind.Notice) });
         var path = logPath;
         var runId = value.Id;
         _ = System.Threading.Tasks.Task.Run(() =>
@@ -1350,7 +1349,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
                         using var sr = new System.IO.StreamReader(fs, System.Text.Encoding.UTF8);
                         var tail = sr.ReadToEnd();
                         var truncated = info.Length - LogTailBytes;
-                        text = $"[log truncated: showing last {LogTailBytes / (1024 * 1024)} MB of ~{info.Length / (1024 * 1024)} MB; {truncated:N0} bytes hidden at the top]\n…\n" + tail;
+                        text = Tr.Format("Code_Logs_LogTruncatedShowingLastMB", LogTailBytes / (1024 * 1024), info.Length / (1024 * 1024), truncated, tail);
                     }
                     else
                     {
@@ -1366,7 +1365,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
                 catch (System.Exception ex)
                 {
                     _log.Warning(ex, "Failed to read run log file {Path}", path);
-                    text = $"[could not read log file: {ex.Message}]";
+                    text = Tr.Format("Code_Logs_CouldNotReadLogFile", Tr.Shown(ex.Message));
                 }
                 // Parsed here, off the UI thread: a long log is many lines.
                 var lines = ConsoleLogParser.ParseText(text);
@@ -1437,7 +1436,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         var lines = new List<ConsoleLine>
         {
             new($"{run.BackupName} · {RunPickerRow.From(run).Title}", ConsoleLineKind.Section, run.StartedUtc.ToLocalTime()),
-            new("[This run kept no log. What it recorded:]", ConsoleLineKind.Notice, time),
+            new(Tr.Get("Code_Logs_ThisRunKeptNoLog"), ConsoleLineKind.Notice, time),
         };
         foreach (var line in (run.Summary ?? "").Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0))
             lines.Add(new ConsoleLine(line, kind, time) { ListAsError = false });

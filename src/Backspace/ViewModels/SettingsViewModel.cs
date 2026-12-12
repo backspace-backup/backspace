@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -19,13 +20,13 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     public WindowsUpdateViewModel Updates { get; }
     public BackgroundBackupViewModel BackgroundBackups { get; }
     public string TrayBehaviorExplanation =>
-        "Closing to the tray keeps scheduled backups running. Use Quit in the tray menu when you want all Backspace work to stop.";
-    public string QuitBehaviorTitle => "Quit stops automatic backups until Backspace starts again.";
+        Tr.Get("Code_SettingsViewModel_ClosingToTheTrayKeeps");
+    public string QuitBehaviorTitle => Tr.Get("Code_SettingsViewModel_QuitStopsAutomaticBackupsUntil");
     public string QuitBehaviorExplanation => DesktopSchedule.ServiceOwnsSchedules
-        ? "The background service resumes them after you sign out or restart, even before you sign in. Locking the screen, sleep and hibernation keep the pause."
+        ? Tr.Get("Code_SettingsViewModel_TheBackgroundServiceResumesThem")
         : StartAtSignIn && !StoreEdition.IsPackaged
-            ? "Backspace starts again when you next sign in, or when you open it. Locking the screen, sleep and hibernation keep it closed."
-            : "Nothing runs until you open Backspace again.";
+            ? Tr.Get("Code_SettingsViewModel_BackspaceStartsAgainWhenYou")
+            : Tr.Get("Code_SettingsViewModel_NothingRunsUntilYouOpen");
 
     // System first so the default sits at the top of the dropdown.
     public AppTheme[] AvailableThemes { get; } = new[] { AppTheme.System, AppTheme.Light, AppTheme.Dark };
@@ -61,9 +62,9 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 HealthchecksStatusOk = problem is null;
-                HealthchecksStatus = problem is not null ? "Checks could not be created: " + problem
-                    : made > 0 ? $"The key works. Created a Healthchecks.io check for {made} backup{(made == 1 ? "" : "s")}."
-                    : "The key works. Every backup has its Healthchecks.io check.";
+                HealthchecksStatus = problem is not null ? Tr.Format("Code_SettingsViewModel_ChecksCouldNotBeCreated", problem)
+                    : made > 0 ? Tr.Plural("Code_SettingsViewModel_TheKeyWorksCreatedA", made)
+                    : Tr.Get("Code_SettingsViewModel_TheKeyWorksEveryBackup");
             });
         }
         catch (Exception ex) { AppLogger.For<SettingsViewModel>().Warning(ex, "Could not create the Healthchecks.io checks"); }
@@ -72,7 +73,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     /// <summary>What happened when Backspace last created the backups'
     /// Healthchecks.io checks (U187): a problem stays shown until it is fixed.</summary>
     [ObservableProperty] private string _healthchecksStatus = ServiceLocator.Healthcheck?.LastProblem is { } startupProblem
-        ? "Checks could not be created: " + startupProblem : "";
+        ? Tr.Format("Code_SettingsViewModel_ChecksCouldNotBeCreated", startupProblem) : "";
     /// <summary>The status above is good news (green) or a problem (red), U208.</summary>
     [ObservableProperty] private bool _healthchecksStatusOk;
     partial void OnHealthchecksApiKeyChanged(string value)    => ScheduleAutoSave();
@@ -98,16 +99,15 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     public bool IsStoreEdition => StoreEdition.IsPackaged;
     public bool NotStoreEdition => !StoreEdition.IsPackaged;
     public static string StoreEditionLimits =>
-        "In the Microsoft Store edition, Backspace doesn't start by itself when you sign in yet, and has no right-click restore or administrator access. " +
-        "Backups run while Backspace is open, and files that other apps keep open may be skipped. The download from backspace-backup.github.io has all of these.";
-    public string RightClickRestoreLabel => "Restore an older version from " + ShellIntegrationService.MenuName;
+        Tr.Get("Code_SettingsViewModel_InTheMicrosoftStoreEdition");
+    public string RightClickRestoreLabel => Tr.Format("Code_SettingsViewModel_RestoreAnOlderVersionFrom", ShellIntegrationService.MenuName);
     partial void OnRightClickRestoreChanged(bool value)
     {
         if (_suspendAutoSave) return;
         var ok = value ? ShellIntegrationService.Install() : ShellIntegrationService.Uninstall();
         RightClickRestoreDetail = ok ? "" : value
-            ? "Backspace could not add the entry; Activity & logs says why."
-            : "Backspace could not remove the entry; Activity & logs says why.";
+            ? Tr.Get("Code_SettingsViewModel_BackspaceCouldNotAddThe")
+            : Tr.Get("Code_SettingsViewModel_BackspaceCouldNotRemoveThe");
     }
 
     partial void OnStartAtSignInChanged(bool value)
@@ -123,7 +123,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _log.Warning(ex, "Could not change the start-at-sign-in entry");
-            StartAtSignInDetail = "Backspace could not change this setting: " + ex.Message;
+            StartAtSignInDetail = Tr.Format("Code_SettingsViewModel_BackspaceCouldNotChangeThis", Tr.Shown(ex.Message));
             return;
         }
         RefreshStartAtSignInDetail();
@@ -133,8 +133,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     /// whether or not the tray app starts, so the box only decides the tray
     /// icon (U085, 2 November 2026).</summary>
     public string StartAtSignInLabel => DesktopSchedule.ServiceOwnsSchedules
-        ? "Show Backspace in the tray when I sign in"
-        : "Start Backspace when I sign in";
+        ? Tr.Get("Code_SettingsViewModel_ShowBackspaceInTheTray")
+        : Tr.Get("Code_SettingsViewModel_StartBackspaceWhenISign");
 
     private void RefreshStartAtSignInDetail()
     {
@@ -149,12 +149,12 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
         StartAtSignInDetail =
             StartAtSignIn && registered is not null && !ours
-                ? "Another copy of Backspace starts when you sign in (" + registered + "). Turn this off and on again to start this copy instead."
+                ? Tr.Format("Code_SettingsViewModel_AnotherCopyOfBackspaceStarts", registered)
             : !StartAtSignIn
-                ? service ? "The background service still runs your backups. The tray icon appears when you open Backspace."
-                          : "Scheduled backups run only after you open Backspace."
-            : service ? "The tray icon appears when you sign in. The background service runs your backups, even before you sign in."
-                      : "Scheduled backups run while Backspace is running, so it starts when you sign in.";
+                ? service ? Tr.Get("Code_SettingsViewModel_TheBackgroundServiceStillRuns")
+                          : Tr.Get("Code_SettingsViewModel_ScheduledBackupsRunOnlyAfter")
+            : service ? Tr.Get("Code_SettingsViewModel_TheTrayIconAppearsWhen")
+                      : Tr.Get("Code_SettingsViewModel_ScheduledBackupsRunWhileBackspace");
     }
 
     partial void OnMailFromChanged(string value)              { RecomputeEmailGate(); ScheduleAutoSave(); }
@@ -293,7 +293,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         if (string.IsNullOrEmpty(raw)) return;
         if (MailToList.Count >= MailSettings.MaxRecipients)
         {
-            TestEmailStatus = $"You can add up to {MailSettings.MaxRecipients} recipients. Remove one before adding another.";
+            TestEmailStatus = Tr.Format("Code_SettingsViewModel_YouCanAddUpTo", MailSettings.MaxRecipients);
             TestEmailFailed = true;
             return;
         }
@@ -301,7 +301,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         // We just block obvious typos like "no-at-sign" and dupes.
         if (!raw.Contains('@') || raw.Contains(' '))
         {
-            TestEmailStatus = $"That doesn't look like an email address: {raw}";
+            TestEmailStatus = Tr.Format("Code_SettingsViewModel_ThatDoesntLookLikeAn", raw);
             TestEmailFailed = true;
             return;
         }
@@ -361,7 +361,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         var to = MailToList.ToList();
 
         TestEmailBusy = true;
-        TestEmailStatus = "Sending…";
+        TestEmailStatus = Tr.Get("Code_SettingsViewModel_Sending");
         TestEmailFailed = false;
         try
         {
@@ -387,7 +387,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _log.Warning(ex, "Could not prepare the test email");
-            TestEmailStatus = "The test email could not be sent: " + ex.GetBaseException().Message;
+            TestEmailStatus = Tr.Format("Code_SettingsViewModel_TheTestEmailCouldNot", ex.GetBaseException().Message);
             TestEmailFailed = true;
         }
         finally
@@ -440,20 +440,20 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         {
             if (!AnyEmailEnabled || EmailConfigComplete) return "";
             if (MailProvider == MailProvider.Disabled)
-                return "Pick a provider (Resend or Mailgun) so Backspace knows where to send from.";
+                return Tr.Get("Code_SettingsViewModel_PickAProviderResendOr");
             if (MailProvider == MailProvider.Resend && string.IsNullOrWhiteSpace(ResendApiKey))
-                return "Paste your Resend API key so the emails can actually send.";
+                return Tr.Get("Code_SettingsViewModel_PasteYourResendAPIKey");
             if (MailProvider == MailProvider.Mailgun)
             {
                 if (string.IsNullOrWhiteSpace(MailgunDomain))
-                    return "Enter your verified Mailgun sending domain.";
+                    return Tr.Get("Code_SettingsViewModel_EnterYourVerifiedMailgunSending");
                 if (string.IsNullOrWhiteSpace(MailgunApiKey))
-                    return "Paste your Mailgun private API key.";
+                    return Tr.Get("Code_SettingsViewModel_PasteYourMailgunPrivateAPI");
             }
             if (string.IsNullOrWhiteSpace(MailFrom))
-                return "Enter the FROM address you'd like Backspace to send from.";
+                return Tr.Get("Code_SettingsViewModel_EnterTheFROMAddressYoud");
             if (MailToList.Count == 0)
-                return "Add at least one recipient address.";
+                return Tr.Get("Code_SettingsViewModel_AddAtLeastOneRecipient");
             return "";
         }
     }
@@ -716,15 +716,15 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         CanStartOverVault = false;
         try { state = secrets.Refresh(); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
-        { VaultStatus = "Your saved passwords can't be read right now: " + ex.Message; return; }
+        { VaultStatus = Tr.Format("Code_SettingsViewModel_YourSavedPasswordsCantBe", Tr.Shown(ex.Message)); return; }
         CanStartOverVault = state == VaultState.Locked;
         (VaultStatus, ChangeVaultPasswordLabel) = state switch
         {
-            VaultState.NoVault => ("Nothing is saved yet. Backspace asks you to choose a password the first time it saves one.", "Choose a password"),
-            VaultState.Locked => ("Locked on this computer. Enter the password once to unlock them here.", "Enter password"),
-            VaultState.Unreadable => ("They can't be opened. " + (secrets.LoadErrorMessage ?? ""), "See what to do"),
-            _ when secrets.NoPassword => ("Open on this computer. No password is set: they are only obscured, not protected.", "Set a password"),
-            _ => ("Open on this computer, protected by your password. They are also kept with your backups' settings copy: on another computer, typing this password in Get my backups back brings them all back. It's optional there.", "Change password"),
+            VaultState.NoVault => (Tr.Get("Code_SettingsViewModel_NothingIsSavedYetBackspace"), Tr.Get("Code_SettingsViewModel_ChooseAPassword")),
+            VaultState.Locked => (Tr.Get("Code_SettingsViewModel_LockedOnThisComputerEnter"), Tr.Get("Code_SettingsViewModel_EnterPassword")),
+            VaultState.Unreadable => (Tr.Format("Code_SettingsViewModel_TheyCantBeOpened", (secrets.LoadErrorMessage ?? "")), Tr.Get("Code_SettingsViewModel_SeeWhatToDo")),
+            _ when secrets.NoPassword => (Tr.Get("Code_SettingsViewModel_OpenOnThisComputerNo"), Tr.Get("Code_SettingsViewModel_SetAPassword")),
+            _ => (Tr.Get("Code_SettingsViewModel_OpenOnThisComputerProtected"), Tr.Get("Code_SettingsViewModel_ChangePassword")),
         };
     }
 
@@ -760,7 +760,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         {
             _log.Error(ex, "Settings save failed");
             ShowsSaved = false;
-            SaveStatus = "Settings weren't saved: " + ex.Message + " Your change is still shown; it is saved with the next change that works.";
+            SaveStatus = Tr.Format("Code_SettingsViewModel_SettingsWerentSavedYourChange", Tr.Shown(ex.Message));
         }
     }
 
@@ -916,13 +916,13 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         _gatingKeys = true;
         try
         {
-            if (await VaultGate.EnsureWritableAsync("Backspace saves this key with your other saved passwords."))
+            if (await VaultGate.EnsureWritableAsync(Tr.Get("Code_SettingsViewModel_BackspaceSavesThisKeyWith")))
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => SaveCore(silent));
             else
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
                     RestoreSavedKeys();
-                    SaveStatus = "The key wasn't saved: your saved passwords are locked.";
+                    SaveStatus = Tr.Get("Code_SettingsViewModel_TheKeyWasntSavedYour");
                 });
         }
         finally { _gatingKeys = false; }
@@ -1108,7 +1108,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             // failed atomically per its own contract.
             _log.Error(ex, "Settings save failed");
             ShowsSaved = false;
-            SaveStatus = "Settings weren't saved: " + ex.Message + " Your change is still shown; it is saved with the next change that works.";
+            SaveStatus = Tr.Format("Code_SettingsViewModel_SettingsWerentSavedYourChange", Tr.Shown(ex.Message));
         }
         finally { _saving = false; }
     }
@@ -1129,9 +1129,9 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 
     public bool CanRemoveFromPc => true;
     public bool CanUninstallWinFsp => OperatingSystem.IsWindows();
-    public string RemoveFromPcTitle => OperatingSystem.IsWindows() ? "Remove Backspace from this PC" : "Remove Backspace from this computer";
-    public string RemoveFromPcButton => OperatingSystem.IsWindows() ? "Remove from this PC…" : "Remove from this computer…";
-    public string RemoveFromPcHelper => "Removes the background service (if set up), the sign-in entry, the right-click menu entry and Backspace's engines and caches, then quits. Your settings, saved sign-ins and backups are kept.";
+    public string RemoveFromPcTitle => OperatingSystem.IsWindows() ? Tr.Get("Code_SettingsViewModel_RemoveBackspaceFromThisPC") : Tr.Get("Code_SettingsViewModel_RemoveBackspaceFromThisComputer");
+    public string RemoveFromPcButton => OperatingSystem.IsWindows() ? Tr.Get("Code_SettingsViewModel_RemoveFromThisPC") : Tr.Get("Code_SettingsViewModel_RemoveFromThisComputer");
+    public string RemoveFromPcHelper => Tr.Get("Code_SettingsViewModel_RemovesTheBackgroundServiceIf");
     public string RemoveFromPcSummary =>
 #if WINDOWS
         OperatingSystem.IsWindows() ? Services.Platform.Windows.WindowsPcRemoval.Summary :
@@ -1146,7 +1146,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     {
         if (RemovingFromPc || SettingsOwner() is not { } owner) return;
         if (!await Views.DestructiveConfirmWindow.ShowConfirmAsync(owner, RemoveFromPcTitle + "?",
-                RemoveFromPcSummary, RemoveFromPcButton.TrimEnd('…'), "Keep")) return;
+                RemoveFromPcSummary, RemoveFromPcButton.TrimEnd('…'), Tr.Get("Code_SettingsViewModel_Keep"))) return;
         RemovingFromPc = true;
         try
         {
@@ -1158,16 +1158,16 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             else
 #endif
                 await Services.Platform.Unix.UnixPcRemoval.RunAsync(Environment.ProcessPath!, BackgroundBackupViewModel.DefaultSetup(), progress);
-            RemoveFromPcStatus = "Removed. Backspace is quitting.";
+            RemoveFromPcStatus = Tr.Get("Code_SettingsViewModel_RemovedBackspaceIsQuitting");
             LocalFilesRemoval.StartForgettingLocalFiles();
             App.QuitRequested = true;
             if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.Shutdown();
         }
-        catch (OperationCanceledException ex) { RemoveFromPcStatus = ex.Message.Length > 0 ? ex.Message : "Cancelled. Nothing more was removed."; }
+        catch (OperationCanceledException ex) { RemoveFromPcStatus = ex.Message.Length > 0 ? ex.Message : Tr.Get("Code_SettingsViewModel_CancelledNothingMoreWasRemoved"); }
         catch (Exception ex)
         {
             AppLogger.For<SettingsViewModel>().Warning(ex, "Removing Backspace from this computer did not finish");
-            RemoveFromPcStatus = "Not finished: " + ex.Message + " Try again; what was already removed stays removed.";
+            RemoveFromPcStatus = Tr.Format("Code_SettingsViewModel_NotFinishedTryAgainWhat", Tr.Shown(ex.Message));
         }
         finally { RemovingFromPc = false; }
     }

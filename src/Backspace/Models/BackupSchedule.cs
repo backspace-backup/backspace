@@ -193,8 +193,9 @@ public sealed class BackupSchedule
         // after (Daily), it is redundant to show Daily and the time
         // if the time is the same as the next time."
         var periodShort = DescribePeriodShort();
-        if (next is null) return DescribePeriod();
-        return $"{HumaniseAbsolute(next.Value, now)} ({periodShort})";
+        // Shown on the card in the person's language (P011); English unchanged.
+        if (next is null) return Backspace.Localization.Tr.Shown(DescribePeriod());
+        return Backspace.Localization.Tr.Format("Code_BackupSchedule_NextRun", Backspace.Localization.Tr.Shown(HumaniseAbsolute(next.Value, now)), Backspace.Localization.Tr.Shown(periodShort));
     }
 
     /// <summary>

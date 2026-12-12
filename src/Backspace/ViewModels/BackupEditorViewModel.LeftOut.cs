@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -62,11 +63,11 @@ public sealed partial class BackupEditorViewModel
         get
         {
             if (LeftOutResult is not { } r) return "";
-            if (r.Items.Count == 0) return "These rules leave nothing out of this backup's folders.";
+            if (r.Items.Count == 0) return Tr.Get("Code_BackupEditor_TheseRulesLeaveNothingOut");
             var rows = LeftOutEntries(r).Count;
-            var items = rows == 1 ? "1 item" : $"{rows:N0} items";
-            var files = r.TotalFiles == 1 ? "1 file" : $"{r.TotalFiles:N0} files";
-            return $"{items} ({files}), {HumanBytes(r.TotalBytes)} left out";
+            var items = Tr.Plural("Code_BackupEditor_Items", rows);
+            var files = Tr.Plural("Code_BackupEditor_Files", r.TotalFiles);
+            return Tr.Format("Code_BackupEditor_LeftOut", items, files, HumanBytes(r.TotalBytes));
         }
     }
 
@@ -76,14 +77,14 @@ public sealed partial class BackupEditorViewModel
         get
         {
             if (LeftOutResult is not { } r) return "";
-            var parts = new List<string> { $"Read {r.FoldersScanned:N0} folders and {r.FilesScanned:N0} files." };
+            var parts = new List<string> { Tr.Format("Code_BackupEditor_ReadFoldersAndFiles", r.FoldersScanned, r.FilesScanned) };
             if (r.Compared)
             {
                 var added = r.Items.Count(i => i.IsNew);
-                parts.Add($"Compared with the saved rules: {added:N0} newly left out, {r.BackIn.Count:N0} back in.");
+                parts.Add(Tr.Format("Code_BackupEditor_ComparedWithTheSavedRules", added, r.BackIn.Count));
             }
             if (r.CloudOnlySkipped > 0)
-                parts.Add(CloudFileBehavior.SkippedPhrase(r.CloudOnlySkipped) + " as well: kept only in the cloud, the backup leaves them out without a rule.");
+                parts.Add(Tr.Format("Code_BackupEditor_AsWellKeptOnlyIn", CloudFileBehavior.SkippedPhrase(r.CloudOnlySkipped)));
             return string.Join(" ", parts);
         }
     }
@@ -112,14 +113,14 @@ public sealed partial class BackupEditorViewModel
         if (FilterTranslator.InvalidRules(FiltersText) is { Count: > 0 })
         {
             LeftOutResult = null;
-            LeftOutMessage = "restic can't read some of these rules (see the Rules tab), so the backup would stop. Fix them, then run this again.";
+            LeftOutMessage = Tr.Get("Code_BackupEditor_ResticCantReadSomeOf");
             return;
         }
         var sources = SourcePaths.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
         if (sources.Count == 0)
         {
             LeftOutResult = null;
-            LeftOutMessage = "Add a folder to back up on the Overview tab first.";
+            LeftOutMessage = Tr.Get("Code_BackupEditor_AddAFolderToBack2");
             return;
         }
         _leftOutCts?.Dispose();
@@ -133,10 +134,10 @@ public sealed partial class BackupEditorViewModel
         _keptRows.Clear();
         _deletedRules.Clear();
         LeftOutRunning = true;
-        LeftOutProgress = "Reading this backup's folders…";
+        LeftOutProgress = Tr.Get("Code_BackupEditor_ReadingThisBackupsFolders");
         var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         timer.Tick += (_, _) => LeftOutProgress =
-            $"Reading this backup's folders… {Volatile.Read(ref counters.Folders):N0} folders, {Volatile.Read(ref counters.Files):N0} files so far, {HumanBytes(Volatile.Read(ref counters.LeftOutBytes))} left out.";
+            Tr.Format("Code_BackupEditor_ReadingThisBackupsFoldersFolders", Volatile.Read(ref counters.Folders), Volatile.Read(ref counters.Files), HumanBytes(Volatile.Read(ref counters.LeftOutBytes)));
         timer.Start();
         try
         {
@@ -149,13 +150,13 @@ public sealed partial class BackupEditorViewModel
         catch (Exception ex) when (ex is OperationCanceledException || ex is AggregateException a && a.InnerExceptions.All(e => e is OperationCanceledException))
         {
             LeftOutMessage = Volatile.Read(ref counters.Folders) == 0
-                ? "Stopped before reading anything. Run it again to see what these rules leave out."
-                : $"Stopped after reading {Volatile.Read(ref counters.Folders):N0} folders and {Volatile.Read(ref counters.Files):N0} files. Run it again to see the whole result.";
+                ? Tr.Get("Code_BackupEditor_StoppedBeforeReadingAnythingRun")
+                : Tr.Format("Code_BackupEditor_StoppedAfterReadingFoldersAnd", Volatile.Read(ref counters.Folders), Volatile.Read(ref counters.Files));
         }
         catch (Exception ex)
         {
             _log.Warning(ex, "Listing what the rules leave out failed");
-            LeftOutMessage = "Couldn't read this backup's folders: " + ex.Message;
+            LeftOutMessage = Tr.Format("Code_BackupEditor_CouldntReadThisBackupsFolders", Tr.Shown(ex.Message));
         }
         finally
         {
@@ -278,13 +279,13 @@ public sealed partial class BackupEditorViewModel
             }
         }
         if (q.Length > 0 && LeftOutRows.Count == 0)
-            LeftOutRows.Add(new LeftOutHeading("Nothing left out matches \"" + q + "\".", null));
+            LeftOutRows.Add(new LeftOutHeading(Tr.Format("Code_BackupEditor_NothingLeftOutMatches", q), null));
 
         var back = r.BackIn.Where(b => HitPath(b.Path) || Hit(b.SavedRule)).ToList();
         if (back.Count > 0)
         {
-            LeftOutRows.Add(new LeftOutHeading("Back in the backup with your edits",
-                "The saved rules leave these out; the rules as edited here keep them. Save to make it so."));
+            LeftOutRows.Add(new LeftOutHeading(Tr.Get("Code_BackupEditor_BackInTheBackupWith"),
+                Tr.Get("Code_BackupEditor_TheSavedRulesLeaveThese")));
             foreach (var b in back) LeftOutRows.Add(new LeftOutBackInRow(b, Shown(b.Path)));
         }
 
@@ -292,21 +293,21 @@ public sealed partial class BackupEditorViewModel
         var recommended = r.MatchNothing.Count(u => u.Recommended && !u.Rooted);
         if (own.Count > 0 || recommended > 0 && q.Length == 0)
         {
-            LeftOutRows.Add(new LeftOutHeading("Rules that match nothing here",
-                "They leave nothing out of this backup's folders today."));
+            LeftOutRows.Add(new LeftOutHeading(Tr.Get("Code_BackupEditor_RulesThatMatchNothingHere"),
+                Tr.Get("Code_BackupEditor_TheyLeaveNothingOutOf")));
             // Delete here too (U286, owner 29 November 2026: "It should also show for Rules that match nothing here!").
             foreach (var u in own) LeftOutRows.Add(new LeftOutUnusedRow(u, RuleLine(new(u.Rule, u.Line)) >= 0) { Deleted = _deletedRules.Contains(u.Rule) });
             if (recommended > 0 && q.Length == 0)
                 LeftOutRows.Add(new LeftOutHeading(null, recommended == 1
-                    ? "1 recommended rule matches nothing here today; it stays in case such files appear."
-                    : $"{recommended:N0} recommended rules match nothing here today; they stay in case such files appear."));
+                    ? Tr.Get("Code_BackupEditor_N1RecommendedRuleMatchesNothing")
+                    : Tr.Format("Code_BackupEditor_RecommendedRulesMatchNothingHere", recommended)));
         }
 
         var unreadable = r.Unreadable.Where(HitPath).ToList();
         if (unreadable.Count > 0)
         {
-            LeftOutRows.Add(new LeftOutHeading("Folders that couldn't be read",
-                "Kept by the rules, but Backspace couldn't look inside them, so what they hold isn't counted here. The backup will say whether it can read them."));
+            LeftOutRows.Add(new LeftOutHeading(Tr.Get("Code_BackupEditor_FoldersThatCouldntBeRead"),
+                Tr.Get("Code_BackupEditor_KeptByTheRulesBut")));
             foreach (var path in unreadable) LeftOutRows.Add(new LeftOutPathRow(path, Shown(path)));
         }
     }
@@ -445,15 +446,14 @@ public sealed partial class LeftOutRow : ObservableObject
     {
         get
         {
-            if (Item.IsLink) return "Link, not followed: the backup leaves the link itself out";
+            if (Item.IsLink) return Tr.Get("Code_BackupEditor_LinkNotFollowedTheBackup");
             var text = Item.IsFolder
-                ? (Item.Files == 1 ? "Folder · 1 file" : $"Folder · {Item.Files:N0} files")
-                : "File";
+                ? (Tr.Plural("Code_BackupEditor_FolderFiles", Item.Files))
+                : Tr.Get("Code_BackupEditor_File");
             if (Item.CloudOnly > 0)
-                text += Item.IsFolder ? $" ({Item.CloudOnly:N0} online-only)" : " · online-only";
+                text += Item.IsFolder ? Tr.Format("Code_BackupEditor_OnlineOnly", Item.CloudOnly) : Tr.Get("Code_BackupEditor_OnlineOnly2");
             if (Item.Unreadable > 0)
-                text += Item.Unreadable == 1 ? " · 1 folder inside couldn't be read, so at least this much"
-                    : $" · {Item.Unreadable:N0} folders inside couldn't be read, so at least this much";
+                text += Tr.Plural("Code_BackupEditor_FoldersInsideCouldntBeRead", Item.Unreadable);
             return text;
         }
     }
@@ -512,26 +512,26 @@ public sealed partial class LeftOutGroupRow : ObservableObject
             if (Gathers)
             {
                 var folders = Children.Count;
-                text = $"What {folders:N0} folders inside hold, those folders kept";
+                text = Tr.Format("Code_BackupEditor_WhatFoldersInsideHoldThose", folders);
             }
             else
             {
                 var folders = Children.Cast<LeftOutRow>().Count(m => m.Item.IsFolder);
                 var files = Children.Count - folders;
                 var parts = new List<string>();
-                if (folders > 0) parts.Add(folders == 1 ? "1 folder" : $"{folders:N0} folders");
-                if (files > 0) parts.Add(files == 1 ? "1 file" : $"{files:N0} files");
-                text = string.Join(" and ", parts) + " inside, the folder itself kept";
+                if (folders > 0) parts.Add(Tr.Plural("Code_BackupEditor_Folders", folders));
+                if (files > 0) parts.Add(Tr.Plural("Code_BackupEditor_Files", files));
+                text = Tr.Format("Code_BackupEditor_InsideTheFolderItselfKept", string.Join(Tr.Get("Code_BackupEditor_And"), parts));
             }
             if (Gathers || Children.OfType<LeftOutRow>().Any(m => m.Item.IsFolder))
-                text += Files == 1 ? " · 1 file in all" : $" · {Files:N0} files in all";
+                text += Tr.Plural("Code_BackupEditor_FilesInAll", Files);
             var online = Items.Sum(m => m.Item.CloudOnly);
-            if (online > 0) text += $" ({online:N0} online-only)";
+            if (online > 0) text += Tr.Format("Code_BackupEditor_OnlineOnly", online);
             return text;
         }
     }
 
-    public string ToggleText => Expanded ? "Hide" : $"Show {Children.Count:N0}";
+    public string ToggleText => Expanded ? Tr.Get("Code_BackupEditor_Hide") : Tr.Format("Code_BackupEditor_Show", Children.Count);
 
     [RelayCommand]
     private void Toggle()
@@ -559,8 +559,8 @@ public abstract partial class LeftOutDeletableRule(LeftOutRuleRef rule, bool can
 public sealed class LeftOutRuleRow(RuleTotal total, bool canDelete = false) : LeftOutDeletableRule(new(total.Rule, total.Line), canDelete)
 {
     public string Size => BackupEditorViewModel.Size(total.Bytes);
-    public string Detail => (total.Items == 1 ? "1 item" : $"{total.Items:N0} items")
-        + " · " + (total.Files == 1 ? "1 file" : $"{total.Files:N0} files");
+    public string Detail => (Tr.Plural("Code_BackupEditor_Items", total.Items))
+        + " · " + (Tr.Plural("Code_BackupEditor_Files", total.Files));
 }
 
 /// <summary>What the saved rules leave out and the edited ones keep.</summary>
@@ -569,16 +569,16 @@ public sealed class LeftOutBackInRow(BackInItem item, string shown)
     public string Path => item.Path;
     public string Shown => shown;
     public string Size => BackupEditorViewModel.Size(item.Bytes);
-    public string Kind => (item.IsFolder ? (item.Files == 1 ? "Folder · 1 file" : $"Folder · {item.Files:N0} files") : "File")
-        + (item.SavedRule is { } r ? " · the saved rule " + r + " leaves it out" : "");
+    public string Kind => (item.IsFolder ? (Tr.Plural("Code_BackupEditor_FolderFiles", item.Files)) : Tr.Get("Code_BackupEditor_File"))
+        + (item.SavedRule is { } r ? Tr.Format("Code_BackupEditor_TheSavedRuleLeavesIt", r) : "");
 }
 
 /// <summary>A rule of the person's that matched nothing.</summary>
 public sealed class LeftOutUnusedRow(UnusedRule rule, bool canDelete = false) : LeftOutDeletableRule(new(rule.Rule, rule.Line), canDelete)
 {
     public string Why => rule.Rooted
-        ? "Matches nothing on Windows: a Windows path starts with its drive, so restic never matches a rule starting with /. Write ?:/ for the top of any drive, or C:/ for one drive."
-        : "Matches nothing in this backup's folders.";
+        ? Tr.Get("Code_BackupEditor_MatchesNothingOnWindowsA")
+        : Tr.Get("Code_BackupEditor_MatchesNothingInThisBackups");
 }
 
 /// <summary>A folder that couldn't be read.</summary>

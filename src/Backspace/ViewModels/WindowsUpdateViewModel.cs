@@ -14,6 +14,7 @@ using Backspace.Services;
 using Backspace.Views;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -56,7 +57,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     /// <summary>Windows, and since U245 Linux and macOS.</summary>
     /// <summary>The Microsoft Store edition is updated by the Store (U354).</summary>
     public bool Supported => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && !StoreEdition.IsPackaged;
-    public string CurrentVersionText => "Backspace " + WindowsUpdatePackage.CurrentVersion;
+    public string CurrentVersionText => Tr.Format("Code_Update_Backspace", WindowsUpdatePackage.CurrentVersion);
     public string[] Frequencies { get; } = { "Daily", "Weekly", "Monthly", "Never" };
     public bool InstallAvailable { get; }
     public string InstallExplanation { get; }
@@ -70,16 +71,16 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     /// Linux, U317: "Always ensure feature parity").</summary>
     public bool AutoInstallOffered => InstallAvailable;
     public string CheckExplanation => InstallAutomatically && AutoInstallOffered
-        ? "Backspace looks for a stable release and installs it as described below."
-        : "Backspace tells you when a stable release is out. You choose when to restart.";
+        ? Tr.Get("Code_Update_BackspaceLooksForAStable")
+        : Tr.Get("Code_Update_BackspaceTellsYouWhenA");
     /// <summary>The window is closed (Backspace in the tray): an automatic
     /// update reopens it there. Replaceable in tests.</summary>
     internal Func<bool> WindowClosed { get; set; } = () => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { IsVisible: false } };
     /// <summary>A backup is mounted: an automatic update waits (U317). Replaceable in tests.</summary>
     internal Func<bool> Mounted { get; set; } = () => ServiceLocator.SnapshotMounts?.HasMounts == true;
     private bool _automatic;
-    [ObservableProperty] private string _restartNowLabel = "Stop it and restart now";
-    [ObservableProperty] private string _status = "Check for a newer version whenever you like.";
+    [ObservableProperty] private string _restartNowLabel = Tr.Get("Code_Update_StopItAndRestartNow");
+    [ObservableProperty] private string _status = Tr.Get("Code_Update_CheckForANewerVersion");
     [ObservableProperty] private string _notes = "";
     [ObservableProperty] private string _availableVersion = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsStatus))] [NotifyPropertyChangedFor(nameof(UpdateTitle))] private bool _hasUpdate;
@@ -105,9 +106,9 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     public bool FooterUpToDate => FooterState == "current";
     public string FooterTooltip => FooterState switch
     {
-        "available" => "Backspace " + (NewerKnown() ?? "") + " is available. Click to read what changed and update.",
-        "current" => "Up to date. Last checked " + HumanFormat.Ago(ServiceLocator.Config.Current.Preferences.LastUpdateCheckUtc) + ". Click to check again.",
-        _ => "Click to check for updates.",
+        "available" => Tr.Format("Code_Update_BackspaceIsAvailableClickTo", (NewerKnown() ?? "")),
+        "current" => Tr.Format("Code_Update_UpToDateLastChecked", Tr.Shown(HumanFormat.Ago(ServiceLocator.Config.Current.Preferences.LastUpdateCheckUtc))),
+        _ => Tr.Get("Code_Update_ClickToCheckForUpdates"),
     };
 
     private string? NewerKnown()
@@ -136,7 +137,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     /// a problem).</summary>
     public bool ShowsStatus => !HasUpdate || IsBusy || IsWaitingForWork || StatusIsWarning;
     /// <summary>The update card's title.</summary>
-    public string UpdateTitle => _release is { } r ? "Backspace " + r.Version + (Skipped ? " is available · skipped, automatic checks won’t mention it" : " is available") : "";
+    public string UpdateTitle => _release is { } r ? Tr.Format("Code_Update_Backspace2", r.Version, (Skipped ? Tr.Get("Code_Update_IsAvailableSkippedAutomaticChecks") : Tr.Get("Code_Update_IsAvailable"))) : "";
     /// <summary>This version was skipped: it can still be installed by hand.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(UpdateTitle))] private bool _skipped;
     /// <summary>Under the version: when it was last checked.</summary>
@@ -145,7 +146,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         get
         {
             var at = ServiceLocator.Config?.Current?.Preferences.LastUpdateCheckUtc ?? DateTime.MinValue;
-            return at > DateTime.UtcNow.AddYears(-5) ? "Checked " + HumanFormat.Ago(at) : "Not checked yet";
+            return at > DateTime.UtcNow.AddYears(-5) ? Tr.Format("Code_Update_Checked", Tr.Shown(HumanFormat.Ago(at))) : Tr.Get("Code_Update_NotCheckedYet");
         }
     }
     public bool CanSkip => HasUpdate && !IsBusy;
@@ -156,7 +157,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         _http = http; _requestRestart = restart;
         var available = WindowsUpdateRuntime.CanInstall(out var why);
         InstallAvailable = installAvailable ?? available;
-        InstallExplanation = InstallAvailable ? "Your settings stay in place. Mounted snapshots close when Backspace restarts." : why;
+        InstallExplanation = InstallAvailable ? Tr.Get("Code_Update_YourSettingsStayInPlace") : why;
         _loading = true;
         Frequency = NormalizeFrequency(ServiceLocator.Config.Current.Preferences.UpdateCheckFrequency);
         InstallAutomatically = ServiceLocator.Config.Current.Preferences.InstallUpdatesAutomatically;
@@ -223,7 +224,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     internal async Task CheckAsync(bool manual)
     {
         if (IsBusy || _disposed) return;
-        IsBusy = true; Status = "Checking GitHub for updates…"; StatusIsWarning = false; _lastAttempt = DateTime.UtcNow;
+        IsBusy = true; Status = Tr.Get("Code_Update_CheckingGitHubForUpdates"); StatusIsWarning = false; _lastAttempt = DateTime.UtcNow;
         HasUpdate = false; _release = null; Notes = ""; AvailableVersion = ""; Skipped = false;
         _operation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         try
@@ -233,15 +234,15 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
             using var response = await _http.SendAsync(request, _operation.Token);
             if (response.StatusCode == HttpStatusCode.NotFound)
-            { _release = null; Status = "There are no published updates yet."; }
+            { _release = null; Status = Tr.Get("Code_Update_ThereAreNoPublishedUpdates"); }
             else
             {
                 response.EnsureSuccessStatusCode();
                 _release = WindowsUpdatePackage.ParseRelease(await response.Content.ReadAsStringAsync(_operation.Token), WindowsUpdatePackage.CurrentVersion);
-                Status = _release is null ? "You’re up to date." : "Backspace " + _release.Version + " is available.";
+                Status = _release is null ? Tr.Get("Code_Update_YoureUpToDate") : Tr.Format("Code_Update_BackspaceIsAvailable", _release.Version);
             }
             HasUpdate = _release is not null;
-            Notes = _release is null ? "" : ReleaseNotes.Since(_release.Notes, WindowsUpdatePackage.CurrentVersion); AvailableVersion = _release is null ? "" : "Update to " + _release.Version;
+            Notes = _release is null ? "" : ReleaseNotes.Since(_release.Notes, WindowsUpdatePackage.CurrentVersion); AvailableVersion = _release is null ? "" : Tr.Format("Code_Update_UpdateTo", _release.Version);
             ServiceLocator.Config.Update(c =>
             {
                 c.Preferences.LastUpdateCheckUtc = DateTime.UtcNow;
@@ -252,16 +253,16 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             {
                 var skipped = ServiceLocator.Config.Current.Preferences.SkippedUpdateVersion == release.Version.ToString();
                 Skipped = skipped;
-                if (skipped && !manual) Status += " You skipped this version; you can still install it here.";
+                if (skipped && !manual) Status += Tr.Get("Code_Update_YouSkippedThisVersionYou");
                 if (!manual && !skipped && InstallAutomatically && AutoInstallOffered)
                     Dispatcher.UIThread.Post(() => _ = InstallAutomaticallyAsync(release), DispatcherPriority.Background);
                 else if (!manual && !skipped)
-                    await ServiceLocator.Notifier.NotifyAsync("A Backspace update is available", "Version " + release.Version + ". Open Settings to read what changed and choose when to restart.", NotificationSeverity.Info,
+                    await ServiceLocator.Notifier.NotifyAsync(Tr.Get("Code_Update_ABackspaceUpdateIsAvailable"), Tr.Format("Code_Update_VersionOpenSettingsToRead", release.Version), NotificationSeverity.Info,
                         onClick: () => Dispatcher.UIThread.Post(() => AppNavigator.Go(NavItem.Settings)));
             }
         }
-        catch (OperationCanceledException) { Status = "The update check was cancelled or timed out. Try again when you’re ready."; }
-        catch (Exception ex) { Status = "Couldn’t check for updates. " + ex.Message; }
+        catch (OperationCanceledException) { Status = Tr.Get("Code_Update_TheUpdateCheckWasCancelled"); }
+        catch (Exception ex) { Status = Tr.Format("Code_Update_CouldntCheckForUpdates", Tr.Shown(ex.Message)); }
         finally { _operation?.Dispose(); _operation = null; IsBusy = false; ScheduleNext(); }
     }
 
@@ -278,21 +279,21 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             if (_prepared is null || _prepared.Version != release.Version.ToString())
             {
                 if (_prepared is { State: "Prepared" } prior) WindowsUpdatePackage.SafeRemoveWork(prior.Root, prior.Work);
-                Status = "Downloading and checking the update. Your installed version stays untouched…";
+                Status = Tr.Get("Code_Update_DownloadingAndCheckingTheUpdate");
                 _prepared = await WindowsUpdatePackage.DownloadAsync(_http, release, exe,
                     new Progress<double>(p => Progress = p * 100), _operation.Token);
             }
-            Status = "The update is ready. Checking that Backspace can restart safely…";
+            Status = Tr.Get("Code_Update_TheUpdateIsReadyChecking");
             StatusIsWarning = false;
             await RestartWhenPossibleAsync(release.Version.ToString());
         }
         // Said as a warning (U326): while an update is offered, a plain status
         // hides once the button is free again, so a failure looked like
         // nothing happening (the owner's 1.1.89 in Dropbox, 5 December 2026).
-        catch (OperationCanceledException) { Status = "Download cancelled. Your installed version has not changed."; StatusIsWarning = true; }
+        catch (OperationCanceledException) { Status = Tr.Get("Code_Update_DownloadCancelledYourInstalledVersion"); StatusIsWarning = true; }
         catch (Exception ex)
         {
-            Status = "The update was not installed. " + ex.Message;
+            Status = Tr.Format("Code_Update_TheUpdateWasNotInstalled", Tr.Shown(ex.Message));
             StatusIsWarning = true;
             AppLogger.For<WindowsUpdateViewModel>().Warning(ex, "The update to Backspace {Version} failed", release.Version);
         }
@@ -312,7 +313,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             if (_prepared is null || _prepared.Version != release.Version.ToString())
             {
                 if (_prepared is { State: "Prepared" } prior) WindowsUpdatePackage.SafeRemoveWork(prior.Root, prior.Work);
-                Status = "Downloading Backspace " + release.Version + " to install it automatically…";
+                Status = Tr.Format("Code_Update_DownloadingBackspaceToInstallIt", release.Version);
                 _prepared = await WindowsUpdatePackage.DownloadAsync(_http, release, WindowsUpdateRuntime.ProgramPath!,
                     new Progress<double>(p => Progress = p * 100), _operation.Token);
             }
@@ -320,10 +321,10 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             _automatic = true;
             StartWaiting(release.Version.ToString());
         }
-        catch (OperationCanceledException) { Status = "Download cancelled. Your installed version has not changed."; StatusIsWarning = true; }
+        catch (OperationCanceledException) { Status = Tr.Get("Code_Update_DownloadCancelledYourInstalledVersion"); StatusIsWarning = true; }
         catch (Exception ex)
         {
-            Status = "The update was not installed. " + ex.Message;
+            Status = Tr.Format("Code_Update_TheUpdateWasNotInstalled", Tr.Shown(ex.Message));
             StatusIsWarning = true;
             AppLogger.For<WindowsUpdateViewModel>().Warning(ex, "The automatic update of Backspace {Version} failed", release.Version);
         }
@@ -340,13 +341,13 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             var running = RunningWork();
             if (running.Count == 0)
             {
-                Status = $"Backspace {version} is downloaded, but Backspace can't restart yet: storage maintenance must finish first. Choose Download and restart again later; it won't download again.";
+                Status = Tr.Format("Code_Update_BackspaceIsDownloadedButBackspace", version);
                 StatusIsWarning = true;
             }
             else switch (await AskWhenBusy(running, version))
             {
                 case BusyChoice.StopNow:
-                    Status = $"Stopping {Join(running)}…";
+                    Status = Tr.Format("Code_Update_Stopping", Join(running));
                     await StopWork();
                     if (!TryRestart()) StartWaiting(version);
                     break;
@@ -354,7 +355,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
                     StartWaiting(version);
                     break;
                 default:
-                    Status = $"Backspace {version} is downloaded. {Capitalize(Join(running))} {(running.Count == 1 ? "is" : "are")} still running: choose Download and restart when you're ready; it won't download again.";
+                    Status = Tr.Plural("Code_Update_BackspaceIsDownloadedAreStill", running.Count, version, Capitalize(Join(running)));
                     StatusIsWarning = true;
                     break;
             }
@@ -387,11 +388,11 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         void Say()
         {
             var running = RunningWork();
-            RestartNowLabel = running.Count > 0 ? "Stop it and restart now" : "Restart now";
-            Status = running.Count > 0 ? $"Waiting for {Join(running)} to finish. Backspace then restarts to {version} by itself."
-                : _automatic && Mounted() ? $"Backspace {version} is downloaded. It restarts to install it once you close the mounted backup."
-                : _automatic && !WindowClosed() ? $"Backspace {version} is downloaded. It installs when you close this window (Backspace stays in {(OperatingSystem.IsMacOS() ? "the menu bar" : "the tray")}), or now with Restart now."
-                : $"Restarting to Backspace {version}…";
+            RestartNowLabel = running.Count > 0 ? Tr.Get("Code_Update_StopItAndRestartNow") : Tr.Get("Code_Update_RestartNow");
+            Status = running.Count > 0 ? Tr.Format("Code_Update_WaitingForToFinishBackspace", Join(running), version)
+                : _automatic && Mounted() ? Tr.Format("Code_Update_BackspaceIsDownloadedItRestarts", version)
+                : _automatic && !WindowClosed() ? Tr.Format("Code_Update_BackspaceIsDownloadedItInstalls", version, (OperatingSystem.IsMacOS() ? Tr.Get("Code_Update_TheMenuBar") : Tr.Get("Code_Update_TheTray")))
+                : Tr.Format("Code_Update_RestartingToBackspace", version);
         }
         Say();
         // What you chose to wait for (U322): once it has ended, work that
@@ -415,7 +416,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
                         if (!_automatic && waitedFor.Count > 0 && running.Count > 0 && !running.Any(waitedFor.Contains))
                         {
                             AppLogger.For<WindowsUpdateViewModel>().Information("What the update waited for has ended; stopping what started since: {Work}", Join(running));
-                            Status = $"Stopping {Join(running)}, which started meanwhile…";
+                            Status = Tr.Format("Code_Update_StoppingWhichStartedMeanwhile", Join(running));
                             await StopWork();
                             if (waiting.IsCancellationRequested) return true;
                             if (TryRestart()) { IsWaitingForWork = false; return true; }
@@ -440,7 +441,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         _automatic = false;
         IsWaitingForWork = false;
         StatusIsWarning = false;
-        Status = "The update stays downloaded. Choose Download and restart when you're ready; it won't download again.";
+        Status = Tr.Get("Code_Update_TheUpdateStaysDownloadedChoose");
     }
 
     /// <summary>Stops what runs now and restarts (U238).</summary>
@@ -450,7 +451,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         if (_release is not { } release) return;
         // You chose now: the window and a mounted backup no longer hold it.
         _automatic = false;
-        if (RunningWork().Count > 0) Status = $"Stopping {Join(RunningWork())}…";
+        if (RunningWork().Count > 0) Status = Tr.Format("Code_Update_Stopping", Join(RunningWork()));
         await StopWork();
         if (TryRestart()) return;
         StartWaiting(release.Version.ToString());
@@ -481,7 +482,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     {
         if (_release is not { } release) return;
         ServiceLocator.Config.Update(c => c.Preferences.SkippedUpdateVersion = release.Version.ToString());
-        Status = "Skipped version " + release.Version + ". Automatic checks won’t notify you about it again.";
+        Status = Tr.Format("Code_Update_SkippedVersionAutomaticChecksWont", release.Version);
         Skipped = true;
     }
     [RelayCommand]
@@ -490,7 +491,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         var url = _release?.Url ?? WindowsUpdatePackage.ReleasesUrl;
         if (!WindowsUpdatePackage.IsReleaseUrl(url)) return;
         try { using var process = Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-        catch (Exception ex) { Status = "Couldn’t open the release page. " + ex.Message; }
+        catch (Exception ex) { Status = Tr.Format("Code_Update_CouldntOpenTheReleasePage", Tr.Shown(ex.Message)); }
     }
     private static bool RequestRestart(Action prepare) => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow window }
         && window.TryQuitForUpdate(prepare);

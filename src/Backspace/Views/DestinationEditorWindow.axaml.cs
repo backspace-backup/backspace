@@ -5,6 +5,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Backspace.Models;
 using Backspace.ViewModels;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -56,7 +57,7 @@ public partial class DestinationEditorWindow : Window
         // Closing with unsaved changes asks first (U206).
         Opened += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => _opened ??= _vm.InputFingerprint(),
             Avalonia.Threading.DispatcherPriority.ApplicationIdle);
-        UnsavedChangesWindow.Guard(this, isNew ? "this new destination" : "this destination",
+        UnsavedChangesWindow.Guard(this, isNew ? Tr.Get("Code_DestinationEditor_ThisNewDestination") : Tr.Get("Code_DestinationEditor_ThisDestination"),
             () => _opened is not null && _vm.InputFingerprint() != _opened, () => OnSave(this, new RoutedEventArgs()));
     }
 
@@ -86,7 +87,7 @@ public partial class DestinationEditorWindow : Window
             if (_vm.StoragePasswordMissing && string.IsNullOrEmpty(_vm.StoragePasswordInput))
             {
                 // Its backups already exist: only their own password opens them (U355).
-                _vm.SummaryError = "Type the password of the backups kept here: a new one wouldn't open them.";
+                _vm.SummaryError = Tr.Get("Code_DestinationEditor_TypeThePasswordOfThe");
                 return;
             }
             if (_vm.Encrypted && _vm.StoragePasswordEditable && string.IsNullOrEmpty(_vm.StoragePasswordInput))
@@ -107,7 +108,7 @@ public partial class DestinationEditorWindow : Window
         catch (Exception ex)
         {
             Backspace.Services.AppLogger.For<DestinationEditorWindow>().Error(ex, "OnSave threw");
-            _vm.SummaryError = "Save failed: " + ex.Message;
+            _vm.SummaryError = Tr.Format("Code_DestinationEditor_SaveFailed", Tr.Shown(ex.Message));
         }
     }
 
@@ -131,7 +132,7 @@ public partial class DestinationEditorWindow : Window
             if (blockingReason is not null)
             {
                 await DestructiveConfirmWindow.ShowInfoAsync(this,
-                    title: "Can't change password right now",
+                    title: Tr.Get("Code_DestinationEditor_CantChangePasswordRightNow"),
                     subtitle: blockingReason);
                 return;
             }

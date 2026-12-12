@@ -5,6 +5,7 @@ using Avalonia.VisualTree;
 using Backspace.ViewModels;
 using System.Linq;
 using System.Windows.Input;
+using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -55,19 +56,19 @@ public partial class BackupCard : UserControl
         }
         // The order of Backups, which backups waiting for the same
         // destination also follow (U304, U303). Allowed while one runs.
-        var up = new MenuItem { Header = "Move up", Command = backups.MoveUpCommand, CommandParameter = card, IsEnabled = backups.CanMove(card, -1) };
-        var down = new MenuItem { Header = "Move down", Command = backups.MoveDownCommand, CommandParameter = card, IsEnabled = backups.CanMove(card, +1) };
+        var up = new MenuItem { Header = Tr.Get("Code_BackupCard_MoveUp"), Command = backups.MoveUpCommand, CommandParameter = card, IsEnabled = backups.CanMove(card, -1) };
+        var down = new MenuItem { Header = Tr.Get("Code_BackupCard_MoveDown"), Command = backups.MoveDownCommand, CommandParameter = card, IsEnabled = backups.CanMove(card, +1) };
         var menu = new MenuFlyout
         {
             Items =
             {
                 // Always: read-only while the backup runs (U360, U361).
-                Action("Edit backup settings", backups.EditCommand, card, tooltip: nameof(BackupCardViewModel.EditTooltip)),
+                Action(Tr.Get("Code_BackupCard_EditBackupSettings"), backups.EditCommand, card, tooltip: nameof(BackupCardViewModel.EditTooltip)),
                 new Separator(),
                 up,
                 down,
                 new Separator(),
-                Action("Remove backup…", backups.DeleteCommand, card, enabledWhen: nameof(BackupCardViewModel.CanEditWhileIdle), tooltip: nameof(BackupCardViewModel.DeleteTooltip)),
+                Action(Tr.Get("Code_BackupCard_RemoveBackup"), backups.DeleteCommand, card, enabledWhen: nameof(BackupCardViewModel.CanEditWhileIdle), tooltip: nameof(BackupCardViewModel.DeleteTooltip)),
             },
         };
         button.Flyout = menu;

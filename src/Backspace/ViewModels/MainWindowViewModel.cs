@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -143,7 +144,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         var running = Backups.Cards.Where(c => c.IsRunning).ToList();
         BackupsActive = running.Count > 0;
         BackupsActivityTip = running.Count == 0 ? "" : string.Join("\n", running.Select(c =>
-            c.Name + " · " + (c.IsQueued ? "queued" : c.RunningOperation switch { "check" => "checking", "prune" => "cleaning up", _ => "backing up" })));
+            c.Name + " · " + (c.IsQueued ? Tr.Get("Code_MainWindow_Queued") : c.RunningOperation switch { "check" => Tr.Get("Code_MainWindow_Checking"), "prune" => Tr.Get("Code_MainWindow_CleaningUp"), _ => Tr.Get("Code_MainWindow_BackingUp") })));
     }
 
     private void OnActiveRestoresChanged()

@@ -102,7 +102,7 @@
           </Grid>
           <Grid ColumnDefinitions="12,6,*">
             <PathIcon Data="{StaticResource Icon.Clock}" Width="12" Height="12" Foreground="{DynamicResource BS.Brush.FgDim}"/>
-            <TextBlock Grid.Column="2" Text="{Binding NextRunLabel, StringFormat='Next: {0}'}" FontSize="12.5" Foreground="{DynamicResource BS.Brush.FgDim}" TextWrapping="Wrap"/>
+            <TextBlock Grid.Column="2" Text="{Binding NextRunLabel, StringFormat={l:Tr BackupCard_Next0}}" FontSize="12.5" Foreground="{DynamicResource BS.Brush.FgDim}" TextWrapping="Wrap"/>
           </Grid>
         </StackPanel>
         </Grid>
@@ -547,7 +547,7 @@
             <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsMounting}">
               <StackPanel Spacing="5" VerticalAlignment="Center">
                 <TextBlock FontSize="12" Foreground="{DynamicResource BS.Brush.FgSecondary}" TextWrapping="Wrap"
-                           Text="{Binding MountProgress, StringFormat='Mounting · {0}…'}"/>
+                           Text="{Binding MountProgress, StringFormat={l:Tr BackupCard_Mounting0}}"/>
                 <!-- A percentage when the revisions' file counts allow one
                      (U166); otherwise the bar keeps moving. -->
                 <StackPanel Orientation="Horizontal" Spacing="8">

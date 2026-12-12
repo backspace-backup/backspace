@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
@@ -79,18 +80,18 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     public string MountPercentLabel => MountPercent is { } p ? $"{p}%" : "";
 
     public bool IsMounting => MountProgress is not null;
-    public string MountActionLabel => IsMounting ? "Mounting…" : MountedDrive is null ? "Mount" : "Unmount";
+    public string MountActionLabel => IsMounting ? Tr.Get("Code_BackupCard_Mounting") : MountedDrive is null ? Tr.Get("Code_BackupCard_Mount") : Tr.Get("Code_BackupCard_Unmount");
     /// <summary>Explorer, Finder or the file manager (U333).</summary>
-    internal static string FileManager => Services.Platform.PlatformInfo.IsWindows ? "Explorer" : Services.Platform.PlatformInfo.IsMacOS ? "Finder" : "the file manager";
-    public string OpenMountedLabel => Services.Platform.PlatformInfo.IsWindows ? "Open in Explorer" : Services.Platform.PlatformInfo.IsMacOS ? "Open in Finder" : "Open folder";
-    public string MountTooltip => IsMounting ? $"Mounting the revisions you chose. It opens in {FileManager} when it is ready."
+    internal static string FileManager => Services.Platform.PlatformInfo.IsWindows ? Tr.Get("Code_BackupCard_Explorer") : Services.Platform.PlatformInfo.IsMacOS ? Tr.Get("Code_BackupCard_Finder") : Tr.Get("Code_BackupCard_TheFileManager");
+    public string OpenMountedLabel => Services.Platform.PlatformInfo.IsWindows ? Tr.Get("Code_BackupCard_OpenInExplorer") : Services.Platform.PlatformInfo.IsMacOS ? Tr.Get("Code_BackupCard_OpenInFinder") : Tr.Get("Code_BackupCard_OpenFolder");
+    public string MountTooltip => IsMounting ? Tr.Format("Code_BackupCard_MountingTheRevisionsYouChose", FileManager)
         : MountedDrive is null
-        ? HasRestorableRun ? $"Choose a revision, then browse it read-only in {FileManager}." : NothingToRestoreTooltip
-        : $"Unmount {MountedDrive}. Your snapshots stay safely in the backup.";
+        ? HasRestorableRun ? Tr.Format("Code_BackupCard_ChooseARevisionThenBrowse", FileManager) : NothingToRestoreTooltip
+        : Tr.Format("Code_BackupCard_UnmountYourSnapshotsStaySafely", MountedDrive);
     /// <summary>Mount needs something stored; Unmount is always possible,
     /// even while a backup runs (it only adds a new snapshot, U159).</summary>
     public bool CanMountOrUnmount => !IsMounting && (MountedDrive is not null || HasRestorableRun);
-    public string MountedLine => MountedDrive is null ? "" : $"Mounted as {MountedDrive}" + (MountedDescription is { } shows ? $" ({shows})" : "") + ", read-only. Backspace unmounts it when you quit.";
+    public string MountedLine => MountedDrive is null ? "" : Tr.Format("Code_BackupCard_MountedAsReadOnlyBackspace", MountedDrive, (MountedDescription is { } shows ? $" ({shows})" : ""));
     public bool ShowMountLine => IsMounting || MountedDrive is not null || MountError is not null;
 
     public string Id { get; }
@@ -104,14 +105,14 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string _name = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(RunIconClass))] private string _statusClass = "idle";
-    [ObservableProperty] private string _statusLabel = "Idle";
-    [ObservableProperty] private string _lastRunLabel = "Never run";
+    [ObservableProperty] private string _statusLabel = Tr.Get("Code_BackupCard_Idle");
+    [ObservableProperty] private string _lastRunLabel = Tr.Get("Code_BackupCard_NeverRun");
     [ObservableProperty] private string _nextRunLabel = "";
-    [ObservableProperty] private string _verifyLabel = "No checks recorded";
+    [ObservableProperty] private string _verifyLabel = Tr.Get("Code_BackupCard_NoChecksRecorded");
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HealthTileClass))] private string _verifyClass = "never";
     /// <summary>The Backup health tile's tone: running while a check runs (U197).</summary>
     public string HealthTileClass => ShowsHealthActivity ? "running" : VerifyClass;
-    [ObservableProperty] private string _verifyDetails = "The first check will appear here.";
+    [ObservableProperty] private string _verifyDetails = Tr.Get("Code_BackupCard_TheFirstCheckWillAppear");
     [ObservableProperty] private string _checkScopeLabel = "";
     private IReadOnlyList<BackupCheckEntry> _checkEntries = Array.Empty<BackupCheckEntry>();
     private IReadOnlyList<RunRecord> _checkRuns = Array.Empty<RunRecord>();
@@ -173,13 +174,13 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         get
         {
             if (ShowsTestRestore && _testSession is { } test)
-                return "Restore check" + (test.IsPaused ? " · paused" : "") + " · " + Elapsed(UtcNow() - test.StartedUtc);
+                return Tr.Format("Code_BackupCard_RestoreCheck", (test.IsPaused ? Tr.Get("Code_BackupCard_Paused") : ""), Elapsed(UtcNow() - test.StartedUtc));
             // Short, the reason in the hover, as for Last backup (U203, owner,
             // 12 November 2026: "it should show the reason on hover").
-            if (IsQueued) return (RunningActivity.Length > 0 ? ShortCheckName(RunningActivity) : "Check") + " · queued";
+            if (IsQueued) return Tr.Format("Code_BackupCard_Queued", (RunningActivity.Length > 0 ? Tr.Shown(ShortCheckName(RunningActivity)) : Tr.Get("Code_BackupCard_Check")));
             // The check's name alone beside the turning icon: "Data check (1 of
             // 2) · 7 min", never "Checking · Data check" (U197: "check twice").
-            var what = RunningActivity.Length > 0 ? ShortCheckName(RunningActivity) : "Checking";
+            var what = RunningActivity.Length > 0 ? Tr.Shown(ShortCheckName(RunningActivity)) : Tr.Get("Code_BackupCard_Checking");
             return RunStartedUtc is { } started ? what + " · " + Elapsed(UtcNow() - started - QueuedTime()) : what;
         }
     }
@@ -203,35 +204,35 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     {
         get
         {
-            var lines = new List<string> { RunningActivity.Length > 0 ? RunningActivity : "A check" };
-            if (IsQueued && QueuedReason.Length > 0) lines.Add("Queued: " + QueuedReason);
-            if (RunningActivityWhere.Length > 0) lines.Add("On " + RunningActivityWhere);
-            if (RunningActivityStep.Length > 0) lines.Add(RunningActivityStep);
-            if (CheckProgressKnown) lines.Add($"About {RunningActivityPercent.ToString("0", System.Globalization.CultureInfo.CurrentCulture)}% of this check done");
+            var lines = new List<string> { RunningActivity.Length > 0 ? Tr.Shown(RunningActivity) : Tr.Get("Code_BackupCard_ACheck") };
+            if (IsQueued && QueuedReason.Length > 0) lines.Add(Tr.Format("Code_BackupCard_Queued2", Tr.Shown(QueuedReason)));
+            if (RunningActivityWhere.Length > 0) lines.Add(Tr.Format("Code_BackupCard_On", Tr.Shown(RunningActivityWhere)));
+            if (RunningActivityStep.Length > 0) lines.Add(Tr.Shown(RunningActivityStep));
+            if (CheckProgressKnown) lines.Add(Tr.Format("Code_BackupCard_AboutOfThisCheckDone", RunningActivityPercent.ToString("0", System.Globalization.CultureInfo.CurrentCulture)));
             // Queued or running, never both; the time is this check's (U288,
             // owner 30 November 2026: "the hover text is completely bogus").
             if (IsQueued) { }
-            else if (ShowsTestRestore && _testSession is { } test) lines.Add("Running for " + Elapsed(UtcNow() - test.StartedUtc));
-            else if (RunStartedUtc is { } started) lines.Add("Running for " + Elapsed(UtcNow() - started - QueuedTime()));
+            else if (ShowsTestRestore && _testSession is { } test) lines.Add(Tr.Format("Code_BackupCard_RunningFor", Elapsed(UtcNow() - test.StartedUtc)));
+            else if (RunStartedUtc is { } started) lines.Add(Tr.Format("Code_BackupCard_RunningFor", Elapsed(UtcNow() - started - QueuedTime())));
             lines.Add("");
             lines.Add(CheckExplanation(RunningActivity));
             // This check's own latest result, not the tile's.
             if (Snapshot.Checks.Where(c => RunningActivity.StartsWith(c.Title, StringComparison.Ordinal)).OrderByDescending(c => c.Title.Length).FirstOrDefault() is { } check)
-                lines.Add("Its latest result: " + BackupCheckHistory.LatestOf(Snapshot, check, _checkEntries, UtcNow()));
+                lines.Add(Tr.Format("Code_BackupCard_ItsLatestResult", Tr.Shown(BackupCheckHistory.LatestOf(Snapshot, check, _checkEntries, UtcNow()))));
             return string.Join("\n", lines);
         }
     }
 
     internal static string CheckExplanation(string activity) =>
         activity.StartsWith("Structure check", StringComparison.Ordinal)
-            ? "Is the backup complete? Reads its records and confirms every piece of data they point to is there. Reads no file contents."
+            ? Tr.Get("Code_BackupCard_IsTheBackupCompleteReads")
         : activity.StartsWith("Data check (all data)", StringComparison.Ordinal)
-            ? "Is the stored data intact? Checks the structure, then downloads all the stored data and checks every piece."
+            ? Tr.Get("Code_BackupCard_IsTheStoredDataIntact")
         : activity.StartsWith("Data check", StringComparison.Ordinal)
-            ? "Is the stored data intact? Checks the structure, then downloads a sample of the stored data and checks every piece of it."
+            ? Tr.Get("Code_BackupCard_IsTheStoredDataIntact2")
         : activity.StartsWith("Restore check", StringComparison.Ordinal)
-            ? "Can your files come back? Restores some files into a temporary folder, as a restore would, and checks them. Your original files are never changed."
-        : "Checks this backup's stored data.";
+            ? Tr.Get("Code_BackupCard_CanYourFilesComeBack")
+        : Tr.Get("Code_BackupCard_ChecksThisBackupsStoredData");
 
     private void NotifyCheckState()
     {
@@ -272,15 +273,15 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// bar and in its tooltip: bytes and files done of the totals found so far,
     /// and the speed (U114, 3 November 2026).</summary>
     [ObservableProperty] private string _progressDetail = "";
-    public string ProgressTooltip => (_serviceError is { } unreachable ? unreachable + "\n\nLast known: " : "")
-        + OverallPercent.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + "% done"
-        + (WholeDetail.Length > 0 ? "\nAll sources: " + WholeDetail.Replace(" · ", "\n") + "\n" : "")
-        + (ProgressDetail.Length > 0 ? "\n" + ProgressDetail.Replace(" · ", "\n") : "")
+    public string ProgressTooltip => (_serviceError is { } unreachable ? unreachable + Tr.Get("Code_BackupCard_LastKnown") : "")
+        + Tr.Format("Code_BackupCard_PercentDone", OverallPercent.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture))
+        + (WholeDetail.Length > 0 ? Tr.Get("Code_BackupCard_AllSources") + Tr.Shown(WholeDetail).Replace(" · ", "\n") + "\n" : "")
+        + (ProgressDetail.Length > 0 ? "\n" + Tr.Shown(ProgressDetail).Replace(" · ", "\n") : "")
         // Why the data uploaded is much less than the changed files backed up (U155).
         + (ProgressDetail.Contains("uploaded", StringComparison.Ordinal) || ProgressDetail.Contains("changed files", StringComparison.Ordinal)
             ? "\n\n" + UploadNote : "");
 
-    internal const string UploadNote = "Only data the backup doesn't already hold is uploaded, compressed, so it is usually much less than the changed size.";
+    internal static string UploadNote => Tr.Get("Code_BackupCard_OnlyDataTheBackupDoesnt");
     partial void OnOverallPercentChanged(double value) => OnPropertyChanged(nameof(ProgressTooltip));
     partial void OnProgressDetailChanged(string value) { OnPropertyChanged(nameof(ProgressTooltip)); OnPropertyChanged(nameof(ProgressCardLine)); }
 
@@ -298,7 +299,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// saying the same. The card keeps the files checked, the changes backed
     /// up and the time left; the hover keeps everything, the source's size,
     /// the data uploaded and its speed included.</summary>
-    public string ProgressCardLine => WholeDetail.Length > 0 ? WholeDetail : CardLine(ProgressDetail);
+    public string ProgressCardLine => Tr.Shown(WholeDetail.Length > 0 ? WholeDetail : CardLine(ProgressDetail));
 
     internal static string CardLine(string detail)
     {
@@ -324,7 +325,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         }
         return string.Join(" · ", parts);
     }
-    public string OperationPhaseLabel => IsRunning && IsVerifying ? "Testing restored files" : CurrentPhaseLabel;
+    public string OperationPhaseLabel => IsRunning && IsVerifying ? Tr.Get("Code_BackupCard_TestingRestoredFiles") : Tr.Shown(CurrentPhaseLabel);
     partial void OnCurrentPhaseLabelChanged(string value) => OnPropertyChanged(nameof(OperationPhaseLabel));
 
     /// <summary>
@@ -335,7 +336,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// own — no idle hover hint is needed).
     /// </summary>
     public string RunningActionTooltip => IsRunning
-        ? "This backup is currently running. Stop it first (Stop button above) to make changes, restore files, or run a check."
+        ? Tr.Get("Code_BackupCard_ThisBackupIsCurrentlyRunning")
         : "";
 
     /// <summary>Hover hint for the Edit button. While running, explain
@@ -344,15 +345,15 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// is empty when idle and rendered as an empty grey rectangle on
     /// hover.</summary>
     public string EditTooltip => IsRunning
-        ? "While it runs, its settings open read-only. Stop it to change them: the window then unlocks by itself."
-        : "Edit this backup's name, schedule, sources, destinations, or filters.";
+        ? Tr.Get("Code_BackupCard_WhileItRunsItsSettings")
+        : Tr.Get("Code_BackupCard_EditThisBackupsNameSchedule");
 
     /// <summary>Hover hint for the Restore Files button. Same idle/running
     /// split as <see cref="EditTooltip"/>.</summary>
     public string RestoreFilesTooltip => IsRunning
         ? RunningActionTooltip
         : !HasRestorableRun ? NothingToRestoreTooltip
-        : "Restore files from a previous revision of this backup to a folder you choose.";
+        : Tr.Get("Code_BackupCard_RestoreFilesFromAPrevious");
 
     /// <summary>Whether this backup has stored anything to restore, mount or
     /// browse: an earlier success, or a run in which at least one source
@@ -374,7 +375,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// <summary>Mount and Restore files: idle and with something stored.</summary>
     public bool CanUseSnapshots => !IsRunning && HasRestorableRun;
 
-    public const string NothingToRestoreTooltip = "Nothing to restore yet: this backup hasn't stored anything. Run it first.";
+    public static string NothingToRestoreTooltip => Tr.Get("Code_BackupCard_NothingToRestoreYetThis");
 
     partial void OnDisplayedRunEndUtcChanged(DateTime? value) => RaiseSnapshotAvailability();
     partial void OnDisplayedRunStatusChanged(BackupRunStatus value)
@@ -406,8 +407,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// describe what Delete will do so the user has a clear sense of the
     /// destructive scope before they click.</summary>
     public string DeleteTooltip => IsRunning
-        ? "Removing this backup waits until it is no longer running: stop it first (Stop button above)."
-        : "Remove this backup and delete every copy it stored at its destinations. Other backups are not affected.";
+        ? Tr.Get("Code_BackupCard_RemovingThisBackupWaitsUntil")
+        : Tr.Get("Code_BackupCard_RemoveThisBackupAndDelete");
 
     /// <summary>Negated form of <see cref="IsRunning"/> for XAML bindings
     /// — Avalonia's binding-path parser refuses <c>!IsRunning</c> when
@@ -419,8 +420,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
 
     /// <summary>More stays available while the backup runs (U360, owner 10
     /// December 2026): only Remove backup waits for the run to end.</summary>
-    public string MoreActionsTooltip => CanEditWhileIdle ? "Edit settings, change the order or remove this backup."
-        : "Its settings open read-only while it runs; removing it waits until it has ended.";
+    public string MoreActionsTooltip => CanEditWhileIdle ? Tr.Get("Code_BackupCard_EditSettingsChangeTheOrder")
+        : Tr.Get("Code_BackupCard_ItsSettingsOpenReadOnly");
 
     /// <summary>
     /// Populated by the parent <see cref="BackupsViewModel"/> when
@@ -443,7 +444,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// when blocked, otherwise a brief description so a hover on the
     /// idle button explains what it does.</summary>
     public string RunNowTooltip => string.IsNullOrEmpty(RunBlockedReason)
-        ? "Start a backup run now."
+        ? Tr.Get("Code_BackupCard_StartABackupRunNow")
         : RunBlockedReason;
 
     partial void OnRunBlockedReasonChanged(string value)
@@ -458,13 +459,13 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     public bool TestRestoreEnabled => !IsVerifying && !IsRunning && HasRestorableRun;
     /// <summary>"Verify" (U213): this backup's checks now, or another once.
     /// A running test restore is followed and stopped on the card (U205).</summary>
-    public string TestRestoreActionLabel => "Verify";
+    public string TestRestoreActionLabel => Tr.Get("Code_BackupCard_Verify");
     public string TestRestoreTooltip => IsVerifying
-        ? "A restore check is running: follow it here, or stop it with Stop."
+        ? Tr.Get("Code_BackupCard_ARestoreCheckIsRunning")
         : IsRunning
-        ? "Available once this backup is no longer running."
+        ? Tr.Get("Code_BackupCard_AvailableOnceThisBackupIs")
         : !HasRestorableRun ? NothingToRestoreTooltip
-        : "Run this backup's checks now, or another check once: a structure, data or restore check. Your original files are never changed.";
+        : Tr.Get("Code_BackupCard_RunThisBackupsChecksNow");
 
     /// <summary>Positive-named negation of <see cref="IsRunning"/>. The
     /// per-source SourceLine bindings inside an ItemsControl can't use
@@ -563,9 +564,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         get
         {
             // The service stopped answering: what it last said is in the hover (U264).
-            if (_serviceError is not null) return "Service not responding";
-            var what = RunningOperation switch { "check" => "Checking", "prune" => "Cleaning up", _ => "Running" };
-            if (RunningOperation != "backup" && RunningActivity.Length > 0) what += " · " + RunningActivity;
+            if (_serviceError is not null) return Tr.Get("Code_BackupCard_ServiceNotResponding");
+            var what = RunningOperation switch { "check" => Tr.Get("Code_BackupCard_Checking"), "prune" => Tr.Get("Code_BackupCard_CleaningUp"), _ => Tr.Get("Code_BackupCard_Running") };
+            if (RunningOperation != "backup" && RunningActivity.Length > 0) what += " · " + Tr.Shown(RunningActivity);
             return RunStartedUtc is { } started ? what + " · " + Elapsed(UtcNow() - started - QueuedTime()) : what;
         }
     }
@@ -631,7 +632,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 RunningActivityWhere = Destinations.Count == 1 ? Destinations[0].Name : "";
                 RunningActivityStep = s.IsPaused || s.IsPausing || s.IsCancelling ? s.StatusLabel
                     : s.IsDownloading ? s.DownloadingLabel
-                    : s.IsProgressIndeterminate ? "Preparing the files to restore" : s.CheckingLabel;
+                    : s.IsProgressIndeterminate ? Tr.Get("Code_BackupCard_PreparingTheFilesToRestore") : s.CheckingLabel;
                 RunningActivityPercent = s.IsProgressIndeterminate ? -1 : s.PercentComplete * 100;
             }
             else if (!IsRunning)
@@ -656,13 +657,13 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// upper-case so the BackupCard view renders it with the same
     /// label-caps style as SOURCES.</summary>
     public string DestinationsCountLabel =>
-        Destinations.Count == 1 ? "1 DESTINATION" : $"{Destinations.Count} DESTINATIONS";
+        Tr.Plural("Code_BackupCard_DESTINATIONS", Destinations.Count);
 
     /// <summary>"1 SOURCE" / "2 SOURCES" matching the destination
     /// counterpart — replaces the static SOURCES label so a singular
     /// source reads naturally.</summary>
     public string SourcesCountLabel =>
-        Sources.Count == 1 ? "1 SOURCE" : $"{Sources.Count} SOURCES";
+        Tr.Plural("Code_BackupCard_SOURCES", Sources.Count);
 
     /// <summary>Hover-tooltip text listing every destination on its own
     /// line — surfaced in the card by the consuming view.</summary>
@@ -726,8 +727,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         {
             var reason = ServiceLocator.Maintenance.CurrentReason;
             RunBlockedReason = string.IsNullOrEmpty(reason)
-                ? "A storage-maintenance task is running. Please wait."
-                : $"A storage-maintenance task is running ({reason}). Please wait.";
+                ? Tr.Get("Code_BackupCard_AStorageMaintenanceTaskIs")
+                : Tr.Format("Code_BackupCard_AStorageMaintenanceTaskIs2", reason);
         }
 
         // Note: this VM no longer subscribes to Orchestrator.RunStarted /
@@ -839,7 +840,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             else
                 desiredPills.Add(new DestinationPill(
                     "", "(missing)", DestinationKind.LocalFolder,
-                    "This destination has been deleted from the app's destinations list. Edit the backup to remove it or pick a different destination."));
+                    Tr.Get("Code_BackupCard_ThisDestinationHasBeenDeleted")));
         }
         if (!DestinationsMatch(Destinations, desiredPills))
         {
@@ -885,7 +886,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         }
         NextRunLabel = ComputerClaim.RestoreOnly ? RestoreOnlyLabel
             : !b.Enabled
-            ? "Manual only (auto-run is off)"
+            ? Tr.Get("Code_BackupCard_ManualOnlyAutoRunIs")
             : b.Schedule.DescribeNextRun(DateTime.Now);
         NextRunClass = b.Enabled && !ComputerClaim.RestoreOnly ? "scheduled" : "manual";
         ApplyVerifyState(b);
@@ -917,9 +918,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 if (_disposed || generation != _checkGeneration) return;
                 if (!task.IsCompletedSuccessfully)
                 {
-                    _ = task.Exception; VerifyLabel = "Check history could not be read"; VerifyClass = "stale";
+                    _ = task.Exception; VerifyLabel = Tr.Get("Code_BackupCard_CheckHistoryCouldNotBe"); VerifyClass = "stale";
                     _checkHistoryReadFailed = true;
-                    VerifyDetails = "The saved files were preserved. Open History again to see the error.";
+                    VerifyDetails = Tr.Get("Code_BackupCard_TheSavedFilesWerePreserved");
                     _checkHistoryRead.TrySetResult();
                     return;
                 }
@@ -1009,8 +1010,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowRunWarnLogs)); OnPropertyChanged(nameof(ShowRunActions));
         LastCompletedClass = stopped is null ? "" : StatusClass;
         OnPropertyChanged(nameof(RunIconClass));
-        StatusLabel = stopped is not null ? RunRecord.StoppedByYouReason
-            : status == BackupRunStatus.Success ? "OK" : status == BackupRunStatus.NeverRun ? "Idle" : status.ToString();
+        StatusLabel = stopped is not null ? Tr.Shown(RunRecord.StoppedByYouReason)
+            : status == BackupRunStatus.Success ? "OK" : status == BackupRunStatus.NeverRun ? Tr.Get("Code_BackupCard_Idle") : Tr.Shown(status.ToString());
         _lastRun = end is DateTime when ? (NormaliseSuccessSummary(summary, status), when, status) : null;
         // Activity & logs' backup picker says the same (U285).
         if (!string.IsNullOrEmpty(Id)) Shown[Id] = end is DateTime shownEnd ? (status, shownEnd) : null;
@@ -1041,7 +1042,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     private string LastRunText()
     {
         string completed;
-        if (_lastRun is not { } last) { _lastRunHover = null; completed = _quiet is null ? "Never run" : "Not backed up yet"; }
+        if (_lastRun is not { } last) { _lastRunHover = null; completed = _quiet is null ? Tr.Get("Code_BackupCard_NeverRun") : Tr.Get("Code_BackupCard_NotBackedUpYet"); }
         else
         {
             var (label, hover) = LastRunLine.For(last.Summary, last.Status, last.When);
@@ -1049,28 +1050,25 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             completed = label;
         }
         if (_missed && Snapshot.Schedule.MissedSlotUtc(MissedFrom(_lastRun!.Value.When), UtcNow()) is { } slot)
-            _lastRunHover = "No backup since " + When(_lastRun.Value.When) + ": the scheduled run of " + When(slot)
-                + " did not happen (" + Snapshot.Schedule.DescribePeriod().ToLowerInvariant() + "). Run now, or open Activity to see why."
-                + (_lastRunHover is { Length: > 0 } h ? "\n\n" + h : "");
+            _lastRunHover = Tr.Format("Code_BackupCard_NoBackupSinceTheScheduled", When(_lastRun.Value.When), When(slot), Tr.Shown(Snapshot.Schedule.DescribePeriod()).ToLowerInvariant(), (_lastRunHover is { Length: > 0 } h ? "\n\n" + h : ""));
         // The quiet skip, first on hover (U269): what was skipped, and until when it stays quiet.
         if (_quiet is { } quiet)
-            _lastRunHover = (quiet.Skipped ? "Skipped " : "Some destinations waited, ") + When(quiet.At) + ": " + quiet.Summary.TrimEnd('.')
-                + ". Not flagged until " + When(quiet.Until) + ": skipped runs stay quiet for " + Days(Snapshot.SkipNotificationGraceDays)
-                + " after the last backup (this backup's Schedule settings)."
+            _lastRunHover = (quiet.Skipped ? Tr.Get("Code_BackupCard_Skipped") : Tr.Get("Code_BackupCard_SomeDestinationsWaited")) + When(quiet.At) + ": " + Tr.Shown(quiet.Summary).TrimEnd('.')
+                + Tr.Get("Code_BackupCard_NotFlaggedUntil") + When(quiet.Until) + Tr.Get("Code_BackupCard_SkippedRunsStayQuietFor") + Days(Snapshot.SkipNotificationGraceDays)
+                + Tr.Get("Code_BackupCard_AfterTheLastBackupThis")
                 + (_lastRunHover is { Length: > 0 } q ? "\n\n" + q : "");
         // First on hover (U257): nothing is protected yet, whatever was skipped.
         if (_neverBackedUp)
-            _lastRunHover = "Not backed up yet: this backup was made " + When(Snapshot.CreatedUtc)
-                + " and has stored nothing, so nothing can be restored. Choose Run now."
-                + (_lastRunHover is { Length: > 0 } n ? "\n\n" + n : "");
-        static string Days(int days) => days == 1 ? "1 day" : days + " days";
-        static string When(DateTime utc) => utc.ToLocalTime().ToString("ddd d MMM, HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+            _lastRunHover = Tr.Format("Code_BackupCard_NotBackedUpYetThis", When(Snapshot.CreatedUtc), (_lastRunHover is { Length: > 0 } n ? "\n\n" + n : ""));
+        static string Days(int days) => Tr.Plural("Code_BackupCard_Days", days);
+        // Day and month names in the window's language (P011); unchanged in English.
+        static string When(DateTime utc) => utc.ToLocalTime().ToString("ddd d MMM, HH:mm", System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? System.Globalization.CultureInfo.CurrentCulture : Tr.NamesCulture);
         if (_stoppedByYouAt is not { } stoppedAt) { LastCompletedLabel = ""; return completed; }
         // U242: "Stopped by you · 3 min ago", the last completed run under it
         // with its own icon ("3 h ago · 27.4 MB uploaded").
-        LastCompletedLabel = _lastRun is null ? "No backup completed yet" : completed;
+        LastCompletedLabel = _lastRun is null ? Tr.Get("Code_BackupCard_NoBackupCompletedYet") : completed;
         _lastRunHover = null;
-        return RunRecord.StoppedByYouReason + " · " + HumanFormat.Ago(stoppedAt);
+        return Tr.Shown(RunRecord.StoppedByYouReason) + " · " + HumanFormat.Ago(stoppedAt);
     }
 
     private DateTime? _stoppedByYouAt;
@@ -1185,8 +1183,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // Known warnings can be shown immediately, but success must wait.
         if (!_checkHistoryLoaded && state.Tone is "ok" or "never")
         {
-            VerifyLabel = "Reading check history…"; VerifyClass = "loading"; VerifyIconClass = "loading"; CheckCompletedClass = "";
-            CheckScopeLabel = ""; CheckCompletedLabel = ""; VerifyDetails = "Checking the saved results before showing the backup's health.";
+            VerifyLabel = Tr.Get("Code_BackupCard_ReadingCheckHistory"); VerifyClass = "loading"; VerifyIconClass = "loading"; CheckCompletedClass = "";
+            CheckScopeLabel = ""; CheckCompletedLabel = ""; VerifyDetails = Tr.Get("Code_BackupCard_CheckingTheSavedResultsBefore");
             return;
         }
         FailedCheck = state.Tone == "fail" ? state.Failed : null;
@@ -1229,8 +1227,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         }
         DisplayedRunStatus = BackupRunStatus.Running;
         StatusClass = "running";
-        StatusLabel = "Running";
-        LastRunLabel = "Running…";
+        StatusLabel = Tr.Get("Code_BackupCard_Running");
+        LastRunLabel = Tr.Get("Code_BackupCard_Running2");
     }
 
     /// <summary>Flip the inline label to a "Queued: {reason}" message
@@ -1251,7 +1249,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         QueuedReason = queued ? reason : "";
         // The card says just "Queued"; why is on hover (7 November 2026).
         // A check says it under Backup health (U197).
-        if (!IsChecking) LastRunLabel = queued ? "Queued" : "Running…";
+        if (!IsChecking) LastRunLabel = queued ? Tr.Get("Code_BackupCard_Queued3") : Tr.Get("Code_BackupCard_Running2");
     }
 
     /// <summary>A run that waited for its conditions and was stopped before
@@ -1274,9 +1272,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// <summary>The status line's hover text: for a queued run, why it waits
     /// and that it starts by itself; otherwise the line itself.</summary>
     public string LastRunDetail => IsRunning && _serviceError is { } unreachable
-        ? unreachable + (IsQueued && QueuedReason.Length > 0 ? " Last known: queued, " + QueuedReason + "." : "")
+        ? unreachable + (IsQueued && QueuedReason.Length > 0 ? Tr.Format("Code_BackupCard_LastKnownQueued", Tr.Shown(QueuedReason)) : "")
         : IsQueued && QueuedReason.Length > 0
-        ? $"Queued: {QueuedReason}"
+        ? Tr.Format("Code_BackupCard_Queued2", Tr.Shown(QueuedReason))
         : LastRunLabel == _lastRunAgeLabel && _lastRunHover is { } hover ? hover
         : LastRunLabel;
 
@@ -1399,7 +1397,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         return Sources.Count < 2 ? running.Detail : SourceLabel(running.Path, Sources.IndexOf(running), Sources.Count) + " · " + running.Detail;
     }
 
-    internal static string SourceLabel(string path, int index, int count) => $"{ShortPath(path)} (source {index + 1} of {count})";
+    internal static string SourceLabel(string path, int index, int count) => Tr.Format("Code_BackupCard_SourceOf", ShortPath(path), index + 1, count);
 
     /// <summary>A drive as it is ("C:\"); a long folder path by its last folder
     /// ("…\Photos"), so the line stays readable.</summary>
@@ -1483,14 +1481,14 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             SetQueuedReason(activity.Progress?.Queued ?? "");
             if (activity.State == "stopping")
             {
-                if (IsChecking) RunningActivityStep = "Stopping the check…";
-                else LastRunLabel = "Stopping background backup…";
+                if (IsChecking) RunningActivityStep = Tr.Get("Code_BackupCard_StoppingTheCheck");
+                else LastRunLabel = Tr.Get("Code_BackupCard_StoppingBackgroundBackup");
             }
             // Short on the card, the whole story on hover, both saying the same
             // thing (U264: the long message was cut off while the hover said
             // "Queued: waiting for local_c").
             _serviceError = error;
-            if (error is not null) LastRunLabel = "Service not responding";
+            if (error is not null) LastRunLabel = Tr.Get("Code_BackupCard_ServiceNotResponding");
             OnPropertyChanged(nameof(LastRunDetail)); OnPropertyChanged(nameof(RunningLabel)); OnPropertyChanged(nameof(ProgressTooltip));
             var progress = activity.Progress;
             OverallPercent = progress?.Percent ?? 0;
@@ -1515,7 +1513,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             Apply(new RunRecord { Id = activity.RunId!, BackupId = Id, BackupName = Snapshot.Name,
                 Kind = activity.Operation == "check" ? RunKind.Check : activity.Operation == "prune" ? RunKind.Prune : RunKind.Backup,
                 StartedUtc = activity.StartedUtc!.Value, EndedUtc = DateTime.UtcNow, Status = BackupRunStatus.Failed,
-                Summary = "The background operation ended without a confirmed result. Check its run details before relying on this backup." });
+                Summary = Tr.Get("Code_BackupCard_TheBackgroundOperationEndedWithout") });
         _lastBackgroundResult = activity.RunId;
         _logs.RefreshBackgroundHistory(Id);
         ApplyVerifyState(Snapshot, result);
@@ -1633,13 +1631,13 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     // what to do").
 
     /// <summary>Retry under Last backup runs the backup again: as Run now.</summary>
-    public string RetryRunTooltip => string.IsNullOrEmpty(RunBlockedReason) ? "Run this backup again now." : RunBlockedReason;
+    public string RetryRunTooltip => string.IsNullOrEmpty(RunBlockedReason) ? Tr.Get("Code_BackupCard_RunThisBackupAgainNow") : RunBlockedReason;
     /// <summary>Retry under Backup health runs the failed check again; not
     /// while the backup or one of its checks runs.</summary>
     public bool CanRetryCheck => !IsVerifying && !IsRunning && FailedCheck is not null;
     public string RetryCheckTooltip => IsVerifying || IsRunning
-        ? "Available once this backup is no longer running."
-        : FailedCheck is { } failed ? $"Run the {BackupCheckHistory.DepthName(failed.Depth).ToLowerInvariant()} again now." : "";
+        ? Tr.Get("Code_BackupCard_AvailableOnceThisBackupIs")
+        : FailedCheck is { } failed ? Tr.Format("Code_BackupCard_RunTheAgainNow", BackupCheckHistory.DepthName(failed.Depth).ToLowerInvariant()) : "";
 
     /// <summary>The failed check's own run in Activity &amp; logs, not the
     /// backup's latest run; the backup's logs when that run isn't known.</summary>
@@ -1736,17 +1734,17 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 return;
             }
             var choose = ChooseMountRevisions;
-            if (choose is null) { _mountClicked = true; MountProgress = "Starting"; }
-            if (!await VaultGate.EnsureReadableAsync("Backspace needs your saved passwords to open this backup.").ConfigureAwait(true)) return;
+            if (choose is null) { _mountClicked = true; MountProgress = Tr.Get("Code_BackupCard_Starting"); }
+            if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_BackupCard_BackspaceNeedsYourSavedPasswords")).ConfigureAwait(true)) return;
             Services.WebDav.MountSelection? selection = null;
             if (choose is not null && (selection = await choose().ConfigureAwait(true)) is null)
                 return; // cancelled in the picker
             _mountClicked = true;
-            MountProgress = "Starting";
+            MountProgress = Tr.Get("Code_BackupCard_Starting");
             var result = selection is null
                 ? await registry.MountForAsync(Snapshot).ConfigureAwait(true)
                 : await registry.MountForAsync(Snapshot, selection).ConfigureAwait(true);
-            if (!result.Succeeded && !_disposed) MountError = "Couldn't mount: " + result.Message;
+            if (!result.Succeeded && !_disposed) MountError = Tr.Format("Code_BackupCard_CouldntMount", Tr.Shown(result.Message));
         }
         catch (OperationCanceledException) { /* Cancel on the card */ }
         catch (Exception ex)
@@ -1754,7 +1752,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             // The mount path crosses several can-throw seams (the engine,
             // the destination, the WinFsp driver). Never an async-void crash.
             AppLogger.For<BackupCardViewModel>().Error(ex, "MountInExplorer threw for {Name}", Snapshot.Name);
-            if (!_disposed) MountError = "Couldn't mount: " + ex.Message;
+            if (!_disposed) MountError = Tr.Format("Code_BackupCard_CouldntMount", Tr.Shown(ex.Message));
         }
         finally
         {
@@ -1791,30 +1789,30 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     {
         var kind = d.Kind switch
         {
-            DestinationKind.LocalFolder       => "Local folder",
-            DestinationKind.ExternalDrive     => "External drive",
-            DestinationKind.NetworkShare      => "Network share",
-            DestinationKind.DropboxAppScoped  => "Dropbox (app-scoped)",
-            DestinationKind.DropboxFullAccess => "Dropbox (full access)",
-            DestinationKind.OneDrivePersonal  => "OneDrive (personal)",
-            DestinationKind.OneDriveBusiness  => "OneDrive (business)",
-            DestinationKind.GoogleDrive       => "Google Drive",
+            DestinationKind.LocalFolder       => Tr.Get("Code_BackupCard_LocalFolder"),
+            DestinationKind.ExternalDrive     => Tr.Get("Code_BackupCard_ExternalDrive"),
+            DestinationKind.NetworkShare      => Tr.Get("Code_BackupCard_NetworkShare"),
+            DestinationKind.DropboxAppScoped  => Tr.Get("Code_BackupCard_DropboxAppScoped"),
+            DestinationKind.DropboxFullAccess => Tr.Get("Code_BackupCard_DropboxFullAccess"),
+            DestinationKind.OneDrivePersonal  => Tr.Get("Code_BackupCard_OneDrivePersonal"),
+            DestinationKind.OneDriveBusiness  => Tr.Get("Code_BackupCard_OneDriveBusiness"),
+            DestinationKind.GoogleDrive       => Tr.Get("Code_BackupCard_GoogleDrive"),
             DestinationKind.S3Compatible      => "S3-compatible",
             _ => d.Kind.ToString(),
         };
         string location;
         if (d.Kind == DestinationKind.S3Compatible)
         {
-            var bucket = string.IsNullOrWhiteSpace(d.S3Bucket) ? "(no bucket)" : d.S3Bucket;
+            var bucket = string.IsNullOrWhiteSpace(d.S3Bucket) ? Tr.Get("Code_BackupCard_NoBucket") : d.S3Bucket;
             var endpoint = string.IsNullOrWhiteSpace(d.S3Endpoint) ? "" : $" @ {d.S3Endpoint}";
             var sub = string.IsNullOrWhiteSpace(d.PathOrSubpath) ? "" : $"/{d.PathOrSubpath.TrimStart('/')}";
             location = $"{bucket}{sub}{endpoint}";
         }
         else
         {
-            location = string.IsNullOrWhiteSpace(d.PathOrSubpath) ? "(no location set)" : d.ShownLocation;
+            location = string.IsNullOrWhiteSpace(d.PathOrSubpath) ? Tr.Get("Code_BackupCard_NoLocationSet") : d.ShownLocation;
         }
-        return $"{d.Name}\n{kind} · {location}\nClick to edit this destination.";
+        return Tr.Format("Code_BackupCard_ClickToEditThisDestination", d.Name, kind, location);
     }
 
     /// <summary>True iff the existing SourceLine collection's paths
@@ -1920,7 +1918,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         {
             _measured = true;
             SizeLabel = BackupLiveProgress.Bytes(bytes);
-            SizeTooltip = "Size measured by the last backup.";
+            SizeTooltip = Tr.Get("Code_BackupCard_SizeMeasuredByTheLast");
         }
 
         /// <summary>While a backup runs, the size it counted, once its count is
@@ -1932,7 +1930,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             if (BackupLiveProgress.CountedTotal(detail) is not { } total || total == SizeLabel) return;
             _measured = true;
             SizeLabel = total;
-            SizeTooltip = "Size counted by the backup in progress.";
+            SizeTooltip = Tr.Get("Code_BackupCard_SizeCountedByTheBackup");
         }
 
         /// <summary>Before a first successful backup, shows the size of the
@@ -1974,10 +1972,10 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             // 2026: "about 178.04 GB" next to "30 / ~178 GB").
             var size = BackupLiveProgress.Bytes(result.Bytes);
             (SizeLabel, SizeTooltip) = result.Approximate
-                ? ($"~{size}", "Space used on the whole drive, as reading every folder took too long. The first backup measures what it actually saves.")
+                ? ($"~{size}", Tr.Get("Code_BackupCard_SpaceUsedOnTheWhole"))
                 : result.Truncated
-                    ? ($"{size[..size.LastIndexOf(' ')]}+ {size[(size.LastIndexOf(' ') + 1)..]}", "At least this much: reading every folder took too long. The first backup measures it exactly.")
-                    : ($"~{size}", "Estimated before the first backup from the files this backup includes, its exclusions applied. The first backup measures it exactly.");
+                    ? ($"{size[..size.LastIndexOf(' ')]}+ {size[(size.LastIndexOf(' ') + 1)..]}", Tr.Get("Code_BackupCard_AtLeastThisMuchReading"))
+                    : ($"~{size}", Tr.Get("Code_BackupCard_EstimatedBeforeTheFirstBackup"));
             if (result.UnreadableNote is { } note) SizeTooltip += Environment.NewLine + note;
             if (result.CloudOnlyNote is { } cloud) SizeTooltip += Environment.NewLine + cloud;
         }
