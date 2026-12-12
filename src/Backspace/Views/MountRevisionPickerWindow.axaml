@@ -1,9 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Backspace.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Backspace.ViewModels"
         x:Class="Backspace.Views.MountRevisionPickerWindow"
         x:DataType="vm:MountRevisionPickerViewModel"
-        Title="Mount - Backspace" Width="560" Height="560" MinHeight="360" CanResize="True"
+        Title="{l:Tr MountRevisionPickerWindow_MountBackspace}" Width="560" Height="560" MinHeight="360" CanResize="True"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource BS.Brush.BgBase}">
   <!-- U162: which revisions the drive shows. The latest is ticked; only the
        ticked revisions' folders are read, all before the drive opens. -->
@@ -11,12 +12,12 @@
     <StackPanel Spacing="6" Margin="0,0,0,16">
       <TextBlock Text="{Binding Title}" Classes="card-title" TextWrapping="Wrap"/>
       <TextBlock Classes="body" TextWrapping="Wrap"
-                 Text="Which revision should the drive show? The latest is ticked; tick more to compare them side by side."/>
+                 Text="{l:Tr MountRevisionPickerWindow_WhichRevisionShouldTheDrive}"/>
     </StackPanel>
 
     <!-- Reading the revisions -->
     <StackPanel Grid.Row="1" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding IsLoading}">
-      <TextBlock Classes="dim" HorizontalAlignment="Center" Text="Reading this backup's revisions…"/>
+      <TextBlock Classes="dim" HorizontalAlignment="Center" Text="{l:Tr MountRevisionPickerWindow_ReadingThisBackupSRevisions}"/>
       <ProgressBar IsIndeterminate="True" Width="220" HorizontalAlignment="Center"/>
     </StackPanel>
     <TextBlock Grid.Row="1" Name="ErrorText" TextWrapping="Wrap" VerticalAlignment="Top"
@@ -42,7 +43,7 @@
                             <TextBlock Classes="body" Text="{Binding When}" VerticalAlignment="Center"/>
                             <Border IsVisible="{Binding IsLatest}" CornerRadius="999" Padding="8,1"
                                     VerticalAlignment="Center" Background="{DynamicResource BS.Brush.AccentTint}">
-                              <TextBlock Text="Latest" FontSize="11" FontWeight="SemiBold"
+                              <TextBlock Text="{l:Tr MountRevisionPickerWindow_Latest}" FontSize="11" FontWeight="SemiBold"
                                          Foreground="{DynamicResource BS.Brush.AccentTintFg}"/>
                             </Border>
                           </StackPanel>
@@ -64,11 +65,11 @@
       <TextBlock Classes="dim" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Hint}"/>
       <Button Grid.Column="1" Classes="row-action" Margin="12,0,0,0" VerticalAlignment="Top"
               Content="{Binding SelectAllLabel}" Command="{Binding ToggleAllCommand}" IsVisible="{Binding ShowSelectAll}"
-              ToolTip.Tip="Tick every revision, or go back to the latest only."/>
+              ToolTip.Tip="{l:Tr MountRevisionPickerWindow_TickEveryRevisionOrGo}"/>
     </Grid>
 
     <StackPanel Grid.Row="3" Margin="0,18,0,0" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-      <Button Content="Cancel" Classes="ghost" Padding="14,10" Click="OnCancel"/>
+      <Button Content="{l:Tr MountRevisionPickerWindow_Cancel}" Classes="ghost" Padding="14,10" Click="OnCancel"/>
       <Button Name="MountButton" Classes="primary" Content="{Binding MountLabel}"
               IsEnabled="{Binding CanMount}" Click="OnMount"/>
     </StackPanel>

@@ -1,4 +1,5 @@
 <Styles xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Backspace.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="using:Avalonia.Controls.Converters"
         xmlns:vm="using:Backspace.ViewModels">
@@ -988,8 +989,8 @@
                 <ToggleButton Grid.Column="2" Name="PART_RevealPassword" Classes="field-action"
                               IsVisible="False" Focusable="False" Margin="4,-6,0,-6" MinWidth="0" Cursor="Hand"
                               IsChecked="{Binding RevealPassword, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                              AutomationProperties.Name="Show the password"
-                              ToolTip.Tip="Show or hide what you typed or pasted">
+                              AutomationProperties.Name="{l:Tr Controls_ShowThePassword}"
+                              ToolTip.Tip="{l:Tr Controls_ShowOrHideWhatYou}">
                   <Panel>
                     <PathIcon Classes="reveal-show" Data="{StaticResource Icon.Eye}"/>
                     <PathIcon Classes="reveal-hide" Data="{StaticResource Icon.EyeOff}" IsVisible="False"/>

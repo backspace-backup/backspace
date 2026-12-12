@@ -1,4 +1,5 @@
 <Application xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Backspace.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:v="using:Backspace.Views"
              x:Class="Backspace.App"
@@ -17,12 +18,12 @@
           <NativeMenu Opening="OnTrayMenuOpening">
             <!-- The headline and one line per backup are added above
                  Open Backspace (TrayStatusPresenter.Fill, U258). -->
-            <NativeMenuItem Header="Checking schedules…" IsEnabled="False"/>
+            <NativeMenuItem Header="{l:Tr App_CheckingSchedules}" IsEnabled="False"/>
             <NativeMenuItemSeparator/>
-            <NativeMenuItem Header="Open Backspace" Click="OnTrayShow"/>
+            <NativeMenuItem Header="{l:Tr App_OpenBackspace}" Click="OnTrayShow"/>
             <NativeMenuItemSeparator/>
-            <NativeMenuItem Header="Quit Backspace" Click="OnTrayQuit"/>
-            <NativeMenuItem Header="Force quit…" Click="OnTrayForceQuit" IsVisible="False"/>
+            <NativeMenuItem Header="{l:Tr App_QuitBackspace}" Click="OnTrayQuit"/>
+            <NativeMenuItem Header="{l:Tr App_ForceQuit}" Click="OnTrayForceQuit" IsVisible="False"/>
           </NativeMenu>
         </TrayIcon.Menu>
       </TrayIcon>

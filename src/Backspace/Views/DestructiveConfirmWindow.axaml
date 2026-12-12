@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Backspace.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Backspace.Views.DestructiveConfirmWindow"
-        Title="Confirm - Backspace"
+        Title="{l:Tr DestructiveConfirmWindow_ConfirmBackspace}"
         Width="540" SizeToContent="Height"
         CanResize="False"
         Background="{DynamicResource BS.Brush.BgBase}"
@@ -31,7 +32,7 @@
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
       <!-- IsCancel binds Esc to this button so the user can always
            bail out of a destructive prompt without grabbing the mouse. -->
-      <Button Classes="ghost" Content="Cancel" Click="OnCancel" x:Name="CancelButton"
+      <Button Classes="ghost" Content="{l:Tr DestructiveConfirmWindow_Cancel}" Click="OnCancel" x:Name="CancelButton"
               IsCancel="True"/>
       <!-- Confirm button label: "Proceed" matches the prompt text
            ("TYPE OK TO CONFIRM" → "Proceed"). In informational mode
@@ -43,7 +44,7 @@
            code-behind enables / disables the button on validation, and
            OnProceed runs the typed-confirm check before the destructive
            op anyway. -->
-      <Button Classes="danger" Content="Proceed" Click="OnProceed" x:Name="ProceedButton"/>
+      <Button Classes="danger" Content="{l:Tr DestructiveConfirmWindow_Proceed}" Click="OnProceed" x:Name="ProceedButton"/>
     </StackPanel>
   </StackPanel>
 </Window>

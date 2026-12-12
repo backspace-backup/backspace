@@ -1,10 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Backspace.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Backspace.ViewModels"
         xmlns:m="using:Backspace.Models"
         x:Class="Backspace.Views.DestinationEditorWindow"
         x:DataType="vm:DestinationEditorViewModel"
-        Title="Destination - Backspace"
+        Title="{l:Tr DestinationEditorWindow_DestinationBackspace}"
         Width="820" Height="780"
         MinWidth="720" MinHeight="500"
         Background="{DynamicResource BS.Brush.BgBase}"
@@ -14,9 +15,9 @@
 
     <!-- Header -->
     <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,18">
-      <TextBlock Classes="page-title" Text="Destination"/>
+      <TextBlock Classes="page-title" Text="{l:Tr DestinationEditorWindow_Destination}"/>
       <TextBlock Classes="page-subtitle" MaxWidth="640"
-                 Text="Where should your backups live? Auth tokens and storage passwords stay on this machine."/>
+                 Text="{l:Tr DestinationEditorWindow_WhereShouldYourBackupsLive}"/>
     </StackPanel>
 
     <!-- ScrollViewer without Padding on purpose: on real Windows the
@@ -38,13 +39,13 @@
         <Border Classes="surface">
           <StackPanel Spacing="8">
             <TextBlock Classes="label-caps">
-              <Run Text="TYPE "/>
+              <Run Text="{l:Tr DestinationEditorWindow_Type}"/>
               <Run Classes="req-star" Text="*"/>
             </TextBlock>
             <ComboBox ItemsSource="{Binding AvailableKinds}"
                       SelectedItem="{Binding Kind}"
                       HorizontalAlignment="Stretch"
-                      PlaceholderText="Pick a destination type"
+                      PlaceholderText="{l:Tr DestinationEditorWindow_PickADestinationType}"
                       Classes.error="{Binding KindError, Converter={x:Static vm:NotEmpty.To}}">
               <ComboBox.ItemTemplate>
                 <DataTemplate DataType="m:DestinationKind">
@@ -84,26 +85,26 @@
                    import is visible and can be cleared. -->
               <Grid ColumnDefinitions="*,16,140">
                 <StackPanel Grid.Column="0" Spacing="6">
-                  <TextBlock Classes="label-caps" Text="DRIVE NAME (VOLUME LABEL)"/>
-                  <TextBox x:Name="DriveNameBox" Text="{Binding ExpectedVolumeLabel}" PlaceholderText="e.g. My Passport"/>
+                  <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_DriveNameVolumeLabel}"/>
+                  <TextBox x:Name="DriveNameBox" Text="{Binding ExpectedVolumeLabel}" PlaceholderText="{l:Tr DestinationEditorWindow_EGMyPassport}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="6" IsVisible="{x:Static vm:DestinationEditorViewModel.UsesDriveLetters}">
-                  <TextBlock Classes="label-caps" Text="LETTER (OPTIONAL)"/>
-                  <TextBox x:Name="DriveLetterBox" Text="{Binding ExpectedDriveLetter}" PlaceholderText="Any" MaxLength="3"/>
+                  <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_LetterOptional}"/>
+                  <TextBox x:Name="DriveLetterBox" Text="{Binding ExpectedDriveLetter}" PlaceholderText="{l:Tr DestinationEditorWindow_Any}" MaxLength="3"/>
                 </StackPanel>
               </Grid>
               <TextBlock Classes="helper" TextWrapping="Wrap" FontWeight="SemiBold" Text="{Binding VolumeMatchSummary}"/>
               <TextBlock x:Name="DriveHasNoNameHint" Classes="helper" TextWrapping="Wrap" IsVisible="{Binding DriveHasNoName}"
-                         Text="This drive has no name, so its letter is used for now. To have Backspace recognise it whatever letter it gets, name it in File Explorer (right-click the drive › Rename), then type the same name here."/>
+                         Text="{l:Tr DestinationEditorWindow_ThisDriveHasNoName}"/>
               <StackPanel Spacing="6" Margin="0,6,0,0">
                 <TextBlock Classes="label-caps">
-                  <Run Text="FOLDER ON THE DRIVE "/>
+                  <Run Text="{l:Tr DestinationEditorWindow_FolderOnTheDrive}"/>
                   <Run Classes="req-star" Text="*"/>
                 </TextBlock>
                 <Grid ColumnDefinitions="*,10,Auto">
                   <TextBox Grid.Column="0" x:Name="DriveFolderBox" Text="{Binding DriveFolder}"
                            Classes.error="{Binding PathError, Converter={x:Static vm:NotEmpty.To}}"
-                           PlaceholderText="e.g. Backups\Backspace">
+                           PlaceholderText="{l:Tr DestinationEditorWindow_EGBackupsBackspace}">
                     <TextBox.InnerLeftContent>
                       <TextBlock x:Name="DriveRootPrefix" Text="{Binding DriveRootLabel}" VerticalAlignment="Center"
                                  Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
@@ -113,7 +114,7 @@
                           Command="{Binding BrowseFolderCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="14" Height="14"/>
-                      <TextBlock Text="Browse…" VerticalAlignment="Center"/>
+                      <TextBlock Text="{l:Tr DestinationEditorWindow_Browse}" VerticalAlignment="Center"/>
                     </StackPanel>
                   </Button>
                 </Grid>
@@ -122,18 +123,18 @@
 
             <StackPanel Spacing="6">
               <TextBlock Classes="label-caps" IsVisible="{Binding ShowFolderPath}">
-                <Run Text="FOLDER PATH "/>
+                <Run Text="{l:Tr DestinationEditorWindow_FolderPath}"/>
                 <Run Classes="req-star" Text="*"/>
               </TextBlock>
               <Grid ColumnDefinitions="*,10,Auto" IsVisible="{Binding ShowFolderPath}">
                 <TextBox Grid.Column="0" Text="{Binding PathOrSubpath}"
                          Classes.error="{Binding PathError, Converter={x:Static vm:NotEmpty.To}}"
-                         PlaceholderText="e.g. D:\Backups\Backspace"/>
+                         PlaceholderText="{l:Tr DestinationEditorWindow_EGDBackupsBackspace}"/>
                 <Button Grid.Column="2" Classes="ghost"
                         Command="{Binding BrowseFolderCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="14" Height="14"/>
-                    <TextBlock Text="Browse…" VerticalAlignment="Center"/>
+                    <TextBlock Text="{l:Tr DestinationEditorWindow_Browse}" VerticalAlignment="Center"/>
                   </StackPanel>
                 </Button>
               </Grid>
@@ -148,14 +149,14 @@
                     IsVisible="{Binding ShowLocateMovedRepository}"
                     Margin="0,4,0,0">
                 <TextBlock Grid.Column="0" Classes="helper" VerticalAlignment="Center"
-                           Text="Moved the backup folder?"/>
+                           Text="{l:Tr DestinationEditorWindow_MovedTheBackupFolder}"/>
                 <Button Grid.Column="1" Classes="row-action" HorizontalAlignment="Left"
                         Margin="6,0,0,0"
                         Command="{Binding LocateMovedRepositoryCommand}"
-                        Content="Locate moved repository…"/>
+                        Content="{l:Tr DestinationEditorWindow_LocateMovedRepository}"/>
               </Grid>
               <TextBlock Classes="helper" TextWrapping="Wrap" IsVisible="{Binding ShowVolumeMatch}"
-                         Text="Runs are skipped (not failed) while the drive isn't attached. The first backup to the drive starts when you start it; after that, a drive that doesn't have the backup (another drive with the same name, or an erased one) is never used without asking you."/>
+                         Text="{l:Tr DestinationEditorWindow_RunsAreSkippedNotFailed}"/>
             </StackPanel>
           </StackPanel>
         </Border>
@@ -163,15 +164,15 @@
         <!-- Card: NETWORK -->
         <Border Classes="surface" IsVisible="{Binding ShowNetworkPath}">
           <StackPanel Spacing="16">
-            <TextBlock Classes="section-title" Text="Network share" Margin="0"/>
+            <TextBlock Classes="section-title" Text="{l:Tr DestinationEditorWindow_NetworkShare}" Margin="0"/>
             <StackPanel Spacing="6">
               <TextBlock Classes="label-caps">
-                <Run Text="UNC PATH "/>
+                <Run Text="{l:Tr DestinationEditorWindow_UncPath}"/>
                 <Run Classes="req-star" Text="*"/>
               </TextBlock>
               <TextBox Text="{Binding PathOrSubpath}"
                        Classes.error="{Binding PathError, Converter={x:Static vm:NotEmpty.To}}"
-                       PlaceholderText="\\server\share\folder"/>
+                       PlaceholderText="{l:Tr DestinationEditorWindow_ServerShareFolder}"/>
               <TextBlock Classes="field-error" Text="{Binding PathError}"
                          IsVisible="{Binding PathError, Converter={x:Static vm:NotEmpty.To}}"/>
 
@@ -185,11 +186,11 @@
                     IsVisible="{Binding ShowLocateMovedRepository}"
                     Margin="0,4,0,0">
                 <TextBlock Grid.Column="0" Classes="helper" VerticalAlignment="Center"
-                           Text="Moved the backup folder?"/>
+                           Text="{l:Tr DestinationEditorWindow_MovedTheBackupFolder}"/>
                 <Button Grid.Column="1" Classes="row-action" HorizontalAlignment="Left"
                         Margin="6,0,0,0"
                         Command="{Binding LocateMovedRepositoryCommand}"
-                        Content="Locate moved repository…"/>
+                        Content="{l:Tr DestinationEditorWindow_LocateMovedRepository}"/>
               </Grid>
             </StackPanel>
             <Grid ColumnDefinitions="*,22,*">
@@ -198,7 +199,7 @@
                 <TextBox Text="{Binding NetworkUsername}"/>
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="6">
-                <TextBlock Classes="label-caps" Text="PASSWORD"/>
+                <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_Password}"/>
                 <TextBox Text="{Binding NetworkPasswordInput}" PasswordChar="•"
                          Watermark="{Binding NetworkPasswordWatermark}"/>
               </StackPanel>
@@ -206,17 +207,17 @@
             <TextBlock Classes="field-error" Text="{Binding NetworkSignInError}" TextWrapping="Wrap"
                        IsVisible="{Binding NetworkSignInError, Converter={x:Static vm:NotEmpty.To}}"/>
             <TextBlock Classes="helper" TextWrapping="Wrap"
-                       Text="The first backup to this folder starts when you start it. After that, a share that doesn't have the backup (a replaced or erased network drive at the same address) is never used without asking you."/>
+                       Text="{l:Tr DestinationEditorWindow_TheFirstBackupToThis}"/>
             <!-- U071, U171: the background service reaches the share only with these. -->
             <TextBlock Classes="helper" TextWrapping="Wrap"
-                       Text="With administrator access on, every backup runs in the background service, with snapshots and before you sign in. It signs in to the share with this user name and password, so they are required then."/>
+                       Text="{l:Tr DestinationEditorWindow_WithAdministratorAccessOnEvery}"/>
           </StackPanel>
         </Border>
 
         <!-- Card: OAUTH (cloud) — essentials only; subfolder moved to Options. -->
         <Border Classes="surface" IsVisible="{Binding ShowOAuth}">
           <StackPanel Spacing="12">
-            <TextBlock Classes="section-title" Text="Connect your cloud account" Margin="0"/>
+            <TextBlock Classes="section-title" Text="{l:Tr DestinationEditorWindow_ConnectYourCloudAccount}" Margin="0"/>
 
             <Border Classes="callout">
               <StackPanel Spacing="6">
@@ -228,7 +229,7 @@
                 <TextBlock Classes="body" TextWrapping="Wrap"
                            Text="{Binding OAuthScopeExplanation}"/>
                 <TextBlock Classes="body" TextWrapping="Wrap"
-                           Text="Click Connect and sign in through your browser. Backspace receives the result automatically and checks the connected account."/>
+                           Text="{l:Tr DestinationEditorWindow_ClickConnectAndSignIn}"/>
               </StackPanel>
             </Border>
 
@@ -261,10 +262,10 @@
                        PlaceholderText="{Binding TokenInputWatermark}"/>
               <Button Grid.Column="2" Classes="ghost"
                       Click="OnPasteOAuthToken"
-                      ToolTip.Tip="Paste from clipboard">
+                      ToolTip.Tip="{l:Tr DestinationEditorWindow_PasteFromClipboard}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <PathIcon Data="{StaticResource Icon.Clipboard}" Width="13" Height="13"/>
-                  <TextBlock Text="Paste" VerticalAlignment="Center"/>
+                  <TextBlock Text="{l:Tr DestinationEditorWindow_Paste}" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
             </Grid>
@@ -303,7 +304,7 @@
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource BS.Brush.Warn}"
                                Background="{DynamicResource BS.Brush.WarnTint}"/>
-                  <TextBlock Text="Checking your token with the provider…"
+                  <TextBlock Text="{l:Tr DestinationEditorWindow_CheckingYourTokenWithThe}"
                              FontWeight="SemiBold" FontSize="13"
                              Foreground="{DynamicResource BS.Brush.WarnTintFg}"
                              VerticalAlignment="Center"/>
@@ -311,7 +312,7 @@
                 <TextBlock Classes="body" TextWrapping="Wrap"
                            FontSize="12"
                            Foreground="{DynamicResource BS.Brush.FgPrimary}"
-                           Text="This usually takes a couple of seconds. If you click Save before it finishes, you'll see a 'token check still in progress' message. That's not a real error; just wait a moment and try again."/>
+                           Text="{l:Tr DestinationEditorWindow_ThisUsuallyTakesACouple}"/>
               </StackPanel>
             </Border>
 
@@ -367,11 +368,11 @@
                  just "dropbox://" → "Unrecognizable storage URL"
                  failure. The auto-fill closes that. -->
             <StackPanel Spacing="6" IsVisible="{Binding ShowCloudSubfolderField}">
-              <TextBlock Classes="label-caps" Text="CLOUD SUBFOLDER"/>
+              <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_CloudSubfolder}"/>
               <TextBox Text="{Binding PathOrSubpath}"
-                       PlaceholderText="e.g. backspace-photos (leave blank and we'll auto-name from this destination)"/>
+                       PlaceholderText="{l:Tr DestinationEditorWindow_EGBackspacePhotosLeave}"/>
               <TextBlock Classes="helper"
-                         Text="A subfolder inside Backspace's app folder for this destination. Backspace creates it on the first backup. Leave blank to choose a name automatically."/>
+                         Text="{l:Tr DestinationEditorWindow_ASubfolderInsideBackspaceS}"/>
             </StackPanel>
           </StackPanel>
         </Border>
@@ -379,18 +380,18 @@
         <!-- Card: S3 essentials. Region + prefix moved to Options. -->
         <Border Classes="surface" IsVisible="{Binding ShowS3}">
           <StackPanel Spacing="16">
-            <TextBlock Classes="section-title" Text="S3 storage" Margin="0"/>
+            <TextBlock Classes="section-title" Text="{l:Tr DestinationEditorWindow_S3Storage}" Margin="0"/>
             <Grid ColumnDefinitions="*,22,*">
               <StackPanel Grid.Column="0" Spacing="6">
-                <TextBlock Classes="label-caps" Text="ENDPOINT"/>
-                <TextBox Text="{Binding S3Endpoint}" PlaceholderText="s3.us-east-1.amazonaws.com"/>
+                <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_Endpoint}"/>
+                <TextBox Text="{Binding S3Endpoint}" PlaceholderText="{l:Tr DestinationEditorWindow_S3UsEast1Amazonaws}"/>
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="6">
                 <TextBlock Classes="label-caps">
-                  <Run Text="BUCKET "/>
+                  <Run Text="{l:Tr DestinationEditorWindow_Bucket}"/>
                   <Run Classes="req-star" Text="*"/>
                 </TextBlock>
-                <TextBox Text="{Binding S3Bucket}" PlaceholderText="my-bucket"
+                <TextBox Text="{Binding S3Bucket}" PlaceholderText="{l:Tr DestinationEditorWindow_MyBucket}"
                          Classes.error="{Binding BucketError, Converter={x:Static vm:NotEmpty.To}}"/>
                 <TextBlock Classes="field-error" Text="{Binding BucketError}"
                            IsVisible="{Binding BucketError, Converter={x:Static vm:NotEmpty.To}}"/>
@@ -398,11 +399,11 @@
             </Grid>
             <Grid ColumnDefinitions="*,22,*">
               <StackPanel Grid.Column="0" Spacing="6">
-                <TextBlock Classes="label-caps" Text="ACCESS KEY"/>
+                <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_AccessKey}"/>
                 <TextBox Text="{Binding S3AccessKeyInput}"/>
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="6">
-                <TextBlock Classes="label-caps" Text="SECRET KEY"/>
+                <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_SecretKey}"/>
                 <TextBox Text="{Binding S3SecretKeyInput}" PasswordChar="•"/>
               </StackPanel>
             </Grid>
@@ -419,7 +420,7 @@
                      the same card; SemiBold inline keeps the gateway
                      status legible at a glance. -->
                 <CheckBox Grid.Column="0" IsChecked="{Binding Encrypted}"
-                          Content="Protect this storage with a password"
+                          Content="{l:Tr DestinationEditorWindow_ProtectThisStorageWithA}"
                           FontSize="15"
                           FontWeight="SemiBold"
                           Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
@@ -427,7 +428,7 @@
                      leaves the user's physical possession. Local and
                      network shares hide this; the user can still tick
                      the box, just no nudge. -->
-                <TextBlock Grid.Column="2" Text="RECOMMENDED"
+                <TextBlock Grid.Column="2" Text="{l:Tr DestinationEditorWindow_Recommended}"
                            FontSize="11" FontWeight="SemiBold"
                            LetterSpacing="1.0"
                            VerticalAlignment="Center"
@@ -440,9 +441,9 @@
                  toggle row. Tells the user what the toggle does and
                  — importantly — what OFF means. -->
             <TextBlock Classes="helper" Margin="0" TextWrapping="Wrap"
-                       Text="ON: only someone who knows the storage password can read your backups. It is saved only on this PC, so keep a copy somewhere safe: without it the backups can't be restored. OFF: the backups are stored in the same encrypted format but with an empty password, so anyone who can open the storage files can read them. Recommended ON for cloud storage; your choice for a drive you keep with you."/>
+                       Text="{l:Tr DestinationEditorWindow_OnOnlySomeoneWhoKnows}"/>
             <StackPanel Spacing="6" IsVisible="{Binding Encrypted}" Margin="0,4,0,0">
-              <TextBlock Classes="label-caps" Text="STORAGE PASSWORD"/>
+              <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_StoragePassword}"/>
               <!-- IsEnabled gates editing: for an already-encrypted
                    destination we lock the field and surface a masked
                    watermark so the user can see "yes, a password is
@@ -468,16 +469,16 @@
                          button in the field, where password managers and browsers put it. -->
                     <Button Classes="field-action" x:Name="GenerateStoragePasswordButton" Click="OnGenerateStoragePassword"
                           IsVisible="{Binding StoragePasswordEditable}"
-                            AutomationProperties.Name="Generate a strong password"
-                            ToolTip.Tip="Generate a strong password: Backspace shows it for you to save, then asks you to type it back">
+                            AutomationProperties.Name="{l:Tr DestinationEditorWindow_GenerateAStrongPassword}"
+                            ToolTip.Tip="{l:Tr DestinationEditorWindow_GenerateAStrongPasswordBackspace}">
                       <PathIcon Data="{StaticResource Icon.Key}"/>
                     </Button>
                   </TextBox.InnerRightContent>
                 </TextBox>
-                <Button Grid.Column="2" Classes="ghost" Content="Change password…"
+                <Button Grid.Column="2" Classes="ghost" Content="{l:Tr DestinationEditorWindow_ChangePassword}"
                         Click="OnChangeStoragePassword"
                         IsVisible="{Binding StoragePasswordIsLocked}"
-                        ToolTip.Tip="Re-encrypt the storage's master key with a new password (instant; only touches the small config file at the storage root)"/>
+                        ToolTip.Tip="{l:Tr DestinationEditorWindow_ReEncryptTheStorageS}"/>
               </Grid>
               <!-- Helper text changes based on whether the field is
                    locked: locked → explain how to rotate via Change
@@ -485,10 +486,10 @@
                    safely" reminder. -->
               <TextBlock Classes="helper"
                          IsVisible="{Binding StoragePasswordIsLocked}"
-                         Text="A password is already set. Use Change password… to replace it. Backspace updates the password protecting the encryption key without rewriting your backed-up files."/>
+                         Text="{l:Tr DestinationEditorWindow_APasswordIsAlreadySet}"/>
               <TextBlock Classes="helper"
                          IsVisible="{Binding !StoragePasswordIsLocked}"
-                         Text="At least 8 characters. Losing this password means losing access to this backup, so store it safely (e.g. your password manager). Or use the key in the field, or leave it blank: Backspace makes a strong one, shows it to you, and asks you to type it back from where you saved it."/>
+                         Text="{l:Tr DestinationEditorWindow_AtLeast8CharactersLosing}"/>
             </StackPanel>
           </StackPanel>
         </Border>
@@ -511,12 +512,12 @@
 
               <!-- Name override (auto-generated if left blank). -->
               <StackPanel Spacing="6">
-                <TextBlock Classes="label-caps" Text="NAME"/>
+                <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_Name}"/>
                 <TextBox Text="{Binding Name}"
                          PlaceholderText="{Binding SuggestedName}"
                          Classes.error="{Binding NameError, Converter={x:Static vm:NotEmpty.To}}"/>
                 <TextBlock Classes="helper"
-                           Text="Leave blank and we'll use the suggestion above. Must be unique across destinations."/>
+                           Text="{l:Tr DestinationEditorWindow_LeaveBlankAndWeLl}"/>
                 <TextBlock Classes="field-error" Text="{Binding NameError}"
                            IsVisible="{Binding NameError, Converter={x:Static vm:NotEmpty.To}}"/>
               </StackPanel>
@@ -536,12 +537,12 @@
               <!-- S3 region + prefix. -->
               <Grid ColumnDefinitions="*,22,*" IsVisible="{Binding ShowS3}">
                 <StackPanel Grid.Column="0" Spacing="6">
-                  <TextBlock Classes="label-caps" Text="REGION"/>
-                  <TextBox Text="{Binding S3Region}" PlaceholderText="us-east-1 / auto"/>
+                  <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_Region}"/>
+                  <TextBox Text="{Binding S3Region}" PlaceholderText="{l:Tr DestinationEditorWindow_UsEast1Auto}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="6">
-                  <TextBlock Classes="label-caps" Text="BUCKET PREFIX"/>
-                  <TextBox Text="{Binding PathOrSubpath}" PlaceholderText="optional/subfolder"/>
+                  <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_BucketPrefix}"/>
+                  <TextBox Text="{Binding PathOrSubpath}" PlaceholderText="{l:Tr DestinationEditorWindow_OptionalSubfolder}"/>
                 </StackPanel>
               </Grid>
 
@@ -576,8 +577,8 @@
         </Grid>
       </Border>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-        <Button Classes="ghost" Content="Cancel" Click="OnCancel"/>
-        <Button Classes="primary" Content="Save" Click="OnSave"/>
+        <Button Classes="ghost" Content="{l:Tr DestinationEditorWindow_Cancel}" Click="OnCancel"/>
+        <Button Classes="primary" Content="{l:Tr DestinationEditorWindow_Save}" Click="OnSave"/>
       </StackPanel>
     </StackPanel>
 

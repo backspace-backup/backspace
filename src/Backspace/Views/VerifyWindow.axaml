@@ -1,10 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Backspace.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="using:Backspace.Views"
         xmlns:vm="using:Backspace.ViewModels"
         x:Class="Backspace.Views.VerifyWindow"
         x:DataType="vm:VerifyViewModel"
-        Title="Verify" Width="640" Height="660" MinHeight="420" CanResize="True"
+        Title="{l:Tr VerifyWindow_Verify}" Width="640" Height="660" MinHeight="420" CanResize="True"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource BS.Brush.BgBase}">
   <!-- U213 (owner, 12 November 2026): the card's Verify button runs this
        backup's own checks now, or another check once. -->
@@ -14,11 +15,11 @@
         <StackPanel Spacing="6">
           <TextBlock Name="Heading" Text="{Binding Heading}" Classes="page-title" TextWrapping="Wrap"/>
           <TextBlock TextWrapping="Wrap"
-                     Text="Choose what to check now. The checks run one after another; follow them under Backup health on the card. Your original files are never changed."/>
+                     Text="{l:Tr VerifyWindow_ChooseWhatToCheckNow}"/>
         </StackPanel>
 
         <StackPanel Spacing="8" IsVisible="{Binding HasOwnChecks}">
-          <TextBlock Classes="label-caps" Text="THIS BACKUP'S CHECKS"/>
+          <TextBlock Classes="label-caps" Text="{l:Tr VerifyWindow_ThisBackupSChecks}"/>
           <ItemsControl Name="OwnChecks" ItemsSource="{Binding Own}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:VerifyChoice">
@@ -34,7 +35,7 @@
         </StackPanel>
 
         <StackPanel Spacing="8">
-          <TextBlock Classes="label-caps" Text="SOMETHING ELSE, ONCE"/>
+          <TextBlock Classes="label-caps" Text="{l:Tr VerifyWindow_SomethingElseOnce}"/>
           <ItemsControl Name="OtherChecks" ItemsSource="{Binding Other}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:VerifyChoice">
@@ -56,7 +57,7 @@
       </StackPanel>
     </ScrollViewer>
     <StackPanel Grid.Row="1" Margin="0,18,0,0" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-      <Button Content="Cancel" Classes="ghost" Padding="14,10" Click="OnCancel"/>
+      <Button Content="{l:Tr VerifyWindow_Cancel}" Classes="ghost" Padding="14,10" Click="OnCancel"/>
       <Button Name="RunButton" Content="{Binding RunLabel}" IsEnabled="{Binding CanRun}" Classes="primary" Click="OnRun"/>
     </StackPanel>
   </Grid>

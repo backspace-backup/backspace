@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Backspace.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Backspace.ViewModels"
              xmlns:v="using:Backspace.Views"
@@ -91,11 +92,11 @@
                        VerticalAlignment="Center" ToolTip.Tip="{Binding Name}"/>
             <Button Grid.Column="2" Name="ActivityHistoryButton" Classes="ghost subtle"
                     IsVisible="{Binding ShowActions}" VerticalAlignment="Center"
-                    ToolTip.Tip="See backup runs, checks and restore comparisons together."
+                    ToolTip.Tip="{l:Tr BackupCard_SeeBackupRunsChecksAnd}"
                     Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).ShowActivityHistoryCommand}" CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <PathIcon Data="{StaticResource Icon.Activity}" Width="14" Height="14"/>
-                <TextBlock Text="Activity" VerticalAlignment="Center"/>
+                <TextBlock Text="{l:Tr BackupCard_Activity}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
           </Grid>
@@ -116,7 +117,7 @@
                   Classes.skipped="{Binding StatusClass, Converter={x:Static vm:Eq.To}, ConverterParameter=skipped}"
                   Classes.running="{Binding StatusClass, Converter={x:Static vm:Eq.To}, ConverterParameter=running}">
             <StackPanel Spacing="3">
-              <TextBlock Text="Last backup" Classes="band-label"/>
+              <TextBlock Text="{l:Tr BackupCard_LastBackup}" Classes="band-label"/>
               <Grid ColumnDefinitions="16,8,*">
                 <PathIcon Classes="status-icon" VerticalAlignment="Center" ToolTip.Tip="{Binding StatusLabel}"
                         Classes.ok="{Binding RunIconClass, Converter={x:Static vm:Eq.To}, ConverterParameter=ok}"
@@ -167,12 +168,12 @@
                         CommandParameter="{Binding}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{StaticResource Icon.Retry}" Width="12" Height="12"/>
-                    <TextBlock Text="Retry" VerticalAlignment="Center"/>
+                    <TextBlock Text="{l:Tr BackupCard_Retry}" VerticalAlignment="Center"/>
                   </StackPanel>
                 </Button>
                 <Button Name="RunLogs" Classes="band-link" Classes.fail="{Binding ShowRunFailLogs}"
-                        Command="{Binding ViewLogsCommand}" ToolTip.Tip="Open this backup's run log.">
-                  <TextBlock Text="View logs" VerticalAlignment="Center"/>
+                        Command="{Binding ViewLogsCommand}" ToolTip.Tip="{l:Tr BackupCard_OpenThisBackupSRun}">
+                  <TextBlock Text="{l:Tr BackupCard_ViewLogs}" VerticalAlignment="Center"/>
                 </Button>
               </StackPanel>
             </StackPanel>
@@ -184,7 +185,7 @@
                   Classes.stale="{Binding HealthTileClass, Converter={x:Static vm:Eq.To}, ConverterParameter=stale}"
                   Classes.running="{Binding HealthTileClass, Converter={x:Static vm:Eq.To}, ConverterParameter=running}">
             <StackPanel Spacing="3">
-              <TextBlock Text="Backup health" Classes="band-label"/>
+              <TextBlock Text="{l:Tr BackupCard_BackupHealth}" Classes="band-label"/>
             <!-- A check running shows here (U197): the turning icon and which
                  check; everything else on hover (U198). Its bar and step are
                  in the strip below, where a backup's progress is (U204). -->
@@ -235,12 +236,12 @@
                       CommandParameter="{Binding}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <PathIcon Data="{StaticResource Icon.Retry}" Width="12" Height="12"/>
-                  <TextBlock Text="Retry" VerticalAlignment="Center"/>
+                  <TextBlock Text="{l:Tr BackupCard_Retry}" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
               <Button Name="CheckLogs" Classes="band-link fail"
-                      Command="{Binding ViewCheckLogsCommand}" ToolTip.Tip="Open the failed check's log.">
-                <TextBlock Text="View logs" VerticalAlignment="Center"/>
+                      Command="{Binding ViewCheckLogsCommand}" ToolTip.Tip="{l:Tr BackupCard_OpenTheFailedCheckS}">
+                <TextBlock Text="{l:Tr BackupCard_ViewLogs}" VerticalAlignment="Center"/>
               </Button>
             </StackPanel>
 
@@ -480,7 +481,7 @@
                     CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12" Foreground="White"/>
-                <TextBlock Text="Run now" VerticalAlignment="Center"/>
+                <TextBlock Text="{l:Tr BackupCard_RunNow}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Classes="primary" Name="RunAnywayButton"
@@ -491,7 +492,7 @@
                     CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12" Foreground="White"/>
-                <TextBlock Text="Run now anyway" VerticalAlignment="Center"/>
+                <TextBlock Text="{l:Tr BackupCard_RunNowAnyway}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Classes="danger" Name="StopButton"
@@ -499,7 +500,7 @@
                     Margin="0,0,8,6"
                     Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).CancelRunCommand}"
                     CommandParameter="{Binding}">
-              <TextBlock Text="Stop" VerticalAlignment="Center"/>
+              <TextBlock Text="{l:Tr BackupCard_Stop}" VerticalAlignment="Center"/>
             </Button>
             <Button Classes="ghost" Name="MountButton"
                     IsEnabled="{Binding CanMountOrUnmount}"
@@ -521,7 +522,7 @@
                     CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource Icon.Restore}" Width="13" Height="13"/>
-                <TextBlock Text="Restore files" VerticalAlignment="Center"/>
+                <TextBlock Text="{l:Tr BackupCard_RestoreFiles}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Name="TestRestoreButton" Classes="ghost" HorizontalAlignment="Left" Margin="8,0,0,6"
@@ -535,7 +536,7 @@
           </WrapPanel>
 
           <Button Grid.Column="2" Name="MoreActionsButton" Classes="ghost subtle" VerticalAlignment="Top" Margin="0,0,0,6"
-                  Content="More" Click="OnMoreActions" AutomationProperties.Name="More backup actions"
+                  Content="{l:Tr BackupCard_More}" Click="OnMoreActions" AutomationProperties.Name="{l:Tr BackupCard_MoreBackupActions}"
                   ToolTip.ShowOnDisabled="True"
                   ToolTip.Tip="{Binding MoreActionsTooltip}"/>
 
@@ -560,19 +561,19 @@
                 </StackPanel>
               </StackPanel>
               <Button Grid.Column="1" Classes="row-action" Margin="12,0,0,0" VerticalAlignment="Center"
-                      Content="Cancel" Command="{Binding CancelMountCommand}" ToolTip.Tip="Stop mounting this backup."/>
+                      Content="{l:Tr BackupCard_Cancel}" Command="{Binding CancelMountCommand}" ToolTip.Tip="{l:Tr BackupCard_StopMountingThisBackup}"/>
             </Grid>
             <WrapPanel IsVisible="{Binding MountedDrive, Converter={x:Static vm:NotEmpty.To}}">
               <TextBlock FontSize="12" Foreground="{DynamicResource BS.Brush.FgSecondary}" VerticalAlignment="Center"
                          Margin="0,0,12,0" TextWrapping="Wrap" Text="{Binding MountedLine}"/>
               <Button Classes="row-action" Content="{Binding OpenMountedLabel}" Command="{Binding OpenMountedDriveCommand}"
-                      ToolTip.Tip="Open the mounted backup."/>
+                      ToolTip.Tip="{l:Tr BackupCard_OpenTheMountedBackup}"/>
             </WrapPanel>
             <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding MountError, Converter={x:Static vm:NotEmpty.To}}">
               <TextBlock FontSize="12" Foreground="{DynamicResource BS.Brush.Danger}" TextWrapping="Wrap"
                          VerticalAlignment="Center" Text="{Binding MountError}"/>
               <Button Grid.Column="1" Classes="row-action" Margin="12,0,0,0" VerticalAlignment="Center"
-                      Content="Dismiss" Command="{Binding DismissMountErrorCommand}"/>
+                      Content="{l:Tr BackupCard_Dismiss}" Command="{Binding DismissMountErrorCommand}"/>
             </Grid>
           </StackPanel>
 
@@ -581,9 +582,9 @@
           <WrapPanel Grid.Row="2" Grid.ColumnSpan="3" Name="FilterSuggestionsLine" Margin="0,2,0,2"
                      IsVisible="{Binding HasFilterSuggestions}">
             <TextBlock FontSize="12" Foreground="{DynamicResource BS.Brush.FgSecondary}" VerticalAlignment="Center"
-                       Margin="0,0,10,0" Text="New filter suggestions:"/>
-            <Button Classes="row-action" Content="Review"
-                    ToolTip.Tip="See what Backspace now suggests leaving out of this backup, and what each suggestion changes, before you accept or hide it."
+                       Margin="0,0,10,0" Text="{l:Tr BackupCard_NewFilterSuggestions}"/>
+            <Button Classes="row-action" Content="{l:Tr BackupCard_Review}"
+                    ToolTip.Tip="{l:Tr BackupCard_SeeWhatBackspaceNowSuggests}"
                     Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).ReviewFilterSuggestionsCommand}"
                     CommandParameter="{Binding}"/>
           </WrapPanel>
@@ -599,11 +600,11 @@
                        Text="{Binding EarlierComputerTooltip}"
                        Foreground="{DynamicResource BS.Brush.WarnTintFg}" IsVisible="{Binding EarlierComputerEndsSoon}"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <Button Classes="row-action" Content="Keep longer"
-                      ToolTip.Tip="Keep it 6 more months."
+              <Button Classes="row-action" Content="{l:Tr BackupCard_KeepLonger}"
+                      ToolTip.Tip="{l:Tr BackupCard_KeepIt6MoreMonths}"
                       Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).KeepEarlierComputerLongerCommand}"
                       CommandParameter="{Binding}"/>
-              <Button Classes="row-action" Content="Stop keeping it"
+              <Button Classes="row-action" Content="{l:Tr BackupCard_StopKeepingIt}"
                       ToolTip.Tip="{Binding EarlierComputerTooltip}"
                       Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).StopKeepingEarlierComputerCommand}"
                       CommandParameter="{Binding}"/>

@@ -674,6 +674,27 @@ declare and Microsoft must grant. Partner Center's identity values
 (`Package/Identity/Name`, `Publisher`, `PublisherDisplayName`) are inputs
 of the script and the workflow; the Store signs what it is given.
 
+## Languages (P011, in progress)
+
+The window is being translated into French, Spanish, Italian, German and
+Portuguese. **Portuguese means Brazilian Portuguese, `pt-BR`** (owner, 11
+December 2026: "Brazilian for now (but document it so we know it is
+pt-BR)"): its file is `Strings.pt-BR.resx`, and a computer set to any
+Portuguese, Portugal's included, gets it until a `pt-PT` exists.
+
+- `src/Backspace/Localization/Strings.resx` holds each English text
+  exactly as the window showed it before; the other languages are
+  `Strings.<code>.resx` beside it. A text a language lacks shows in English.
+- Layouts use `{l:Tr Key}` (`TrExtension`, with
+  `xmlns:l="using:Backspace.Localization"`); keys are named
+  `<File>_<Words>`. Code uses `Tr.Get` and `Tr.Format`.
+- English screens must stay pixel for pixel the same (the owner's
+  condition). `LayoutTextsTests` refuses a literal text left in a layout, a
+  key without an English text and an English text no layout uses, and
+  checks English texts word for word.
+- Log lines, file names and what the command line prints for scripts stay
+  English, so support can read them.
+
 ## File layout
 
 ```

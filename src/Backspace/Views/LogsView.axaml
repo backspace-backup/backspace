@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Backspace.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Backspace.ViewModels"
              xmlns:m="using:Backspace.Models"
@@ -213,22 +214,22 @@
   <Grid Margin="32,4,32,32" RowDefinitions="Auto,Auto,*">
 
     <StackPanel Grid.Row="0" Margin="0,0,0,24">
-      <TextBlock Classes="page-title" Text="Activity &amp; logs"/>
+      <TextBlock Classes="page-title" Text="{l:Tr LogsView_ActivityLogs}"/>
       <TextBlock Classes="page-subtitle" MaxWidth="720"
-                 Text="Follow current activity or revisit a past run."/>
+                 Text="{l:Tr LogsView_FollowCurrentActivityOrRevisit}"/>
     </StackPanel>
 
     <Grid Grid.Row="1" ColumnDefinitions="*,16,*" Margin="0,0,0,14"
           IsVisible="{Binding !HasNoBackups}">
       <StackPanel Grid.Column="0" Spacing="6">
-        <TextBlock Classes="label-caps" Text="BACKUP"/>
+        <TextBlock Classes="label-caps" Text="{l:Tr LogsView_Backup}"/>
         <!-- The backup picker, like the run picker (U232): a dot for how its
              last backup ended, its name, and when. -->
         <ComboBox x:Name="BackupPicker" Classes="run-picker" ItemsSource="{Binding BackupNames}"
                   SelectedItem="{Binding SelectedBackup}"
                   HorizontalAlignment="Stretch"
                   MaxDropDownHeight="560"
-                  PlaceholderText="Pick a backup">
+                  PlaceholderText="{l:Tr LogsView_PickABackup}">
           <ComboBox.SelectionBoxItemTemplate>
             <DataTemplate x:DataType="sys:String">
               <Grid x:DataType="vm:BackupPickerRow" DataContext="{Binding ., Converter={x:Static vm:BackupPickerRow.To}}"
@@ -256,7 +257,7 @@
         </ComboBox>
       </StackPanel>
       <StackPanel Grid.Column="2" Spacing="6">
-        <TextBlock Classes="label-caps" Text="RUN"/>
+        <TextBlock Classes="label-caps" Text="{l:Tr LogsView_Run}"/>
         <!-- The run picker (U232): each run as what it was, when, a
              coloured outcome pill with its duration and one line of
              detail; the closed picker shows the same on one line. -->
@@ -264,7 +265,7 @@
                   SelectedItem="{Binding SelectedRun}"
                   HorizontalAlignment="Stretch"
                   MaxDropDownHeight="560"
-                  PlaceholderText="Pick a run">
+                  PlaceholderText="{l:Tr LogsView_PickARun}">
           <ComboBox.SelectionBoxItemTemplate>
             <DataTemplate DataType="m:RunRecord">
               <Grid x:DataType="vm:RunPickerRow" DataContext="{Binding ., Converter={x:Static vm:RunPickerRow.To}}"
@@ -315,12 +316,12 @@
           <PathIcon Data="{StaticResource Icon.FileText}"/>
         </Border>
         <StackPanel Grid.Column="2" Spacing="16">
-          <TextBlock Classes="card-title" Text="No backups yet"/>
+          <TextBlock Classes="card-title" Text="{l:Tr LogsView_NoBackupsYet}"/>
           <TextBlock Classes="body" TextWrapping="Wrap"
-                     Text="Live output and run history will appear here once you set up a backup. The Backups tab is where to start."/>
+                     Text="{l:Tr LogsView_LiveOutputAndRunHistory}"/>
           <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
             <Button Classes="primary" Command="{Binding GoToBackupsCommand}">
-              <TextBlock Text="Go to Backups"/>
+              <TextBlock Text="{l:Tr LogsView_GoToBackups}"/>
             </Button>
           </StackPanel>
         </StackPanel>
@@ -361,7 +362,7 @@
                       IsVisible="{Binding IsShowingLive}" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                   <Ellipse Width="5" Height="5" Fill="#86E7AB"/>
-                  <TextBlock Text="LIVE"
+                  <TextBlock Text="{l:Tr LogsView_Live}"
                              Foreground="#86E7AB"
                              FontWeight="700" FontSize="11"
                              LetterSpacing="0.6"/>
@@ -389,11 +390,11 @@
             <Button x:Name="CopyLog" Grid.Column="1"
                     Classes="ghost console-action console-header"
                     Command="{Binding CopyDisplayedCommand}"
-                    ToolTip.Tip="Copy the shown log to the clipboard. Select lines first (drag, or Ctrl+A) to copy only those with Ctrl+C.">
+                    ToolTip.Tip="{l:Tr LogsView_CopyTheShownLogTo}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.Copy}" Width="12" Height="12"
                           Foreground="#C9D1D9"/>
-                <TextBlock Text="Copy" VerticalAlignment="Center" Foreground="#C9D1D9" FontSize="12"/>
+                <TextBlock Text="{l:Tr LogsView_Copy}" VerticalAlignment="Center" Foreground="#C9D1D9" FontSize="12"/>
               </StackPanel>
             </Button>
             <!-- A saved run's log file, opened in the system's text editor. -->
@@ -405,16 +406,16 @@
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.FileText}" Width="12" Height="12"
                           Foreground="#C9D1D9"/>
-                <TextBlock Text="Open log file" VerticalAlignment="Center" Foreground="#C9D1D9" FontSize="12"/>
+                <TextBlock Text="{l:Tr LogsView_OpenLogFile}" VerticalAlignment="Center" Foreground="#C9D1D9" FontSize="12"/>
               </StackPanel>
             </Button>
             <!-- Display only: run logs keep every line, so switching
                  re-renders past lines too (U113). -->
             <CheckBox x:Name="VerboseLog" Grid.Column="5"
                       Classes="console-switch"
-                      Content="Verbose"
+                      Content="{l:Tr LogsView_Verbose}"
                       IsChecked="{Binding ShowVerbose}"
-                      ToolTip.Tip="Show every engine line, including debug details. Logs always record them; this changes only what is shown.">
+                      ToolTip.Tip="{l:Tr LogsView_ShowEveryEngineLineIncluding}">
               <CheckBox.Resources>
                 <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#8B949E"/>
                 <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#C9D1D9"/>
@@ -427,9 +428,9 @@
             <!-- Each line's local time in a narrow column (U176). Remembered. -->
             <CheckBox x:Name="TimestampsLog" Grid.Column="7"
                       Classes="console-switch"
-                      Content="Timestamps"
+                      Content="{l:Tr LogsView_Timestamps}"
                       IsChecked="{Binding ShowTimestamps}"
-                      ToolTip.Tip="Show the time each line was written, in a column on the left. Older logs did not record it.">
+                      ToolTip.Tip="{l:Tr LogsView_ShowTheTimeEachLine}">
               <CheckBox.Resources>
                 <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#8B949E"/>
                 <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#C9D1D9"/>
@@ -440,9 +441,9 @@
               </CheckBox.Resources>
             </CheckBox>
             <Button x:Name="ClearLog" Grid.Column="9"
-                    Classes="ghost console-action console-header" Content="Clear view"
+                    Classes="ghost console-action console-header" Content="{l:Tr LogsView_ClearView}"
                     Command="{Binding ClearLiveCommand}"
-                    ToolTip.Tip="Clear the live display. Saved run history is kept."
+                    ToolTip.Tip="{l:Tr LogsView_ClearTheLiveDisplaySaved}"
                     IsVisible="{Binding IsShowingLive}"/>
           </Grid>
         </Border>
@@ -456,7 +457,7 @@
           </Border.IsVisible>
           <TextBlock x:Name="CombinedOutputHint" FontSize="12.5" Foreground="#A8B3C1"
                      TextWrapping="Wrap"
-                     Text="This combines output from running backups and restores. Select a finished run above to read only that run’s saved log."/>
+                     Text="{l:Tr LogsView_ThisCombinesOutputFromRunning}"/>
         </Border>
 
         <!-- A failed run's errors, each a link to its line (U176). -->
@@ -481,7 +482,7 @@
                     <Button Classes="ghost console-action error-jump"
                             Command="{Binding #Root.((vm:LogsViewModel)DataContext).JumpToLineCommand}"
                             CommandParameter="{Binding}"
-                            ToolTip.Tip="Show this line in the log">
+                            ToolTip.Tip="{l:Tr LogsView_ShowThisLineInThe}">
                       <Grid ColumnDefinitions="Auto,*">
                         <TextBlock Grid.Column="0" Text="{Binding TimeLabel}"
                                    FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12"
@@ -532,9 +533,9 @@
               </ItemsControl.ItemTemplate>
               <ItemsControl.ContextMenu>
                 <ContextMenu>
-                  <MenuItem x:Name="CopySelectedMenu" Header="Copy selected lines" InputGesture="Ctrl+C" Click="OnCopySelected"/>
-                  <MenuItem Header="Select all" InputGesture="Ctrl+A" Click="OnSelectAll"/>
-                  <MenuItem Header="Copy all" Command="{Binding CopyDisplayedCommand}"/>
+                  <MenuItem x:Name="CopySelectedMenu" Header="{l:Tr LogsView_CopySelectedLines}" InputGesture="Ctrl+C" Click="OnCopySelected"/>
+                  <MenuItem Header="{l:Tr LogsView_SelectAll}" InputGesture="Ctrl+A" Click="OnSelectAll"/>
+                  <MenuItem Header="{l:Tr LogsView_CopyAll}" Command="{Binding CopyDisplayedCommand}"/>
                 </ContextMenu>
               </ItemsControl.ContextMenu>
             </ItemsControl>
@@ -543,7 +544,7 @@
                new lines no longer pull them back; this returns and follows again. -->
           <Button x:Name="JumpToLatest" Classes="ghost" IsVisible="False"
                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24"
-                  Content="Jump to latest" Click="OnJumpToLatest"/>
+                  Content="{l:Tr LogsView_JumpToLatest}" Click="OnJumpToLatest"/>
           <!-- "No history for selected backup yet" placeholder.
                Shown when the user has picked a backup but it has
                never produced a RunRecord (fresh backup, all runs
@@ -558,12 +559,12 @@
                         VerticalAlignment="Center"
                         Spacing="10"
                         MaxWidth="380">
-              <TextBlock Text="No runs yet for this backup"
+              <TextBlock Text="{l:Tr LogsView_NoRunsYetForThis}"
                          HorizontalAlignment="Center"
                          FontSize="14"
                          FontWeight="SemiBold"
                          Foreground="#C9D1D9"/>
-              <TextBlock Text="Output will appear here the next time this backup runs. Click Run now on the backup card to start one."
+              <TextBlock Text="{l:Tr LogsView_OutputWillAppearHereThe}"
                          HorizontalAlignment="Center"
                          TextAlignment="Center"
                          TextWrapping="Wrap"

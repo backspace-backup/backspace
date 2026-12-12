@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:l="using:Backspace.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Backspace.Views.ErasingProgressWindow"
-        Title="Erasing - Backspace"
+        Title="{l:Tr ErasingProgressWindow_ErasingBackspace}"
         Width="520" SizeToContent="Height"
         CanResize="False"
         Background="{DynamicResource BS.Brush.BgBase}"
@@ -16,7 +17,7 @@
            repository can leave dangling pack-file references that
            confuse the next prune pass. -->
       <TextBlock Classes="dim" TextWrapping="Wrap"
-                 Text="This may take a few minutes for large or remote storage. Please don't close the app while it runs."/>
+                 Text="{l:Tr ErasingProgressWindow_ThisMayTakeAFew}"/>
     </StackPanel>
 
     <ProgressBar x:Name="Progress"
