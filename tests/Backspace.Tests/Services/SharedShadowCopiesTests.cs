@@ -178,7 +178,7 @@ public sealed class SharedShadowCopiesTests
             "--snapshot-map", @"C:\\a\=b=\\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy3\\a\=b",
             "--time", made.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
         }, copy.Flags.ToArray());
-        Assert.Contains("for a backup that started with this one", copy.Describe(@"C:\a=b"));
+        Assert.Contains("for a backup that started just before this one: this one reads it too", copy.Describe(@"C:\a=b"));
         using var own = new SharedShadowCopy([(@"C:\", @"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3\")], made, shared: false, hold: null);
         Assert.Contains("backups starting in the next 5 minutes read it too", own.Describe(@"C:\"));
     }

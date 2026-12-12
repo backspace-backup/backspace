@@ -281,7 +281,7 @@ public sealed partial class ResticEngine
                     // Made for a backup that started with this one (U382).
                     : session.Shared ? "[setup] Snapshot on: files are read from a snapshot made at "
                         + session.MadeUtc.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
-                        + " for a backup that started with this one, so a file that changes meanwhile is saved as it was then."
+                        + " for a backup that started just before this one, so a file that changes meanwhile is saved as it was then."
                     : "[setup] Snapshot on: files are read from a snapshot taken as the backup started, so a file that changes meanwhile is saved as it was.", lineSink);
             foreach (var note in session.Notes) Announce("[setup] " + note, lineSink);
             foreach (var error in session.Errors) Announce("[backspace] " + error, lineSink);
