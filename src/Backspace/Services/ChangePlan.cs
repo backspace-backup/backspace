@@ -189,7 +189,7 @@ internal sealed class ChangePlanStore(string directory)
     internal static ChangePlanStore ForOwner()
     {
         var config = Path.GetFullPath(AppPaths.ConfigRoot);
-        var portable = Path.GetFullPath(Path.Combine(AppPaths.ExeDirectory, AppPaths.AppFolderName)).TrimEnd('\\', '/');
+        var portable = Path.GetFullPath(AppPaths.OwnConfigRoot).TrimEnd('\\', '/');
         return config.StartsWith(portable, StringComparison.OrdinalIgnoreCase)
             ? new(Path.Combine(Path.GetDirectoryName(EngineInstallation.Root.TrimEnd('\\', '/'))!, "change-lists"))
             : new(Path.Combine(config, "change-lists"));

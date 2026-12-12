@@ -132,7 +132,7 @@
       <!-- Startup and tray: start at sign-in, close-to-tray and what
            Quit does to schedules (U043). Collapsed by default. -->
       <Border Classes="settings-card">
-        <Expander Classes="settings" IsExpanded="False">
+        <Expander x:Name="StartupAndTraySection" Classes="settings" IsExpanded="False">
         <Expander.Header>
           <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
             <Border Classes="section-glyph">
@@ -142,13 +142,15 @@
           </StackPanel>
         </Expander.Header>
         <StackPanel Spacing="12" Margin="0,8,0,0">
-          <StackPanel Spacing="4">
+          <TextBlock x:Name="StoreEditionLimits" Classes="helper" TextWrapping="Wrap" IsVisible="{Binding IsStoreEdition}"
+                     Text="{Binding StoreEditionLimits}"/>
+          <StackPanel Spacing="4" IsVisible="{Binding NotStoreEdition}">
             <CheckBox x:Name="StartAtSignInBox" IsChecked="{Binding StartAtSignIn}"
                       Content="{Binding StartAtSignInLabel}"/>
             <TextBlock Classes="helper" TextWrapping="Wrap" Margin="28,0,0,0"
                        Text="{Binding StartAtSignInDetail}"/>
           </StackPanel>
-          <StackPanel Spacing="4">
+          <StackPanel Spacing="4" IsVisible="{Binding NotStoreEdition}">
             <CheckBox x:Name="RightClickRestoreBox" IsChecked="{Binding RightClickRestore}"
                       Content="{Binding RightClickRestoreLabel}"/>
             <TextBlock Classes="helper" TextWrapping="Wrap" Margin="28,0,0,0"

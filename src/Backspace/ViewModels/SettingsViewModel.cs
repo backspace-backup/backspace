@@ -23,7 +23,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     public string QuitBehaviorTitle => "Quit stops automatic backups until Backspace starts again.";
     public string QuitBehaviorExplanation => DesktopSchedule.ServiceOwnsSchedules
         ? "The background service resumes them after you sign out or restart, even before you sign in. Locking the screen, sleep and hibernation keep the pause."
-        : StartAtSignIn
+        : StartAtSignIn && !StoreEdition.IsPackaged
             ? "Backspace starts again when you next sign in, or when you open it. Locking the screen, sleep and hibernation keep it closed."
             : "Nothing runs until you open Backspace again.";
 
@@ -89,6 +89,13 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     /// menu, on every system (U336).</summary>
     [ObservableProperty] private bool _rightClickRestore = ShellIntegrationService.IsInstalled();
     [ObservableProperty] private string _rightClickRestoreDetail = "";
+    /// <summary>The Microsoft Store edition (U354) has no sign-in start,
+    /// right-click restore or administrator access yet, and says so here.</summary>
+    public bool IsStoreEdition => StoreEdition.IsPackaged;
+    public bool NotStoreEdition => !StoreEdition.IsPackaged;
+    public static string StoreEditionLimits =>
+        "In the Microsoft Store edition, Backspace doesn't start by itself when you sign in yet, and has no right-click restore or administrator access. " +
+        "Backups run while Backspace is open, and files that other apps keep open may be skipped. The download from backspace-backup.github.io has all of these.";
     public string RightClickRestoreLabel => "Restore an older version from " + ShellIntegrationService.MenuName;
     partial void OnRightClickRestoreChanged(bool value)
     {

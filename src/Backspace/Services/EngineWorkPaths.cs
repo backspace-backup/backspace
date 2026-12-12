@@ -39,7 +39,7 @@ internal static class EngineWorkPaths
     internal static bool IsPortableConfig(string? config = null)
     {
         var root = Path.GetFullPath(config ?? AppPaths.ConfigRoot).TrimEnd('\\', '/');
-        var portable = Path.GetFullPath(Path.Combine(AppPaths.ExeDirectory, AppPaths.AppFolderName)).TrimEnd('\\', '/');
+        var portable = Path.GetFullPath(AppPaths.OwnConfigRoot).TrimEnd('\\', '/');
         return root.Equals(portable, StringComparison.OrdinalIgnoreCase)
             || root.StartsWith(portable + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }

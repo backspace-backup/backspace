@@ -86,9 +86,15 @@ public static class AppPaths
         {
             var overrideRoot = Environment.GetEnvironmentVariable("BACKSPACE_CONFIG_ROOT");
             if (!string.IsNullOrWhiteSpace(overrideRoot)) return overrideRoot;
-            return Path.Combine(ExeDirectory, AppFolderName);
+            return OwnConfigRoot;
         }
     }
+
+    /// <summary>This copy's own settings folder, whatever BACKSPACE_CONFIG_ROOT
+    /// says: Backspace.config beside the program, or in the person's home
+    /// folder for the Microsoft Store edition, whose program folder is
+    /// read-only (<see cref="StoreEdition"/>, U354).</summary>
+    public static string OwnConfigRoot => StoreEdition.IsPackaged ? StoreEdition.ConfigRoot : Path.Combine(ExeDirectory, AppFolderName);
 
     /// <summary>
     /// Everything lives under ConfigRoot now (portable). Kept as a distinct

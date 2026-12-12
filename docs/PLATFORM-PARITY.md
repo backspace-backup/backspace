@@ -121,6 +121,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/SleepWake.cs` | 10 | Each system's two clocks (U330) |
 | `Services/SnapshotReaders.cs` | 1 | The service shares the machine lock folder (U332) |
 | `Services/StateFileLock.cs` | 2 | Paths compared with case; any lock error waits |
+| `Services/StoreEdition.cs` | 1 | None needed: the Microsoft Store edition (U354) is a Windows package; Linux and macOS downloads stay as they are |
 | `Services/TaskSchedulerService.cs` | 6 | The background service's schedule when it runs this copy, else the app's own (U332) |
 | `Services/UpdateChecker.cs` | 1 | Installs where it can; otherwise says an update is out |
 | `Services/VaultGate.cs` | 1 | The service reads the same saved keys as you: nothing to hand over (U332) |

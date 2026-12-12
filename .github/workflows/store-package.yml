@@ -1,0 +1,111 @@
+name: Microsoft Store package
+
+# The Microsoft Store package (U354), built by scripts/package-store.ps1:
+# .NET, restic and rclone inside, for that channel only. This builds a test
+# package, signs it with a throwaway certificate, installs it on the runner
+# and backs up and restores a folder with the installed copy, which keeps its
+# settings in %USERPROFILE%\Backspace\Backspace.config and never downloads
+# its engines. With Partner Center's identity values, it also builds the
+# package to upload to the Store (unsigned: the Store signs it).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 1.8.0'
+        type: string
+        default: '0.0.1'
+      identity_name:
+        description: "Partner Center's Package/Identity/Name (empty: test package only)"
+        type: string
+        default: ''
+      publisher:
+        description: "Partner Center's Package/Identity/Publisher (CN=...)"
+        type: string
+        default: ''
+      publisher_display_name:
+        description: "Partner Center's Package/Properties/PublisherDisplayName"
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  store:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build the test package
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $package = & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-store.ps1 -Version $env:VERSION -Out test-package | Select-Object -Last 1
+          if (!(Test-Path $package)) { throw "No package: $package" }
+          "PACKAGE=$package" >> $env:GITHUB_ENV
+      - name: Sign it with a throwaway certificate and install it
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Backspace Test' -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(2)
+          $password = ConvertTo-SecureString ([Guid]::NewGuid().ToString()) -AsPlainText -Force
+          Export-PfxCertificate -Cert $cert -FilePath "$env:RUNNER_TEMP\test.pfx" -Password $password | Out-Null
+          Export-Certificate -Cert $cert -FilePath "$env:RUNNER_TEMP\test.cer" | Out-Null
+          Import-Certificate -FilePath "$env:RUNNER_TEMP\test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $signtool.FullName sign /fd SHA256 /f "$env:RUNNER_TEMP\test.pfx" /p ([Net.NetworkCredential]::new('', $password).Password) $env:PACKAGE
+          if ($LASTEXITCODE -ne 0) { throw 'signtool failed' }
+          Add-AppxPackage -Path $env:PACKAGE
+          Get-AppxPackage Backspace.Test | Format-List Name, Version, InstallLocation, SignatureKind
+      - name: The installed copy backs up and restores
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\backspace.exe'
+          if (!(Test-Path $alias)) { throw "No backspace.exe alias at $alias" }
+          & $alias --version
+          $files = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\files"; Set-Content "$files\letter.txt" 'kept'
+          $vault = "$env:RUNNER_TEMP\vault\repo"; $back = "$env:RUNNER_TEMP\back"
+          @{ name = 'Check'; kind = 'LocalFolder'; pathOrSubpath = $vault } | ConvertTo-Json | Set-Content "$env:RUNNER_TEMP\destination.json"
+          @{ name = 'check'; sourcePaths = @("$files"); targets = @(@{ destinationId = 'Check' }); useVss = $false; vssDisabledAcknowledged = $true } | ConvertTo-Json -Depth 4 | Set-Content "$env:RUNNER_TEMP\backup.json"
+          '' | & $alias --add-destination "$env:RUNNER_TEMP\destination.json"; if ($LASTEXITCODE) { throw "add-destination: $LASTEXITCODE" }
+          '' | & $alias --add-backup "$env:RUNNER_TEMP\backup.json"; if ($LASTEXITCODE) { throw "add-backup: $LASTEXITCODE" }
+          & $alias --run check; if ($LASTEXITCODE) { throw "run: $LASTEXITCODE" }
+          '' | & $alias --restore check --to $back; if ($LASTEXITCODE) { throw "restore: $LASTEXITCODE" }
+          if (!(Get-ChildItem $back -Recurse -Filter letter.txt)) { throw 'letter.txt was not restored' }
+          # Its settings are in the home folder, not in the read-only program folder.
+          $config = Join-Path $env:USERPROFILE 'Backspace\Backspace.config\config.json'
+          if (!(Test-Path $config)) { throw "No settings at $config" }
+          # Its engines are the package's: none was downloaded.
+          $downloaded = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Backspace\bin') -Recurse -Filter restic.exe -ErrorAction SilentlyContinue
+          $downloaded += Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Packages') -Recurse -Filter restic.exe -ErrorAction SilentlyContinue
+          if ($downloaded) { throw "Engines were downloaded: $($downloaded.FullName -join ', ')" }
+          Write-Output 'The installed Store package backed up and restored a folder, with its settings in the home folder and its own engines.'
+      - name: Backspace logs, when it failed
+        if: failure()
+        shell: pwsh
+        run: Get-ChildItem "$env:USERPROFILE\Backspace\Backspace.config\logs" -Recurse -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -Tail 80 }
+      - name: Build the package for the Store
+        if: ${{ inputs.identity_name != '' }}
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          IDENTITY_NAME: ${{ inputs.identity_name }}
+          PUBLISHER: ${{ inputs.publisher }}
+          PUBLISHER_DISPLAY_NAME: ${{ inputs.publisher_display_name }}
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-store.ps1 -Version $env:VERSION -Out store-package `
+            -IdentityName $env:IDENTITY_NAME -Publisher $env:PUBLISHER -PublisherDisplayName $env:PUBLISHER_DISPLAY_NAME
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-package
+          path: |
+            test-package/
+            store-package/
+          if-no-files-found: error

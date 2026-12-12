@@ -173,6 +173,10 @@
   <PropertyGroup>
     <_EnginePublishCopy>PreserveNewest</_EnginePublishCopy>
     <_EnginePublishCopy Condition="'$(Configuration)' == 'Release'">Never</_EnginePublishCopy>
+    <!-- U354: the Microsoft Store package (scripts/package-store.ps1) carries
+         its engines beside the program, since the Store installs and updates
+         everything in it. -->
+    <_EnginePublishCopy Condition="'$(StoreEdition)' == 'true'">PreserveNewest</_EnginePublishCopy>
   </PropertyGroup>
 
   <Target Name="EmbedEngineManifest" BeforeTargets="AssignTargetPaths;PrepareResources"
@@ -190,7 +194,7 @@
       <!-- Release builds run their engines from LocalAppData; development
            builds keep them beside the exe for tests. -->
       <_EngineRelease>false</_EngineRelease>
-      <_EngineRelease Condition="'$(Configuration)' == 'Release'">true</_EngineRelease>
+      <_EngineRelease Condition="'$(Configuration)' == 'Release' and '$(StoreEdition)' != 'true'">true</_EngineRelease>
     </PropertyGroup>
     <ItemGroup>
       <_EngineManifestLine Include="&quot;%(_EngineHash.Filename)%(_EngineHash.Extension)&quot;: &quot;%(_EngineHash.FileHash)&quot;" />

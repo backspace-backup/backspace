@@ -42,7 +42,7 @@ internal static class MaintenanceRecords
         var files = new List<string> { OwnFile };
         if (EngineWorkPaths.IsPortableConfig())
         {
-            var portable = Path.Combine(AppPaths.ExeDirectory, AppPaths.AppFolderName);
+            var portable = AppPaths.OwnConfigRoot;
             files.Add(Path.Combine(portable, FileName));
             files.Add(Path.Combine(portable, "service", FileName));
         }
