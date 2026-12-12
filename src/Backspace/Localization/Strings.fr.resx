@@ -3576,9 +3576,6 @@
   <data name="Code_Backups_TheStopRequestCouldNot" xml:space="preserve">
     <value>La demande d’arrêt n’a pas pu être confirmée. La sauvegarde tourne peut-être encore ; réessayez Arrêter.</value>
   </data>
-  <data name="Code_Backups_AllActivity" xml:space="preserve">
-    <value>Toute l’activité</value>
-  </data>
   <data name="Code_Backups_RestoreCheck" xml:space="preserve">
     <value>Test de restauration</value>
   </data>

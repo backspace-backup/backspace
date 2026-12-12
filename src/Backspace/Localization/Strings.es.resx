@@ -3576,9 +3576,6 @@
   <data name="Code_Backups_TheStopRequestCouldNot" xml:space="preserve">
     <value>No se pudo confirmar la solicitud de detención. Puede que la copia siga en marcha; pulse Detener de nuevo.</value>
   </data>
-  <data name="Code_Backups_AllActivity" xml:space="preserve">
-    <value>Toda la actividad</value>
-  </data>
   <data name="Code_Backups_RestoreCheck" xml:space="preserve">
     <value>Prueba de restauración</value>
   </data>

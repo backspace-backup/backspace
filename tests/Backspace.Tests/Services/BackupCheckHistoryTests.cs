@@ -116,6 +116,24 @@ public sealed class BackupCheckHistoryTests
         vm.SelectedFilter = "Checks"; Assert.Equal(check.Id, Assert.Single(vm.Rows).RunId);
         vm.SelectedFilter = "All activity"; Assert.Equal(new[] { check.Id, run.Id }, vm.Rows.Select(r => r.RunId));
     }
+    [Fact] public void Reading_the_same_history_again_keeps_the_rows_and_a_new_run_replaces_them()
+    {
+        // The window reads the history again whenever it may have changed; a
+        // row being clicked must not be replaced when nothing did (E53 on
+        // GitHub, 12 December 2026).
+        var b = Backup();
+        var run = new RunRecord { BackupId = b.Id, Kind = RunKind.Backup, StartedUtc = Now.AddHours(-2), EndedUtc = Now.AddHours(-1), Status = BackupRunStatus.Success };
+        var vm = new BackupHistoryViewModel(b, new[] { run }, false);
+        var row = Assert.Single(vm.Rows);
+        var changes = 0;
+        vm.Rows.CollectionChanged += (_, _) => changes++;
+        vm.UpdateRuns(new[] { new RunRecord { Id = run.Id, BackupId = b.Id, Kind = RunKind.Backup, StartedUtc = run.StartedUtc, EndedUtc = run.EndedUtc, Status = BackupRunStatus.Success } });
+        Assert.Equal(0, changes);
+        Assert.Same(row, Assert.Single(vm.Rows));
+        var later = new RunRecord { BackupId = b.Id, Kind = RunKind.Backup, StartedUtc = Now.AddMinutes(-30), EndedUtc = Now.AddMinutes(-20), Status = BackupRunStatus.Success };
+        vm.UpdateRuns(new[] { run, later });
+        Assert.Equal(new[] { later.Id, run.Id }, vm.Rows.Select(r => r.RunId));
+    }
     [Fact] public void Cancelled_retry_does_not_clear_failure_and_legacy_scope_is_not_invented()
     {
         var b = Backup();

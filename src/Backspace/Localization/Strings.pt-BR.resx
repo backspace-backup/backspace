@@ -3576,9 +3576,6 @@
   <data name="Code_Backups_TheStopRequestCouldNot" xml:space="preserve">
     <value>Não foi possível confirmar o pedido de parada. O backup pode ainda estar rodando; tente Parar de novo.</value>
   </data>
-  <data name="Code_Backups_AllActivity" xml:space="preserve">
-    <value>Toda a atividade</value>
-  </data>
   <data name="Code_Backups_RestoreCheck" xml:space="preserve">
     <value>Teste de restauração</value>
   </data>

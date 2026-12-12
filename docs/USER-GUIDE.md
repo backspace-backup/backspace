@@ -898,7 +898,9 @@ and "Running". A restore check is listed once, as its check. A run of the
 background service, picked while it runs, shows that run's own output, and the
 header names it ("local_d · Restore check … (2 of 2)"). **Open live log** in a
 backup's Activity picks its running run, even while Activity & logs showed
-another backup.
+another backup. While you read the newest run or the live output, a run that
+ends is picked as it ends; a run you opened from Activity or picked further
+down the list stays shown, and the new one is listed above it.
 
 Each check and cleanup keeps a log: where it starts, its steps with their
 progress (a line at each step and each further tenth), what it met (a lock

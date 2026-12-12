@@ -58,11 +58,29 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         Assert.Single(((BackupHistoryViewModel)history.DataContext!).Rows);
         ctx.Snapshot(history, "backup-run-history", "The actual History button opens this backup's dated run list, newest first.");
         var backupRunId = ((BackupHistoryViewModel)history.DataContext!).Rows.Single().RunId;
-        Click(history, () => FindButton(history, "Open log")); await ctx.Driver.PumpAsync(200);
-        // Activity loads its list in the background: on GitHub's Macs the
-        // run was selected after more than 200 ms (another run showed first).
-        ctx.Driver.WaitFor(() => mainVm.Logs.SelectedRun?.Id == backupRunId, 10_000);
-        Assert.Equal(backupRunId, mainVm.Logs.SelectedRun?.Id);
+        // What asked for which run, so a failure on GitHub names its cause.
+        var asked = new System.Collections.Generic.List<string>();
+        void Asked(string b, string r) => asked.Add(r);
+        AppNavigator.RunDetailsRequested += Asked;
+        var selections = new System.Collections.Generic.List<string>();
+        void Selected(object? s, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(LogsViewModel.SelectedRun) or nameof(LogsViewModel.SelectedBackup))
+                selections.Add(e.PropertyName + "=" + (e.PropertyName == nameof(LogsViewModel.SelectedRun) ? Describe(mainVm.Logs.SelectedRun) : mainVm.Logs.SelectedBackup)
+                    + " via " + string.Join(" < ", new System.Diagnostics.StackTrace().GetFrames().Select(f => f.GetMethod()).Where(m => m?.DeclaringType?.Namespace?.StartsWith("Backspace", StringComparison.Ordinal) == true && m.DeclaringType != typeof(E53_CheckHistoryAndAutomaticRestore)).Take(4).Select(m => m!.DeclaringType!.Name + "." + m.Name)));
+        }
+        mainVm.Logs.PropertyChanged += Selected;
+        try
+        {
+            Click(history, () => FindButton(history, "Open log")); await ctx.Driver.PumpAsync(200);
+            // Activity loads its list in the background: on GitHub's Macs the
+            // run was selected after more than 200 ms (another run showed first).
+            ctx.Driver.WaitFor(() => mainVm.Logs.SelectedRun?.Id == backupRunId, 10_000);
+        }
+        finally { AppNavigator.RunDetailsRequested -= Asked; mainVm.Logs.PropertyChanged -= Selected; }
+        Assert.True(backupRunId == mainVm.Logs.SelectedRun?.Id,
+            $"Open log asked for {string.Join(", ", asked)}; wanted {backupRunId}; shown {Describe(mainVm.Logs.SelectedRun)}. Listed: "
+            + string.Join("; ", mainVm.Logs.History.Select(Describe)) + ". Selection changes: " + string.Join(" | ", selections));
         AppNavigator.Go(NavItem.Backups); await ctx.Driver.PumpAsync(200);
         Click(main, () => FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
         history = main.OwnedWindows.OfType<BackupHistoryWindow>().Single();
@@ -203,6 +221,8 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         ctx.Snapshot(main, "cancelled-check-keeps-banner-honest", "After cancelling a real comparison, both the backup card and the overall banner require attention. The earlier successful backup and full comparison are still saved, but do not turn this incomplete check green.");
         ctx.Report.RecordNote("Scope and limits", "Real encrypted local repository, real scheduled-check coordinator and after-backup path, actual history and options controls in headless Avalonia. Failed comparison, shallower success, full passing retry, and external cancellation checked. No Windows task registration, reboot, Credential Manager access or live cloud account used.");
     }
+    private static string Describe(RunRecord? r) => r is null ? "none"
+        : $"{r.Id} {r.Kind}{(r.CheckKind is { } k ? "/" + k : "")} {r.Status} {r.StartedUtc:HH:mm:ss.fff}{(r.TriggeredAutomatically ? " auto" : "")}";
     private static Button FindButton(Window window, string text) => window.GetVisualDescendants().OfType<Button>()
         .Single(b => b.IsEffectivelyVisible && (b.Content is string label ? label
             : string.Join(" ", b.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text))) == text);
