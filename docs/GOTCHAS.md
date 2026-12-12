@@ -433,6 +433,18 @@ Sharp edges:
 We bind it to plain `int` properties and rely on default numeric
 conversion. Works in practice; wrap in a converter if it ever throws.
 
+## A shadow copy's root and Directory.Exists (U382)
+
+`Directory.Exists(@"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy3\")` is always
+false: .NET drops the final backslash, and without it the path names the device,
+never a folder. The shared shadow copies checked a copy was still there this way,
+so every copy looked gone and two backups started together each made their own;
+only the installed-service test on GitHub, with real shadow copies in the real
+service, showed it (the unit tests' stand-in copies answer for themselves).
+Check such a root with `ShadowCopyHolder.RootExists` (GetFileAttributesW, backslash
+kept). The same holds for any `\\?\GLOBALROOT\Device\…` volume root, the
+ordinary drives' too.
+
 ## Literal brackets in restore selections on Windows
 
 Restic's include matcher runs Go's `path/filepath.Match`. On Windows
