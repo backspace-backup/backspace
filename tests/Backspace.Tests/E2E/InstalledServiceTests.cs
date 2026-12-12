@@ -131,6 +131,47 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
                 && s.State is not ("starting" or "running" or "stopping"), TimeSpan.FromMinutes(3), deadline.Token);
             output.WriteLine($"Cleanup: {cleanup.State} · {cleanup.Progress!.Result!.Status} · {cleanup.Progress.Result.Summary}");
             Assert.Null(monitor.Error);
+
+            // U382: two backups of the same drive started together, with
+            // shadow copies, read one that the service made and removed.
+            var sharedStart = DateTime.UtcNow;
+            var pair = Enumerable.Range(1, 2).Select(n =>
+            {
+                var folder = Path.Combine(work, $"shared-source-{n}");
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "notes.txt"), $"backup {n}");
+                var to = new Destination { Name = $"Shared drive {n}", Kind = DestinationKind.LocalFolder, PathOrSubpath = Path.Combine(work, $"shared-repo-{n}") };
+                return (Backup: new Backup
+                {
+                    Name = $"shared shadow copy {n}", UseVss = true, AbortOnMeteredNetwork = false,
+                    SourcePaths = { folder }, Targets = { new() { DestinationId = to.Id } },
+                }, Destination: to);
+            }).ToArray();
+            store.Update(c => { foreach (var (b, d) in pair) { c.Backups.Add(b); c.Destinations.Add(d); } });
+            var copiesBefore = ShadowCopyIds();
+            var started = await Task.WhenAll(pair.Select(p => ServiceCommandLineRun.TryRunFromDesktopAsync(root, p.Backup, deadline.Token)));
+            Assert.All(started, Assert.True);
+            foreach (var (b, _) in pair)
+            {
+                var done = await WaitForAsync(monitor, b.Id, s => s.Progress?.Result is not null
+                    && s.State is not ("starting" or "running" or "stopping"), TimeSpan.FromMinutes(10), deadline.Token);
+                output.WriteLine($"{b.Name}: {done.Progress!.Result!.Status} · {done.Progress.Result.Summary}");
+                Assert.Equal(BackupRunStatus.Success, done.Progress.Result.Status);
+            }
+            var lines = Directory.EnumerateFiles(config, "*", SearchOption.AllDirectories)
+                .Where(f => File.GetLastWriteTimeUtc(f) >= sharedStart)
+                .SelectMany(f => { try { return File.ReadAllLines(f); } catch (IOException) { return []; } })
+                .Where(l => l.Contains("[setup] Shadow copy of") || l.Contains("[setup] No shared shadow copy"))
+                .Distinct().ToArray();
+            foreach (var line in lines) output.WriteLine(line);
+            Assert.DoesNotContain(lines, l => l.Contains("No shared shadow copy"));
+            Assert.Contains(lines, l => l.Contains("backups starting in the next"));
+            Assert.Contains(lines, l => l.Contains("read by both"));
+            // Removed once both were done (the holder lets it go within moments).
+            var waitedForRemoval = System.Diagnostics.Stopwatch.StartNew();
+            while (ShadowCopyIds().Except(copiesBefore).Any() && waitedForRemoval.Elapsed < TimeSpan.FromMinutes(2))
+                await Task.Delay(1000, deadline.Token);
+            Assert.Empty(ShadowCopyIds().Except(copiesBefore));
         }
         finally
         {
@@ -156,6 +197,18 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             await Task.Delay(250, token);
         }
         throw new TimeoutException($"The service's activity did not reach the expected state; last: {last?.State} {last?.Progress?.Percent} {monitor.Error}");
+    }
+
+    /// <summary>The shadow copies on this computer, as vssadmin lists them.</summary>
+    private static string[] ShadowCopyIds()
+    {
+        var start = new ProcessStartInfo("vssadmin") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
+        start.ArgumentList.Add("list");
+        start.ArgumentList.Add("shadows");
+        using var process = Process.Start(start)!;
+        var text = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return System.Text.RegularExpressions.Regex.Matches(text, @"HarddiskVolumeShadowCopy\d+").Select(m => m.Value).Distinct().ToArray();
     }
 
     private void RunCopy(string root, string[] args)

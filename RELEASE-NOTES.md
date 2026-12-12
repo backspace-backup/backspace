@@ -1,4 +1,12 @@
-## What's new in 1.6.8
+## What's new in 1.7.0
+
+- **Commands for scripts and AI agents.** `Backspace --status`, `--backups`, `--history`, `--snapshots`, `--restore`, `--add-destination` and `--add-backup` each print one JSON answer, so a script or an AI agent can set up and look after your backups. Passwords are read from standard input, never from the file or the command line. The user guide's "For scripts and AI agents" has the details.
+- **Cloud destinations can be added by a command too.** For Google Drive, OneDrive and Dropbox, Backspace hands the sign-in address to the program that asked, which opens it or shows it to you; you sign in in a browser on the same computer, and the destination is added once the account is checked.
+- **Backups that start together share one shadow copy.** When backups of the same drive start within 5 minutes of each other, Windows makes one shadow copy that they all read, instead of one each: less waiting, and less risk of Windows deleting a copy because the disk is busy. The log says when a backup reads a shared copy. On Linux and macOS, backups starting together share one file-system snapshot the same way.
+- **The window no longer freezes while a backup saves its history.** It reads its own copy of the history, so a large history being written no longer stops the window for a moment.
+- **A backup that ends with a warning keeps the reason.** Its history, its email and the commands say why (for example no shadow copy without administrator access), instead of only "Warning".
+
+### From 1.6.8
 
 - **While a backup runs, the banner keeps its last result.** A backup that finished with warnings stays a warning until its new run ends, instead of dropping out of the banner, which then said "All 2 backups are healthy" of 3. **Last successful run** is the last run that succeeded, never "now" for one still running.
 - **A check that failed once no longer keeps a backup red for good.** If a check you ran by hand (for example a restore check of every file) failed, the backup turns green again once every check it runs on its schedule has passed since. Until then it stays red, and the hover on Backup health still mentions the earlier failure.

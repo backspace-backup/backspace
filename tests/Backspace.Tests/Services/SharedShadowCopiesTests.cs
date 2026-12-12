@@ -337,7 +337,7 @@ public sealed class SharedShadowCopiesTests
             device = device[..device.IndexOf(@"\", device.IndexOf("HarddiskVolumeShadowCopy", StringComparison.Ordinal), StringComparison.Ordinal)];
             Assert.Contains("second: True " + device, log);
             var id = MaintenanceRecords.RememberedSnapshot(rig.PlanId)!;
-            Assert.Equal("as it was", (await rig.ResticAsync("dump", id, rig.Source + @"\notes.txt")).Output.TrimEnd('\r', '\n'));
+            Assert.Equal("as it was", (await rig.ResticAsync("dump", id, "/" + rig.Source[0] + rig.Source[2..].Replace('\\', '/') + "/notes.txt")).Output.TrimEnd('\r', '\n'));
             var snapshot = JsonDocument.Parse((await rig.ResticAsync("snapshots", "--json", id)).Output).RootElement[0];
             Assert.Equal(new[] { rig.Source.TrimEnd('\\') }, snapshot.GetProperty("paths").EnumerateArray().Select(p => p.GetString()).ToArray());
             // Let go by the last backup reading it: the holder ends and Windows removes it.
