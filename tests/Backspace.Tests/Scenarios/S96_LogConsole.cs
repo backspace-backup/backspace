@@ -484,7 +484,9 @@ public sealed class S96_LogConsole : ScenarioBase
             // ---- 100,000 lines: virtualized, smooth ----
             vm.ShowTimestamps = false;
             var watch = Stopwatch.StartNew();
-            vm.SelectedRun = vm.History.Single(r => r.Id == bigRun.Id);
+            var listedBig = vm.History.SingleOrDefault(r => r.Id == bigRun.Id);
+            Assert.True(listedBig is not null, $"The 100,000-line run is not listed for «{vm.SelectedBackup}»: " + string.Join("; ", vm.History.Select(r => $"{r.BackupName} {r.Kind} {r.Status} {r.Summary}")));
+            vm.SelectedRun = listedBig;
             Assert.True(ctx.Driver.WaitFor(() => vm.DisplayLines.Count > 100_000, 20_000), "The 100,000-line log did not load.");
             await ctx.Driver.PumpAsync(50);
             var loaded = watch.Elapsed;

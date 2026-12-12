@@ -3576,9 +3576,6 @@
   <data name="Code_Backups_TheStopRequestCouldNot" xml:space="preserve">
     <value>Impossibile confermare la richiesta di arresto. Il backup potrebbe essere ancora in corso; riprova Ferma.</value>
   </data>
-  <data name="Code_Backups_AllActivity" xml:space="preserve">
-    <value>Tutta l’attività</value>
-  </data>
   <data name="Code_Backups_RestoreCheck" xml:space="preserve">
     <value>Prova di ripristino</value>
   </data>

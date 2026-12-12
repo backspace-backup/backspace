@@ -592,10 +592,34 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         }
     });
 
+    /// <summary>Whether the reader is following the newest activity rather
+    /// than reading a run they chose: live output, the running entry, or
+    /// the newest run listed before <paramref name="newStartedUtc"/>. A run
+    /// opened from History or a notification, or picked further down the
+    /// list, is never replaced by a run that ends later (CI, 12 December
+    /// 2026: a check finishing moved "Open log" off the backup run).</summary>
+    private bool FollowingLatest(DateTime newStartedUtc)
+    {
+        if (_wantedRunId is not null) return false;
+        if (SelectedRun is null or { Status: BackupRunStatus.Running, EndedUtc: null }) return true;
+        foreach (var r in History)
+        {
+            if (ReferenceEquals(r, SelectedRun) || r.Id == SelectedRun.Id) return true;
+            if (r.StartedUtc < newStartedUtc && r is not { Status: BackupRunStatus.Running, EndedUtc: null }) return false;
+        }
+        return true;
+    }
+
     private void OnLogStoreRunAppended(RunRecord record)
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
+            if (!FollowingLatest(record.StartedUtc))
+            {
+                // Listed, but the run being read stays selected.
+                if (string.Equals(SelectedBackup, record.BackupName, StringComparison.Ordinal)) ReloadHistoryForSelected();
+                return;
+            }
             // Auto-flip SelectedBackup to whichever backup the new
             // record belongs to and select the freshly-persisted
             // entry — same UX pattern as backup runs (the user
@@ -895,7 +919,12 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            // Switch to the just-finished backup unconditionally so
+            if (!FollowingLatest(record.StartedUtc))
+            {
+                if (string.Equals(SelectedBackup, record.BackupName, System.StringComparison.Ordinal)) ReloadHistoryForSelected();
+                return;
+            }
+            // Switch to the just-finished backup so
             // the user navigating to the Logs tab AFTER a run sees
             // its persisted log without having to manually pick the
             // backup. The user reported: "I have to reselect the

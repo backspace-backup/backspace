@@ -386,8 +386,21 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
             await Task.Delay(400, ct);
             Interlocked.Decrement(ref cleaning);
         };
-        var results = await Task.WhenAll(rig.Orchestrator.RunBackupAsync(a, CancellationToken.None),
-            rig.Orchestrator.RunBackupAsync(b, CancellationToken.None)).WaitAsync(Patience);
+        RunRecord[] results;
+        try
+        {
+            results = await Task.WhenAll(rig.Orchestrator.RunBackupAsync(a, CancellationToken.None),
+                rig.Orchestrator.RunBackupAsync(b, CancellationToken.None)).WaitAsync(Patience);
+        }
+        catch (TimeoutException)
+        {
+            // Once on GitHub's Mac (12 December 2026): say what each waited for.
+            var totals = string.Join(", ", Enumerable.Range(0, 4).Select(s => $"total {s}: {CrossProcessGate.Holders.Read(RepositoryAccess.TotalName(s)) ?? "free"}"));
+            Assert.Fail($"Not done in {Patience.TotalSeconds:0}s. In backup: {inBackup}, cleaning: {cleaning}. Waited: "
+                + string.Join("; ", rig.Queued.Select(q => (q.Id == a.Id ? "A" : q.Id == b.Id ? "B" : q.Id) + " «" + q.Reason + "»"))
+                + $". {totals}. Engine: " + string.Join(", ", rig.Engine.Calls));
+            throw;
+        }
         Assert.All(results, r => Assert.Equal(BackupRunStatus.Success, r.Status));
         Assert.True(bothRunning.Task.IsCompleted, "Both backups were in their backup phase at the same time.");
         Assert.Equal(1, peakCleaning);

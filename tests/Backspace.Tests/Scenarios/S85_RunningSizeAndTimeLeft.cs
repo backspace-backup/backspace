@@ -68,6 +68,11 @@ public sealed class S85_RunningSizeAndTimeLeft : ScenarioBase
         // to apply the reported lines (10 December 2026).
         ctx.Driver.WaitFor(() => source.SizeLabel == "190 GB", 10_000);
         Assert.Equal("190 GB", source.SizeLabel);
+        // A settings change during the run keeps the size it counted (on a
+        // busy GitHub Linux machine one put "167 GB" back, 12 December 2026).
+        ServiceLocator.Config.Update(cfg => cfg.Backups.Single(b => b.Id == backup.Id).SourceLastSizeBytes[drive] = 179_000_000_000);
+        await ctx.Driver.PumpAsync(300);
+        Assert.Equal("190 GB", card.Sources.Single().SizeLabel);
         Assert.Equal("Size counted by the backup in progress.", source.SizeTooltip);
         Assert.Contains("(172 of 190 GB)", card.ProgressDetail);
         Assert.Contains("about 1h", card.ProgressDetail);

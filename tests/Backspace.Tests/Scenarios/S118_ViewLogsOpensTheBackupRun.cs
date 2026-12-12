@@ -96,5 +96,22 @@ public sealed class S118_ViewLogsOpensTheBackupRun : ScenarioBase
         await ctx.Driver.PumpAsync(300);
         ctx.Snapshot(host, "backup-run-opened",
             "Activity & logs after View logs: local_c's backup of 2 hours ago (with warnings) is selected, not the restore check that ran after it.");
+
+        // Another run ending while that log is read is listed, and the
+        // backup run stays selected (seen on GitHub, E53, 12 December 2026).
+        var later = new RunRecord { BackupId = localC.Id, BackupName = localC.Name, Kind = RunKind.Check, CheckKind = CheckKind.Structure,
+            StartedUtc = now.AddMinutes(-2), EndedUtc = now.AddMinutes(-1), Status = BackupRunStatus.Success, Summary = "Backup records intact." };
+        ServiceLocator.Logs.AppendRun(later);
+        await ctx.Driver.PumpAsync(300);
+        Assert.Contains(main.Logs.History, r => r.Id == later.Id);
+        Assert.Equal(backupRun.Id, main.Logs.SelectedRun?.Id);
+
+        // Reading the newest run instead, the next one to end is followed.
+        main.Logs.SelectedRun = main.Logs.History.First(r => r.Id == later.Id);
+        var next = new RunRecord { BackupId = localC.Id, BackupName = localC.Name, Kind = RunKind.Check, CheckKind = CheckKind.Structure,
+            StartedUtc = now.AddSeconds(-30), EndedUtc = now, Status = BackupRunStatus.Success, Summary = "Backup records intact." };
+        ServiceLocator.Logs.AppendRun(next);
+        await ctx.Driver.PumpAsync(300);
+        Assert.Equal(next.Id, main.Logs.SelectedRun?.Id);
     }
 }

@@ -3576,9 +3576,6 @@
   <data name="Code_Backups_TheStopRequestCouldNot" xml:space="preserve">
     <value>The stop request could not be confirmed. The backup may still be running; try Stop again.</value>
   </data>
-  <data name="Code_Backups_AllActivity" xml:space="preserve">
-    <value>All activity</value>
-  </data>
   <data name="Code_Backups_RestoreCheck" xml:space="preserve">
     <value>Restore check</value>
   </data>

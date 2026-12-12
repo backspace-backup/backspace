@@ -42,18 +42,24 @@ public sealed partial class BackupHistoryViewModel : ObservableObject
 
     private void Refresh()
     {
-        Rows.Clear();
-        if (_live is not null) Rows.Add(_live);
+        var rows = new List<BackupHistoryRow>();
+        if (_live is not null) rows.Add(_live);
         if (SelectedFilter == "Checks")
             foreach (var entry in BackupCheckHistory.Entries(_backup, _runs))
-                Rows.Add(new(entry.RunId, _backup.Id, entry.When, entry.Status, entry.Scope, entry.Summary,
+                rows.Add(new(entry.RunId, _backup.Id, entry.When, entry.Status, entry.Scope, entry.Summary,
                     HasLog(_byId.GetValueOrDefault(entry.RunId))));
         else
             // A restore check run as a check is one row: its check (U232).
             foreach (var run in LogsViewModel.WithoutFoldedRestoreRecords(_runs).Where(r => r.BackupId == _backup.Id && (SelectedFilter == "All activity" || r.Kind == RunKind.Backup)).OrderByDescending(r => r.StartedUtc))
-                Rows.Add(new(run.Id, _backup.Id, run.StartedUtc, run.Status,
+                rows.Add(new(run.Id, _backup.Id, run.StartedUtc, run.Status,
                     run.Kind switch { RunKind.TestRestore => run.TriggeredAutomatically ? Tr.Get("Code_History_AutomaticRestoreCheck") : Tr.Get("Code_History_RestoreCheck"), RunKind.Check => run.CheckKind is { } check ? BackupCheck.Name(check) : Tr.Get("Code_History_RepositoryCheck"), RunKind.Prune => Tr.Get("Code_History_Cleanup"), _ => run.Kind.ToString() }, run.Summary,
                     HasLog(run)) { Added = Added(run), CanShowChanges = run.Kind == RunKind.Backup && run.Status is BackupRunStatus.Success or BackupRunStatus.Warning });
+        // The history is read again whenever it may have changed: the same
+        // rows stay, so a button being clicked is not replaced under the
+        // pointer (E53 on GitHub, 12 December 2026).
+        if (rows.SequenceEqual(Rows)) return;
+        Rows.Clear();
+        foreach (var row in rows) Rows.Add(row);
         OnPropertyChanged(nameof(IsEmpty));
     }
     /// <summary>The backup and the run a row stands for, to show what it added (U143).</summary>

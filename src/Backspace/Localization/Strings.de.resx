@@ -3576,9 +3576,6 @@
   <data name="Code_Backups_TheStopRequestCouldNot" xml:space="preserve">
     <value>Die Stopp-Anforderung konnte nicht bestätigt werden. Das Backup läuft evtl. noch; versuchen Sie Stoppen erneut.</value>
   </data>
-  <data name="Code_Backups_AllActivity" xml:space="preserve">
-    <value>Alle Aktivitäten</value>
-  </data>
   <data name="Code_Backups_RestoreCheck" xml:space="preserve">
     <value>Wiederherstellungstest</value>
   </data>

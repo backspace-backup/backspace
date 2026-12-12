@@ -1085,7 +1085,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         {
             var runs = await Task.Run(() => _logs.LoadTimelineByBackupId(card.Id));
             var history = new BackupHistoryViewModel(card.Snapshot, runs, checks);
-            if (all) history.SelectedFilter = Tr.Get("Code_Backups_AllActivity");
+            // The filter's own value: the list shows it in the chosen language.
+            if (all) history.SelectedFilter = "All activity";
             void Updated(string id)
             {
                 if (id == card.Id) OnUiThread(() => history.UpdateRuns(_logs.LoadTimelineByBackupId(id)));

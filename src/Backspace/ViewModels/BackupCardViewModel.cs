@@ -814,13 +814,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // immediately. SourceLine.SizeLabel uses HumanSize formatting
         // — empty string when no size has been captured yet so the
         // BackupCard doesn't render "(0 B)" for never-run backups.
-        foreach (var line in Sources)
-        {
-            if (b.SourceLastSizeBytes.TryGetValue(line.Path, out var bytes) && bytes > 0) line.ShowMeasured(bytes);
-            // A backup the background service ran keeps its size there.
-            else if (ServiceMeasuredSizes.For(b.Id, line.Path) is > 0 and var measured) line.ShowMeasured(measured);
-            else line.ShowEstimate(SourceSizeRules.For(b));
-        }
+        ApplySourceSizes(b);
 
         // Destinations column. Each pill carries the class kind so the
         // pill view can bind the per-kind icon, AND the destination id
@@ -1283,6 +1277,21 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// <summary>Set while the background service cannot be reached during this card's run.</summary>
     private string? _serviceError;
 
+    private void ApplySourceSizes(Backup b)
+    {
+        foreach (var line in Sources)
+        {
+            // The size this run counted stays until the run ends: a settings
+            // change meanwhile put the last backup's size back (S85 on
+            // GitHub, 12 December 2026).
+            if (IsRunning && line.ShowsCounted) continue;
+            if (b.SourceLastSizeBytes.TryGetValue(line.Path, out var bytes) && bytes > 0) line.ShowMeasured(bytes);
+            // A backup the background service ran keeps its size there.
+            else if (ServiceMeasuredSizes.For(b.Id, line.Path) is > 0 and var measured) line.ShowMeasured(measured);
+            else line.ShowEstimate(SourceSizeRules.For(b));
+        }
+    }
+
     public void Apply(RunRecord r)
     {
         if (r.BackupId != Id || r.EndedUtc is null || r.EndedUtc < r.StartedUtc
@@ -1299,7 +1308,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // the next ApplyProgressSnapshot would briefly re-surface the
         // old phase before the orchestrator emits its first marker).
         CurrentPhaseLabel = "";
-        foreach (var s in Sources) { s.PercentComplete = 0; s.IsRunning = false; s.Detail = ""; }
+        foreach (var s in Sources) { s.PercentComplete = 0; s.IsRunning = false; s.Detail = ""; s.ShowsCounted = false; }
+        // The counted size gives way to the one this run saved, if any.
+        ApplySourceSizes(Snapshot);
         foreach (var d in Destinations) d.PercentComplete = 0;
         // The backup's checks may already have started (U183).
         if (_progressHandler is not null) ApplyCheckActivity(ServiceLocator.Progress.Snapshot(Id));
@@ -1349,7 +1360,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             CurrentPhaseLabel = "";
             ProgressDetail = "";
             WholeDetail = "";
-            foreach (var s in Sources) { s.PercentComplete = 0; s.IsRunning = false; s.Detail = ""; }
+            var counted = Sources.Any(x => x.ShowsCounted);
+            foreach (var s in Sources) { s.PercentComplete = 0; s.IsRunning = false; s.Detail = ""; s.ShowsCounted = false; }
+            if (counted) ApplySourceSizes(Snapshot);
             foreach (var d in Destinations) d.PercentComplete = 0;
             return;
         }
@@ -1913,6 +1926,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
 
         private bool _measured;
         private bool _estimating;
+        /// <summary>Shows the size the running backup counted.</summary>
+        public bool ShowsCounted { get; set; }
 
         public void ShowMeasured(long bytes)
         {
@@ -1929,6 +1944,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         {
             if (BackupLiveProgress.CountedTotal(detail) is not { } total || total == SizeLabel) return;
             _measured = true;
+            ShowsCounted = true;
             SizeLabel = total;
             SizeTooltip = Tr.Get("Code_BackupCard_SizeCountedByTheBackup");
         }

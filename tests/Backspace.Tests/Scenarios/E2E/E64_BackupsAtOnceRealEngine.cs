@@ -89,9 +89,22 @@ public sealed class E64_BackupsAtOnceRealEngine : BackupE2EBase
             first.RunQueuedReasonChanged += (_, r) => { if (r.Length > 0) reasons.Enqueue("A: " + r); };
             second.RunQueuedReasonChanged += (_, r) => { if (r.Length > 0) reasons.Enqueue("B: " + r); };
 
-            var both = await Task.WhenAll(
+            var runs = Task.WhenAll(
                 Task.Run(() => first.RunBackupAsync(a, CancellationToken.None)),
-                Task.Run(() => second.RunBackupAsync(b, CancellationToken.None))).WaitAsync(TimeSpan.FromMinutes(8));
+                Task.Run(() => second.RunBackupAsync(b, CancellationToken.None)));
+            RunRecord[] both;
+            try { both = await runs.WaitAsync(TimeSpan.FromMinutes(8)); }
+            catch (TimeoutException)
+            {
+                // Once on GitHub's Mac (d10c0ab3, 12 December 2026): say where each stood.
+                var gate = BackupOrchestrator.MutexNameForDestination(shared.Id, "default");
+                Assert.Fail("Not done in 8 min. Phases: " + string.Join(", ", phases.Select(p => $"{p.Key} {p.Value.Start:HH:mm:ss}-{p.Value.End:HH:mm:ss}"))
+                    + ". Waited: " + string.Join(" / ", reasons) + ". Forgets: " + string.Join(",", forgets)
+                    + ". Destination: " + CrossProcessGate.Holders.Describe(gate, BackupLimits.Maximum)
+                    + ", setup " + (CrossProcessGate.Holders.Read(RepositoryAccess.SetupName(gate)) ?? "free")
+                    + ", totals " + string.Join(",", Enumerable.Range(0, 2).Select(s => CrossProcessGate.Holders.Read(RepositoryAccess.TotalName(s)) ?? "free")));
+                throw;
+            }
             foreach (var r in both)
                 Assert.True(r.Status == BackupRunStatus.Success, $"{r.BackupName} ended {r.Status}: {r.Summary} {string.Join(" | ", r.Errors)}");
             var pa = phases["A"]; var pb = phases["B"];
