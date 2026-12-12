@@ -53,6 +53,21 @@ public static class Tr
         return CultureInfo.GetCultureInfo("en");
     }
 
+    /// <summary>The computer's own language, as it was before <see cref="Use"/>.</summary>
+    public static CultureInfo Computer { get; private set; } = CultureInfo.CurrentUICulture;
+
+    /// <summary>Shows the window in <paramref name="chosen"/> (empty: the
+    /// computer's language) from now on. Called once as the window starts:
+    /// layouts read their texts when they are made. Numbers and dates keep
+    /// the computer's format.</summary>
+    public static CultureInfo Use(string? chosen)
+    {
+        var culture = Choose(chosen, Computer);
+        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        CultureInfo.CurrentUICulture = culture;
+        return culture;
+    }
+
     /// <summary>The text for <paramref name="key"/>.</summary>
     public static string Get(string key)
     {

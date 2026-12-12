@@ -29,6 +29,10 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 
     // System first so the default sits at the top of the dropdown.
     public AppTheme[] AvailableThemes { get; } = new[] { AppTheme.System, AppTheme.Light, AppTheme.Dark };
+    /// <summary>The computer's language first, then each language in its own name (P011).</summary>
+    public LanguageChoice[] AvailableLanguages { get; } =
+        new[] { new LanguageChoice("", Localization.Tr.Get("Code_SettingsView_LanguageSystem")) }
+            .Concat(Localization.Tr.Languages.Select(l => new LanguageChoice(l.Code, l.Name))).ToArray();
     public AccentColor[] AvailableAccents { get; } =
         new[] { AccentColor.Ocean, AccentColor.Emerald, AccentColor.Plum, AccentColor.Graphite, AccentColor.Terracotta };
     public MailProvider[] AvailableMailProviders { get; } =
@@ -179,6 +183,13 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     // ---- appearance ----
     [ObservableProperty] private AppTheme _theme;
     [ObservableProperty] private AccentColor _accent;
+    [ObservableProperty] private LanguageChoice? _language;
+
+    partial void OnLanguageChanged(LanguageChoice? value)
+    {
+        if (_suspendAutoSave || _disposed || value is null) return;
+        Persist(cfg => cfg.Preferences.Language = value.Code);
+    }
 
     partial void OnThemeChanged(AppTheme value)
     {
@@ -804,6 +815,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         var cfg = ServiceLocator.Config.Current;
         Theme = cfg.Preferences.Theme;
         Accent = cfg.Preferences.Accent;
+        Language = AvailableLanguages.FirstOrDefault(l => string.Equals(l.Code, cfg.Preferences.Language, StringComparison.OrdinalIgnoreCase)) ?? AvailableLanguages[0];
         MinimizeToTrayOnClose = cfg.Preferences.MinimizeToTrayOnClose;
         StartAtSignIn = cfg.Preferences.StartAtSignIn;
         RightClickRestore = ShellIntegrationService.IsInstalled(); // What the system has (U349).
@@ -1180,4 +1192,11 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             AppLogger.For<SettingsViewModel>().Warning(ex, "Open URL failed: {Url}", url);
         }
     }
+}
+
+/// <summary>A language in Settings > Appearance (P011): its code (empty: the
+/// computer's language) and the name the list shows.</summary>
+public sealed record LanguageChoice(string Code, string Name)
+{
+    public override string ToString() => Name;
 }

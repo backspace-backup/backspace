@@ -184,6 +184,11 @@ public sealed class AppPreferences
 
     public AccentColor Accent { get; set; } = AccentColor.Ocean;
 
+    /// <summary>The window's language (P011): empty follows the computer's,
+    /// else one of <see cref="Backspace.Localization.Tr.Languages"/>' codes.
+    /// Used from the next start.</summary>
+    public string Language { get; set; } = "";
+
     /// <summary>If false, app starts minimized to the tray on launch.</summary>
     public bool OpenToMainWindow { get; set; } = true;
 

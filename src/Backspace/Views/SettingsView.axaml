@@ -94,8 +94,8 @@
         </Expander>
       </Border>
 
-      <!-- Appearance — expanded by default; the two most-touched
-           controls (Theme, Accent) live here so the user sees them
+      <!-- Appearance — expanded by default; the most-touched
+           controls (Theme, Accent, Language) live here so the user sees them
            on first open without clicking. -->
       <Border Classes="settings-card">
         <Expander Classes="settings" IsExpanded="True">
@@ -108,7 +108,7 @@
           </StackPanel>
         </Expander.Header>
         <StackPanel Spacing="18" Margin="0,8,0,0">
-          <Grid ColumnDefinitions="*,22,*">
+          <Grid ColumnDefinitions="*,22,*,22,*">
             <StackPanel Grid.Column="0" Spacing="6">
               <TextBlock Classes="label-caps" Text="{l:Tr SettingsView_Theme}"/>
               <ComboBox ItemsSource="{Binding AvailableThemes}"
@@ -124,6 +124,15 @@
                         HorizontalAlignment="Stretch"/>
               <TextBlock Classes="helper"
                          Text="{l:Tr SettingsView_AppliesToPrimaryButtonsThe}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="4" Spacing="6">
+              <TextBlock Classes="label-caps" Text="{l:Tr SettingsView_Language}"/>
+              <ComboBox x:Name="LanguageChoice"
+                        ItemsSource="{Binding AvailableLanguages}"
+                        SelectedItem="{Binding Language}"
+                        HorizontalAlignment="Stretch"/>
+              <TextBlock Classes="helper"
+                         Text="{l:Tr SettingsView_SystemFollowsThisComputersLanguage}"/>
             </StackPanel>
           </Grid>
         </StackPanel>
