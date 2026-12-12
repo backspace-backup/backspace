@@ -94,6 +94,10 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
         var backupPicker = view.FindControl<ComboBox>("BackupPicker")!;
         backupPicker.SelectedItem = backup.Name;
         await ctx.Driver.PumpAsync(180);
+        // The window may first show its copy of the history from a moment
+        // ago and reload once the fresh read is in (U383); under a full
+        // suite that read can take longer than the window waits.
+        Assert.True(ctx.Driver.WaitFor(() => vm.History.Any(r => r.Id == record.Id) && vm.History.All(r => r.BackupId == backup.Id)), "The Logs page never showed this backup's history.");
         Assert.All(vm.History, r => Assert.Equal(backup.Id, r.BackupId));
         var picker = view.FindControl<ComboBox>("RunPicker")!;
         var badge = view.FindControl<Border>("LiveBadge")!;
