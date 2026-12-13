@@ -174,6 +174,33 @@ public sealed class MaintenanceOutcomeTests
         Assert.Equal(BackupRunStatus.Failed, real.Status);
     }
 
+    /// <summary>U387: a check or cleanup of a share that can't be reached is
+    /// skipped until the next backup there because of the system's error code
+    /// restic reports, whatever language the system words it in; on macOS and
+    /// Linux a share is a mounted folder, which only the number can tell. The
+    /// same French words without the number stay a failure.</summary>
+    [Theory]
+    [InlineData(RunKind.Check)]
+    [InlineData(RunKind.Prune)]
+    public async Task An_unreachable_share_is_known_by_its_error_code_in_any_language(RunKind kind)
+    {
+        using var fixture = new Fixture(1);
+        if (OperatingSystem.IsWindows())
+            fixture.Config.Update(c => c.Destinations.Single().PathOrSubpath = @"\\nas\backups");
+        int unreachable = OperatingSystem.IsWindows() ? 53 : OperatingSystem.IsMacOS() ? 65 : 113;
+        const string French = "Fatal: le dépôt n'existe pas : impossible d'ouvrir le fichier config : Le chemin réseau n'a pas été trouvé.";
+        fixture.Engine.Result = (_, _) => new RunRecord { Status = BackupRunStatus.Failed, Summary = French, Errors = { French },
+            EngineExitCode = 10, EngineSystemError = unreachable, StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow };
+        var skipped = await fixture.Run(kind);
+        Assert.Equal(BackupRunStatus.Skipped, skipped.Status);
+        var cell = Assert.Single(skipped.Cells);
+        Assert.True(cell.DestinationUnavailable);
+        Assert.Contains(OperatingSystem.IsWindows() ? "could not be reached (Network share unreachable)" : "could not be reached (Network unreachable)", cell.Summary);
+        fixture.Engine.Result = (_, _) => new RunRecord { Status = BackupRunStatus.Failed, Summary = French, Errors = { French },
+            EngineExitCode = 10, StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow };
+        Assert.Equal(BackupRunStatus.Failed, (await fixture.Run(kind)).Status);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly TempWorkspace _workspace = new();

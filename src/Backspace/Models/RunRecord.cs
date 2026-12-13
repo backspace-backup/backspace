@@ -268,6 +268,15 @@ public sealed class CellOutcome
     /// stdout/stderr, if the cell ultimately failed.</summary>
     public string? LastError { get; set; }
 
+    /// <summary>A failed check or cleanup: restic's exit code and the
+    /// system's error code it reported (U387), which decide whether it waits
+    /// for the destination rather than failing. Used in the run; not kept.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? EngineExitCode { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? EngineSystemError { get; set; }
+
     /// <summary>How long this cell took, start to last attempt's end.</summary>
     public TimeSpan Duration { get; set; }
 

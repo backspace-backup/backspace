@@ -198,7 +198,7 @@ restart, is recorded separately in the Review desk.
 
 Build downloads use the versions in `src/Backspace/engine-versions.json`.
 The current pins are restic 0.19.1 and rclone 1.74.1; restic is Backspace's
-build of 0.19.1 with eight patches on every system but Windows on ARM64
+build of 0.19.1 with nine patches on every system but Windows on ARM64
 (`resticBackspace`, [engine/restic/README.md](../engine/restic/README.md)): an
 upgrade rebases the patches and builds a new one. Do not replace
 those tags with `latest`: a successful backup alone does not establish
@@ -224,8 +224,9 @@ remembered parent's check relies on it).
 ### Decide on numbers, not words (U387)
 
 Whether a failed run is retried, skipped until the next run or failed is
-decided first on numbers restic gives (patch 0008): the system's error code in
-`exit_error` (`errno`: Windows error codes, errno on Linux and macOS, see
+decided first on numbers restic gives (patches 0008 and 0009): the system's
+error code in `exit_error`, printed as JSON for every command because
+Backspace sets `RESTIC_EXIT_ERROR_JSON` (`errno`: Windows error codes, errno on Linux and macOS, see
 `EngineErrorClassifier.FromSystemError`), then the exit code (10 no
 repository, 11 locked, 12 wrong password, 13 lock lost, 130 interrupted). They
 reach the retries as `RunRecord.EngineExitCode`, `EngineSystemError` and
@@ -238,7 +239,14 @@ errors for cloud destinations (Go's own English names such as `dial tcp`,
 codes such as `invalid_grant`), restic's "repository already contains keys"
 (an interrupted setup) and the official restic on Windows on ARM64, which has
 no code 13 (its "failed to refresh lock in time"). restic itself is English
-only; its words change only with a new version, which this check covers.
+only; its words change only with a new version, and
+`DirectBackupTests.An_unfinished_repository_setup_is_recognised_from_the_bundled_restic`
+runs the bundled restic so a changed wording fails there first.
+
+A repository that cannot be opened (exit code 10) with a system error code
+that says the place could not be looked at (an unreachable share, access
+denied) is never created there: the backup is skipped until the share is
+back, with the reason taken from the number.
 
 ## Repository setup contract
 

@@ -797,7 +797,7 @@ public sealed partial class BackupOrchestrator
                 if (verdict == EngineErrorClassifier.Verdict.Tolerable)
                 {
                     var reason = (ex as EngineUnreachableDestinationException)?.Reason
-                                 ?? EngineErrorClassifier.ReasonForTolerable(ex.Message);
+                                 ?? EngineErrorClassifier.ReasonForTolerable(ex);
                     cell.Status = BackupRunStatus.Skipped;
                     cell.LastError = ex.Message;
                     cell.Summary = reason;
@@ -808,7 +808,7 @@ public sealed partial class BackupOrchestrator
                     lineSink?.Invoke($"[orchestrator] tolerable skip: {reason}");
                     return cell;
                 }
-                if (ex is INonRetriable || EngineErrorClassifier.IsMissingRepositoryFailure(ex.Message))
+                if (ex is INonRetriable || EngineErrorClassifier.IsMissingRepositoryFailure(ex))
                 {
                     // Fail-fast for known non-retriable errors (init
                     // failures, bad preferences, decrypt mismatches,

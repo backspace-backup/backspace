@@ -95,7 +95,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/Platform/Unix/UnixPcRemoval.cs` | 1 | Wording for macOS or Linux; the same steps on both (U339) |
 | `Services/Platform/Unix/UnixBackgroundService.cs` | 4 | systemd service on Linux, launch daemon on macOS (U332), each with its root snapshot helper (U338) |
 | `Services/Platform/Unix/UnixServiceActivity.cs` | 1 | The service's socket: activity, live log, Stop, Run now and the command line (U332) |
-| `Services/EngineErrorClassifier.cs` | 2 | What the system error code restic reports means: Windows error codes on Windows, errno elsewhere, whose numbers differ between Linux and macOS (U387). The same verdicts on each |
+| `Services/EngineErrorClassifier.cs` | 4 | What the system error code restic reports means, and the short reason shown for one that says the destination could not be reached: Windows error codes on Windows, errno elsewhere, whose numbers differ between Linux and macOS (U387). The same verdicts and reasons on each |
 | `Services/PreviousSession.cs` | 2 | A session that ended abruptly, with what each system recorded: Windows' Application log, macOS's crash reports, Linux's systemd-coredump (U343) |
 | `Services/Platform/Unix/UnixServiceNotifications.cs` | 1 | The service's alerts, saved for the window to show (U332) |
 | `Services/Platform/Unix/UnixFileSnapshots.cs` | 8 | The snapshot helper: btrfs, ZFS, LVM and blksnap (ext4 and xfs without LVM) on Linux, APFS on macOS (U338) |

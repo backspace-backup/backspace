@@ -1,0 +1,88 @@
+From 5486d35c9ee3b0263d1c2a90bb675cd12f81407b Mon Sep 17 00:00:00 2001
+From: Backspace <noreply@backspace.invalid>
+Date: Sat, 12 Dec 2026 17:28:40 -1000
+Subject: [PATCH] main: print the exit error as JSON for every command when
+ RESTIC_EXIT_ERROR_JSON is set
+
+A program running restic reads its exit code and the system's error code
+from the JSON exit error, which restic prints only with --json. Commands
+whose own output is text (check, prune, unlock) keep that output and
+still give their exit error as JSON when the environment variable
+RESTIC_EXIT_ERROR_JSON is set to any value.
+---
+ cmd/restic/exit_error_test.go | 15 +++++++++++++++
+ cmd/restic/main.go            | 10 +++++++++-
+ doc/075_scripting.rst         |  5 +++++
+ 3 files changed, 29 insertions(+), 1 deletion(-)
+
+diff --git a/cmd/restic/exit_error_test.go b/cmd/restic/exit_error_test.go
+index 12e93d3..f2c9ea8 100644
+--- a/cmd/restic/exit_error_test.go
++++ b/cmd/restic/exit_error_test.go
+@@ -7,6 +7,7 @@ import (
+ 	"testing"
+ 
+ 	"github.com/restic/restic/internal/errors"
++	"github.com/restic/restic/internal/global"
+ )
+ 
+ func TestSystemErrorCode(t *testing.T) {
+@@ -21,3 +22,17 @@ func TestSystemErrorCode(t *testing.T) {
+ 		t.Errorf("the system's code was not found through the wrapping: %v", code)
+ 	}
+ }
++
++func TestExitErrorAsJSON(t *testing.T) {
++	t.Setenv("RESTIC_EXIT_ERROR_JSON", "")
++	if exitErrorAsJSON(global.Options{}) {
++		t.Error("the exit error is JSON without --json")
++	}
++	if !exitErrorAsJSON(global.Options{JSON: true}) {
++		t.Error("the exit error is not JSON with --json")
++	}
++	t.Setenv("RESTIC_EXIT_ERROR_JSON", "1")
++	if !exitErrorAsJSON(global.Options{}) {
++		t.Error("the exit error is not JSON with RESTIC_EXIT_ERROR_JSON set")
++	}
++}
+diff --git a/cmd/restic/main.go b/cmd/restic/main.go
+index d2747cf..85cca41 100644
+--- a/cmd/restic/main.go
++++ b/cmd/restic/main.go
+@@ -134,8 +134,16 @@ func tweakGoGC() {
+ 	}
+ }
+ 
++// exitErrorAsJSON reports whether the exit error is printed as JSON: with
++// --json, or for any command when RESTIC_EXIT_ERROR_JSON is set, so a program
++// running restic reads the exit code and the system's error code of commands
++// whose own output is text.
++func exitErrorAsJSON(globalOptions global.Options) bool {
++	return globalOptions.JSON || os.Getenv("RESTIC_EXIT_ERROR_JSON") != ""
++}
++
+ func printExitError(globalOptions global.Options, code int, message string, err error) {
+-	if globalOptions.JSON {
++	if exitErrorAsJSON(globalOptions) {
+ 		type jsonExitError struct {
+ 			MessageType string `json:"message_type"` // exit_error
+ 			Code        int    `json:"code"`
+diff --git a/doc/075_scripting.rst b/doc/075_scripting.rst
+index 7fcaa85..68fd282 100644
+--- a/doc/075_scripting.rst
++++ b/doc/075_scripting.rst
+@@ -214,6 +214,11 @@ It will hold the error message and the exit code.
+ |                  | (optional)                  |        |
+ +------------------+-----------------------------+--------+
+ 
++With the environment variable ``RESTIC_EXIT_ERROR_JSON`` set to any value,
++the exit error is printed this way for every command, also without ``--json``:
++a program running a command whose output is text still reads the exit code
++and the system's error code.
++
+ Output formats
+ --------------
+ 
+-- 
+2.50.1.windows.1
+
