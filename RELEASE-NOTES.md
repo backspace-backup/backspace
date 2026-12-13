@@ -1,4 +1,8 @@
-## What's new in 1.10.1
+## What's new in 1.10.2
+
+- **On Windows, a cleanup after a stopped restore is no longer refused as locked.** A restore you stop ends the backup engine at once, which leaves its lock on the storage. The cleanup that follows removes such locks, but on Windows the engine counted the stopped one as still running while another program (an antivirus scan, for example) looked at it, and the cleanup was refused. It now checks whether that engine has ended.
+
+### From 1.10.1
 
 - **Backups react the same way whatever language Windows uses.** Whether a failed backup is tried again, skipped until the destination is back, or reported as failed is now decided from the error numbers the engine and the system give, not from their words, which Windows writes in its own language when English isn't installed. A network share that can't be reached is skipped until it is back, also during checks and cleanups and also on macOS and Linux, where a share is a mounted folder.
 - **A share that can't be reached is never set up as a new backup location.** Backspace no longer tries to create a repository where it could not look.
