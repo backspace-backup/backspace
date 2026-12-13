@@ -1002,6 +1002,9 @@ internal sealed class SystemBackupService : ServiceBase
         }
         try { _lifetime?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
         AppLogger.For<SystemBackupService>().Information("The background service stopped");
+        // Closed normally: the next start must not report it as a crash
+        // (U391; the owner's log said so after each Quit).
+        AppLogger.Shutdown();
     }
 
     protected override void OnShutdown() => OnStop();
