@@ -65,6 +65,7 @@ internal static class StreamingRestoreProcess
         try
         {
             if (!process.Start()) throw new IOException($"The {operationName} process could not start.");
+            try { ResticRunner.StartedForTests?.Invoke(start.ArgumentList, process.Id); } catch { /* a test's observer */ }
             try { process.StandardInput.Close(); } catch (IOException) { }
             started = true;
             // A very short-lived process may have already exited successfully.
@@ -140,6 +141,7 @@ internal static class StreamingRestoreProcess
         try
         {
             if (!process.Start()) throw new IOException($"The {operationName} process could not start.");
+            try { ResticRunner.StartedForTests?.Invoke(start.ArgumentList, process.Id); } catch { /* a test's observer */ }
             try { process.StandardInput.Close(); } catch (IOException) { }
             started = true;
             if (!KillOnExitJobObject.TryAssign(process) && !process.HasExited)

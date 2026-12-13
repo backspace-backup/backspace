@@ -158,14 +158,27 @@ the system's error code: a check of a share that cannot be reached is told
 apart from a missing repository in any language. Its test: the exit error is
 JSON with `--json` or the variable, text otherwise. Not proposed upstream.
 
+`0010-lock-windows-a-lock-whose-process-has-ended-is-stale.patch` fixes how
+restic on Windows tells whether the process holding a lock still runs (U392,
+13 December 2026). Windows keeps a process that has ended for as long as any
+program holds a handle to it (an antivirus scan, the program that started
+it), and restic only checked that the process could be opened: a restic that
+Backspace had to end (a cancelled restore that did not stop within three
+seconds) kept its lock through `restic unlock`, and the cleanup after it was
+refused as locked. restic now asks for the process's exit code: one that has
+ended holds no lock. Its test: a process that has ended, with a handle to it
+still open, leaves a stale lock (it fails without the change). Worth proposing
+upstream as a bug fix.
+
 ## When to remove it
 
-When a restic release contains all nine changes (or, for 0004, an option to
+When a restic release contains all ten changes (or, for 0004, an option to
 restore without the saved security descriptors; for 0005, a way to back up a
 snapshot under the original paths; for 0006, restore progress that reports
 downloaded bytes; for 0007, names Windows rewrites kept as written; for 0008,
 a distinct exit code for a lost lock and the system's error code; for 0009,
-the exit error as JSON without `--json`): set `restic` to that release, delete
+the exit error as JSON without `--json`; for 0010, the lock of an ended
+Windows process treated as stale): set `restic` to that release, delete
 `resticBackspace` and the patches, and every system uses the official release
 again. Until then, a restic upgrade means rebasing the patches onto the new
 tag, running the filter, fs and archiver tests, building a new

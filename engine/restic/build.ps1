@@ -48,8 +48,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'restic tests failed' }
         go test ./cmd/restic/ -run 'TestBackupSnapshotMap|TestSystemErrorCode|TestExitErrorAsJSON'
         if ($LASTEXITCODE -ne 0) { throw 'restic snapshot map test failed' }
-        # Patch 0006: the download counts in restore progress.
-        go test ./internal/repository/ ./internal/ui/restore/
+        # Patch 0006: the download counts in restore progress; patch 0010: stale locks.
+        go test ./internal/repository/ ./internal/ui/restore/ ./internal/restic/
         if ($LASTEXITCODE -ne 0) { throw 'restic repository or restore progress tests failed' }
         go test ./internal/restorer/ -run 'TestRestorerOverwriteBehavior|TestRestorerOverwritePartial|TestRestorerProgressBar|TestRestorer$|TestFileRestorer'
         if ($LASTEXITCODE -ne 0) { throw 'restic restorer tests failed' }
