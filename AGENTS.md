@@ -92,7 +92,7 @@ the fix must be released, bundled and tested before removing protections.
 
 **Next-agent reminder — check whether Backspace still needs its own restic,
 on 12 January 2027 and at each restic upgrade.** Backspace's
-restic (every system since 1.3.0) carries nine patches (engine/restic/README.md): 0001 is
+restic (every system since 1.3.0) carries ten patches (engine/restic/README.md): 0001 is
 restic PR #22165 (faster exclusion matching, U137), 0002 is restic
 PR #22134 (two `**` in one rule, restic issue #22131, U151), 0003 is restic
 PR #22231 (Dropbox placeholders as cloud files, U168, U279); 0004 (restore
@@ -103,7 +103,8 @@ progress reporting downloaded bytes, U357) are not proposed upstream; 0007
 restic PR #22262 (restic issue #2745); 0008 (exit code 13 for a lost lock and
 the system's error code in `exit_error`, U387) and 0009 (that `exit_error` as
 JSON for every command when `RESTIC_EXIT_ERROR_JSON` is set, U387) are not
-proposed upstream. Check
+proposed upstream; 0010 (on Windows, a lock whose process has ended is stale,
+U392) is worth proposing as a bug fix. Check
 whether each PR has merged and whether a stable restic release contains it.
 When a release contains them all (0004 to 0006, 0008 and 0009 or equivalent options included),
 follow "When to remove it" in engine/restic/README.md:

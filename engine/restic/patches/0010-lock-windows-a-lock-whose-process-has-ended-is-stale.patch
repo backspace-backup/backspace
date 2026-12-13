@@ -1,0 +1,109 @@
+From b1cc17c86ae490a4a2bec2052f0ddc3af1635543 Mon Sep 17 00:00:00 2001
+From: Backspace <noreply@backspace.invalid>
+Date: Sun, 13 Dec 2026 03:36:14 -1000
+Subject: [PATCH] lock: on Windows, a lock whose process has ended is stale
+
+Windows keeps a process that has ended for as long as any program holds
+a handle to it: an antivirus scan, or the program that started restic and
+ended it. os.FindProcess opens such a process without error, so restic
+counted its lock as held, and `restic unlock` kept it until the handle
+closed or the lock was 30 minutes old. Ask the process for its exit code
+instead: one that has ended no longer holds the lock.
+---
+ internal/restic/lock_windows.go      | 26 ++++++++++++++++++++-----
+ internal/restic/lock_windows_test.go | 29 ++++++++++++++++++++++++++++
+ 2 files changed, 50 insertions(+), 5 deletions(-)
+ create mode 100644 internal/restic/lock_windows_test.go
+
+diff --git a/internal/restic/lock_windows.go b/internal/restic/lock_windows.go
+index 3cd7c35..653ebee 100644
+--- a/internal/restic/lock_windows.go
++++ b/internal/restic/lock_windows.go
+@@ -1,10 +1,10 @@
+ package restic
+ 
+ import (
+-	"os"
+ 	"os/user"
+ 
+ 	"github.com/restic/restic/internal/debug"
++	"golang.org/x/sys/windows"
+ )
+ 
+ // UidGidInt always returns 0 on Windows, since uid isn't numbers
+@@ -12,17 +12,33 @@ func UidGidInt(_ *user.User) (uid, gid uint32, err error) {
+ 	return 0, 0, nil
+ }
+ 
++// stillActive is the exit code GetExitCodeProcess reports for a process
++// that is still running (STILL_ACTIVE).
++const stillActive = 259
++
+ // checkProcess will check if the process retaining the lock exists.
+ // Returns true if the process exists.
++//
++// Windows keeps a process that has ended for as long as any program holds
++// a handle to it (an antivirus scan, the program that started it), so
++// opening it is not enough: a process that has ended does not hold the lock.
+ func (l *Lock) processExists() bool {
+-	proc, err := os.FindProcess(l.PID)
++	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(l.PID))
+ 	if err != nil {
+ 		debug.Log("error searching for process %d: %v\n", l.PID, err)
+ 		return false
+ 	}
+-	err = proc.Release()
+-	if err != nil {
+-		debug.Log("error releasing process %d: %v\n", l.PID, err)
++	defer func() {
++		if err := windows.CloseHandle(h); err != nil {
++			debug.Log("error releasing process %d: %v\n", l.PID, err)
++		}
++	}()
++
++	var code uint32
++	if err := windows.GetExitCodeProcess(h, &code); err == nil && code != stillActive {
++		debug.Log("process %d has ended (exit code %d)\n", l.PID, code)
++		return false
+ 	}
++
+ 	return true
+ }
+diff --git a/internal/restic/lock_windows_test.go b/internal/restic/lock_windows_test.go
+new file mode 100644
+index 0000000..36e0013
+--- /dev/null
++++ b/internal/restic/lock_windows_test.go
+@@ -0,0 +1,29 @@
++package restic_test
++
++import (
++	"os"
++	"os/exec"
++	"testing"
++	"time"
++
++	"github.com/restic/restic/internal/restic"
++	rtest "github.com/restic/restic/internal/test"
++	"golang.org/x/sys/windows"
++)
++
++// A process that has ended stays listed while a handle to it is open (an
++// antivirus scan, the program that started it); its lock is still stale.
++func TestLockStaleProcessEndedWithHandleOpen(t *testing.T) {
++	hostname, err := os.Hostname()
++	rtest.OK(t, err)
++
++	cmd := exec.Command("cmd", "/c", "exit", "0")
++	rtest.OK(t, cmd.Start())
++	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(cmd.Process.Pid))
++	rtest.OK(t, err)
++	defer func() { _ = windows.CloseHandle(h) }()
++	lock := restic.Lock{Time: time.Now(), PID: cmd.Process.Pid, Hostname: hostname}
++	rtest.OK(t, cmd.Wait())
++
++	rtest.Assert(t, lock.Stale(), "the lock of a process that has ended is not stale while a handle to it is open")
++}
+-- 
+2.50.1.windows.1
+

@@ -305,4 +305,47 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         await rig.Engine.PruneExhaustiveAsync(rig.Backup, rig.Source, rig.Destination, "default", TestContext.Current.CancellationToken);
         Assert.True(rig.Ran("prune").Last().Result.Succeeded);
     }
+
+    /// <summary>U392: a cancelled restore ends restic at once, which leaves its lock, and
+    /// Windows keeps an ended process while any program (an antivirus scan)
+    /// holds a handle to it. restic counted such a process as running, so the
+    /// unlock before the cleanup kept the lock and the cleanup was refused.
+    /// Backspace's restic (patch 0010) asks for the exit code.</summary>
+    [Fact]
+    public async Task A_lock_left_by_a_restic_ended_by_force_is_removed_while_another_program_holds_it()
+    {
+        PlatformTest.WindowsOnly("Windows keeps an ended process while a handle to it is open");
+        await using var rig = new ResticRig("restore-forced", source => Files(source, bigMiB: 8));
+        var id = await rig.BackUpAsync();
+        rig.Backup.BandwidthLimitKBps = 256;
+        var target = rig.Workspace.Sub("target");
+        // Handles to the restore's restic, as an antivirus scan would hold.
+        var held = new System.Collections.Concurrent.ConcurrentBag<System.Diagnostics.Process>();
+        using var stop = new CancellationTokenSource();
+        ResticRunner.StartedForTests = (arguments, pid) =>
+        {
+            if (!arguments.Contains("restore")) return;
+            var process = System.Diagnostics.Process.GetProcessById(pid);
+            _ = process.Handle; // opened now, kept until the test ends
+            held.Add(process);
+            stop.CancelAfter(TimeSpan.FromSeconds(3)); // its lock is made by then
+        };
+        try
+        {
+            var result = await Restore(rig, target, ["big.bin"], ["big.bin"], id, stop.Token)
+                .WaitAsync(TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken);
+            ResticRunner.StartedForTests = null;
+            Assert.Equal(RestoreTerminalStatus.Cancelled, result.Status);
+            Assert.Single(held);
+            Assert.All(held, process => Assert.True(process.HasExited));
+            rig.Backup.BandwidthLimitKBps = 0;
+            await rig.Engine.PruneExhaustiveAsync(rig.Backup, rig.Source, rig.Destination, "default", TestContext.Current.CancellationToken);
+            Assert.True(rig.Ran("prune").Last().Result.Succeeded);
+        }
+        finally
+        {
+            ResticRunner.StartedForTests = null;
+            foreach (var process in held) process.Dispose();
+        }
+    }
 }

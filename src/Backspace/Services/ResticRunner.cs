@@ -125,6 +125,9 @@ internal static class ResticRunner
     /// restic, patch 0008, U387). The official build ends with 130 or 1.</summary>
     internal const int LockLostExitCode = 13;
 
+    /// <summary>Hears each restic started (its arguments and process number), for tests.</summary>
+    internal static Action<IReadOnlyList<string>, int>? StartedForTests;
+
     private static readonly ConcurrentDictionary<int, Action> Running = new();
     private static int _runs;
 
@@ -273,6 +276,7 @@ internal static class ResticRunner
             // restic never reads its input here: give it none.
             try { process.StandardInput.Close(); } catch (IOException) { }
             try { onStarted?.Invoke(process.Id); } catch (Exception ex) { AppLogger.For(nameof(ResticRunner)).Debug(ex, "restic start observer failed"); }
+            try { StartedForTests?.Invoke(command.Arguments, process.Id); } catch { /* a test's observer */ }
             // Shown with Verbose; a command that fails or is stopped shows it
             // again with its result (U196).
             var commandLine = "command: " + Render(start.FileName, start.ArgumentList);
