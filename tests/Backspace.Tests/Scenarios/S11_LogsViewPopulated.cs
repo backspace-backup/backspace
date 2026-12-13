@@ -40,13 +40,18 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
             Kind = DestinationKind.LocalFolder,
             PathOrSubpath = ctx.MakeLocalDestination("seed"),
         };
+        // The run ended moments ago, not an hour ago: the suite shares one
+        // settings folder, and a history keeps a backup name's 30 newest
+        // runs. Other scenarios' "Documents" runs from the last hour
+        // pushed an hour-old record out (GitHub, 13 December 2026).
+        var ranAt = DateTime.UtcNow;
         var backup = new Backup
         {
             Name = "Documents",
             SourcePaths = { ctx.MakeSource("docs", seed: 1, targetBytes: 200_000) },
             LastRunStatus = BackupRunStatus.Success,
             LastRunSummary = "rev 12 · in 4s",
-            LastRunEndUtc = DateTime.UtcNow.AddHours(-1),
+            LastRunEndUtc = ranAt,
         };
         backup.Targets.Add(new BackupTarget { DestinationId = dest.Id, StorageName = "default" });
         var otherBackup = new Backup { Name = "Photos" };
@@ -71,8 +76,8 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
         {
             BackupId = backup.Id,
             BackupName = backup.Name,
-            StartedUtc = DateTime.UtcNow.AddHours(-1).AddSeconds(-4),
-            EndedUtc = DateTime.UtcNow.AddHours(-1),
+            StartedUtc = ranAt.AddSeconds(-4),
+            EndedUtc = ranAt,
             Status = BackupRunStatus.Success,
             Summary = "rev 12 · in 4s",
             LogPath = logPath,
