@@ -1,4 +1,12 @@
-## What's new in 1.9.0
+## What's new in 1.10.0
+
+- **Choosing another language offers to restart now.** In **Settings > Appearance > Language**, Backspace asks **Restart Backspace now?** and opens again in the new language; **Later** shows it the next time Backspace starts.
+- **A backup cut off by a failing connection is tried again.** When the connection to the destination fails for about 20 minutes, restic stops the backup to keep the storage safe. Backspace said Windows or another program had stopped it, and didn't try again. It now says what happened, waits 5 minutes and tries again, up to three times.
+- **The updates folder no longer grows.** Backspace.config\updates held downloads never installed and a second copy of the previous version: 255 MB on one computer. It now keeps only the previous version, for **Recover Backspace**, and clears the rest the first time 1.10.0 starts.
+- **Finished restore checks no longer pile up.** Each check's record, with its list of files (up to a few MB), is removed a week after the check; its result stays in Activity.
+- **Backspace.config holds only what can't be recreated.** The snapshot-drive files copied from Backspace.exe now go to this computer's own folder (%LOCALAPPDATA%\Backspace), beside restic and rclone.
+
+### From 1.9.0
 
 - **Backspace in French, Spanish, Italian, German and Brazilian Portuguese.** The window follows the computer's language; **Settings > Appearance > Language** picks another, from the next start. Dates and numbers keep the computer's format, and logs stay in English so anyone helping you can read them. English screens are unchanged.
 - **Activity & logs keeps the run you opened.** A run you opened from Activity, or picked further down the list, stays shown when another run ends; the new one is listed above it. While you read the newest run or the live output, a run that ends is picked as it ends.

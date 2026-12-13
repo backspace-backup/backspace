@@ -189,6 +189,10 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.True(ResticEngine.IsLockLost(lockLost.Details));
         Assert.Contains("context canceled", lockLost.Details);
         Assert.False(ResticEngine.IsLockLost(ResticEngine.BackupOutcome(Result(130), null).Details));
+        // Whatever code restic ends with once it gave up its lock.
+        Assert.True(ResticEngine.IsLockLost(ResticEngine.BackupOutcome(Result(1, error: "Fatal: failed to refresh lock in time") with { LockLost = true }, null).Details));
+        // A backup that completed despite a failed renewal keeps its result.
+        Assert.Equal("STATUS_SUCCESS", ResticEngine.BackupOutcome(Result(0) with { LockLost = true }, Saved).Status);
         // Stopped by Backspace while the lock was failing: still a stop.
         Assert.Equal("STATUS_USER_CANCELLED", ResticEngine.BackupOutcome(Result(130, cancelled: true) with { LockLost = true }, null).Status);
         Assert.Equal(Backspace.Models.BackupRunStatus.Skipped, ResticEngine.StatusFromTerminal("STATUS_SYSTEM_CANCELLED"));
