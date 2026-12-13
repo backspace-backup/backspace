@@ -105,7 +105,9 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
             // Plugged in: it runs by itself.
             onBattery = false;
             await run;
-            var record = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).OrderByDescending(r => r.StartedUtc).FirstOrDefault();
+            // Off the window's thread, the history file itself: there a read
+            // slower than a quarter second gets the window's copy from before the run (U296).
+            var record = (await Task.Run(() => ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id))).OrderByDescending(r => r.StartedUtc).FirstOrDefault();
             Assert.NotNull(record);
             Assert.Equal(BackupRunStatus.Success, record!.Status);
             Assert.Empty(QueuedManualRuns.Load());

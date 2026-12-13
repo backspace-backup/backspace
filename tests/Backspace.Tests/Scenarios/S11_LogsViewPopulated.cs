@@ -40,10 +40,9 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
             Kind = DestinationKind.LocalFolder,
             PathOrSubpath = ctx.MakeLocalDestination("seed"),
         };
-        // The run ended moments ago, not an hour ago: the suite shares one
-        // settings folder, and a history keeps a backup name's 30 newest
-        // runs. Other scenarios' "Documents" runs from the last hour
-        // pushed an hour-old record out (GitHub, 13 December 2026).
+        // The run ended moments ago: the suite shares one settings folder,
+        // and a history keeps a backup name's 30 newest runs, so other
+        // scenarios' newer "Documents" runs could push out an older one.
         var ranAt = DateTime.UtcNow;
         var backup = new Backup
         {
@@ -214,7 +213,10 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
             Click(host, clear); ctx.Driver.Pump();
             Assert.Empty(vm.DisplayText);
             Assert.Equal(savedBytes, File.ReadAllBytes(logPath));
-            Assert.Contains(ServiceLocator.Logs.LoadHistory(backup.Name), r => r.Id == record.Id);
+            // Read the file itself, off the window's thread: there a read
+            // slower than a quarter second gets the window's last copy of
+            // "Documents", which can be the previous scenario's (U296).
+            Assert.Contains(await Task.Run(() => ServiceLocator.Logs.LoadHistory(backup.Name)), r => r.Id == record.Id);
             picker.SelectedItem = vm.History.Single(r => r.Id == record.Id);
             await ctx.Driver.PumpAsync(180);
             Assert.False(badge.IsEffectivelyVisible);
