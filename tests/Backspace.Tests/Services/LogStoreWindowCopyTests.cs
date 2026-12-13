@@ -44,9 +44,6 @@ public sealed class LogStoreWindowCopyTests
         var refreshed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         store.HistoryRefreshed += id => refreshed.TrySetResult(id);
         Task<int>? elsewhere = null;
-        // The program's own wait: the suite waits longer (TestSetup).
-        var wait = LogStore.WindowWait;
-        LogStore.WindowWait = TimeSpan.FromMilliseconds(250);
         try
         {
             var clock = Stopwatch.StartNew();
@@ -60,7 +57,7 @@ public sealed class LogStoreWindowCopyTests
             Assert.False(elsewhere.IsCompleted, "A read off the window's thread didn't wait for the held history.");
             Assert.False(refreshed.Task.IsCompleted);
         }
-        finally { release.Set(); await holder; LogStore.WindowWait = wait; }
+        finally { release.Set(); await holder; }
 
         Assert.Equal("backup-id", await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(30)));
         Assert.Equal(2, store.LoadHistoryByBackupId("backup-id").Count);
