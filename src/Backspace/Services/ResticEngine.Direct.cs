@@ -496,7 +496,7 @@ public sealed partial class ResticEngine
             // restic stops itself when it cannot renew its lock on the
             // storage for about 20 minutes (U387): a failed connection, not
             // Windows or another program. The backup is tried again.
-            130 when result.LockLost => (TerminalStatus.Error, LockLostText + " " + result.ErrorText),
+            _ when result.LockLost => (TerminalStatus.Error, LockLostText + " " + result.ErrorText),
             130 => (TerminalStatus.SystemCancelled, "restic was stopped before it finished, by Windows or another program. " + result.ErrorText),
             _ => (TerminalStatus.Error, result.ErrorText),
         };
