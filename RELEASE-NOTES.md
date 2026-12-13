@@ -1,4 +1,11 @@
-## What's new in 1.10.0
+## What's new in 1.10.1
+
+- **Backups react the same way whatever language Windows uses.** Whether a failed backup is tried again, skipped until the destination is back, or reported as failed is now decided from the error numbers the engine and the system give, not from their words, which Windows writes in its own language when English isn't installed. A network share that can't be reached is skipped until it is back, also during checks and cleanups and also on macOS and Linux, where a share is a mounted folder.
+- **A share that can't be reached is never set up as a new backup location.** Backspace no longer tries to create a repository where it could not look.
+- **The log says when the computer slept during a backup,** and for how long, also when the backup finishes, so a backup the computer slept through is told apart from a slow one.
+- **Choosing another language while a backup runs in the window offers to restart once it ends.** Backups run by the background service go on through the restart and no longer hold it up.
+
+### From 1.10.0
 
 - **Choosing another language offers to restart now.** In **Settings > Appearance > Language**, Backspace asks **Restart Backspace now?** and opens again in the new language; **Later** shows it the next time Backspace starts.
 - **A backup cut off by a failing connection is tried again.** When the connection to the destination fails for about 20 minutes, restic stops the backup to keep the storage safe. Backspace said Windows or another program had stopped it, and didn't try again. It now says what happened, waits 5 minutes and tries again, up to three times.

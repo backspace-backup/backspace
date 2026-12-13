@@ -145,8 +145,34 @@ public sealed class SleepWakeTests : IDisposable
         finally { BackupOrchestrator.LockLostWait = wait; }
     }
 
+    /// <summary>U387 (owner, 13 December 2026: "Computer might have been put
+    /// to sleep in the middle. But you'd see this in the log"): a backup the
+    /// computer slept through says so in its log even when it finishes, so a
+    /// slow backup is told apart from one that waited for the computer.</summary>
+    [Fact]
+    public async Task A_backup_the_computer_slept_through_says_so_in_its_log()
+    {
+        using var workspace = new TempWorkspace();
+        var (config, logs, backup) = Setup(workspace);
+        var engine = DispatchProxy.Create<IBackupEngine, SleepingEngine>();
+        var sleeping = (SleepingEngine)(object)engine;
+        sleeping.SucceedsAfterSleep = true;
+        var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        engine.LineWritten += lines.Enqueue;
+        var run = await Orchestrator(config, logs, engine).RunBackupAsync(backup, default);
+        Assert.Equal(BackupRunStatus.Success, run.Status);
+        Assert.Contains("[orchestrator] the computer slept for 2h during this attempt", lines);
+        // Awake throughout: nothing said.
+        lines.Clear();
+        var awake = DispatchProxy.Create<IBackupEngine, SleepingEngine>();
+        awake.LineWritten += lines.Enqueue;
+        Assert.Equal(BackupRunStatus.Success, (await Orchestrator(config, logs, awake).RunBackupAsync(backup, default)).Status);
+        Assert.DoesNotContain(lines, l => l.Contains("slept", StringComparison.Ordinal));
+    }
+
     public class SleepingEngine : DispatchProxy
     {
+        public bool SucceedsAfterSleep { get; set; }
         private readonly InMemoryBackupEngine _other = new();
         public string Failure { get; set; } = "";
         public bool Sleeps { get; set; } = true;
@@ -157,6 +183,8 @@ public sealed class SleepWakeTests : IDisposable
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             if (method!.Name != nameof(IBackupEngine.BackupPruneCheckAsync)) return method.Invoke(_other, args);
+            if (SucceedsAfterSleep && ++Calls == 1) _asleep += TimeSpan.FromHours(2);
+            if (SucceedsAfterSleep || Failure.Length == 0) return Task.FromResult(new RunRecord { Status = BackupRunStatus.Success, Summary = "done" });
             if (++Calls == 1 || FailEvery)
             {
                 if (Sleeps) _asleep += TimeSpan.FromHours(2); // hibernated during the upload
