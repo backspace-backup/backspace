@@ -100,8 +100,11 @@ public sealed class E76_RestoreCheckProblemList(ITestOutputHelper output) : Back
         async Task ShowFrom(string marker)
         {
             var items = logs.FindControl<ItemsControl>("LogLines")!;
-            var index = mainVm.Logs.DisplayLines.ToList().FindIndex(l => l.Text.Contains(marker));
-            Assert.True(index >= 0, "The log shows: " + marker);
+            // The run's log is read after it is opened: on GitHub's Windows
+            // machine its lines came later than 300 ms.
+            int Index() => mainVm.Logs.DisplayLines.ToList().FindIndex(l => l.Text.Contains(marker));
+            Assert.True(ctx.Driver.WaitFor(() => Index() >= 0, 10_000), "The log shows: " + marker);
+            var index = Index();
             items.ScrollIntoView(index); await ctx.Driver.PumpAsync(300);
             var row = items.ContainerFromIndex(index);
             Assert.NotNull(row);
