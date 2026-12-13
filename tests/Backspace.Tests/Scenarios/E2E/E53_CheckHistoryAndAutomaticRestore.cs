@@ -189,7 +189,11 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         }
         var inline = await inlineTask;
         Assert.Equal(BackupRunStatus.Success, inline.Status);
-        Assert.Contains(ServiceLocator.Logs.LoadHistoryByBackupId(saved.Id), r => r.Kind == RunKind.Check && r.CheckKind == CheckKind.TestRestore && r.StartedUtc >= inline.StartedUtc && r.Status == BackupRunStatus.Success);
+        // The restore check is its own run, saved when it ends: under a busy
+        // machine that can come a moment after the backup returns.
+        bool CheckSaved() => ServiceLocator.Logs.LoadHistoryByBackupId(saved.Id).Any(r => r.Kind == RunKind.Check && r.CheckKind == CheckKind.TestRestore && r.StartedUtc >= inline.StartedUtc && r.Status == BackupRunStatus.Success);
+        for (var i = 0; i < 150 && !CheckSaved(); i++) await ctx.Driver.PumpAsync(200);
+        Assert.True(CheckSaved(), "The restore check after the backup was not saved as a successful check within 30 s.");
         Assert.Equal(BackupOrchestrator.BuildSummary(inline, null, backup, ServiceLocator.Config.Current), inline.Summary);
         await ctx.Driver.PumpAsync(250);
         AppNavigator.Go(NavItem.Backups); await ctx.Driver.PumpAsync(150);
