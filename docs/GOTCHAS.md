@@ -197,10 +197,10 @@ restart, is recorded separately in the Review desk.
 ## Engine upgrades require a compatibility check
 
 Build downloads use the versions in `src/Backspace/engine-versions.json`.
-The current pins are restic 0.19.1 and rclone 1.74.1; on Windows, restic is
-Backspace's build of 0.19.1 with a faster exclusion matcher
+The current pins are restic 0.19.1 and rclone 1.74.1; restic is Backspace's
+build of 0.19.1 with eight patches on every system but Windows on ARM64
 (`resticBackspace`, [engine/restic/README.md](../engine/restic/README.md)): an
-upgrade rebases its patch and builds a new one. Do not replace
+upgrade rebases the patches and builds a new one. Do not replace
 those tags with `latest`: a successful backup alone does not establish
 compatibility. File-tree listing starts at the selected source's absolute
 snapshot path. Starting at `/` would open another restic/rclone session for
