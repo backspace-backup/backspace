@@ -487,6 +487,47 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.Empty(rig.Ran("init"));
     }
 
+    /// <summary>A network share that can't be reached is told apart from a
+    /// missing repository by the system's error code the patched restic
+    /// reports (U387), not by Windows' words, which follow the installed
+    /// language: nothing is created there, and the backup waits for the share.</summary>
+    [Fact]
+    public async Task An_unreachable_share_is_known_by_its_error_code_and_nothing_is_created()
+    {
+        PlatformTest.WindowsOnly("a network share path (\\\\server\\share); macOS and Linux reach shares as mounted folders, whose absence is a missing folder");
+        await using var rig = new Rig("share");
+        rig.Destination.PathOrSubpath = @"\\backspace-test.invalid\share\repo";
+        var error = await Assert.ThrowsAsync<EngineRunFailedException>(() => rig.BackUpAsync());
+        Assert.Equal(10, error.ExitCode);
+        Assert.Equal(53, error.SystemError); // ERROR_BAD_NETPATH
+        Assert.Empty(rig.Ran("init"));
+        Assert.Empty(rig.Ran("backup"));
+        // A check, whose own output is text, gives the same numbers (patch 0009).
+        var check = await ResticRunner.RunAsync(new ResticCommand(AppPaths.ResticBinary, rig.Repository, ["check"]), null, null, CancellationToken.None);
+        Assert.Equal((10, 53), (check.ExitCode, check.SystemError));
+        // Skipped for now, with its reason, even when the words aren't English.
+        var french = new EngineRunFailedException("Fatal: le chemin réseau n'a pas été trouvé.", error.ExitCode, error.SystemError, false);
+        Assert.Equal(EngineErrorClassifier.Verdict.Tolerable, EngineErrorClassifier.Classify(french));
+        Assert.Equal("Network share unreachable", EngineErrorClassifier.ReasonForTolerable(french));
+        Assert.False(EngineErrorClassifier.IsMissingRepositoryFailure(french));
+    }
+
+    /// <summary>A repository whose setup stopped halfway (keys written, no
+    /// config) stops the backup instead of a second setup. restic says so only
+    /// in words; this test runs the bundled restic so a changed wording fails
+    /// here before it reaches anyone (U387).</summary>
+    [Fact]
+    public async Task An_unfinished_repository_setup_is_recognised_from_the_bundled_restic()
+    {
+        await using var rig = new Rig("unfinished");
+        Assert.True((await rig.ResticAsync("init")).Succeeded);
+        File.Delete(Path.Combine(rig.Destination.PathOrSubpath, "config"));
+        var error = await Assert.ThrowsAsync<EngineRepositoryInitializationException>(() => rig.BackUpAsync());
+        Assert.StartsWith(ResticEngine.UnfinishedSetupMessage, error.Message);
+        Assert.Single(rig.Ran("init"));
+        Assert.Empty(rig.Ran("backup"));
+    }
+
     /// <summary>Exit code 11 and the lock rule: a live lock held by another
     /// restic makes cleanup ask for one ordinary unlock (never --remove-all),
     /// which leaves the live lock, and one retry; the backup itself is saved.</summary>

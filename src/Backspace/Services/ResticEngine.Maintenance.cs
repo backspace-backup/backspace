@@ -102,6 +102,9 @@ public sealed partial class ResticEngine
             Errors = status == BackupRunStatus.Failed
                 ? new() { string.IsNullOrWhiteSpace(terminal.DisplayMessage) ? $"Backup operation result: {terminal.Status}." : terminal.DisplayMessage }
                 : new(),
+            EngineExitCode = status == BackupRunStatus.Failed ? terminal.ExitCode : null,
+            EngineSystemError = status == BackupRunStatus.Failed ? terminal.SystemError : null,
+            EngineLockLost = status == BackupRunStatus.Failed && terminal.LockLost,
         };
     }
 
@@ -186,7 +189,7 @@ public sealed partial class ResticEngine
             null, ct).ConfigureAwait(false);
         if (result.Cancelled) throw new OperationCanceledException(ct);
         if (!result.Succeeded)
-            throw new IOException($"Snapshot removal reported {Outcome(result).Status}: {result.ErrorText}");
+            throw new EngineRunFailedException($"Snapshot removal reported {Outcome(result).Status}: {result.ErrorText}", result.ExitCode, result.SystemError, result.LockLost);
     }
 
     /// <summary>The stored data no snapshot uses any more, removed with
@@ -203,7 +206,7 @@ public sealed partial class ResticEngine
             null, ct).ConfigureAwait(false);
         if (result.Cancelled) throw new OperationCanceledException(ct);
         if (!result.Succeeded)
-            throw new IOException($"Repository cleanup reported {Outcome(result).Status}: {result.ErrorText}");
+            throw new EngineRunFailedException($"Repository cleanup reported {Outcome(result).Status}: {result.ErrorText}", result.ExitCode, result.SystemError, result.LockLost);
         MaintenanceRecords.FullPruneDone(repoId, DateTime.UtcNow, ct);
     }
 

@@ -155,6 +155,10 @@ internal static class ResticRunner
         if (command.Repository.Password.Length > 0) start.Environment["RESTIC_PASSWORD"] = command.Repository.Password;
         // A positive inherited value would bring status lines to every command.
         start.Environment["RESTIC_PROGRESS_FPS"] = command.ProgressFps.ToString(CultureInfo.InvariantCulture);
+        // How restic ended, in numbers, for every command (patch 0009, U387):
+        // its exit code and the system's error code, also for commands whose
+        // own output is text (check, cleanup, unlock).
+        start.Environment["RESTIC_EXIT_ERROR_JSON"] = "1";
         BundledEngineEnvironment.IncludeRclone(start);
         return start;
     }

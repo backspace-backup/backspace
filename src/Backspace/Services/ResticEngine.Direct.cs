@@ -651,7 +651,7 @@ public sealed partial class ResticEngine
     /// classified as before.</summary>
     private static Exception ResticFailure(string what, ResticResult result) => result.ExitCode == 12
         ? new EngineAuthFailedException(what + " " + result.ErrorText)
-        : new IOException(what + " " + result.ErrorText);
+        : new EngineRunFailedException(what + " " + result.ErrorText, result.ExitCode, result.SystemError, result.LockLost);
 
     // ---- the repository ----
 
@@ -679,6 +679,11 @@ public sealed partial class ResticEngine
         // U045: a repository this backup's password does not open.
         if (config.ExitCode == 12) throw new EngineRepositoryInitializationException(AnotherBackupMessage + config.ErrorText, new IOException(config.ErrorText));
         if (config.ExitCode != 10) throw ResticFailure("The backup engine could not open this destination's repository.", config);
+        // No repository, or a place restic could not look at (an unreachable
+        // share, access denied)? The system's error code tells, in any
+        // language (U387): nothing is created where restic could not look.
+        if (config.SystemError is { } code && EngineErrorClassifier.FromSystemError(code) is not null)
+            throw ResticFailure("The backup engine could not reach this destination's repository.", config);
         // Only a backup creates a repository: a check or cleanup of a place
         // without one says so (local_dropbox's cleanups ran restic init on a
         // drive that was not connected, 16, 17 and 24 November 2026).
@@ -919,14 +924,16 @@ public sealed partial class ResticEngine
     internal static bool NeedsPrune(bool previousUnfinished, DateTime? lastFullPruneUtc, DateTime nowUtc)
         => previousUnfinished || lastFullPruneUtc is not { } at || nowUtc - at >= PruneAtLeastEvery;
 
-    private sealed record DirectOutcome(string Status, string DisplayMessage);
+    /// <summary>A maintenance command's end; how restic ended in numbers
+    /// when it failed (U387).</summary>
+    private sealed record DirectOutcome(string Status, string DisplayMessage, int? ExitCode = null, int? SystemError = null, bool LockLost = false);
 
     /// <summary>A maintenance command's result.</summary>
     private static DirectOutcome Outcome(ResticResult result) =>
         result.Cancelled ? new(TerminalStatus.UserCancelled, "Stopped on request.")
         : result.ExitCode == 0 ? new(TerminalStatus.Success, "")
         : result.ExitCode == 3 ? new(TerminalStatus.Warning, result.ErrorText)
-        : new(TerminalStatus.Error, result.ErrorText);
+        : new(TerminalStatus.Error, result.ErrorText, result.ExitCode, result.SystemError, result.LockLost);
 
     /// <summary>The retention policy applied with restic's forget (U172) and,
     /// after a backup that may have left data behind or once a week, a full

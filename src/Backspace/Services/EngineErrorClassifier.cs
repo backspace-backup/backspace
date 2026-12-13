@@ -29,9 +29,18 @@ public static class EngineErrorClassifier
     /// error says the place could not be reached (U387); restic's words only
     /// when it gave no code.</summary>
     internal static bool IsMissingRepositoryFailure(Exception ex) =>
-        ex is EngineRunFailedException { ExitCode: { } code } failed
+        RunFailure(ex) is { ExitCode: { } code }
             ? code == 10 && Classify(ex) == Verdict.Intolerable
             : IsMissingRepositoryFailure(ex.Message);
+
+    /// <summary>The failed restic run behind an exception, wherever it sits in
+    /// the chain of inner exceptions.</summary>
+    internal static EngineRunFailedException? RunFailure(Exception? ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+            if (e is EngineRunFailedException failed) return failed;
+        return null;
+    }
 
     /// <summary>Explicit terminal authentication failures cannot recover by
     /// rerunning the same backup with the same saved credentials. restic's
@@ -297,8 +306,15 @@ public static class EngineErrorClassifier
     /// signal can't be identified — better that than an empty Reason
     /// field on the cell.
     /// </summary>
-    public static string ReasonForTolerable(string? errorText)
+    public static string ReasonForTolerable(string? errorText) => ReasonForTolerable(errorText, null);
+
+    /// <summary>The short reason, from the system's error code restic reported
+    /// when there is one (U387): the same in any language of the system.</summary>
+    public static string ReasonForTolerable(Exception ex) => ReasonForTolerable(ex.Message, RunFailure(ex)?.SystemError);
+
+    internal static string ReasonForTolerable(string? errorText, int? systemError)
     {
+        if (systemError is { } code && ReasonFromSystemError(code) is { } fromCode) return fromCode;
         if (string.IsNullOrEmpty(errorText)) return "Destination unreachable";
         var s = errorText;
         if (Contains(s, "network path was not found")
@@ -330,6 +346,28 @@ public static class EngineErrorClassifier
             return "Destination connection timed out";
         }
         return "Destination unreachable";
+    }
+
+    /// <summary>The short reason for a system error code that means the
+    /// destination can't be reached, or null for any other code.</summary>
+    private static string? ReasonFromSystemError(int code)
+    {
+        if (OperatingSystem.IsWindows())
+            return code switch
+            {
+                53 or 67 => "Network share unreachable",
+                21 => "Drive offline",
+                1231 or 1232 or 10050 or 10051 or 10065 => "Network unreachable",
+                11001 or 11002 => "Cloud destination unreachable (DNS)",
+                1225 or 10061 => "Connection refused by destination",
+                121 or 10060 => "Destination connection timed out",
+                _ => null,
+            };
+        var mac = OperatingSystem.IsMacOS();
+        if (mac ? code is 50 or 51 or 65 : code is 100 or 101 or 113) return "Network unreachable";
+        if (code == (mac ? 61 : 111)) return "Connection refused by destination";
+        if (code == (mac ? 60 : 110)) return "Destination connection timed out";
+        return null;
     }
 
     /// <summary>What the system's error code restic reported means here, or

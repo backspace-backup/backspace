@@ -495,7 +495,8 @@ public sealed partial class BackupOrchestrator
                         {
                             _log.Warning(ex, "{Action} threw for backup {Backup}, source {Source}, dest {Dest}",
                                 action, backup.Name, src, dest.Name);
-                            AddOutcome(aggregate, src, dest.Name, target.StorageName, BackupRunStatus.Failed, ex.Message);
+                            AddOutcome(aggregate, src, dest.Name, target.StorageName, BackupRunStatus.Failed, ex.Message,
+                                failure: EngineErrorClassifier.RunFailure(ex));
                             Say($"[error] {action} failed on «{dest.Name}»: {ex.Message}");
                         }
                     }
@@ -510,13 +511,18 @@ public sealed partial class BackupOrchestrator
             foreach (var cell in aggregate.Cells.Where(c => c.Status == BackupRunStatus.Failed))
             {
                 var dest = _config.Current.Destinations.FirstOrDefault(d => string.Equals(d.Name, cell.DestinationName, StringComparison.OrdinalIgnoreCase));
-                if (dest is null || !UsesNetwork(dest)) continue;
-                if (networkGone)
+                if (dest is null) continue;
+                // A folder or drive here: only the system's error code can say
+                // it could not be reached (a share mounted as a folder on macOS
+                // or Linux, a drive that is not ready), U387.
+                var network = UsesNetwork(dest);
+                if (!network && cell.EngineSystemError is null) continue;
+                if (network && networkGone)
                 {
                     cell.Status = BackupRunStatus.Skipped;
                     cell.Summary = "The connection was lost; it runs again once the connection is back. (" + cell.Summary + ")";
                 }
-                else if (meteredAborted)
+                else if (network && meteredAborted)
                 {
                     cell.Status = BackupRunStatus.Skipped;
                     cell.Summary = "Stopped because the connection became metered; it runs again once it isn't. (" + cell.Summary + ")";
@@ -524,11 +530,11 @@ public sealed partial class BackupOrchestrator
                 // The destination could not be reached (a name that did not
                 // resolve, no route): nothing was checked, so it waits for the
                 // next backup there, as for a drive not plugged in (U287).
-                else if (EngineErrorClassifier.Classify(cell.Summary + "\n" + cell.LastError) == EngineErrorClassifier.Verdict.Tolerable)
+                else if (EngineErrorClassifier.Classify(cell.Summary + "\n" + cell.LastError, cell.EngineExitCode, cell.EngineSystemError) == EngineErrorClassifier.Verdict.Tolerable)
                 {
                     cell.Status = BackupRunStatus.Skipped;
                     cell.DestinationUnavailable = true;
-                    cell.Summary = $"«{dest.Name}» could not be reached ({EngineErrorClassifier.ReasonForTolerable(cell.Summary)}); it runs again right after the next backup there.";
+                    cell.Summary = $"«{dest.Name}» could not be reached ({EngineErrorClassifier.ReasonForTolerable(cell.Summary, cell.EngineSystemError)}); it runs again right after the next backup there.";
                 }
             }
             aggregate.EndedUtc = DateTime.UtcNow;
@@ -603,7 +609,8 @@ public sealed partial class BackupOrchestrator
         d.Kind is not (DestinationKind.LocalFolder or DestinationKind.ExternalDrive)
         || (d.PathOrSubpath ?? "").StartsWith(@"\\", StringComparison.Ordinal);
 
-    private static void AddOutcome(RunRecord aggregate, string source, string destination, string storage, BackupRunStatus status, string summary, RunRecord? result = null)
+    private static void AddOutcome(RunRecord aggregate, string source, string destination, string storage, BackupRunStatus status, string summary,
+        RunRecord? result = null, EngineRunFailedException? failure = null)
     {
         aggregate.Cells.Add(new CellOutcome
         {
@@ -613,6 +620,8 @@ public sealed partial class BackupOrchestrator
             Duration = result is null ? TimeSpan.Zero : (result.EndedUtc ?? DateTime.UtcNow) - result.StartedUtc,
             LogPath = result?.LogPath ?? "", AttemptsMade = result is null ? 0 : 1,
             SnapshotsRemoved = result?.SnapshotsRemoved ?? 0, BytesFreed = result?.BytesFreed ?? 0,
+            EngineExitCode = result?.EngineExitCode ?? failure?.ExitCode,
+            EngineSystemError = result?.EngineSystemError ?? failure?.SystemError,
         });
         if (result is not null)
         {

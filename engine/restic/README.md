@@ -149,13 +149,23 @@ the code is found through wrapped errors (none for an error that is not a
 system call's). Not proposed upstream yet: worth proposing as a feature
 request (exit code 13 needs restic's agreement on the number).
 
+`0009-main-exit-error-as-json-for-every-command.patch` prints that JSON
+`exit_error` for every command when the environment variable
+`RESTIC_EXIT_ERROR_JSON` is set (U387, 13 December 2026); upstream prints it
+only with `--json`. Backspace sets it for every restic it runs, so a check,
+cleanup or unlock, whose own output stays text, still gives its exit code and
+the system's error code: a check of a share that cannot be reached is told
+apart from a missing repository in any language. Its test: the exit error is
+JSON with `--json` or the variable, text otherwise. Not proposed upstream.
+
 ## When to remove it
 
-When a restic release contains all eight changes (or, for 0004, an option to
+When a restic release contains all nine changes (or, for 0004, an option to
 restore without the saved security descriptors; for 0005, a way to back up a
 snapshot under the original paths; for 0006, restore progress that reports
 downloaded bytes; for 0007, names Windows rewrites kept as written; for 0008,
-a distinct exit code for a lost lock and the system's error code): set `restic` to that release, delete
+a distinct exit code for a lost lock and the system's error code; for 0009,
+the exit error as JSON without `--json`): set `restic` to that release, delete
 `resticBackspace` and the patches, and every system uses the official release
 again. Until then, a restic upgrade means rebasing the patches onto the new
 tag, running the filter, fs and archiver tests, building a new

@@ -216,11 +216,15 @@ public class EngineErrorClassifierTests
         var offline = new EngineRunFailedException(Offline, 10, unreachable, false);
         Assert.Equal(EngineErrorClassifier.Verdict.Tolerable, EngineErrorClassifier.Classify(offline));
         Assert.False(EngineErrorClassifier.IsMissingRepositoryFailure(offline));
+        // The reason shown comes from the number as well, not the French words.
+        Assert.Equal(windows ? "Network share unreachable" : "Network unreachable", EngineErrorClassifier.ReasonForTolerable(offline));
+        Assert.Equal("Destination unreachable", EngineErrorClassifier.ReasonForTolerable(Offline));
         // Found through wrapping exceptions too.
         Assert.Equal(EngineErrorClassifier.Verdict.Tolerable, EngineErrorClassifier.Classify(new InvalidOperationException("backup", offline)));
         // Exit code 10 without a network error: no repository there, whatever the words.
         var missing = new EngineRunFailedException("Fatal: le dépôt n'existe pas", 10, null, false);
         Assert.True(EngineErrorClassifier.IsMissingRepositoryFailure(missing));
+        Assert.True(EngineErrorClassifier.IsMissingRepositoryFailure(new InvalidOperationException("backup", missing)));
         Assert.Equal(EngineErrorClassifier.Verdict.Intolerable, EngineErrorClassifier.Classify(missing));
         Assert.Equal(EngineErrorClassifier.Verdict.TransientRetriable,
             EngineErrorClassifier.Classify(new EngineRunFailedException("Fatal: open D:\\Docs\\a.txt: Accès refusé.", 1, denied, false)));
