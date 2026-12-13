@@ -90,6 +90,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         {
         var run = Start(target);
         var live = await WaitForProgress(run, target);
+        var liveAt = clock.Elapsed.TotalSeconds;
         var states = new System.Collections.Generic.HashSet<string>();
         var restoreIcon = main.GetVisualDescendants().OfType<PathIcon>()
             .Single(icon => icon.Classes.Contains("active-restore-icon"));
@@ -106,7 +107,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
             offsets.Add(restoreIcon.RenderTransform?.Value.M32 ?? 0);
             states.Add(Shown(live));
         }
-        Assert.True(offsets.Max() - offsets.Min() > 1, $"The real restore must animate the sidebar arrow: {offsets.Count} frames, offsets {offsets.Min():F2} to {offsets.Max():F2}, restore ended: {run.IsCompleted}, seen: {string.Join("; ", states)}.");
+        Assert.True(offsets.Max() - offsets.Min() > 1, $"The real restore must animate the sidebar arrow: {offsets.Count} frames, offsets {offsets.Min():F2} to {offsets.Max():F2}, restore ended: {run.IsCompleted}, seen: {string.Join("; ", states)}; seen running at {liveAt:0.0}s, now {clock.Elapsed.TotalSeconds:0.0}s; restic reported: {(reported.TryGetValue(target, out var animationLines) ? string.Join(", ", animationLines.Take(12)) : "nothing")}.");
         ctx.Report.RecordNote("Actual restore icon motion", "A real, bandwidth-limited restore produced rendered vertical offsets from " +
             offsets.Min().ToString("F2") + " to " + offsets.Max().ToString("F2") + " pixels across " + offsets.Count + " frames.");
         ctx.Snapshot(main, "selected files restore in progress", "Two scattered files restored with the production 1 MiB/s limit. The bar and its words come from real restic output: how much has arrived of how much while restic downloads (patch 0006), then the percentage.");
