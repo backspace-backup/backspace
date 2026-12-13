@@ -312,23 +312,33 @@ public class BackupOrchestratorDestinationQueueTests
             lock (queueEvents) queueEvents.Add((id, reason));
         }
         ServiceLocator.Orchestrator.RunQueuedReasonChanged += OnQ;
+        // The test holds the destination's gate, as another backup writing
+        // there would, until B says it waits: A's backup of synthetic data
+        // sometimes ended within 150 ms on GitHub, and B never queued.
+        var gateName = BackupOrchestrator.MutexNameForDestination(sharedDest.Id, "default");
+        using var holder = new CrossProcessGate(gateName);
+        Assert.True(holder.TryAcquire(), "Setup expected the gate to be free before the test took it.");
+        var released = false;
         try
         {
-            var tA = ServiceLocator.Orchestrator.RunBackupAsync(backupA, CancellationToken.None);
-            await Task.Delay(150);
             var tB = ServiceLocator.Orchestrator.RunBackupAsync(backupB, CancellationToken.None);
+            bool BQueued() { lock (queueEvents) return queueEvents.Any(e => e.Id == backupB.Id && e.Reason.Length > 0); }
+            for (var i = 0; i < 200 && !BQueued() && !tB.IsCompleted; i++) await Task.Delay(50);
+            holder.Release(); released = true;
+            var tA = ServiceLocator.Orchestrator.RunBackupAsync(backupA, CancellationToken.None);
             await Task.WhenAll(tA, tB);
+            Assert.Equal(BackupRunStatus.Success, tB.Result.Status);
         }
         finally
         {
+            if (!released) holder.Release();
             ServiceLocator.Orchestrator.RunQueuedReasonChanged -= OnQ;
         }
 
         // We want: at least one queued-with-reason event for B,
-        // followed by a queued-cleared event for B. (A may or may
-        // not have fired one — depends on timing — but B definitely
-        // queued.)
-        var bEvents = queueEvents.Where(e => e.Id == backupB.Id).ToList();
+        // followed by a queued-cleared event for B.
+        List<(string Id, string Reason)> bEvents;
+        lock (queueEvents) bEvents = queueEvents.Where(e => e.Id == backupB.Id).ToList();
         Assert.NotEmpty(bEvents);
         Assert.Contains(bEvents, e => !string.IsNullOrEmpty(e.Reason));
         Assert.Equal("", bEvents[^1].Reason); // last event clears the queued state
