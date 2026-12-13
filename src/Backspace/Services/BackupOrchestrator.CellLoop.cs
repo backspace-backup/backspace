@@ -713,9 +713,9 @@ public sealed partial class BackupOrchestrator
                     var reason = lastRun.Errors.Count > 0 ? string.Join("\n", lastRun.Errors) : lastRun.Summary;
                     if (string.IsNullOrWhiteSpace(reason)) reason = "The backup engine reported a failure without an explanation.";
                     cell.LogPath = lastRun.LogPath;
-                    if (EngineErrorClassifier.IsAuthenticationFailure(reason))
+                    if (EngineErrorClassifier.IsAuthenticationFailure(reason, lastRun.EngineExitCode))
                         throw new EngineAuthFailedException(reason);
-                    throw new System.IO.IOException(reason);
+                    throw new EngineRunFailedException(reason, lastRun.EngineExitCode, lastRun.EngineSystemError, lastRun.EngineLockLost);
                 }
             }
             catch (OperationCanceledException)
@@ -748,7 +748,7 @@ public sealed partial class BackupOrchestrator
                 // for about 20 minutes and it could not renew its lock (U387,
                 // a 7-hour backup to Google Drive, 11 December 2026). Tried
                 // again once the connection has had time to come back.
-                if (ResticEngine.IsLockLost(ex.Message))
+                if (ex is EngineRunFailedException { LockLost: true })
                 {
                     if (lockLostRetries < MaxLockLostRetries)
                     {

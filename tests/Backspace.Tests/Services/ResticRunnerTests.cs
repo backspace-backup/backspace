@@ -156,15 +156,33 @@ public sealed class ResticRunnerTests(ITestOutputHelper output)
         Feed("unable to create lock in backend: repository is already locked"); // another process's lock: not ours lost
         Feed("Fatal: unable to save snapshot: context canceled");
         Assert.False(reader.LockLost);
+        // One failed renewal: restic tries again, the lock isn't lost yet.
         Feed("unable to refresh lock: Post request put error: couldn't list directory");
+        Assert.False(reader.LockLost);
+        Feed("Fatal: failed to refresh lock in time");
         Assert.True(reader.LockLost);
-        Assert.DoesNotContain("unable to refresh lock", reader.ErrorText(130, ResticRunner.Meaning(130)));
+        Assert.DoesNotContain("failed to refresh lock in time", reader.ErrorText(130, ResticRunner.Meaning(130)));
         foreach (var said in new[] { "Fatal: failed to refresh lock in time", "failed to refresh stale lock: context canceled" })
         {
             var other = new ResticRunner.ResticOutput(new ResticCommand("restic.exe", Repository(), ["backup"]));
             other.Accept(said, cut: false, standardError: true, null, _ => { });
             Assert.True(other.LockLost, said);
         }
+    }
+
+    /// <summary>U387: restic's exit error gives the system's error code
+    /// (patch 0008), read as a number whatever the language of its message.</summary>
+    [Fact]
+    public void Restics_exit_error_gives_the_system_error_code()
+    {
+        var reader = new ResticRunner.ResticOutput(new ResticCommand("restic.exe", Repository(), ["backup", "--json", "C:\\"]));
+        reader.Accept("{\"message_type\":\"exit_error\",\"code\":1,\"message\":\"Fatal: mkdir C:\\\\x: Accès refusé.\",\"errno\":5}", cut: false, standardError: true, null, _ => { });
+        Assert.Equal(5, reader.SystemError);
+        Assert.Equal("Fatal: mkdir C:\\x: Accès refusé.", reader.ExitMessage);
+        var none = new ResticRunner.ResticOutput(new ResticCommand("restic.exe", Repository(), ["backup", "--json", "C:\\"]));
+        none.Accept("{\"message_type\":\"exit_error\",\"code\":10,\"message\":\"Fatal: repository does not exist\"}", cut: false, standardError: true, null, _ => { });
+        Assert.Null(none.SystemError);
+        Assert.Equal("the lock on the storage could not be kept", ResticRunner.Meaning(ResticRunner.LockLostExitCode));
     }
 
     [Fact]

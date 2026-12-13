@@ -64,7 +64,7 @@ internal enum ResticStop
 /// <summary>What a run of restic returned. <see cref="ErrorText"/> is bounded:
 /// restic's own closing message and the start of its error output.</summary>
 internal sealed record ResticResult(int ExitCode, bool Cancelled, ResticStop Stop, TimeSpan Elapsed, string? ExitMessage,
-    string ErrorText, string Output, int FileErrors, string StandardError = "", bool LockLost = false)
+    string ErrorText, string Output, int FileErrors, string StandardError = "", bool LockLost = false, int? SystemError = null)
 {
     /// <summary>restic said everything worked.</summary>
     public bool Succeeded => ExitCode == 0 && !Cancelled;
@@ -116,9 +116,14 @@ internal static class ResticRunner
         10 => "no repository at this address",
         11 => "the repository is locked",
         12 => "wrong password",
+        LockLostExitCode => "the lock on the storage could not be kept",
         130 => "cancelled",
         _ => "unknown exit code",
     };
+
+    /// <summary>restic lost its lock on the storage and stopped (Backspace's
+    /// restic, patch 0008, U387). The official build ends with 130 or 1.</summary>
+    internal const int LockLostExitCode = 13;
 
     private static readonly ConcurrentDictionary<int, Action> Running = new();
     private static int _runs;
@@ -318,7 +323,8 @@ internal static class ResticRunner
             AppLogger.For("EngineTiming").Debug("restic {Command} finished in {ElapsedMs} ms; exit={ExitCode}; stop={Stop}",
                 command.Name, elapsed.ElapsedMilliseconds, exitCode, stop);
             return new ResticResult(exitCode, cancelled, stop, elapsed.Elapsed, output.ExitMessage,
-                Redact(output.ErrorText(exitCode, meaning), password), output.Output, output.FileErrors, Redact(output.StandardError, password), output.LockLost);
+                Redact(output.ErrorText(exitCode, meaning), password), output.Output, output.FileErrors, Redact(output.StandardError, password),
+                exitCode == LockLostExitCode || output.LockLost, output.SystemError);
         }
         finally
         {
@@ -469,12 +475,18 @@ internal static class ResticRunner
         /// (U387): when it then ends with code 130, it stopped itself.</summary>
         internal bool LockLost { get { lock (_gate) return _lockLost; } }
         private bool _lockLost;
+        /// <summary>The system's error code restic's exit error carries
+        /// (<c>errno</c>, patch 0008): the Windows error code, errno elsewhere.</summary>
+        internal int? SystemError { get { lock (_gate) return _systemError; } }
+        private int? _systemError;
 
-        /// <summary>restic's own words when renewing its lock fails
-        /// (internal/repository/lock.go): each failed try, then giving up.</summary>
+        /// <summary>The official restic build only (Windows on ARM64), which has no
+        /// exit code for it: restic's words when it gives up its lock
+        /// (internal/repository/lock.go). Backspace's own build ends with
+        /// <see cref="LockLostExitCode"/>. A single failed renewal ("unable to
+        /// refresh lock") is not one: restic tries again.</summary>
         internal static bool SaysLockLost(string line)
-            => line.Contains("unable to refresh lock", StringComparison.Ordinal)
-            || line.Contains("failed to refresh lock in time", StringComparison.Ordinal)
+            => line.Contains("failed to refresh lock in time", StringComparison.Ordinal)
             || line.Contains("failed to refresh stale lock", StringComparison.Ordinal);
 
         internal string FileErrorNote()
@@ -516,6 +528,8 @@ internal static class ResticRunner
                     {
                         var message = json.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? "" : "";
                         _exitMessage = Bound(message.TrimEnd());
+                        if (json.TryGetProperty("errno", out var errno) && errno.ValueKind == JsonValueKind.Number && errno.TryGetInt32(out var code))
+                            _systemError = code;
                     }
                     else if (type == "error") _fileErrors++;
                     else if (document is null && shown.Length > 0)

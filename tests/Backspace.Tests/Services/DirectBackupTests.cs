@@ -186,11 +186,11 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         // a failure, tried again, not something Windows did.
         var lockLost = ResticEngine.BackupOutcome(Result(130, error: "Fatal: unable to save snapshot: context canceled") with { LockLost = true }, null);
         Assert.Equal("STATUS_ERROR", lockLost.Status);
-        Assert.True(ResticEngine.IsLockLost(lockLost.Details));
+        Assert.StartsWith(ResticEngine.LockLostText, lockLost.Details);
         Assert.Contains("context canceled", lockLost.Details);
-        Assert.False(ResticEngine.IsLockLost(ResticEngine.BackupOutcome(Result(130), null).Details));
+        Assert.DoesNotContain(ResticEngine.LockLostText, ResticEngine.BackupOutcome(Result(130), null).Details);
         // Whatever code restic ends with once it gave up its lock.
-        Assert.True(ResticEngine.IsLockLost(ResticEngine.BackupOutcome(Result(1, error: "Fatal: failed to refresh lock in time") with { LockLost = true }, null).Details));
+        Assert.StartsWith(ResticEngine.LockLostText, ResticEngine.BackupOutcome(Result(1, error: "Fatal: failed to refresh lock in time") with { LockLost = true }, null).Details);
         // A backup that completed despite a failed renewal keeps its result.
         Assert.Equal("STATUS_SUCCESS", ResticEngine.BackupOutcome(Result(0) with { LockLost = true }, Saved).Status);
         // Stopped by Backspace while the lock was failing: still a stop.

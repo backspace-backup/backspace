@@ -215,11 +215,30 @@ cancellation and maintenance checks against those binaries.
 Since U175 Backspace reads restic's output itself, so a restic upgrade must
 also pass `ResticRunnerTests`, `DirectBackupTests` and
 `DirectReadAndRestoreTests` with the new binary:
-the JSON messages (`status`, `summary`, `error`, `exit_error`), the exit codes
-(3, 10, 11, 12, 130), the "signal interrupt received, cleaning up" line after
-Ctrl+Break, and `snapshots --json <id>` answering a missing or unreadable
-snapshot with `[]` and exit code 0 (the remembered parent's check relies on
-it).
+the JSON messages (`status`, `summary`, `error`, `exit_error` with its
+`errno`), the exit codes (3, 10, 11, 12, 13, 130), the "signal interrupt
+received, cleaning up" line after Ctrl+Break, and `snapshots --json <id>`
+answering a missing or unreadable snapshot with `[]` and exit code 0 (the
+remembered parent's check relies on it).
+
+### Decide on numbers, not words (U387)
+
+Whether a failed run is retried, skipped until the next run or failed is
+decided first on numbers restic gives (patch 0008): the system's error code in
+`exit_error` (`errno`: Windows error codes, errno on Linux and macOS, see
+`EngineErrorClassifier.FromSystemError`), then the exit code (10 no
+repository, 11 locked, 12 wrong password, 13 lock lost, 130 interrupted). They
+reach the retries as `RunRecord.EngineExitCode`, `EngineSystemError` and
+`EngineLockLost`, and `EngineRunFailedException`. Windows words its system
+messages in the installed language when English isn't installed (Go asks for
+English first), so text such as "Access is denied" can arrive in French; the
+number doesn't. Words remain only where nothing gives a number: rclone's
+errors for cloud destinations (Go's own English names such as `dial tcp`,
+`connectex:`, `i/o timeout`, `no such host`; HTTP status lines; OAuth error
+codes such as `invalid_grant`), restic's "repository already contains keys"
+(an interrupted setup) and the official restic on Windows on ARM64, which has
+no code 13 (its "failed to refresh lock in time"). restic itself is English
+only; its words change only with a new version, which this check covers.
 
 ## Repository setup contract
 

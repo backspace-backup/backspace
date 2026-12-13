@@ -160,6 +160,21 @@ public sealed class RunRecord
     public List<string> Errors { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
 
+    /// <summary>A failed run: restic's exit code (U387), so retries decide on
+    /// the number rather than on restic's words.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? EngineExitCode { get; set; }
+
+    /// <summary>A failed run: the system's error code restic reported (its
+    /// exit error's <c>errno</c>: the Windows error code, errno elsewhere).
+    /// Windows words its message in the installed language.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? EngineSystemError { get; set; }
+
+    /// <summary>A failed run: restic lost its lock on the storage and stopped.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EngineLockLost { get; set; }
+
     /// <summary>
     /// One outcome per (source × destination) cell in the run fan-out.
     /// A backup with two sources and two destinations produces four

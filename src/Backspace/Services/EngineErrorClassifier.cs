@@ -25,8 +25,21 @@ public static class EngineErrorClassifier
     internal static bool IsMissingRepositoryFailure(string text) =>
         Classify(text) == Verdict.Intolerable && Contains(text, "Fatal: repository does not exist");
 
+    /// <summary>restic's exit code 10 (no repository there), unless the system
+    /// error says the place could not be reached (U387); restic's words only
+    /// when it gave no code.</summary>
+    internal static bool IsMissingRepositoryFailure(Exception ex) =>
+        ex is EngineRunFailedException { ExitCode: { } code } failed
+            ? code == 10 && Classify(ex) == Verdict.Intolerable
+            : IsMissingRepositoryFailure(ex.Message);
+
     /// <summary>Explicit terminal authentication failures cannot recover by
-    /// rerunning the same backup with the same saved credentials.</summary>
+    /// rerunning the same backup with the same saved credentials. restic's
+    /// exit code 12 is a wrong password; the cloud's sign-in errors come only
+    /// as text from rclone (OAuth error codes, HTTP status lines).</summary>
+    internal static bool IsAuthenticationFailure(string text, int? exitCode) =>
+        exitCode == 12 || IsAuthenticationFailure(text);
+
     internal static bool IsAuthenticationFailure(string text) =>
         Contains(text, "wrong password or no key found")
         || Contains(text, "401 Unauthorized")
@@ -69,10 +82,19 @@ public static class EngineErrorClassifier
     /// because restic doesn't emit a network-unreachable exit code
     /// (rolls into exit 1), so transient and permanent failures share it.
     /// </summary>
-    public static Verdict Classify(string? errorText)
+    public static Verdict Classify(string? errorText) => Classify(errorText, null, null);
+
+    /// <summary>With how restic ended in numbers (U387): the system's error
+    /// code decides first, as Windows words its message in the installed
+    /// language; then restic's exit code; the text only for what restic and
+    /// rclone give no number for.</summary>
+    public static Verdict Classify(string? errorText, int? exitCode, int? systemError)
     {
-        if (string.IsNullOrEmpty(errorText)) return Verdict.Intolerable;
-        var s = errorText;
+        if (systemError is { } system && FromSystemError(system) is { } byNumber) return byNumber;
+        if (string.IsNullOrEmpty(errorText) && exitCode is null) return Verdict.Intolerable;
+        var s = errorText ?? "";
+        // restic's exit code: given, or (older records) read from the text.
+        int? exit = exitCode ?? (ExitCodeMatch.IsMatch(s, out var written) ? written : null);
 
         // ORDERING NOTE — Tolerable runs BEFORE the specific
         // Intolerable substrings (wrong password, repo missing) on
@@ -110,6 +132,10 @@ public static class EngineErrorClassifier
         if (Contains(s, "i/o timeout")) return Verdict.Tolerable;
         if (Contains(s, "context deadline exceeded")) return Verdict.Tolerable;
         if (Contains(s, "dial tcp") && Contains(s, "timeout")) return Verdict.Tolerable;
+        // Go's own names for a connection that could not be made or broke
+        // (Windows sockets): English whatever the language of the system's
+        // message after them.
+        if (Contains(s, "connectex:") || Contains(s, "wsarecv:") || Contains(s, "wsasend:")) return Verdict.Tolerable;
 
         // -------- INTOLERABLE patterns (whitelist for clarity) --------
         // These are real failures requiring user action. Listed
@@ -164,7 +190,7 @@ public static class EngineErrorClassifier
         // 10 = repo missing, 11 = locked, 12 = wrong password, 2 =
         // Go panic — all require user action regardless of any
         // transient-sounding context in the stderr.
-        if (ExitCodeMatch.IsMatch(s, out var earlyCode))
+        if (exit is { } earlyCode)
         {
             if (earlyCode is 10 or 11 or 12 or 2) return Verdict.Intolerable;
         }
@@ -218,7 +244,7 @@ public static class EngineErrorClassifier
         // exit-3 here gets a known-honest default (Intolerable is
         // wrong for exit-3 specifically, but is the safest available
         // signal in a classifier that has no Warning verdict).
-        if (ExitCodeMatch.IsMatch(s, out var code))
+        if (exit is { } code)
         {
             if (code == 0) { /* success; nothing to classify */ }
             else if (code == 3) { /* upstream-Warning; fall through to default Intolerable */ }
@@ -254,12 +280,14 @@ public static class EngineErrorClassifier
             if (e is EngineBinaryMissingException) return Verdict.Intolerable;
 
         var sb = new System.Text.StringBuilder();
+        EngineRunFailedException? failed = null;
         for (Exception? e = ex; e is not null; e = e.InnerException)
         {
             if (sb.Length > 0) sb.Append(" || ");
             sb.Append(e.Message);
+            failed ??= e as EngineRunFailedException;
         }
-        return Classify(sb.ToString());
+        return Classify(sb.ToString(), failed?.ExitCode, failed?.SystemError);
     }
 
     /// <summary>
@@ -302,6 +330,38 @@ public static class EngineErrorClassifier
             return "Destination connection timed out";
         }
         return "Destination unreachable";
+    }
+
+    /// <summary>What the system's error code restic reported means here, or
+    /// null when it decides nothing (U387). Windows error codes on Windows;
+    /// errno elsewhere, whose numbers differ between Linux and macOS.</summary>
+    internal static Verdict? FromSystemError(int code)
+    {
+        if (OperatingSystem.IsWindows())
+            return code switch
+            {
+                // The network or the share can't be reached now: path or name
+                // not found on the network, connection gone, drive not ready,
+                // no network, network or host unreachable, and the sockets'
+                // own codes (network down or unreachable, connection aborted,
+                // reset, timed out or refused, host down or unreachable, host
+                // name not found or not answered yet).
+                53 or 64 or 67 or 21 or 121 or 1222 or 1231 or 1232
+                    or 10050 or 10051 or 10053 or 10054 or 10060 or 10061 or 10064 or 10065 or 11001 or 11002 => Verdict.Tolerable,
+                // Access denied, a file another program holds: often brief.
+                5 or 32 or 33 => Verdict.TransientRetriable,
+                // The disk is full.
+                39 or 112 => Verdict.Intolerable,
+                _ => null,
+            };
+        var mac = OperatingSystem.IsMacOS();
+        // Network down or unreachable, connection aborted, reset or refused,
+        // timed out, host down or unreachable.
+        if (mac ? code is 50 or 51 or 53 or 54 or 60 or 61 or 64 or 65 : code is 100 or 101 or 103 or 104 or 110 or 111 or 112 or 113)
+            return Verdict.Tolerable;
+        if (code is 1 or 13) return Verdict.TransientRetriable; // EPERM, EACCES
+        if (code == 28 || code == (mac ? 69 : 122)) return Verdict.Intolerable; // ENOSPC, EDQUOT
+        return null;
     }
 
     private static bool Contains(string haystack, string needle)
