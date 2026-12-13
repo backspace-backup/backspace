@@ -563,6 +563,52 @@ public class InteractionTests
         }
     }
 
+    /// <summary>U388 (owner, 13 December 2026: "If this is handled by background
+    /// service, why bother the user (the restart is harmless)?"): work in this
+    /// window holds the restart up; Backspace offers to restart once it ends,
+    /// and does so once. Declined, or the language put back, nothing restarts.</summary>
+    [AvaloniaFact]
+    public async Task A_restart_held_up_by_work_in_this_window_happens_when_it_ends()
+    {
+        ResetConfig();
+        var attempts = 0; var busyFor = 2; var waitOffers = 0; var acceptWait = true;
+        SettingsViewModel.LanguageRestartOfferOverride = _ => Task.FromResult(true);
+        SettingsViewModel.LanguageRestartOverride = () => ++attempts > busyFor; // false while the window's work runs
+        SettingsViewModel.LanguageRestartWaitOfferOverride = () => { waitOffers++; return Task.FromResult(acceptWait); };
+        SettingsViewModel.RestartWhenIdlePoll = TimeSpan.FromMilliseconds(20);
+        async Task Pump(int ms) { var end = DateTime.UtcNow.AddMilliseconds(ms); while (DateTime.UtcNow < end) { Dispatcher.UIThread.RunJobs(); await Task.Delay(5); } }
+        try
+        {
+            var vm = new SettingsViewModel();
+            var shown = vm.AvailableLanguages.Single(l => l.Code.Equals(Backspace.Localization.Tr.InUse.Name, StringComparison.OrdinalIgnoreCase));
+            var other = vm.AvailableLanguages.First(l => l.Code.Length > 0 && l != shown);
+
+            vm.Language = other;
+            await Pump(600);
+            Assert.Equal(1, waitOffers);
+            Assert.Equal(busyFor + 1, attempts); // tried at once, then while busy, then restarted; no more after
+
+            // Declined: no further attempt.
+            attempts = 0; acceptWait = false; vm.Language = shown; vm.Language = other;
+            await Pump(300);
+            Assert.Equal(2, waitOffers); Assert.Equal(1, attempts);
+
+            // Waiting, then the language put back: nothing restarts.
+            attempts = 0; busyFor = int.MaxValue; acceptWait = true; vm.Language = shown; vm.Language = other;
+            await Pump(200);
+            Assert.True(attempts >= 2);
+            vm.Language = shown;
+            await Pump(100); var settled = attempts; await Pump(200);
+            Assert.Equal(settled, attempts);
+        }
+        finally
+        {
+            SettingsViewModel.LanguageRestartOfferOverride = null; SettingsViewModel.LanguageRestartOverride = null;
+            SettingsViewModel.LanguageRestartWaitOfferOverride = null; SettingsViewModel.RestartWhenIdlePoll = TimeSpan.FromSeconds(2);
+            ServiceLocator.Config.Update(cfg => cfg.Preferences.Language = "");
+        }
+    }
+
     [Fact]
     public void Starting_in_a_chosen_language_sets_only_the_texts_language()
     {

@@ -210,12 +210,46 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             var name = Localization.Tr.Languages.Where(l => l.Code.Equals(culture.Name, StringComparison.OrdinalIgnoreCase)).Select(l => l.Name).FirstOrDefault() ?? culture.NativeName;
             if (!await (LanguageRestartOfferOverride?.Invoke(name) ?? LanguageRestartDialog(name).ShowDialog<bool>(owner!))) return;
             if (LanguageRestartOverride?.Invoke() ?? RestartForLanguage()) return;
-            if (owner is not null)
-                await Views.DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_SettingsViewModel_BackspaceCantRestartNow"),
-                    Tr.Get("Code_SettingsViewModel_ABackupRestoreOrCheck"));
+            // Work running in this window would stop with it (backups in the
+            // background service go on, so they never hold the restart up):
+            // restart once it ends (U388, owner: "why bother the user").
+            if (!await (LanguageRestartWaitOfferOverride?.Invoke() ?? (owner is null ? Task.FromResult(false)
+                : RestartWhenItEndsDialog().ShowDialog<bool>(owner)))) return;
+            RestartWhenIdle();
         }
         catch (Exception ex) { _log.Warning(ex, "Could not offer to restart in the new language"); }
     }
+
+    /// <summary>Tests: what the offer to restart once the window's work ends answers.</summary>
+    internal static Func<Task<bool>>? LanguageRestartWaitOfferOverride { get; set; }
+    internal static TimeSpan RestartWhenIdlePoll { get; set; } = TimeSpan.FromSeconds(2);
+    private static Avalonia.Threading.DispatcherTimer? _restartWhenIdle;
+
+    /// <summary>Restarts as soon as nothing runs in this window; gives up if
+    /// the language chosen is again the one shown.</summary>
+    private static void RestartWhenIdle()
+    {
+        _restartWhenIdle?.Stop();
+        var timer = new Avalonia.Threading.DispatcherTimer { Interval = RestartWhenIdlePoll };
+        timer.Tick += (_, _) =>
+        {
+            try
+            {
+                if (!Localization.Tr.ChangesLanguage(ServiceLocator.Config.Current.Preferences.Language)
+                    || (LanguageRestartOverride?.Invoke() ?? RestartForLanguage()))
+                { timer.Stop(); if (_restartWhenIdle == timer) _restartWhenIdle = null; }
+            }
+            catch (Exception ex) { timer.Stop(); AppLogger.For<SettingsViewModel>().Warning(ex, "Could not restart in the new language"); }
+        };
+        _restartWhenIdle = timer;
+        timer.Start();
+    }
+
+    /// <summary>"Restart when the work in this window ends?"</summary>
+    internal static Views.DestructiveConfirmWindow RestartWhenItEndsDialog()
+        => Views.DestructiveConfirmWindow.CreateConfirm(Tr.Get("Code_SettingsViewModel_RestartWhenItEnds"),
+            Tr.Get("Code_SettingsViewModel_WorkRunsInThisWindow"), Tr.Get("Code_SettingsViewModel_RestartWhenItEndsButton"),
+            Tr.Get("Code_SettingsViewModel_Later"));
 
     /// <summary>"Restart Backspace now?", naming the language it will show.</summary>
     internal static Views.DestructiveConfirmWindow LanguageRestartDialog(string language)
@@ -224,9 +258,10 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             Tr.Get("Code_Update_RestartNow"), Tr.Get("Code_SettingsViewModel_Later"));
 
     /// <summary>Quits as an update does, and starts again once quit; false
-    /// while a backup, restore or check runs in this window.</summary>
+    /// while a backup, restore or check runs in this window. The background
+    /// service's runs carry on: quitting this way doesn't stop it.</summary>
     private static bool RestartForLanguage() => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: Views.MainWindow window }
-        && window.TryQuitForUpdate(() => WindowsUpdateRuntime.RestartAfterExit = true);
+        && window.TryQuitForUpdate(() => WindowsUpdateRuntime.RestartAfterExit = true, serviceWorkGoesOn: true);
 
     partial void OnThemeChanged(AppTheme value)
     {

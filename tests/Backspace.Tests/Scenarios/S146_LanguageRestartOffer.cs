@@ -27,6 +27,17 @@ public sealed class S146_LanguageRestartOffer : ScenarioBase
         ctx.Snapshot(dialog, "restart for the new language",
             "Restart Backspace now?: it shows its texts in Français once it starts again; Restart now and Later.");
         dialog.Close();
+
+        // U388 (owner, 13 December 2026): only work in this window holds the
+        // restart up, and then Backspace offers to restart once it ends.
+        var wait = SettingsViewModel.RestartWhenItEndsDialog();
+        wait.Width = 560; wait.Height = 220;
+        ctx.Driver.Show(wait);
+        Assert.Equal("Restart when it ends", wait.ProceedButton.Content);
+        Assert.Equal("Later", wait.CancelButton.Content);
+        ctx.Snapshot(wait, "restart when the work in this window ends",
+            "Work in this window would stop with a restart: Backspace offers to restart in the new language as soon as it ends, or Later.");
+        wait.Close();
         return Task.CompletedTask;
     }
 }
