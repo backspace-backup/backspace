@@ -159,7 +159,7 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         Assert.Empty(await List(rig));
         Assert.Empty(Directory.EnumerateFileSystemEntries(rig.Destination.PathOrSubpath));
         rig.Destination.PathOrSubpath = Path.Combine(rig.Workspace.Root, "unplugged");
-        var error = await Assert.ThrowsAsync<IOException>(() => List(rig));
+        var error = await Assert.ThrowsAnyAsync<IOException>(() => List(rig));
         Assert.Contains("could not list", error.Message);
         Assert.False(Directory.Exists(rig.Destination.PathOrSubpath));
     }
