@@ -667,6 +667,7 @@ public sealed partial class BackupOrchestrator
         DateTime? transientDeadline = null;
         const int TransientBudgetSeconds = 60;
         var wakeRetries = 0;
+        var lockLostRetries = 0;
 
         for (int attempt = 0; attempt < CellRetryBackoffs.Length; attempt++)
         {
@@ -742,6 +743,32 @@ public sealed partial class BackupOrchestrator
                     transientDeadline = null;
                     attempt--; // this try doesn't count
                     continue;
+                }
+                // restic stopped itself: the connection to the storage failed
+                // for about 20 minutes and it could not renew its lock (U387,
+                // a 7-hour backup to Google Drive, 11 December 2026). Tried
+                // again once the connection has had time to come back.
+                if (ResticEngine.IsLockLost(ex.Message))
+                {
+                    if (lockLostRetries < MaxLockLostRetries)
+                    {
+                        lockLostRetries++;
+                        _log.Information(ex, "Cell {Src}→{Dest}: restic lost its lock on the storage; trying again ({Try}/{Max})",
+                            sourcePath, dest.Name, lockLostRetries, MaxLockLostRetries);
+                        lineSink?.Invoke($"[orchestrator] the connection to {dest.Name} failed for too long and restic stopped; trying again in {LockLostWait.TotalMinutes:F0} min ({lockLostRetries} of {MaxLockLostRetries})");
+                        try { await Task.Delay(LockLostWait, ct); await WaitAfterWakeAsync(ct); }
+                        catch (OperationCanceledException) { break; }
+                        transientDeadline = null;
+                        attempt--; // this try doesn't count
+                        continue;
+                    }
+                    lastError = ex.Message;
+                    cell.Status = BackupRunStatus.Failed;
+                    cell.LastError = ex.Message;
+                    cell.Summary = ResticEngine.LockLostText;
+                    cell.Duration = DateTime.UtcNow - started;
+                    lineSink?.Invoke($"[orchestrator] restic lost its lock on the storage {MaxLockLostRetries + 1} times; giving up until the next run");
+                    return cell;
                 }
                 // Single classifier-driven catch. Order matters here:
                 //   1. Tolerable wins first because

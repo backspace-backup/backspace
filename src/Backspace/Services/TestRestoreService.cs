@@ -80,6 +80,7 @@ public sealed class TestRestoreService
         try
         {
             Directory.CreateDirectory(root);
+            PruneFinishedJournals(root);
             var lockPath = Path.Combine(root, TestRestoreContext.Hash(backup.Id) + ".lock");
             FileAccessRetry.Run(() => owner = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None),
                 lockPath, FileWaitReason.TestRestoreOwner, cts.Token);
@@ -226,6 +227,44 @@ public sealed class TestRestoreService
         catch (Exception ex) { AppLogger.For<TestRestoreService>().Error(ex, "Could not show test restore notification"); }
     }
 
+    /// <summary>How long a finished restore check's record is kept (U390).
+    /// Its result stays in the backup's Activity; which files were checked
+    /// when stays in the history file, so later checks still pick others.</summary>
+    internal static readonly TimeSpan FinishedJournalKept = TimeSpan.FromDays(7);
+
+    private static bool IsOldFinished(TestRestoreJournal journal)
+        => journal.State is not ("running" or "paused") && (journal.EndedUtc ?? journal.StartedUtc) < DateTime.UtcNow - FinishedJournalKept;
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* At a later check. */ }
+    }
+
+    /// <summary>Removes the finished checks' records older than
+    /// <see cref="FinishedJournalKept"/> in <paramref name="root"/>: at each
+    /// check, in whichever process runs it (the window, or the background
+    /// service in its own folder). Unreadable records stay as they are.</summary>
+    internal static void PruneFinishedJournals(string root)
+    {
+        try
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var path in Directory.EnumerateFiles(root, "*.json"))
+            {
+                if (Path.GetFileName(path).StartsWith("history-", StringComparison.Ordinal)
+                    || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _)) continue;
+                try
+                {
+                    var journal = JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(path));
+                    if (journal is not null && journal.Id == Path.GetFileNameWithoutExtension(path) && IsOldFinished(journal)) TryDelete(path);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     public async Task ResumeInterruptedAsync()
     {
         if (!Directory.Exists(Root)) return;
@@ -245,8 +284,15 @@ public sealed class TestRestoreService
                 journal.Options.Validate();
                 if (journal.Dismissed) continue;
                 var backup = _config.Current.Backups.FirstOrDefault(b => b.Id == journal.BackupId);
-                // Finished: its result is in Activity (U205).
-                if (journal.State is not ("running" or "paused")) { _loaded[journal.Id] = 0; continue; }
+                // Finished: its result is in Activity (U205). Its record, with
+                // the list of files checked (up to a few MB), stays a week,
+                // then goes: they piled up for ever (U390).
+                if (journal.State is not ("running" or "paused"))
+                {
+                    _loaded[journal.Id] = 0;
+                    if (IsOldFinished(journal)) TryDelete(path);
+                    continue;
+                }
                 // Pause is gone with the Restores entry (U205): a test restore
                 // paused by an earlier version simply continues.
                 if (journal.State == "paused") journal.State = "running";

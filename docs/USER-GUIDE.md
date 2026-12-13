@@ -430,7 +430,10 @@ and Windows'. When the computer sleeps or hibernates (on Windows, macOS or Linux
 carries on when it wakes. If its connection broke meanwhile, it waits for the
 network to come back (up to 15 minutes) and goes on, without counting a
 failure; the time asleep doesn't count toward a scheduled run's time limit
-either. A backup cut short instead (by a restart, Windows shutting down, a
+either. When the connection to the destination fails for about 20 minutes
+during a backup, restic stops it to keep the storage safe (it can no longer
+renew its lock there); Backspace waits 5 minutes and tries again, up to three
+times, then reports the run as failed with that reason. A backup cut short instead (by a restart, Windows shutting down, a
 power loss, a crash, an update of Backspace or Quit) starts again by itself
 when Backspace runs again, even with "Run missed backups as soon as possible" off. What it had
 already stored is reused, except what it sent in its last few minutes: the
@@ -1375,7 +1378,9 @@ the release notes, skip a version, or download and restart when you're ready. In
 active work, verifies the complete Windows bundle and keeps the portable
 configuration folder. A recovery launcher (`Recover Backspace.cmd`) and the
 previous application files remain available in `Backspace.config/updates` if
-the new version won't start; nothing else is ever written beside the app. Development builds,
+the new version won't start (about the size of Backspace.exe, until the next
+update); downloads never installed and older updates are removed. Nothing
+else is ever written beside the app. Development builds,
 folders without write access and linked folders (a symbolic link or a
 junction) offer a manual download instead; a folder kept by OneDrive or
 Dropbox updates like any other. When Backspace can't replace its file, App
@@ -1679,8 +1684,10 @@ no longer recommends is dropped, so it never comes back.
 The window is in English, French, Spanish, Italian, German or Brazilian
 Portuguese. It follows the computer's language (a computer set to
 Portuguese from Portugal gets Brazilian Portuguese), and English for any
-other. **Settings > Appearance > Language** picks one instead; the change
-shows the next time Backspace starts. Only the texts change: dates, times
+other. **Settings > Appearance > Language** picks one instead, and
+Backspace offers to restart to show it (**Later** shows it the next time
+Backspace starts; while a backup, restore or check runs in the window, it
+waits for the next start). Only the texts change: dates, times
 and numbers keep the computer's format. Logs and the commands for scripts
 stay in English, so anyone helping you can read them; emails are written in
 the language set when they are sent.

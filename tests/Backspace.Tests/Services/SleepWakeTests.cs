@@ -108,16 +108,54 @@ public sealed class SleepWakeTests : IDisposable
         }
     }
 
+    /// <summary>U387 (owner, 12 December 2026, a 7-hour backup to Google
+    /// Drive): restic stopped itself when it could not renew its lock on the
+    /// storage, and the backup ended as skipped, "by Windows or another
+    /// program", never tried again. It is now tried again after a wait.</summary>
+    [Fact]
+    public async Task A_backup_whose_restic_lost_its_lock_on_the_storage_is_tried_again()
+    {
+        using var workspace = new TempWorkspace();
+        var (config, logs, backup) = Setup(workspace);
+        var wait = BackupOrchestrator.LockLostWait;
+        BackupOrchestrator.LockLostWait = TimeSpan.FromMilliseconds(300);
+        BackupOrchestrator.WakeNetworkAvailable = () => true;
+        try
+        {
+            var engine = DispatchProxy.Create<IBackupEngine, SleepingEngine>();
+            var cut = (SleepingEngine)(object)engine;
+            cut.Failure = ResticEngine.LockLostText + " Fatal: unable to save snapshot: context canceled (restic exit code 130)";
+            cut.Sleeps = false;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var run = await Orchestrator(config, logs, engine).RunBackupAsync(backup, default);
+            Assert.Equal(BackupRunStatus.Success, run.Status);
+            Assert.Equal(2, cut.Calls);
+            Assert.Equal(1, Assert.Single(run.Cells).AttemptsMade); // the lost lock used no try
+            Assert.True(watch.Elapsed >= TimeSpan.FromMilliseconds(300), "It tried again at once, before the connection had time to come back.");
+
+            // Lost every time: four runs of restic, then failed (not skipped) with the reason.
+            var always = DispatchProxy.Create<IBackupEngine, SleepingEngine>();
+            var lost = (SleepingEngine)(object)always;
+            lost.Failure = cut.Failure; lost.Sleeps = false; lost.FailEvery = true;
+            var failed = await Orchestrator(config, logs, always).RunBackupAsync(backup, default);
+            Assert.Equal(BackupRunStatus.Failed, failed.Status);
+            Assert.Equal(4, lost.Calls);
+            Assert.Equal(ResticEngine.LockLostText, Assert.Single(failed.Cells).Summary);
+        }
+        finally { BackupOrchestrator.LockLostWait = wait; }
+    }
+
     public class SleepingEngine : DispatchProxy
     {
         private readonly InMemoryBackupEngine _other = new();
         public string Failure { get; set; } = "";
         public bool Sleeps { get; set; } = true;
+        public bool FailEvery { get; set; }
         public int Calls { get; private set; }
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             if (method!.Name != nameof(IBackupEngine.BackupPruneCheckAsync)) return method.Invoke(_other, args);
-            if (++Calls == 1)
+            if (++Calls == 1 || FailEvery)
             {
                 if (Sleeps) _asleep += TimeSpan.FromHours(2); // hibernated during the upload
                 var cut = new RunRecord { Status = BackupRunStatus.Failed, Summary = Failure };

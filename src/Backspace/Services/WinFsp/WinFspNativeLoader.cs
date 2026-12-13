@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -24,7 +25,9 @@ namespace Backspace.Services.WinFsp;
 /// from an actual on-disk file. We embed the DLL inside
 /// Backspace.exe (so the dist stays a single portable exe), then
 /// at startup we extract it to
-/// <c>Backspace.config\winfsp\winfsp-msil.dll</c> and
+/// <c>%LOCALAPPDATA%\Backspace\winfsp\&lt;16 hex of its SHA-256&gt;\winfsp-msil.dll</c>
+/// (beside the engines: made again from Backspace.exe whenever missing, so
+/// not in the portable folder, U390) and
 /// <c>Assembly.LoadFrom</c> that path. The wrapper now has a real
 /// Location, and the cctor passes.</para>
 ///
@@ -74,7 +77,44 @@ public static class WinFspNativeLoader
     /// <summary>The folder embedded assets get extracted to. Public
     /// so <see cref="WinFspInstaller"/> can find the extracted MSI
     /// without re-implementing the path logic.</summary>
-    public static string ExtractRoot => Path.Combine(AppPaths.ConfigRoot, "winfsp");
+    public static string ExtractRoot => Path.Combine(MachineFolder, Stamp.Value);
+
+    /// <summary>This computer's folder for the extracted copies, one folder
+    /// per content: two portable copies of different versions on one
+    /// computer each load their own.</summary>
+    internal static string MachineFolder => Path.Combine(EngineWorkPaths.MachineRoot, "winfsp");
+
+    private static readonly Lazy<string> Stamp = new(() =>
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("winfsp-msil.dll");
+        if (stream is null) return "missing";
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream))[..16].ToLowerInvariant();
+    });
+
+    /// <summary>Copies extracted before (U390): Backspace.config\winfsp, where
+    /// versions up to 1.9.0 put them, and other versions' folders here. One
+    /// still in use by another Backspace stays; it goes at a later start.</summary>
+    internal static void RemoveOtherCopies(string configRoot, string machineFolder, string current)
+    {
+        var old = Path.Combine(configRoot, "winfsp");
+        foreach (var file in new[] { "winfsp-msil.dll", "winfsp.msi" })
+            try { File.Delete(Path.Combine(old, file)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try { if (Directory.Exists(old) && !Directory.EnumerateFileSystemEntries(old).Any()) Directory.Delete(old); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (!Directory.Exists(machineFolder)) return;
+        foreach (var folder in Directory.EnumerateDirectories(machineFolder))
+        {
+            var name = Path.GetFileName(folder);
+            if (name.Equals(current, StringComparison.OrdinalIgnoreCase) || !(name.Length == 16 && name.All(Uri.IsHexDigit) || name == "missing")) continue;
+            try
+            {
+                if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) continue;
+                foreach (var file in new[] { "winfsp-msil.dll", "winfsp.msi" }) File.Delete(Path.Combine(folder, file));
+                if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
 
     /// <summary>
     /// Idempotent. Extracts embedded WinFSP assets to disk if not
@@ -193,6 +233,7 @@ public static class WinFspNativeLoader
             }
 
             _log.Information("WinFSP assets extracted to {ExtractRoot}", ExtractRoot);
+            RemoveOtherCopies(AppPaths.ConfigRoot, MachineFolder, Path.GetFileName(ExtractRoot));
             return true;
         }
         catch (Exception ex)

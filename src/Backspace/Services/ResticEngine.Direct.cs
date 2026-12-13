@@ -493,10 +493,20 @@ public sealed partial class ResticEngine
                 summary.SnapshotId is null ? "No snapshot added, possibly due to no changes in the source data." : ""),
             3 when summary?.SnapshotId is not null => (TerminalStatus.Warning, "Partial backup, some files may not have been read completely."),
             0 or 3 => (TerminalStatus.Error, "restic ended without reporting a completed backup, so no snapshot is confirmed. " + result.ErrorText),
+            // restic stops itself when it cannot renew its lock on the
+            // storage for about 20 minutes (U387): a failed connection, not
+            // Windows or another program. The backup is tried again.
+            130 when result.LockLost => (TerminalStatus.Error, LockLostText + " " + result.ErrorText),
             130 => (TerminalStatus.SystemCancelled, "restic was stopped before it finished, by Windows or another program. " + result.ErrorText),
             _ => (TerminalStatus.Error, result.ErrorText),
         };
     }
+
+    /// <summary>Why a backup stopped when restic lost its lock on the storage (U387).</summary>
+    internal const string LockLostText = "The connection to the backup storage failed for too long, so restic could not keep its lock there and stopped the backup to keep the storage safe.";
+
+    /// <summary>A failure that is restic losing its lock on the storage.</summary>
+    internal static bool IsLockLost(string? reason) => reason?.Contains(LockLostText, StringComparison.Ordinal) == true;
 
     /// <summary>restic's verbose level 2 reports each file as it is done
     /// (U285): the run's log names the new and changed ones.</summary>

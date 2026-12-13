@@ -182,6 +182,15 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.True(ResticEngine.WasStoppedOnRequest(new Backspace.Models.RunRecord { Summary = $"Backup result: {stopped.Status}. {stopped.Details}" }));
         Assert.Equal("STATUS_USER_CANCELLED", ResticEngine.BackupOutcome(Result(1, cancelled: true), null).Status);
         Assert.Equal("STATUS_SYSTEM_CANCELLED", ResticEngine.BackupOutcome(Result(130), null).Status);
+        // restic stopped itself, having lost its lock on the storage (U387):
+        // a failure, tried again, not something Windows did.
+        var lockLost = ResticEngine.BackupOutcome(Result(130, error: "Fatal: unable to save snapshot: context canceled") with { LockLost = true }, null);
+        Assert.Equal("STATUS_ERROR", lockLost.Status);
+        Assert.True(ResticEngine.IsLockLost(lockLost.Details));
+        Assert.Contains("context canceled", lockLost.Details);
+        Assert.False(ResticEngine.IsLockLost(ResticEngine.BackupOutcome(Result(130), null).Details));
+        // Stopped by Backspace while the lock was failing: still a stop.
+        Assert.Equal("STATUS_USER_CANCELLED", ResticEngine.BackupOutcome(Result(130, cancelled: true) with { LockLost = true }, null).Status);
         Assert.Equal(Backspace.Models.BackupRunStatus.Skipped, ResticEngine.StatusFromTerminal("STATUS_SYSTEM_CANCELLED"));
         // A backup that completed as the stop arrived keeps its result.
         Assert.Equal("STATUS_SUCCESS", ResticEngine.BackupOutcome(Result(0, cancelled: true), Saved).Status);

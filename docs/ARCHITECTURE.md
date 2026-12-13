@@ -714,7 +714,9 @@ Portuguese, Portugal's included, gets it until a `pt-PT` exists.
 - The language follows the computer's unless Settings > Appearance >
   Language names one (`Preferences.Language`, empty for the computer's;
   owner, 12 December 2026). `Tr.Use` applies it as the window starts, before
-  any layout reads its texts, so a change shows from the next start. It sets
+  any layout reads its texts, so a change shows from the next start, and
+  Settings offers to restart at once (U388: `WindowsUpdateRuntime.RestartAfterExit`,
+  the update's quit, then the program started again). It sets
   only the texts' language: numbers and dates keep the computer's format.
 - `BACKSPACE_TEST_LANGUAGE=fr` (or es, it, pt-BR, de) makes the headless
   screenshot tests render in that language, to look for cut or overflowing
@@ -758,7 +760,10 @@ credentials travel in `vault.bin`, encrypted with the person's password
 (U153). Reproducible caches and this computer's working files live in
 `%LOCALAPPDATA%\Backspace`: `bin` (the engines, checked against the
 fingerprints built into Backspace.exe and fetched again when missing),
-`winfsp` (the WinFsp installer and library extracted from Backspace.exe),
+`winfsp\<16 hex>` (the WinFsp installer and library extracted from
+Backspace.exe, one folder per content so two copies of different versions
+each load their own; versions up to 1.9.0 extracted them into
+Backspace.config\winfsp, removed at the next start, U390),
 `locks` (operation locks shared with
 the background service), `keys` (this computer's copies of the vault key) and
 `engine\<16 hex>` (the engine's working files, below). All are recreated when
@@ -770,7 +775,8 @@ service (administrator access), the sign-in start entry, and the WinFsp driver.
 - `<exe-dir>/Backspace.config/pending-removals.json` — removed backups whose stored copies are still to be erased; absent when nothing is waiting
 - `<exe-dir>/Backspace.config/maintenance.json` (and the service's `Backspace.config/service/maintenance.json`) — Backspace's own maintenance records (`MaintenanceRecords`, U175): each repository's last full prune, each plan's last backup start and finish and the snapshot it made (the next backup's parent once restic confirms it). See "Backups run restic directly".
 - `%LOCALAPPDATA%/Backspace/engine/<16 hex of SHA-256 of the upper-case configuration folder>/` — this computer's engine working files (`EngineWorkPaths`): `rclone-remotes/` (one generated remote per cloud destination, with its token), `rclone.conf`, `filters/<plan id>.txt` (each plan's exclude file: the backup's Filters text, written unchanged before every use of the plan, U151), repositories.json (the repositories this computer has opened or created for a backup, so the next backup skips `restic cat config`, U175), `mount-cache/<backup id>/` (the mounted drive's copies of files read so far), `verify/` (a test restore's temporary recovered files, U217: never in the synced folder, where Dropbox locked them) and, for the background service, `scratch/`. Never in the synced folder; rebuilt from the settings and the vault when missing. The service's folder is named after `Backspace.config\service`. `BACKSPACE_MACHINE_ROOT` overrides `%LOCALAPPDATA%\Backspace` (tests; the service sets it to the owner's folder); a test configuration outside an executable's folder without it uses `<config>\engine`.
-- `<exe-dir>/Backspace.config/test-restores/` — saved test-restore plans, completed batch results and sample history. Temporary recovered files live in this computer's engine folder (`verify/`, below), not here.
+- `<exe-dir>/Backspace.config/test-restores/` — saved test-restore plans, completed batch results and sample history. Temporary recovered files live in this computer's engine folder (`verify/`, below), not here. A finished check's record (its file list, up to a few MB) is removed a week after it ended, at the next check (`TestRestoreService.PruneFinishedJournals`, U390): its result stays in Activity, and the sample history keeps which files were checked when.
+- `<exe-dir>/Backspace.config/updates/` — updates being prepared or installed (`WindowsUpdateRuntime`): a downloaded update keeps only its staged program, and after an update only the one that installed this version stays, with the previous program for "Recover Backspace" (once: the copy recovery runs from is made again from it when needed). Downloads for this version or an older one, older finished updates and empty folders a day old are removed as the window opens and after each update (`TidyUpdates`, U389).
 - `<exe-dir>/Backspace.config/logs/app/` — Serilog daily-rolling Backspace logs
 - `<exe-dir>/Backspace.config/logs/engine/<backup-name>/` — per-run engine transcripts (restic's output, written by `ResticRunner`). Each engine line starts with the UTC time it was written (`LogLineStamp`, `2026-11-10T06:00:00.569Z [setup] ...`), and `[section] <backup> · backup|check|cleanup` lines mark where each part starts (`LogSection`, U176). Activity & logs parses them with `ConsoleLogParser` and `ConsoleLineClassifier` into coloured rows of a virtualizing list; lines without a stamp (older logs, restore logs) show no time.
 - `%LOCALAPPDATA%/Backspace/change-lists/` — outside the portable folder, a reproducible cache: per backup cell, the source's file list (path hash, size, last write) at its last successful backup and the pace it measured, compressed. `ChangePlan` compares the source with it at the next start to know what restic will read (U144); when missing or made for another snapshot, progress falls back to restic's own totals. A configuration outside the copy's folder (tests) keeps it under its own `change-lists/`.
@@ -780,8 +786,8 @@ service (administrator access), the sign-in start entry, and the WinFsp driver.
 
 The missing-executable helper, its last-executable-path record and warning
 flag also live inside Backspace.config. The extracted WinFsp managed wrapper
-and bundled MSI live in that folder's winfsp subdirectory. Missing or stale
-embedded dependencies are recreated; equal file length alone is not accepted
+and bundled MSI live in this computer's folder (`winfsp\<16 hex>`, above).
+Missing or stale embedded dependencies are recreated; equal file length alone is not accepted
 as proof that a cached file is current. These paths are
 per portable copy; opening one copy cannot consume another copy's warning.
 If the entire portable folder moves, its sign-in start entry points at the

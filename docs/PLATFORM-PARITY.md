@@ -138,7 +138,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/WinFsp/WinFspRuntimeDetector.cs` | 2 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |
 | `Services/WindowsShadowCopyLoss.cs` | 1 | Windows deleting a shadow copy; btrfs, ZFS, LVM and APFS snapshots stay until the backup ends (U338) |
 | `Services/WindowsUpdatePackage.cs` | 9 | The macOS app bundle and the Linux program, checked and replaced |
-| `Services/WindowsUpdateRuntime.cs` | 13 | Installs in place, the macOS bundle as a whole; no recovery launcher needed |
+| `Services/WindowsUpdateRuntime.cs` | 14 | Installs in place, the macOS bundle as a whole; no recovery launcher needed, so no recovery copy to slim down (U389); tidying the updates folder and restarting for another language (U388) are the same on all three |
 | `ViewModels/AdministratorAccessChoice.cs` | 2 | Offered as on Windows; the password prompt instead of Windows' approval (U338) |
 | `ViewModels/BackgroundBackupViewModel.cs` | 7 | The background service set up with a password prompt; says what it does there (U332). Linux: offers the blksnap module where a source is on ext4 or xfs without LVM (U338); macOS has APFS snapshots of its own |
 | `ViewModels/BackupCardViewModel.cs` | 2 | Mount opens in Finder or the file manager (U333) |

@@ -93,6 +93,12 @@ public partial class DestructiveConfirmWindow : Window
     public static System.Threading.Tasks.Task<bool> ShowConfirmAsync(
         Window owner, string title, string subtitle,
         string confirmLabel = "OK", string? cancelLabel = null)
+        => CreateConfirm(title, subtitle, confirmLabel, cancelLabel).ShowDialog<bool>(owner);
+
+    /// <summary>The dialog <see cref="ShowConfirmAsync"/> shows, not shown yet
+    /// (screenshots).</summary>
+    public static DestructiveConfirmWindow CreateConfirm(string title, string subtitle,
+        string confirmLabel = "OK", string? cancelLabel = null)
     {
         var dlg = new DestructiveConfirmWindow(title, subtitle, confirmString: "", caseInsensitive: true);
         // Override the info-mode button setup: re-show Cancel, restore
@@ -107,7 +113,7 @@ public partial class DestructiveConfirmWindow : Window
         // this is a "are you sure?" prompt, not an erase confirmation.
         dlg.ProceedButton.Classes.Remove("danger");
         dlg.ProceedButton.Classes.Add("primary");
-        return dlg.ShowDialog<bool>(owner);
+        return dlg;
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
