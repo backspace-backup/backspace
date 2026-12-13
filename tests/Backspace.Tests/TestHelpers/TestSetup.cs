@@ -56,12 +56,6 @@ internal static class TestSetup
         Backspace.Views.RunningPulse.Paused = true;
         // The sweep through "Backups" too, so screenshots don't depend on the clock.
         Backspace.Views.TextShimmer.HeldAt = 0.5;
-        // A history read on the window's thread waits for the file itself:
-        // after a quarter second it got the window's last copy (U296), from
-        // before the run a test had just saved, or from the previous
-        // scenario's backup of the same name (S11 and E67 on GitHub,
-        // 13 December 2026). LogStoreWindowCopyTests tests the short wait.
-        Backspace.Services.LogStore.WindowWait = TimeSpan.FromSeconds(30);
 
         // No live GitHub release checks mid-suite: every MainWindow
         // construction otherwise fires a real HTTPS GET (and possibly
