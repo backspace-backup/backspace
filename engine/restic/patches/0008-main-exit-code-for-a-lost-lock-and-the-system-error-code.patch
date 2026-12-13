@@ -1,4 +1,4 @@
-From c3c6615234b8de2d6c488ada279a8925b9478f9d Mon Sep 17 00:00:00 2001
+From eb0dcd1ed59d9c586a39fbea9fad99d4d46da460 Mon Sep 17 00:00:00 2001
 From: Backspace <noreply@backspace.invalid>
 Date: Sat, 12 Dec 2026 17:04:14 -1000
 Subject: [PATCH] main: exit with code 13 when the lock is lost; report the
@@ -13,14 +13,17 @@ The JSON exit error also carries the operating system's error code
 ("errno": the Windows error code on Windows, errno elsewhere) when the
 error comes from a system call. Its message is the system's text, which
 Windows gives in the language installed when English is not, so a caller
-can name the error without reading that text.
+can name the error without reading that text. A repository that cannot be
+opened keeps the system's error too, so a share that cannot be reached
+(ERROR_BAD_NETPATH) is told apart from a folder without a repository.
 ---
  cmd/restic/exit_error_test.go    | 23 +++++++++++++++++++++++
  cmd/restic/main.go               | 25 +++++++++++++++++++++++--
  doc/075_scripting.rst            |  7 +++++++
+ internal/global/global.go        |  4 ++--
  internal/repository/lock.go      | 10 ++++++++++
  internal/repository/lock_test.go |  3 +++
- 5 files changed, 66 insertions(+), 2 deletions(-)
+ 6 files changed, 68 insertions(+), 4 deletions(-)
  create mode 100644 cmd/restic/exit_error_test.go
 
 diff --git a/cmd/restic/exit_error_test.go b/cmd/restic/exit_error_test.go
@@ -152,6 +155,28 @@ index 70bde98..7fcaa85 100644
  
  Output formats
  --------------
+diff --git a/internal/global/global.go b/internal/global/global.go
+index 305d33a..280a3b1 100644
+--- a/internal/global/global.go
++++ b/internal/global/global.go
+@@ -342,7 +342,7 @@ func hasRepositoryConfig(ctx context.Context, be backend.Backend, repo string, g
+ 	fi, err := be.Stat(ctx, backend.Handle{Type: restic.ConfigFile})
+ 	if be.IsNotExist(err) {
+ 		//nolint:staticcheck // capitalized error string is intentional
+-		return fmt.Errorf("Fatal: %w: unable to open config file: %v\nIs there a repository at the following location?\n%v", ErrNoRepository, err, location.StripPassword(gopts.Backends, repo))
++		return fmt.Errorf("Fatal: %w: unable to open config file: %w\nIs there a repository at the following location?\n%v", ErrNoRepository, err, location.StripPassword(gopts.Backends, repo))
+ 	}
+ 	if err != nil {
+ 		return errors.Fatalf("unable to open config file: %v\n%v", err, location.StripPassword(gopts.Backends, repo))
+@@ -575,7 +575,7 @@ func createOrOpenBackend(ctx context.Context, scheme string, cfg interface{}, rt
+ 
+ 	if errors.Is(err, backend.ErrNoRepository) {
+ 		//nolint:staticcheck // capitalized error string is intentional
+-		return nil, fmt.Errorf("Fatal: %w at %v: %v", ErrNoRepository, location.StripPassword(gopts.Backends, s), err)
++		return nil, fmt.Errorf("Fatal: %w at %v: %w", ErrNoRepository, location.StripPassword(gopts.Backends, s), err)
+ 	}
+ 	if err != nil {
+ 		if create {
 diff --git a/internal/repository/lock.go b/internal/repository/lock.go
 index a501952..851c10e 100644
 --- a/internal/repository/lock.go
