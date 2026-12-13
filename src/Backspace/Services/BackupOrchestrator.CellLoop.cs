@@ -705,6 +705,12 @@ public sealed partial class BackupOrchestrator
                     lastRun.Warnings.Add(skippedWarning);
                 }
                 cell.Checks = lastRun.Checks.ToList();
+                // Said in the run's log whatever the outcome (U387, owner, 13
+                // December 2026: a computer put to sleep mid-backup should show
+                // in the log): a slow backup is then told apart from one the
+                // computer slept through.
+                if (lastRun.Status != BackupRunStatus.Failed && SleepWake.SleptSince(asleep) is var sleptDuring && sleptDuring > TimeSpan.Zero)
+                    lineSink?.Invoke($"[orchestrator] the computer slept for {HumanFormat.Duration(sleptDuring)} during this attempt");
                 if (lastRun.Status == BackupRunStatus.Failed)
                 {
                     // Completed engine failures need the same classification
