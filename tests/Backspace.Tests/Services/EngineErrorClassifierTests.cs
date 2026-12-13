@@ -1,3 +1,4 @@
+using System;
 using Backspace.Services;
 using Xunit;
 
@@ -197,5 +198,42 @@ public class EngineErrorClassifierTests
     public void ReasonForTolerable_PicksHumanShortLabel(string error, string expectedReason)
     {
         Assert.Equal(expectedReason, EngineErrorClassifier.ReasonForTolerable(error));
+    }
+
+    /// <summary>U387 (owner, 13 December 2026: "we should best not depend on
+    /// strings"): restic's exit code and the system's error code decide before
+    /// its words. Windows words its messages in the installed language, so
+    /// each case here is in French, which the word lists don't know.</summary>
+    [Fact]
+    public void Numbers_decide_before_words_in_any_language()
+    {
+        var windows = OperatingSystem.IsWindows(); var mac = OperatingSystem.IsMacOS();
+        int unreachable = windows ? 53 : mac ? 65 : 113, denied = windows ? 5 : 13, full = windows ? 112 : 28;
+        const string Offline = "Fatal: repository does not exist: unable to open config file: GetFileAttributesEx \\\\nas\\backups\\config: Le chemin réseau n'a pas été trouvé.";
+        // Without numbers, French text isn't understood: a missing repository.
+        Assert.Equal(EngineErrorClassifier.Verdict.Intolerable, EngineErrorClassifier.Classify(Offline));
+        // With them: the share can't be reached now, not a missing repository.
+        var offline = new EngineRunFailedException(Offline, 10, unreachable, false);
+        Assert.Equal(EngineErrorClassifier.Verdict.Tolerable, EngineErrorClassifier.Classify(offline));
+        Assert.False(EngineErrorClassifier.IsMissingRepositoryFailure(offline));
+        // Found through wrapping exceptions too.
+        Assert.Equal(EngineErrorClassifier.Verdict.Tolerable, EngineErrorClassifier.Classify(new InvalidOperationException("backup", offline)));
+        // Exit code 10 without a network error: no repository there, whatever the words.
+        var missing = new EngineRunFailedException("Fatal: le dépôt n'existe pas", 10, null, false);
+        Assert.True(EngineErrorClassifier.IsMissingRepositoryFailure(missing));
+        Assert.Equal(EngineErrorClassifier.Verdict.Intolerable, EngineErrorClassifier.Classify(missing));
+        Assert.Equal(EngineErrorClassifier.Verdict.TransientRetriable,
+            EngineErrorClassifier.Classify(new EngineRunFailedException("Fatal: open D:\\Docs\\a.txt: Accès refusé.", 1, denied, false)));
+        Assert.Equal(EngineErrorClassifier.Verdict.Intolerable,
+            EngineErrorClassifier.Classify(new EngineRunFailedException("Fatal: Espace insuffisant sur le disque.", 1, full, false)));
+        // A wrong password is restic's exit code 12, in any words.
+        Assert.True(EngineErrorClassifier.IsAuthenticationFailure("Fatal: mot de passe incorrect", 12));
+        Assert.False(EngineErrorClassifier.IsAuthenticationFailure("Fatal: mot de passe incorrect", 1));
+        // A code that decides nothing leaves the decision to restic's exit code.
+        Assert.Equal(EngineErrorClassifier.Verdict.Intolerable,
+            EngineErrorClassifier.Classify(new EngineRunFailedException("Fatal: autre chose", 1, 999_999, false)));
+        // Go names a failed connection in English before the system's words.
+        Assert.Equal(EngineErrorClassifier.Verdict.Tolerable,
+            EngineErrorClassifier.Classify("Post \"https://www.googleapis.com/upload/drive/v3/files\": dial tcp 142.250.1.1:443: connectex: Une tentative de connexion a échoué."));
     }
 }

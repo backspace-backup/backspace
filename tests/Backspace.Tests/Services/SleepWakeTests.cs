@@ -124,8 +124,8 @@ public sealed class SleepWakeTests : IDisposable
         {
             var engine = DispatchProxy.Create<IBackupEngine, SleepingEngine>();
             var cut = (SleepingEngine)(object)engine;
-            cut.Failure = ResticEngine.LockLostText + " Fatal: unable to save snapshot: context canceled (restic exit code 130)";
-            cut.Sleeps = false;
+            cut.Failure = ResticEngine.LockLostText + " Fatal: unable to save snapshot: context canceled (restic exit code 13)";
+            cut.Sleeps = false; cut.LockLost = true; cut.ExitCode = ResticRunner.LockLostExitCode;
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var run = await Orchestrator(config, logs, engine).RunBackupAsync(backup, default);
             Assert.Equal(BackupRunStatus.Success, run.Status);
@@ -136,7 +136,7 @@ public sealed class SleepWakeTests : IDisposable
             // Lost every time: four runs of restic, then failed (not skipped) with the reason.
             var always = DispatchProxy.Create<IBackupEngine, SleepingEngine>();
             var lost = (SleepingEngine)(object)always;
-            lost.Failure = cut.Failure; lost.Sleeps = false; lost.FailEvery = true;
+            lost.Failure = cut.Failure; lost.Sleeps = false; lost.FailEvery = true; lost.LockLost = true; lost.ExitCode = ResticRunner.LockLostExitCode;
             var failed = await Orchestrator(config, logs, always).RunBackupAsync(backup, default);
             Assert.Equal(BackupRunStatus.Failed, failed.Status);
             Assert.Equal(4, lost.Calls);
@@ -151,6 +151,8 @@ public sealed class SleepWakeTests : IDisposable
         public string Failure { get; set; } = "";
         public bool Sleeps { get; set; } = true;
         public bool FailEvery { get; set; }
+        public bool LockLost { get; set; }
+        public int? ExitCode { get; set; }
         public int Calls { get; private set; }
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
@@ -158,7 +160,7 @@ public sealed class SleepWakeTests : IDisposable
             if (++Calls == 1 || FailEvery)
             {
                 if (Sleeps) _asleep += TimeSpan.FromHours(2); // hibernated during the upload
-                var cut = new RunRecord { Status = BackupRunStatus.Failed, Summary = Failure };
+                var cut = new RunRecord { Status = BackupRunStatus.Failed, Summary = Failure, EngineExitCode = ExitCode, EngineLockLost = LockLost };
                 cut.Errors.Add(Failure);
                 return Task.FromResult(cut);
             }

@@ -105,3 +105,21 @@ public sealed class EngineStalledException : System.IO.IOException, INonRetriabl
 {
     public EngineStalledException(string message) : base(message) { }
 }
+
+/// <summary>A restic run that ended in failure, with how it ended in numbers
+/// (U387): its exit code, the system's error code it reported, and whether it
+/// lost its lock on the storage. The retries decide on these first; restic's
+/// words (the message) only where it gives no number.</summary>
+public sealed class EngineRunFailedException : System.IO.IOException
+{
+    public EngineRunFailedException(string message, int? exitCode, int? systemError, bool lockLost) : base(message)
+    {
+        ExitCode = exitCode;
+        SystemError = systemError;
+        LockLost = lockLost;
+    }
+
+    public int? ExitCode { get; }
+    public int? SystemError { get; }
+    public bool LockLost { get; }
+}

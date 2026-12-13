@@ -91,7 +91,7 @@ public sealed partial class ResticEngine
             : (null, null);
         using var unixSnapshotHeld = unixSnapshot;
         var resticStarted = DateTime.UtcNow;
-        var (terminalStatus, details, summary) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,
+        var (terminalStatus, details, summary, engine) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,
             previous?.Id, liveProgress, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink, sharedCopy?.Flags ?? unixSnapshot?.Flags).ConfigureAwait(false);
         snapshotTurn?.Dispose();
         unixSnapshot?.Dispose();
@@ -117,7 +117,7 @@ public sealed partial class ResticEngine
             again.Reading = () => retryTurn.Dispose();
             again.HeldBack = () => retryTurn.Dispose();
             resticStarted = DateTime.UtcNow;
-            (terminalStatus, details, summary) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,
+            (terminalStatus, details, summary, engine) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,
                 previous?.Id, again, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink).ConfigureAwait(false);
             retryTurn.Dispose();
             liveProgress = again;
@@ -242,6 +242,11 @@ public sealed partial class ResticEngine
             Errors = status == BackupRunStatus.Failed
                 ? new() { string.IsNullOrWhiteSpace(details) ? $"Backup result: {terminalStatus}." : details }
                 : new(),
+            // How restic ended, in numbers (U387): what the retries decide on,
+            // rather than its words.
+            EngineExitCode = status == BackupRunStatus.Failed ? engine.ExitCode : null,
+            EngineSystemError = status == BackupRunStatus.Failed ? engine.SystemError : null,
+            EngineLockLost = status == BackupRunStatus.Failed && engine.LockLost,
         };
     }
 
@@ -323,7 +328,7 @@ public sealed partial class ResticEngine
         }
     }
 
-    private async Task<(string Status, string Details, ResticBackupSummary? Summary)> RunDirectBackupAsync(string restic, string repoId,
+    private async Task<(string Status, string Details, ResticBackupSummary? Summary, ResticResult Engine)> RunDirectBackupAsync(string restic, string repoId,
         ResticRepository repository, Backup backup, string sourcePath, string planId, string? parentId, BackupLiveProgress liveProgress,
         Action<int> onStarted, CancellationToken ct, Action<string>? lineSink, IEnumerable<string>? snapshotFlags = null)
     {
@@ -419,7 +424,7 @@ public sealed partial class ResticEngine
                 Announce("[backspace] " + details, lineSink);
             }
         }
-        return (status, details, summary);
+        return (status, details, summary, result);
     }
 
     /// <summary>What restic writes for Windows' device path (\\?\UNC\.\NUL)
@@ -504,9 +509,6 @@ public sealed partial class ResticEngine
 
     /// <summary>Why a backup stopped when restic lost its lock on the storage (U387).</summary>
     internal const string LockLostText = "The connection to the backup storage failed for too long, so restic could not keep its lock there and stopped the backup to keep the storage safe.";
-
-    /// <summary>A failure that is restic losing its lock on the storage.</summary>
-    internal static bool IsLockLost(string? reason) => reason?.Contains(LockLostText, StringComparison.Ordinal) == true;
 
     /// <summary>restic's verbose level 2 reports each file as it is done
     /// (U285): the run's log names the new and changed ones.</summary>
@@ -695,16 +697,13 @@ public sealed partial class ResticEngine
         }
         if (IsInterruptedInitialization(init.ExitMessage))
             throw new EngineRepositoryInitializationException(UnfinishedSetupMessage + init.ErrorText, new IOException(init.ErrorText));
-        if (init.ErrorText.Contains("config file already exists", StringComparison.OrdinalIgnoreCase)
-            || init.ErrorText.Contains("already initialized", StringComparison.OrdinalIgnoreCase))
-        {
-            // Created meanwhile by another program: use it if it opens.
-            var again = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["cat", "--no-lock", "config"]) { CaptureOutput = 64 * 1024 },
-                lineSink, ct, gated: false, lockRecovery: false).ConfigureAwait(false);
-            if (again.Cancelled) throw new OperationCanceledException(ct);
-            if (again.Succeeded) { KnownRepositories.Remember(repoId, RepositoryId(again.Output), repository.Uri, ct, setting); return; }
-            throw new EngineRepositoryInitializationException(AnotherBackupMessage + again.ErrorText, new IOException(again.ErrorText));
-        }
+        // Created meanwhile by another program? Asked of the storage, not
+        // read from restic's words (U387): use it if it opens.
+        var again = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["cat", "--no-lock", "config"]) { CaptureOutput = 64 * 1024 },
+            lineSink, ct, gated: false, lockRecovery: false).ConfigureAwait(false);
+        if (again.Cancelled) throw new OperationCanceledException(ct);
+        if (again.Succeeded) { KnownRepositories.Remember(repoId, RepositoryId(again.Output), repository.Uri, ct, setting); return; }
+        if (again.ExitCode == 12) throw new EngineRepositoryInitializationException(AnotherBackupMessage + again.ErrorText, new IOException(again.ErrorText));
         throw ResticFailure("The backup engine could not create a repository at this destination.", init);
     }
 
