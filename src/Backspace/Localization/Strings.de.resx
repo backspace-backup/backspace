@@ -9708,4 +9708,25 @@
   <data name="Shown_LastRun_Files" xml:space="preserve">
     <value>{0:N0} Dateien</value>
   </data>
+  <data name="Code_SettingsViewModel_RestartBackspaceNow" xml:space="preserve">
+    <value>Backspace jetzt neu starten?</value>
+  </data>
+  <data name="Code_SettingsViewModel_BackspaceShowsItsTextsIn" xml:space="preserve">
+    <value>Backspace zeigt seine Texte nach dem Neustart auf {0}. Der Neustart dauert einige Sekunden.</value>
+  </data>
+  <data name="Code_SettingsViewModel_Later" xml:space="preserve">
+    <value>Später</value>
+  </data>
+  <data name="Code_SettingsViewModel_BackspaceCantRestartNow" xml:space="preserve">
+    <value>Backspace kann jetzt nicht neu starten</value>
+  </data>
+  <data name="Code_SettingsViewModel_ABackupRestoreOrCheck" xml:space="preserve">
+    <value>In diesem Fenster läuft ein Backup, eine Wiederherstellung oder eine Prüfung. Die neue Sprache erscheint beim nächsten Start von Backspace.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_TheConnectionToTheBackup" xml:space="preserve">
+    <value>Die Verbindung zum Backup-Speicher ist zu lange ausgefallen, daher konnte restic seine Sperre dort nicht halten und hat das Backup angehalten, um den Speicher zu schützen. {0}</value>
+  </data>
+  <data name="Shown_BackupOrchestrator_TheConnectionToTheBackup" xml:space="preserve">
+    <value>Die Verbindung zum Backup-Speicher ist zu lange ausgefallen, daher konnte restic seine Sperre dort nicht halten und hat das Backup angehalten, um den Speicher zu schützen.</value>
+  </data>
 </root>

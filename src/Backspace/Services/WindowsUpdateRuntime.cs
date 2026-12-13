@@ -156,10 +156,25 @@ internal static class WindowsUpdateRuntime
         return !handle.IsInvalid;
     }
 
+    /// <summary>Set as the window quits to start again with nothing to
+    /// install: another language chosen in Settings (U388).</summary>
+    internal static bool RestartAfterExit { get; set; }
+
     internal static void ApplyPendingAfterExit(bool enginesStopped)
     {
         var plan = Pending; Pending = null;
-        if (plan is null) return;
+        if (plan is null)
+        {
+            if (!RestartAfterExit) return;
+            RestartAfterExit = false;
+            try
+            {
+                if (ProgramPath is { } program) Launch(program);
+                AppLogger.For(nameof(WindowsUpdateRuntime)).Information("Started again, as asked");
+            }
+            catch (Exception ex) { AppLogger.For(nameof(WindowsUpdateRuntime)).Warning(ex, "Backspace could not start again"); }
+            return;
+        }
         bool installed = false;
         string message;
 #if WINDOWS
@@ -275,8 +290,112 @@ internal static class WindowsUpdateRuntime
                 }
                 catch (Exception ex) { onFailure?.Invoke(ex); /* Retain unverified work. */ }
             }
+            if (!current.ServiceUpdate && Version.TryParse(current.Version, out var installed))
+                TidyUpdates(current.Root, WindowsUpdatePackage.Normalize(installed), onFailure);
         }
         catch (Exception ex) { onFailure?.Invoke(ex); /* Cleanup must never turn a completed update into a failure. */ }
+    }
+
+    /// <summary>The copy of the previous program that "Recover Backspace" runs.</summary>
+    internal const string RecoveryRunnerName = "recovery-runner.exe";
+
+    /// <summary>An update folder with no record and no file, this old, was an
+    /// attempt that stopped before it wrote anything.</summary>
+    internal static readonly TimeSpan AbandonedAfter = TimeSpan.FromDays(1);
+
+    /// <summary>Keeps Backspace.config\updates down to what can still be used
+    /// (U389, owner, 12 December 2026: 273 MB there after a successful update):
+    /// <list type="bullet">
+    /// <item>A downloaded update for this version or an older one is never
+    /// installed: removed. One for a newer version stays.</item>
+    /// <item>Of the finished updates, the one that installed this version
+    /// keeps its recovery (the previous program, which "Recover Backspace"
+    /// puts back); older ones are redundant.</item>
+    /// <item>That recovery keeps the previous program once, not twice: the
+    /// copy recovery runs from is made again from it when needed.</item>
+    /// <item>A folder that holds no record and no file, a day old, is removed.</item>
+    /// </list>
+    /// An update being installed ("Installing") and anything not named like an
+    /// update folder are never touched. Runs as the window opens and after
+    /// each update.</summary>
+    internal static void TidyUpdates(string root, Version running, Action<Exception>? onFailure = null)
+    {
+        try
+        {
+            var parent = UpdatesFolder(root);
+            if (!Directory.Exists(parent)) return;
+            WindowsUpdatePackage.RejectReparse(parent);
+            var finished = new System.Collections.Generic.List<(string Work, string State, Version? Version, DateTime Written)>();
+            foreach (var work in Directory.EnumerateDirectories(parent))
+            {
+                if (!Guid.TryParseExact(Path.GetFileName(work), "N", out _)) continue;
+                try
+                {
+                    WindowsUpdatePackage.RejectReparse(work);
+                    var record = Path.Combine(work, "plan.json");
+                    if (!File.Exists(record))
+                    {
+                        if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(work) > AbandonedAfter
+                            && !Directory.EnumerateFiles(work, "*", SearchOption.AllDirectories).Any())
+                            WindowsUpdatePackage.SafeRemoveWork(root, work, onFailure: onFailure);
+                        continue;
+                    }
+                    var (state, version) = ReadState(record);
+                    if (state == "Prepared" && version is not null && version <= running)
+                        WindowsUpdatePackage.SafeRemoveWork(root, work, onFailure: onFailure);
+                    else if (state is "Installed" or "RolledBack")
+                        finished.Add((work, state, version, File.GetLastWriteTimeUtc(record)));
+                }
+                catch (Exception ex) { onFailure?.Invoke(ex); /* Kept as it is. */ }
+            }
+            var keep = finished.Where(f => f.State == "Installed" && f.Version == running).OrderByDescending(f => f.Written).Select(f => f.Work).FirstOrDefault()
+                ?? finished.OrderByDescending(f => f.Written).Select(f => f.Work).FirstOrDefault();
+            foreach (var f in finished)
+                if (!string.Equals(f.Work, keep, StringComparison.OrdinalIgnoreCase))
+                    WindowsUpdatePackage.SafeRemoveWork(root, f.Work, onFailure: onFailure);
+            if (keep is not null) LightenRecovery(keep, onFailure);
+        }
+        catch (Exception ex) { onFailure?.Invoke(ex); }
+    }
+
+    /// <summary>An update record's state and version, read as they are: its
+    /// paths may be stale after the portable folder moved.</summary>
+    private static (string? State, Version? Version) ReadState(string record)
+    {
+        using var document = JsonDocument.Parse(FileAccessRetry.Get(() => File.ReadAllText(record), record));
+        var root = document.RootElement;
+        var state = root.TryGetProperty("State", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
+        Version? version = root.TryGetProperty("Version", out var v) && v.ValueKind == JsonValueKind.String
+            && Version.TryParse(v.GetString(), out var parsed) ? WindowsUpdatePackage.Normalize(parsed) : null;
+        return (state, version);
+    }
+
+    /// <summary>The finished update kept for recovery: without its download,
+    /// and without the second copy of the previous program (the one recovery
+    /// runs from), which its launcher makes again from the first.</summary>
+    internal static void LightenRecovery(string work, Action<Exception>? onFailure = null)
+    {
+        try
+        {
+            foreach (var download in new[] { "download.zip", "download.exe", "download.tar.gz" })
+            {
+                var archive = Path.Combine(work, download);
+                if (File.Exists(archive)) { WindowsUpdatePackage.RejectReparse(archive); File.Delete(archive); }
+            }
+            if (!OperatingSystem.IsWindows()) return;
+            var plan = ReadPlan(Path.Combine(work, "plan.json"));
+            if (plan.State != "Installed" || plan.ServiceUpdate) return;
+            var runner = Path.Combine(plan.Work, RecoveryRunnerName);
+            var previous = Path.Combine(plan.Work, "previous", plan.ExeName);
+            if (!File.Exists(runner) || !File.Exists(previous)) return;
+            WindowsUpdatePackage.RejectReparse(runner); WindowsUpdatePackage.RejectReparse(previous);
+            if (new FileInfo(runner).Length != new FileInfo(previous).Length
+                || !WindowsUpdatePackage.Hash(runner).Equals(WindowsUpdatePackage.Hash(previous), StringComparison.OrdinalIgnoreCase)) return;
+            // The launcher first, so it never points at a copy that is gone.
+            WriteRecoveryScript(plan, runner);
+            File.Delete(runner);
+        }
+        catch (Exception ex) { onFailure?.Invoke(ex); }
     }
 
     internal static string CopyRecoveryRunner(WindowsUpdatePackage.Plan plan)
@@ -285,7 +404,7 @@ internal static class WindowsUpdateRuntime
         var current = Path.Combine(plan.Root, plan.ExeName);
         // Rollback must not move the executable that is running recovery.
         // Keep a separate copy with this update's other recovery data.
-        var runner = Path.Combine(plan.Work, "recovery-runner.exe");
+        var runner = Path.Combine(plan.Work, RecoveryRunnerName);
         WindowsUpdatePackage.RejectReparse(current);
         if (File.Exists(runner))
         {
@@ -310,12 +429,17 @@ internal static class WindowsUpdateRuntime
         return runner;
     }
 
-    internal static void WriteRecoveryLauncher(WindowsUpdatePackage.Plan plan)
+    internal static void WriteRecoveryLauncher(WindowsUpdatePackage.Plan plan) => WriteRecoveryScript(plan, CopyRecoveryRunner(plan));
+
+    /// <summary>"Recover Backspace.cmd": runs <paramref name="runner"/> to put the
+    /// previous files back. Once the update is installed, that copy is made
+    /// again from the previous program when it is missing (U389).</summary>
+    private static void WriteRecoveryScript(WindowsUpdatePackage.Plan plan, string runner)
     {
         // Encoded PowerShell keeps Unicode and cmd metacharacters in paths
         // out of the batch parser. No execution-policy change is required.
         static string Literal(string s) => "'" + s.Replace("'", "''") + "'";
-        var runner = CopyRecoveryRunner(plan);
+        var previous = Path.Combine(plan.Work, "previous", plan.ExeName);
         var record = Path.Combine(plan.Work, "plan.json");
         // PowerShell's call operator does not wait for a WinExe. Wait for
         // the actual child to preserve failures as well as successful exits.
@@ -337,7 +461,8 @@ internal static class WindowsUpdateRuntime
             + "if(!CreateProcessW(app,new StringBuilder(\"\\\"\"+app+\"\\\" --recover-update \\\"\"+plan+\"\\\"\"),IntPtr.Zero,IntPtr.Zero,true,0x08000000,IntPtr.Zero,null,ref s,out p))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());"
             + "try{if(WaitForSingleObject(p.process,0xffffffff)!=0)throw new Exception(\"Recovery wait failed.\");int code;if(!GetExitCodeProcess(p.process,out code))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());return code;}finally{CloseHandle(p.thread);CloseHandle(p.process);}}}";
         var launcherSource = plan.ServiceUpdate ? nativeLauncher.Replace("--recover-update", "--service-recover-update", StringComparison.Ordinal) : nativeLauncher;
-        var command = "$ErrorActionPreference = 'Stop'; try { Add-Type -TypeDefinition " + Literal(launcherSource)
+        var command = "$ErrorActionPreference = 'Stop'; try { if (-not (Test-Path -LiteralPath " + Literal(runner) + ")) { Copy-Item -LiteralPath "
+            + Literal(previous) + " -Destination " + Literal(runner) + " }; Add-Type -TypeDefinition " + Literal(launcherSource)
             + "; exit [BackspaceRecovery]::Run(" + Literal(runner) + "," + Literal(record)
             + ") } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }";
         var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command));

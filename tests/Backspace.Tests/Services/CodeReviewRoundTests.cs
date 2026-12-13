@@ -149,13 +149,19 @@ public sealed class CodeReviewRoundTests
         var old = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json");
         var recent = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json");
         var other = Path.Combine(directory, "notes.json");
-        foreach (var file in new[] { old, recent, other }) File.WriteAllText(file, "{}");
+        // A receipt's write cut short (U390): its temporary file, old and recent.
+        var oldPart = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json." + Guid.NewGuid().ToString("N") + ".tmp");
+        var recentPart = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json.tmp");
+        var otherPart = Path.Combine(directory, "notes.tmp");
+        foreach (var file in new[] { old, recent, other, oldPart, recentPart, otherPart }) File.WriteAllText(file, "{}");
         File.SetLastWriteTimeUtc(old, DateTime.UtcNow - Backspace.Services.Platform.Windows.ServiceRunJournal.ReceiptKept - TimeSpan.FromHours(1));
+        File.SetLastWriteTimeUtc(oldPart, DateTime.UtcNow - Backspace.Services.Platform.Windows.ServiceRunJournal.ReceiptKept - TimeSpan.FromHours(1));
         File.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddYears(-1));
+        File.SetLastWriteTimeUtc(otherPart, DateTime.UtcNow.AddYears(-1));
         Backspace.Services.Platform.Windows.ServiceRunJournal.PruneOldReceipts(directory);
-        Assert.False(File.Exists(old));
-        Assert.True(File.Exists(recent));
-        Assert.True(File.Exists(other)); // not a receipt: left alone
+        Assert.False(File.Exists(old)); Assert.False(File.Exists(oldPart));
+        Assert.True(File.Exists(recent)); Assert.True(File.Exists(recentPart));
+        Assert.True(File.Exists(other)); Assert.True(File.Exists(otherPart)); // not a receipt: left alone
     }
 #endif
     /// <summary>A weekly backup chosen in the editors (which have no day

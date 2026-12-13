@@ -64,7 +64,7 @@ internal enum ResticStop
 /// <summary>What a run of restic returned. <see cref="ErrorText"/> is bounded:
 /// restic's own closing message and the start of its error output.</summary>
 internal sealed record ResticResult(int ExitCode, bool Cancelled, ResticStop Stop, TimeSpan Elapsed, string? ExitMessage,
-    string ErrorText, string Output, int FileErrors, string StandardError = "")
+    string ErrorText, string Output, int FileErrors, string StandardError = "", bool LockLost = false)
 {
     /// <summary>restic said everything worked.</summary>
     public bool Succeeded => ExitCode == 0 && !Cancelled;
@@ -318,7 +318,7 @@ internal static class ResticRunner
             AppLogger.For("EngineTiming").Debug("restic {Command} finished in {ElapsedMs} ms; exit={ExitCode}; stop={Stop}",
                 command.Name, elapsed.ElapsedMilliseconds, exitCode, stop);
             return new ResticResult(exitCode, cancelled, stop, elapsed.Elapsed, output.ExitMessage,
-                Redact(output.ErrorText(exitCode, meaning), password), output.Output, output.FileErrors, Redact(output.StandardError, password));
+                Redact(output.ErrorText(exitCode, meaning), password), output.Output, output.FileErrors, Redact(output.StandardError, password), output.LockLost);
         }
         finally
         {
@@ -465,6 +465,17 @@ internal static class ResticRunner
         /// <summary>restic's plain error output, bounded (see <see cref="ErrorTextLimit"/>).</summary>
         internal string StandardError { get { lock (_gate) return _errors.ToString(); } }
         internal int FileErrors { get { lock (_gate) return _fileErrors; } }
+        /// <summary>restic said it could not renew its lock on the repository
+        /// (U387): when it then ends with code 130, it stopped itself.</summary>
+        internal bool LockLost { get { lock (_gate) return _lockLost; } }
+        private bool _lockLost;
+
+        /// <summary>restic's own words when renewing its lock fails
+        /// (internal/repository/lock.go): each failed try, then giving up.</summary>
+        internal static bool SaysLockLost(string line)
+            => line.Contains("unable to refresh lock", StringComparison.Ordinal)
+            || line.Contains("failed to refresh lock in time", StringComparison.Ordinal)
+            || line.Contains("failed to refresh stale lock", StringComparison.Ordinal);
 
         internal string FileErrorNote()
         {
@@ -509,6 +520,8 @@ internal static class ResticRunner
                     else if (type == "error") _fileErrors++;
                     else if (document is null && shown.Length > 0)
                     {
+                        // Anywhere in the output, past what the error text keeps.
+                        if (SaysLockLost(shown)) _lockLost = true;
                         var room = ErrorTextLimit - _errors.Length;
                         if (room > 0)
                         {

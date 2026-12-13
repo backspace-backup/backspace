@@ -166,6 +166,10 @@ internal static class WindowsUpdatePackage
                 ? Stage(archive, root, work, Path.GetFileName(exe), release.Version.ToString())
                 : Extract(archive, root, work, Path.GetFileName(exe), release.Version.ToString(), ct);
             ValidateApplicationVersion(plan, release.Version);
+            // Its program is staged and checked: the download was a second
+            // copy of it, kept until the update was installed (U389).
+            try { File.Delete(archive); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Removed with the update after it is installed. */ }
             progress?.Report(1);
             return plan;
         }

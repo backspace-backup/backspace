@@ -9708,4 +9708,25 @@
   <data name="Shown_LastRun_Files" xml:space="preserve">
     <value>{0:N0} files</value>
   </data>
+  <data name="Code_SettingsViewModel_RestartBackspaceNow" xml:space="preserve">
+    <value>Restart Backspace now?</value>
+  </data>
+  <data name="Code_SettingsViewModel_BackspaceShowsItsTextsIn" xml:space="preserve">
+    <value>Backspace shows its texts in {0} once it starts again. Restarting takes a few seconds.</value>
+  </data>
+  <data name="Code_SettingsViewModel_Later" xml:space="preserve">
+    <value>Later</value>
+  </data>
+  <data name="Code_SettingsViewModel_BackspaceCantRestartNow" xml:space="preserve">
+    <value>Backspace can't restart now</value>
+  </data>
+  <data name="Code_SettingsViewModel_ABackupRestoreOrCheck" xml:space="preserve">
+    <value>A backup, restore or check is running in this window. The new language shows the next time Backspace starts.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_TheConnectionToTheBackup" xml:space="preserve">
+    <value>The connection to the backup storage failed for too long, so restic could not keep its lock there and stopped the backup to keep the storage safe. {0}</value>
+  </data>
+  <data name="Shown_BackupOrchestrator_TheConnectionToTheBackup" xml:space="preserve">
+    <value>The connection to the backup storage failed for too long, so restic could not keep its lock there and stopped the backup to keep the storage safe.</value>
+  </data>
 </root>

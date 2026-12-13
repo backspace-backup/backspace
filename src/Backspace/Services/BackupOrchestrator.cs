@@ -124,6 +124,12 @@ public sealed partial class BackupOrchestrator
     /// and opened many times during one long first backup.</summary>
     private const int MaxWakeRetries = 50;
 
+    /// <summary>Times one source and destination is tried again after restic
+    /// lost its lock on the storage (U387), and how long it waits first
+    /// (tests: shorter).</summary>
+    private const int MaxLockLostRetries = 3;
+    internal static TimeSpan LockLostWait = TimeSpan.FromMinutes(5);
+
     /// <summary>Tests: how long a wake waits for the network at most, and
     /// how long it lets the connection settle.</summary>
     internal static TimeSpan WakeNetworkWait = TimeSpan.FromMinutes(15), WakeSettle = TimeSpan.FromSeconds(10);

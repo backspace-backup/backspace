@@ -189,7 +189,44 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     {
         if (_suspendAutoSave || _disposed || value is null) return;
         Persist(cfg => cfg.Preferences.Language = value.Code);
+        // The window's texts are read once, as it opens: another language
+        // shows after a restart, offered at once (U388, owner, 12 December
+        // 2026: "at the very least it should offer a popup to restart now").
+        if (Localization.Tr.ChangesLanguage(value.Code)) _ = OfferLanguageRestartAsync(value);
     }
+
+    /// <summary>Tests: what the restart offer answers, and what a restart does
+    /// (true when Backspace is quitting to start again).</summary>
+    internal static Func<string, Task<bool>>? LanguageRestartOfferOverride { get; set; }
+    internal static Func<bool>? LanguageRestartOverride { get; set; }
+
+    private async Task OfferLanguageRestartAsync(LanguageChoice choice)
+    {
+        try
+        {
+            var owner = SettingsOwner();
+            if (LanguageRestartOfferOverride is null && owner is null) return;
+            var culture = Localization.Tr.Choose(choice.Code, Localization.Tr.Computer);
+            var name = Localization.Tr.Languages.Where(l => l.Code.Equals(culture.Name, StringComparison.OrdinalIgnoreCase)).Select(l => l.Name).FirstOrDefault() ?? culture.NativeName;
+            if (!await (LanguageRestartOfferOverride?.Invoke(name) ?? LanguageRestartDialog(name).ShowDialog<bool>(owner!))) return;
+            if (LanguageRestartOverride?.Invoke() ?? RestartForLanguage()) return;
+            if (owner is not null)
+                await Views.DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_SettingsViewModel_BackspaceCantRestartNow"),
+                    Tr.Get("Code_SettingsViewModel_ABackupRestoreOrCheck"));
+        }
+        catch (Exception ex) { _log.Warning(ex, "Could not offer to restart in the new language"); }
+    }
+
+    /// <summary>"Restart Backspace now?", naming the language it will show.</summary>
+    internal static Views.DestructiveConfirmWindow LanguageRestartDialog(string language)
+        => Views.DestructiveConfirmWindow.CreateConfirm(Tr.Get("Code_SettingsViewModel_RestartBackspaceNow"),
+            Tr.Format("Code_SettingsViewModel_BackspaceShowsItsTextsIn", language),
+            Tr.Get("Code_Update_RestartNow"), Tr.Get("Code_SettingsViewModel_Later"));
+
+    /// <summary>Quits as an update does, and starts again once quit; false
+    /// while a backup, restore or check runs in this window.</summary>
+    private static bool RestartForLanguage() => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: Views.MainWindow window }
+        && window.TryQuitForUpdate(() => WindowsUpdateRuntime.RestartAfterExit = true);
 
     partial void OnThemeChanged(AppTheme value)
     {

@@ -528,6 +528,138 @@ public sealed class WindowsUpdateTests
         Assert.Equal(new[] { "Backspace.config" }, Directory.GetDirectories(root).Select(Path.GetFileName));
     }
 
+    /// <summary>U389 (owner, 12 December 2026): Backspace.config\updates held
+    /// 273 MB after a successful update: two downloads of 1.1.97 never
+    /// installed (each twice: the download and its staged copy), the previous
+    /// program twice (kept for recovery, and the copy recovery runs from), and
+    /// an empty folder. What can still be used stays; the rest goes.</summary>
+    [Fact]
+    public void Updates_keep_only_what_can_still_be_used()
+    {
+        using var ws = new TempWorkspace(); var root = ws.Sub("app");
+        var current = Prepare(root);
+        WindowsUpdateRuntime.WriteRecoveryLauncher(current);
+        WindowsUpdatePackage.Install(current, _ => { });
+        var runner = Path.Combine(current.Work, WindowsUpdateRuntime.RecoveryRunnerName);
+        var previous = Path.Combine(current.Work, "previous", "Backspace.exe");
+        Assert.True(File.Exists(runner)); Assert.True(File.Exists(Path.Combine(current.Work, "download.zip")));
+
+        WindowsUpdatePackage.Plan Prepared(string version)
+        {
+            var work = WindowsUpdatePackage.CreateWorkDirectory(root);
+            File.WriteAllText(Path.Combine(work, "download.exe"), "MZ downloaded " + version);
+            Directory.CreateDirectory(Path.Combine(work, "incoming"));
+            File.WriteAllText(Path.Combine(work, "incoming", "Backspace.exe"), "MZ downloaded " + version);
+            var plan = new WindowsUpdatePackage.Plan { Root = root, Work = work, Version = version };
+            WindowsUpdatePackage.SavePlan(plan);
+            return plan;
+        }
+        var older = Prepared("1.1.97");
+        var same = Prepared("99.0.0");
+        var newer = Prepared("99.0.1");
+        var unfinished = WindowsUpdatePackage.CreateWorkDirectory(root);
+        WindowsUpdatePackage.SavePlan(new WindowsUpdatePackage.Plan { Root = root, Work = unfinished, Version = "98.0.0", State = "Installing" });
+        // Folders an attempt left before writing its record: an old empty one,
+        // a recent empty one, and an old one holding a file.
+        var emptyOld = WindowsUpdatePackage.CreateWorkDirectory(root);
+        Directory.CreateDirectory(Path.Combine(emptyOld, "incoming")); Directory.CreateDirectory(Path.Combine(emptyOld, "previous"));
+        Directory.SetLastWriteTimeUtc(emptyOld, DateTime.UtcNow.AddDays(-20));
+        var emptyRecent = WindowsUpdatePackage.CreateWorkDirectory(root);
+        var withFile = WindowsUpdatePackage.CreateWorkDirectory(root);
+        File.WriteAllText(Path.Combine(withFile, "partial.exe"), "part");
+        Directory.SetLastWriteTimeUtc(withFile, DateTime.UtcNow.AddDays(-20));
+        var unknown = Path.Combine(WindowsUpdateRuntime.UpdatesFolder(root), "personal-files"); Directory.CreateDirectory(unknown);
+
+        var errors = new List<Exception>();
+        WindowsUpdateRuntime.TidyUpdates(root, new Version(99, 0, 0), errors.Add);
+
+        Assert.Empty(errors);
+        Assert.False(Directory.Exists(older.Work)); Assert.False(Directory.Exists(same.Work)); Assert.False(Directory.Exists(emptyOld));
+        Assert.True(Directory.Exists(newer.Work)); Assert.True(Directory.Exists(unfinished)); Assert.True(Directory.Exists(emptyRecent));
+        Assert.True(File.Exists(Path.Combine(withFile, "partial.exe"))); Assert.True(Directory.Exists(unknown));
+        // The installed update keeps the previous program once, its record and launcher.
+        Assert.Equal("old Backspace.exe", File.ReadAllText(previous));
+        Assert.False(File.Exists(Path.Combine(current.Work, "download.zip")));
+        Assert.True(File.Exists(Path.Combine(current.Work, "plan.json")));
+        // "Recover Backspace" is Windows'; Linux and macOS roll back a failed start themselves.
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.False(File.Exists(runner));
+        var script = File.ReadAllText(Path.Combine(current.Work, "Recover Backspace.cmd"));
+        var command = Encoding.Unicode.GetString(Convert.FromBase64String(script.Split("-EncodedCommand ")[1].Split('\r')[0]));
+        // Recovery makes its copy again from the previous program, before running it.
+        var copy = command.IndexOf("Copy-Item -LiteralPath '" + previous.Replace("'", "''") + "' -Destination '" + runner.Replace("'", "''") + "'", StringComparison.Ordinal);
+        Assert.True(copy > 0, command);
+        Assert.True(copy < command.IndexOf("[BackspaceRecovery]::Run('" + runner.Replace("'", "''") + "'", StringComparison.Ordinal));
+        // Twice is the same as once.
+        WindowsUpdateRuntime.TidyUpdates(root, new Version(99, 0, 0), errors.Add);
+        Assert.Empty(errors); Assert.Equal("old Backspace.exe", File.ReadAllText(previous)); Assert.True(Directory.Exists(newer.Work));
+    }
+
+    /// <summary>The copy recovery runs from is removed only when it is the
+    /// previous program byte for byte; a different one stays.</summary>
+    /// <summary>U388: quitting to show another language starts Backspace
+    /// again, once, with nothing installed; an ordinary quit starts nothing.</summary>
+    [Fact]
+    public void Quitting_to_restart_starts_Backspace_again_once()
+    {
+        var started = new List<string>();
+        WindowsUpdateRuntime.LaunchOverride = (exe, _) => started.Add(exe);
+        try
+        {
+            WindowsUpdateRuntime.ApplyPendingAfterExit(enginesStopped: true);
+            Assert.Empty(started);
+            WindowsUpdateRuntime.RestartAfterExit = true;
+            WindowsUpdateRuntime.ApplyPendingAfterExit(enginesStopped: true);
+            // macOS starts Backspace.app; a test host outside one has nothing to start.
+            Assert.Equal(WindowsUpdateRuntime.ProgramPath is { } program ? new[] { program } : Array.Empty<string>(), started);
+            var once = started.Count;
+            WindowsUpdateRuntime.ApplyPendingAfterExit(enginesStopped: true);
+            Assert.Equal(once, started.Count);
+        }
+        finally { WindowsUpdateRuntime.LaunchOverride = null; WindowsUpdateRuntime.RestartAfterExit = false; }
+    }
+
+    [Fact]
+    public void A_recovery_copy_that_differs_from_the_previous_program_is_kept()
+    {
+        PlatformTest.WindowsOnly("Windows update recovery");
+        using var ws = new TempWorkspace(); var root = ws.Sub("app");
+        var plan = Prepare(root);
+        WindowsUpdateRuntime.WriteRecoveryLauncher(plan);
+        WindowsUpdatePackage.Install(plan, _ => { });
+        var runner = Path.Combine(plan.Work, WindowsUpdateRuntime.RecoveryRunnerName);
+        File.WriteAllText(runner, "old Backspace.exE");
+        WindowsUpdateRuntime.TidyUpdates(root, new Version(99, 0, 0));
+        Assert.Equal("old Backspace.exE", File.ReadAllText(runner));
+    }
+
+    /// <summary>"Recover Backspace" still works once its copy is gone: it makes
+    /// the copy again from the previous program and runs it (Windows: the
+    /// launcher itself is run).</summary>
+    [Fact]
+    public void Recovery_after_tidying_makes_its_copy_again_from_the_previous_program()
+    {
+        PlatformTest.WindowsOnly("Windows update recovery");
+        using var ws = new TempWorkspace(); var root = ws.Sub("app");
+        var plan = Prepare(root);
+        WindowsUpdateRuntime.WriteRecoveryLauncher(plan);
+        WindowsUpdatePackage.Install(plan, _ => { });
+        WindowsUpdateRuntime.TidyUpdates(root, new Version(99, 0, 0));
+        var runner = Path.Combine(plan.Work, WindowsUpdateRuntime.RecoveryRunnerName);
+        Assert.False(File.Exists(runner));
+        var start = new ProcessStartInfo("cmd.exe") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        start.ArgumentList.Add("/c"); start.ArgumentList.Add(Path.Combine(plan.Work, "Recover Backspace.cmd"));
+        using var process = Process.Start(start)!;
+        process.StandardInput.Close();
+        _ = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
+        Assert.True(process.WaitForExit(120_000));
+        // The test's "previous program" is not a real one, so running it fails;
+        // the copy it was run from is the previous program again.
+        Assert.Equal("old Backspace.exe", File.ReadAllText(runner));
+        Assert.NotEqual(0, process.ExitCode);
+        Assert.DoesNotContain("Copy-Item", error.Result);
+    }
+
     [Fact]
     public async System.Threading.Tasks.Task Owned_update_cleanup_retries_a_real_temporary_sharing_lock()
     {

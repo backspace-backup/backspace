@@ -15,6 +15,40 @@ namespace Backspace.Tests.Services;
 
 public sealed class TestRestoreJournalTests
 {
+    /// <summary>U390: each finished restore check's record (with the list
+    /// of files checked, up to a few MB) stayed for ever. Finished ones go
+    /// after a week; one still running or paused, the sampling history and
+    /// anything else stay.</summary>
+    [Fact]
+    public void Finished_check_records_go_after_a_week_and_nothing_else_does()
+    {
+        using var scratch = new TempWorkspace();
+        var root = scratch.Sub("test-restores");
+        string Write(string state, DateTime started, DateTime? ended)
+        {
+            var journal = new TestRestoreJournal { State = state, StartedUtc = started, EndedUtc = ended };
+            var path = Path.Combine(root, journal.Id + ".json");
+            File.WriteAllText(path, JsonSerializer.Serialize(journal));
+            return path;
+        }
+        var now = DateTime.UtcNow; var kept = TestRestoreService.FinishedJournalKept;
+        var oldDone = Write("completed", now - kept - TimeSpan.FromDays(1), now - kept - TimeSpan.FromHours(1));
+        var oldFailed = Write("failed", now - kept - TimeSpan.FromDays(2), null);
+        var recentDone = Write("completed", now - kept, now - kept + TimeSpan.FromHours(1));
+        var oldRunning = Write("running", now.AddDays(-30), null);
+        var oldPaused = Write("paused", now.AddDays(-30), null);
+        var history = Path.Combine(root, "history-" + new string('a', 64) + ".json"); File.WriteAllText(history, "{}");
+        var other = Path.Combine(root, "notes.json"); File.WriteAllText(other, "{}");
+        var broken = Path.Combine(root, Guid.NewGuid().ToString("N") + ".json"); File.WriteAllText(broken, "{cut short");
+        foreach (var file in new[] { history, other, broken }) File.SetLastWriteTimeUtc(file, now.AddYears(-1));
+
+        TestRestoreService.PruneFinishedJournals(root);
+
+        Assert.False(File.Exists(oldDone)); Assert.False(File.Exists(oldFailed));
+        Assert.True(File.Exists(recentDone)); Assert.True(File.Exists(oldRunning)); Assert.True(File.Exists(oldPaused));
+        Assert.True(File.Exists(history)); Assert.True(File.Exists(other)); Assert.True(File.Exists(broken));
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]

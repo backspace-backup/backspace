@@ -525,6 +525,40 @@ public class InteractionTests
         Assert.Equal("", ServiceLocator.Config.Current.Preferences.Language);
     }
 
+    /// <summary>U388 (owner, 12 December 2026): "at the very least it should
+    /// offer a popup to restart now (like when updating)". Another language
+    /// is saved first, then a restart is offered; the language already shown,
+    /// or a declined offer, restarts nothing.</summary>
+    [AvaloniaFact]
+    public async Task Choosing_another_language_offers_to_restart_now()
+    {
+        ResetConfig();
+        var offered = new System.Collections.Generic.List<string>(); var restarts = 0; var accept = true;
+        string? savedAtRestart = null;
+        SettingsViewModel.LanguageRestartOfferOverride = name => { offered.Add(name); return Task.FromResult(accept); };
+        SettingsViewModel.LanguageRestartOverride = () => { restarts++; savedAtRestart = ServiceLocator.Config.Current.Preferences.Language; return true; };
+        try
+        {
+            var vm = new SettingsViewModel();
+            var shown = vm.AvailableLanguages.Single(l => l.Code.Equals(Backspace.Localization.Tr.InUse.Name, StringComparison.OrdinalIgnoreCase));
+            var other = vm.AvailableLanguages.First(l => l.Code.Length > 0 && l != shown);
+            vm.Language = other;
+            for (var i = 0; i < 20 && restarts == 0; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10); }
+            Assert.Equal(new[] { other.Name }, offered);
+            Assert.Equal(1, restarts);
+            Assert.Equal(other.Code, savedAtRestart); // saved before Backspace quits
+
+            vm.Language = shown; // the language already shown: nothing to restart for
+            accept = false;
+            vm.Language = other; // declined: no restart
+            for (var i = 0; i < 20 && offered.Count < 2; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10); }
+            Assert.Equal(new[] { other.Name, other.Name }, offered);
+            Assert.Equal(1, restarts);
+            Assert.Equal(other.Code, ServiceLocator.Config.Current.Preferences.Language);
+        }
+        finally { SettingsViewModel.LanguageRestartOfferOverride = null; SettingsViewModel.LanguageRestartOverride = null; }
+    }
+
     [Fact]
     public void Starting_in_a_chosen_language_sets_only_the_texts_language()
     {

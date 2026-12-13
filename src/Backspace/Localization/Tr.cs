@@ -67,8 +67,17 @@ public static class Tr
         var culture = Choose(chosen, Computer);
         CultureInfo.DefaultThreadCurrentUICulture = culture;
         CultureInfo.CurrentUICulture = culture;
+        InUse = culture;
         return culture;
     }
+
+    /// <summary>The language the window's texts are in: the one
+    /// <see cref="Use"/> applied as it started.</summary>
+    public static CultureInfo InUse { get; private set; } = Choose(null, CultureInfo.CurrentUICulture);
+
+    /// <summary>True when <paramref name="chosen"/> (a Settings choice) is
+    /// another language than the one shown: Backspace restarts to show it (U388).</summary>
+    public static bool ChangesLanguage(string? chosen) => !Choose(chosen, Computer).Name.Equals(InUse.Name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The culture for day and month names in texts: the window's
     /// language, and the invariant (English) names in English as before.</summary>

@@ -330,6 +330,10 @@ public partial class App : Application
                 ServiceLocator.Config.Changed += (_, _) => HealthchecksFollowSettings();
                 try { await ServiceLocator.TestRestores.ResumeInterruptedAsync(); }
                 catch (Exception ex) { AppLogger.For<App>().Error(ex, "Could not load interrupted test restores"); }
+                // What finished or abandoned updates left in Backspace.config\updates
+                // (U389), also when Backspace starts in the background.
+                _ = System.Threading.Tasks.Task.Run(() => WindowsUpdateRuntime.TidyUpdates(WindowsUpdateRuntime.Root, WindowsUpdatePackage.CurrentVersion,
+                    ex => AppLogger.For<App>().Information(ex, "An update folder was left as it is")));
                 // Finish deleting removed backups' copies once their drive or
                 // network is reachable again (U029).
                 ServiceLocator.Removals.StartRetrying(_removalRetry.Token);

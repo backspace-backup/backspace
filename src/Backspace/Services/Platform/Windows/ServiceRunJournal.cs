@@ -54,6 +54,15 @@ internal sealed class ServiceRunJournal(string dataDirectory)
                 try { if (File.GetLastWriteTimeUtc(file) < cutoff) File.Delete(file); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
+            // A receipt whose writing was cut short leaves its temporary file
+            // ("<run>.json….tmp"): a week old, it is never finished (U390).
+            foreach (var file in Directory.EnumerateFiles(directory, "*.tmp"))
+            {
+                var name = Path.GetFileName(file);
+                if (name.Length < 37 || !Guid.TryParseExact(name[..32], "N", out _) || !name[32..].StartsWith(".json", StringComparison.Ordinal)) continue;
+                try { if (File.GetLastWriteTimeUtc(file) < cutoff) File.Delete(file); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
