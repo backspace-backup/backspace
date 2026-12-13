@@ -1686,8 +1686,9 @@ Portuguese. It follows the computer's language (a computer set to
 Portuguese from Portugal gets Brazilian Portuguese), and English for any
 other. **Settings > Appearance > Language** picks one instead, and
 Backspace offers to restart to show it (**Later** shows it the next time
-Backspace starts; while a backup, restore or check runs in the window, it
-waits for the next start). Only the texts change: dates, times
+Backspace starts). Backups run by the background service go on through the
+restart. If a backup, restore or check runs in the window itself, Backspace
+offers to restart as soon as it ends instead. Only the texts change: dates, times
 and numbers keep the computer's format. Logs and the commands for scripts
 stay in English, so anyone helping you can read them; emails are written in
 the language set when they are sent.

@@ -9717,11 +9717,14 @@
   <data name="Code_SettingsViewModel_Later" xml:space="preserve">
     <value>Mais tarde</value>
   </data>
-  <data name="Code_SettingsViewModel_BackspaceCantRestartNow" xml:space="preserve">
-    <value>O Backspace não pode reiniciar agora</value>
+  <data name="Code_SettingsViewModel_RestartWhenItEnds" xml:space="preserve">
+    <value>Reiniciar quando o trabalho desta janela terminar?</value>
   </data>
-  <data name="Code_SettingsViewModel_ABackupRestoreOrCheck" xml:space="preserve">
-    <value>Um backup, uma restauração ou uma verificação está em andamento nesta janela. O novo idioma aparecerá na próxima vez que o Backspace iniciar.</value>
+  <data name="Code_SettingsViewModel_WorkRunsInThisWindow" xml:space="preserve">
+    <value>Um backup, uma restauração ou uma verificação está em andamento nesta janela e pararia se o Backspace reiniciasse agora. O Backspace pode reiniciar no novo idioma assim que terminar.</value>
+  </data>
+  <data name="Code_SettingsViewModel_RestartWhenItEndsButton" xml:space="preserve">
+    <value>Reiniciar ao terminar</value>
   </data>
   <data name="Shown_ResticEngineDirect_TheConnectionToTheBackup" xml:space="preserve">
     <value>A conexão com o armazenamento do backup falhou por tempo demais, então o restic não conseguiu manter seu bloqueio lá e parou o backup para proteger o armazenamento. {0}</value>

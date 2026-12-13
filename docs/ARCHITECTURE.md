@@ -716,7 +716,10 @@ Portuguese, Portugal's included, gets it until a `pt-PT` exists.
   owner, 12 December 2026). `Tr.Use` applies it as the window starts, before
   any layout reads its texts, so a change shows from the next start, and
   Settings offers to restart at once (U388: `WindowsUpdateRuntime.RestartAfterExit`,
-  the update's quit, then the program started again). It sets
+  the update's quit, then the program started again; only work in the window
+  holds it up, `MainWindow.HasWindowRunningOperation`, as quitting this way
+  leaves the background service running, and Settings then restarts once that
+  work ends). It sets
   only the texts' language: numbers and dates keep the computer's format.
 - `BACKSPACE_TEST_LANGUAGE=fr` (or es, it, pt-BR, de) makes the headless
   screenshot tests render in that language, to look for cut or overflowing

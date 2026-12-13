@@ -341,14 +341,17 @@ public partial class MainWindow : Window
 
     /// <summary>Updates never cancel active work. Seal admission, recheck the
     /// actual operation leases, and keep the seal until the process exits.</summary>
-    internal bool TryQuitForUpdate(Action prepare)
+    /// <param name="serviceWorkGoesOn">A restart that leaves the background
+    /// service running (U388): only work in this window holds it up.</param>
+    internal bool TryQuitForUpdate(Action prepare, bool serviceWorkGoesOn = false)
     {
+        bool Busy() => serviceWorkGoesOn ? HasWindowRunningOperation() : HasAnyRunningOperation();
         if (_quitInProgress || _forceQuitInProgress || App.QuitRequested
-            || HasAnyRunningOperation() || ServiceLocator.Maintenance.IsBlocked) return false;
+            || Busy() || ServiceLocator.Maintenance.IsBlocked) return false;
         if (!ServiceLocator.Maintenance.TryBeginShutdown(out _shutdownAdmission)) return false;
         try
         {
-            if (HasAnyRunningOperation()) { _shutdownAdmission?.Dispose(); _shutdownAdmission = null; return false; }
+            if (Busy()) { _shutdownAdmission?.Dispose(); _shutdownAdmission = null; return false; }
             prepare();
             App.QuitRequested = true;
             _explicitQuit = true;
@@ -483,13 +486,15 @@ public partial class MainWindow : Window
             title: Tr.Get("Code_MainWindow_WorkIsStillRunning"),
             subtitle: Tr.Format("Code_MainWindow_QuittingStopsActiveBackupsChecks", QuitScheduleExplanation),
             confirmLabel: Tr.Get("Code_MainWindow_StopWorkAndQuit"), cancelLabel: Tr.Get("Code_MainWindow_KeepRunning"));
-    internal static bool HasAnyRunningOperation() =>
+    internal static bool HasAnyRunningOperation() => HasWindowRunningOperation() || ServiceHasRunningTasks();
+
+    /// <summary>Work this window runs itself, which quitting would stop.</summary>
+    internal static bool HasWindowRunningOperation() =>
         ServiceLocator.Orchestrator.SnapshotRunningBackupIds().Count > 0
         || ServiceLocator.ActiveRestores.HasRunning
         || ServiceLocator.SnapshotMounts?.HasPendingOperations == true
         || ServiceLocator.Maintenance.HasReaders
-        || ServiceLocator.Maintenance.IsActive
-        || ServiceHasRunningTasks();
+        || ServiceLocator.Maintenance.IsActive;
 
     // While background setup is unfinished the service runs nothing, and its
     // lookup refuses; closing the window crashed the app here (U095).

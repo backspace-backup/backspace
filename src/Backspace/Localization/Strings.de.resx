@@ -9717,11 +9717,14 @@
   <data name="Code_SettingsViewModel_Later" xml:space="preserve">
     <value>Später</value>
   </data>
-  <data name="Code_SettingsViewModel_BackspaceCantRestartNow" xml:space="preserve">
-    <value>Backspace kann jetzt nicht neu starten</value>
+  <data name="Code_SettingsViewModel_RestartWhenItEnds" xml:space="preserve">
+    <value>Neu starten, wenn die Arbeit in diesem Fenster endet?</value>
   </data>
-  <data name="Code_SettingsViewModel_ABackupRestoreOrCheck" xml:space="preserve">
-    <value>In diesem Fenster läuft ein Backup, eine Wiederherstellung oder eine Prüfung. Die neue Sprache erscheint beim nächsten Start von Backspace.</value>
+  <data name="Code_SettingsViewModel_WorkRunsInThisWindow" xml:space="preserve">
+    <value>In diesem Fenster läuft eine Sicherung, Wiederherstellung oder Prüfung, die bei einem Neustart jetzt abbrechen würde. Backspace kann in der neuen Sprache neu starten, sobald sie beendet ist.</value>
+  </data>
+  <data name="Code_SettingsViewModel_RestartWhenItEndsButton" xml:space="preserve">
+    <value>Nach dem Ende neu starten</value>
   </data>
   <data name="Shown_ResticEngineDirect_TheConnectionToTheBackup" xml:space="preserve">
     <value>Die Verbindung zum Backup-Speicher ist zu lange ausgefallen, daher konnte restic seine Sperre dort nicht halten und hat das Backup angehalten, um den Speicher zu schützen. {0}</value>

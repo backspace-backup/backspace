@@ -9717,11 +9717,14 @@
   <data name="Code_SettingsViewModel_Later" xml:space="preserve">
     <value>Plus tard</value>
   </data>
-  <data name="Code_SettingsViewModel_BackspaceCantRestartNow" xml:space="preserve">
-    <value>Backspace ne peut pas redémarrer maintenant</value>
+  <data name="Code_SettingsViewModel_RestartWhenItEnds" xml:space="preserve">
+    <value>Redémarrer quand le travail en cours dans cette fenêtre sera terminé ?</value>
   </data>
-  <data name="Code_SettingsViewModel_ABackupRestoreOrCheck" xml:space="preserve">
-    <value>Une sauvegarde, une restauration ou une vérification est en cours dans cette fenêtre. La nouvelle langue s'affichera au prochain démarrage de Backspace.</value>
+  <data name="Code_SettingsViewModel_WorkRunsInThisWindow" xml:space="preserve">
+    <value>Une sauvegarde, une restauration ou une vérification est en cours dans cette fenêtre et s'arrêterait si Backspace redémarrait maintenant. Backspace peut redémarrer dans la nouvelle langue dès qu'elle sera terminée.</value>
+  </data>
+  <data name="Code_SettingsViewModel_RestartWhenItEndsButton" xml:space="preserve">
+    <value>Redémarrer à la fin</value>
   </data>
   <data name="Shown_ResticEngineDirect_TheConnectionToTheBackup" xml:space="preserve">
     <value>La connexion au stockage de la sauvegarde a échoué trop longtemps : restic n'a pas pu y garder son verrou et a arrêté la sauvegarde pour protéger le stockage. {0}</value>
