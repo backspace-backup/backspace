@@ -53,6 +53,17 @@ public sealed class PreviousSessionTests : IDisposable
     }
 
     [Fact]
+    public void Only_crash_records_of_Backspace_itself_are_quoted()
+    {
+        // U391: the owner's service log quoted a test tool's crash, run from a
+        // folder whose path contains "Backspace".
+        Assert.False(PreviousSession.IsAboutBackspace("Source: .NET Runtime\nApplication: dotnet.exe\nException Info: System.UnauthorizedAccessException: Access to the path is denied.\n   at Program.<Main>$(String[] args) in C:\\Projects\\Backspace\\temp\\probe\\Program.cs:line 18"));
+        Assert.True(PreviousSession.IsAboutBackspace("Source: .NET Runtime\nApplication: Backspace.exe\nException Info: System.InvalidOperationException"));
+        Assert.True(PreviousSession.IsAboutBackspace("Source: Application Error\nFaulting application name: Backspace.exe, version: 1.10.0.0"));
+        Assert.True(PreviousSession.IsAboutBackspace("Application: dotnet.exe\n   at Backspace.Services.ResticRunner.RunAsync()"));
+    }
+
+    [Fact]
     public void A_session_still_running_is_not_reported()
     {
         // A live process (this test host) under another marker name.

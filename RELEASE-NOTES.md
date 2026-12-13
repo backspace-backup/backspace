@@ -5,6 +5,7 @@
 - **The updates folder no longer grows.** Backspace.config\updates held downloads never installed and a second copy of the previous version: 255 MB on one computer. It now keeps only the previous version, for **Recover Backspace**, and clears the rest the first time 1.10.0 starts.
 - **Finished restore checks no longer pile up.** Each check's record, with its list of files (up to a few MB), is removed a week after the check; its result stays in Activity.
 - **Backspace.config holds only what can't be recreated.** The snapshot-drive files copied from Backspace.exe now go to this computer's own folder (%LOCALAPPDATA%\Backspace), beside restic and rclone.
+- **The background service's log no longer reports a crash after each Quit.** Its next start said the previous session had ended without closing normally, and could quote another program's crash.
 
 ### From 1.9.0
 

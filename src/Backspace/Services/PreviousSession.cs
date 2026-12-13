@@ -94,7 +94,7 @@ internal static class PreviousSession
                 var query = $"*[System[(EventID=1000 or EventID=1026 or EventID=1001) and TimeCreated[@SystemTime>='{since.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.fffZ}']]]";
                 var text = Run("wevtutil", "qe", "Application", "/q:" + query, "/f:text", "/c:40");
                 var events = text.Split("Event[", StringSplitOptions.RemoveEmptyEntries)
-                    .Where(e => e.Contains("Backspace", StringComparison.OrdinalIgnoreCase)).Take(3).Select(e => "Event[" + e.Trim()).ToList();
+                    .Where(IsAboutBackspace).Take(3).Select(e => "Event[" + e.Trim()).ToList();
                 return events.Count == 0 ? "Windows' Application log has no crash record for Backspace since then."
                     : "Windows' Application log:\n" + string.Join("\n", events);
             }
@@ -114,6 +114,14 @@ internal static class PreviousSession
         }
         catch (Exception ex) { return "The system's crash records couldn't be read: " + ex.Message; }
     }
+
+    /// <summary>An Application log event about Backspace itself: its program
+    /// named (Backspace.exe) or its own code in the stack. Not any program whose
+    /// path merely contains the word, such as a tool run from a folder named
+    /// Backspace (U391: the owner's log quoted another program's crash).</summary>
+    internal static bool IsAboutBackspace(string eventText)
+        => eventText.Contains("Backspace.exe", StringComparison.OrdinalIgnoreCase)
+            || eventText.Contains(" at Backspace.", StringComparison.Ordinal);
 
     private static string Run(string program, params string[] args)
     {
