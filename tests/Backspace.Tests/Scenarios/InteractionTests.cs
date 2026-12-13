@@ -556,7 +556,11 @@ public class InteractionTests
             Assert.Equal(1, restarts);
             Assert.Equal(other.Code, ServiceLocator.Config.Current.Preferences.Language);
         }
-        finally { SettingsViewModel.LanguageRestartOfferOverride = null; SettingsViewModel.LanguageRestartOverride = null; }
+        finally
+        {
+            SettingsViewModel.LanguageRestartOfferOverride = null; SettingsViewModel.LanguageRestartOverride = null;
+            ServiceLocator.Config.Update(cfg => cfg.Preferences.Language = ""); // the next test starts at System
+        }
     }
 
     [Fact]
