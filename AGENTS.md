@@ -92,7 +92,7 @@ the fix must be released, bundled and tested before removing protections.
 
 **Next-agent reminder — check whether Backspace still needs its own restic,
 on 12 January 2027 and at each restic upgrade.** Backspace's
-restic (every system since 1.3.0) carries seven patches (engine/restic/README.md): 0001 is
+restic (every system since 1.3.0) carries eight patches (engine/restic/README.md): 0001 is
 restic PR #22165 (faster exclusion matching, U137), 0002 is restic
 PR #22134 (two `**` in one rule, restic issue #22131, U151), 0003 is restic
 PR #22231 (Dropbox placeholders as cloud files, U168, U279); 0004 (restore
@@ -100,9 +100,10 @@ without saved security descriptors, U219), 0005 (`--snapshot-map`, reading
 macOS and Linux snapshots under the source's paths, U338), 0006 (restore
 progress reporting downloaded bytes, U357) are not proposed upstream; 0007
 (Windows names such as `nul` or ending in a dot kept as written, U369) is
-restic PR #22262 (restic issue #2745). Check
+restic PR #22262 (restic issue #2745); 0008 (exit code 13 for a lost lock and
+the system's error code in `exit_error`, U387) is not proposed upstream. Check
 whether each PR has merged and whether a stable restic release contains it.
-When a release contains them all (0004 to 0006 or equivalent options included),
+When a release contains them all (0004 to 0006 and 0008 or equivalent options included),
 follow "When to remove it" in engine/restic/README.md:
 pin that release, drop `resticBackspace` and the patches, keep Simulate's
 fixed matching (`FilterTranslator.ResticMatch`) only if that release has it,

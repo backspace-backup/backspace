@@ -131,14 +131,29 @@ files named `nul`, `nul.txt`, `CON`, `aux.txt`, `COM1`, `LPT1.log`, `CONIN$`,
 folder and in a folder named `folder.`, written, listed, read and turned into
 nodes as the archiver does, each a regular file with its own contents.
 Backspace's E78 backs such files up and restores them with the built restic.
-Not proposed upstream yet.
+
+`0008-main-exit-code-for-a-lost-lock-and-the-system-error-code.patch` makes
+restic say two things with numbers instead of text (U387, 13 December 2026).
+A command whose lock on the repository could not be refreshed in time (about
+22 minutes without reaching the storage, or a computer that slept that long)
+is cancelled to keep the repository safe; it ended with code 130, as if
+Windows or the user had interrupted it, or 1, and only its stderr said why.
+It now ends with code 13. The JSON `exit_error` message also carries `errno`,
+the system's error code (Windows error code, errno elsewhere), when the error
+comes from a system call: its message is the system's text, which Windows
+gives in the installed language when English is not installed, so Backspace
+reads the number. Its tests: a failed lock refresh is reported as lost, and
+the code is found through wrapped errors (none for an error that is not a
+system call's). Not proposed upstream yet: worth proposing as a feature
+request (exit code 13 needs restic's agreement on the number).
 
 ## When to remove it
 
-When a restic release contains all seven changes (or, for 0004, an option to
+When a restic release contains all eight changes (or, for 0004, an option to
 restore without the saved security descriptors; for 0005, a way to back up a
 snapshot under the original paths; for 0006, restore progress that reports
-downloaded bytes; for 0007, names Windows rewrites kept as written): set `restic` to that release, delete
+downloaded bytes; for 0007, names Windows rewrites kept as written; for 0008,
+a distinct exit code for a lost lock and the system's error code): set `restic` to that release, delete
 `resticBackspace` and the patches, and every system uses the official release
 again. Until then, a restic upgrade means rebasing the patches onto the new
 tag, running the filter, fs and archiver tests, building a new
