@@ -142,7 +142,9 @@ It now ends with code 13. The JSON `exit_error` message also carries `errno`,
 the system's error code (Windows error code, errno elsewhere), when the error
 comes from a system call: its message is the system's text, which Windows
 gives in the installed language when English is not installed, so Backspace
-reads the number. Its tests: a failed lock refresh is reported as lost, and
+reads the number. A repository that cannot be opened (exit code 10) keeps
+the system's error too, so a share that cannot be reached (Windows error 53)
+is told apart from a folder without a repository. Its tests: a failed lock refresh is reported as lost, and
 the code is found through wrapped errors (none for an error that is not a
 system call's). Not proposed upstream yet: worth proposing as a feature
 request (exit code 13 needs restic's agreement on the number).
