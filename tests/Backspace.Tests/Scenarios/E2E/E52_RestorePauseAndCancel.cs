@@ -75,7 +75,7 @@ public sealed class E52_RestorePauseAndCancel(ITestOutputHelper output) : Backup
         var run = await StartWizard(target);
         await Until(() => Directory.GetDirectories(target, ".backspace-restore-*").Any());
         step = "pausing the restore";
-        Click("Pause");
+        await Click("Pause");
         await Until(() => model.Restore.IsRestorePaused);
         Assert.True(ServiceLocator.ActiveRestores.HasRunning);
         Assert.True(ServiceLocator.Maintenance.HasReaders);
@@ -92,7 +92,7 @@ public sealed class E52_RestorePauseAndCancel(ITestOutputHelper output) : Backup
         Assert.Equal(model.Restore.StagingFolder, wizardSession.StagingPath);
         var opened = new System.Collections.Generic.List<string>();
         FolderLauncher.LaunchOverride = opened.Add;
-        try { Click("Open folder"); } finally { FolderLauncher.LaunchOverride = null; }
+        try { await Click("Open folder"); } finally { FolderLauncher.LaunchOverride = null; }
         Assert.Equal(new[] { model.Restore.StagingFolder }, opened);
         ctx.Snapshot(main, "staging-folder-while-restoring", "U154: the paused, still-running restore says restored files arrive in a temporary folder until it finishes, names .backspace-restore-… inside the target, offers Open folder, and warns the folder is deleted on cancel.");
         var restoresNavButton = main.GetVisualDescendants().OfType<RadioButton>().Single(b => b.IsEffectivelyVisible &&
@@ -107,7 +107,7 @@ public sealed class E52_RestorePauseAndCancel(ITestOutputHelper output) : Backup
         backup.BandwidthLimitKBps = 0;
         Assert.Equal(BackupRunStatus.Success, (await fixture.Engine.BackupPruneCheckAsync(backup, source, dest, "default", deadline.Token)).Status);
         backup.BandwidthLimitKBps = 128;
-        Click("Resume"); await run.WaitAsync(deadline.Token); await ctx.Driver.PumpAsync(100);
+        await Click("Resume"); await run.WaitAsync(deadline.Token); await ctx.Driver.PumpAsync(100);
         Assert.Equal("Restore complete", model.Restore.SummaryHeading);
         Assert.Equal(original, File.ReadAllBytes(Path.Combine(target, "photo.bin")));
         Assert.Equal("UNRELATED", File.ReadAllText(Path.Combine(target, "unrelated.txt")));
@@ -124,8 +124,8 @@ public sealed class E52_RestorePauseAndCancel(ITestOutputHelper output) : Backup
         var cancelRun = await StartWizard(cancelTarget);
         await Until(() => Directory.GetDirectories(cancelTarget, ".backspace-restore-*").Any());
         step = "pausing the cancelled restore";
-        Click("Pause"); await Until(() => model.Restore.IsRestorePaused);
-        Click("Cancel"); await cancelRun.WaitAsync(deadline.Token); await ctx.Driver.PumpAsync(100);
+        await Click("Pause"); await Until(() => model.Restore.IsRestorePaused);
+        await Click("Cancel"); await cancelRun.WaitAsync(deadline.Token); await ctx.Driver.PumpAsync(100);
         Assert.Equal("KEEP THIS ORIGINAL", File.ReadAllText(Path.Combine(cancelTarget, "photo.bin")));
         Assert.Empty(Directory.GetDirectories(cancelTarget, ".backspace-*"));
         Assert.Equal("Restore cancelled", model.Restore.SummaryHeading);
@@ -199,11 +199,18 @@ public sealed class E52_RestorePauseAndCancel(ITestOutputHelper output) : Backup
         }
         async Task Until(Func<bool> ready)
         { while (!ready()) { deadline.Token.ThrowIfCancellationRequested(); await ctx.Driver.PumpAsync(50); } }
-        void Click(string label)
+        // A button is clicked once it can be: Pause became clickable a moment
+        // after the restore's staging folder appeared on GitHub's Windows machine.
+        async Task Click(string label)
         {
-            main.UpdateLayout();
-            var button = main.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, label));
-            ClickControl(button);
+            Button? button = null;
+            await Until(() =>
+            {
+                main.UpdateLayout();
+                button = main.GetVisualDescendants().OfType<Button>().SingleOrDefault(b => b.IsEffectivelyVisible && Equals(b.Content, label));
+                return button is { IsEnabled: true };
+            });
+            ClickControl(button!);
         }
         void ClickControl(Control button)
         {
