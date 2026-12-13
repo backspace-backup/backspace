@@ -496,10 +496,14 @@ public partial class MainWindow : Window
         || ServiceLocator.Maintenance.HasReaders
         || ServiceLocator.Maintenance.IsActive;
 
+    /// <summary>For tests: whether the background service runs work.</summary>
+    internal static Func<bool>? ServiceRunningOverride;
+
     // While background setup is unfinished the service runs nothing, and its
     // lookup refuses; closing the window crashed the app here (U095).
     private static bool ServiceHasRunningTasks()
     {
+        if (ServiceRunningOverride is { } running) return running();
         try { return new SessionTaskControl().HasRunningTasks; }
         // Any failure (U328): a reply this version can't read crashed Quit and
         // silently blocked Download and restart. An update stops the service

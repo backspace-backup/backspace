@@ -91,6 +91,19 @@ public sealed class S62_WindowsUpdates : ScenarioBase
         Assert.Throws<InvalidOperationException>(() => main.TryQuitForUpdate(() => throw new InvalidOperationException("Preparation failed")));
         Assert.False(ServiceLocator.Maintenance.IsShuttingDown);
         Assert.False(App.QuitRequested);
+        // U388: while the background service backs up, an update waits (it
+        // stops the service), but a language restart goes ahead: only the
+        // window restarts, and the service's work goes on. Reaching
+        // preparation (which throws here) is where it would quit.
+        MainWindow.ServiceRunningOverride = () => true;
+        try
+        {
+            Assert.False(main.TryQuitForUpdate(() => prepared = true));
+            Assert.False(prepared);
+            Assert.Throws<InvalidOperationException>(() => main.TryQuitForUpdate(() => throw new InvalidOperationException("Restart for the language"), serviceWorkGoesOn: true));
+            Assert.False(App.QuitRequested);
+        }
+        finally { MainWindow.ServiceRunningOverride = null; }
         using (await ServiceLocator.Maintenance.AcquireReadAsync(operationTimeout.Token)) { }
         ctx.Report.RecordNote("Scope", "Actual Settings controls with pointer clicks on Check now and Skip, plus keyboard frequency selection. Simulated GitHub HTTP response; this does not prove a published release download, Windows replacement, restart, or SmartScreen behavior.");
 
