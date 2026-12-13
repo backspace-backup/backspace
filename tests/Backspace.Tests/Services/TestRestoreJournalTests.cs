@@ -29,6 +29,7 @@ public sealed class TestRestoreJournalTests
             var journal = new TestRestoreJournal { State = state, StartedUtc = started, EndedUtc = ended };
             var path = Path.Combine(root, journal.Id + ".json");
             File.WriteAllText(path, JsonSerializer.Serialize(journal));
+            File.SetLastWriteTimeUtc(path, ended ?? started); // last saved when it ended, or stopped saving
             return path;
         }
         var now = DateTime.UtcNow; var kept = TestRestoreService.FinishedJournalKept;

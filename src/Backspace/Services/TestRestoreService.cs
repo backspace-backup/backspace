@@ -80,7 +80,6 @@ public sealed class TestRestoreService
         try
         {
             Directory.CreateDirectory(root);
-            PruneFinishedJournals(root);
             var lockPath = Path.Combine(root, TestRestoreContext.Hash(backup.Id) + ".lock");
             FileAccessRetry.Run(() => owner = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None),
                 lockPath, FileWaitReason.TestRestoreOwner, cts.Token);
@@ -121,6 +120,9 @@ public sealed class TestRestoreService
             ServiceLocator.ActiveRestores.End(session, ex is OperationCanceledException
                 ? RestoreTerminalStatus.Cancelled : RestoreTerminalStatus.Error, ex is OperationCanceledException ? null : ex.Message);
         }
+        // After the check, never before it: reading old records must not
+        // delay a check's start, when a Stop would leave no record of it.
+        finally { PruneFinishedJournals(root); }
     }
 
     private async Task RunAsync(Backup backup, TestRestoreContext context, ActiveRestoreSession session,
@@ -254,6 +256,9 @@ public sealed class TestRestoreService
             {
                 if (Path.GetFileName(path).StartsWith("history-", StringComparison.Ordinal)
                     || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _)) continue;
+                // Written within the week: can't have ended a week ago, and
+                // isn't worth reading (a record can hold a few MB).
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < FinishedJournalKept) continue;
                 try
                 {
                     var journal = JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(path));
