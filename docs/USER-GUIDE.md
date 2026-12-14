@@ -424,9 +424,14 @@ longer fails. With more than one backup
 per destination, a new backup's first moments (while the engine prepares the
 storage) are still taken one backup at a time.
 
-Backspace doesn't keep the computer awake or hold back restarts, including
-those Windows Update schedules: when to sleep or restart stays your choice
-and Windows'. When the computer sleeps or hibernates (on Windows, macOS or Linux), a backup pauses and
+While a backup runs on mains power, the computer doesn't go to sleep by
+itself (on Windows a power request, which **powercfg /requests** lists as
+"Backspace is running a backup"; on macOS `caffeinate`; on Linux systemd's
+idle inhibitor, where `systemd-inhibit` is installed). Only the sleep that
+comes when the computer is idle is held off: closing the lid, the power button
+or choosing Sleep still put it to sleep at once. On battery nothing is held, and
+unplugging lets it sleep again within a minute. Backspace never holds back
+restarts, including those Windows Update schedules. When the computer sleeps or hibernates (on Windows, macOS or Linux), a backup pauses and
 carries on when it wakes. Windows' Modern Standby, the sleep of most recent
 laptops, counts too: Backspace reads its periods from Windows' own record
 when an attempt has lasted more than two minutes. If its connection broke meanwhile, it waits for the
@@ -1014,6 +1019,17 @@ original place on the computer that backed them up: elsewhere, saved
 permissions may name accounts that don't exist there. A folder your account
 can't write to (Program Files, Windows, another account's folders) is said
 before anything starts; restore elsewhere instead.
+
+A revision whose backup couldn't read some files or folders (another program
+had them open, access was denied) carries an orange mark beside its date, for
+example **Incomplete: 3 not read**. Choose it, and a note below the list says
+what that means: those files or folders are missing from that revision, or
+saved without part of their contents, and another revision may have them; that
+backup's log names them. The number is saved in the revision itself, so any
+computer restoring from that destination sees it. Revisions made before
+Backspace 1.13.0 aren't marked. Since 1.12.0, a backup that asks for shadow
+copies never reads files without one, so a busy disk no longer leaves such
+gaps. Mounted snapshots show the same mark beside the revision's date.
 
 You can leave the wizard and return through **Restores**, pause and resume,
 or cancel safely while other work continues. Cancel removes files copied by

@@ -57,6 +57,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/AppLogger.cs` | 1 | The terminal is inherited; Windows allocates a console |
 | `Services/AppPaths.cs` | 1 | The settings folder is made private to the account (Unix file mode) |
 | `Services/AvastTip.cs` | 2 | Avast's CyberCapture holds up unknown programs on Windows only: no tip on macOS and Linux (U347) |
+| `Services/BackupKeepAwake.cs` | 4 | The computer kept from sleeping by itself during a backup on mains power (U387): `caffeinate -i` on macOS, systemd-logind's idle inhibitor (`systemd-inhibit --what=idle`) on Linux, each ending with Backspace; a Linux without systemd-inhibit holds nothing and the log says so |
 | `Services/BackupLiveProgress.cs` | 1 | Paths are already Unix paths |
 | `Services/BackupOrchestrator.CellLoop.cs` | 3 | Snapshots off need the same confirmation, worded for APFS, btrfs, ZFS and LVM; without administrator access a run reads files as they are and says so, never prompting (U338) |
 | `Services/BackgroundServiceActivity.cs` | 3 | The service's activity through its socket (`UnixServiceActivity`), as through the Windows pipe (U332) |

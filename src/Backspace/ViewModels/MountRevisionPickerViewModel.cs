@@ -164,13 +164,13 @@ public sealed partial class MountRevisionRow : ObservableObject
             : local.Date == now.Date.AddDays(-1) ? Tr.Get("Code_MountPicker_Yesterday")
             : local.ToString(local.Year == now.Year ? "ddd d MMM" : "ddd d MMM yyyy", Tr.NamesCulture))
             + ", " + local.ToString("HH:mm", en);
-        Details = revision.FileCount > 0 || revision.TotalBytes > 0
-            ? string.Join(" · ", new[]
+        Details = string.Join(" · ", new[]
             {
                 revision.FileCount > 0 ? $"{revision.FileCount.ToString("N0", en)} files" : null,
                 revision.TotalBytes > 0 ? BackupLiveProgress.Bytes(revision.TotalBytes) : null,
-            }.Where(s => s is not null))
-            : "";
+                // Files or folders its backup couldn't read (U403).
+                revision.IsIncomplete ? revision.IncompleteLabel : null,
+            }.Where(s => s is not null));
     }
 
     public RevisionSummary Revision { get; }

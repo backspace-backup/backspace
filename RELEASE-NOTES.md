@@ -1,4 +1,10 @@
-## What's new in 1.12.0
+## What's new in 1.13.0
+
+- **Restore shows which revisions are incomplete.** When a backup couldn't read some files or folders (another program had them open, access was denied), the revision it made now records how many, and Restore marks it beside its date, for example "Incomplete: 3 not read". Choosing it explains that those files are missing from it, or saved without part of their contents, and that another revision may have them. The mark is stored with the revision, so it shows on any computer restoring from that destination; revisions made before 1.13.0 aren't marked. Backspace's backup engine is now restic 0.19.1-backspace.14.
+- **The computer doesn't go to sleep by itself during a backup on mains power.** On Windows, macOS and Linux, a running backup now holds off the sleep that comes when the computer is idle, as long as it is plugged in. Closing the lid, the power button or choosing Sleep still put it to sleep at once, and on battery nothing changes.
+- **A Dropbox sign-in check that fails for a moment no longer says the token was refused.**
+
+### From 1.12.0
 
 - **Prune can keep the last few days.** Prune, in Destinations and in a backup's settings, now also offers to keep the revisions of the last few days (30 by default) instead of only the latest one: a one-off cleanup of everything older than a month, say, without changing the backup's own retention rules. The latest revision is always kept, however old.
 - **A backup never reads your files without the shadow copy it asks for.** When Windows deletes a backup's shadow copy, or can't make one, because the disk is busy, Backspace now stops reading and tries again from a new shadow copy a minute later, as often as needed until the backup's next scheduled time, without telling you. Until now it tried once more, and then read the files straight from the disk, missing those other programs had open, and the backup ended with a warning. When Windows has no room for shadow copies, the backup is skipped and says how to make room.

@@ -613,7 +613,10 @@ public sealed partial class BackupOrchestrator
         _checksAfterBackup.AddOrUpdate(backup.Id, 1, (_, count) => count + 1);
         try
         {
-            var record = await RunBackupOnceAsync(backup, ct, automatic).ConfigureAwait(false);
+            RunRecord record;
+            // The computer doesn't sleep by itself during the backup, on mains power (U387).
+            using (BackupKeepAwake.Begin())
+                record = await RunBackupOnceAsync(backup, ct, automatic).ConfigureAwait(false);
             record.TriggeredAutomatically = automatic;
             // Checks that run after each backup, and those that waited for a
             // destination this backup reached (U174), one after another (U179).

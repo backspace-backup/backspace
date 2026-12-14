@@ -9801,4 +9801,16 @@
   <data name="Code_Destinations_RevisionsOfEveryBackupOlderThan" xml:space="preserve">
     <value>Die Revisionen jedes Backups auf «{0}», die älter als {2} sind, werden gelöscht, um Platz zu schaffen: {1}. Die neueste jedes Backups bleibt, wie alt sie auch ist. Geben Sie OK ein, um zu bestätigen.</value>
   </data>
+  <data name="Code_Restore_NotRead_one" xml:space="preserve">
+    <value>Unvollständig: 1 nicht gelesen</value>
+  </data>
+  <data name="Code_Restore_NotRead_other" xml:space="preserve">
+    <value>Unvollständig: {0:N0} nicht gelesen</value>
+  </data>
+  <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
+    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) ist unvollständig: Bei ihrer Erstellung konnte 1 Datei oder 1 Ordner nicht gelesen werden (von einem anderen Programm verwendet, Zugriff verweigert…). Sie fehlt in dieser Revision oder ist ohne einen Teil ihres Inhalts gespeichert; eine andere Revision enthält sie vielleicht. Das Protokoll dieses Backups nennt sie.</value>
+  </data>
+  <data name="Code_Restore_RevisionIncomplete_other" xml:space="preserve">
+    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) ist unvollständig: Bei ihrer Erstellung konnten {0:N0} Dateien oder Ordner nicht gelesen werden (von einem anderen Programm verwendet, Zugriff verweigert…). Sie fehlen in dieser Revision oder sind ohne einen Teil ihres Inhalts gespeichert; eine andere Revision enthält sie vielleicht. Das Protokoll dieses Backups nennt sie.</value>
+  </data>
 </root>
