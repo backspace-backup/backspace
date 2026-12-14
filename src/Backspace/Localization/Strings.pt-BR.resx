@@ -9774,4 +9774,31 @@
   <data name="Shown_ResticEngineDirect_WindowsKeptDeletingTheShadow" xml:space="preserve">
     <value>O Windows continuou excluindo a cópia de sombra de {0} enquanto o disco estava ocupado, então este backup foi pulado após {1:N0} tentativas com um minuto de intervalo: o Backspace nunca lê os arquivos sem uma. O próximo backup agendado tenta de novo.</value>
   </data>
+  <data name="DestructiveConfirmWindow_Keep" xml:space="preserve">
+    <value>Manter</value>
+  </data>
+  <data name="DestructiveConfirmWindow_OnlyTheLatestRevision" xml:space="preserve">
+    <value>Só a revisão mais recente</value>
+  </data>
+  <data name="DestructiveConfirmWindow_TheRevisionsOfTheLast" xml:space="preserve">
+    <value>As revisões dos últimos</value>
+  </data>
+  <data name="DestructiveConfirmWindow_DaysAndTheLatestOne" xml:space="preserve">
+    <value>dias, e a mais recente</value>
+  </data>
+  <data name="Code_Prune_Days_one" xml:space="preserve">
+    <value>{0:N0} dia</value>
+  </data>
+  <data name="Code_Prune_Days_other" xml:space="preserve">
+    <value>{0:N0} dias</value>
+  </data>
+  <data name="Code_Prune_RemoveRevisionsOlderThan" xml:space="preserve">
+    <value>Excluir as revisões com mais de {0}?</value>
+  </data>
+  <data name="Code_BackupEditor_RevisionsOfOnOlderThan" xml:space="preserve">
+    <value>As revisões de «{0}» em «{1}» com mais de {2} serão excluídas para liberar espaço. A mais recente é mantida, seja qual for a idade. Digite OK para confirmar.</value>
+  </data>
+  <data name="Code_Destinations_RevisionsOfEveryBackupOlderThan" xml:space="preserve">
+    <value>As revisões de cada backup em «{0}» com mais de {2} serão excluídas para liberar espaço: {1}. A mais recente de cada um é mantida, seja qual for a idade. Digite OK para confirmar.</value>
+  </data>
 </root>

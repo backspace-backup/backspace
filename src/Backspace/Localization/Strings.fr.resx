@@ -9774,4 +9774,31 @@
   <data name="Shown_ResticEngineDirect_WindowsKeptDeletingTheShadow" xml:space="preserve">
     <value>Windows a supprimé à chaque fois le cliché instantané de {0} pendant que le disque était occupé ; cette sauvegarde a donc été ignorée après {1:N0} essais à une minute d’intervalle : Backspace ne lit jamais les fichiers sans cliché. La prochaine sauvegarde planifiée réessaiera.</value>
   </data>
+  <data name="DestructiveConfirmWindow_Keep" xml:space="preserve">
+    <value>Garder</value>
+  </data>
+  <data name="DestructiveConfirmWindow_OnlyTheLatestRevision" xml:space="preserve">
+    <value>Uniquement la révision la plus récente</value>
+  </data>
+  <data name="DestructiveConfirmWindow_TheRevisionsOfTheLast" xml:space="preserve">
+    <value>Les révisions des</value>
+  </data>
+  <data name="DestructiveConfirmWindow_DaysAndTheLatestOne" xml:space="preserve">
+    <value>derniers jours, et la plus récente</value>
+  </data>
+  <data name="Code_Prune_Days_one" xml:space="preserve">
+    <value>{0:N0} jour</value>
+  </data>
+  <data name="Code_Prune_Days_other" xml:space="preserve">
+    <value>{0:N0} jours</value>
+  </data>
+  <data name="Code_Prune_RemoveRevisionsOlderThan" xml:space="preserve">
+    <value>Supprimer les révisions de plus de {0} ?</value>
+  </data>
+  <data name="Code_BackupEditor_RevisionsOfOnOlderThan" xml:space="preserve">
+    <value>Les révisions de «{0}» sur «{1}» de plus de {2} seront supprimées pour libérer de l’espace. La plus récente est gardée, quel que soit son âge. Tapez OK pour confirmer.</value>
+  </data>
+  <data name="Code_Destinations_RevisionsOfEveryBackupOlderThan" xml:space="preserve">
+    <value>Les révisions de chaque sauvegarde sur «{0}» de plus de {2} seront supprimées pour libérer de l’espace : {1}. La plus récente de chacune est gardée, quel que soit son âge. Tapez OK pour confirmer.</value>
+  </data>
 </root>

@@ -46,15 +46,18 @@ public interface IBackupEngine
         CancellationToken ct,
         Action<string>? lineSink = null);
 
-    /// <summary>Prune everything except the latest snapshot. Used by the
-    /// BackupEditor's "free up space" action when retention is set very
-    /// tight.</summary>
+    /// <summary>Prune everything except the latest snapshot, or (with
+    /// <paramref name="olderThanUtc"/>) the snapshots older than that moment,
+    /// the latest kept however old (U395: a one-off cleanup that keeps the last
+    /// 30 days, say, without changing the backup's rules). Used by Prune in the
+    /// backup editor and in Destinations.</summary>
     Task<RunRecord> PruneToLatestAsync(
         Backup backup,
         string sourcePath,
         Destination destination,
         string storageName,
-        CancellationToken ct);
+        CancellationToken ct,
+        DateTime? olderThanUtc = null);
 
     /// <summary>Stand-alone prune (forget + repack) for a single
     /// (source × target) cell. Used by the orchestrator's independent

@@ -116,6 +116,38 @@ public partial class DestructiveConfirmWindow : Window
         return dlg;
     }
 
+    /// <summary>Prune's choice (U395, owner, 14 December 2026: "Could we add a
+    /// way to also choose another age rather than all revisions except latest?
+    /// ... a one off cleanup where we still want to keep more than just the
+    /// last backup"): keep only the latest revision (the default, as before)
+    /// or the revisions of the last N days and the latest one. The title and
+    /// text follow the choice: <paramref name="texts"/> gets the days, or null
+    /// for the latest only.</summary>
+    internal void OfferAgeChoice(Func<int?, (string Title, string Subtitle)> texts)
+    {
+        AgeChoiceBlock.IsVisible = true;
+        void Show()
+        {
+            var (title, subtitle) = texts(KeepDays);
+            TitleBlock.Text = title;
+            SubtitleBlock.Text = subtitle;
+        }
+        KeepLatestOption.IsCheckedChanged += (_, _) => Show();
+        KeepDaysOption.IsCheckedChanged += (_, _) => Show();
+        KeepDaysInput.ValueChanged += (_, _) => { KeepDaysOption.IsChecked = true; Show(); };
+        // Clicking into the number chooses it.
+        KeepDaysInput.GotFocus += (_, _) => KeepDaysOption.IsChecked = true;
+        Show();
+    }
+
+    /// <summary>The days chosen in <see cref="OfferAgeChoice"/>, or null for
+    /// only the latest revision.</summary>
+    internal int? KeepDays => AgeChoiceBlock.IsVisible && KeepDaysOption.IsChecked == true
+        ? (int)Math.Clamp(Math.Round(KeepDaysInput.Value ?? 30), 1, 3650) : null;
+
+    /// <summary>The moment before which revisions go, for <see cref="KeepDays"/>.</summary>
+    internal static DateTime? OlderThanUtc(int? days, DateTime nowUtc) => days is { } d ? nowUtc.AddDays(-d) : null;
+
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
