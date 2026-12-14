@@ -105,7 +105,7 @@ restic PR #22262 (restic issue #2745); 0008 (exit codes 13 for a lost lock and
 that `exit_error` as JSON for every command when `RESTIC_EXIT_ERROR_JSON` is
 set, U387, one patch since 14 December 2026) is not proposed upstream; 0009
 (on Windows, a lock whose process has ended is stale, U392) is restic PR #22271; 0010
-(a snapshot records how many items its backup could not read, U403) is not
+(a snapshot records how many items its backup could not read, and which, U403) is not
 proposed upstream. Check
 whether each PR has merged and whether a stable restic release contains it.
 When a release contains them all (0004 to 0006, 0008 and 0010 or equivalent options included),

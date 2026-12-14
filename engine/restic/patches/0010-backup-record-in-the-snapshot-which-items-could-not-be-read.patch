@@ -1,31 +1,33 @@
-From aa2f5e82fb1ad5ca124845cc3afed39d283d4cbb Mon Sep 17 00:00:00 2001
+From 280b3ba7bfb9862b7887ae20f242c5e005ef1efc Mon Sep 17 00:00:00 2001
 From: Backspace <noreply@backspace.invalid>
 Date: Mon, 14 Dec 2026 01:40:31 -1000
-Subject: [PATCH] backup: record in the snapshot how many items could not be
- read
+Subject: [PATCH] backup: record in the snapshot which items could not be read
 
 A backup that could not read some files or folders still saves a
 snapshot and exits with code 3, but nothing in the snapshot says so:
-restoring it later, nobody can tell it lacks files. Count the errors the
-backup continued past, and the sources skipped because they could not be
-accessed, and store the count in the snapshot's summary as "errors"
-(omitted when zero), so "restic snapshots --json" shows which snapshots
-are incomplete.
+restoring it later, nobody can tell it lacks files, or which. Count the
+errors the backup continued past, and the sources skipped because they
+could not be accessed, and store the count in the snapshot's summary as
+"errors" (omitted when zero), with the items of those errors, each once
+and at most 1000, as "error_items": "restic snapshots --json" shows
+which snapshots are incomplete and what they lack, so a restore can look
+for those items in an earlier snapshot.
 ---
- cmd/restic/cmd_backup.go                      |  9 ++-
- .../cmd_backup_errors_integration_test.go     | 34 +++++++++
- internal/archiver/archiver.go                 | 15 ++++
- internal/archiver/archiver_errors_test.go     | 73 +++++++++++++++++++
- internal/data/snapshot.go                     |  5 ++
- 5 files changed, 135 insertions(+), 1 deletion(-)
+ cmd/restic/cmd_backup.go                      |  32 ++++--
+ .../cmd_backup_errors_integration_test.go     |  37 +++++++
+ cmd/restic/cmd_rewrite.go                     |   4 +-
+ internal/archiver/archiver.go                 |  46 ++++++++
+ internal/archiver/archiver_errors_test.go     | 101 ++++++++++++++++++
+ internal/data/snapshot.go                     |   8 ++
+ 6 files changed, 218 insertions(+), 10 deletions(-)
  create mode 100644 cmd/restic/cmd_backup_errors_integration_test.go
  create mode 100644 internal/archiver/archiver_errors_test.go
 
 diff --git a/cmd/restic/cmd_backup.go b/cmd/restic/cmd_backup.go
-index 549eeea26..84c343c33 100644
+index 549eeea26..ddf154d11 100644
 --- a/cmd/restic/cmd_backup.go
 +++ b/cmd/restic/cmd_backup.go
-@@ -511,7 +511,13 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
+@@ -511,7 +511,19 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
  	}
  
  	success := true
@@ -33,27 +35,50 @@ index 549eeea26..84c343c33 100644
 +	// Each source skipped because it could not be accessed is an error the
 +	// snapshot records.
 +	var sourceErrors uint
++	var sourceErrorItems []string
 +	targets, err := collectTargets(opts, args, func(msg string, args ...any) {
 +		sourceErrors++
++		if len(args) > 0 {
++			if item, ok := args[0].(string); ok {
++				sourceErrorItems = append(sourceErrorItems, item)
++			}
++		}
 +		printer.E(msg, args...)
 +	}, term.InputRaw())
  	if err != nil {
  		if errors.Is(err, ErrInvalidSourceData) {
  			success = false
-@@ -696,6 +702,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
- 		ParentSnapshot:  parentSnapshot,
- 		ProgramVersion:  "restic " + global.Version,
- 		SkipIfUnchanged: opts.SkipIfUnchanged,
-+		SourceErrors:    sourceErrors,
+@@ -688,14 +700,16 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
+ 	}
+ 
+ 	snapshotOpts := archiver.SnapshotOptions{
+-		Excludes:        opts.Excludes,
+-		Tags:            opts.Tags.Flatten(),
+-		BackupStart:     backupStart,
+-		Time:            timeStamp,
+-		Hostname:        opts.Host,
+-		ParentSnapshot:  parentSnapshot,
+-		ProgramVersion:  "restic " + global.Version,
+-		SkipIfUnchanged: opts.SkipIfUnchanged,
++		Excludes:         opts.Excludes,
++		Tags:             opts.Tags.Flatten(),
++		BackupStart:      backupStart,
++		Time:             timeStamp,
++		Hostname:         opts.Host,
++		ParentSnapshot:   parentSnapshot,
++		ProgramVersion:   "restic " + global.Version,
++		SkipIfUnchanged:  opts.SkipIfUnchanged,
++		SourceErrors:     sourceErrors,
++		SourceErrorItems: sourceErrorItems,
  	}
  
  	if !gopts.JSON {
 diff --git a/cmd/restic/cmd_backup_errors_integration_test.go b/cmd/restic/cmd_backup_errors_integration_test.go
 new file mode 100644
-index 000000000..f1b12b026
+index 000000000..4c184a4ee
 --- /dev/null
 +++ b/cmd/restic/cmd_backup_errors_integration_test.go
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,37 @@
 +package main
 +
 +import (
@@ -78,30 +103,82 @@ index 000000000..f1b12b026
 +	err := testRunBackupAssumeFailure(t, "", []string{a, filepath.Join(env.testdata, "missing"), b}, BackupOptions{}, env.gopts)
 +	rtest.Assert(t, err != nil, "expected an error for the missing source")
 +	ids := testListSnapshots(t, env.gopts, 1)
-+	rtest.Equals(t, uint(1), testLoadSnapshot(t, env.gopts, ids[0]).Summary.Errors)
++	first := testLoadSnapshot(t, env.gopts, ids[0])
++	rtest.Equals(t, uint(1), first.Summary.Errors)
++	rtest.Equals(t, []string{filepath.Join(env.testdata, "missing")}, first.Summary.ErrorItems)
 +
 +	// Everything read: no errors.
 +	testRunBackup(t, "", []string{a, b}, BackupOptions{}, env.gopts)
 +	for _, id := range testListSnapshots(t, env.gopts, 2) {
 +		if id != ids[0] {
 +			rtest.Equals(t, uint(0), testLoadSnapshot(t, env.gopts, id).Summary.Errors)
++			rtest.Equals(t, 0, len(testLoadSnapshot(t, env.gopts, id).Summary.ErrorItems))
 +		}
 +	}
 +}
+diff --git a/cmd/restic/cmd_rewrite.go b/cmd/restic/cmd_rewrite.go
+index 976fe4f73..41f7748ca 100644
+--- a/cmd/restic/cmd_rewrite.go
++++ b/cmd/restic/cmd_rewrite.go
+@@ -2,6 +2,7 @@ package main
+ 
+ import (
+ 	"context"
++	"reflect"
+ 	"time"
+ 
+ 	"github.com/spf13/cobra"
+@@ -224,7 +225,8 @@ func filterAndReplaceSnapshot(ctx context.Context, repo restic.Repository, sn *d
+ 
+ 	matchingSummary := true
+ 	if summary != nil {
+-		matchingSummary = sn.Summary != nil && *summary == *sn.Summary
++		// The summary names the items of its errors: compare it as a whole.
++		matchingSummary = sn.Summary != nil && reflect.DeepEqual(*summary, *sn.Summary)
+ 	}
+ 
+ 	if filteredTree == *sn.Tree && newMetadata == nil && matchingSummary {
 diff --git a/internal/archiver/archiver.go b/internal/archiver/archiver.go
-index eddb84f78..d0a223c87 100644
+index eddb84f78..aac27a9df 100644
 --- a/internal/archiver/archiver.go
 +++ b/internal/archiver/archiver.go
-@@ -54,6 +54,8 @@ type Summary struct {
+@@ -54,9 +54,35 @@ type Summary struct {
  	BackupEnd      time.Time
  	Files, Dirs    ChangeStats
  	ProcessedBytes uint64
 +	// Errors counts the errors the Error handler let the backup continue past.
 +	Errors uint
++	// ErrorItems names the items of those errors, each once, the first
++	// MaxErrorItems of them.
++	ErrorItems []string
++	errorItems map[string]struct{}
  	ItemStats
  }
  
-@@ -207,6 +209,14 @@ func (arch *Archiver) error(item string, err error) error {
++// MaxErrorItems is how many items of its errors a snapshot names at most.
++const MaxErrorItems = 1000
++
++// addErrorItem names item among the summary's error items, unless it is
++// already there or there are MaxErrorItems. Called with arch.mu held, or
++// before the workers start.
++func (s *Summary) addErrorItem(item string) {
++	if item == "" || len(s.ErrorItems) >= MaxErrorItems {
++		return
++	}
++	if _, known := s.errorItems[item]; known {
++		return
++	}
++	if s.errorItems == nil {
++		s.errorItems = make(map[string]struct{})
++	}
++	s.errorItems[item] = struct{}{}
++	s.ErrorItems = append(s.ErrorItems, item)
++}
++
+ // Add adds other to the current ItemStats.
+ func (s *ItemStats) Add(other ItemStats) {
+ 	s.DataBlobs += other.DataBlobs
+@@ -207,6 +233,15 @@ func (arch *Archiver) error(item string, err error) error {
  	if err != errf {
  		debug.Log("item %v: error was filtered by handler, before: %q, after: %v", item, err, errf)
  	}
@@ -110,50 +187,58 @@ index eddb84f78..d0a223c87 100644
 +		arch.mu.Lock()
 +		if arch.summary != nil {
 +			arch.summary.Errors++
++			arch.summary.addErrorItem(item)
 +		}
 +		arch.mu.Unlock()
 +	}
  	return errf
  }
  
-@@ -836,6 +846,9 @@ type SnapshotOptions struct {
+@@ -836,6 +871,11 @@ type SnapshotOptions struct {
  	ProgramVersion string
  	// SkipIfUnchanged omits the snapshot creation if it is identical to the parent snapshot.
  	SkipIfUnchanged bool
 +	// SourceErrors counts the sources skipped before the backup started
 +	// because they could not be accessed.
 +	SourceErrors uint
++	// SourceErrorItems names those sources.
++	SourceErrorItems []string
  }
  
  // loadParentTree loads a tree referenced by snapshot id. If id is null, nil is returned.
-@@ -882,6 +895,7 @@ func (arch *Archiver) stopWorkers() {
+@@ -882,6 +922,10 @@ func (arch *Archiver) stopWorkers() {
  func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts SnapshotOptions) (*data.Snapshot, restic.ID, *Summary, error) {
  	arch.summary = &Summary{
  		BackupStart: opts.BackupStart,
 +		Errors:      opts.SourceErrors,
++	}
++	for _, item := range opts.SourceErrorItems {
++		arch.summary.addErrorItem(item)
  	}
  
  	cleanTargets, err := resolveRelativeTargets(arch.FS, targets)
-@@ -978,6 +992,7 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
+@@ -978,6 +1022,8 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
  		DataAddedPacked:     arch.summary.ItemStats.DataSizeInRepo + arch.summary.ItemStats.TreeSizeInRepo,
  		TotalFilesProcessed: arch.summary.Files.New + arch.summary.Files.Changed + arch.summary.Files.Unchanged,
  		TotalBytesProcessed: arch.summary.ProcessedBytes,
 +		Errors:              arch.summary.Errors,
++		ErrorItems:          arch.summary.ErrorItems,
  	}
  
  	id, err := data.SaveSnapshot(ctx, arch.Repo, sn)
 diff --git a/internal/archiver/archiver_errors_test.go b/internal/archiver/archiver_errors_test.go
 new file mode 100644
-index 000000000..d2dc83dc9
+index 000000000..7627d2d07
 --- /dev/null
 +++ b/internal/archiver/archiver_errors_test.go
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,101 @@
 +package archiver
 +
 +import (
 +	"context"
 +	"encoding/json"
 +	"errors"
++	"fmt"
 +	"path/filepath"
 +	"strings"
 +	"testing"
@@ -187,13 +272,13 @@ index 000000000..d2dc83dc9
 +	for _, test := range []struct {
 +		name         string
 +		src          TestDir
-+		sourceErrors uint
++		sourceErrors []string
 +		want         uint
 +	}{
 +		{name: "everything read", src: TestDir{"a": TestFile{Content: "a"}, "b": TestFile{Content: "b"}}},
 +		{name: "one file not read", src: TestDir{"a": TestFile{Content: "a"}, "unreadable": TestFile{Content: "x"}}, want: 1},
 +		{name: "a file and two sources not read", src: TestDir{"sub": TestDir{"unreadable": TestFile{Content: "x"}}, "a": TestFile{Content: "a"}},
-+			sourceErrors: 2, want: 3},
++			sourceErrors: []string{"/gone", "/locked"}, want: 3},
 +	} {
 +		t.Run(test.name, func(t *testing.T) {
 +			tempdir, repo := prepareTempdirRepoSrc(t, test.src)
@@ -206,26 +291,53 @@ index 000000000..d2dc83dc9
 +				reported = append(reported, item)
 +				return nil
 +			}
-+			sn, id, _, err := arch.Snapshot(context.TODO(), []string{"."}, SnapshotOptions{Time: time.Now(), SourceErrors: test.sourceErrors})
++			sn, id, _, err := arch.Snapshot(context.TODO(), []string{"."}, SnapshotOptions{Time: time.Now(), SourceErrors: uint(len(test.sourceErrors)), SourceErrorItems: test.sourceErrors})
 +			rtest.OK(t, err)
-+			rtest.Equals(t, test.want-test.sourceErrors, uint(len(reported)), "errors reported")
++			rtest.Equals(t, test.want-uint(len(test.sourceErrors)), uint(len(reported)), "errors reported")
 +			rtest.Equals(t, test.want, sn.Summary.Errors, "errors in the summary")
 +
 +			// What is stored, as "restic snapshots --json" lists it.
 +			stored, err := data.LoadSnapshot(context.TODO(), repo, id)
 +			rtest.OK(t, err)
 +			rtest.Equals(t, test.want, stored.Summary.Errors, "errors in the saved snapshot")
++
++			// The items of those errors, the sources first: the files that
++			// could not be read, and only those.
++			wantItems := append(append([]string(nil), test.sourceErrors...), reported...)
++			rtest.Equals(t, len(wantItems), len(stored.Summary.ErrorItems), "error items in the saved snapshot")
++			for i, item := range wantItems {
++				rtest.Equals(t, item, stored.Summary.ErrorItems[i], "error item")
++			}
++			for _, item := range reported {
++				rtest.Assert(t, filepath.Base(item) == "unreadable", "%v named, but it was read", item)
++			}
 +			text, err := json.Marshal(stored.Summary)
 +			rtest.OK(t, err)
 +			rtest.Equals(t, test.want > 0, strings.Contains(string(text), `"errors":`), "errors in the snapshot's JSON: "+string(text))
++			rtest.Equals(t, test.want > 0, strings.Contains(string(text), `"error_items":`), "error items in the snapshot's JSON: "+string(text))
 +		})
 +	}
 +}
++
++// Each item is named once, and no more than MaxErrorItems are.
++func TestSummaryErrorItems(t *testing.T) {
++	var s Summary
++	s.addErrorItem("/a")
++	s.addErrorItem("/b")
++	s.addErrorItem("/a")
++	s.addErrorItem("")
++	rtest.Equals(t, []string{"/a", "/b"}, s.ErrorItems)
++	for i := 0; i < 2*MaxErrorItems; i++ {
++		s.addErrorItem(fmt.Sprintf("/f%d", i))
++	}
++	rtest.Equals(t, MaxErrorItems, len(s.ErrorItems))
++	rtest.Equals(t, "/f0", s.ErrorItems[2])
++}
 diff --git a/internal/data/snapshot.go b/internal/data/snapshot.go
-index c47d52f8e..4562a33f0 100644
+index c47d52f8e..af2fdbec0 100644
 --- a/internal/data/snapshot.go
 +++ b/internal/data/snapshot.go
-@@ -49,6 +49,11 @@ type SnapshotSummary struct {
+@@ -49,6 +49,14 @@ type SnapshotSummary struct {
  	DataAddedPacked     uint64 `json:"data_added_packed"`
  	TotalFilesProcessed uint   `json:"total_files_processed"`
  	TotalBytesProcessed uint64 `json:"total_bytes_processed"`
@@ -234,6 +346,9 @@ index c47d52f8e..4562a33f0 100644
 +	// read completely: missing from the snapshot, or saved without some of
 +	// their data or metadata. Zero when the backup read everything.
 +	Errors uint `json:"errors,omitempty"`
++	// ErrorItems names those files and folders, each once, as the backup
++	// read them: the first 1000.
++	ErrorItems []string `json:"error_items,omitempty"`
  }
  
  // NewSnapshot returns an initialized snapshot struct for the current user and
