@@ -69,6 +69,9 @@ public sealed class E84_IncompleteRevisionMarked : BackupE2EBase
         Assert.False(revisions[0].IsIncomplete);
         Assert.Equal(1, revisions[1].NotRead);           // the file held open
         Assert.Equal("Incomplete: 1 not read", revisions[1].IncompleteLabel);
+        // The revision names it, as a path in the source (U403 follow-up).
+        Assert.Equal(new[] { "/accounts.xlsx" }, revisions[1].NotReadItems);
+        Assert.Empty(revisions[0].NotReadItems);
         // The file is missing from that revision, not saved half-read.
         var older = await fixture.Engine.ListSnapshotFilesAsync(backup, source, dest, "default", revisions[1].Number, ct, revisions[1].SnapshotId);
         Assert.DoesNotContain(older, f => f.Path.EndsWith("accounts.xlsx", StringComparison.OrdinalIgnoreCase));
@@ -103,7 +106,10 @@ public sealed class E84_IncompleteRevisionMarked : BackupE2EBase
             var help = note.GetVisualDescendants().OfType<TextBlock>().Single().Text!;
             Assert.StartsWith("Revision #1 (", help);
             Assert.Contains("is incomplete: when it was made, 1 file or folder couldn't be read", help);
-            ctx.Snapshot(window, "2-incomplete-chosen", "Revision #1 chosen: below the list, «Revision #1 (date) is incomplete: when it was made, 1 file or folder couldn't be read (in use by another program, access denied…). It is missing from this revision, or saved without part of its contents; another revision may have it. That backup's log names it.»");
+            Assert.EndsWith("another revision may have it:\n• accounts.xlsx", help);
+            // The oldest revision: no earlier one to bring it back from.
+            Assert.False(vm.CanBringBackMissing);
+            ctx.Snapshot(window, "2-incomplete-chosen", "Revision #1 chosen: below the list, «Revision #1 (date) is incomplete: when it was made, 1 file or folder couldn't be read (in use by another program, access denied…). It is missing from this revision, or saved without part of its contents; another revision may have it:», then «• accounts.xlsx».");
         }
         finally { window.Close(); }
         ctx.Report.RecordNote("Revisions", "#2 (file free): errors 0, no mark. #1 (accounts.xlsx held open without sharing): the snapshot's summary records errors 1; the file is absent from it, letter.txt present; Restore marks it and explains when chosen.");

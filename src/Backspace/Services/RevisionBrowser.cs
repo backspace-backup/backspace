@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Backspace.Models;
@@ -62,18 +63,40 @@ public readonly record struct RevisionSummary(int Number, DateTime CreatedUtc, i
     /// <summary>The files and folders the backup that made this revision
     /// could not read, or not completely (U403): missing from it, or saved
     /// without part of their contents. Recorded in the revision itself, so
-    /// any computer sees it; 0 for a revision made before 1.12.1.</summary>
+    /// any computer sees it; 0 for a revision made before 1.13.0.</summary>
     public int NotRead { get; init; }
+    /// <summary>Which they are, as paths in the source ("/Documents/report.docx",
+    /// "/" for the source itself), each once, at most 1000 (U403). Empty for
+    /// a revision made before 1.14.0.</summary>
+    public IReadOnlyList<string> NotReadItems { get => _notReadItems ?? []; init => _notReadItems = value; }
+    private readonly IReadOnlyList<string>? _notReadItems;
+    /// <summary>The first of them, one per line, below the list of revisions;
+    /// "and 12 more" after the eighth.</summary>
+    public string NotReadList
+    {
+        get
+        {
+            var items = NotReadItems;
+            if (items.Count == 0) return "";
+            var lines = items.Take(NotReadListShown).Select(item => "• " + (item == "/" ? item : item.Trim('/').Replace('/', System.IO.Path.DirectorySeparatorChar))).ToList();
+            if (items.Count > NotReadListShown)
+                lines.Add(Backspace.Localization.Tr.Format("Code_Restore_AndMoreNotRead", items.Count - NotReadListShown));
+            return string.Join("\n", lines);
+        }
+    }
+    internal const int NotReadListShown = 8;
     /// <summary>When it was made, in this computer's time, as Restore lists it.</summary>
     public DateTime CreatedLocal => CreatedUtc.ToLocalTime();
     /// <summary>Some files or folders could not be read for this revision.</summary>
     public bool IsIncomplete => NotRead > 0;
     /// <summary>"12 not read", beside the revision's date.</summary>
     public string IncompleteLabel => IsIncomplete ? Backspace.Localization.Tr.Plural("Code_Restore_NotRead", NotRead) : "";
-    /// <summary>What an incomplete revision means, on hover and below the list.</summary>
-    public string IncompleteHelp => IsIncomplete
-        ? Backspace.Localization.Tr.Plural("Code_Restore_RevisionIncomplete", NotRead, Number, CreatedUtc.ToLocalTime())
-        : "";
+    /// <summary>What an incomplete revision means, on hover and below the
+    /// list, with the items it lacks when the revision names them.</summary>
+    public string IncompleteHelp => !IsIncomplete ? ""
+        : NotReadItems.Count > 0
+            ? Backspace.Localization.Tr.Plural("Code_Restore_RevisionIncompleteListed", NotRead, Number, CreatedUtc.ToLocalTime()) + "\n" + NotReadList
+            : Backspace.Localization.Tr.Plural("Code_Restore_RevisionIncomplete", NotRead, Number, CreatedUtc.ToLocalTime());
 }
 public readonly record struct RevisionFile(string Path, long SizeBytes, DateTime ModifiedUtc)
 {

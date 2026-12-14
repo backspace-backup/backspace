@@ -119,6 +119,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(OriginalSourceTargetLabel));
         OnPropertyChanged(nameof(RestoreWhatLabel));
         OnPropertyChanged(nameof(SelectedRevisionIncomplete));
+        OnPropertyChanged(nameof(CanBringBackMissing));
         OnPropertyChanged(nameof(WizardStepLabel));
         OnPropertyChanged(nameof(CanGoBack));
         // Multi-source mode flips the "Next" button labels because
@@ -180,7 +181,27 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(RestoreWhatLabel));
         OnPropertyChanged(nameof(SelectedRevisionIncomplete));
         OnPropertyChanged(nameof(SelectedRevisionIncompleteHelp));
+        // Off for each revision chosen: only on when asked (U403).
+        BringBackMissing = false;
+        OnPropertyChanged(nameof(CanBringBackMissing));
+        OnPropertyChanged(nameof(BringBackMissingHelp));
     }
+
+    /// <summary>Look in earlier revisions for what the chosen one lacks, and
+    /// restore the newest copy found (U403). Off by default.</summary>
+    [ObservableProperty] private bool _bringBackMissing;
+
+    /// <summary>The chosen revision names what it lacks, and has revisions
+    /// before it to look in.</summary>
+    public bool CanBringBackMissing => !MultiSourceMode && SelectedRevision is { NotReadItems.Count: > 0 } revision
+        && Revisions.Any(r => r.Number < revision.Number);
+
+    /// <summary>What that option does, as it is set (U217), below it.</summary>
+    public string BringBackMissingHelp => SelectedRevision is { NotReadItems.Count: > 0 } revision
+        ? Tr.Plural(BringBackMissing ? "Code_Restore_BringBackMissingOn" : "Code_Restore_BringBackMissingOff",
+            revision.NotReadItems.Count, revision.Number)
+        : "";
+    partial void OnBringBackMissingChanged(bool value) => OnPropertyChanged(nameof(BringBackMissingHelp));
 
     /// <summary>The chosen revision lacks files its backup couldn't read (U403).</summary>
     public bool SelectedRevisionIncomplete => !MultiSourceMode && SelectedRevision is { IsIncomplete: true };
@@ -1236,6 +1257,11 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             capturedFiles);
         var capturedOverwrite = OverwriteExisting;
         var capturedPreserveStructure = PreserveStructure;
+        // What the revision lacks, looked for in earlier ones when asked (U403).
+        var capturedBringBack = BringBackMissing && CanBringBackMissing
+            ? RestoreEngine.BringBackInScope(AllFiles.Select(r => r.File.Path), capturedFiles, capturedRevision.NotReadItems)
+            : Array.Empty<string>();
+        var capturedEarlier = capturedBringBack.Count > 0 ? Revisions.ToList() : new List<RevisionSummary>();
         var capturedThreads = Threads;
         var capturedRetryDelays = ServiceLocator.Config.Current.Restore.RetryDelaysSeconds;
 
@@ -1296,6 +1322,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             Threads = capturedThreads,
             RetryDelaysSeconds = capturedRetryDelays,
             FolderPermissions = !KeepPermissions,
+            BringBack = capturedBringBack,
+            EarlierRevisions = capturedEarlier,
         });
     }
 
@@ -2580,6 +2608,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 RestoreTerminalStatus.Cancelled => Tr.Get("Code_Restore_TheRestoreWasCancelledFiles"),
                 _ => Tr.Get("Code_Restore_TheRestoreStoppedBecauseOf"),
             };
+        if (_currentOutcome.BringBackAsked > 0)
+            SummaryDetails += "\n" + Tr.Format("Code_Restore_BroughtBackSummary", _currentOutcome.BroughtBack,
+                _currentOutcome.BringBackAsked, _currentOutcome.RevisionNumber);
         if (!string.IsNullOrWhiteSpace(_currentOutcome.ErrorMessage))
             AppendProgressLine($"[restore] {_currentOutcome.ErrorMessage}");
         // The summary is a finished result, not another streaming frame. Make

@@ -9813,4 +9813,31 @@
   <data name="Code_Restore_RevisionIncomplete_other" xml:space="preserve">
     <value>La revisione #{1} ({2:d MMM yyyy, HH:mm}) è incompleta: quando è stata creata, {0:N0} file o cartelle non sono stati letti (in uso da un altro programma, accesso negato…). Mancano da questa revisione, o sono salvati senza parte del contenuto; un'altra revisione potrebbe averli. Il registro di quel backup li nomina.</value>
   </data>
+  <data name="Code_Restore_RevisionIncompleteListed_one" xml:space="preserve">
+    <value>La revisione #{1} ({2:d MMM yyyy, HH:mm}) è incompleta: quando è stata creata, 1 file o cartella non è stato letto (in uso da un altro programma, accesso negato…). Manca da questa revisione, o è salvato senza parte del contenuto; un'altra revisione potrebbe averlo:</value>
+  </data>
+  <data name="Code_Restore_RevisionIncompleteListed_other" xml:space="preserve">
+    <value>La revisione #{1} ({2:d MMM yyyy, HH:mm}) è incompleta: quando è stata creata, {0:N0} file o cartelle non sono stati letti (in uso da un altro programma, accesso negato…). Mancano da questa revisione, o sono salvati senza parte del contenuto; un'altra revisione potrebbe averli:</value>
+  </data>
+  <data name="Code_Restore_AndMoreNotRead" xml:space="preserve">
+    <value>…e altri {0:N0}</value>
+  </data>
+  <data name="RestoreView_BringBackMissing" xml:space="preserve">
+    <value>Recuperare dalle revisioni precedenti ciò che manca a questa</value>
+  </data>
+  <data name="Code_Restore_BroughtBackSummary" xml:space="preserve">
+    <value>Mancanti nella revisione #{2} e recuperati da revisioni precedenti: {0:N0} su {1:N0}. Il registro indica da dove viene ciascuno.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOff_one" xml:space="preserve">
+    <value>Si ripristina solo ciò che contiene la revisione #{1}: il file o la cartella che le manca resta assente.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOff_other" xml:space="preserve">
+    <value>Si ripristina solo ciò che contiene la revisione #{1}: i {0:N0} file o cartelle che le mancano restano assenti.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOn_one" xml:space="preserve">
+    <value>Backspace cerca anche il file o la cartella che manca alla revisione #{1} nelle revisioni precedenti e ripristina la copia più recente che trova, se appartiene a una cartella che ripristini per intero. Quella copia più vecchia non sostituisce mai un file già presente.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOn_other" xml:space="preserve">
+    <value>Backspace cerca anche i {0:N0} file o cartelle che mancano alla revisione #{1} nelle revisioni precedenti e ripristina la copia più recente di ciascuno che trova, se appartiene a una cartella che ripristini per intero. Quelle copie più vecchie non sostituiscono mai un file già presente.</value>
+  </data>
 </root>

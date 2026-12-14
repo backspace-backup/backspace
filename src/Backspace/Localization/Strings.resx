@@ -9813,4 +9813,31 @@
   <data name="Code_Restore_RevisionIncomplete_other" xml:space="preserve">
     <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete: when it was made, {0:N0} files or folders couldn't be read (in use by another program, access denied…). They are missing from this revision, or saved without part of their contents; another revision may have them. That backup's log names them.</value>
   </data>
+  <data name="Code_Restore_RevisionIncompleteListed_one" xml:space="preserve">
+    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete: when it was made, 1 file or folder couldn't be read (in use by another program, access denied…). It is missing from this revision, or saved without part of its contents; another revision may have it:</value>
+  </data>
+  <data name="Code_Restore_RevisionIncompleteListed_other" xml:space="preserve">
+    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete: when it was made, {0:N0} files or folders couldn't be read (in use by another program, access denied…). They are missing from this revision, or saved without part of their contents; another revision may have them:</value>
+  </data>
+  <data name="Code_Restore_AndMoreNotRead" xml:space="preserve">
+    <value>…and {0:N0} more</value>
+  </data>
+  <data name="RestoreView_BringBackMissing" xml:space="preserve">
+    <value>Bring back what this revision lacks from earlier revisions</value>
+  </data>
+  <data name="Code_Restore_BroughtBackSummary" xml:space="preserve">
+    <value>Missing from revision #{2} and brought back from earlier revisions: {0:N0} of {1:N0}. The log says where each came from.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOff_one" xml:space="preserve">
+    <value>Only what revision #{1} holds is restored: the 1 file or folder it lacks stays missing.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOff_other" xml:space="preserve">
+    <value>Only what revision #{1} holds is restored: the {0:N0} files or folders it lacks stay missing.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOn_one" xml:space="preserve">
+    <value>Backspace also looks for the 1 file or folder revision #{1} lacks in the revisions before it, and restores the newest copy it finds, when it belongs in a folder you restore in full. That older copy never replaces a file already there.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOn_other" xml:space="preserve">
+    <value>Backspace also looks for the {0:N0} files or folders revision #{1} lacks in the revisions before it, and restores the newest copy of each it finds, when it belongs in a folder you restore in full. Those older copies never replace a file already there.</value>
+  </data>
 </root>

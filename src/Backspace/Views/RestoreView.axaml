@@ -555,6 +555,14 @@
                           Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <TextBlock x:Name="PermissionsHelp" Classes="dim" Margin="28,0,0,0" Text="{Binding PermissionsHelp}"/>
               </StackPanel>
+              <!-- U403: what the revision lacks, from earlier revisions; off by default. -->
+              <Border Classes="rule" IsVisible="{Binding CanBringBackMissing}"/>
+              <StackPanel Spacing="2" IsVisible="{Binding CanBringBackMissing}">
+                <CheckBox x:Name="BringBackMissingOption" IsChecked="{Binding BringBackMissing}"
+                          Content="{l:Tr RestoreView_BringBackMissing}"
+                          Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                <TextBlock x:Name="BringBackMissingHelp" Classes="dim" Margin="28,0,0,0" TextWrapping="Wrap" Text="{Binding BringBackMissingHelp}"/>
+              </StackPanel>
             </StackPanel>
           </Border>
 

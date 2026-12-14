@@ -313,9 +313,36 @@ public sealed partial class ResticEngine : IBackupEngine
                 CreatedUtc: DateTimeOffset.FromUnixTimeMilliseconds(s.UnixTimeMs).UtcDateTime,
                 // Known from restic 0.17's snapshot summary; 0 when unknown.
                 FileCount: (int)Math.Min(int.MaxValue, s.TotalFiles),
-                TotalBytes: s.TotalBytes) { SnapshotId = s.Id, Hostname = s.Hostname, NotRead = (int)Math.Min(int.MaxValue, s.Errors) });
+                TotalBytes: s.TotalBytes) { SnapshotId = s.Id, Hostname = s.Hostname, NotRead = (int)Math.Min(int.MaxValue, s.Errors),
+                    NotReadItems = NotReadInSource(sourcePath, s.ErrorItems) });
         }
         return revisions;
+    }
+
+    /// <summary>The items a snapshot's backup could not read (U403), as
+    /// paths in the source, the way Restore lists its files: "/" for the
+    /// source itself, "/Documents/report.docx" below it. restic names each
+    /// as the backup read it, the path on disk ("C:\\Users\\me\\report.docx")
+    /// or, for an error about the repository, in the snapshot
+    /// ("/C/Users/me/report.docx/"); both give the same path here. An item
+    /// outside the source (another source of the same run) is left out.</summary>
+    internal static IReadOnlyList<string> NotReadInSource(string sourcePath, IReadOnlyList<string> items)
+    {
+        if (items.Count == 0) return [];
+        var source = SourcePathToSnapshotPrefix(sourcePath);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var result = new List<string>();
+        foreach (var item in items)
+        {
+            var path = SourcePathToSnapshotPrefix(item);
+            string? relative = source.Length == 0 ? path
+                : string.Equals(path, source, comparison) ? ""
+                : path.StartsWith(source + "/", comparison) ? path[(source.Length + 1)..] : null;
+            if (relative is null) continue;
+            var inSource = "/" + relative;
+            if (!result.Contains(inSource, StringComparer.Ordinal)) result.Add(inSource);
+        }
+        return result;
     }
 
     public async Task<IReadOnlyList<RevisionFile>> ListSnapshotFilesAsync(

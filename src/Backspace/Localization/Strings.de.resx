@@ -9813,4 +9813,31 @@
   <data name="Code_Restore_RevisionIncomplete_other" xml:space="preserve">
     <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) ist unvollständig: Bei ihrer Erstellung konnten {0:N0} Dateien oder Ordner nicht gelesen werden (von einem anderen Programm verwendet, Zugriff verweigert…). Sie fehlen in dieser Revision oder sind ohne einen Teil ihres Inhalts gespeichert; eine andere Revision enthält sie vielleicht. Das Protokoll dieses Backups nennt sie.</value>
   </data>
+  <data name="Code_Restore_RevisionIncompleteListed_one" xml:space="preserve">
+    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) ist unvollständig: Bei ihrer Erstellung konnte 1 Datei oder 1 Ordner nicht gelesen werden (von einem anderen Programm verwendet, Zugriff verweigert…). Sie fehlt in dieser Revision oder ist ohne einen Teil ihres Inhalts gespeichert; eine andere Revision enthält sie vielleicht:</value>
+  </data>
+  <data name="Code_Restore_RevisionIncompleteListed_other" xml:space="preserve">
+    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) ist unvollständig: Bei ihrer Erstellung konnten {0:N0} Dateien oder Ordner nicht gelesen werden (von einem anderen Programm verwendet, Zugriff verweigert…). Sie fehlen in dieser Revision oder sind ohne einen Teil ihres Inhalts gespeichert; eine andere Revision enthält sie vielleicht:</value>
+  </data>
+  <data name="Code_Restore_AndMoreNotRead" xml:space="preserve">
+    <value>…und {0:N0} weitere</value>
+  </data>
+  <data name="RestoreView_BringBackMissing" xml:space="preserve">
+    <value>Was dieser Revision fehlt, aus früheren Revisionen zurückholen</value>
+  </data>
+  <data name="Code_Restore_BroughtBackSummary" xml:space="preserve">
+    <value>In Revision #{2} fehlend und aus früheren Revisionen zurückgeholt: {0:N0} von {1:N0}. Das Protokoll nennt die Herkunft jeder Datei.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOff_one" xml:space="preserve">
+    <value>Nur was Revision #{1} enthält, wird wiederhergestellt: die 1 Datei oder der 1 Ordner, die ihr fehlen, bleiben fehlend.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOff_other" xml:space="preserve">
+    <value>Nur was Revision #{1} enthält, wird wiederhergestellt: die {0:N0} Dateien oder Ordner, die ihr fehlen, bleiben fehlend.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOn_one" xml:space="preserve">
+    <value>Backspace sucht außerdem die 1 Datei oder den 1 Ordner, die Revision #{1} fehlen, in den Revisionen davor und stellt die neueste gefundene Kopie wieder her, wenn sie in einen Ordner gehört, den Sie vollständig wiederherstellen. Diese ältere Kopie ersetzt nie eine bereits vorhandene Datei.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOn_other" xml:space="preserve">
+    <value>Backspace sucht außerdem die {0:N0} Dateien oder Ordner, die Revision #{1} fehlen, in den Revisionen davor und stellt von jeder die neueste gefundene Kopie wieder her, wenn sie in einen Ordner gehört, den Sie vollständig wiederherstellen. Diese älteren Kopien ersetzen nie eine bereits vorhandene Datei.</value>
+  </data>
 </root>

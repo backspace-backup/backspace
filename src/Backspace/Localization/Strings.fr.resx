@@ -9813,4 +9813,31 @@
   <data name="Code_Restore_RevisionIncomplete_other" xml:space="preserve">
     <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète : lors de sa création, {0:N0} fichiers ou dossiers n’ont pas pu être lus (utilisés par un autre programme, accès refusé…). Ils manquent dans cette révision, ou y sont enregistrés sans une partie de leur contenu ; une autre révision les a peut-être. Le journal de cette sauvegarde les nomme.</value>
   </data>
+  <data name="Code_Restore_RevisionIncompleteListed_one" xml:space="preserve">
+    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète : lors de sa création, 1 fichier ou dossier n’a pas pu être lu (utilisé par un autre programme, accès refusé…). Il manque dans cette révision, ou y est enregistré sans une partie de son contenu ; une autre révision l’a peut-être :</value>
+  </data>
+  <data name="Code_Restore_RevisionIncompleteListed_other" xml:space="preserve">
+    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète : lors de sa création, {0:N0} fichiers ou dossiers n’ont pas pu être lus (utilisés par un autre programme, accès refusé…). Ils manquent dans cette révision, ou y sont enregistrés sans une partie de leur contenu ; une autre révision les a peut-être :</value>
+  </data>
+  <data name="Code_Restore_AndMoreNotRead" xml:space="preserve">
+    <value>…et {0:N0} de plus</value>
+  </data>
+  <data name="RestoreView_BringBackMissing" xml:space="preserve">
+    <value>Récupérer dans les révisions antérieures ce qui manque à celle-ci</value>
+  </data>
+  <data name="Code_Restore_BroughtBackSummary" xml:space="preserve">
+    <value>Manquants dans la révision #{2} et récupérés dans des révisions antérieures : {0:N0} sur {1:N0}. Le journal indique d’où vient chacun.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOff_one" xml:space="preserve">
+    <value>Seul ce que contient la révision #{1} est restauré : le fichier ou dossier qui lui manque reste absent.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOff_other" xml:space="preserve">
+    <value>Seul ce que contient la révision #{1} est restauré : les {0:N0} fichiers ou dossiers qui lui manquent restent absents.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOn_one" xml:space="preserve">
+    <value>Backspace cherche aussi le fichier ou dossier qui manque à la révision #{1} dans les révisions précédentes, et restaure la copie la plus récente trouvée, s’il fait partie d’un dossier que vous restaurez en entier. Cette copie plus ancienne ne remplace jamais un fichier déjà présent.</value>
+  </data>
+  <data name="Code_Restore_BringBackMissingOn_other" xml:space="preserve">
+    <value>Backspace cherche aussi les {0:N0} fichiers ou dossiers qui manquent à la révision #{1} dans les révisions précédentes, et restaure la copie la plus récente trouvée de chacun, s’il fait partie d’un dossier que vous restaurez en entier. Ces copies plus anciennes ne remplacent jamais un fichier déjà présent.</value>
+  </data>
 </root>

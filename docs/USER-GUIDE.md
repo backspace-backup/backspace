@@ -1024,10 +1024,21 @@ A revision whose backup couldn't read some files or folders (another program
 had them open, access was denied) carries an orange mark beside its date, for
 example **Incomplete: 3 not read**. Choose it, and a note below the list says
 what that means: those files or folders are missing from that revision, or
-saved without part of their contents, and another revision may have them; that
-backup's log names them. The number is saved in the revision itself, so any
-computer restoring from that destination sees it. Revisions made before
-Backspace 1.13.0 aren't marked. Since 1.12.0, a backup that asks for shadow
+saved without part of their contents, and another revision may have them. The
+note lists them (the first eight, then how many more). The number and the list
+are saved in the revision itself, so any computer restoring from that
+destination sees them. Revisions made before Backspace 1.13.0 aren't marked;
+those made before 1.14.0 give the number only, and that backup's log names
+the files.
+
+When the revision you restore lists what it lacks, the last step offers
+**Bring back what this revision lacks from earlier revisions**, unticked by
+default. Ticked, Backspace looks for each of those files or folders in the
+revisions before it (the 20 newest at most), newest first, and restores the
+newest copy it finds beside the rest, for those that belong in a folder you
+restore in full. Such an older copy never replaces a file already there. The
+summary says how many came back, and the restore's log says which revision
+each came from, or that none of them had it. Since 1.12.0, a backup that asks for shadow
 copies never reads files without one, so a busy disk no longer leaves such
 gaps. Mounted snapshots show the same mark beside the revision's date.
 
