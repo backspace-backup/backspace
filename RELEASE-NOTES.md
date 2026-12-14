@@ -1,4 +1,8 @@
-## What's new in 1.10.2
+## What's new in 1.10.3
+
+- **After you quit and open Backspace again, the backups it catches up show as running.** On Windows, opening Backspace after Quit starts the background service again, and it runs the backups missed meanwhile. The window did not notice the service had started: those backups showed on no card, in the tray icon or in the logs, their missed-backup warnings stayed, and an update said something was running that nothing showed.
+
+### From 1.10.2
 
 - **On Windows, a cleanup after a stopped restore is no longer refused as locked.** A restore you stop ends the backup engine at once, which leaves its lock on the storage. The cleanup that follows removes such locks, but on Windows the engine counted the stopped one as still running while another program (an antivirus scan, for example) looked at it, and the cleanup was refused. It now checks whether that engine has ended.
 
