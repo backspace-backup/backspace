@@ -143,11 +143,9 @@ public sealed partial class ResticEngine
         if (saved && terminalStatus == TerminalStatus.Success)
             MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, snapshotId!, ct);
         // Backspace's restic skips online-only files quietly and does not
-        // count them (U168): this run's own listing of the source does. ARM64
-        // builds run official restic, which reports Dropbox's as errors.
+        // count them (U168): this run's own listing of the source does.
         long cloudOnlySkipped = 0;
-        if (backup.ExcludeCloudFiles && (Platform.PlatformInfo.IsMacOS || Platform.PlatformInfo.IsWindows
-            && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.Arm64)
+        if (backup.ExcludeCloudFiles && (Platform.PlatformInfo.IsMacOS || Platform.PlatformInfo.IsWindows)
             && terminalStatus is TerminalStatus.Success or TerminalStatus.Warning
             && await changes.CloudOnlySkippedListAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false) is { Count: > 0 } skipped)
         {
@@ -308,13 +306,10 @@ public sealed partial class ResticEngine
     internal static ISharedShadowCopies? SharedShadowCopies;
 
     /// <summary>The service's shared shadow copy of the source, or null for
-    /// restic to make its own: outside the service, on Windows on ARM (its
-    /// official restic has no <c>--snapshot-map</c>), or when it failed.</summary>
+    /// restic to make its own: outside the service, or when it failed.</summary>
     private async Task<SharedShadowCopy?> OpenSharedShadowCopyAsync(string sourcePath, Action<string>? lineSink, CancellationToken ct)
     {
-        if (SharedShadowCopies is not { } sharing
-            || System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
-            return null;
+        if (SharedShadowCopies is not { } sharing) return null;
         try
         {
             var copy = await sharing.OpenAsync(sourcePath, ct).ConfigureAwait(false);

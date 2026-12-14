@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
@@ -38,8 +37,6 @@ public sealed class E78_NamesWindowsRewrites(ITestOutputHelper output) : BackupE
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8));
         var ct = deadline.Token;
         var windows = OperatingSystem.IsWindows();
-        // Windows on ARM still runs the official restic, which changes these names.
-        var officialRestic = windows && RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
         var source = Path.Combine(ctx.SourcesDir, "Documents");
         var files = new (string Relative, string Text)[]
         {
@@ -76,13 +73,6 @@ public sealed class E78_NamesWindowsRewrites(ITestOutputHelper output) : BackupE
         var backedUp = await ServiceLocator.Orchestrator.RunBackupAsync(ServiceLocator.Config.Current.Backups.Single(), ct);
         var backupLog = File.ReadAllText(backedUp.LogPath);
         ctx.Report.RecordNote("Backup", $"{backedUp.Status}: {backedUp.Summary}");
-        if (officialRestic)
-        {
-            // What 1.6.5 does with the official restic: the backup names the file.
-            Assert.True(backedUp.Status == BackupRunStatus.Warning, backupLog);
-            Assert.Contains($"[backspace] The contents of {Path.Combine(source, "scripts", "nul")} are not in the backup", backupLog);
-            return;
-        }
         Assert.True(backedUp.Status == BackupRunStatus.Success, backedUp.Status + "\n" + backupLog);
         Assert.DoesNotContain("The contents of", backupLog);
 

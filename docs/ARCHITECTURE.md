@@ -1014,7 +1014,7 @@ only those files has no vault, and the first save asks for a password.
    with the last reader (or the service, through its job object), and
    Windows removes a shadow copy whose maker ended. Anything else (no
    service, a network folder, another drive mounted inside the source,
-   Windows on ARM's official restic, a failure) leaves restic to make its own,
+   a failure) leaves restic to make its own,
    as before, and the log says why. On macOS and Linux the root helper
    (U338) shares its snapshots the same way: a filesystem's snapshot (btrfs,
    LVM, blksnap, ZFS or APFS, with the btrfs top mount it is made on) made in

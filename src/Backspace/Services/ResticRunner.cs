@@ -332,7 +332,7 @@ internal static class ResticRunner
                 command.Name, elapsed.ElapsedMilliseconds, exitCode, stop);
             return new ResticResult(exitCode, cancelled, stop, elapsed.Elapsed, output.ExitMessage,
                 Redact(output.ErrorText(exitCode, meaning), password), output.Output, output.FileErrors, Redact(output.StandardError, password),
-                exitCode == LockLostExitCode || output.LockLost, output.SystemError);
+                exitCode == LockLostExitCode, output.SystemError);
         }
         finally
         {
@@ -479,23 +479,10 @@ internal static class ResticRunner
         /// <summary>restic's plain error output, bounded (see <see cref="ErrorTextLimit"/>).</summary>
         internal string StandardError { get { lock (_gate) return _errors.ToString(); } }
         internal int FileErrors { get { lock (_gate) return _fileErrors; } }
-        /// <summary>restic said it could not renew its lock on the repository
-        /// (U387): when it then ends with code 130, it stopped itself.</summary>
-        internal bool LockLost { get { lock (_gate) return _lockLost; } }
-        private bool _lockLost;
         /// <summary>The system's error code restic's exit error carries
         /// (<c>errno</c>, patch 0008): the Windows error code, errno elsewhere.</summary>
         internal int? SystemError { get { lock (_gate) return _systemError; } }
         private int? _systemError;
-
-        /// <summary>The official restic build only (Windows on ARM64), which has no
-        /// exit code for it: restic's words when it gives up its lock
-        /// (internal/repository/lock.go). Backspace's own build ends with
-        /// <see cref="LockLostExitCode"/>. A single failed renewal ("unable to
-        /// refresh lock") is not one: restic tries again.</summary>
-        internal static bool SaysLockLost(string line)
-            => line.Contains("failed to refresh lock in time", StringComparison.Ordinal)
-            || line.Contains("failed to refresh stale lock", StringComparison.Ordinal);
 
         internal string FileErrorNote()
         {
@@ -542,8 +529,6 @@ internal static class ResticRunner
                     else if (type == "error") _fileErrors++;
                     else if (document is null && shown.Length > 0)
                     {
-                        // Anywhere in the output, past what the error text keeps.
-                        if (SaysLockLost(shown)) _lockLost = true;
                         var room = ErrorTextLimit - _errors.Length;
                         if (room > 0)
                         {

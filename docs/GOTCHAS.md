@@ -198,8 +198,8 @@ restart, is recorded separately in the Review desk.
 
 Build downloads use the versions in `src/Backspace/engine-versions.json`.
 The current pins are restic 0.19.1 and rclone 1.74.1; restic is Backspace's
-build of 0.19.1 with ten patches on every system but Windows on ARM64
-(`resticBackspace`, [engine/restic/README.md](../engine/restic/README.md)): an
+build of 0.19.1 with ten patches on every system (Windows on ARM64 runs
+the x64 build, emulated) (`resticBackspace`, [engine/restic/README.md](../engine/restic/README.md)): an
 upgrade rebases the patches and builds a new one. Do not replace
 those tags with `latest`: a successful backup alone does not establish
 compatibility. File-tree listing starts at the selected source's absolute
@@ -236,9 +236,8 @@ English first), so text such as "Access is denied" can arrive in French; the
 number doesn't. Words remain only where nothing gives a number: rclone's
 errors for cloud destinations (Go's own English names such as `dial tcp`,
 `connectex:`, `i/o timeout`, `no such host`; HTTP status lines; OAuth error
-codes such as `invalid_grant`), restic's "repository already contains keys"
-(an interrupted setup) and the official restic on Windows on ARM64, which has
-no code 13 (its "failed to refresh lock in time"). restic itself is English
+codes such as `invalid_grant`) and restic's "repository already contains keys"
+(an interrupted setup). restic itself is English
 only; its words change only with a new version, and
 `DirectBackupTests.An_unfinished_repository_setup_is_recognised_from_the_bundled_restic`
 runs the bundled restic so a changed wording fails there first.
@@ -534,8 +533,8 @@ systems. Only the `\\?\` form of a path is passed to the file system as
 written.
 
 - Backspace's restic (patch 0007) makes paths absolute lexically and opens
-  every file in the `\\?\` form; the official restic (Windows on ARM) saves
-  `nul` as a device without contents, and Backspace then warns and names it.
+  every file in the `\\?\` form. Were a restic without it to save `nul` as
+  a device without contents, Backspace warns and names the file.
 - Backspace's own walks over a source, a restore's staging, the restore check
   and their cleanup list each folder in the `\\?\` form and name entries as
   listed (`ResticEngine.LiteralEntries`, `TreeWalk`, `SafeTreeDelete`); a path whose
@@ -711,9 +710,6 @@ Left out, the estimates and the run's own listing. Keep the two equal.
   callback, not the visitor: count them there too.
 - With the option off nothing changes: restic opens online-only files, which
   can download them, and the Dropbox ones still end as irregular-file errors.
-- On Windows ARM64 Backspace uses official restic, which reports Dropbox
-  placeholders as errors whatever the option; the run does not count them as
-  skipped there.
 
 ## Filters are restic's exclude file (U151)
 
