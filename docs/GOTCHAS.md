@@ -237,7 +237,10 @@ number doesn't. Words remain only where nothing gives a number: rclone's
 errors for cloud destinations (Go's own English names such as `dial tcp`,
 `connectex:`, `i/o timeout`, `no such host`; HTTP status lines; OAuth error
 codes such as `invalid_grant`) and restic's "repository already contains keys"
-(an interrupted setup). restic itself is English
+(an interrupted setup). A cloud service's HTTP 5xx or 429, and Google's
+`rateLimitExceeded` reasons (sent with a 403), are read by their numbers and
+names and tried again within the run (`EngineErrorClassifier.SaysServerBusy`,
+U387); other refusals still fail. restic itself is English
 only; its words change only with a new version, and
 `DirectBackupTests.An_unfinished_repository_setup_is_recognised_from_the_bundled_restic`
 runs the bundled restic so a changed wording fails there first.

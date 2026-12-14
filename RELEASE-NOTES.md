@@ -1,6 +1,8 @@
 ## What's new in 1.11.0
 
 - **Prune from Destinations.** Each destination now has a Prune button: it keeps only the latest revision of every backup stored there, to free space at once, for example on a full cloud account. Until now this was done one backup at a time, in each backup's settings. Backups stored elsewhere, and the same backups on other destinations, keep all their revisions.
+- **A cloud service having trouble no longer fails the backup.** When Google Drive or another cloud service answers with a server error (500, 502, 503), or says too many requests are coming, Backspace now waits and tries again within the run, as it does after a lost connection. Until now the backup failed until its next scheduled time.
+- **Old restore-check records are removed when Backspace starts.** A finished check's record, with its list of the files checked, is kept a week. The background service removed them only when it ran its next check, so they could pile up for weeks.
 
 ### From 1.10.3
 
