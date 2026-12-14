@@ -483,6 +483,9 @@ public sealed partial class BackupOrchestrator
             // read "Manually skipped" rather than "Failed", which would
             // suggest the backup itself broke.
             Status = BackupRunStatus.Skipped,
+            // Still your Stop when it took long to end (U242): not a
+            // warning, and the last completed run's status stays.
+            StoppedByYou = info.CancelReason == RunRecord.StoppedByYouReason,
             Summary = string.IsNullOrEmpty(live.Summary) || live.Summary == "Running…"
                 ? reason
                 : $"{live.Summary} · {reason}",

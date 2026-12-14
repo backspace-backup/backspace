@@ -1039,10 +1039,14 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         // path above signals the CTS, but if the run thread is wedged
         // somewhere non-cancellable (a stuck the engine binary wait, a
         // disk-IO blocked finally) the natural finally never fires and
-        // the registry stays populated forever. After 8 seconds, force-
+        // the registry stays populated forever. After 30 seconds, force-
         // finalise: the orchestrator synthesises a Skipped RunRecord,
         // fires RunEnded, and clears the registry — the card flips back
-        // to idle and the user can try again.
+        // to idle and the user can try again. Not sooner: restic gets 3 s
+        // after Ctrl+Break, then is ended with what it started, and a
+        // stop that ends normally a little later (a busy GitHub Windows
+        // machine, 14 December 2026, or a shadow copy being deleted) was
+        // recorded as stuck.
         // Only one watchdog per backup at a time — repeated Stop clicks
         // shouldn't stack tasks.
         var backupId = card.Id;
@@ -1054,7 +1058,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 try
                 {
                     await ServiceLocator.Orchestrator.WaitForRunCompletionAsync(
-                        backupId, TimeSpan.FromSeconds(8), CancellationToken.None);
+                        backupId, StopWatchdog, CancellationToken.None);
                 }
                 catch { /* swallow — the force path below handles "still running" */ }
                 if (ServiceLocator.Orchestrator.IsRunning(backupId))
@@ -1070,6 +1074,10 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             }
         });
     }
+
+    /// <summary>How long Stop waits for a run to end before recording it as
+    /// stuck (<see cref="BackupOrchestrator.ForceFinaliseRun"/>).</summary>
+    internal static TimeSpan StopWatchdog = TimeSpan.FromSeconds(30);
 
     [RelayCommand]
     private Task ShowCheckHistory(BackupCardViewModel card) => ShowHistoryAsync(card, true);

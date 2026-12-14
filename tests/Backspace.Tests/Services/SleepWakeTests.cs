@@ -93,7 +93,9 @@ public sealed class SleepWakeTests : IDisposable
         Assert.Equal(TimeSpan.FromMinutes(30), SleepWake.SleptSince(mark));
         // Both: the longer counts, not their sum (neither counts the other's time).
         _asleep = TimeSpan.FromMinutes(45);
-        Assert.Equal(TimeSpan.FromMinutes(45), SleepWake.SleptSince(mark));
+        // Within the two real clocks' noise: Linux and macOS read them a few
+        // hundred nanoseconds apart (GitHub, 14 December 2026: 45 min + 500 ns).
+        Assert.InRange(SleepWake.SleptSince(mark), TimeSpan.FromMinutes(45) - TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(45) + TimeSpan.FromSeconds(1));
     }
 
     /// <summary>The periods are read from Kernel-Power's events 506 and 507,
