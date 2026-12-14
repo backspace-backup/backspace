@@ -175,15 +175,29 @@ ended holds no lock. Its test: a process that has ended, with a handle to it
 still open, leaves a stale lock (it fails without the change). Proposed
 upstream as restic PR #22271 (13 December 2026).
 
+`0010-backup-record-in-the-snapshot-how-many-items-could-not-be-read.patch`
+makes a snapshot say it is incomplete (U403, 14 December 2026). A backup that
+could not read some files or folders (locked, access denied, a source that
+can't be accessed) still saves a snapshot and exits with code 3, and before
+this nothing in the snapshot said so: restoring it later, on this computer or
+another, nobody could tell it lacked files. restic now counts the errors the
+backup continued past, and the sources it skipped, and stores the count in
+the snapshot's summary as `errors` (left out when zero). Backspace shows it
+on the revision in Restore. Its tests: a file whose contents can't be read
+and two skipped sources give 3, everything read gives 0 and no `errors` in
+the JSON; through the command, a missing source among two gives 1 (both fail
+without the change). Not proposed upstream yet.
+
 ## When to remove it
 
-When a restic release contains all nine changes (or, for 0004, an option to
+When a restic release contains all ten changes (or, for 0004, an option to
 restore without the saved security descriptors; for 0005, a way to back up a
 snapshot under the original paths; for 0006, restore progress that reports
 downloaded bytes; for 0007, names Windows rewrites kept as written; for 0008,
 distinct exit codes for a lost lock and an init over a repository, the
 system's error code and the exit error as JSON without `--json`; for 0009,
-the lock of an ended Windows process treated as stale): set `restic` to that release, delete
+the lock of an ended Windows process treated as stale; for 0010, snapshots
+that record the errors of their backup): set `restic` to that release, delete
 `resticBackspace` and the patches, and every system uses the official release
 again. Until then, a restic upgrade means rebasing the patches onto the new
 tag, running the filter, fs and archiver tests, building a new

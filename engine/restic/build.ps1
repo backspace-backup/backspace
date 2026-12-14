@@ -46,7 +46,7 @@ try {
         # tests make symbolic links and shadow copies: they need an elevated runner.
         go test ./internal/filter/ ./internal/fs/ ./internal/archiver/
         if ($LASTEXITCODE -ne 0) { throw 'restic tests failed' }
-        go test ./cmd/restic/ -run 'TestBackupSnapshotMap|TestSystemErrorCode|TestExitErrorAsJSON|TestInitOverARepositoryIsItsOwnError'
+        go test ./cmd/restic/ -run 'TestBackupSnapshotMap|TestSystemErrorCode|TestExitErrorAsJSON|TestInitOverARepositoryIsItsOwnError|TestSnapshotCountsSkippedSources'
         if ($LASTEXITCODE -ne 0) { throw 'restic snapshot map test failed' }
         # Patch 0006: the download counts in restore progress; patch 0008: init over a repository; patch 0009: stale locks.
         go test ./internal/repository/ ./internal/ui/restore/ ./internal/restic/
