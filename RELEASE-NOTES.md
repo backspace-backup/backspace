@@ -1,4 +1,8 @@
-## What's new in 1.11.2
+## What's new in 1.11.3
+
+- **A backup you stop is never a warning, even when it takes a while to end.** Stop gave a backup 8 seconds to end; one that took longer, on a busy computer or while Windows deleted its shadow copy, was recorded as stuck and showed as a warning. Stop now waits up to 30 seconds, and a backup it records after your Stop still shows as stopped by you.
+
+### From 1.11.2
 
 - **A backup that couldn't get a shadow copy now says so plainly.** When Windows deletes a backup's shadow copy because the disk is busy, Backspace backs up again from a new one. If Windows couldn't make that one either, the files are read straight from the disk and only files other programs have open are missed. The result used to name C:\ with a Windows code (VSS_E_PROVIDER_VETO) as if it were an unreadable file; it now says what happened and lists the files not read. The advice to give shadow copies more space now appears only when their space was full, which a busy disk isn't.
 
