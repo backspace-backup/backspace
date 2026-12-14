@@ -13,7 +13,17 @@ namespace Backspace.Services;
 /// completed by a different process since the Logs view was last opened.</summary>
 public sealed class LogStore
 {
-    public int RetainLastNRuns { get; init; } = 30;
+    /// <summary>At most this many runs keep their record and log, whatever
+    /// "Keep logs for" says, so a backup every few minutes cannot grow its
+    /// history without bound (U390).</summary>
+    public int RetainLastNRuns { get; init; } = 500;
+    /// <summary>"Keep logs for" in days; Settings' value when not set (tests set it).</summary>
+    public int? RetentionDays { get; init; }
+    /// <summary>The test suite's default: its records carry fixed dates, some
+    /// long past, and only the retention tests mean them to expire.</summary>
+    internal static int? RetentionDaysForTests;
+    /// <summary>The clock, for tests.</summary>
+    internal Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
     public event Action<RunRecord>? RunAppended;
     /// <summary>A cache refresh is not a newly completed operation. Consumers
     /// should refresh this backup without moving the user's selection.</summary>
@@ -336,8 +346,9 @@ public sealed class LogStore
                 // The next append retries the archive before expiring anything.
                 AppLogger.For<LogStore>().Warning(ex, "Timeline is unavailable; retaining all detailed history until it can be saved: {Path}", timelinePath);
             }
-            var retained = timelineSaved ? all.Take(Math.Max(0, RetainLastNRuns)).ToList() : all;
-            var expired = timelineSaved ? all.Skip(Math.Max(0, RetainLastNRuns)).ToList() : new List<RunRecord>();
+            var retained = timelineSaved ? Retained(all, RetentionDays ?? RetentionDaysForTests ?? AppLogger.RetentionDays, RetainLastNRuns, UtcNow()) : all;
+            var kept = retained.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+            var expired = timelineSaved ? all.Where(r => !kept.Contains(r.Id)).ToList() : new List<RunRecord>();
             RunHistoryFile.Write(file, retained, JsonOpts);
 
             // Only a log named by an expired record is ours to remove. Sweeping
@@ -362,6 +373,22 @@ public sealed class LogStore
         }
         try { RunAppended?.Invoke(record); }
         catch { /* subscriber failures must not invalidate persisted history */ }
+    }
+
+    /// <summary>The runs that keep their record and log (U390, owner, 14 December
+    /// 2026: "We already have a retention logic in settings for logs"): those
+    /// that ended within Settings' "Keep logs for" days, and always the newest
+    /// of each kind (backup, check, cleanup...), so a card's last result can
+    /// still be opened however long ago it ran; at most <paramref name="maximum"/>.
+    /// Before, the 30 newest runs were kept whatever the setting said. What each
+    /// run added and freed stays in the timeline after its log goes (U142).</summary>
+    /// <param name="newestFirst">The history, newest run first.</param>
+    internal static List<RunRecord> Retained(IReadOnlyList<RunRecord> newestFirst, int days, int maximum, DateTime nowUtc)
+    {
+        var since = nowUtc - TimeSpan.FromDays(Math.Max(1, days));
+        var newestOfKind = new HashSet<RunKind>();
+        return newestFirst.Where(r => newestOfKind.Add(r.Kind) | (r.EndedUtc ?? r.StartedUtc) >= since)
+            .Take(Math.Max(0, maximum)).ToList();
     }
 
     /// <summary>Delete every run record and transcript of a removed backup,

@@ -1783,7 +1783,7 @@
     <value>días</value>
   </data>
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
-    <value>Los registros diarios más antiguos se eliminan automáticamente.</value>
+    <value>Los registros más antiguos, incluido el de cada copia, se eliminan automáticamente. La última ejecución de cada tipo conserva su registro.</value>
   </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>NIVEL DE DETALLE</value>

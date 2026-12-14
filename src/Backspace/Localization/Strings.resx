@@ -1783,7 +1783,7 @@
     <value>days</value>
   </data>
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
-    <value>Older daily log files are deleted automatically.</value>
+    <value>Older logs, each backup run's log included, are deleted automatically. The latest run of each kind keeps its log.</value>
   </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>DETAIL LEVEL</value>

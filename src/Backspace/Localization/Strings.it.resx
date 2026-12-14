@@ -1783,7 +1783,7 @@
     <value>giorni</value>
   </data>
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
-    <value>I log giornalieri più vecchi vengono eliminati automaticamente.</value>
+    <value>I log più vecchi, compreso quello di ogni backup, vengono eliminati automaticamente. L'ultima esecuzione di ogni tipo conserva il suo log.</value>
   </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>LIVELLO DI DETTAGLIO</value>

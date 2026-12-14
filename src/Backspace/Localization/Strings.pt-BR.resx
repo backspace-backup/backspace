@@ -1783,7 +1783,7 @@
     <value>dias</value>
   </data>
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
-    <value>Logs diários mais antigos são excluídos automaticamente.</value>
+    <value>Logs mais antigos, incluindo o de cada backup, são excluídos automaticamente. A última execução de cada tipo mantém seu log.</value>
   </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>NÍVEL DE DETALHE</value>

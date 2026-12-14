@@ -889,6 +889,9 @@ internal sealed class SystemBackupService : ServiceBase
         }
         _scheduleDestinations = config.Destinations;
         _longestRun = (config.Limits ?? new BackupLimits()).LongestRun;
+        // The owner's "Keep logs for" and detail level, for the service's own
+        // log and the run records it writes (U390); it started with the defaults.
+        AppLogger.Initialize(config.Logging ?? new LoggingSettings());
         return SchedulePlan.From(config).Where(p => SystemServiceRuns.RunsOnItsOwn(p.Backup, config)).ToList();
     }
 
