@@ -17,6 +17,24 @@
       <TextBlock x:Name="SubtitleBlock" Classes="body" TextWrapping="Wrap"/>
     </StackPanel>
 
+    <!-- Prune's choice (U395): only the latest revision, or the revisions
+         of the last N days (a one-off cleanup that leaves the backup's own
+         rules alone). Shown only by OfferAgeChoice; the title and the
+         text above follow the choice. -->
+    <StackPanel Spacing="8" x:Name="AgeChoiceBlock" IsVisible="False">
+      <TextBlock Classes="label-caps" Text="{l:Tr DestructiveConfirmWindow_Keep}"/>
+      <RadioButton x:Name="KeepLatestOption" GroupName="prune-keep" IsChecked="True"
+                   Content="{l:Tr DestructiveConfirmWindow_OnlyTheLatestRevision}"/>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <RadioButton x:Name="KeepDaysOption" GroupName="prune-keep" VerticalAlignment="Center"
+                     Content="{l:Tr DestructiveConfirmWindow_TheRevisionsOfTheLast}"/>
+        <NumericUpDown x:Name="KeepDaysInput" Minimum="1" Maximum="3650" Increment="1" Value="30"
+                       FormatString="0" Width="120" VerticalAlignment="Center"
+                       AutomationProperties.Name="{l:Tr DestructiveConfirmWindow_DaysAndTheLatestOne}"/>
+        <TextBlock VerticalAlignment="Center" Text="{l:Tr DestructiveConfirmWindow_DaysAndTheLatestOne}"/>
+      </StackPanel>
+    </StackPanel>
+
     <!-- Type-confirm row. Hidden in informational mode (caller passed
          no confirmString) — those dialogs are read-and-acknowledge,
          making the user type OK just to dismiss a warning is awful

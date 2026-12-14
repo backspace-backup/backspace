@@ -393,7 +393,7 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
         return SimpleRecord(backup, "check complete (simulated)");
     }
 
-    public Task<RunRecord> PruneToLatestAsync(Backup backup, string sourcePath, Destination destination, string storageName, CancellationToken ct)
+    public Task<RunRecord> PruneToLatestAsync(Backup backup, string sourcePath, Destination destination, string storageName, CancellationToken ct, DateTime? olderThanUtc = null)
     {
         Calls.Enqueue($"PruneToLatest({backup.Name},{sourcePath})");
         var snapshotDir = SnapshotDir(backup, sourcePath, destination);

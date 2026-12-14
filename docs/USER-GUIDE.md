@@ -1343,8 +1343,16 @@ gone. If a destination can't be reached, such as an unplugged drive, Backspace
 remembers it in `Backspace.config/pending-removals.json` and finishes the
 deletion the next time it can reach that destination while Backspace is open.
 
-"Erase destination" and "prune to latest revision" sit behind a type-to-confirm
-dialog.
+**Prune** frees space at once without changing a backup's own retention
+rules: in a backup's settings (Destinations tab) for that backup on one
+destination, or in Destinations for every backup stored there. It keeps
+either only the latest revision, or the revisions of the last few days you
+choose (30 by default), for example to erase everything older than a month
+as a one-off cleanup. The latest revision of each backup is always kept,
+however old. Backups stored elsewhere, and the same backups on other
+destinations, keep all their revisions.
+
+"Erase destination" and Prune sit behind a type-to-confirm dialog.
 
 ## Metered networks
 

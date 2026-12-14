@@ -9774,4 +9774,31 @@
   <data name="Shown_ResticEngineDirect_WindowsKeptDeletingTheShadow" xml:space="preserve">
     <value>Windows hat die Schattenkopie von {0} immer wieder gelöscht, während der Datenträger ausgelastet war, daher wurde dieses Backup nach {1:N0} Versuchen im Minutenabstand übersprungen: Backspace liest die Dateien nie ohne eine. Das nächste geplante Backup versucht es erneut.</value>
   </data>
+  <data name="DestructiveConfirmWindow_Keep" xml:space="preserve">
+    <value>Behalten</value>
+  </data>
+  <data name="DestructiveConfirmWindow_OnlyTheLatestRevision" xml:space="preserve">
+    <value>Nur die neueste Revision</value>
+  </data>
+  <data name="DestructiveConfirmWindow_TheRevisionsOfTheLast" xml:space="preserve">
+    <value>Die Revisionen der letzten</value>
+  </data>
+  <data name="DestructiveConfirmWindow_DaysAndTheLatestOne" xml:space="preserve">
+    <value>Tage und die neueste</value>
+  </data>
+  <data name="Code_Prune_Days_one" xml:space="preserve">
+    <value>{0:N0} Tag</value>
+  </data>
+  <data name="Code_Prune_Days_other" xml:space="preserve">
+    <value>{0:N0} Tage</value>
+  </data>
+  <data name="Code_Prune_RemoveRevisionsOlderThan" xml:space="preserve">
+    <value>Revisionen löschen, die älter als {0} sind?</value>
+  </data>
+  <data name="Code_BackupEditor_RevisionsOfOnOlderThan" xml:space="preserve">
+    <value>Die Revisionen von «{0}» auf «{1}», die älter als {2} sind, werden gelöscht, um Platz zu schaffen. Die neueste bleibt, wie alt sie auch ist. Geben Sie OK ein, um zu bestätigen.</value>
+  </data>
+  <data name="Code_Destinations_RevisionsOfEveryBackupOlderThan" xml:space="preserve">
+    <value>Die Revisionen jedes Backups auf «{0}», die älter als {2} sind, werden gelöscht, um Platz zu schaffen: {1}. Die neueste jedes Backups bleibt, wie alt sie auch ist. Geben Sie OK ein, um zu bestätigen.</value>
+  </data>
 </root>

@@ -441,12 +441,20 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var ok = await new DestructiveConfirmWindow(
+        var names = string.Join(", ", users.Select(b => "«" + b.Name + "»"));
+        var dialog = new DestructiveConfirmWindow(
             title: Tr.Get("Code_BackupEditor_KeepOnlyTheLatestRevision"),
-            subtitle: Tr.Format("Code_Destinations_AllEarlierRevisionsOfEveryBackup", dest.Name, string.Join(", ", users.Select(b => "«" + b.Name + "»"))),
+            subtitle: Tr.Format("Code_Destinations_AllEarlierRevisionsOfEveryBackup", dest.Name, names),
             confirmString: "OK",
-            caseInsensitive: true).ShowDialog<bool>(owner);
+            caseInsensitive: true);
+        // Or the revisions of the last N days (U395).
+        dialog.OfferAgeChoice(days => days is not { } d
+            ? (Tr.Get("Code_BackupEditor_KeepOnlyTheLatestRevision"), Tr.Format("Code_Destinations_AllEarlierRevisionsOfEveryBackup", dest.Name, names))
+            : (Tr.Format("Code_Prune_RemoveRevisionsOlderThan", Tr.Plural("Code_Prune_Days", d)),
+               Tr.Format("Code_Destinations_RevisionsOfEveryBackupOlderThan", dest.Name, names, Tr.Plural("Code_Prune_Days", d))));
+        var ok = await dialog.ShowDialog<bool>(owner);
         if (!ok) return;
+        var olderThan = DestructiveConfirmWindow.OlderThanUtc(dialog.KeepDays, BackupEditorViewModel.PruneClock());
 
         var failures = new List<string>();
         try
@@ -464,7 +472,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
                 {
                     // The stored backups, read again: one removed meanwhile is skipped.
                     failures.AddRange(await PruneEveryBackupAsync(dest, BackupsOn(dest, ServiceLocator.Config.Current.Backups),
-                        ServiceLocator.Engine, progress, ct));
+                        ServiceLocator.Engine, progress, ct, olderThan));
                 }
                 finally { ServiceLocator.Engine.LineWritten -= handler; }
             });
@@ -488,7 +496,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
     /// on <paramref name="dest"/>. One that fails does not stop the others:
     /// returns what failed, one line per backup.</summary>
     internal static async Task<List<string>> PruneEveryBackupAsync(Destination dest, IReadOnlyList<Backup> backups,
-        IBackupEngine engine, IProgress<string> progress, System.Threading.CancellationToken ct)
+        IBackupEngine engine, IProgress<string> progress, System.Threading.CancellationToken ct, DateTime? olderThanUtc = null)
     {
         var failures = new List<string>();
         for (var i = 0; i < backups.Count; i++)
@@ -501,7 +509,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var result = await engine.PruneToLatestAsync(backup, source, dest, target.StorageName, ct);
+                    var result = await engine.PruneToLatestAsync(backup, source, dest, target.StorageName, ct, olderThanUtc);
                     if (result.Status != BackupRunStatus.Success)
                         failures.Add($"«{backup.Name}»: {result.Summary ?? Tr.Get("Code_BackupEditor_CouldNotFinishFreeingSpace")}");
                 }

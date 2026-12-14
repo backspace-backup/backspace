@@ -223,7 +223,7 @@ public sealed partial class ResticEngine
     /// </summary>
     public async Task<RunRecord> PruneToLatestAsync(
         Backup backup, string sourcePath, Destination destination, string storageName,
-        CancellationToken ct)
+        CancellationToken ct, DateTime? olderThanUtc = null)
     {
         var (restic, repoId, repository) = await PrepareDirectAsync(backup, destination, storageName,
             checkConnection: true, create: true, ct, null).ConfigureAwait(false);
@@ -233,9 +233,12 @@ public sealed partial class ResticEngine
         // Several backups, sources, or external tools can share this repository.
         var snapshots = (await PlanSnapshotsAsync(restic, repoId, repository, MakePlanId(backup, sourcePath, destination, storageName), ct, null)
             .ConfigureAwait(false)).OrderByDescending(s => s.UnixTimeMs).ToList();
-        foreach (var snapshot in snapshots.Skip(1))
+        // The latest is kept however old; with an age, only those older than it go.
+        var removed = snapshots.Skip(1).Where(s => olderThanUtc is not { } cutoff
+            || DateTimeOffset.FromUnixTimeMilliseconds(s.UnixTimeMs).UtcDateTime < cutoff).ToList();
+        foreach (var snapshot in removed)
             await PruneSnapshotIdAsync(backup, sourcePath, destination, storageName, snapshot.Id, ct).ConfigureAwait(false);
-        if (snapshots.Count > 1)
+        if (removed.Count > 0)
             await PruneExhaustiveAsync(backup, sourcePath, destination, storageName, ct).ConfigureAwait(false);
         return new RunRecord
         {
@@ -245,7 +248,7 @@ public sealed partial class ResticEngine
             StartedUtc = started,
             EndedUtc = DateTime.UtcNow,
             Status = BackupRunStatus.Success,
-            Summary = $"Removed {Math.Max(0, snapshots.Count - 1)} older snapshot(s) from this backup source. Other backup histories were preserved.",
+            Summary = $"Removed {removed.Count} older snapshot(s) from this backup source. Other backup histories were preserved.",
         };
     }
 

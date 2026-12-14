@@ -1613,6 +1613,9 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     /// <summary>Tests answer the typed confirmation here.</summary>
     internal Func<Task<bool>>? EraseConfirmOverride;
 
+    /// <summary>Now, for Prune's age (tests set it).</summary>
+    internal static Func<DateTime> PruneClock = () => DateTime.UtcNow;
+
     [RelayCommand]
     private async Task PruneToLatestAsync(TargetRow row)
     {
@@ -1624,8 +1627,14 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                 Tr.Format("Code_BackupEditor_AllEarlierRevisionsOfOn", Name, row.DestinationName),
             confirmString: "OK",
             caseInsensitive: true);
+        // Or the revisions of the last N days (U395).
+        dlg.OfferAgeChoice(days => days is not { } d
+            ? (Tr.Get("Code_BackupEditor_KeepOnlyTheLatestRevision"), Tr.Format("Code_BackupEditor_AllEarlierRevisionsOfOn", Name, row.DestinationName))
+            : (Tr.Format("Code_Prune_RemoveRevisionsOlderThan", Tr.Plural("Code_Prune_Days", d)),
+               Tr.Format("Code_BackupEditor_RevisionsOfOnOlderThan", Name, row.DestinationName, Tr.Plural("Code_Prune_Days", d))));
         var ok = await dlg.ShowDialog<bool>(owner);
         if (!ok) return;
+        var olderThan = DestructiveConfirmWindow.OlderThanUtc(dlg.KeepDays, PruneClock());
         var saved = CommitToWorking();
         if (saved is null) return;
         // Removed meanwhile (another window, the service): nothing to do.
@@ -1671,7 +1680,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                             progress.Report(totalSources > 1
                                 ? Tr.Format("Code_BackupEditor_PruningSourceOf", doneSources, totalSources)
                                 : Tr.Get("Code_BackupEditor_PruningRevisions"));
-                            var result = await ServiceLocator.Engine.PruneToLatestAsync(saved, src, dest, row.StorageName, ct);
+                            var result = await ServiceLocator.Engine.PruneToLatestAsync(saved, src, dest, row.StorageName, ct, olderThan);
                             if (result.Status != BackupRunStatus.Success)
                                 throw new System.IO.IOException(result.Summary ?? Tr.Get("Code_BackupEditor_CouldNotFinishFreeingSpace"));
                         }
@@ -2270,8 +2279,12 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         _                          => MaintenanceCadence.Daily,
     };
 
+    /// <summary>Tests: the window the editor's dialogs open over (headless tests have no main window).</summary>
+    internal static Func<Avalonia.Controls.Window?>? OwnerForTests;
+
     private static Avalonia.Controls.Window? Owner()
     {
+        if (OwnerForTests?.Invoke() is { } forTests) return forTests;
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime l)
             return l.MainWindow;
         return null;
