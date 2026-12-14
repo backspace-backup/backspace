@@ -1783,7 +1783,7 @@
     <value>Tage</value>
   </data>
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
-    <value>Ältere tägliche Protokolldateien werden automatisch gelöscht.</value>
+    <value>Ältere Protokolle, auch die jeder Sicherung, werden automatisch gelöscht. Der letzte Lauf jeder Art behält sein Protokoll.</value>
   </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>DETAILGRAD</value>

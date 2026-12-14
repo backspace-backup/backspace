@@ -39,6 +39,11 @@ internal static class TestSetup
         // otherwise burn ~85s per cell × N cells before surfacing.
         Environment.SetEnvironmentVariable("BACKSPACE_FAST_RETRIES", "1");
 
+        // Run records in tests carry fixed dates, many long past: they stay,
+        // as before "Keep logs for" applied to run logs (U390). The retention
+        // tests set their own days.
+        LogStore.RetentionDaysForTests = 36500;
+
         // Make window.Close() actually CLOSE in tests. The defaults
         // (ShowTrayIcon + MinimizeToTrayOnClose both true) route
         // MainWindow.Close() into the hide-to-tray branch, which

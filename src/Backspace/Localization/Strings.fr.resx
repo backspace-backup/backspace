@@ -1783,7 +1783,7 @@
     <value>jours</value>
   </data>
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
-    <value>Les journaux quotidiens plus anciens sont supprimés automatiquement.</value>
+    <value>Les journaux plus anciens, y compris celui de chaque sauvegarde, sont supprimés automatiquement. La dernière exécution de chaque type garde son journal.</value>
   </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>NIVEAU DE DÉTAIL</value>

@@ -43,6 +43,9 @@ public static class AppLogger
     public static bool IsDebugMode { get; private set; }
 
     private static int _lastAppliedRetention = -1;
+    /// <summary>Settings' "Keep logs for", in days, as last applied; also how
+    /// long run logs are kept (U390).</summary>
+    internal static int RetentionDays => _lastAppliedRetention > 0 ? _lastAppliedRetention : new LoggingSettings().RetentionDays;
     private static string _lastAppliedLevel = "";
     private static bool _initialized;
 

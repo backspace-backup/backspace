@@ -505,7 +505,10 @@ today's preferences. The card refreshes elapsed times once a minute.
 
 `LogStore` retains compact dated outcomes in each backup log folder's
 `timeline.json`, alongside the limited detailed history and transcripts.
-Both files use the existing history transaction lock. The timeline is written
+The detailed history and its transcripts follow Settings' "Keep logs for"
+(`LoggingSettings.RetentionDays`, as the app's own logs do; U390): a run that
+ended longer ago goes, except the newest run of each kind, and at most
+`RetainLastNRuns` (500) runs stay (`LogStore.Retained`). Both files use the existing history transaction lock. The timeline is written
 first and deduplicated by run ID; expiration of a log does not erase a check
 failure or its date. History lookup uses immutable backup IDs across renames.
 If the timeline file is temporarily unavailable, detailed history keeps all
