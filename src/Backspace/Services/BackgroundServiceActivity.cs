@@ -49,10 +49,20 @@ internal sealed class BackgroundServiceActivity : IDisposable
         Func<string, CancellationToken, Task> cancel, Func<long, bool, CancellationToken, Task<ServiceActivity.Snapshot?>>? wait = null)
     { _read = read; _cancel = cancel; _wait = wait; }
 
-    /// <summary>The app started something in the service (Run now): ask now,
-    /// so a monitor that had nothing to wait for hears it.</summary>
-    internal static void Poke() { try { Poked?.Invoke(); } catch { /* a listener can't stop the app */ } }
+    /// <summary>The app started something in the service (Run now), or
+    /// started the service itself (opening Backspace after Quit, U394): ask
+    /// now, so a monitor that had nothing to wait for hears it.</summary>
+    internal static void Poke()
+    {
+        // Counted, so a poke while the monitor was still asking (and about to
+        // wait) is not lost: the window opened after Quit, asked while the
+        // service was still starting, then waited for nothing while the
+        // service caught up two backups (owner, 13 December 2026, U394).
+        Interlocked.Increment(ref _pokes);
+        try { Poked?.Invoke(); } catch { /* a listener can't stop the app */ }
+    }
     private static event Action? Poked;
+    private static long _pokes;
 
     /// <summary>The desktop's monitor of this copy's background service: the
     /// Windows service (its pipes) or the macOS and Linux one (its socket,
@@ -133,10 +143,11 @@ internal sealed class BackgroundServiceActivity : IDisposable
                 if (_wait is null)
                 {
                     await RefreshAsync(_stop.Token).ConfigureAwait(false);
-                    await WakeableDelay(IdleOrBusyDelay(WindowShown)).ConfigureAwait(false);
+                    await WakeableDelay(IdleOrBusyDelay(WindowShown), pokes: null).ConfigureAwait(false);
                     continue;
                 }
                 var shown = WindowShown;
+                var pokes = Interlocked.Read(ref _pokes);
                 var running = ServiceActivity.AnyRunning(Current);
                 var heard = Current?.Sequence;
                 // One request, answered when something changes. Showing the
@@ -169,7 +180,7 @@ internal sealed class BackgroundServiceActivity : IDisposable
                     // again after the watchdog's time, only while that lasts.
                     // No service at all: nothing to ask until the window is
                     // shown or Backspace starts a run there.
-                    await WakeableDelay(Error is not null ? Watchdog : Timeout.InfiniteTimeSpan).ConfigureAwait(false);
+                    await WakeableDelay(Error is not null ? Watchdog : Timeout.InfiniteTimeSpan, pokes).ConfigureAwait(false);
                 }
             }
         }
@@ -180,13 +191,15 @@ internal sealed class BackgroundServiceActivity : IDisposable
     internal DateTime? LastWatchdogUtc { get; private set; }
 
     /// <summary>Waits, or less when the window is shown again or Backspace
-    /// starts a run in the service.</summary>
-    private async Task WakeableDelay(TimeSpan delay)
+    /// starts a run or the service; not at all when it was poked since
+    /// <paramref name="pokes"/> was read.</summary>
+    private async Task WakeableDelay(TimeSpan delay, long? pokes)
     {
         var wake = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Woken() => wake.TrySetResult();
         WindowOpened += Woken;
         Poked += Woken;
+        if (pokes is { } seen && Interlocked.Read(ref _pokes) != seen) wake.TrySetResult();
         try { await Task.WhenAny(Task.Delay(delay, _stop.Token), wake.Task).ConfigureAwait(false); }
         finally { WindowOpened -= Woken; Poked -= Woken; }
         _stop.Token.ThrowIfCancellationRequested();

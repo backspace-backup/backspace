@@ -172,6 +172,24 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             while (ShadowCopyIds().Except(copiesBefore).Any() && waitedForRemoval.Elapsed < TimeSpan.FromMinutes(2))
                 await Task.Delay(1000, deadline.Token);
             Assert.Empty(ShadowCopyIds().Except(copiesBefore));
+
+            // U394 (owner, 13 December 2026): Backspace quit, then opened again.
+            // The window's monitor starts while the service is still stopped and
+            // finds nothing; opening Backspace then starts the service. The
+            // window stays shown, so nothing else wakes the monitor: before, it
+            // waited for nothing while the service caught up two backups, and
+            // the update said something ran that no card showed.
+            monitor.Dispose();
+            SystemServiceLifetime.Quit(system, TimeSpan.FromMinutes(2));
+            Assert.Equal(System.ServiceProcess.ServiceControllerStatus.Stopped, SystemService.Status(system.ServiceName));
+            using var reopened = BackgroundServiceActivity.ForDesktop(root)!;
+            await Task.Delay(2000, deadline.Token);
+            Assert.Null(reopened.Current);
+            SystemServiceLifetime.Resume(system, TimeSpan.FromMinutes(1));
+            var heard = Stopwatch.StartNew();
+            while (reopened.Current is null && heard.Elapsed < TimeSpan.FromSeconds(30)) await Task.Delay(250, deadline.Token);
+            Assert.True(reopened.Current is not null, "The window did not hear the service it started: " + reopened.Error);
+            output.WriteLine($"After Quit and reopening, the window heard the service within {heard.Elapsed.TotalSeconds:F1} s");
         }
         finally
         {
