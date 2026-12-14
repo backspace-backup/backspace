@@ -9768,13 +9768,10 @@
   <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowNoCodeThen" xml:space="preserve">
     <value>Windows n’a pas pu créer de cliché instantané de {0} ; les fichiers ont donc été lus directement sur le disque. {1}</value>
   </data>
-  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefused" xml:space="preserve">
-    <value>Windows a supprimé le cliché instantané de {0} pendant la sauvegarde ({1}). La sauvegarde a été relancée, mais Windows n’a pas pu en créer un nouveau ({2}) ; les fichiers ont donc été lus directement sur le disque.</value>
+  <data name="Shown_ResticEngineDirect_WindowsHadNoRoomForAShadow" xml:space="preserve">
+    <value>Windows n’avait pas de place pour un cliché instantané de {0} ({1}) ; cette sauvegarde a donc été ignorée : Backspace ne lit jamais les fichiers sans cliché. Libérez de l’espace sur {0} ou donnez plus d’espace aux clichés instantanés (Protection du système, Configurer, Utilisation maximale).</value>
   </data>
-  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefusedThen" xml:space="preserve">
-    <value>Windows a supprimé le cliché instantané de {0} pendant la sauvegarde ({1}). La sauvegarde a été relancée, mais Windows n’a pas pu en créer un nouveau ({2}) ; les fichiers ont donc été lus directement sur le disque. {3}</value>
-  </data>
-  <data name="Shown_ResticEngineDirect_TheFilesNotReadAreBusyDisk" xml:space="preserve">
-    <value>{0} Les fichiers non lus seront sauvegardés par la prochaine sauvegarde. Pour l’éviter, lancez la sauvegarde quand le disque est moins occupé.</value>
+  <data name="Shown_ResticEngineDirect_WindowsKeptDeletingTheShadow" xml:space="preserve">
+    <value>Windows a supprimé à chaque fois le cliché instantané de {0} pendant que le disque était occupé ; cette sauvegarde a donc été ignorée après {1:N0} essais à une minute d’intervalle : Backspace ne lit jamais les fichiers sans cliché. La prochaine sauvegarde planifiée réessaiera.</value>
   </data>
 </root>

@@ -97,17 +97,37 @@ public sealed partial class ResticEngine
         unixSnapshot?.Dispose();
         // Let go now: a backup starting later never gets one Windows deleted.
         sharedCopy?.Dispose();
-        // Windows deleted the shadow copy while restic read it (owner, 2
-        // December 2026: local_c's backup "with warnings" had read 471,669 of
-        // about 680,000 files when Windows removed it, as its storage could
-        // not grow in time). Every file after that point was missing from the
-        // snapshot. Backed up again at once, from a new shadow copy and the
-        // same complete parent; the incomplete snapshot goes at the next cleanup.
-        if (terminalStatus == TerminalStatus.Warning && backup.UseVss && Platform.PlatformInfo.IsWindows
-            && Volatile.Read(ref liveProgress.ShadowCopyErrors) > 0 && !ct.IsCancellationRequested
-            && WindowsShadowCopyLoss.Since(resticStarted) is { } loss)
+        // Windows deleted the shadow copy while restic read it, or wouldn't
+        // make one (owner, 2 and 13 December 2026: its storage could not grow
+        // in time on a busy disk). restic is stopped at once: files are never
+        // read without the shadow copy the backup asks for (U402, owner, 14
+        // December 2026: "NEVER run the backup without VSS if the user has
+        // configured he wants VSS"). A busy disk is passing: backed up again
+        // from a new shadow copy a minute later, as often as needed until the
+        // backup's next scheduled time (ShadowCopyRetryUntil), with nothing to
+        // tell the person. No room for shadow copies is theirs to fix: the
+        // backup is skipped and says so.
+        var shadowCopyTries = 1;
+        DateTime? retryUntil = null;
+        while (liveProgress.ShadowCopyStopped && !ct.IsCancellationRequested)
         {
-            Announce($"[backspace] {ShadowCopyLostText(loss, Volatile.Read(ref liveProgress.ShadowCopyErrors))} Backing up again from a new shadow copy.", lineSink);
+            var lost = WindowsShadowCopyLoss.Since(resticStarted);
+            var volume = lost?.Volume ?? VolumeOf(sourcePath);
+            retryUntil ??= ShadowCopyRetryUntil(backup, DateTime.UtcNow);
+            var next = ShadowCopyNext(lost, liveProgress.ShadowCopyRefused, DateTime.UtcNow, retryUntil.Value);
+            if (next != ShadowCopyStep.Retry)
+            {
+                terminalStatus = TerminalStatus.SystemCancelled;
+                summary = null;
+                details = next == ShadowCopyStep.NoRoom
+                    ? ShadowCopyNoRoomText(volume, lost?.Reason ?? "VSS_E_INSUFFICIENT_STORAGE")
+                    : ShadowCopyGaveUpText(volume, shadowCopyTries);
+                Announce("[backspace] " + details, lineSink);
+                break;
+            }
+            Announce($"[backspace] {(liveProgress.ShadowCopyRefused is not null ? $"Windows couldn't make a shadow copy of {volume}" : $"Windows deleted the shadow copy of {volume} during the backup")}"
+                + $" ({lost?.Reason ?? "the disk was busy"}). Backing up again from a new shadow copy in {HumanFormat.Duration(ShadowCopyRetryDelay)} (try {shadowCopyTries + 1}).", lineSink);
+            await Task.Delay(ShadowCopyRetryDelay, ct).ConfigureAwait(false);
             using var retryTurn = await VssSnapshotGate.AcquireAsync(backup.Name, reason =>
                 { if (reason.Length > 0) RepositoryAccess.Waiting(reason); else RepositoryAccess.NotWaiting(); }, ct).ConfigureAwait(false);
             var again = new BackupLiveProgress(ExpectedSize(backup, sourcePath, ct),
@@ -121,18 +141,7 @@ public sealed partial class ResticEngine
                 previous?.Id, again, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink).ConfigureAwait(false);
             retryTurn.Dispose();
             liveProgress = again;
-            // The disk can still be busy: Windows may delete the new shadow
-            // copy too, or refuse to make one, and restic then reads the files
-            // straight from the disk (U402, owner's local_c, 13 December 2026).
-            if (terminalStatus == TerminalStatus.Warning
-                && (Volatile.Read(ref again.ShadowCopyErrors) > 0 || again.ShadowCopyRefused is not null)
-                && WindowsShadowCopyLoss.Since(resticStarted) is { } secondLoss)
-            {
-                details = again.ShadowCopyRefused is not null
-                    ? ShadowCopyRefusedAgainText(loss, secondLoss, again.UnreadText())
-                    : ShadowCopyLostText(secondLoss, Volatile.Read(ref again.ShadowCopyErrors)) + " " + ShadowCopyAdvice(secondLoss);
-                Announce("[backspace] " + details, lineSink);
-            }
+            shadowCopyTries++;
         }
         if (summary is not null) Announce(BackupLiveProgress.RecapOf(summary), lineSink);
         var snapshotId = summary?.SnapshotId;
@@ -349,6 +358,8 @@ public sealed partial class ResticEngine
         var filesNamed = 0L;
         var metDevice = 0;
         EngineStalledException? stall = null;
+        var shadowCopyLost = 0;
+        var stopWhenShadowCopyLost = backup.UseVss && Platform.PlatformInfo.IsWindows;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var watchEnd = new CancellationTokenSource();
         var watch = Task.Run(async () =>
@@ -379,7 +390,15 @@ public sealed partial class ResticEngine
                 // shadow copy's loss was looked for among its normal output only,
                 // so Backspace never backed up again after Windows deleted it
                 // (U374, owner's local_c on 2 and 11 December 2026).
-                if (NoteFileError(line, liveProgress)) return;
+                if (NoteFileError(line, liveProgress))
+                {
+                    // Never read on without the shadow copy (U402): stopped
+                    // here, backed up again from a new one.
+                    if (stopWhenShadowCopyLost && (liveProgress.ShadowCopyGone || liveProgress.ShadowCopyRefused is not null)
+                        && Interlocked.Exchange(ref shadowCopyLost, 1) == 0)
+                        stop.Cancel();
+                    return;
+                }
                 if (line.StandardError) return;
                 if (line.MessageType == "status")
                 {
@@ -409,6 +428,13 @@ public sealed partial class ResticEngine
             liveProgress.NamedFiles = Interlocked.Read(ref filesNamed);
         }
         if (stall is not null && !ct.IsCancellationRequested) throw stall;
+        // Stopped because the shadow copy went (U402): no snapshot is saved,
+        // the caller backs up again from a new one.
+        if (Volatile.Read(ref shadowCopyLost) == 1 && !ct.IsCancellationRequested && !(summary?.SnapshotId is not null && result.ExitCode is 0 or 3))
+        {
+            liveProgress.ShadowCopyStopped = true;
+            return (TerminalStatus.SystemCancelled, "", null, result);
+        }
         var (status, details) = BackupOutcome(result, summary);
         // Which files, and why, rather than "some files" (U375).
         if (status == TerminalStatus.Warning)
@@ -472,17 +498,41 @@ public sealed partial class ResticEngine
         return progress.ShadowCopyRefused is { } refused ? (unread is null ? refused : refused + " " + unread) : unread;
     }
 
-    /// <summary>What to do about Windows deleting shadow copies: a busy disk
-    /// (volsnap event 25) or too little room for them (35, 36).</summary>
-    internal static string ShadowCopyAdvice(WindowsShadowCopyLoss.Loss loss)
-        => loss.EventId == 25
-            ? "The files not read are backed up by the next backup. To avoid this, run the backup when the disk is less busy."
-            : "The files not read are backed up by the next backup. To avoid this, give shadow copies more space (System Protection, Configure, Max Usage) or run the backup when the disk is less busy.";
+    /// <summary>How long a backup waits before a new shadow copy after
+    /// Windows deleted or refused one (U402, owner: "Just retry every minute").</summary>
+    internal static TimeSpan ShadowCopyRetryDelay = TimeSpan.FromMinutes(1);
 
-    /// <summary>The retry after a lost shadow copy got none either (U402).</summary>
-    internal static string ShadowCopyRefusedAgainText(WindowsShadowCopyLoss.Loss first, WindowsShadowCopyLoss.Loss second, string? unread)
-        => $"Windows deleted the shadow copy of {first.Volume} during the backup ({first.Reason}). Backed up again, but Windows couldn't make a new one ({second.Reason}), so files were read straight from the disk."
-            + (unread is null ? "" : " " + unread);
+    internal enum ShadowCopyStep { Retry, NoRoom, GiveUp }
+
+    /// <summary>After Windows deleted a backup's shadow copy, or refused one
+    /// (U402): no room for shadow copies (volsnap events 35 and 36, or VSS
+    /// saying so) is the person's to fix; anything else, a busy disk most of
+    /// all, is tried again until <paramref name="until"/>.</summary>
+    internal static ShadowCopyStep ShadowCopyNext(WindowsShadowCopyLoss.Loss? loss, string? refused, DateTime nowUtc, DateTime until)
+        => loss is { EventId: 35 or 36 } || refused?.Contains("VSS_E_INSUFFICIENT_STORAGE", StringComparison.Ordinal) == true ? ShadowCopyStep.NoRoom
+            : nowUtc >= until ? ShadowCopyStep.GiveUp
+            : ShadowCopyStep.Retry;
+
+    /// <summary>Tried again until the backup's next scheduled time, when it
+    /// starts afresh anyway; at least 15 minutes, at most 6 hours (a backup
+    /// with no schedule: 6 hours).</summary>
+    internal static DateTime ShadowCopyRetryUntil(Backup backup, DateTime nowUtc)
+    {
+        var next = backup.Schedule is { } schedule ? SchedulePlanner.NextAfter(schedule, nowUtc) : null;
+        var until = next ?? nowUtc.AddHours(6);
+        return until < nowUtc.AddMinutes(15) ? nowUtc.AddMinutes(15) : until > nowUtc.AddHours(6) ? nowUtc.AddHours(6) : until;
+    }
+
+    /// <summary>"C:" for a source on C:.</summary>
+    internal static string VolumeOf(string sourcePath) => (Path.GetPathRoot(sourcePath) ?? sourcePath).TrimEnd('\\', '/');
+
+    /// <summary>No room for the shadow copy: skipped, for the person to fix (U402).</summary>
+    internal static string ShadowCopyNoRoomText(string volume, string reason)
+        => $"Windows had no room for a shadow copy of {volume} ({reason}), so this backup was skipped: Backspace never reads the files without one. Free space on {volume}, or give shadow copies more room (System Protection, Configure, Max Usage).";
+
+    /// <summary>A busy disk that never let a shadow copy last (U402).</summary>
+    internal static string ShadowCopyGaveUpText(string volume, int tries)
+        => $"Windows kept deleting the shadow copy of {volume} while the disk was busy, so this backup was skipped after {tries:N0} tries a minute apart: Backspace never reads the files without one. The next scheduled backup tries again.";
 
     /// <summary>Why a backup missed files: Windows removed its shadow copy.</summary>
     internal static string ShadowCopyLostText(WindowsShadowCopyLoss.Loss loss, int errors)
@@ -500,6 +550,9 @@ public sealed partial class ResticEngine
         if (described is not { IsFile: false } && line.Text.Contains("HarddiskVolumeShadowCopy", StringComparison.OrdinalIgnoreCase))
             Interlocked.Increment(ref progress.ShadowCopyErrors);
         if (described is { ShadowCopyRefused: true } refused) Interlocked.CompareExchange(ref progress.ShadowCopyRefused, refused.Reason, null);
+        // A file the shadow copy no longer has: Windows deleted it (not the
+        // copy restic deletes itself at the end, nor a file it may not read).
+        if (described is { ShadowCopyGone: true, IsFile: true }) progress.ShadowCopyGone = true;
         if (described is { IsFile: true } d) progress.NoteUnread(d);
         return true;
     }

@@ -509,17 +509,14 @@ bottom of the sidebar explains why and how to fix it.
 Turning snapshots off for a backup requires acknowledging the risk of missing
 or inconsistent files, and the sidebar shows **Limited protection** until they
 are back on. NAS folders and filesystems that VSS doesn't support may need
-this exception. A VSS backup can still warn or fail if Windows can't create a
-snapshot. If Windows deletes the snapshot while the backup reads it (its
-storage could not keep up with a busy disk), the files not yet read would be
-missing: Backspace backs up again at once from a new snapshot. If Windows
-deletes that one too, or can't make it while the disk is still busy, the run
-warns and says so in plain words; without a snapshot the files are read
-straight from the disk, so only files other programs have open are missed,
-and the next backup reads them. When the snapshot went because its space was
-full, the warning says to give shadow copies more space (System Protection,
-Configure, Max Usage); when the disk was busy, to run the backup when it is
-less busy.
+this exception. Backspace never reads the files without the snapshot a backup
+asks for. If Windows deletes it while the backup reads it, or can't make
+one, because its storage could not keep up with a busy disk, Backspace
+stops reading and backs up again from a new snapshot a minute later, as
+often as needed until the backup's next scheduled time; nothing is shown
+unless it never succeeds. If Windows has no room for snapshots, the backup
+is skipped at once and says to free space on the drive or give shadow
+copies more room (System Protection, Configure, Max Usage).
 
 Backups the background service runs share shadow copies: one made in the
 last 5 minutes is read by every backup of that drive that starts meanwhile,

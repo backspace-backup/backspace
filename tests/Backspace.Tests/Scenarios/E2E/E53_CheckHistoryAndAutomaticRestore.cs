@@ -207,8 +207,12 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         ctx.Snapshot(main, "passing-recheck-clears-problem", "A new successful full restore comparison clears the problem. The after-backup check path also completed with real restic.");
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
         var cancelled = Task.Run(() => ServiceLocator.TestRestores.RunScheduledAsync(saved, restoreCheck.RestoreOptions(), cancel.Token));
-        for (var n = 0; n < 500 && !ServiceLocator.TestRestores.IsRunning(saved.Id) && !cancelled.IsCompleted; n++) await ctx.Driver.PumpAsync(5);
-        Assert.True(ServiceLocator.TestRestores.IsRunning(saved.Id)); cancel.Cancel();
+        // Stopped once the check has begun (its first phase shown): a Stop
+        // while it still waits to start leaves no record by design (macOS on
+        // GitHub, 14 December 2026, cancelled within that wait).
+        bool Begun() => ServiceLocator.ActiveRestores.RunningTestFor(saved.Id) is { Detail.Length: > 0 };
+        for (var n = 0; n < 2000 && !Begun() && !cancelled.IsCompleted; n++) await ctx.Driver.PumpAsync(5);
+        Assert.True(ServiceLocator.TestRestores.IsRunning(saved.Id) && Begun(), "The restore check did not begin."); cancel.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
         Assert.False(ServiceLocator.TestRestores.IsRunning(saved.Id));
         var interrupted = ServiceLocator.Logs.LoadTimelineByBackupId(saved.Id).First(r => r.Kind == RunKind.TestRestore);
