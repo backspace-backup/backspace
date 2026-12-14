@@ -17,7 +17,7 @@ namespace Backspace.Services;
 /// </summary>
 internal static class WindowsShadowCopyLoss
 {
-    internal sealed record Loss(string Volume, string Reason, DateTime AtUtc);
+    internal sealed record Loss(string Volume, string Reason, DateTime AtUtc, int EventId = 0);
 
     /// <summary>Event IDs and what they mean, in the backup's words.</summary>
     internal static string? ReasonOf(int eventId) => eventId switch
@@ -75,7 +75,7 @@ internal static class WindowsShadowCopyLoss
                 var volume = e.Element(ns + "EventData")?.Elements(ns + "Data").FirstOrDefault(d => (string?)d.Attribute("Name") == "VolumeName")?.Value;
                 var at = DateTime.TryParse((string?)system!.Element(ns + "TimeCreated")?.Attribute("SystemTime"), CultureInfo.InvariantCulture,
                     DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var when) ? when : DateTime.UtcNow;
-                return new(string.IsNullOrWhiteSpace(volume) ? "a disk" : volume.Trim(), reason, at);
+                return new(string.IsNullOrWhiteSpace(volume) ? "a disk" : volume.Trim(), reason, at, id);
             }
         }
         catch (System.Xml.XmlException) { }

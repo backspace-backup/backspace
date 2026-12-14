@@ -1,4 +1,8 @@
-## What's new in 1.11.1
+## What's new in 1.11.2
+
+- **A backup that couldn't get a shadow copy now says so plainly.** When Windows deletes a backup's shadow copy because the disk is busy, Backspace backs up again from a new one. If Windows couldn't make that one either, the files are read straight from the disk and only files other programs have open are missed. The result used to name C:\ with a Windows code (VSS_E_PROVIDER_VETO) as if it were an unreadable file; it now says what happened and lists the files not read. The advice to give shadow copies more space now appears only when their space was full, which a busy disk isn't.
+
+### From 1.11.1
 
 - **A backup that just caught up doesn't run again at its scheduled time an hour later.** When Backspace catches up a missed backup shortly before the backup's scheduled time, that time is now skipped: a daily backup that ran less than 12 hours before waits for the next day. Checks already worked this way.
 

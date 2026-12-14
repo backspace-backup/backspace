@@ -94,6 +94,18 @@ public sealed class TranslationsTests
     }
 
     [Fact]
+    public void A_shadow_copy_Windows_refused_reads_in_the_language_with_the_files_after_it()
+    {
+        // U402: the result of the owner's local_c on 13 December 2026, as a card shows it.
+        var english = "Windows couldn't make a shadow copy of C: (VSS_E_PROVIDER_VETO), so files were read straight from the disk. "
+            + @"2 files or folders couldn't be read, for example C:\Users\me\ntuser.dat.LOG2 (another program has it open). The rest of the backup is saved; the log lists each one.";
+        var french = In("fr", () => Tr.Shown(english));
+        Assert.StartsWith("Windows n’a pas pu créer de cliché instantané de C: (VSS_E_PROVIDER_VETO) ; les fichiers ont donc été lus directement sur le disque. ", french);
+        Assert.DoesNotContain("couldn't", french);
+        Assert.DoesNotContain("another program", french);
+    }
+
+    [Fact]
     public void A_number_in_a_text_is_written_the_way_the_language_writes_it()
     {
         var french = In("fr", () => Tr.Shown("1,234 files changed"));

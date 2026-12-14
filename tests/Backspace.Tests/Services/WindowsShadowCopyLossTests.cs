@@ -23,6 +23,23 @@ public sealed class WindowsShadowCopyLossTests
     }
 
     [Fact]
+    public void A_retry_whose_shadow_copy_Windows_refused_says_both_and_a_busy_disk_gets_its_own_advice()
+    {
+        // U402, the owner's local_c on 13 December 2026: the shared shadow copy
+        // went at 20:13:30, the retry's was deleted while made at 20:16:29.
+        var first = WindowsShadowCopyLoss.Parse(Owner25)!;
+        var second = WindowsShadowCopyLoss.Parse(Owner25.Replace("06:21:57", "06:24:57"))!;
+        Assert.Equal(25, first.EventId);
+        Assert.Equal("Windows deleted the shadow copy of C: during the backup (its storage could not grow in time while the disk was busy). Backed up again, but Windows couldn't make a new one (its storage could not grow in time while the disk was busy), so files were read straight from the disk. 29 files or folders couldn't be read, for example x (another program has it open). The rest of the backup is saved; the log lists each one.",
+            ResticEngine.ShadowCopyRefusedAgainText(first, second, "29 files or folders couldn't be read, for example x (another program has it open). The rest of the backup is saved; the log lists each one."));
+        // A busy disk: more room for shadow copies doesn't help (event 25).
+        Assert.DoesNotContain("Max Usage", ResticEngine.ShadowCopyAdvice(first));
+        var full = WindowsShadowCopyLoss.Parse(Owner25.Replace(">25</EventID>", ">36</EventID>"))!;
+        Assert.Equal(36, full.EventId);
+        Assert.Contains("Max Usage", ResticEngine.ShadowCopyAdvice(full));
+    }
+
+    [Fact]
     public void Other_events_and_empty_output_are_not_a_loss()
     {
         // 33: the oldest shadow copy deleted to stay under the limit, not ours.

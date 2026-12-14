@@ -9756,4 +9756,25 @@
   <data name="Code_Destinations_PruningBackupOf" xml:space="preserve">
     <value>Sfoltimento di «{0}» ({1} di {2})…</value>
   </data>
+  <data name="Shown_ResticFileError_WindowsCouldntMakeAShadow" xml:space="preserve">
+    <value>Windows non è riuscito a creare una copia shadow di {0} ({1}), quindi i file sono stati letti direttamente dal disco.</value>
+  </data>
+  <data name="Shown_ResticFileError_WindowsCouldntMakeAShadowNoCode" xml:space="preserve">
+    <value>Windows non è riuscito a creare una copia shadow di {0}, quindi i file sono stati letti direttamente dal disco.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowThen" xml:space="preserve">
+    <value>Windows non è riuscito a creare una copia shadow di {0} ({1}), quindi i file sono stati letti direttamente dal disco. {2}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowNoCodeThen" xml:space="preserve">
+    <value>Windows non è riuscito a creare una copia shadow di {0}, quindi i file sono stati letti direttamente dal disco. {1}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefused" xml:space="preserve">
+    <value>Windows ha eliminato la copia shadow di {0} durante il backup ({1}). Il backup è stato ripetuto, ma Windows non è riuscito a crearne una nuova ({2}), quindi i file sono stati letti direttamente dal disco.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefusedThen" xml:space="preserve">
+    <value>Windows ha eliminato la copia shadow di {0} durante il backup ({1}). Il backup è stato ripetuto, ma Windows non è riuscito a crearne una nuova ({2}), quindi i file sono stati letti direttamente dal disco. {3}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_TheFilesNotReadAreBusyDisk" xml:space="preserve">
+    <value>{0} I file non letti vengono salvati dal backup successivo. Per evitarlo, esegui il backup quando il disco è meno occupato.</value>
+  </data>
 </root>
