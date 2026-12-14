@@ -9768,13 +9768,10 @@
   <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowNoCodeThen" xml:space="preserve">
     <value>Windows no pudo crear una instantánea de volumen de {0}, así que los archivos se leyeron directamente del disco. {1}</value>
   </data>
-  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefused" xml:space="preserve">
-    <value>Windows eliminó la instantánea de volumen de {0} durante la copia ({1}). Se volvió a copiar, pero Windows no pudo crear una nueva ({2}), así que los archivos se leyeron directamente del disco.</value>
+  <data name="Shown_ResticEngineDirect_WindowsHadNoRoomForAShadow" xml:space="preserve">
+    <value>Windows no tenía espacio para una instantánea de volumen de {0} ({1}), así que esta copia se omitió: Backspace nunca lee los archivos sin una. Libera espacio en {0} o da más espacio a las instantáneas de volumen (Protección del sistema, Configurar, Uso máximo).</value>
   </data>
-  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefusedThen" xml:space="preserve">
-    <value>Windows eliminó la instantánea de volumen de {0} durante la copia ({1}). Se volvió a copiar, pero Windows no pudo crear una nueva ({2}), así que los archivos se leyeron directamente del disco. {3}</value>
-  </data>
-  <data name="Shown_ResticEngineDirect_TheFilesNotReadAreBusyDisk" xml:space="preserve">
-    <value>{0} Los archivos no leídos se copian en la próxima copia. Para evitarlo, ejecuta la copia cuando el disco esté menos ocupado.</value>
+  <data name="Shown_ResticEngineDirect_WindowsKeptDeletingTheShadow" xml:space="preserve">
+    <value>Windows siguió eliminando la instantánea de volumen de {0} mientras el disco estaba ocupado, así que esta copia se omitió tras {1:N0} intentos con un minuto de diferencia: Backspace nunca lee los archivos sin una. La próxima copia programada lo vuelve a intentar.</value>
   </data>
 </root>

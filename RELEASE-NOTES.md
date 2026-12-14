@@ -1,4 +1,8 @@
-## What's new in 1.11.3
+## What's new in 1.11.4
+
+- **A backup never reads your files without the shadow copy it asks for.** When Windows deletes a backup's shadow copy, or can't make one, because the disk is busy, Backspace now stops reading and tries again from a new shadow copy a minute later, as often as needed until the backup's next scheduled time, without telling you. Until now it tried once more, and then read the files straight from the disk, missing those other programs had open, and the backup ended with a warning. When Windows has no room for shadow copies, the backup is skipped and says how to make room.
+
+### From 1.11.3
 
 - **A backup you stop is never a warning, even when it takes a while to end.** Stop gave a backup 8 seconds to end; one that took longer, on a busy computer or while Windows deleted its shadow copy, was recorded as stuck and showed as a warning. Stop now waits up to 30 seconds, and a backup it records after your Stop still shows as stopped by you.
 

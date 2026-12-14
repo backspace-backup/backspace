@@ -89,6 +89,12 @@ public sealed class ResticFileErrorTests
         Assert.True(ResticEngine.NoteFileError(new ResticLine(ShadowGoneReading, StandardError: true, "error", Json(ShadowGoneReading), false), progress));
         Assert.True(ResticEngine.NoteFileError(new ResticLine(DeleteFailed, StandardError: true, "error", Json(DeleteFailed), false), progress));
         Assert.Equal(2, progress.ShadowCopyErrors);
+        // U402: a file the shadow copy no longer has stops the backup; the
+        // copy restic deletes at the end doesn't.
+        Assert.True(progress.ShadowCopyGone);
+        var atEnd = new BackupLiveProgress();
+        ResticEngine.NoteFileError(new ResticLine(DeleteFailed, StandardError: true, "error", Json(DeleteFailed), false), atEnd);
+        Assert.False(atEnd.ShadowCopyGone);
         Assert.Equal(@"2 files or folders couldn't be read, for example C:\Users\chris\AppData\Local\assembly (the shadow copy it was read from was gone (Windows deleted it during the backup)). The rest of the backup is saved; the log lists each one.",
             progress.UnreadText());
         // Any other line isn't one.
@@ -97,6 +103,7 @@ public sealed class ResticFileErrorTests
         var other = new BackupLiveProgress();
         ResticEngine.NoteFileError(new ResticLine(InUse, StandardError: true, "error", Json(InUse), false), other);
         Assert.Equal(0, other.ShadowCopyErrors);
+        Assert.False(other.ShadowCopyGone);
         Assert.StartsWith("1 file or folder couldn't be read: ", other.UnreadText());
         Assert.Null(new BackupLiveProgress().UnreadText());
     }

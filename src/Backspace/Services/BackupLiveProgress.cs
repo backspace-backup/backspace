@@ -208,6 +208,14 @@ internal sealed class BackupLiveProgress
     /// couldn't make its shadow copy (U402); null when it could.</summary>
     internal string? ShadowCopyRefused;
 
+    /// <summary>A file restic couldn't read because Windows deleted the
+    /// shadow copy it read from (U402).</summary>
+    internal volatile bool ShadowCopyGone;
+
+    /// <summary>restic was stopped as the shadow copy went or was refused
+    /// (U402): no snapshot was saved; the backup is made again.</summary>
+    internal bool ShadowCopyStopped;
+
     private readonly object _unreadGate = new();
     private int _unread;
     private readonly System.Collections.Generic.List<ResticFileError.Described> _unreadExamples = new();

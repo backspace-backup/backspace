@@ -9768,13 +9768,10 @@
   <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowNoCodeThen" xml:space="preserve">
     <value>O Windows não conseguiu criar uma cópia de sombra de {0}, então os arquivos foram lidos direto do disco. {1}</value>
   </data>
-  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefused" xml:space="preserve">
-    <value>O Windows excluiu a cópia de sombra de {0} durante o backup ({1}). O backup foi feito de novo, mas o Windows não conseguiu criar uma nova ({2}), então os arquivos foram lidos direto do disco.</value>
+  <data name="Shown_ResticEngineDirect_WindowsHadNoRoomForAShadow" xml:space="preserve">
+    <value>O Windows não tinha espaço para uma cópia de sombra de {0} ({1}), então este backup foi pulado: o Backspace nunca lê os arquivos sem uma. Libere espaço em {0} ou dê mais espaço às cópias de sombra (Proteção do Sistema, Configurar, Uso Máximo).</value>
   </data>
-  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefusedThen" xml:space="preserve">
-    <value>O Windows excluiu a cópia de sombra de {0} durante o backup ({1}). O backup foi feito de novo, mas o Windows não conseguiu criar uma nova ({2}), então os arquivos foram lidos direto do disco. {3}</value>
-  </data>
-  <data name="Shown_ResticEngineDirect_TheFilesNotReadAreBusyDisk" xml:space="preserve">
-    <value>{0} Os arquivos não lidos entram no próximo backup. Para evitar isso, execute o backup quando o disco estiver menos ocupado.</value>
+  <data name="Shown_ResticEngineDirect_WindowsKeptDeletingTheShadow" xml:space="preserve">
+    <value>O Windows continuou excluindo a cópia de sombra de {0} enquanto o disco estava ocupado, então este backup foi pulado após {1:N0} tentativas com um minuto de intervalo: o Backspace nunca lê os arquivos sem uma. O próximo backup agendado tenta de novo.</value>
   </data>
 </root>

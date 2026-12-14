@@ -9768,13 +9768,10 @@
   <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowNoCodeThen" xml:space="preserve">
     <value>Windows konnte keine Schattenkopie von {0} erstellen, daher wurden die Dateien direkt vom Datenträger gelesen. {1}</value>
   </data>
-  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefused" xml:space="preserve">
-    <value>Windows hat die Schattenkopie von {0} während des Backups gelöscht ({1}). Das Backup lief erneut, aber Windows konnte keine neue erstellen ({2}), daher wurden die Dateien direkt vom Datenträger gelesen.</value>
+  <data name="Shown_ResticEngineDirect_WindowsHadNoRoomForAShadow" xml:space="preserve">
+    <value>Windows hatte keinen Platz für eine Schattenkopie von {0} ({1}), daher wurde dieses Backup übersprungen: Backspace liest die Dateien nie ohne eine. Geben Sie Speicherplatz auf {0} frei oder geben Sie Schattenkopien mehr Platz (Computerschutz, Konfigurieren, Maximale Belegung).</value>
   </data>
-  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefusedThen" xml:space="preserve">
-    <value>Windows hat die Schattenkopie von {0} während des Backups gelöscht ({1}). Das Backup lief erneut, aber Windows konnte keine neue erstellen ({2}), daher wurden die Dateien direkt vom Datenträger gelesen. {3}</value>
-  </data>
-  <data name="Shown_ResticEngineDirect_TheFilesNotReadAreBusyDisk" xml:space="preserve">
-    <value>{0} Die nicht gelesenen Dateien sichert das nächste Backup. Um das zu vermeiden, führen Sie das Backup aus, wenn der Datenträger weniger ausgelastet ist.</value>
+  <data name="Shown_ResticEngineDirect_WindowsKeptDeletingTheShadow" xml:space="preserve">
+    <value>Windows hat die Schattenkopie von {0} immer wieder gelöscht, während der Datenträger ausgelastet war, daher wurde dieses Backup nach {1:N0} Versuchen im Minutenabstand übersprungen: Backspace liest die Dateien nie ohne eine. Das nächste geplante Backup versucht es erneut.</value>
   </data>
 </root>
