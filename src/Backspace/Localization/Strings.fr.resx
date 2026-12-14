@@ -9732,4 +9732,28 @@
   <data name="Shown_BackupOrchestrator_TheConnectionToTheBackup" xml:space="preserve">
     <value>La connexion au stockage de la sauvegarde a échoué trop longtemps : restic n'a pas pu y garder son verrou et a arrêté la sauvegarde pour protéger le stockage.</value>
   </data>
+  <data name="DestinationsView_PruneEveryBackupStoredHere" xml:space="preserve">
+    <value>Supprimer les anciennes révisions de chaque sauvegarde stockée ici pour libérer de l’espace (la dernière de chacune est conservée)</value>
+  </data>
+  <data name="Code_Destinations_NothingToPrune" xml:space="preserve">
+    <value>Rien à élaguer</value>
+  </data>
+  <data name="Code_Destinations_NoBackupIsStoredOn" xml:space="preserve">
+    <value>Aucune sauvegarde n’est encore stockée sur «{0}».</value>
+  </data>
+  <data name="Code_Destinations_CantPruneABackupIs" xml:space="preserve">
+    <value>Élagage impossible : une sauvegarde l’utilise en ce moment</value>
+  </data>
+  <data name="Code_Destinations_PruneOnceItHasFinished" xml:space="preserve">
+    <value>«{0}» est utilisée par {1} : {2}. Élaguez une fois qu’elle est terminée.</value>
+  </data>
+  <data name="Code_Destinations_AllEarlierRevisionsOfEveryBackup" xml:space="preserve">
+    <value>Toutes les révisions antérieures de chaque sauvegarde sur «{0}» seront supprimées pour libérer de l’espace : {1}. La plus récente de chacune est gardée. Tapez OK pour confirmer.</value>
+  </data>
+  <data name="Code_Destinations_Pruning" xml:space="preserve">
+    <value>Élagage de «{0}»</value>
+  </data>
+  <data name="Code_Destinations_PruningBackupOf" xml:space="preserve">
+    <value>Élagage de «{0}» ({1} sur {2})…</value>
+  </data>
 </root>

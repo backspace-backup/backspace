@@ -1,4 +1,8 @@
-## What's new in 1.10.3
+## What's new in 1.11.0
+
+- **Prune from Destinations.** Each destination now has a Prune button: it keeps only the latest revision of every backup stored there, to free space at once, for example on a full cloud account. Until now this was done one backup at a time, in each backup's settings. Backups stored elsewhere, and the same backups on other destinations, keep all their revisions.
+
+### From 1.10.3
 
 - **After you quit and open Backspace again, the backups it catches up show as running.** On Windows, opening Backspace after Quit starts the background service again, and it runs the backups missed meanwhile. The window did not notice the service had started: those backups showed on no card, in the tray icon or in the logs, their missed-backup warnings stayed, and an update said something was running that nothing showed.
 - **Laptops that sleep in Modern Standby are now seen asleep.** Most laptops sold in recent years sleep this way, and Backspace counted that time as awake: a backup the laptop slept through looked slow, and its log said the computer had slept a minute. A backup cut short by such a sleep now goes on once the network is back, as after any other sleep.

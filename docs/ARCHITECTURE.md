@@ -1022,7 +1022,9 @@ only those files has no vault, and the first save asks for a password.
    backup of that filesystem (`UnixFileSnapshots.Helper.Made`), which passes
    `--time` too; it is removed when the last session reading it closes.
 2. **All destructive actions are type-to-confirm with the single token
-   "OK"** (case-insensitive). Erase-destination, prune-to-latest,
+   "OK"** (case-insensitive). Erase-destination, prune-to-latest (one
+   backup's, in its editor, or every backup's on a destination, from the
+   Destinations page: `DestinationsViewModel.PruneEveryBackupAsync`, U395),
    remove-backup, remove-destination, and restore-overwrite all gate on
    the user typing OK into the destructive-confirm dialog. The subtitle
    copy is what tells the user what they're about to destroy — the

@@ -9732,4 +9732,28 @@
   <data name="Shown_BackupOrchestrator_TheConnectionToTheBackup" xml:space="preserve">
     <value>A conexão com o armazenamento do backup falhou por tempo demais, então o restic não conseguiu manter seu bloqueio lá e parou o backup para proteger o armazenamento.</value>
   </data>
+  <data name="DestinationsView_PruneEveryBackupStoredHere" xml:space="preserve">
+    <value>Excluir revisões antigas de cada backup guardado aqui para liberar espaço (a mais recente de cada um é mantida)</value>
+  </data>
+  <data name="Code_Destinations_NothingToPrune" xml:space="preserve">
+    <value>Nada para podar</value>
+  </data>
+  <data name="Code_Destinations_NoBackupIsStoredOn" xml:space="preserve">
+    <value>Ainda não há nenhum backup guardado em «{0}».</value>
+  </data>
+  <data name="Code_Destinations_CantPruneABackupIs" xml:space="preserve">
+    <value>Não dá para podar: um backup o está usando agora</value>
+  </data>
+  <data name="Code_Destinations_PruneOnceItHasFinished" xml:space="preserve">
+    <value>«{0}» está em uso por {1}: {2}. Faça a poda quando ele terminar.</value>
+  </data>
+  <data name="Code_Destinations_AllEarlierRevisionsOfEveryBackup" xml:space="preserve">
+    <value>Todas as revisões anteriores de cada backup em «{0}» serão excluídas para liberar espaço: {1}. A mais recente de cada um é mantida. Digite OK para confirmar.</value>
+  </data>
+  <data name="Code_Destinations_Pruning" xml:space="preserve">
+    <value>Podando «{0}»</value>
+  </data>
+  <data name="Code_Destinations_PruningBackupOf" xml:space="preserve">
+    <value>Podando «{0}» ({1} de {2})…</value>
+  </data>
 </root>

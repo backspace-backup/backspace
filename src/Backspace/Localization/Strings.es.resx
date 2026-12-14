@@ -9732,4 +9732,28 @@
   <data name="Shown_BackupOrchestrator_TheConnectionToTheBackup" xml:space="preserve">
     <value>La conexión con el almacenamiento de la copia falló durante demasiado tiempo, así que restic no pudo mantener su bloqueo allí y detuvo la copia para proteger el almacenamiento.</value>
   </data>
+  <data name="DestinationsView_PruneEveryBackupStoredHere" xml:space="preserve">
+    <value>Eliminar revisiones antiguas de cada copia guardada aquí para liberar espacio (se conserva la última de cada una)</value>
+  </data>
+  <data name="Code_Destinations_NothingToPrune" xml:space="preserve">
+    <value>Nada que depurar</value>
+  </data>
+  <data name="Code_Destinations_NoBackupIsStoredOn" xml:space="preserve">
+    <value>Todavía no hay ninguna copia guardada en «{0}».</value>
+  </data>
+  <data name="Code_Destinations_CantPruneABackupIs" xml:space="preserve">
+    <value>No se puede depurar: una copia lo está usando ahora</value>
+  </data>
+  <data name="Code_Destinations_PruneOnceItHasFinished" xml:space="preserve">
+    <value>«{0}» está en uso por {1}: {2}. Depure cuando haya terminado.</value>
+  </data>
+  <data name="Code_Destinations_AllEarlierRevisionsOfEveryBackup" xml:space="preserve">
+    <value>Se eliminarán todas las revisiones anteriores de cada copia en «{0}» para liberar espacio: {1}. Se conserva la más reciente de cada una. Escriba OK para confirmar.</value>
+  </data>
+  <data name="Code_Destinations_Pruning" xml:space="preserve">
+    <value>Depurando «{0}»</value>
+  </data>
+  <data name="Code_Destinations_PruningBackupOf" xml:space="preserve">
+    <value>Depurando «{0}» ({1} de {2})…</value>
+  </data>
 </root>
