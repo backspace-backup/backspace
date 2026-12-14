@@ -17,14 +17,33 @@ internal static class WindowsServiceActivityClient
         {
             if (ServiceWorkerBinding.ForDesktop(root) is not { } binding) return null;
             // A stopped service (after Quit) has nothing running.
-            if (SystemService.Status(binding.ServiceName) != System.ServiceProcess.ServiceControllerStatus.Running) return null;
+            if (!await RunningAsync(binding.ServiceName, token).ConfigureAwait(false)) return null;
             return binding.CanRun ? await ServiceActivity.ReadAsync(binding, token).ConfigureAwait(false) : null;
         }, (id, token) => ServiceActivity.CancelAsync(ServiceWorkerBinding.LoadForOwner(root), id, token), async (known, stateOnly, token) =>
         {
             if (ServiceWorkerBinding.ForDesktop(root) is not { } binding) return null;
-            if (SystemService.Status(binding.ServiceName) != System.ServiceProcess.ServiceControllerStatus.Running) return null;
+            if (!await RunningAsync(binding.ServiceName, token).ConfigureAwait(false)) return null;
             return binding.CanRun ? await ServiceActivity.WaitAsync(binding, known, stateOnly, token).ConfigureAwait(false) : null;
         });
         return monitor;
     }
+
+    /// <summary>A service still starting is waited for (up to <see cref="StartWait"/>):
+    /// read at that moment, it counted as stopped, and the window then waited for
+    /// nothing while the service caught up two backups (U394).</summary>
+    internal static readonly TimeSpan StartWait = TimeSpan.FromSeconds(30);
+
+    private static Task<bool> RunningAsync(string serviceName, CancellationToken token) => Task.Run(() =>
+    {
+        if (SystemService.Status(serviceName) == System.ServiceProcess.ServiceControllerStatus.StartPending)
+        {
+            try
+            {
+                using var controller = new System.ServiceProcess.ServiceController(serviceName);
+                controller.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, StartWait);
+            }
+            catch (Exception ex) when (ex is System.ServiceProcess.TimeoutException or InvalidOperationException) { /* read as it is */ }
+        }
+        return SystemService.Status(serviceName) == System.ServiceProcess.ServiceControllerStatus.Running;
+    }, token);
 }

@@ -151,6 +151,44 @@ public sealed class ServiceActivityWaitTests
         }
     }
 
+    /// <summary>U394 (owner, 13 December 2026): Backspace opened after Quit,
+    /// its monitor asked while the service was still stopped, and the start
+    /// of the service (a poke) came before the monitor began to wait. It then
+    /// waited for nothing while the service caught up two backups: no card,
+    /// no tray icon showed them, and the update said something was running.
+    /// The poke is counted now, so one that comes while the monitor asks still wakes it.</summary>
+    [Fact]
+    public async Task A_service_started_while_the_monitor_was_asking_is_still_heard()
+    {
+        var previous = BackgroundServiceActivity.WindowShown;
+        BackgroundServiceActivity.WindowShown = true; // shown all along: nothing else wakes it
+        int reads = 0;
+        var asking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var monitor = new BackgroundServiceActivity(
+            async _ =>
+            {
+                if (Interlocked.Increment(ref reads) > 1) return Idle(1);
+                // The service is stopped; it starts while this answer is on its way.
+                asking.TrySetResult();
+                await started.Task;
+                return null;
+            },
+            (_, _) => Task.CompletedTask,
+            async (_, _, token) => { await Task.Delay(Timeout.Infinite, token); return null; });
+        try
+        {
+            monitor.StartPolling();
+            await asking.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            BackgroundServiceActivity.Poke(); // SystemServiceLifetime.Resume, once the service runs
+            started.TrySetResult();
+            for (var i = 0; i < 100 && monitor.Current is null; i++) await Task.Delay(20);
+            Assert.Equal(2, reads);
+            Assert.NotNull(monitor.Current);
+        }
+        finally { BackgroundServiceActivity.WindowShown = previous; }
+    }
+
     /// <summary>The service side, on a real pipe: a change answers at once
     /// and the pipe still carries the answer and its receipt; a desktop that
     /// goes away ends the wait, so it never holds one of the service's connections.</summary>

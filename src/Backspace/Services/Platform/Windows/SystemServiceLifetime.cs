@@ -72,6 +72,10 @@ internal static class SystemServiceLifetime
     {
         DeleteRecord(PathFor(registration.DataDirectory));
         SystemService.Start(registration.ServiceName, timeout);
+        // The window's monitor found no service when it opened (stopped since
+        // Quit) and waits for nothing: tell it, so it sees the runs the service
+        // catches up (U394).
+        BackgroundServiceActivity.Poke();
     }
 
     /// <summary>A quit that a cancelled close must undo.</summary>
