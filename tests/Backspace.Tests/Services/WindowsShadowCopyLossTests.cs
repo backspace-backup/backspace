@@ -49,6 +49,8 @@ public sealed class WindowsShadowCopyLossTests
             Assert.InRange(until, at.AddMinutes(15), at.AddHours(6));
         }
         Assert.Equal(TimeSpan.FromMinutes(1), ResticEngine.ShadowCopyRetryDelay);
+        // Shadow copies are Windows' own: drive letters mean nothing elsewhere.
+        if (!OperatingSystem.IsWindows()) return;
         Assert.Equal("C:", ResticEngine.VolumeOf(@"C:\"));
         Assert.Equal("D:", ResticEngine.VolumeOf(@"D:\Data"));
     }
