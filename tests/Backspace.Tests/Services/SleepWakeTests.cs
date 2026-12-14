@@ -21,6 +21,8 @@ public sealed class SleepWakeTests : IDisposable
 {
     private static TimeSpan _asleep;
     private readonly Func<TimeSpan> _withSleep = SleepWake.WithSleep;
+    private readonly Func<DateTime, DateTime, TimeSpan> _standby = SleepWake.Standby;
+    private static TimeSpan _standbyTime;
     private readonly Func<bool> _network = BackupOrchestrator.WakeNetworkAvailable;
     private readonly TimeSpan _settle = BackupOrchestrator.WakeSettle;
 
@@ -28,12 +30,15 @@ public sealed class SleepWakeTests : IDisposable
     {
         _asleep = TimeSpan.Zero;
         SleepWake.WithSleep = () => SleepWake.Awake() + _asleep;
+        _standbyTime = TimeSpan.Zero;
+        SleepWake.Standby = (_, _) => _standbyTime;
         BackupOrchestrator.WakeSettle = TimeSpan.FromMilliseconds(20);
     }
 
     public void Dispose()
     {
         SleepWake.WithSleep = _withSleep;
+        SleepWake.Standby = _standby;
         BackupOrchestrator.WakeNetworkAvailable = _network;
         BackupOrchestrator.WakeSettle = _settle;
     }
@@ -74,6 +79,52 @@ public sealed class SleepWakeTests : IDisposable
         var run = await Orchestrator(config, logs, engine).RunBackupAsync(backup, default);
         Assert.Equal(BackupRunStatus.Skipped, run.Status);
         Assert.Equal(1, sleeping.Calls);
+    }
+
+    /// <summary>U387: Windows' Modern Standby stops neither clock; its time
+    /// comes from the System log. 30 minutes of standby with the clocks
+    /// agreeing is 30 minutes asleep; before, it was none.</summary>
+    [Fact]
+    public void Modern_standby_counts_as_sleep_though_the_clocks_agree()
+    {
+        var mark = SleepWake.Now();
+        Assert.Equal(TimeSpan.Zero, SleepWake.SleptSince(mark));
+        _standbyTime = TimeSpan.FromMinutes(30);
+        Assert.Equal(TimeSpan.FromMinutes(30), SleepWake.SleptSince(mark));
+        // Both: the longer counts, not their sum (neither counts the other's time).
+        _asleep = TimeSpan.FromMinutes(45);
+        Assert.Equal(TimeSpan.FromMinutes(45), SleepWake.SleptSince(mark));
+    }
+
+    /// <summary>The periods are read from Kernel-Power's events 506 and 507,
+    /// in XML whatever Windows' language, and cut to the attempt.</summary>
+    [Fact]
+    public void Standby_periods_are_read_from_the_system_log_and_cut_to_the_attempt()
+    {
+        static string Event(int id, string at) =>
+            $"<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='Microsoft-Windows-Kernel-Power'/>" +
+            $"<EventID>{id}</EventID><TimeCreated SystemTime='{at}'/></System></Event>";
+        var xml = Event(506, "2026-12-11T09:00:00.000Z") + Event(507, "2026-12-11T10:10:00.000Z") // starts before the attempt
+            + Event(506, "2026-12-11T11:00:00.0000000Z") + Event(507, "2026-12-11T11:28:00.0000000Z")
+            + Event(507, "2026-12-11T11:40:00.000Z") // an exit without its entry
+            + Event(506, "2026-12-11T12:00:00.000Z"); // still entering at the end: not counted
+        var events = WindowsModernStandby.Parse(xml);
+        Assert.Equal(6, events.Count);
+        var from = new DateTime(2026, 12, 11, 10, 0, 0, DateTimeKind.Utc);
+        var to = new DateTime(2026, 12, 11, 13, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(TimeSpan.FromMinutes(10 + 28), WindowsModernStandby.Total(events, from, to));
+        Assert.Empty(WindowsModernStandby.Parse("not xml <"));
+    }
+
+    /// <summary>On Windows, the real System log is read without error (on a
+    /// computer without Modern Standby it gives zero).</summary>
+    [Fact]
+    public void The_system_log_can_be_read_here()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var since = DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
+        var standby = WindowsModernStandby.Between(since, DateTime.UtcNow);
+        Assert.True(standby >= TimeSpan.Zero && standby <= DateTime.UtcNow - since);
     }
 
     [Fact]

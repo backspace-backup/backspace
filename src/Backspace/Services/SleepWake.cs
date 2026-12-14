@@ -18,6 +18,10 @@ namespace Backspace.Services;
 /// </list>
 /// Should a clock be unreadable, both fall back to one clock: nothing is seen
 /// asleep, and failures are retried as before.
+/// <para>Windows' Modern Standby (S0 low power idle, most laptops since 2020)
+/// stops neither clock: its time is read from the System log instead
+/// (<see cref="WindowsModernStandby"/>, U387). Linux's s2idle suspends the
+/// clocks like any other sleep, and macOS's dark wakes are time awake.</para>
 /// </summary>
 internal static class SleepWake
 {
@@ -27,15 +31,26 @@ internal static class SleepWake
     /// <summary>Time since start the computer was awake.</summary>
     internal static Func<TimeSpan> Awake = DefaultAwake;
 
+    /// <summary>Time in Windows' Modern Standby between two moments (UTC);
+    /// zero elsewhere. Tests replace it.</summary>
+    internal static Func<DateTime, DateTime, TimeSpan> Standby = DefaultStandby;
+
+    private static TimeSpan DefaultStandby(DateTime fromUtc, DateTime toUtc)
+        => OperatingSystem.IsWindows() ? WindowsModernStandby.Between(fromUtc, toUtc) : TimeSpan.Zero;
+
     /// <summary>A moment, to ask later whether the computer slept since.</summary>
-    internal readonly record struct Mark(TimeSpan Asleep);
+    internal readonly record struct Mark(TimeSpan Asleep, DateTime AtUtc);
 
-    internal static Mark Now() => new(Asleep());
+    internal static Mark Now() => new(Asleep(), DateTime.UtcNow);
 
-    /// <summary>How long the computer slept since <paramref name="mark"/>.</summary>
+    /// <summary>How long the computer slept since <paramref name="mark"/>:
+    /// sleep and hibernation by the clocks, or Modern Standby by the log, the
+    /// longer of the two (a computer can do both; neither counts the other).</summary>
     internal static TimeSpan SleptSince(Mark mark)
     {
         var slept = Asleep() - mark.Asleep;
+        var standby = Standby(mark.AtUtc, DateTime.UtcNow);
+        if (standby > slept) slept = standby;
         // The two clocks tick at slightly different moments: a few seconds
         // is noise, not sleep.
         return slept > TimeSpan.FromSeconds(5) ? slept : TimeSpan.Zero;
