@@ -125,6 +125,42 @@ public sealed class CheckTimingTests : IDisposable
 
     private ScheduleState.Entry CheckEntry(SchedulePlan plan) => ScheduleState.Load(_state).Entries[plan.Key];
 
+    /// <summary>U400 (owner, 13 December 2026): the catch-up after an update
+    /// ended at 19:10 and the same daily backup ran again at 20:00. A scheduled
+    /// backup is passed over when a complete one started less than half its
+    /// period before; an interrupted one does not count.</summary>
+    [Fact]
+    public async Task A_scheduled_backup_soon_after_a_complete_catch_up_is_passed_over()
+    {
+        var (b, _) = Setup();
+        b.Checks = [];
+        var loop = Loop(b);
+        _now = Local(25, 18);
+        await loop.TickAsync(default); // the schedule starts: next 20:00
+        var plan = SchedulePlan.From(new AppConfig { Backups = [b] }).Single(p => p.Kind == ScheduledTaskKind.Backup);
+        Assert.Equal(Local(25, 20), CheckEntry(plan).NextUtc);
+
+        // The catch-up: cut by the update at 18:39 (not complete), then resumed to its end at 19:10.
+        _history.Add(new RunRecord { BackupId = b.Id, Kind = RunKind.Backup, StartedUtc = Local(25, 18, 23), EndedUtc = Local(25, 18, 39),
+            Status = BackupRunStatus.Skipped, Interrupted = true });
+        Assert.Null(BackupTiming.RanRecently(b, b.Schedule, _history, Local(25, 20)));
+        _history.Add(new RunRecord { BackupId = b.Id, Kind = RunKind.Backup, StartedUtc = Local(25, 18, 39), EndedUtc = Local(25, 19, 10),
+            Status = BackupRunStatus.Success });
+
+        _now = Local(25, 20);
+        await loop.TickAsync(default);
+        Assert.DoesNotContain(_runs, r => r.Plan.Kind == ScheduledTaskKind.Backup);
+        Assert.Equal(Local(26, 20), CheckEntry(plan).NextUtc);
+
+        // The next day it runs: the last complete backup started 25 hours before.
+        _now = Local(26, 20);
+        await loop.TickAsync(default);
+        Assert.Contains(_runs, r => r.Plan.Kind == ScheduledTaskKind.Backup);
+        // More than half a day before does not count: 13 hours.
+        Assert.Null(BackupTiming.RanRecently(b, b.Schedule, [BackupRun(b, Local(27, 7, 10))], Local(27, 20)));
+        Assert.NotNull(BackupTiming.RanRecently(b, b.Schedule, [BackupRun(b, Local(27, 8, 20))], Local(27, 20)));
+    }
+
     [Fact]
     public async Task The_schedule_runs_a_failed_check_after_the_backup_once_and_keeps_its_sunday_time()
     {

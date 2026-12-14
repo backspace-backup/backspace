@@ -398,7 +398,11 @@ any try after that backup, or one started in this process for it
 (`_followed`), waits for the next backup. `PassedRecently`: a scheduled time
 is passed over (`SchedulePlanner.Advance`) when an entry answering the check
 (`BackupCheckHistory.Answers`) passed less than half the gap to the following
-time before it. The service wakes its loop when a worker ends, the window on
+time before it. `BackupTiming.RanRecently` does the same for a scheduled
+backup (U400): its time is passed over when a complete run of it (a catch-up
+after the window opened, say) started less than half the gap to the following
+time before it; a run that goes on after an interruption (`ResumeDue`) is never
+passed over. The service wakes its loop when a worker ends, the window on
 `BackupOrchestrator.RunEnded`.
 
 The engine gets one check at a time through `EngineViewFor`: a copy with

@@ -195,6 +195,25 @@ internal static class CheckTiming
     }
 }
 
+/// <summary>U400 (owner, 13 December 2026: "like 1h later at the scheduled
+/// time they ran again. It should follow the same logic as you implemented to
+/// avoid schedule runs to run too quickly after the first initial run"): a
+/// scheduled backup is passed over when the same backup ran to its end having
+/// started less than half its period before (12 hours for a daily backup), as
+/// a scheduled check is after a recent pass (U268). A catch-up, a run you
+/// started, or a resumed one counts.</summary>
+internal static class BackupTiming
+{
+    /// <summary>When the recent complete backup started, or null.</summary>
+    internal static DateTime? RanRecently(Backup backup, BackupSchedule schedule, IReadOnlyList<RunRecord> history, DateTime dueUtc)
+    {
+        if (SchedulePlanner.NextAfter(schedule, dueUtc) is not { } following) return null;
+        var half = (following - dueUtc) / 2;
+        var started = history.Where(r => r.BackupId == backup.Id && r.Complete).Max(r => (DateTime?)r.StartedUtc);
+        return started is { } s && dueUtc - s < half ? s : null;
+    }
+}
+
 internal static class SchedulePlanner
 {
     /// <summary>With catch-up off, a run this late counts as missed.</summary>
@@ -487,7 +506,8 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         return wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait > MaxSleep ? MaxSleep : wait;
     }
 
-    /// <summary>Checks after their backup (U266) and scheduled checks passed
+    /// <summary>Scheduled backups passed over after a recent complete one
+    /// (U400), checks after their backup (U266) and scheduled checks passed
     /// over after a recent pass (U268). Called under the lock.</summary>
     private void PlanChecks(IReadOnlyList<SchedulePlan> plans, ScheduleState state, DateTime now, List<SchedulePlan> due,
         Func<Backup, IReadOnlyList<RunRecord>> history)
@@ -498,6 +518,16 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             if (read.TryGetValue(backup.Id, out var known)) return known;
             try { return read[backup.Id] = history(backup); }
             catch (Exception ex) { Log.Warning(ex, "Could not read {Name}'s history for its checks", backup.Name); return null; }
+        }
+        foreach (var plan in due.Where(p => p is { Kind: ScheduledTaskKind.Backup, Check: null }).ToList())
+        {
+            // A backup cut short is resumed whatever ran before it (U131).
+            if (state.Entries.GetValueOrDefault(plan.Key) is not { ResumeDue: false } entry) continue;
+            if (HistoryOf(plan.Backup) is not { } runs || BackupTiming.RanRecently(plan.Backup, plan.Schedule, runs, entry.NextUtc) is not { } ran) continue;
+            Log.Information("The scheduled backup of {Name} at {Due:u} is passed over: a complete backup started at {Ran:u}, less than half its period before",
+                plan.Backup.Name, entry.NextUtc, ran);
+            SchedulePlanner.Advance(state, plan, now);
+            due.Remove(plan);
         }
         foreach (var plan in due.Where(p => p is { Kind: ScheduledTaskKind.Check, Check: not null }).ToList())
         {
