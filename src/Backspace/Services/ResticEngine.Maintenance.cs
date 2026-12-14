@@ -256,7 +256,14 @@ public sealed partial class ResticEngine
 
     /// <summary>A snapshot as restic lists it: its id, time and, for restic
     /// 0.17 and later, the files and bytes its backup processed.</summary>
-    internal sealed record PlanSnapshot(string Id, long UnixTimeMs, long TotalFiles, long TotalBytes, IReadOnlyList<string> Paths, string? Hostname = null);
+    internal sealed record PlanSnapshot(string Id, long UnixTimeMs, long TotalFiles, long TotalBytes, IReadOnlyList<string> Paths, string? Hostname = null)
+    {
+        /// <summary>The files and folders its backup could not read, or not
+        /// completely: the summary's <c>errors</c>, written by Backspace's
+        /// restic since 0.19.1-backspace.14 (patch 0010, U403). 0 when
+        /// everything was read, or for a snapshot made before.</summary>
+        public long Errors { get; init; }
+    }
 
     /// <summary>Every snapshot of a backup's plan:
     /// <c>restic snapshots --json --tag plan:&lt;id&gt;,created-by:backspace</c>,
@@ -287,13 +294,14 @@ public sealed partial class ResticEngine
             if (snapshot.ValueKind != JsonValueKind.Object || Text(snapshot, "id") is not { } id || !IsValidSnapshotId(id)) continue;
             if (!DateTimeOffset.TryParse(Text(snapshot, "time"), System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.None, out var time)) continue;
-            long files = 0, bytes = 0;
+            long files = 0, bytes = 0, errors = 0;
             if (snapshot.TryGetProperty("summary", out var summary) && summary.ValueKind == JsonValueKind.Object)
             {
                 if (summary.TryGetProperty("total_files_processed", out var f) && f.TryGetInt64(out var fv)) files = fv;
                 if (summary.TryGetProperty("total_bytes_processed", out var b) && b.TryGetInt64(out var bv)) bytes = bv;
+                if (summary.TryGetProperty("errors", out var e) && e.TryGetInt64(out var ev) && ev > 0) errors = ev;
             }
-            snapshots.Add(new PlanSnapshot(id, time.ToUnixTimeMilliseconds(), files, bytes, Strings(snapshot, "paths"), Text(snapshot, "hostname")));
+            snapshots.Add(new PlanSnapshot(id, time.ToUnixTimeMilliseconds(), files, bytes, Strings(snapshot, "paths"), Text(snapshot, "hostname")) { Errors = errors });
         }
         return snapshots;
     }

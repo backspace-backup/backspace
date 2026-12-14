@@ -9801,4 +9801,16 @@
   <data name="Code_Destinations_RevisionsOfEveryBackupOlderThan" xml:space="preserve">
     <value>Le revisioni di ogni backup su «{0}» più vecchie di {2} verranno eliminate per liberare spazio: {1}. La più recente di ciascuno resta, qualunque sia la sua età. Digita OK per confermare.</value>
   </data>
+  <data name="Code_Restore_NotRead_one" xml:space="preserve">
+    <value>Incompleta: 1 non letto</value>
+  </data>
+  <data name="Code_Restore_NotRead_other" xml:space="preserve">
+    <value>Incompleta: {0:N0} non letti</value>
+  </data>
+  <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
+    <value>La revisione #{1} ({2:d MMM yyyy, HH:mm}) è incompleta: quando è stata creata, 1 file o cartella non è stato letto (in uso da un altro programma, accesso negato…). Manca da questa revisione, o è salvato senza parte del contenuto; un'altra revisione potrebbe averlo. Il registro di quel backup lo nomina.</value>
+  </data>
+  <data name="Code_Restore_RevisionIncomplete_other" xml:space="preserve">
+    <value>La revisione #{1} ({2:d MMM yyyy, HH:mm}) è incompleta: quando è stata creata, {0:N0} file o cartelle non sono stati letti (in uso da un altro programma, accesso negato…). Mancano da questa revisione, o sono salvati senza parte del contenuto; un'altra revisione potrebbe averli. Il registro di quel backup li nomina.</value>
+  </data>
 </root>

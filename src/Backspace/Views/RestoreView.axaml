@@ -349,11 +349,22 @@
                          number + creation time, which is what the
                          user is actually picking by. The same drop
                          applies to the multi-source summary view. -->
-                    <Grid ColumnDefinitions="90,*" Margin="16,6">
+                    <Grid ColumnDefinitions="90,*,Auto" Margin="16,6">
                       <TextBlock Grid.Column="0" Classes="mono"
                                  Text="{Binding Number, StringFormat='\#{0}'}"/>
                       <TextBlock Grid.Column="1" Classes="body"
-                                 Text="{Binding CreatedUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"/>
+                                 Text="{Binding CreatedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"/>
+                      <!-- U403: files or folders its backup couldn't read,
+                           recorded in the revision itself. -->
+                      <Border Grid.Column="2" IsVisible="{Binding IsIncomplete}" CornerRadius="999" Padding="10,2"
+                              Background="{DynamicResource BS.Brush.WarnTint}"
+                              ToolTip.Tip="{Binding IncompleteHelp}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{DynamicResource BS.Brush.Warn}"/>
+                          <TextBlock Text="{Binding IncompleteLabel}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                                     Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+                        </StackPanel>
+                      </Border>
                     </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
@@ -373,6 +384,16 @@
                            MaxWidth="420" TextAlignment="Center"
                            Text="{l:Tr RestoreView_ThisBackupHasnTCompleted}"/>
               </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- U403: the chosen revision lacks files its backup couldn't read. -->
+          <Border Name="IncompleteRevisionNote" IsVisible="{Binding SelectedRevisionIncomplete}"
+                  CornerRadius="8" Padding="12,8" Background="{DynamicResource BS.Brush.WarnTint}">
+            <Grid ColumnDefinitions="Auto,8,*">
+              <Ellipse Width="8" Height="8" Margin="0,5,0,0" VerticalAlignment="Top" Fill="{DynamicResource BS.Brush.Warn}"/>
+              <TextBlock Grid.Column="2" TextWrapping="Wrap" Text="{Binding SelectedRevisionIncompleteHelp}"
+                         Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
             </Grid>
           </Border>
 
@@ -415,7 +436,10 @@
                             <TextBlock Classes="mono"
                                        Text="{Binding Number, StringFormat='\#{0}'}"/>
                             <TextBlock Classes="dim"
-                                       Text="{Binding CreatedUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"/>
+                                       Text="{Binding CreatedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"/>
+                            <TextBlock IsVisible="{Binding IsIncomplete}" Text="{Binding IncompleteLabel}"
+                                       ToolTip.Tip="{Binding IncompleteHelp}"
+                                       Foreground="{DynamicResource BS.Brush.WarnTintFg}" FontWeight="SemiBold"/>
                           </StackPanel>
                         </DataTemplate>
                       </ComboBox.ItemTemplate>

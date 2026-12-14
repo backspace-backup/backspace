@@ -118,6 +118,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(OriginalSourceTargetLabel));
         OnPropertyChanged(nameof(RestoreWhatLabel));
+        OnPropertyChanged(nameof(SelectedRevisionIncomplete));
         OnPropertyChanged(nameof(WizardStepLabel));
         OnPropertyChanged(nameof(CanGoBack));
         // Multi-source mode flips the "Next" button labels because
@@ -173,7 +174,19 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     // Step 3
     public ObservableCollection<RevisionSummary> Revisions { get; } = new();
     [ObservableProperty] private RevisionSummary? _selectedRevision;
-    partial void OnSelectedRevisionChanged(RevisionSummary? value) { RefreshKeepPermissions(); OnPropertyChanged(nameof(RestoreWhatLabel)); }
+    partial void OnSelectedRevisionChanged(RevisionSummary? value)
+    {
+        RefreshKeepPermissions();
+        OnPropertyChanged(nameof(RestoreWhatLabel));
+        OnPropertyChanged(nameof(SelectedRevisionIncomplete));
+        OnPropertyChanged(nameof(SelectedRevisionIncompleteHelp));
+    }
+
+    /// <summary>The chosen revision lacks files its backup couldn't read (U403).</summary>
+    public bool SelectedRevisionIncomplete => !MultiSourceMode && SelectedRevision is { IsIncomplete: true };
+
+    /// <summary>What that means, below the list of revisions.</summary>
+    public string SelectedRevisionIncompleteHelp => SelectedRevision?.IncompleteHelp ?? "";
     [ObservableProperty] private bool _loadingRevisions;
 
     /// <summary>

@@ -92,8 +92,10 @@ public sealed class DropboxAuthProbe
             }
 
             _log.Warning("Dropbox probe failed (exit {Exit}): {Tail}", exit, Tail(output));
-            return ProbeResult.Fail(SummarizeError(output, tokenJson,
-                "Dropbox refused the token. It may have been revoked, expired, or truncated in paste."));
+            // rclone's code 5 is an error more tries might fix (U387 D1): not a refused token.
+            return ProbeResult.Fail(SummarizeError(output, tokenJson, exit == RcloneTemporaryError
+                ? "Dropbox couldn't be reached just now. Try again in a moment."
+                : "Dropbox refused the token. It may have been revoked, expired, or truncated in paste."));
         }
         finally
         {
@@ -107,6 +109,10 @@ public sealed class DropboxAuthProbe
     /// valid identifier works, but pinning it makes the diagnostic
     /// stderr easier to read in logs.</summary>
     internal const string ProbeRemoteName = "backspace-dropbox-probe";
+
+    /// <summary>rclone's exit code for an error more tries might fix
+    /// (U387 D1): the same in any language, whatever the provider wrote.</summary>
+    internal const int RcloneTemporaryError = 5;
 
     internal static string BuildProbeConfig(string tokenJson) =>
         $"[{ProbeRemoteName}]{Environment.NewLine}" +

@@ -9801,4 +9801,16 @@
   <data name="Code_Destinations_RevisionsOfEveryBackupOlderThan" xml:space="preserve">
     <value>Les révisions de chaque sauvegarde sur «{0}» de plus de {2} seront supprimées pour libérer de l’espace : {1}. La plus récente de chacune est gardée, quel que soit son âge. Tapez OK pour confirmer.</value>
   </data>
+  <data name="Code_Restore_NotRead_one" xml:space="preserve">
+    <value>Incomplète : 1 non lu</value>
+  </data>
+  <data name="Code_Restore_NotRead_other" xml:space="preserve">
+    <value>Incomplète : {0:N0} non lus</value>
+  </data>
+  <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
+    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète : lors de sa création, 1 fichier ou dossier n’a pas pu être lu (utilisé par un autre programme, accès refusé…). Il manque dans cette révision, ou y est enregistré sans une partie de son contenu ; une autre révision l’a peut-être. Le journal de cette sauvegarde le nomme.</value>
+  </data>
+  <data name="Code_Restore_RevisionIncomplete_other" xml:space="preserve">
+    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète : lors de sa création, {0:N0} fichiers ou dossiers n’ont pas pu être lus (utilisés par un autre programme, accès refusé…). Ils manquent dans cette révision, ou y sont enregistrés sans une partie de leur contenu ; une autre révision les a peut-être. Le journal de cette sauvegarde les nomme.</value>
+  </data>
 </root>

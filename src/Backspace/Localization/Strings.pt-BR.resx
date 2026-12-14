@@ -9801,4 +9801,16 @@
   <data name="Code_Destinations_RevisionsOfEveryBackupOlderThan" xml:space="preserve">
     <value>As revisões de cada backup em «{0}» com mais de {2} serão excluídas para liberar espaço: {1}. A mais recente de cada um é mantida, seja qual for a idade. Digite OK para confirmar.</value>
   </data>
+  <data name="Code_Restore_NotRead_one" xml:space="preserve">
+    <value>Incompleta: 1 não lido</value>
+  </data>
+  <data name="Code_Restore_NotRead_other" xml:space="preserve">
+    <value>Incompleta: {0:N0} não lidos</value>
+  </data>
+  <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
+    <value>A revisão #{1} ({2:d MMM yyyy, HH:mm}) está incompleta: quando foi feita, 1 arquivo ou pasta não pôde ser lido (em uso por outro programa, acesso negado…). Ele falta nesta revisão, ou foi salvo sem parte do conteúdo; outra revisão pode tê-lo. O log desse backup o nomeia.</value>
+  </data>
+  <data name="Code_Restore_RevisionIncomplete_other" xml:space="preserve">
+    <value>A revisão #{1} ({2:d MMM yyyy, HH:mm}) está incompleta: quando foi feita, {0:N0} arquivos ou pastas não puderam ser lidos (em uso por outro programa, acesso negado…). Eles faltam nesta revisão, ou foram salvos sem parte do conteúdo; outra revisão pode tê-los. O log desse backup os nomeia.</value>
+  </data>
 </root>
