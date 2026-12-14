@@ -1,4 +1,9 @@
-## What's new in 1.13.0
+## What's new in 1.14.0
+
+- **Restore lists what an incomplete revision lacks, and can bring it back from earlier revisions.** A revision whose backup couldn't read some files or folders now records which ones, beside how many, and Restore lists them when you choose it. Restoring such a revision, you can tick **Bring back what this revision lacks from earlier revisions** (off by default): Backspace then looks for each of those files in the revisions before it and restores the newest copy it finds, without ever replacing a file already there. Revisions made before 1.14.0 give the number only. Backspace's backup engine is now restic 0.19.1-backspace.15.
+- **A restore check you stop is recorded as stopped, not failed.**
+
+### From 1.13.0
 
 - **Restore shows which revisions are incomplete.** When a backup couldn't read some files or folders (another program had them open, access was denied), the revision it made now records how many, and Restore marks it beside its date, for example "Incomplete: 3 not read". Choosing it explains that those files are missing from it, or saved without part of their contents, and that another revision may have them. The mark is stored with the revision, so it shows on any computer restoring from that destination; revisions made before 1.13.0 aren't marked. Backspace's backup engine is now restic 0.19.1-backspace.14.
 - **The computer doesn't go to sleep by itself during a backup on mains power.** On Windows, macOS and Linux, a running backup now holds off the sleep that comes when the computer is idle, as long as it is plugged in. Closing the lid, the power button or choosing Sleep still put it to sleep at once, and on battery nothing changes.

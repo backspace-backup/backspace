@@ -263,6 +263,11 @@ public sealed partial class ResticEngine
         /// restic since 0.19.1-backspace.14 (patch 0010, U403). 0 when
         /// everything was read, or for a snapshot made before.</summary>
         public long Errors { get; init; }
+        /// <summary>Those files and folders, each once, as the backup read
+        /// them (the path on disk, or in the snapshot for an error about the
+        /// repository): the summary's <c>error_items</c>, written since
+        /// 0.19.1-backspace.15, at most 1000. Empty for a snapshot made before.</summary>
+        public IReadOnlyList<string> ErrorItems { get; init; } = [];
     }
 
     /// <summary>Every snapshot of a backup's plan:
@@ -295,13 +300,17 @@ public sealed partial class ResticEngine
             if (!DateTimeOffset.TryParse(Text(snapshot, "time"), System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.None, out var time)) continue;
             long files = 0, bytes = 0, errors = 0;
+            IReadOnlyList<string> errorItems = [];
             if (snapshot.TryGetProperty("summary", out var summary) && summary.ValueKind == JsonValueKind.Object)
             {
                 if (summary.TryGetProperty("total_files_processed", out var f) && f.TryGetInt64(out var fv)) files = fv;
                 if (summary.TryGetProperty("total_bytes_processed", out var b) && b.TryGetInt64(out var bv)) bytes = bv;
                 if (summary.TryGetProperty("errors", out var e) && e.TryGetInt64(out var ev) && ev > 0) errors = ev;
+                if (summary.TryGetProperty("error_items", out var items) && items.ValueKind == JsonValueKind.Array)
+                    errorItems = items.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.String)
+                        .Select(i => i.GetString()!).Where(i => i.Length > 0).ToArray();
             }
-            snapshots.Add(new PlanSnapshot(id, time.ToUnixTimeMilliseconds(), files, bytes, Strings(snapshot, "paths"), Text(snapshot, "hostname")) { Errors = errors });
+            snapshots.Add(new PlanSnapshot(id, time.ToUnixTimeMilliseconds(), files, bytes, Strings(snapshot, "paths"), Text(snapshot, "hostname")) { Errors = errors, ErrorItems = errorItems });
         }
         return snapshots;
     }

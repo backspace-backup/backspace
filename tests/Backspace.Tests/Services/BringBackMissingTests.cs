@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using Backspace.Models;
+using Backspace.Services;
+using Backspace.ViewModels;
+using Backspace.Views;
+using Xunit;
+
+namespace Backspace.Tests.Services;
+
+/// <summary>
+/// U403 (owner, 14 December 2026): "Is there no way to store the list of
+/// skipped files in the revision itself ... This would make it possible to
+/// offer to restore them from an earlier revision that has them (optionally
+/// only, not by default)." The revision names what its backup could not read
+/// (restic's summary "error_items", patch 0010); Restore lists it, and can
+/// look for it in earlier revisions. Runs on every system; E85 does it with
+/// the real restic on Windows.
+/// </summary>
+public class BringBackMissingTests
+{
+    [Fact]
+    public void The_items_are_read_from_the_snapshot_summary()
+    {
+        using var json = JsonDocument.Parse("""
+            [
+              {"id":"1111111111111111111111111111111111111111111111111111111111111111","time":"2026-12-14T10:00:00Z","paths":["/home/me/docs"],
+               "summary":{"errors":3,"error_items":["/home/me/docs/a.txt","/home/me/docs/sub/","",7]}},
+              {"id":"2222222222222222222222222222222222222222222222222222222222222222","time":"2026-12-14T11:00:00Z","paths":["/home/me/docs"],
+               "summary":{"errors":2}},
+              {"id":"3333333333333333333333333333333333333333333333333333333333333333","time":"2026-12-14T12:00:00Z","paths":["/home/me/docs"]}
+            ]
+            """);
+        var listed = ResticEngine.ParsePlanSnapshots(json.RootElement);
+        Assert.Equal(new[] { "/home/me/docs/a.txt", "/home/me/docs/sub/" }, listed[0].ErrorItems);
+        Assert.Empty(listed[1].ErrorItems); // counted by an earlier build, not named
+        Assert.Empty(listed[2].ErrorItems);
+    }
+
+    [Fact]
+    public void Each_item_becomes_a_path_in_the_source()
+    {
+        // As restic names them on macOS and Linux: the path on disk, or in the
+        // snapshot (with a final "/") for an error about the repository.
+        Assert.Equal(new[] { "/a.txt", "/sub", "/" },
+            ResticEngine.NotReadInSource("/home/me/docs", new[] { "/home/me/docs/a.txt", "/home/me/docs/sub/", "/home/me/docs/a.txt", "/home/me/docs",
+                "/home/me/other/x.txt", "/home/me/docs-old/y.txt" }));
+        Assert.Empty(ResticEngine.NotReadInSource("/home/me/docs", Array.Empty<string>()));
+        if (OperatingSystem.IsWindows())
+        {
+            // The path on disk, the path in the snapshot, and another case.
+            Assert.Equal(new[] { "/Searches", "/report.docx", "/Notes/x.txt" },
+                ResticEngine.NotReadInSource(@"C:\Users\me", new[] { @"C:\Users\me\Searches", "/C/Users/me/report.docx/", @"c:\users\ME\Notes\x.txt", @"D:\Users\me\z.txt" }));
+            Assert.Equal(new[] { "/share/x.txt" }, ResticEngine.NotReadInSource(@"\\server\files", new[] { @"\\server\files\share\x.txt" }));
+        }
+    }
+
+    [Fact]
+    public void The_note_lists_what_the_revision_lacks()
+    {
+        var when = new DateTime(2026, 12, 14, 9, 30, 0, DateTimeKind.Utc);
+        var listed = new RevisionSummary(3, when, 10, 100) { NotRead = 2, NotReadItems = new[] { "/Documents/report.docx", "/Searches" } };
+        var sep = System.IO.Path.DirectorySeparatorChar;
+        Assert.Contains("another revision may have them:\n• Documents" + sep + "report.docx\n• Searches", listed.IncompleteHelp);
+        Assert.DoesNotContain("log names", listed.IncompleteHelp);
+        // Before 1.14.0 a revision gave only the count: the log names them.
+        var counted = new RevisionSummary(3, when, 10, 100) { NotRead = 2 };
+        Assert.Contains("That backup's log names them.", counted.IncompleteHelp);
+        Assert.DoesNotContain("•", counted.IncompleteHelp);
+        // Eight shown, then how many more.
+        var many = new RevisionSummary(3, when, 10, 100) { NotRead = 30, NotReadItems = Enumerable.Range(1, 30).Select(i => "/f" + i).ToArray() };
+        Assert.Equal(9, many.NotReadList.Split('\n').Length);
+        Assert.EndsWith("…and 22 more", many.IncompleteHelp);
+        Assert.Empty(default(RevisionSummary).NotReadItems);
+    }
+
+    [Fact]
+    public void Only_what_belongs_in_a_folder_restored_in_full_is_brought_back()
+    {
+        var all = new[] { "docs/a.txt", "docs/b.txt", "photos/x.jpg", "top.txt" };
+        var notRead = new[] { "/docs/locked.xlsx", "/photos/locked.jpg", "/docs/a.txt", "/gone/deep/z.txt", "/", "/docs" };
+        // Everything chosen: all but what the revision holds (docs/a.txt and
+        // the docs folder were saved without part of their contents) and the
+        // source itself.
+        Assert.Equal(new[] { "/docs/locked.xlsx", "/photos/locked.jpg", "/gone/deep/z.txt" },
+            RestoreEngine.BringBackInScope(all, all, notRead));
+        // Only the docs folder in full: what belongs in it.
+        Assert.Equal(new[] { "/docs/locked.xlsx" }, RestoreEngine.BringBackInScope(all, new[] { "docs/a.txt", "/docs/b.txt" }, notRead));
+        // Part of docs: nothing, not even what belongs at the top.
+        Assert.Empty(RestoreEngine.BringBackInScope(all, new[] { "docs/a.txt" }, notRead));
+        // All but top.txt: the missing folder "gone" belongs at the top, not restored in full.
+        Assert.Equal(new[] { "/docs/locked.xlsx", "/photos/locked.jpg" },
+            RestoreEngine.BringBackInScope(all, all.Where(f => f != "top.txt"), notRead));
+        Assert.Empty(RestoreEngine.BringBackInScope(all, all, Array.Empty<string>()));
+    }
+
+    [Fact]
+    public async Task Each_item_comes_from_the_newest_earlier_revision_that_has_it_and_never_over_a_file()
+    {
+        var engine = DispatchProxy.Create<IBackupEngine, Earlier>();
+        var fake = (Earlier)(object)engine;
+        // Revision 5 is restored; 6 is newer and never looked at.
+        fake.Folders[(4, "docs")] = new[] { new RevisionDirEntry("b.txt", false, 1, DateTime.UtcNow), new RevisionDirEntry("c", true, 0, DateTime.UtcNow) };
+        fake.Folders[(6, "docs")] = new[] { new RevisionDirEntry("a.txt", false, 1, DateTime.UtcNow) };
+        fake.Folders[(3, "docs")] = new[] { new RevisionDirEntry("a.txt", false, 1, DateTime.UtcNow), new RevisionDirEntry("b.txt", false, 1, DateTime.UtcNow) };
+        fake.Folders[(2, "")] = new[] { new RevisionDirEntry("top.txt", false, 1, DateTime.UtcNow) };
+        fake.AlreadyThere.Add("/top.txt");
+        var request = Request(5, new[] { "/docs/a.txt", "/docs/b.txt", "/docs/c", "/gone.txt", "/top.txt" },
+            Enumerable.Range(1, 6).Select(n => new RevisionSummary(n, new DateTime(2026, 12, n, 12, 0, 0, DateTimeKind.Utc), 1, 1) { SnapshotId = "s" + n }).ToArray());
+        var outcome = new RestoreOutcome();
+        var restore = new RestoreEngine(null!, engine, null!);
+        var log = new List<string>();
+        restore.Log += log.Add;
+        await restore.BringBackMissingAsync(request, outcome, CancellationToken.None);
+
+        Assert.Equal(5, outcome.BringBackAsked);
+        Assert.Equal(3, outcome.BroughtBack);
+        Assert.DoesNotContain(fake.Listed, l => l.Revision >= 5);
+        Assert.Equal(3, fake.Restores.Count);
+        var (rev4, rev3, rev2) = (fake.Restores[0], fake.Restores[1], fake.Restores[2]);
+        Assert.Equal((4, "s4"), (rev4.Revision, rev4.SnapshotId));
+        Assert.Equal(new[] { "/docs/b.txt", "/docs/c" }, rev4.Patterns);
+        Assert.Null(rev4.Leaves); // a folder among them
+        Assert.Equal((3, "s3"), (rev3.Revision, rev3.SnapshotId));
+        Assert.Equal(new[] { "/docs/a.txt" }, rev3.Patterns); // b.txt came from 4 already
+        Assert.Equal(new[] { "docs/a.txt" }, rev3.Leaves);
+        Assert.Equal(new[] { "/top.txt" }, rev2.Patterns);
+        Assert.All(fake.Restores, r => Assert.False(r.Overwrite));
+        Assert.All(fake.Restores, r => Assert.Equal(@"T:\target", r.Target));
+        Assert.Contains("[restore] docs/a.txt: brought back from revision #3 (3 Dec 2026, ", string.Join("\n", log));
+        Assert.Contains("[restore] top.txt: in revision #2, but already there: left as it is", log);
+        Assert.Contains("[restore] gone.txt: not in the 4 revision(s) before #5", log);
+    }
+
+    [Fact]
+    public async Task At_most_twenty_earlier_revisions_are_searched()
+    {
+        var engine = DispatchProxy.Create<IBackupEngine, Earlier>();
+        var fake = (Earlier)(object)engine;
+        var request = Request(40, new[] { "/never.txt" },
+            Enumerable.Range(1, 40).Select(n => new RevisionSummary(n, DateTime.UtcNow.AddDays(n - 40), 1, 1) { SnapshotId = "s" + n }).ToArray());
+        var outcome = new RestoreOutcome();
+        var restore = new RestoreEngine(null!, engine, null!);
+        var log = new List<string>();
+        restore.Log += log.Add;
+        await restore.BringBackMissingAsync(request, outcome, CancellationToken.None);
+        Assert.Equal(Enumerable.Range(20, 20).Reverse(), fake.Listed.Select(l => l.Revision));
+        Assert.Equal(0, outcome.BroughtBack);
+        Assert.Contains("[restore] never.txt: not in the 20 revision(s) before #40", log);
+    }
+
+    [AvaloniaFact]
+    public void The_option_is_off_by_default_and_only_offered_with_an_earlier_revision()
+    {
+        using var vm = new RestoreViewModel { CurrentStep = RestoreViewModel.Step.PickTarget };
+        var lacking = new RevisionSummary(2, DateTime.UtcNow, 10, 100) { SnapshotId = "b", NotRead = 1, NotReadItems = new[] { "/a.txt" } };
+        var oldest = new RevisionSummary(1, DateTime.UtcNow.AddDays(-1), 10, 100) { SnapshotId = "a", NotRead = 1, NotReadItems = new[] { "/b.txt" } };
+        vm.Revisions.Add(lacking);
+        vm.Revisions.Add(oldest);
+        vm.SelectedRevision = lacking;
+        Assert.True(vm.CanBringBackMissing);
+        Assert.False(vm.BringBackMissing);
+        Assert.Equal("Only what revision #2 holds is restored: the 1 file or folder it lacks stays missing.", vm.BringBackMissingHelp);
+        vm.BringBackMissing = true;
+        Assert.StartsWith("Backspace also looks for the 1 file or folder revision #2 lacks", vm.BringBackMissingHelp);
+        // Another revision chosen: off again, and nothing before #1 to look in.
+        vm.SelectedRevision = oldest;
+        Assert.False(vm.BringBackMissing);
+        Assert.False(vm.CanBringBackMissing);
+        // A revision that names nothing (complete, or made before 1.14.0).
+        vm.SelectedRevision = new RevisionSummary(3, DateTime.UtcNow, 10, 100) { NotRead = 4 };
+        Assert.False(vm.CanBringBackMissing);
+        vm.SelectedRevision = lacking;
+        vm.MultiSourceMode = true;
+        Assert.False(vm.CanBringBackMissing);
+    }
+
+    private static RestoreRequest Request(int revision, string[] bringBack, RevisionSummary[] revisions) => new()
+    {
+        Backup = new Backup { Name = "Docs" },
+        SourcePath = "/home/me/docs",
+        Destination = new Destination { Name = "Local" },
+        StorageName = "default",
+        Revision = revision,
+        TargetPath = @"T:\target",
+        BringBack = bringBack,
+        EarlierRevisions = revisions,
+    };
+
+    public class Earlier : DispatchProxy
+    {
+        public Dictionary<(int, string), RevisionDirEntry[]> Folders = new();
+        public HashSet<string> AlreadyThere = new();
+        public List<(int Revision, string Folder)> Listed = new();
+        public List<(int Revision, string? SnapshotId, string[] Patterns, string[]? Leaves, bool Overwrite, string Target)> Restores = new();
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (method!.Name == nameof(IBackupEngine.ListSnapshotDirectoryAsync))
+            {
+                var (revision, folder) = ((int)args![4]!, (string)args[5]!);
+                Listed.Add((revision, folder));
+                return Task.FromResult<IReadOnlyList<RevisionDirEntry>?>(Folders.TryGetValue((revision, folder), out var entries) ? entries : null);
+            }
+            if (method.Name == nameof(IBackupEngine.RestoreFilesAsync))
+            {
+                var patterns = ((IReadOnlyList<string>)args![5]!).ToArray();
+                Restores.Add(((int)args[4]!, (string?)args[10], patterns, ((IReadOnlyList<string>?)args[9])?.ToArray(), (bool)args[11]!, (string)args[6]!));
+                var restored = patterns.Count(p => !AlreadyThere.Contains(p));
+                return Task.FromResult(new RestoreOpResult(patterns.Length, restored, 0, 0,
+                    restored == patterns.Length ? RestoreTerminalStatus.Success : RestoreTerminalStatus.Warning, null));
+            }
+            throw new InvalidOperationException("Unexpected engine operation: " + method.Name);
+        }
+    }
+}
