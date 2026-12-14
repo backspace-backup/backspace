@@ -1,4 +1,8 @@
-## What's new in 1.11.0
+## What's new in 1.11.1
+
+- **A backup that just caught up doesn't run again at its scheduled time an hour later.** When Backspace catches up a missed backup shortly before the backup's scheduled time, that time is now skipped: a daily backup that ran less than 12 hours before waits for the next day. Checks already worked this way.
+
+### From 1.11.0
 
 - **Prune from Destinations.** Each destination now has a Prune button: it keeps only the latest revision of every backup stored there, to free space at once, for example on a full cloud account. Until now this was done one backup at a time, in each backup's settings. Backups stored elsewhere, and the same backups on other destinations, keep all their revisions.
 - **A cloud service having trouble no longer fails the backup.** When Google Drive or another cloud service answers with a server error (500, 502, 503), or says too many requests are coming, Backspace now waits and tries again within the run, as it does after a lost connection. Until now the backup failed until its next scheduled time.
