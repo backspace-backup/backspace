@@ -370,6 +370,7 @@ public sealed class LogStore
                 }
                 catch (Exception ex) { AppLogger.For<LogStore>().Debug(ex, "Could not prune expired transcript"); }
             }
+            if (timelineSaved) PruneUnnamedTranscripts(directory, retained.SelectMany(LogPaths), RetentionDays ?? RetentionDaysForTests ?? AppLogger.RetentionDays, UtcNow());
         }
         try { RunAppended?.Invoke(record); }
         catch { /* subscriber failures must not invalidate persisted history */ }
@@ -389,6 +390,41 @@ public sealed class LogStore
         var newestOfKind = new HashSet<RunKind>();
         return newestFirst.Where(r => newestOfKind.Add(r.Kind) | (r.EndedUtc ?? r.StartedUtc) >= since)
             .Take(Math.Max(0, maximum)).ToList();
+    }
+
+    /// <summary>A transcript no kept run names, untouched for longer than "Keep
+    /// logs for" and at least a week (U390): older versions left some behind
+    /// (the owner's folder had 17 from November), and nothing named them for
+    /// the expiry above to find. A week of silence keeps the log of a run
+    /// still going in another process, whose record is not written yet. Logs
+    /// are matched by file name, which is unique: a record keeps the folder
+    /// it was written in, and the portable folder may have moved since.</summary>
+    internal static void PruneUnnamedTranscripts(string directory, IEnumerable<string> namedLogs, int days, DateTime nowUtc)
+    {
+        var named = new HashSet<string>(namedLogs.Where(p => !string.IsNullOrWhiteSpace(p)).Select(Path.GetFileName)!,
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var before = nowUtc - TimeSpan.FromDays(Math.Max(7, days));
+        try
+        {
+            foreach (var log in Directory.EnumerateFiles(directory, "*.log"))
+            {
+                try
+                {
+                    var file = new FileInfo(log);
+                    if (named.Contains(file.Name) || file.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                        || file.LastWriteTimeUtc >= before) continue;
+                    file.Delete();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    AppLogger.For<LogStore>().Debug(ex, "Could not prune an old transcript");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLogger.For<LogStore>().Debug(ex, "Could not list old transcripts");
+        }
     }
 
     /// <summary>Delete every run record and transcript of a removed backup,

@@ -81,4 +81,41 @@ public sealed class RunLogRetentionTests
         }
         Assert.Equal(5, longer.LoadHistory("longer").Count);
     }
+
+    [Fact]
+    public void A_log_no_run_names_goes_once_older_than_the_setting_and_a_week()
+    {
+        // The owner's folder kept 17 logs from November that no record named
+        // (left by older versions), so nothing ever removed them.
+        using var workspace = new TempWorkspace();
+        var directory = AppPaths.LogDirForBackup("leftovers");
+        Directory.CreateDirectory(directory);
+        string Write(string name, int daysOld)
+        {
+            var path = Path.Combine(directory, name);
+            File.WriteAllText(path, "transcript");
+            File.SetLastWriteTimeUtc(path, Now.AddDays(-daysOld));
+            return path;
+        }
+        var named = Write("named-old.log", 40);          // the newest backup's own log, however old
+        var leftover = Write("leftover.log", 40);        // nobody names it: goes
+        var recent = Write("recent-unnamed.log", 3);     // a run in another process may still write it
+        var notALog = Write("notes.txt", 40);            // not a transcript
+
+        var store = new LogStore { RetentionDays = 1, UtcNow = () => Now };
+        var run = Run(40, log: named); run.BackupName = "leftovers";
+        store.AppendRun(run);
+
+        Assert.True(File.Exists(named));
+        Assert.False(File.Exists(leftover));
+        Assert.True(File.Exists(recent));                // within the week every unnamed log keeps
+        Assert.True(File.Exists(notALog));
+
+        // Ten days unnamed is past both the setting (1 day) and the week.
+        File.SetLastWriteTimeUtc(recent, Now.AddDays(-10));
+        var next = Run(0, RunKind.Check); next.BackupName = "leftovers";
+        store.AppendRun(next);
+        Assert.False(File.Exists(recent));
+        Assert.True(File.Exists(named));                 // still the newest backup's log
+    }
 }

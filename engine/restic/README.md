@@ -167,8 +167,8 @@ Backspace had to end (a cancelled restore that did not stop within three
 seconds) kept its lock through `restic unlock`, and the cleanup after it was
 refused as locked. restic now asks for the process's exit code: one that has
 ended holds no lock. Its test: a process that has ended, with a handle to it
-still open, leaves a stale lock (it fails without the change). Worth proposing
-upstream as a bug fix.
+still open, leaves a stale lock (it fails without the change). Proposed
+upstream as restic PR #22271 (13 December 2026).
 
 ## When to remove it
 
