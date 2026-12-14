@@ -200,6 +200,25 @@ public class EngineErrorClassifierTests
         Assert.Equal(expectedReason, EngineErrorClassifier.ReasonForTolerable(error));
     }
 
+    /// <summary>U387: a second computer's Google Drive answered HTTP 500 for minutes, and
+    /// the run failed until the next day. A cloud service's own trouble or rate
+    /// limit is tried again; a refusal (no access, not found) still fails.</summary>
+    [Theory]
+    [InlineData("The backup engine could not list this backup's earlier snapshots, so the backup was not started. Fatal: unable to open config file: unexpected HTTP response (500): 500 Internal Server Error (restic exit code 1)", true)]
+    [InlineData("Load(<data/1a2b3c>, 0, 0) returned error, retrying: unexpected HTTP response (503): 503 Service Unavailable", true)]
+    [InlineData("ERROR : data/12: Failed to copy: googleapi: Error 502: Bad Gateway", true)]
+    [InlineData("googleapi: Error 403: User Rate Limit Exceeded. Rate of requests for user exceed configured project quota., userRateLimitExceeded", true)]
+    [InlineData("googleapi: Error 403: Rate Limit Exceeded, rateLimitExceeded", true)]
+    [InlineData("unexpected HTTP response (429): 429 Too Many Requests", true)]
+    [InlineData("googleapi: Error 403: The user does not have sufficient permissions for this file., insufficientFilePermissions (403 Forbidden)", false)]
+    [InlineData("unexpected HTTP response (404): 404 Not Found", false)]
+    [InlineData("Fatal: unable to open config file: unexpected HTTP response (401): 401 Unauthorized", false)]
+    [InlineData("Fatal: wrong password or no key found (restic exit code 12)", false)]
+    [InlineData("saved 5000 files, 500 MB in 1 error", false)]
+    public void A_cloud_services_own_trouble_is_tried_again(string error, bool retried)
+        => Assert.Equal(retried ? EngineErrorClassifier.Verdict.TransientRetriable : EngineErrorClassifier.Verdict.Intolerable,
+            EngineErrorClassifier.Classify(error));
+
     /// <summary>U387 (owner, 13 December 2026: "we should best not depend on
     /// strings"): restic's exit code and the system's error code decide before
     /// its words. Windows words its messages in the installed language, so

@@ -50,6 +50,34 @@ public sealed class TestRestoreJournalTests
         Assert.True(File.Exists(history)); Assert.True(File.Exists(other)); Assert.True(File.Exists(broken));
     }
 
+    /// <summary>U390: the owner's background service kept 25 MB of finished
+    /// checks' records from November after its update: they went only at its
+    /// next check. Each process now removes its own at start, dismissed ones too.</summary>
+    [Fact]
+    public async Task Old_finished_check_records_go_at_start_dismissed_ones_too()
+    {
+        using var scratch = new TempWorkspace();
+        var root = Path.Combine(AppPaths.ConfigRoot, "test-restores");
+        Directory.CreateDirectory(root);
+        string Write(TestRestoreJournal journal)
+        {
+            var path = Path.Combine(root, journal.Id + ".json");
+            File.WriteAllText(path, JsonSerializer.Serialize(journal));
+            File.SetLastWriteTimeUtc(path, journal.EndedUtc ?? journal.StartedUtc);
+            return path;
+        }
+        var monthAgo = DateTime.UtcNow.AddDays(-30);
+        var dismissed = Write(new TestRestoreJournal { State = "completed", StartedUtc = monthAgo, EndedUtc = monthAgo, Dismissed = true });
+        var cancelled = Write(new TestRestoreJournal { State = "cancelled", StartedUtc = monthAgo, EndedUtc = monthAgo });
+        var running = Write(new TestRestoreJournal { State = "running", StartedUtc = monthAgo });
+
+        await TestRestoreService.PruneFinishedInBackground();
+
+        Assert.False(File.Exists(dismissed));
+        Assert.False(File.Exists(cancelled));
+        Assert.True(File.Exists(running));
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]

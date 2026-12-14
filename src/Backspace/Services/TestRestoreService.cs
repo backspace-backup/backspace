@@ -243,6 +243,13 @@ public sealed class TestRestoreService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* At a later check. */ }
     }
 
+    /// <summary>At start, in the window and the background service alike.</summary>
+    internal static Task PruneFinishedInBackground()
+    {
+        var root = Path.Combine(AppPaths.ConfigRoot, "test-restores");
+        return Task.Run(() => PruneFinishedJournals(root));
+    }
+
     /// <summary>Removes the finished checks' records older than
     /// <see cref="FinishedJournalKept"/> in <paramref name="root"/>: at each
     /// check, in whichever process runs it (the window, or the background
@@ -287,7 +294,8 @@ public sealed class TestRestoreService
                 if (!Guid.TryParseExact(journal.Id, "N", out _) || Path.GetFileName(path) != journal.Id + ".json")
                     throw new IOException("Invalid test restore journal identity.");
                 journal.Options.Validate();
-                if (journal.Dismissed) continue;
+                // Dismissed: its record goes a week after it ended, like the others (U390).
+                if (journal.Dismissed) { if (IsOldFinished(journal)) TryDelete(path); continue; }
                 var backup = _config.Current.Backups.FirstOrDefault(b => b.Id == journal.BackupId);
                 // Finished: its result is in Activity (U205). Its record, with
                 // the list of files checked (up to a few MB), stays a week,

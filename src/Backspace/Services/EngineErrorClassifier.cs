@@ -213,6 +213,12 @@ public static class EngineErrorClassifier
 
         // Cloud missing-bucket / missing-prefix
         if (Contains(s, "404 Not Found")) return Verdict.Intolerable;
+
+        // A cloud service's own trouble or rate limit passes (U387, a second computer's
+        // Google Drive answering 500 for minutes): retried like a lost lock,
+        // not a failed run. Status numbers, and Google's rate-limit reasons,
+        // which come with a 403 that otherwise means no access.
+        if (SaysServerBusy(s)) return Verdict.TransientRetriable;
         if (Contains(s, "NoSuchKey")) return Verdict.Intolerable;
         if (Contains(s, "NoSuchBucket")) return Verdict.Intolerable;
         if (Contains(s, "directory not found")) return Verdict.Intolerable;
@@ -414,6 +420,18 @@ public static class EngineErrorClassifier
     /// raw substring branch). Pre-compiled for repeated classifier
     /// calls; only matches positive integers (no signed exit codes).
     /// </summary>
+    /// <summary>An HTTP 5xx or 429 as restic's rclone backend, rclone and
+    /// Google's API write it, or Google's rate-limit reasons.</summary>
+    private static readonly Regex ServerBusy = new(
+        @"HTTP response \((?:5\d\d|429)\)|\bError (?:5\d\d|429)\b|\b(?:5\d\d|429) (?:Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout|Too Many Requests)\b|\b(?:user)?RateLimitExceeded\b|\bbackendError\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
+
+    internal static bool SaysServerBusy(string text)
+    {
+        try { return ServerBusy.IsMatch(text); }
+        catch (RegexMatchTimeoutException) { return false; }
+    }
+
     private static class ExitCodeMatch
     {
         private static readonly Regex _re = new(

@@ -139,6 +139,10 @@ public static class ServiceLocator
         // handle on a restored file when the recursive cleanup ran.
         // Without this sweep the portable config dir grows unbounded.
         BackupVerifier.SweepStaleScratchDirs();
+        // Finished restore checks' records older than a week (U390), in this
+        // process's folder: the background service ran none since its update,
+        // so its records waited for the next check.
+        _ = TestRestoreService.PruneFinishedInBackground();
         OAuthFlow = new OAuth.OAuthFlowCoordinator();
         // MountedSnapshotRegistry is excluded from the cross-platform
         // TFM at the csproj level, so we can only reference it from
