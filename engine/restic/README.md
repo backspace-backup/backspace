@@ -175,18 +175,24 @@ ended holds no lock. Its test: a process that has ended, with a handle to it
 still open, leaves a stale lock (it fails without the change). Proposed
 upstream as restic PR #22271 (13 December 2026).
 
-`0010-backup-record-in-the-snapshot-how-many-items-could-not-be-read.patch`
-makes a snapshot say it is incomplete (U403, 14 December 2026). A backup that
-could not read some files or folders (locked, access denied, a source that
-can't be accessed) still saves a snapshot and exits with code 3, and before
-this nothing in the snapshot said so: restoring it later, on this computer or
-another, nobody could tell it lacked files. restic now counts the errors the
-backup continued past, and the sources it skipped, and stores the count in
-the snapshot's summary as `errors` (left out when zero). Backspace shows it
-on the revision in Restore. Its tests: a file whose contents can't be read
-and two skipped sources give 3, everything read gives 0 and no `errors` in
-the JSON; through the command, a missing source among two gives 1 (both fail
-without the change). Not proposed upstream yet.
+`0010-backup-record-in-the-snapshot-which-items-could-not-be-read.patch`
+makes a snapshot say it is incomplete, and what it lacks (U403, 14 December
+2026). A backup that could not read some files or folders (locked, access
+denied, a source that can't be accessed) still saves a snapshot and exits with
+code 3, and before this nothing in the snapshot said so: restoring it later,
+on this computer or another, nobody could tell it lacked files, or which.
+restic now counts the errors the backup continued past, and the sources it
+skipped, and stores the count in the snapshot's summary as `errors` (left out
+when zero), with the items of those errors as `error_items`: each once, as the
+backup read them (the path on disk, or the path in the snapshot for an error
+about the repository), at most 1000. Backspace shows them on the revision in
+Restore, and can look for them in earlier revisions. `restic rewrite` compares
+summaries as a whole, since one holding a list can't be compared with `==`.
+Its tests: a file whose contents can't be read and two skipped sources give 3
+and name exactly those (the sources first), everything read gives 0 and
+neither field in the JSON; an item is named once and at most 1000 are; through
+the command, a missing source among two gives 1 and names it (all fail without
+the change). Not proposed upstream yet.
 
 ## When to remove it
 
