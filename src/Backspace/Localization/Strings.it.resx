@@ -9732,4 +9732,28 @@
   <data name="Shown_BackupOrchestrator_TheConnectionToTheBackup" xml:space="preserve">
     <value>La connessione all'archivio del backup non ha funzionato troppo a lungo, quindi restic non ha potuto mantenere il suo blocco e ha interrotto il backup per proteggere l'archivio.</value>
   </data>
+  <data name="DestinationsView_PruneEveryBackupStoredHere" xml:space="preserve">
+    <value>Elimina le revisioni vecchie di ogni backup salvato qui per liberare spazio (l’ultima di ciascuno resta)</value>
+  </data>
+  <data name="Code_Destinations_NothingToPrune" xml:space="preserve">
+    <value>Niente da sfoltire</value>
+  </data>
+  <data name="Code_Destinations_NoBackupIsStoredOn" xml:space="preserve">
+    <value>Su «{0}» non è ancora salvato nessun backup.</value>
+  </data>
+  <data name="Code_Destinations_CantPruneABackupIs" xml:space="preserve">
+    <value>Impossibile sfoltire: un backup la sta usando ora</value>
+  </data>
+  <data name="Code_Destinations_PruneOnceItHasFinished" xml:space="preserve">
+    <value>«{0}» è in uso da {1}: {2}. Sfoltisci quando ha finito.</value>
+  </data>
+  <data name="Code_Destinations_AllEarlierRevisionsOfEveryBackup" xml:space="preserve">
+    <value>Tutte le revisioni precedenti di ogni backup su «{0}» verranno eliminate per liberare spazio: {1}. La più recente di ciascuno resta. Digita OK per confermare.</value>
+  </data>
+  <data name="Code_Destinations_Pruning" xml:space="preserve">
+    <value>Sfoltimento di «{0}»</value>
+  </data>
+  <data name="Code_Destinations_PruningBackupOf" xml:space="preserve">
+    <value>Sfoltimento di «{0}» ({1} di {2})…</value>
+  </data>
 </root>

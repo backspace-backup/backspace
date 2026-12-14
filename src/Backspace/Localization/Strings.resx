@@ -9732,4 +9732,28 @@
   <data name="Shown_BackupOrchestrator_TheConnectionToTheBackup" xml:space="preserve">
     <value>The connection to the backup storage failed for too long, so restic could not keep its lock there and stopped the backup to keep the storage safe.</value>
   </data>
+  <data name="DestinationsView_PruneEveryBackupStoredHere" xml:space="preserve">
+    <value>Delete older revisions of every backup stored here to reclaim space (each one's latest revision is preserved)</value>
+  </data>
+  <data name="Code_Destinations_NothingToPrune" xml:space="preserve">
+    <value>Nothing to prune</value>
+  </data>
+  <data name="Code_Destinations_NoBackupIsStoredOn" xml:space="preserve">
+    <value>No backup is stored on «{0}» yet.</value>
+  </data>
+  <data name="Code_Destinations_CantPruneABackupIs" xml:space="preserve">
+    <value>Can't prune: a backup is using it right now</value>
+  </data>
+  <data name="Code_Destinations_PruneOnceItHasFinished" xml:space="preserve">
+    <value>«{0}» is in use by {1}: {2}. Prune once it has finished.</value>
+  </data>
+  <data name="Code_Destinations_AllEarlierRevisionsOfEveryBackup" xml:space="preserve">
+    <value>All earlier revisions of every backup on «{0}» will be deleted to reclaim space: {1}. The most recent one of each is kept. Type OK to confirm.</value>
+  </data>
+  <data name="Code_Destinations_Pruning" xml:space="preserve">
+    <value>Pruning «{0}»</value>
+  </data>
+  <data name="Code_Destinations_PruningBackupOf" xml:space="preserve">
+    <value>Pruning «{0}» ({1} of {2})…</value>
+  </data>
 </root>

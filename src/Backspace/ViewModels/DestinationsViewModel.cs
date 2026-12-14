@@ -409,8 +409,117 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>Prune from Destinations (U395, owner, 14 December 2026:
+    /// "Wouldn't it make sense to have the prune button in Destinations? ...
+    /// This pruning would apply to all backups using this destination"): the
+    /// backup editor's Prune (keep only the latest revision) for every backup
+    /// stored on this destination, one after the other.</summary>
+    [RelayCommand]
+    private async Task Prune(DestinationRow row)
+    {
+        var dest = ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == row.Id);
+        if (dest is null) return;
+        var owner = Owner();
+        if (owner is null) return;
+
+        var users = BackupsOn(dest, ServiceLocator.Config.Current.Backups);
+        if (users.Count == 0)
+        {
+            await DestructiveConfirmWindow.ShowInfoAsync(owner,
+                title: Tr.Get("Code_Destinations_NothingToPrune"),
+                subtitle: Tr.Format("Code_Destinations_NoBackupIsStoredOn", dest.Name));
+            return;
+        }
+        // As for Edit and Delete: a backup writing there now finishes first.
+        var running = users.Where(b => ServiceLocator.Orchestrator.IsRunning(b.Id)).Select(b => b.Name).ToList();
+        if (running.Count > 0)
+        {
+            await DestructiveConfirmWindow.ShowInfoAsync(owner,
+                title: Tr.Get("Code_Destinations_CantPruneABackupIs"),
+                subtitle: Tr.Format("Code_Destinations_PruneOnceItHasFinished", dest.Name,
+                    Tr.Plural("Code_Destinations_RunningBackups", running.Count), string.Join(", ", running)));
+            return;
+        }
+
+        var ok = await new DestructiveConfirmWindow(
+            title: Tr.Get("Code_BackupEditor_KeepOnlyTheLatestRevision"),
+            subtitle: Tr.Format("Code_Destinations_AllEarlierRevisionsOfEveryBackup", dest.Name, string.Join(", ", users.Select(b => "«" + b.Name + "»"))),
+            confirmString: "OK",
+            caseInsensitive: true).ShowDialog<bool>(owner);
+        if (!ok) return;
+
+        var failures = new List<string>();
+        try
+        {
+            await ErasingProgressWindow.RunAsync(owner, Tr.Format("Code_Destinations_Pruning", dest.Name), async (progress, ct) =>
+            {
+                using var maintenance = await ServiceLocator.Maintenance.AcquireAsync(
+                    Tr.Format("Code_Destinations_Pruning", dest.Name), progress, cancelGracePeriod: null, ct);
+                Action<string> handler = line =>
+                {
+                    if (StorageCleaner.TryFormatPruneProgressLineForUi(line) is { } msg) progress.Report(msg);
+                };
+                ServiceLocator.Engine.LineWritten += handler;
+                try
+                {
+                    // The stored backups, read again: one removed meanwhile is skipped.
+                    failures.AddRange(await PruneEveryBackupAsync(dest, BackupsOn(dest, ServiceLocator.Config.Current.Backups),
+                        ServiceLocator.Engine, progress, ct));
+                }
+                finally { ServiceLocator.Engine.LineWritten -= handler; }
+            });
+        }
+        catch (Exception ex)
+        {
+            _log.Error(ex, "Prune of destination {Name} stopped", dest.Name);
+            failures.Add(ex.Message);
+        }
+        if (failures.Count > 0)
+            await DestructiveConfirmWindow.ShowInfoAsync(owner,
+                title: Tr.Get("Code_BackupEditor_CouldNotFinishFreeingSpace2"),
+                subtitle: Tr.Format("Code_BackupEditor_OpenActivityLogsForDetails", Tr.Shown(string.Join(" · ", failures))));
+    }
+
+    /// <summary>The backups with a target on this destination, in the order of Backups.</summary>
+    internal static List<Backup> BackupsOn(Destination dest, IEnumerable<Backup> backups)
+        => backups.Where(b => b.Targets.Any(t => t.DestinationId == dest.Id)).ToList();
+
+    /// <summary>Keeps only the latest revision of each source of every backup
+    /// on <paramref name="dest"/>. One that fails does not stop the others:
+    /// returns what failed, one line per backup.</summary>
+    internal static async Task<List<string>> PruneEveryBackupAsync(Destination dest, IReadOnlyList<Backup> backups,
+        IBackupEngine engine, IProgress<string> progress, System.Threading.CancellationToken ct)
+    {
+        var failures = new List<string>();
+        for (var i = 0; i < backups.Count; i++)
+        {
+            var backup = backups[i];
+            progress.Report(Tr.Format("Code_Destinations_PruningBackupOf", backup.Name, i + 1, backups.Count));
+            foreach (var target in backup.Targets.Where(t => t.DestinationId == dest.Id))
+            foreach (var source in backup.SourcePaths)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var result = await engine.PruneToLatestAsync(backup, source, dest, target.StorageName, ct);
+                    if (result.Status != BackupRunStatus.Success)
+                        failures.Add($"«{backup.Name}»: {result.Summary ?? Tr.Get("Code_BackupEditor_CouldNotFinishFreeingSpace")}");
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    failures.Add($"«{backup.Name}»: {ex.Message}");
+                }
+            }
+        }
+        return failures;
+    }
+
+    /// <summary>Tests: the window the page's dialogs open over (headless tests have no main window).</summary>
+    internal static Func<Avalonia.Controls.Window?>? OwnerForTests;
+
     private static Avalonia.Controls.Window? Owner()
     {
+        if (OwnerForTests is { } forTests) return forTests();
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime l)
             return l.MainWindow;
         return null;

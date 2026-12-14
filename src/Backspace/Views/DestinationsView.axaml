@@ -71,7 +71,7 @@
                 <StackPanel>
                   <Border Classes="dest-row-sep"/>
                   <Border Padding="20,16">
-                  <Grid ColumnDefinitions="44,*,Auto,Auto" VerticalAlignment="Center">
+                  <Grid ColumnDefinitions="44,*,Auto,Auto,Auto" VerticalAlignment="Center">
 
                     <Border Grid.Column="0" Width="34" Height="34" CornerRadius="8"
                             Background="{DynamicResource BS.Brush.AccentTint}"
@@ -106,6 +106,17 @@
                         <TextBlock Text="{l:Tr DestinationsView_Edit}"/>
                       </StackPanel>
                     </Button>
+                    <!-- Prune (U395): the backup editor's Prune for every
+                         backup stored here, to free space at once. -->
+                    <Button Grid.Column="3" Classes="row-action-warn" Margin="6,0,0,0"
+                            ToolTip.Tip="{l:Tr DestinationsView_PruneEveryBackupStoredHere}"
+                            Command="{Binding $parent[ItemsControl].((vm:DestinationsViewModel)DataContext).PruneCommand}"
+                            CommandParameter="{Binding}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource Icon.Compress}" Width="13" Height="13"/>
+                        <TextBlock Text="{l:Tr BackupEditorWindow_Prune}"/>
+                      </StackPanel>
+                    </Button>
                     <!-- Delete is destructive: it removes the destination
                          from Backspace AND erases the backup data
                          Backspace wrote there (the restic repository
@@ -117,7 +128,7 @@
                          reads like a config-only remove and users have
                          been surprised to see their cloud-storage data
                          gone. -->
-                    <Button Grid.Column="3" Classes="row-action-danger" Margin="6,0,0,0"
+                    <Button Grid.Column="4" Classes="row-action-danger" Margin="6,0,0,0"
                             ToolTip.Tip="{l:Tr DestinationsView_RemovesThisDestinationFromBackspace}"
                             Command="{Binding $parent[ItemsControl].((vm:DestinationsViewModel)DataContext).DeleteCommand}"
                             CommandParameter="{Binding}">
