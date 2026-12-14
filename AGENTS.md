@@ -104,7 +104,7 @@ restic PR #22262 (restic issue #2745); 0008 (exit code 13 for a lost lock and
 the system's error code in `exit_error`, U387) and 0009 (that `exit_error` as
 JSON for every command when `RESTIC_EXIT_ERROR_JSON` is set, U387) are not
 proposed upstream; 0010 (on Windows, a lock whose process has ended is stale,
-U392) is worth proposing as a bug fix. Check
+U392) is restic PR #22271. Check
 whether each PR has merged and whether a stable restic release contains it.
 When a release contains them all (0004 to 0006, 0008 and 0009 or equivalent options included),
 follow "When to remove it" in engine/restic/README.md:

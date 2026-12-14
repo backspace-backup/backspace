@@ -3,7 +3,7 @@
 - **After you quit and open Backspace again, the backups it catches up show as running.** On Windows, opening Backspace after Quit starts the background service again, and it runs the backups missed meanwhile. The window did not notice the service had started: those backups showed on no card, in the tray icon or in the logs, their missed-backup warnings stayed, and an update said something was running that nothing showed.
 - **Laptops that sleep in Modern Standby are now seen asleep.** Most laptops sold in recent years sleep this way, and Backspace counted that time as awake: a backup the laptop slept through looked slow, and its log said the computer had slept a minute. A backup cut short by such a sleep now goes on once the network is back, as after any other sleep.
 - **Restarting or shutting down Windows during a backup no longer ends the background service on an error.** The backup goes on at the next start, as intended.
-- **Run logs follow "Keep logs for" in Settings.** Each backup's run logs were kept for its last 30 runs, whatever the setting said. A run older than the setting now loses its log, except the latest run of each kind. What every run backed up and freed stays in the history.
+- **Run logs follow "Keep logs for" in Settings.** Each backup's run logs were kept for its last 30 runs, whatever the setting said. A run older than the setting now loses its log, except the latest run of each kind. Old logs that earlier versions left behind without a run go too. What every run backed up and freed stays in the history.
 - **A Healthchecks.io ping is sent again when the network isn't back yet.** A computer just awake often has no network for a moment. A lost success ping made Healthchecks.io report the backup as down.
 
 ### From 1.10.2
