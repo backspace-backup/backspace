@@ -206,7 +206,10 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
                 window.Close();
             }
             Assert.Empty(DesktopRunMarker.Abandoned(Backspace.Services.AppPaths.ConfigRoot));
-            Assert.False(DesktopRunMarker.WasResuming(Backspace.Services.AppPaths.ConfigRoot, backup.Id), "The resume ended, yet it still counts as pending.");
+            // The card can stop showing the run a moment before the run's end
+            // clears its resume mark (seen once on GitHub's Linux machine).
+            Assert.True(ctx.Driver.WaitFor(() => !DesktopRunMarker.WasResuming(Backspace.Services.AppPaths.ConfigRoot, backup.Id), 10000),
+                "The resume ended, yet it still counts as pending.");
             // A resume cut short by a crash in turn: not resumed again.
             DesktopRunMarker.MarkResuming(Backspace.Services.AppPaths.ConfigRoot, backup.Id);
             DesktopRunMarker.Abandon(Backspace.Services.AppPaths.ConfigRoot, backup.Id);
