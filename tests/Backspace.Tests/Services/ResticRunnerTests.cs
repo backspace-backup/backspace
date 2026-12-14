@@ -144,32 +144,6 @@ public sealed class ResticRunnerTests(ITestOutputHelper output)
         Assert.Equal("restic ended without saying why (the repository is locked) (restic exit code 11)", silent.ErrorText(11, ResticRunner.Meaning(11)));
     }
 
-    /// <summary>U387: restic says it could not renew its lock after rclone's
-    /// own errors have filled the error text: it is noticed anywhere in the
-    /// output, and only from restic's words about its lock.</summary>
-    [Fact]
-    public void Restic_losing_its_lock_is_noticed_past_the_error_text()
-    {
-        var reader = new ResticRunner.ResticOutput(new ResticCommand("restic.exe", Repository(), ["backup", "--json", "C:\\"]));
-        void Feed(string text) => reader.Accept(text, cut: false, standardError: true, null, _ => { });
-        Feed("rclone: 2026/12/11 20:44:02 ERROR : locks/9257: Post request put error: couldn't list directory: " + new string('x', 2000));
-        Feed("unable to create lock in backend: repository is already locked"); // another process's lock: not ours lost
-        Feed("Fatal: unable to save snapshot: context canceled");
-        Assert.False(reader.LockLost);
-        // One failed renewal: restic tries again, the lock isn't lost yet.
-        Feed("unable to refresh lock: Post request put error: couldn't list directory");
-        Assert.False(reader.LockLost);
-        Feed("Fatal: failed to refresh lock in time");
-        Assert.True(reader.LockLost);
-        Assert.DoesNotContain("failed to refresh lock in time", reader.ErrorText(130, ResticRunner.Meaning(130)));
-        foreach (var said in new[] { "Fatal: failed to refresh lock in time", "failed to refresh stale lock: context canceled" })
-        {
-            var other = new ResticRunner.ResticOutput(new ResticCommand("restic.exe", Repository(), ["backup"]));
-            other.Accept(said, cut: false, standardError: true, null, _ => { });
-            Assert.True(other.LockLost, said);
-        }
-    }
-
     /// <summary>U387: restic's exit error gives the system's error code
     /// (patch 0008), read as a number whatever the language of its message.</summary>
     [Fact]

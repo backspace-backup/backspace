@@ -4,8 +4,10 @@ Backspace runs restic built from the official release named in
 `src/Backspace/engine-versions.json` (`restic`), with the patches in `patches/`
 applied. Its version reads `<version>-backspace.<n>` (`resticBackspace`), for
 example `restic 0.19.1-backspace.1`. Windows has used it since U137; Linux and
-macOS since 1.3.0 (U338), for patch 0005. Windows on ARM64 still uses the
-official release.
+macOS since 1.3.0 (U338), for patch 0005. Windows on ARM64 runs the Windows
+x64 build under Windows' own emulation, like Backspace.exe itself, so every
+system has the patches (U387, 13 December 2026; a native ARM64 build would
+only be faster).
 
 ## Why
 

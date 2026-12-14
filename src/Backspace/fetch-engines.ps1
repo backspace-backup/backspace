@@ -155,10 +155,10 @@ function Fetch-Rclone {
 }
 
 if (-not (Test-Path $ResticOutPath)) {
-    $resticArch = if ($arch -eq 'arm64') { 'arm64' } else { 'amd64' }
-    if ($versions.resticBackspace -and $resticArch -eq 'amd64') {
-        # Backspace's Windows restic build (engine/restic/README.md): the
-        # official source with a faster exclusion matcher (U137).
+    # Backspace's restic build (engine/restic/README.md) on every Windows
+    # computer: Windows on ARM runs its x64 build, as the released app does
+    # (EngineInstallation.Origin). The official one lacks its patches (U387).
+    if ($versions.resticBackspace) {
         $build = $versions.resticBackspace
         Fetch-FromGitHubRelease `
             -RepoSlug 'backspace-backup/backspace' `
@@ -170,7 +170,7 @@ if (-not (Test-Path $ResticOutPath)) {
         Fetch-FromGitHubRelease `
             -RepoSlug 'restic/restic' `
             -ReleaseTag $versions.restic `
-            -AssetPattern "^restic_[0-9.]+_windows_$resticArch\.zip$" `
+            -AssetPattern "^restic_[0-9.]+_windows_amd64\.zip$" `
             -InnerBinaryName 'restic_*.exe' `
             -OutPath $ResticOutPath
     }
