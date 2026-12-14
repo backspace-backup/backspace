@@ -20,6 +20,35 @@ public sealed class ResticFileErrorTests
     private const string InUse = """{"message_type":"error","error":{"message":"C:\\Users\\sam\\file00.bin: open \\\\?\\C:\\Users\\sam\\file00.bin: The process cannot access the file because it is being used by another process."},"during":"archival","item":"C:\\Users\\sam\\file00.bin"}""";
     private const string OlderFormat = """{"message_type":"error","item":"C:\\Users\\sam\\Music\\iTunes Library.itl","during":"archival","message":"access denied"}""";
 
+    // U402: the owner's local_c, 13 December 2026, after Windows deleted the
+    // shared shadow copy; the new one restic asked for was deleted while made.
+    private const string Refused = """{"message_type":"error","error":{"message":"failed to create snapshot for [c:\\]: VSS error: async operation failed: VSS_E_PROVIDER_VETO (0x5653535f455f50524f56494445525f5645544f)"},"during":"archival","item":"c:\\"}""";
+    private const string LockedLog = """{"message_type":"error","error":{"message":"open \\\\?\\C:\\Users\\erwin\\ntuser.dat.LOG2: The process cannot access the file because it is being used by another process."},"during":"archival","item":"C:\\Users\\erwin\\ntuser.dat.LOG2"}""";
+
+    [Fact]
+    public void A_shadow_copy_Windows_refused_is_said_in_plain_words_and_is_not_a_file()
+    {
+        var d = ResticFileError.Describe(Json(Refused))!.Value;
+        Assert.False(d.IsFile);
+        Assert.True(d.ShadowCopyRefused);
+        Assert.Equal("[skip] Windows couldn't make a shadow copy of C: (VSS_E_PROVIDER_VETO), so files were read straight from the disk.",
+            ResticFileError.Line(Json(Refused)));
+        var progress = new BackupLiveProgress();
+        Assert.True(ResticEngine.NoteFileError(new ResticLine(Refused, StandardError: true, "error", Json(Refused), false), progress));
+        ResticEngine.NoteFileError(new ResticLine(LockedLog, StandardError: true, "error", Json(LockedLog), false), progress);
+        Assert.Equal(0, progress.ShadowCopyErrors);
+        var text = ResticEngine.WarningText(progress)!;
+        // Before: "2 files or folders couldn't be read, for example c:\ (VSS_E_PROVIDER_VETO (0x5653…))".
+        Assert.Equal(@"Windows couldn't make a shadow copy of C: (VSS_E_PROVIDER_VETO), so files were read straight from the disk. 1 file or folder couldn't be read: C:\Users\erwin\ntuser.dat.LOG2 (another program has it open). The rest of the backup is saved.", text);
+        Assert.DoesNotContain("0x5653", text);
+        Assert.DoesNotContain(@"c:\ (", text);
+        // Without a refusal, the files alone, as before.
+        var plain = new BackupLiveProgress();
+        ResticEngine.NoteFileError(new ResticLine(LockedLog, StandardError: true, "error", Json(LockedLog), false), plain);
+        Assert.Equal(plain.UnreadText(), ResticEngine.WarningText(plain));
+        Assert.Null(ResticEngine.WarningText(new BackupLiveProgress()));
+    }
+
     private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement.Clone();
 
     [Fact]

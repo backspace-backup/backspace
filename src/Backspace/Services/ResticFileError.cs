@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Backspace.Services;
 
@@ -17,7 +18,7 @@ internal static class ResticFileError
 {
     internal const string Prefix = "[skip] ";
 
-    internal readonly record struct Described(string Item, string Reason, bool ShadowCopyGone, bool IsFile = true)
+    internal readonly record struct Described(string Item, string Reason, bool ShadowCopyGone, bool IsFile = true, bool ShadowCopyRefused = false)
     {
         public override string ToString() => Item.Length > 0 ? Item + ": " + Reason : Reason;
     }
@@ -53,6 +54,11 @@ internal static class ResticFileError
 
     internal static Described Describe(string item, string message)
     {
+        // restic couldn't make its shadow copy (U402: Windows deleted it while
+        // making it, VSS_E_PROVIDER_VETO): restic reads the files from the
+        // disk itself, so files other programs have open can't be read.
+        if (message.StartsWith("failed to create snapshot for", StringComparison.OrdinalIgnoreCase))
+            return new("", ShadowCopyRefusedText(item, Regex.Match(message, "VSS_E_[A-Z_]+").Value), false, IsFile: false, ShadowCopyRefused: true);
         // Ending the backup, restic deletes its shadow copy: Windows may have
         // deleted it already.
         if (message.StartsWith("failed to delete VSS snapshot", StringComparison.OrdinalIgnoreCase))
@@ -70,6 +76,17 @@ internal static class ResticFileError
             : Has(os, "unsupported file type") ? "it isn't a file or folder restic can save (" + os + ")"
             : os;
         return new(item, reason, false);
+    }
+
+    /// <summary>"Windows couldn't make a shadow copy of C: (VSS_E_PROVIDER_VETO),
+    /// so files were read straight from the disk."</summary>
+    internal static string ShadowCopyRefusedText(string item, string code)
+    {
+        var volume = item.TrimEnd('\\', '/').ToUpperInvariant();
+        if (volume.Length == 0) volume = "the disk";
+        return code.Length > 0
+            ? $"Windows couldn't make a shadow copy of {volume} ({code}), so files were read straight from the disk."
+            : $"Windows couldn't make a shadow copy of {volume}, so files were read straight from the disk.";
     }
 
     private static bool Has(string text, string part) => text.Contains(part, StringComparison.OrdinalIgnoreCase);

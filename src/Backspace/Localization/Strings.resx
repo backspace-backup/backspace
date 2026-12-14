@@ -9756,4 +9756,25 @@
   <data name="Code_Destinations_PruningBackupOf" xml:space="preserve">
     <value>Pruning «{0}» ({1} of {2})…</value>
   </data>
+  <data name="Shown_ResticFileError_WindowsCouldntMakeAShadow" xml:space="preserve">
+    <value>Windows couldn't make a shadow copy of {0} ({1}), so files were read straight from the disk.</value>
+  </data>
+  <data name="Shown_ResticFileError_WindowsCouldntMakeAShadowNoCode" xml:space="preserve">
+    <value>Windows couldn't make a shadow copy of {0}, so files were read straight from the disk.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowThen" xml:space="preserve">
+    <value>Windows couldn't make a shadow copy of {0} ({1}), so files were read straight from the disk. {2}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowNoCodeThen" xml:space="preserve">
+    <value>Windows couldn't make a shadow copy of {0}, so files were read straight from the disk. {1}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefused" xml:space="preserve">
+    <value>Windows deleted the shadow copy of {0} during the backup ({1}). Backed up again, but Windows couldn't make a new one ({2}), so files were read straight from the disk.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefusedThen" xml:space="preserve">
+    <value>Windows deleted the shadow copy of {0} during the backup ({1}). Backed up again, but Windows couldn't make a new one ({2}), so files were read straight from the disk. {3}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_TheFilesNotReadAreBusyDisk" xml:space="preserve">
+    <value>{0} The files not read are backed up by the next backup. To avoid this, run the backup when the disk is less busy.</value>
+  </data>
 </root>

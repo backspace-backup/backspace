@@ -9756,4 +9756,25 @@
   <data name="Code_Destinations_PruningBackupOf" xml:space="preserve">
     <value>«{0}» wird bereinigt ({1} von {2})…</value>
   </data>
+  <data name="Shown_ResticFileError_WindowsCouldntMakeAShadow" xml:space="preserve">
+    <value>Windows konnte keine Schattenkopie von {0} erstellen ({1}), daher wurden die Dateien direkt vom Datenträger gelesen.</value>
+  </data>
+  <data name="Shown_ResticFileError_WindowsCouldntMakeAShadowNoCode" xml:space="preserve">
+    <value>Windows konnte keine Schattenkopie von {0} erstellen, daher wurden die Dateien direkt vom Datenträger gelesen.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowThen" xml:space="preserve">
+    <value>Windows konnte keine Schattenkopie von {0} erstellen ({1}), daher wurden die Dateien direkt vom Datenträger gelesen. {2}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowNoCodeThen" xml:space="preserve">
+    <value>Windows konnte keine Schattenkopie von {0} erstellen, daher wurden die Dateien direkt vom Datenträger gelesen. {1}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefused" xml:space="preserve">
+    <value>Windows hat die Schattenkopie von {0} während des Backups gelöscht ({1}). Das Backup lief erneut, aber Windows konnte keine neue erstellen ({2}), daher wurden die Dateien direkt vom Datenträger gelesen.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefusedThen" xml:space="preserve">
+    <value>Windows hat die Schattenkopie von {0} während des Backups gelöscht ({1}). Das Backup lief erneut, aber Windows konnte keine neue erstellen ({2}), daher wurden die Dateien direkt vom Datenträger gelesen. {3}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_TheFilesNotReadAreBusyDisk" xml:space="preserve">
+    <value>{0} Die nicht gelesenen Dateien sichert das nächste Backup. Um das zu vermeiden, führen Sie das Backup aus, wenn der Datenträger weniger ausgelastet ist.</value>
+  </data>
 </root>

@@ -204,6 +204,10 @@ internal sealed class BackupLiveProgress
     /// (its path is on the shadow copy's device).</summary>
     internal int ShadowCopyErrors;
 
+    /// <summary>Why restic read the files straight from the disk: Windows
+    /// couldn't make its shadow copy (U402); null when it could.</summary>
+    internal string? ShadowCopyRefused;
+
     private readonly object _unreadGate = new();
     private int _unread;
     private readonly System.Collections.Generic.List<ResticFileError.Described> _unreadExamples = new();

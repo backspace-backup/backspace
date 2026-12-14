@@ -9756,4 +9756,25 @@
   <data name="Code_Destinations_PruningBackupOf" xml:space="preserve">
     <value>Depurando «{0}» ({1} de {2})…</value>
   </data>
+  <data name="Shown_ResticFileError_WindowsCouldntMakeAShadow" xml:space="preserve">
+    <value>Windows no pudo crear una instantánea de volumen de {0} ({1}), así que los archivos se leyeron directamente del disco.</value>
+  </data>
+  <data name="Shown_ResticFileError_WindowsCouldntMakeAShadowNoCode" xml:space="preserve">
+    <value>Windows no pudo crear una instantánea de volumen de {0}, así que los archivos se leyeron directamente del disco.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowThen" xml:space="preserve">
+    <value>Windows no pudo crear una instantánea de volumen de {0} ({1}), así que los archivos se leyeron directamente del disco. {2}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowNoCodeThen" xml:space="preserve">
+    <value>Windows no pudo crear una instantánea de volumen de {0}, así que los archivos se leyeron directamente del disco. {1}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefused" xml:space="preserve">
+    <value>Windows eliminó la instantánea de volumen de {0} durante la copia ({1}). Se volvió a copiar, pero Windows no pudo crear una nueva ({2}), así que los archivos se leyeron directamente del disco.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefusedThen" xml:space="preserve">
+    <value>Windows eliminó la instantánea de volumen de {0} durante la copia ({1}). Se volvió a copiar, pero Windows no pudo crear una nueva ({2}), así que los archivos se leyeron directamente del disco. {3}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_TheFilesNotReadAreBusyDisk" xml:space="preserve">
+    <value>{0} Los archivos no leídos se copian en la próxima copia. Para evitarlo, ejecuta la copia cuando el disco esté menos ocupado.</value>
+  </data>
 </root>

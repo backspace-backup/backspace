@@ -9756,4 +9756,25 @@
   <data name="Code_Destinations_PruningBackupOf" xml:space="preserve">
     <value>Élagage de «{0}» ({1} sur {2})…</value>
   </data>
+  <data name="Shown_ResticFileError_WindowsCouldntMakeAShadow" xml:space="preserve">
+    <value>Windows n’a pas pu créer de cliché instantané de {0} ({1}) ; les fichiers ont donc été lus directement sur le disque.</value>
+  </data>
+  <data name="Shown_ResticFileError_WindowsCouldntMakeAShadowNoCode" xml:space="preserve">
+    <value>Windows n’a pas pu créer de cliché instantané de {0} ; les fichiers ont donc été lus directement sur le disque.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowThen" xml:space="preserve">
+    <value>Windows n’a pas pu créer de cliché instantané de {0} ({1}) ; les fichiers ont donc été lus directement sur le disque. {2}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsCouldntMakeAShadowNoCodeThen" xml:space="preserve">
+    <value>Windows n’a pas pu créer de cliché instantané de {0} ; les fichiers ont donc été lus directement sur le disque. {1}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefused" xml:space="preserve">
+    <value>Windows a supprimé le cliché instantané de {0} pendant la sauvegarde ({1}). La sauvegarde a été relancée, mais Windows n’a pas pu en créer un nouveau ({2}) ; les fichiers ont donc été lus directement sur le disque.</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_WindowsDeletedTheShadowCopyRefusedThen" xml:space="preserve">
+    <value>Windows a supprimé le cliché instantané de {0} pendant la sauvegarde ({1}). La sauvegarde a été relancée, mais Windows n’a pas pu en créer un nouveau ({2}) ; les fichiers ont donc été lus directement sur le disque. {3}</value>
+  </data>
+  <data name="Shown_ResticEngineDirect_TheFilesNotReadAreBusyDisk" xml:space="preserve">
+    <value>{0} Les fichiers non lus seront sauvegardés par la prochaine sauvegarde. Pour l’éviter, lancez la sauvegarde quand le disque est moins occupé.</value>
+  </data>
 </root>

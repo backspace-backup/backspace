@@ -121,11 +121,16 @@ public sealed partial class ResticEngine
                 previous?.Id, again, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink).ConfigureAwait(false);
             retryTurn.Dispose();
             liveProgress = again;
-            if (terminalStatus == TerminalStatus.Warning && Volatile.Read(ref again.ShadowCopyErrors) > 0
+            // The disk can still be busy: Windows may delete the new shadow
+            // copy too, or refuse to make one, and restic then reads the files
+            // straight from the disk (U402, owner's local_c, 13 December 2026).
+            if (terminalStatus == TerminalStatus.Warning
+                && (Volatile.Read(ref again.ShadowCopyErrors) > 0 || again.ShadowCopyRefused is not null)
                 && WindowsShadowCopyLoss.Since(resticStarted) is { } secondLoss)
             {
-                details = ShadowCopyLostText(secondLoss, Volatile.Read(ref again.ShadowCopyErrors))
-                    + " The files not read are backed up by the next backup. To avoid this, give shadow copies more space (System Protection, Configure, Max Usage) or run the backup when the disk is less busy.";
+                details = again.ShadowCopyRefused is not null
+                    ? ShadowCopyRefusedAgainText(loss, secondLoss, again.UnreadText())
+                    : ShadowCopyLostText(secondLoss, Volatile.Read(ref again.ShadowCopyErrors)) + " " + ShadowCopyAdvice(secondLoss);
                 Announce("[backspace] " + details, lineSink);
             }
         }
@@ -406,7 +411,8 @@ public sealed partial class ResticEngine
         if (stall is not null && !ct.IsCancellationRequested) throw stall;
         var (status, details) = BackupOutcome(result, summary);
         // Which files, and why, rather than "some files" (U375).
-        if (status == TerminalStatus.Warning && liveProgress.UnreadText() is { } unread) details = unread;
+        if (status == TerminalStatus.Warning)
+            details = WarningText(liveProgress) ?? details;
         // restic on Windows saves a file named like a device ("nul") as that
         // device, without its contents, and still ends without errors (U368).
         // It says so only in passing: the new snapshot names each such file.
@@ -458,6 +464,26 @@ public sealed partial class ResticEngine
             : $"The contents of {items.Count:N0} files are not in the backup ({named}): their names are ones Windows keeps for devices, and restic saved the devices instead. Rename them (for example nul to nul.txt) and the next backup saves them.";
     }
 
+    /// <summary>A backup with warnings in plain words: the shadow copy Windows
+    /// couldn't make (U402), then the files not read (U375); null for neither.</summary>
+    internal static string? WarningText(BackupLiveProgress progress)
+    {
+        var unread = progress.UnreadText();
+        return progress.ShadowCopyRefused is { } refused ? (unread is null ? refused : refused + " " + unread) : unread;
+    }
+
+    /// <summary>What to do about Windows deleting shadow copies: a busy disk
+    /// (volsnap event 25) or too little room for them (35, 36).</summary>
+    internal static string ShadowCopyAdvice(WindowsShadowCopyLoss.Loss loss)
+        => loss.EventId == 25
+            ? "The files not read are backed up by the next backup. To avoid this, run the backup when the disk is less busy."
+            : "The files not read are backed up by the next backup. To avoid this, give shadow copies more space (System Protection, Configure, Max Usage) or run the backup when the disk is less busy.";
+
+    /// <summary>The retry after a lost shadow copy got none either (U402).</summary>
+    internal static string ShadowCopyRefusedAgainText(WindowsShadowCopyLoss.Loss first, WindowsShadowCopyLoss.Loss second, string? unread)
+        => $"Windows deleted the shadow copy of {first.Volume} during the backup ({first.Reason}). Backed up again, but Windows couldn't make a new one ({second.Reason}), so files were read straight from the disk."
+            + (unread is null ? "" : " " + unread);
+
     /// <summary>Why a backup missed files: Windows removed its shadow copy.</summary>
     internal static string ShadowCopyLostText(WindowsShadowCopyLoss.Loss loss, int errors)
         => $"Windows deleted the shadow copy of {loss.Volume} during the backup ({loss.Reason}), so {errors:N0} files or folders could not be read.";
@@ -473,6 +499,7 @@ public sealed partial class ResticEngine
         // the shadow copy went (WindowsShadowCopyLoss).
         if (described is not { IsFile: false } && line.Text.Contains("HarddiskVolumeShadowCopy", StringComparison.OrdinalIgnoreCase))
             Interlocked.Increment(ref progress.ShadowCopyErrors);
+        if (described is { ShadowCopyRefused: true } refused) Interlocked.CompareExchange(ref progress.ShadowCopyRefused, refused.Reason, null);
         if (described is { IsFile: true } d) progress.NoteUnread(d);
         return true;
     }
