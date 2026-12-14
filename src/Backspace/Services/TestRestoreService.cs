@@ -146,7 +146,10 @@ public sealed class TestRestoreService
             session.VerificationOutcome = outcome;
             if (!context.Journal.Scheduled) _ = NotifyOutcomeAsync(backup, context.Journal.Options.Label, outcome);
         }
-        catch (OperationCanceledException)
+        // Stopped: whatever the engine threw as it was ended (a restic killed
+        // mid-restore can end with an error rather than a cancellation) is
+        // the stop, never a failed check (E53 on GitHub's Windows machine).
+        catch (Exception stopped) when (stopped is OperationCanceledException || cts.IsCancellationRequested)
         {
             cts.Cancel();
             string? saveFailure = null;

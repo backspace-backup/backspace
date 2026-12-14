@@ -138,7 +138,11 @@ public sealed class S31_RestoresNavItem : ScenarioBase
         // how much, how fast and about how long is left, with a real bar.
         ServiceLocator.ActiveRestores.UpdateProgress(sessionA, 50, 0, 400L << 20, 0, 100L << 20, 380L << 20);
         Pump(8);
-        sessionA.RecordDownload(120L << 20, 380L << 20, Environment.TickCount64 + 10_000); // 20 MB in 10 s
+        // 20 MB in exactly 10 s, both times set here: the pumping above takes
+        // real time, and measured from it the speed read 1.97 MB/s on GitHub.
+        var counting = Environment.TickCount64;
+        sessionA.RecordDownload(100L << 20, 380L << 20, counting);
+        sessionA.RecordDownload(120L << 20, 380L << 20, counting + 10_000);
         sessionA.ProgressBytes = RestoreProgressMath.Blend(0, 400L << 20, 120L << 20, 380L << 20);
         sessionA.RaiseChanged(); Pump(8);
         const string counted = "Downloading from DestA · 120 MB of 380 MB · 2 MB/s · about 3m left";
