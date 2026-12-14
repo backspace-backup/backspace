@@ -964,7 +964,16 @@ internal sealed class SystemBackupService : ServiceBase
         lock (_files) new ServiceRunJournal(_binding.DataDirectory).Save(status);
     }
 
-    protected override void OnStop()
+    protected override void OnStop() => Stop(shuttingDown: false);
+
+    /// <summary>Windows shutting down or restarting. Windows takes no request
+    /// for more time then: asking threw "UpdatePendingStatus can only be called
+    /// during the handling of Start, Stop, Pause and Continue commands", and the
+    /// service ended on that error with a backup running (a second computer,
+    /// 1.6.5, 11 December 2026). The backup is still resumed at the next start.</summary>
+    protected override void OnShutdown() => Stop(shuttingDown: true);
+
+    private void Stop(bool shuttingDown)
     {
         _stop.Cancel();
         // Stopped by Quit: no start triggers while it holds (U261).
@@ -991,7 +1000,7 @@ internal sealed class SystemBackupService : ServiceBase
         }
         if (children.Count > 0)
         {
-            RequestAdditionalTime(20000);
+            if (!shuttingDown) RequestAdditionalTime(20000);
             var deadline = DateTime.UtcNow.AddSeconds(15);
             foreach (var child in children)
             {
@@ -1010,5 +1019,4 @@ internal sealed class SystemBackupService : ServiceBase
         AppLogger.Shutdown();
     }
 
-    protected override void OnShutdown() => OnStop();
 }

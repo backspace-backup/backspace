@@ -119,7 +119,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/ShellIntegrationService.cs` | 13 | Finder Quick Action and Linux file-manager entries (`UnixShellIntegration`, U336) |
 | `Services/SignInStart.cs` | 5 | macOS: a LaunchAgent; Linux: XDG autostart |
 | `Services/SingleInstanceCoordinator.cs` | 3 | The mutex name without `Local\`; paths with case |
-| `Services/SleepWake.cs` | 10 | Each system's two clocks (U330) |
+| `Services/SleepWake.cs` | 11 | Each system's two clocks (U330); on Windows also Modern Standby, which stops neither clock, from the System log (U387). Linux's s2idle stops CLOCK_MONOTONIC like any suspend; macOS's dark wakes are time awake |
 | `Services/SnapshotReaders.cs` | 1 | The service shares the machine lock folder (U332) |
 | `Services/StateFileLock.cs` | 2 | Paths compared with case; any lock error waits |
 | `Services/StoreEdition.cs` | 1 | None needed: the Microsoft Store edition (U354) is a Windows package; Linux and macOS downloads stay as they are |
@@ -137,6 +137,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/WinFsp/WinFspMountCoordinator.cs` | 1 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |
 | `Services/WinFsp/WinFspNativeLoader.cs` | 1 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |
 | `Services/WinFsp/WinFspRuntimeDetector.cs` | 2 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |
+| `Services/WindowsModernStandby.cs` | 1 | Windows' Modern Standby time, from Kernel-Power events 506 and 507 (U387); macOS and Linux need nothing: their clocks stop in every sleep |
 | `Services/WindowsShadowCopyLoss.cs` | 1 | Windows deleting a shadow copy; btrfs, ZFS, LVM and APFS snapshots stay until the backup ends (U338) |
 | `Services/WindowsUpdatePackage.cs` | 9 | The macOS app bundle and the Linux program, checked and replaced |
 | `Services/WindowsUpdateRuntime.cs` | 14 | Installs in place, the macOS bundle as a whole; no recovery launcher needed, so no recovery copy to slim down (U389); tidying the updates folder and restarting for another language (U388) are the same on all three |
