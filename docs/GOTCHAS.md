@@ -198,7 +198,7 @@ restart, is recorded separately in the Review desk.
 
 Build downloads use the versions in `src/Backspace/engine-versions.json`.
 The current pins are restic 0.19.1 and rclone 1.74.1; restic is Backspace's
-build of 0.19.1 with nine patches on every system (Windows on ARM64 runs
+build of 0.19.1 with ten patches on every system (Windows on ARM64 runs
 the x64 build, emulated) (`resticBackspace`, [engine/restic/README.md](../engine/restic/README.md)): an
 upgrade rebases the patches and builds a new one. Do not replace
 those tags with `latest`: a successful backup alone does not establish
