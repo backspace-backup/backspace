@@ -194,8 +194,10 @@ internal sealed class BackupLiveProgress
     private TimeSpan _newTime;
 
     /// <summary>Reading again what an interrupted attempt stored (U315): the
-    /// line says so, and the whole backup's pace leaves it out.</summary>
-    internal const string RereadingText = "reading again what was already stored";
+    /// line says so, and the whole backup's pace leaves it out. Said by its
+    /// purpose (owner, 14 December 2026, U396: "reading again" sounded like
+    /// wasted time); on hover and in the run's log, never on the card's line.</summary>
+    internal const string RereadingText = "confirming what the interrupted attempt already uploaded, without sending it again";
 
     /// <summary>New and changed files named as they were backed up (U285).</summary>
     internal long NamedFiles { get; set; }
@@ -396,7 +398,7 @@ internal sealed class BackupLiveProgress
         var line = Format(sample, counting, expected, sent, rate, Smoothed(left, nowUtc), ownTotals, FirstBackup);
         if (_rereading)
         {
-            // Said before the time left: "… · reading again what was already stored · about 9h left".
+            // Said before the time left: "… · confirming what the interrupted attempt already uploaded, without sending it again · about 9h left".
             var at = line.IndexOf(" · about ", StringComparison.Ordinal);
             line = at < 0 ? line + " · " + RereadingText : line[..at] + " · " + RereadingText + line[at..];
         }

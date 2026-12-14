@@ -5973,8 +5973,8 @@
   <data name="Shown_BackupLiveProgress_ChangedFilesBackedUp" xml:space="preserve">
     <value>{0} archivos cambiados copiados</value>
   </data>
-  <data name="Shown_BackupLiveProgress_ReadingAgainWhatWasAlready" xml:space="preserve">
-    <value>volviendo a leer lo ya guardado</value>
+  <data name="Shown_BackupLiveProgress_ConfirmingWhatTheInterrupted" xml:space="preserve">
+    <value>confirmando lo que el intento interrumpido ya subió, sin volver a enviarlo</value>
   </data>
   <data name="Shown_BackupLiveProgress_N1FileOrFolderCouldnt" xml:space="preserve">
     <value>No se pudo leer 1 archivo o carpeta: {0} ({1}). El resto de la copia está guardado.</value>

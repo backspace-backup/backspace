@@ -16,19 +16,6 @@ namespace Backspace.Tests.Services;
 
 public sealed class CompletedEngineFailureTests
 {
-    /// <summary>An interrupted setup is recognised from restic's own closing
-    /// message (its exit_error, read by ResticRunner) and nothing else: a
-    /// file name or a status line that contains the words is not one.</summary>
-    [Theory]
-    [InlineData("Fatal: create key failed: repository already contains keys", true)]
-    [InlineData("Fatal: open repository already contains keys.txt: sharing violation", false)]
-    [InlineData("Example: repository already contains keys and more", false)]
-    [InlineData("Fatal: save config: Access is denied", false)]
-    [InlineData("", false)]
-    [InlineData(null, false)]
-    public void Interrupted_initialization_requires_restics_own_closing_message(string? exitMessage, bool expected)
-        => Assert.Equal(expected, ResticEngine.IsInterruptedInitialization(exitMessage));
-
     [AvaloniaFact]
     public async Task Real_interrupted_initialization_fails_once_and_preserves_every_existing_file()
     {

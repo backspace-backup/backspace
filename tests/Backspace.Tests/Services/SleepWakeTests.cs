@@ -87,7 +87,7 @@ public sealed class SleepWakeTests : IDisposable
     [Fact]
     public void Modern_standby_counts_as_sleep_though_the_clocks_agree()
     {
-        var mark = SleepWake.Now();
+        var mark = SleepWake.Now() with { AtUtc = DateTime.UtcNow.AddMinutes(-40) };
         Assert.Equal(TimeSpan.Zero, SleepWake.SleptSince(mark));
         _standbyTime = TimeSpan.FromMinutes(30);
         Assert.Equal(TimeSpan.FromMinutes(30), SleepWake.SleptSince(mark));
@@ -96,6 +96,19 @@ public sealed class SleepWakeTests : IDisposable
         // Within the two real clocks' noise: Linux and macOS read them a few
         // hundred nanoseconds apart (GitHub, 14 December 2026: 45 min + 500 ns).
         Assert.InRange(SleepWake.SleptSince(mark), TimeSpan.FromMinutes(45) - TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(45) + TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>U398 (owner, 14 December 2026: no unnecessary overhead): an
+    /// attempt shorter than two minutes never reads the log; a longer one does.</summary>
+    [Fact]
+    public void The_log_is_read_only_after_an_attempt_long_enough_to_matter()
+    {
+        var asked = 0;
+        SleepWake.Standby = (_, _) => { asked++; return TimeSpan.FromMinutes(1); };
+        Assert.Equal(TimeSpan.Zero, SleepWake.SleptSince(SleepWake.Now()));
+        Assert.Equal(0, asked);
+        Assert.Equal(TimeSpan.FromMinutes(1), SleepWake.SleptSince(SleepWake.Now() with { AtUtc = DateTime.UtcNow.AddMinutes(-3) }));
+        Assert.Equal(1, asked);
     }
 
     /// <summary>The periods are read from Kernel-Power's events 506 and 507,

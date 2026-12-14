@@ -307,7 +307,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         foreach (var part in (detail ?? "").Split(" · "))
         {
             // The percentage is beside the bar, the action above it.
-            if (part is "Backing up" || part.Contains("new data uploaded", StringComparison.Ordinal)
+            // What a resumed first backup is doing stays on hover (U396, owner,
+            // 14 December 2026: the line settled in U315 has no room for it).
+            if (part is "Backing up" or Services.BackupLiveProgress.RereadingText || part.Contains("new data uploaded", StringComparison.Ordinal)
                 || (part.EndsWith('%') && double.TryParse(part[..^1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)))
                 continue;
             // A bare time ("Preparing the backup · 45s"): the time the run has

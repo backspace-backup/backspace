@@ -1,7 +1,7 @@
-From b1cc17c86ae490a4a2bec2052f0ddc3af1635543 Mon Sep 17 00:00:00 2001
+From 49e8fa44d3a8274e8a8f1b32ad27c2dc2840f4df Mon Sep 17 00:00:00 2001
 From: Backspace <noreply@backspace.invalid>
 Date: Sun, 13 Dec 2026 03:36:14 -1000
-Subject: [PATCH] lock: on Windows, a lock whose process has ended is stale
+Subject: [PATCH 2/2] lock: on Windows, a lock whose process has ended is stale
 
 Windows keeps a process that has ended for as long as any program holds
 a handle to it: an antivirus scan, or the program that started restic and
@@ -16,7 +16,7 @@ instead: one that has ended no longer holds the lock.
  create mode 100644 internal/restic/lock_windows_test.go
 
 diff --git a/internal/restic/lock_windows.go b/internal/restic/lock_windows.go
-index 3cd7c35..653ebee 100644
+index 3cd7c3517..653ebee44 100644
 --- a/internal/restic/lock_windows.go
 +++ b/internal/restic/lock_windows.go
 @@ -1,10 +1,10 @@
@@ -71,7 +71,7 @@ index 3cd7c35..653ebee 100644
  }
 diff --git a/internal/restic/lock_windows_test.go b/internal/restic/lock_windows_test.go
 new file mode 100644
-index 0000000..36e0013
+index 000000000..36e001331
 --- /dev/null
 +++ b/internal/restic/lock_windows_test.go
 @@ -0,0 +1,29 @@

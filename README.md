@@ -196,6 +196,7 @@ virtual machine, have been run on earlier builds.
 |---|---|
 | **Windows 11** | Stable: supported, tested, and running real backups every day |
 | **Windows 10** | Not tested yet |
+| **Windows on ARM** | Not native: Backspace and its backup engine are x64 programs, run by Windows' own emulation. Everything works the same, a little slower. There is no ARM build of Backspace for Windows |
 | **Linux, macOS** | Beta. The automated test suite runs on both after every change. Every feature works there too ([what differs](docs/PLATFORM-PARITY.md)). We're looking for early testers: [download it](https://github.com/backspace-backup/backspace/releases/latest) (Linux x64 or ARM, Mac with Apple silicon or Intel; on a Mac, the first time, right-click Backspace and choose Open), try your own backups and restores, and [open an issue](https://github.com/backspace-backup/backspace/issues) with what works and what doesn't |
 | **OneDrive for Business** | Not supported yet |
 | **Network shares** | Without administrator access, backed up while you are signed in, without Windows snapshots. With it, backed up in the background like other destinations, using the share's user name and password saved with the destination (required then) |

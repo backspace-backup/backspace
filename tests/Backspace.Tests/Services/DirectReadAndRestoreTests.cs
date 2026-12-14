@@ -310,7 +310,7 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
     /// Windows keeps an ended process while any program (an antivirus scan)
     /// holds a handle to it. restic counted such a process as running, so the
     /// unlock before the cleanup kept the lock and the cleanup was refused.
-    /// Backspace's restic (patch 0010) asks for the exit code.</summary>
+    /// Backspace's restic (patch 0009) asks for the exit code.</summary>
     [Fact]
     public async Task A_lock_left_by_a_restic_ended_by_force_is_removed_while_another_program_holds_it()
     {

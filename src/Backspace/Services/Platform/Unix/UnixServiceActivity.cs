@@ -46,10 +46,14 @@ internal static class UnixServiceActivity
     internal static BackgroundServiceActivity? ForDesktop()
     {
         if (UnixBackgroundService.IsHost || string.IsNullOrEmpty(Program)) return null;
-        return new BackgroundServiceActivity(
+        var monitor = new BackgroundServiceActivity(
             async token => Reachable() ? await ReadAsync(token).ConfigureAwait(false) : null,
             CancelAsync,
             async (known, stateOnly, token) => Reachable() ? await WaitAsync(known, stateOnly, token).ConfigureAwait(false) : null);
+        // The service makes its socket when it starts (U394).
+        var socket = SocketPath(Program);
+        monitor.WakeOnFile(Path.GetDirectoryName(socket)!, Path.GetFileName(socket));
+        return monitor;
     }
 
     internal static async Task<ServiceActivity.Snapshot> ReadAsync(CancellationToken token)

@@ -427,7 +427,9 @@ storage) are still taken one backup at a time.
 Backspace doesn't keep the computer awake or hold back restarts, including
 those Windows Update schedules: when to sleep or restart stays your choice
 and Windows'. When the computer sleeps or hibernates (on Windows, macOS or Linux), a backup pauses and
-carries on when it wakes. If its connection broke meanwhile, it waits for the
+carries on when it wakes. Windows' Modern Standby, the sleep of most recent
+laptops, counts too: Backspace reads its periods from Windows' own record
+when an attempt has lasted more than two minutes. If its connection broke meanwhile, it waits for the
 network to come back (up to 15 minutes) and goes on, without counting a
 failure; the time asleep doesn't count toward a scheduled run's time limit
 either. When the connection to the destination fails for about 20 minutes
@@ -850,8 +852,10 @@ half hour: everything is read in full, and folders of small files are read
 much more slowly than folders of large ones, so a shorter pace swung the
 estimate from hours to days within minutes. A first backup that was
 interrupted first reads again what it had stored, at the disk's pace and
-without upload; the line says "reading again what was already stored", and
-its time left counts that part at the disk's pace and the rest at the pace of
+without upload: that is how the engine confirms what the storage already
+holds, so it never sends it twice. The hover and the run's log say
+"confirming what the interrupted attempt already uploaded, without sending it
+again" (the card's line stays short), and its time left counts that part at the disk's pace and the rest at the pace of
 new data the earlier attempt measured (Backspace notes how far each attempt
 read). Without that note, no time left is shown until new data is sent. On later backups it follows the
 pace of the last five minutes, or of the last minute when that is slower: the engine can't tell which of the
@@ -1038,9 +1042,7 @@ check · …**; the time it gives is the whole check's, not the part being
 downloaded, for example **about 1h 5m left**. It appears once the check
 has run for a minute, at the pace measured since it started (or since
 **Resume**), counting the files checked as much as their size, since many
-small files take about as long as a few large ones. On Windows on ARM, the engine doesn't report what it downloads:
-until the first files are written, the bar moves without amounts, then shows
-the percentage written.
+small files take about as long as a few large ones.
 Restore checks don't show it; they check copies in Backspace's own folder.
 
 ## Browsing and mounting snapshots
@@ -1142,11 +1144,7 @@ each answering one question:
 Names Windows itself would change are backed up and restored as they are:
 a file named `nul` (Windows' name for its null device, which a script's
 `> nul` run by a Unix-style shell can leave behind), a name ending in a dot or
-a space (`notes.`), or a folder named `...`. Only on Windows on ARM, which
-still uses the official backup engine, is a file named `nul` saved as the
-device, without its contents: the backup ends with a warning naming each
-such file, and a restore check lists it as failed. Rename it, for example to
-`nul.txt`, and the next backup saves it.
+a space (`notes.`), or a folder named `...`.
 
 A backup's checks are a list in **Edit → Schedule → Checks**: one entry per
 check, each with its own frequency (after each backup, daily, weekly, monthly
@@ -1331,6 +1329,11 @@ drive is back and backed up to.
   when a backup stops pinging. Settings says in green that the key works, or
   in red what is wrong with it. Removing a backup removes its check too; a
   check you linked yourself is kept.
+  A ping that can't get through for want of a network (right after the
+  computer wakes, say) or because Healthchecks.io is itself in trouble is
+  sent again after 5, 20 and 60 seconds, then once a minute for up to a day
+  until it gets through, unless a newer ping of the same check goes first.
+  None of this holds back the backup's own notification.
 
 ## Removing a backup
 

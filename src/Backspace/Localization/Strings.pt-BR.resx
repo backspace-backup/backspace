@@ -5973,8 +5973,8 @@
   <data name="Shown_BackupLiveProgress_ChangedFilesBackedUp" xml:space="preserve">
     <value>{0} arquivos alterados com backup feito</value>
   </data>
-  <data name="Shown_BackupLiveProgress_ReadingAgainWhatWasAlready" xml:space="preserve">
-    <value>relendo o que já estava armazenado</value>
+  <data name="Shown_BackupLiveProgress_ConfirmingWhatTheInterrupted" xml:space="preserve">
+    <value>confirmando o que a tentativa interrompida já enviou, sem enviar de novo</value>
   </data>
   <data name="Shown_BackupLiveProgress_N1FileOrFolderCouldnt" xml:space="preserve">
     <value>1 arquivo ou pasta não pôde ser lido: {0} ({1}). O resto do backup foi salvo.</value>

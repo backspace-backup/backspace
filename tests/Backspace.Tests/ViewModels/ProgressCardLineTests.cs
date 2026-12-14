@@ -1,3 +1,4 @@
+using Backspace.Services;
 using Backspace.ViewModels;
 using Xunit;
 
@@ -26,4 +27,17 @@ public sealed class ProgressCardLineTests
     // ...but not the time left, nor a count that only looks like a time.
     [InlineData("Backing up · 10 of 20 files checked (1 of 2 GB) · about 10m left", "10 of 20 files checked · about 10m left")]
     public void Other_lines(string detail, string expected) => Assert.Equal(expected, BackupCardViewModel.CardLine(detail));
+
+    /// <summary>U396 (owner, 14 December 2026): what a resumed first backup
+    /// is doing stays on hover and in the log; the card's line is the one
+    /// settled in U315.</summary>
+    [Fact]
+    public void A_resumed_first_backup_says_what_it_confirms_on_hover_only()
+    {
+        var detail = "Backing up · 8.0 of ~151 GB · 5.0 MB of new data uploaded · " + BackupLiveProgress.RereadingText + " · about 11h left";
+        Assert.Equal("8.0 of ~151 GB · about 11h left", BackupCardViewModel.CardLine(detail));
+        using var card = new BackupCardViewModel(new Backspace.Models.Backup { Name = "C" }, showActions: false, showProgress: false) { ProgressDetail = detail };
+        Assert.Contains("\n" + BackupLiveProgress.RereadingText + "\n", card.ProgressTooltip);
+        Assert.DoesNotContain("reading again", BackupLiveProgress.RereadingText);
+    }
 }

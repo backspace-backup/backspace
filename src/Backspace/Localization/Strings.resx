@@ -5973,8 +5973,8 @@
   <data name="Shown_BackupLiveProgress_ChangedFilesBackedUp" xml:space="preserve">
     <value>{0} changed files backed up</value>
   </data>
-  <data name="Shown_BackupLiveProgress_ReadingAgainWhatWasAlready" xml:space="preserve">
-    <value>reading again what was already stored</value>
+  <data name="Shown_BackupLiveProgress_ConfirmingWhatTheInterrupted" xml:space="preserve">
+    <value>confirming what the interrupted attempt already uploaded, without sending it again</value>
   </data>
   <data name="Shown_BackupLiveProgress_N1FileOrFolderCouldnt" xml:space="preserve">
     <value>1 file or folder couldn't be read: {0} ({1}). The rest of the backup is saved.</value>

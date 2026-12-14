@@ -438,16 +438,45 @@ public sealed class HealthcheckService
     /// final one, it would show the backup as running.</summary>
     internal static TimeSpan[] PingRetryDelays = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(60)];
 
+    /// <summary>After those, a final ping still unsent for want of a network
+    /// (or because Healthchecks.io was itself down) is tried once a minute
+    /// for up to a day, in the background, until it goes through or a newer
+    /// ping of the same check replaces it (U399, owner, 14 December 2026: no
+    /// alarm about a backup that ran). Late, Healthchecks.io may already have
+    /// said the check was down; it then says it is up again.</summary>
+    internal static TimeSpan LateRetryEvery = TimeSpan.FromMinutes(1);
+    internal static TimeSpan LateRetryFor = TimeSpan.FromDays(1);
+
+    /// <summary>The newest final ping of each check: an older one still
+    /// waiting is never sent after it.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _latestPing = new(StringComparer.OrdinalIgnoreCase);
+
     private async Task<bool> PingAgainAsync(string pingUuid, string suffix, string? body, CancellationToken ct)
     {
+        var generation = _latestPing.AddOrUpdate(pingUuid, 1, (_, g) => g + 1);
+        bool Superseded() => _latestPing.TryGetValue(pingUuid, out var latest) && latest != generation;
         var (sent, unreachable) = await SendPingAsync(pingUuid, suffix, body, ct).ConfigureAwait(false);
         foreach (var delay in PingRetryDelays)
         {
             // Refused by the server: sending it again won't help.
             if (sent || !unreachable) break;
             await Task.Delay(delay, ct).ConfigureAwait(false);
+            if (Superseded()) return false;
             (sent, unreachable) = await SendPingAsync(pingUuid, suffix, body, ct).ConfigureAwait(false);
         }
+        if (!sent && unreachable && !ct.IsCancellationRequested)
+            _ = Task.Run(async () =>
+            {
+                var until = DateTime.UtcNow + LateRetryFor;
+                while (DateTime.UtcNow < until)
+                {
+                    await Task.Delay(LateRetryEvery).ConfigureAwait(false);
+                    if (Superseded()) return;
+                    var (late, again) = await SendPingAsync(pingUuid, suffix, body, CancellationToken.None).ConfigureAwait(false);
+                    if (late) { _log.Information("Healthchecks.io ping {Suffix} for check …{UuidTail} sent late, once it could be reached", string.IsNullOrEmpty(suffix) ? "/success" : suffix, TailOfId(pingUuid)); return; }
+                    if (!again) return;
+                }
+            });
         return sent;
     }
 
@@ -477,7 +506,11 @@ public sealed class HealthcheckService
             if (!resp.IsSuccessStatusCode)
             {
                 _log.Warning("Healthchecks ping {Suffix} rejected for check …{UuidTail}: HTTP {Status}", suffix, TailOfId(pingUuid), (int)resp.StatusCode);
-                return (false, false);
+                // Healthchecks.io itself in trouble (5xx), busy (429) or slow
+                // (408): sent again like a ping without network. Any other
+                // refusal (a wrong check, 404) would be refused again.
+                var code = (int)resp.StatusCode;
+                return (false, code >= 500 || code is 408 or 429);
             }
             _log.Debug("Healthchecks.io ping {Suffix} for check (uuid …{UuidTail}): HTTP {Status}",
                 string.IsNullOrEmpty(suffix) ? "/success" : suffix, TailOfId(pingUuid), (int)resp.StatusCode);

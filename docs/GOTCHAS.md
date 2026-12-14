@@ -198,7 +198,7 @@ restart, is recorded separately in the Review desk.
 
 Build downloads use the versions in `src/Backspace/engine-versions.json`.
 The current pins are restic 0.19.1 and rclone 1.74.1; restic is Backspace's
-build of 0.19.1 with ten patches on every system (Windows on ARM64 runs
+build of 0.19.1 with nine patches on every system (Windows on ARM64 runs
 the x64 build, emulated) (`resticBackspace`, [engine/restic/README.md](../engine/restic/README.md)): an
 upgrade rebases the patches and builds a new one. Do not replace
 those tags with `latest`: a successful backup alone does not establish
@@ -216,7 +216,7 @@ Since U175 Backspace reads restic's output itself, so a restic upgrade must
 also pass `ResticRunnerTests`, `DirectBackupTests` and
 `DirectReadAndRestoreTests` with the new binary:
 the JSON messages (`status`, `summary`, `error`, `exit_error` with its
-`errno`), the exit codes (3, 10, 11, 12, 13, 130), the "signal interrupt
+`errno`), the exit codes (3, 10, 11, 12, 13, 14, 130), the "signal interrupt
 received, cleaning up" line after Ctrl+Break, and `snapshots --json <id>`
 answering a missing or unreadable snapshot with `[]` and exit code 0 (the
 remembered parent's check relies on it).
@@ -224,11 +224,12 @@ remembered parent's check relies on it).
 ### Decide on numbers, not words (U387)
 
 Whether a failed run is retried, skipped until the next run or failed is
-decided first on numbers restic gives (patches 0008 and 0009): the system's
+decided first on numbers restic gives (patch 0008): the system's
 error code in `exit_error`, printed as JSON for every command because
 Backspace sets `RESTIC_EXIT_ERROR_JSON` (`errno`: Windows error codes, errno on Linux and macOS, see
 `EngineErrorClassifier.FromSystemError`), then the exit code (10 no
-repository, 11 locked, 12 wrong password, 13 lock lost, 130 interrupted). They
+repository, 11 locked, 12 wrong password, 13 lock lost, 14 init found a
+repository or part of one, 130 interrupted). They
 reach the retries as `RunRecord.EngineExitCode`, `EngineSystemError` and
 `EngineLockLost`, and `EngineRunFailedException`. Windows words its system
 messages in the installed language when English isn't installed (Go asks for

@@ -6,6 +6,7 @@ using System.IO.Pipes;
 using System.Threading;
 using System.Threading.Tasks;
 using Backspace.Services.Platform.Windows;
+using Backspace.Tests.TestHelpers;
 using Xunit;
 
 namespace Backspace.Tests.Services;
@@ -185,6 +186,43 @@ public sealed class ServiceActivityWaitTests
             for (var i = 0; i < 100 && monitor.Current is null; i++) await Task.Delay(20);
             Assert.Equal(2, reads);
             Assert.NotNull(monitor.Current);
+        }
+        finally { BackgroundServiceActivity.WindowShown = previous; }
+    }
+
+    /// <summary>U394 (owner, 14 December 2026: "ensure perfect sync between the
+    /// service and what the app shows"): a service started by anything but this
+    /// window (Windows at startup, another window, its recovery after a crash)
+    /// is heard from the file it writes, its folder made only then included.
+    /// Nothing else wakes the monitor here: no poke, the window shown all along.</summary>
+    [Fact]
+    public async Task A_service_started_elsewhere_is_heard_from_the_file_it_writes()
+    {
+        var previous = BackgroundServiceActivity.WindowShown;
+        BackgroundServiceActivity.WindowShown = true;
+        using var workspace = new TempWorkspace("service-signal");
+        var folder = Path.Combine(workspace.Root, "service");
+        var running = 0;
+        int reads = 0;
+        using var monitor = new BackgroundServiceActivity(
+            _ => { Interlocked.Increment(ref reads); return Task.FromResult(Volatile.Read(ref running) == 1 ? Idle(1) : null); },
+            (_, _) => Task.CompletedTask,
+            async (_, _, token) => { await Task.Delay(Timeout.Infinite, token); return null; });
+        try
+        {
+            monitor.WakeOnFile(folder, "service-run-status.json");
+            monitor.StartPolling();
+            for (var i = 0; i < 100 && Volatile.Read(ref reads) == 0; i++) await Task.Delay(20);
+            await Task.Delay(200);
+            Assert.Null(monitor.Current); // no service: it waits for nothing
+            var before = Volatile.Read(ref reads);
+            Volatile.Write(ref running, 1);
+            Directory.CreateDirectory(folder);
+            await Task.Delay(100);
+            File.WriteAllText(Path.Combine(folder, "service-run-status.json"), "{}");
+            for (var i = 0; i < 250 && monitor.Current is null; i++) await Task.Delay(20);
+            Assert.NotNull(monitor.Current);
+            Assert.True(Volatile.Read(ref reads) > before);
         }
         finally { BackgroundServiceActivity.WindowShown = previous; }
     }

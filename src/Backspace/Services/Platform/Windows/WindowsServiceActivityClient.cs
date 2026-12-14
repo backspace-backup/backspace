@@ -25,6 +25,8 @@ internal static class WindowsServiceActivityClient
             if (!await RunningAsync(binding.ServiceName, token).ConfigureAwait(false)) return null;
             return binding.CanRun ? await ServiceActivity.WaitAsync(binding, known, stateOnly, token).ConfigureAwait(false) : null;
         });
+        // The service writes its run status when a run starts and ends (U394).
+        monitor.WakeOnFile(SystemService.DataDirectoryFor(root), "service-run-status.json");
         return monitor;
     }
 

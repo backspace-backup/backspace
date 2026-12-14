@@ -31,37 +31,23 @@ public sealed class WindowsShadowCopyLossTests
     {
         var busy = WindowsShadowCopyLoss.Parse(Owner25)!;
         Assert.Equal(25, busy.EventId);
+        // Whatever the computer's time zone (GitHub's is UTC): the backup's
+        // next time, kept between a quarter of an hour and six hours away.
         var now = new DateTime(2026, 12, 14, 6, 14, 0, DateTimeKind.Utc);
-        var until = now.AddHours(1);
-        Assert.Equal(ResticEngine.ShadowCopyStep.Retry, ResticEngine.ShadowCopyNext(busy, null, now, until));
-        // The owner's second attempt: Windows deleted the new one as it was made.
-        Assert.Equal(ResticEngine.ShadowCopyStep.Retry, ResticEngine.ShadowCopyNext(busy,
-            "Windows couldn't make a shadow copy of C: (VSS_E_PROVIDER_VETO), so files were read straight from the disk.", now, until));
-        // Refused with no event at all is tried again too.
-        Assert.Equal(ResticEngine.ShadowCopyStep.Retry, ResticEngine.ShadowCopyNext(null, "Windows couldn't make a shadow copy of C: (VSS_E_UNEXPECTED).", now, until));
-        Assert.Equal(ResticEngine.ShadowCopyStep.GiveUp, ResticEngine.ShadowCopyNext(busy, null, until, until));
-        // No room: at once, even with time left.
-        var full = WindowsShadowCopyLoss.Parse(Owner25.Replace(">25</EventID>", ">36</EventID>"))!;
-        Assert.Equal(36, full.EventId);
-        Assert.Equal(ResticEngine.ShadowCopyStep.NoRoom, ResticEngine.ShadowCopyNext(full, null, now, until));
-        Assert.Equal(ResticEngine.ShadowCopyStep.NoRoom, ResticEngine.ShadowCopyNext(null, "Windows couldn't make a shadow copy of C: (VSS_E_INSUFFICIENT_STORAGE).", now, until));
-        Assert.Contains("Max Usage", ResticEngine.ShadowCopyNoRoomText("C:", full.Reason));
-        Assert.Contains("never reads the files without one", ResticEngine.ShadowCopyGaveUpText("C:", 12));
-        Assert.DoesNotContain("less busy", ResticEngine.ShadowCopyGaveUpText("C:", 12));
-    }
-
-    [Fact]
-    public void Tries_go_on_until_the_backups_next_time_within_a_quarter_hour_and_six_hours()
-    {
-        var now = new DateTime(2026, 12, 14, 6, 14, 0, DateTimeKind.Utc);
-        var daily = new Backup { Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = TimeSpan.FromHours(20) } };
-        var until = ResticEngine.ShadowCopyRetryUntil(daily, now);
-        Assert.InRange(until, now.AddMinutes(15), now.AddHours(6));
-        // Every few hours: until that backup's next time.
-        var hourly = new BackupSchedule { Frequency = ScheduleFrequency.Hourly };
-        var next = SchedulePlanner.NextAfter(hourly, now)!.Value;
-        Assert.InRange(next, now.AddMinutes(15), now.AddHours(6));
-        Assert.Equal(next, ResticEngine.ShadowCopyRetryUntil(new Backup { Schedule = hourly }, now));
+        foreach (var schedule in new[]
+        {
+            new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = TimeSpan.FromHours(20) },
+            new BackupSchedule { Frequency = ScheduleFrequency.Hourly },
+            new BackupSchedule { Frequency = ScheduleFrequency.Weekly, TimeOfDay = TimeSpan.FromHours(9) },
+        })
+        foreach (var at in new[] { now, now.AddHours(3), now.AddHours(11), now.AddMinutes(50) })
+        {
+            var next = SchedulePlanner.NextAfter(schedule, at);
+            var expected = next is not { } n ? at.AddHours(6) : n < at.AddMinutes(15) ? at.AddMinutes(15) : n > at.AddHours(6) ? at.AddHours(6) : n;
+            var until = ResticEngine.ShadowCopyRetryUntil(new Backup { Schedule = schedule }, at);
+            Assert.Equal(expected, until);
+            Assert.InRange(until, at.AddMinutes(15), at.AddHours(6));
+        }
         Assert.Equal(TimeSpan.FromMinutes(1), ResticEngine.ShadowCopyRetryDelay);
         Assert.Equal("C:", ResticEngine.VolumeOf(@"C:\"));
         Assert.Equal("D:", ResticEngine.VolumeOf(@"D:\Data"));

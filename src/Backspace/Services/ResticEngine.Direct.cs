@@ -775,8 +775,6 @@ public sealed partial class ResticEngine
             Announce($"[setup] New repository created in «{destination.Name}».", lineSink);
             return;
         }
-        if (IsInterruptedInitialization(init.ExitMessage))
-            throw new EngineRepositoryInitializationException(UnfinishedSetupMessage + init.ErrorText, new IOException(init.ErrorText));
         // Created meanwhile by another program? Asked of the storage, not
         // read from restic's words (U387): use it if it opens.
         var again = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["cat", "--no-lock", "config"]) { CaptureOutput = 64 * 1024 },
@@ -784,6 +782,10 @@ public sealed partial class ResticEngine
         if (again.Cancelled) throw new OperationCanceledException(ct);
         if (again.Succeeded) { KnownRepositories.Remember(repoId, RepositoryId(again.Output), repository.Uri, ct, setting); return; }
         if (again.ExitCode == 12) throw new EngineRepositoryInitializationException(AnotherBackupMessage + again.ErrorText, new IOException(again.ErrorText));
+        // Part of a repository without its configuration (a setup cut short):
+        // told by restic's exit code 14 (patch 0008, U387), never set up again.
+        if (init.ExitCode == ResticRunner.AlreadyInitializedExitCode)
+            throw new EngineRepositoryInitializationException(UnfinishedSetupMessage + init.ErrorText, new IOException(init.ErrorText));
         throw ResticFailure("The backup engine could not create a repository at this destination.", init);
     }
 

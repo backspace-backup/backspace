@@ -1,0 +1,374 @@
+From 441750a8e51bae4d4f1b5a09af3825c85e405b16 Mon Sep 17 00:00:00 2001
+From: Backspace <noreply@backspace.invalid>
+Date: Mon, 14 Dec 2026 00:30:20 -1000
+Subject: [PATCH 1/2] main: exit codes for a lost lock and an init over a
+ repository; the system's error code in the exit error
+
+A program running restic decides on numbers, not on restic's words, which
+may change between releases or arrive in the system's language.
+
+A command whose lock on the repository could not be refreshed in time is
+cancelled to keep the repository safe. It ended with code 130, as if it had
+been interrupted (SIGINT or SIGTERM), or with code 1. It now ends with
+code 13.
+
+init over a location that already holds a repository, or part of one (its
+config, a key or a snapshot: a setup cut short, or a repository whose
+config was deleted), ended with code 1 and the words "repository already
+contains keys". It now ends with code 14 and creates nothing, as before.
+
+The JSON exit error also carries the operating system's error code
+("errno": the Windows error code on Windows, errno elsewhere) when the
+error comes from a system call. Its message is the system's text, which
+Windows gives in the language installed when English is not. A repository
+that cannot be opened keeps the system's error too, so a share that cannot
+be reached (ERROR_BAD_NETPATH) is told apart from a folder without a
+repository.
+
+With the environment variable RESTIC_EXIT_ERROR_JSON set to any value, the
+exit error is printed as JSON for every command, also without --json:
+commands whose own output is text (check, prune, unlock) still give their
+exit code and the system's error code.
+---
+ cmd/restic/exit_error_test.go          | 47 ++++++++++++++++++++++++++
+ cmd/restic/main.go                     | 41 ++++++++++++++++++++--
+ doc/075_scripting.rst                  | 15 ++++++++
+ internal/global/global.go              |  4 +--
+ internal/repository/lock.go            | 10 ++++++
+ internal/repository/lock_test.go       |  3 ++
+ internal/repository/repository.go      | 18 ++++++++--
+ internal/repository/repository_test.go |  3 ++
+ 8 files changed, 133 insertions(+), 8 deletions(-)
+ create mode 100644 cmd/restic/exit_error_test.go
+
+diff --git a/cmd/restic/exit_error_test.go b/cmd/restic/exit_error_test.go
+new file mode 100644
+index 000000000..c35e4e461
+--- /dev/null
++++ b/cmd/restic/exit_error_test.go
+@@ -0,0 +1,47 @@
++package main
++
++import (
++	"fmt"
++	"os"
++	"syscall"
++	"testing"
++
++	"github.com/restic/restic/internal/errors"
++	"github.com/restic/restic/internal/global"
++	"github.com/restic/restic/internal/repository"
++)
++
++func TestSystemErrorCode(t *testing.T) {
++	if code := systemErrorCode(nil); code != nil {
++		t.Errorf("no error has the code %d", *code)
++	}
++	if code := systemErrorCode(errors.New("plain")); code != nil {
++		t.Errorf("an error that is not from a system call has the code %d", *code)
++	}
++	wrapped := errors.Wrap(fmt.Errorf("save: %w", &os.PathError{Op: "open", Path: "x", Err: syscall.Errno(5)}), "backup")
++	if code := systemErrorCode(wrapped); code == nil || *code != 5 {
++		t.Errorf("the system's code was not found through the wrapping: %v", code)
++	}
++}
++
++func TestExitErrorAsJSON(t *testing.T) {
++	t.Setenv("RESTIC_EXIT_ERROR_JSON", "")
++	if exitErrorAsJSON(global.Options{}) {
++		t.Error("the exit error is JSON without --json")
++	}
++	if !exitErrorAsJSON(global.Options{JSON: true}) {
++		t.Error("the exit error is not JSON with --json")
++	}
++	t.Setenv("RESTIC_EXIT_ERROR_JSON", "1")
++	if !exitErrorAsJSON(global.Options{}) {
++		t.Error("the exit error is not JSON with RESTIC_EXIT_ERROR_JSON set")
++	}
++}
++
++func TestInitOverARepositoryIsItsOwnError(t *testing.T) {
++	// The wrapping init and CreateRepository add keeps the error found.
++	err := errors.Fatalf("%s", errors.Fatalf("create key in repository at x failed: %v", errors.Wrap(repository.ErrAlreadyInitialized, "list")))
++	if !errors.Is(err, repository.ErrAlreadyInitialized) {
++		t.Errorf("init over a repository is not ErrAlreadyInitialized: %v", err)
++	}
++}
+diff --git a/cmd/restic/main.go b/cmd/restic/main.go
+index 619eee642..92e1ae393 100644
+--- a/cmd/restic/main.go
++++ b/cmd/restic/main.go
+@@ -10,6 +10,7 @@ import (
+ 	"os"
+ 	"runtime"
+ 	godebug "runtime/debug"
++	"syscall"
+ 
+ 	"github.com/spf13/cobra"
+ 	"go.uber.org/automaxprocs/maxprocs"
+@@ -133,18 +134,28 @@ func tweakGoGC() {
+ 	}
+ }
+ 
+-func printExitError(globalOptions global.Options, code int, message string) {
+-	if globalOptions.JSON {
++// exitErrorAsJSON reports whether the exit error is printed as JSON: with
++// --json, or for any command when RESTIC_EXIT_ERROR_JSON is set, so a program
++// running restic reads the exit code and the system's error code of commands
++// whose own output is text.
++func exitErrorAsJSON(globalOptions global.Options) bool {
++	return globalOptions.JSON || os.Getenv("RESTIC_EXIT_ERROR_JSON") != ""
++}
++
++func printExitError(globalOptions global.Options, code int, message string, err error) {
++	if exitErrorAsJSON(globalOptions) {
+ 		type jsonExitError struct {
+ 			MessageType string `json:"message_type"` // exit_error
+ 			Code        int    `json:"code"`
+ 			Message     string `json:"message"`
++			Errno       *int   `json:"errno,omitempty"`
+ 		}
+ 
+ 		jsonS := jsonExitError{
+ 			MessageType: "exit_error",
+ 			Code:        code,
+ 			Message:     message,
++			Errno:       systemErrorCode(err),
+ 		}
+ 
+ 		err := json.NewEncoder(os.Stderr).Encode(jsonS)
+@@ -159,6 +170,26 @@ func printExitError(globalOptions global.Options, code int, message string) {
+ 	}
+ }
+ 
++// systemErrorCode is the operating system's code for the error, if it comes
++// from a system call: the Windows error code on Windows, errno elsewhere. It
++// names the error in any language; the message is the system's text.
++func systemErrorCode(err error) *int {
++	var errno syscall.Errno
++	if err == nil || !errors.As(err, &errno) || errno == 0 {
++		return nil
++	}
++	code := int(errno)
++	return &code
++}
++
++// ExitCodeLockLost: the command lost its lock on the repository (it could
++// not refresh the lock in time) and stopped to keep the repository safe.
++const ExitCodeLockLost = 13
++
++// ExitCodeAlreadyInitialized: init found a repository, or part of one (its
++// config, a key or a snapshot), at the location and created nothing.
++const ExitCodeAlreadyInitialized = 14
++
+ func main() {
+ 	tweakGoGC()
+ 	// install custom global logger into a buffer, if an error occurs
+@@ -222,6 +253,8 @@ func main() {
+ 	switch {
+ 	case err == nil:
+ 		exitCode = 0
++	case repository.LockLost():
++		exitCode = ExitCodeLockLost
+ 	case err == ErrInvalidSourceData:
+ 		exitCode = 3
+ 	case errors.Is(err, ErrFailedToRemoveOneOrMoreSnapshots):
+@@ -232,6 +265,8 @@ func main() {
+ 		exitCode = 11
+ 	case errors.Is(err, repository.ErrNoKeyFound):
+ 		exitCode = 12
++	case errors.Is(err, repository.ErrAlreadyInitialized):
++		exitCode = ExitCodeAlreadyInitialized
+ 	case errors.Is(err, context.Canceled):
+ 		exitCode = 130
+ 	default:
+@@ -239,7 +274,7 @@ func main() {
+ 	}
+ 
+ 	if exitCode != 0 {
+-		printExitError(globalOptions, exitCode, exitMessage)
++		printExitError(globalOptions, exitCode, exitMessage, err)
+ 	}
+ 	Exit(exitCode)
+ }
+diff --git a/doc/075_scripting.rst b/doc/075_scripting.rst
+index 70bde985e..e79214748 100644
+--- a/doc/075_scripting.rst
++++ b/doc/075_scripting.rst
+@@ -167,6 +167,12 @@ a more specific description.
+ +-----+----------------------------------------------------+
+ | 12  | Wrong password (since restic 0.17.1)               |
+ +-----+----------------------------------------------------+
++| 13  | The lock on the repository could not be refreshed  |
++|     | in time, so the command stopped                    |
+++-----+----------------------------------------------------+
++| 14  | init found a repository, or part of one (its   |
++|     | config, a key or a snapshot), and created nothing  |
+++-----+----------------------------------------------------+
+ | 130 | Command was cancelled (e.g. SIGINT or SIGTERM)     |
+ +-----+----------------------------------------------------+
+ 
+@@ -206,6 +212,15 @@ It will hold the error message and the exit code.
+ +------------------+-----------------------------+--------+
+ | ``message``      | Error message               | string |
+ +------------------+-----------------------------+--------+
++| ``errno``        | The system's error code, if | int    |
++|                  | a system call failed        |        |
++|                  | (optional)                  |        |
+++------------------+-----------------------------+--------+
++
++With the environment variable ``RESTIC_EXIT_ERROR_JSON`` set to any value,
++the exit error is printed this way for every command, also without ``--json``:
++a program running a command whose output is text still reads the exit code
++and the system's error code.
+ 
+ Output formats
+ --------------
+diff --git a/internal/global/global.go b/internal/global/global.go
+index 305d33a76..280a3b1a6 100644
+--- a/internal/global/global.go
++++ b/internal/global/global.go
+@@ -342,7 +342,7 @@ func hasRepositoryConfig(ctx context.Context, be backend.Backend, repo string, g
+ 	fi, err := be.Stat(ctx, backend.Handle{Type: restic.ConfigFile})
+ 	if be.IsNotExist(err) {
+ 		//nolint:staticcheck // capitalized error string is intentional
+-		return fmt.Errorf("Fatal: %w: unable to open config file: %v\nIs there a repository at the following location?\n%v", ErrNoRepository, err, location.StripPassword(gopts.Backends, repo))
++		return fmt.Errorf("Fatal: %w: unable to open config file: %w\nIs there a repository at the following location?\n%v", ErrNoRepository, err, location.StripPassword(gopts.Backends, repo))
+ 	}
+ 	if err != nil {
+ 		return errors.Fatalf("unable to open config file: %v\n%v", err, location.StripPassword(gopts.Backends, repo))
+@@ -575,7 +575,7 @@ func createOrOpenBackend(ctx context.Context, scheme string, cfg interface{}, rt
+ 
+ 	if errors.Is(err, backend.ErrNoRepository) {
+ 		//nolint:staticcheck // capitalized error string is intentional
+-		return nil, fmt.Errorf("Fatal: %w at %v: %v", ErrNoRepository, location.StripPassword(gopts.Backends, s), err)
++		return nil, fmt.Errorf("Fatal: %w at %v: %w", ErrNoRepository, location.StripPassword(gopts.Backends, s), err)
+ 	}
+ 	if err != nil {
+ 		if create {
+diff --git a/internal/repository/lock.go b/internal/repository/lock.go
+index a50195233..851c10e39 100644
+--- a/internal/repository/lock.go
++++ b/internal/repository/lock.go
+@@ -28,6 +28,14 @@ type locker struct {
+ 
+ const defaultRefreshInterval = 5 * time.Minute
+ 
++// lockLost records that a lock held by this process could not be refreshed
++// before it became stale. The lock's context is then cancelled to keep the
++// repository safe, and the command ends with ExitCodeLockLost.
++var lockLost atomic.Bool
++
++// LockLost reports whether this process lost a lock on the repository.
++func LockLost() bool { return lockLost.Load() }
++
+ var lockerInst = &locker{
+ 	retrySleepStart: 5 * time.Second,
+ 	retrySleepMax:   60 * time.Second,
+@@ -236,6 +244,7 @@ func (l *locker) monitorLockRefresh(ctx context.Context, lockInfo *lockContext,
+ 				continue
+ 			}
+ 
++			lockLost.Store(true)
+ 			logger("Fatal: failed to refresh lock in time\n")
+ 			return
+ 		}
+@@ -253,6 +262,7 @@ func tryRefreshStaleLock(ctx context.Context, be backend.Backend, lock *restic.L
+ 	err := lock.RefreshStaleLock(ctx)
+ 	if err != nil {
+ 		logger("failed to refresh stale lock: %v\n", err)
++		lockLost.Store(true)
+ 		// cancel context while the backend is still frozen to prevent accidental modifications
+ 		cancel()
+ 		return false
+diff --git a/internal/repository/lock_test.go b/internal/repository/lock_test.go
+index c31221e42..6bc43a33a 100644
+--- a/internal/repository/lock_test.go
++++ b/internal/repository/lock_test.go
+@@ -120,6 +120,9 @@ func TestLockFailedRefresh(t *testing.T) {
+ 	case <-time.After(time.Second):
+ 		t.Fatal("failed lock refresh did not cause context cancellation")
+ 	}
++	if !LockLost() {
++		t.Error("a lock that could not be refreshed was not reported as lost")
++	}
+ 	// Unlock should not crash
+ 	lock.Unlock()
+ }
+diff --git a/internal/repository/repository.go b/internal/repository/repository.go
+index b5e6d2f3b..3907edc8a 100644
+--- a/internal/repository/repository.go
++++ b/internal/repository/repository.go
+@@ -878,6 +878,18 @@ func (r *Repository) SearchKey(ctx context.Context, password string, maxKeys int
+ 
+ // Init creates a new master key with the supplied password, initializes and
+ // saves the repository config.
++// ErrAlreadyInitialized is returned by Init when the location already holds a
++// repository or part of one (its config, a key or a snapshot), so a new one is
++// not created over it.
++var ErrAlreadyInitialized = errors.New("repository already initialized")
++
++type alreadyInitializedError struct{ msg string }
++
++func (e *alreadyInitializedError) Error() string        { return e.msg }
++func (e *alreadyInitializedError) Is(target error) bool { return target == ErrAlreadyInitialized }
++
++func alreadyInitialized(msg string) error { return &alreadyInitializedError{msg: msg} }
++
+ func (r *Repository) Init(ctx context.Context, version uint, password string, chunkerPolynomial *chunker.Pol) error {
+ 	if version > restic.MaxRepoVersion {
+ 		return fmt.Errorf("repository version %v too high", version)
+@@ -892,13 +904,13 @@ func (r *Repository) Init(ctx context.Context, version uint, password string, ch
+ 		return err
+ 	}
+ 	if err == nil {
+-		return errors.New("repository master key and config already initialized")
++		return alreadyInitialized("repository master key and config already initialized")
+ 	}
+ 	// double check to make sure that a repository is not accidentally reinitialized
+ 	// if the backend somehow fails to stat the config file. An initialized repository
+ 	// must always contain at least one key file.
+ 	if err := r.List(ctx, restic.KeyFile, func(_ restic.ID, _ int64) error {
+-		return errors.New("repository already contains keys")
++		return alreadyInitialized("repository already contains keys")
+ 	}); err != nil {
+ 		return err
+ 	}
+@@ -907,7 +919,7 @@ func (r *Repository) Init(ctx context.Context, version uint, password string, ch
+ 	// config and key files are removed first and therefore the check would not detect
+ 	// the old repository.
+ 	if err := r.List(ctx, restic.SnapshotFile, func(_ restic.ID, _ int64) error {
+-		return errors.New("repository already contains snapshots")
++		return alreadyInitialized("repository already contains snapshots")
+ 	}); err != nil {
+ 		return err
+ 	}
+diff --git a/internal/repository/repository_test.go b/internal/repository/repository_test.go
+index 5e0e04376..be2fbbff7 100644
+--- a/internal/repository/repository_test.go
++++ b/internal/repository/repository_test.go
+@@ -493,11 +493,13 @@ func TestNoDoubleInit(t *testing.T) {
+ 	pol := r.Config().ChunkerPolynomial
+ 	err = repo.Init(context.TODO(), r.Config().Version, rtest.TestPassword, &pol)
+ 	rtest.Assert(t, strings.Contains(err.Error(), "repository master key and config already initialized"), "expected config exist error, got %q", err)
++	rtest.Assert(t, errors.Is(err, repository.ErrAlreadyInitialized), "init over a repository is not ErrAlreadyInitialized: %v", err)
+ 
+ 	// must also prevent init if only keys exist
+ 	rtest.OK(t, be.Remove(context.TODO(), backend.Handle{Type: backend.ConfigFile}))
+ 	err = repo.Init(context.TODO(), r.Config().Version, rtest.TestPassword, &pol)
+ 	rtest.Assert(t, strings.Contains(err.Error(), "repository already contains keys"), "expected already contains keys error, got %q", err)
++	rtest.Assert(t, errors.Is(err, repository.ErrAlreadyInitialized), "init over keys is not ErrAlreadyInitialized: %v", err)
+ 
+ 	// must also prevent init if a snapshot exists and keys were deleted
+ 	var data [32]byte
+@@ -508,6 +510,7 @@ func TestNoDoubleInit(t *testing.T) {
+ 	}))
+ 	err = repo.Init(context.TODO(), r.Config().Version, rtest.TestPassword, &pol)
+ 	rtest.Assert(t, strings.Contains(err.Error(), "repository already contains snapshots"), "expected already contains snapshots error, got %q", err)
++	rtest.Assert(t, errors.Is(err, repository.ErrAlreadyInitialized), "init over a snapshot is not ErrAlreadyInitialized: %v", err)
+ }
+ 
+ func TestSaveBlobAsync(t *testing.T) {
+-- 
+2.50.1.windows.1
+

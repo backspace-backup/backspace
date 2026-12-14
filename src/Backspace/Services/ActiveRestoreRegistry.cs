@@ -254,8 +254,7 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
     /// so it shows as downloading rather than 0% (U357).</summary>
     public bool IsDownloadingFirstData => IsRunning && !IsPaused && !TransferFinished && TotalBytes > 0 && BytesRestored == 0 && RestoredCount == 0;
     /// <summary>Read from the destination so far by the current restic run,
-    /// and in all (restic patch 0006, U357). 0 when restic does not say: the
-    /// official restic on Windows on ARM.</summary>
+    /// and in all (restic patch 0006, U357). 0 until restic first says.</summary>
     public long BytesDownloaded { get; private set; }
     public long DownloadTotal { get; private set; }
     /// <summary>Bytes per second over the last few seconds; 0 until known.</summary>
