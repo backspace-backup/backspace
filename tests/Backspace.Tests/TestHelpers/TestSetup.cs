@@ -43,6 +43,9 @@ internal static class TestSetup
         // as before "Keep logs for" applied to run logs (U390). The retention
         // tests set their own days.
         LogStore.RetentionDaysForTests = 36500;
+        // A healthcheck ping without network is sent again after a minute and
+        // more (U399); tests that reach no server don't wait for it.
+        HealthcheckService.PingRetryDelays = [TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)];
 
         // Make window.Close() actually CLOSE in tests. The defaults
         // (ShowTrayIcon + MinimizeToTrayOnClose both true) route
