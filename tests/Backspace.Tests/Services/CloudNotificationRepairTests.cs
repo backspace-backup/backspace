@@ -639,6 +639,51 @@ public sealed class CloudNotificationRepairTests
         Assert.False(BackupOrchestrator.IsTolerableShareFailure(new IOException("permission denied", unchecked((int)0x80070005))));
     }
 
+    /// <summary>U399 (a second laptop, 11 to 13 December 2026: pings failed
+    /// with "unreachable network" right after it woke): a final ping that
+    /// can't reach the network is sent again; one the server refuses is not;
+    /// the start ping is never sent again (late, it would show a run going on).</summary>
+    [Fact]
+    public async Task A_final_ping_without_network_is_sent_again_a_refused_one_and_the_start_ping_are_not()
+    {
+        var delays = HealthcheckService.PingRetryDelays;
+        HealthcheckService.PingRetryDelays = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        try
+        {
+            using var setup = new Setup();
+            const string uuid = "11111111-2222-3333-4444-555555555555";
+            var calls = 0;
+            Func<int, HttpResponseMessage> answer = _ => Json("OK");
+            using var client = new HttpClient(new Handler((request, ct) =>
+            {
+                var n = ++calls;
+                return Task.FromResult(answer(n));
+            }));
+            var hc = new HealthcheckService(setup.Config, setup.Secrets, client);
+
+            // No network for the first two tries: the third goes through.
+            answer = n => n <= 2 ? throw new HttpRequestException("A socket operation was attempted to an unreachable network.") : Json("OK");
+            Assert.True(await hc.PingSuccessAsync(uuid, "done", default));
+            Assert.Equal(3, calls);
+
+            // Still no network after every try: false after four.
+            calls = 0; answer = _ => throw new HttpRequestException("unreachable");
+            Assert.False(await hc.PingFailureAsync(uuid, "failed", default));
+            Assert.Equal(4, calls);
+
+            // Refused by the server: once.
+            calls = 0; answer = _ => Json("not found", 404);
+            Assert.False(await hc.PingSuccessAsync(uuid, "done", default));
+            Assert.Equal(1, calls);
+
+            // The start ping: once, even without network.
+            calls = 0; answer = _ => throw new HttpRequestException("unreachable");
+            Assert.False(await hc.PingStartAsync(uuid, default));
+            Assert.Equal(1, calls);
+        }
+        finally { HealthcheckService.PingRetryDelays = delays; }
+    }
+
     private static Destination Cloud(string id, string token) => new() { Id = id, Kind = DestinationKind.DropboxAppScoped, OAuthTokenRef = token };
     private static string Token(string access, int days) => $"{{\"access_token\":\"{access}\",\"refresh_token\":\"fake-refresh\",\"expiry\":\"2030-01-{days + 1:00}T00:00:00Z\"}}";
     private static HttpResponseMessage Json(string body, int status = 200) => new((HttpStatusCode)status) { Content = new StringContent(body) };

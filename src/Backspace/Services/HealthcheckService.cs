@@ -426,12 +426,37 @@ public sealed class HealthcheckService
         PingAsync(pingUuid, "/start", null, ct);
 
     public Task<bool> PingSuccessAsync(string pingUuid, string body, CancellationToken ct) =>
-        PingAsync(pingUuid, "", body, ct);
+        PingAgainAsync(pingUuid, "", body, ct);
 
     public Task<bool> PingFailureAsync(string pingUuid, string body, CancellationToken ct) =>
-        PingAsync(pingUuid, "/fail", body, ct);
+        PingAgainAsync(pingUuid, "/fail", body, ct);
+
+    /// <summary>Waits before the final ping is sent again when the network
+    /// could not be reached (U399: a laptop just awake has no network for a
+    /// moment, and a lost success ping left Healthchecks.io reporting the
+    /// backup as down). The start ping isn't sent again: arriving after the
+    /// final one, it would show the backup as running.</summary>
+    internal static TimeSpan[] PingRetryDelays = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(60)];
+
+    private async Task<bool> PingAgainAsync(string pingUuid, string suffix, string? body, CancellationToken ct)
+    {
+        var (sent, unreachable) = await SendPingAsync(pingUuid, suffix, body, ct).ConfigureAwait(false);
+        foreach (var delay in PingRetryDelays)
+        {
+            // Refused by the server: sending it again won't help.
+            if (sent || !unreachable) break;
+            await Task.Delay(delay, ct).ConfigureAwait(false);
+            (sent, unreachable) = await SendPingAsync(pingUuid, suffix, body, ct).ConfigureAwait(false);
+        }
+        return sent;
+    }
 
     private async Task<bool> PingAsync(string pingUuid, string suffix, string? body, CancellationToken ct)
+        => (await SendPingAsync(pingUuid, suffix, body, ct).ConfigureAwait(false)).Sent;
+
+    /// <summary>Whether the ping went through, and if not, whether for want
+    /// of a network (rather than a refusal).</summary>
+    private async Task<(bool Sent, bool Unreachable)> SendPingAsync(string pingUuid, string suffix, string? body, CancellationToken ct)
     {
         try
         {
@@ -452,11 +477,11 @@ public sealed class HealthcheckService
             if (!resp.IsSuccessStatusCode)
             {
                 _log.Warning("Healthchecks ping {Suffix} rejected for check …{UuidTail}: HTTP {Status}", suffix, TailOfId(pingUuid), (int)resp.StatusCode);
-                return false;
+                return (false, false);
             }
             _log.Debug("Healthchecks.io ping {Suffix} for check (uuid …{UuidTail}): HTTP {Status}",
                 string.IsNullOrEmpty(suffix) ? "/success" : suffix, TailOfId(pingUuid), (int)resp.StatusCode);
-            return true;
+            return (true, false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -470,7 +495,7 @@ public sealed class HealthcheckService
             // log so the user can see why their watchdog stayed silent.
             _log.Warning(ex, "Healthchecks.io ping {Suffix} for check (uuid …{UuidTail}) failed",
                 string.IsNullOrEmpty(suffix) ? "/success" : suffix, TailOfId(pingUuid));
-            return false;
+            return (false, ex is HttpRequestException or TaskCanceledException or System.IO.IOException);
         }
     }
 
