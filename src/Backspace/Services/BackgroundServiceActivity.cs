@@ -208,5 +208,64 @@ internal sealed class BackgroundServiceActivity : IDisposable
     /// <summary>Tests: start the loop.</summary>
     internal void StartPolling() => _ = PollAsync();
 
-    public void Dispose() => _stop.Cancel();
+    /// <summary>Pokes counted so far (tests).</summary>
+    internal static long Pokes => Interlocked.Read(ref _pokes);
+
+    private FileSystemWatcher? _signal;
+
+    /// <summary>Wakes the monitor when the service writes <paramref name="fileName"/>
+    /// in <paramref name="directory"/>: its run status on Windows (written when
+    /// a run starts and ends), its socket on macOS and Linux (made when it
+    /// starts). However the service was started (Windows at startup, another
+    /// window, its own recovery after a crash), the window hears it from the
+    /// system's own file notification, without asking on a timer (U394, owner,
+    /// 14 December 2026: "ensure perfect sync between the service and what the
+    /// app shows"; U224: no polling). A folder not there yet is waited for in
+    /// its parent.</summary>
+    internal void WakeOnFile(string directory, string fileName)
+    {
+        try
+        {
+            directory = Path.TrimEndingDirectorySeparator(directory);
+            if (Directory.Exists(directory))
+            {
+                var watcher = new FileSystemWatcher(directory, fileName)
+                { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
+                watcher.Created += (_, _) => Poke();
+                watcher.Changed += (_, _) => Poke();
+                watcher.Deleted += (_, _) => Poke();
+                watcher.Renamed += (_, _) => Poke();
+                watcher.EnableRaisingEvents = true;
+                Swap(watcher);
+                return;
+            }
+            if (Path.GetDirectoryName(directory) is not { Length: > 0 } parent || !Directory.Exists(parent)) return;
+            var waiting = new FileSystemWatcher(parent, Path.GetFileName(directory)) { NotifyFilter = NotifyFilters.DirectoryName };
+            waiting.Created += (_, _) => { WakeOnFile(directory, fileName); Poke(); };
+            waiting.Renamed += (_, _) => { WakeOnFile(directory, fileName); Poke(); };
+            waiting.EnableRaisingEvents = true;
+            Swap(waiting);
+            // Made between the look and the watch: not missed.
+            if (Directory.Exists(directory)) WakeOnFile(directory, fileName);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            // Without the notification the monitor works as before: showing
+            // the window, or a run Backspace starts, asks the service.
+            AppLogger.For(nameof(BackgroundServiceActivity)).Information(ex, "Can't watch {Directory} for the background service", directory);
+        }
+    }
+
+    private void Swap(FileSystemWatcher next)
+    {
+        var previous = Interlocked.Exchange(ref _signal, next);
+        if (previous is not null && !ReferenceEquals(previous, next)) { previous.EnableRaisingEvents = false; previous.Dispose(); }
+        if (_stop.IsCancellationRequested) next.Dispose();
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        Interlocked.Exchange(ref _signal, null)?.Dispose();
+    }
 }

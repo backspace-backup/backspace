@@ -1754,11 +1754,6 @@ public sealed partial class ResticEngine : IBackupEngine
         "This folder already holds another backup, made by another copy of Backspace or another program. " +
         "Backspace leaves it untouched. Choose an empty folder for this backup, or a new subfolder of this one. Details: ";
 
-    /// <summary>restic's closing message for an init that found keys without
-    /// a configuration (its exit_error message).</summary>
-    internal static bool IsInterruptedInitialization(string? exitMessage)
-        => exitMessage?.EndsWith(": repository already contains keys", StringComparison.Ordinal) == true;
-
     /// <summary>The options every restic command gets for this repository
     /// (backup, restore, check, prune, stats, forget, snapshots, init): the
     /// backup's bandwidth limits and, for a repository without a password,

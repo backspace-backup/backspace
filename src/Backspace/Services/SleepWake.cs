@@ -38,6 +38,10 @@ internal static class SleepWake
     private static TimeSpan DefaultStandby(DateTime fromUtc, DateTime toUtc)
         => OperatingSystem.IsWindows() ? WindowsModernStandby.Between(fromUtc, toUtc) : TimeSpan.Zero;
 
+    /// <summary>The shortest attempt after which Windows' log of Modern
+    /// Standby is read.</summary>
+    internal static readonly TimeSpan StandbyWorthAsking = TimeSpan.FromMinutes(2);
+
     /// <summary>A moment, to ask later whether the computer slept since.</summary>
     internal readonly record struct Mark(TimeSpan Asleep, DateTime AtUtc);
 
@@ -49,7 +53,11 @@ internal static class SleepWake
     internal static TimeSpan SleptSince(Mark mark)
     {
         var slept = Asleep() - mark.Asleep;
-        var standby = Standby(mark.AtUtc, DateTime.UtcNow);
+        // The log is asked only after an attempt long enough for standby to
+        // matter (U398, owner, 14 December 2026: no unnecessary overhead):
+        // most attempts take a few minutes and never ask it.
+        var now = DateTime.UtcNow;
+        var standby = now - mark.AtUtc >= StandbyWorthAsking ? Standby(mark.AtUtc, now) : TimeSpan.Zero;
         if (standby > slept) slept = standby;
         // The two clocks tick at slightly different moments: a few seconds
         // is noise, not sleep.

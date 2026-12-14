@@ -502,7 +502,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.Equal(53, error.SystemError); // ERROR_BAD_NETPATH
         Assert.Empty(rig.Ran("init"));
         Assert.Empty(rig.Ran("backup"));
-        // A check, whose own output is text, gives the same numbers (patch 0009).
+        // A check, whose own output is text, gives the same numbers (patch 0008).
         var check = await ResticRunner.RunAsync(new ResticCommand(AppPaths.ResticBinary, rig.Repository, ["check"]), null, null, CancellationToken.None);
         Assert.Equal((10, 53), (check.ExitCode, check.SystemError));
         // Skipped for now, with its reason, even when the words aren't English.
@@ -513,19 +513,22 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
     }
 
     /// <summary>A repository whose setup stopped halfway (keys written, no
-    /// config) stops the backup instead of a second setup. restic says so only
-    /// in words; this test runs the bundled restic so a changed wording fails
-    /// here before it reaches anyone (U387).</summary>
+    /// config) stops the backup instead of a second setup. Backspace's restic
+    /// tells it by exit code 14 (patch 0008, U387), not in words; this test runs
+    /// the bundled restic, and a second init the way Backspace runs it.</summary>
     [Fact]
     public async Task An_unfinished_repository_setup_is_recognised_from_the_bundled_restic()
     {
         await using var rig = new Rig("unfinished");
         Assert.True((await rig.ResticAsync("init")).Succeeded);
         File.Delete(Path.Combine(rig.Destination.PathOrSubpath, "config"));
+        var keys = Directory.GetFiles(Path.Combine(rig.Destination.PathOrSubpath, "keys"));
         var error = await Assert.ThrowsAsync<EngineRepositoryInitializationException>(() => rig.BackUpAsync());
         Assert.StartsWith(ResticEngine.UnfinishedSetupMessage, error.Message);
-        Assert.Single(rig.Ran("init"));
+        Assert.Equal(ResticRunner.AlreadyInitializedExitCode, Assert.Single(rig.Ran("init")).Result.ExitCode);
         Assert.Empty(rig.Ran("backup"));
+        Assert.Equal(keys, Directory.GetFiles(Path.Combine(rig.Destination.PathOrSubpath, "keys")));
+        Assert.False(File.Exists(Path.Combine(rig.Destination.PathOrSubpath, "config")));
     }
 
     /// <summary>Exit code 11 and the lock rule: a live lock held by another

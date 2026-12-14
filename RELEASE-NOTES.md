@@ -1,6 +1,12 @@
 ## What's new in 1.11.4
 
 - **A backup never reads your files without the shadow copy it asks for.** When Windows deletes a backup's shadow copy, or can't make one, because the disk is busy, Backspace now stops reading and tries again from a new shadow copy a minute later, as often as needed until the backup's next scheduled time, without telling you. Until now it tried once more, and then read the files straight from the disk, missing those other programs had open, and the backup ended with a warning. When Windows has no room for shadow copies, the backup is skipped and says how to make room.
+- **A first backup that starts again after an interruption says what it is doing in plainer words.** While it goes over what the earlier attempt already uploaded, the hover and the run's log now say "confirming what the interrupted attempt already uploaded, without sending it again" instead of "reading again what was already stored", and the card's line no longer says it at all.
+- **A repository setup cut short is recognized by the backup engine's exit code, not its words.** Backspace's restic (0.19.1-backspace.13) ends with its own code when it finds part of a repository where a new one was to be made; nothing changes in what you see.
+- **Backspace sees the background service's backups however the service was started.** The window now hears from Windows (or macOS and Linux) when the service writes its status, so a backup it starts at Windows startup, or after recovering from a crash, shows on its card and in the tray icon at once, without the window asking on a timer.
+- **Healthchecks.io gets your backup's result even when the network comes back late.** A ping that can't get through, or that Healthchecks.io answers with a server error, is sent again once a minute for up to a day, so it no longer says a backup that ran is down. The backup's own notification is no longer held back while the ping is retried.
+- **Less work after each backup on Windows:** Windows' record of Modern Standby is read only after an attempt of more than two minutes, not after every one.
+- **Windows on ARM:** Backspace runs there as the x64 program, under Windows' own emulation. The guide no longer says such computers use a different backup engine: they have used Backspace's own since 1.11.0.
 
 ### From 1.11.3
 

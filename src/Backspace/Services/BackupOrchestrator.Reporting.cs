@@ -38,8 +38,16 @@ public sealed partial class BackupOrchestrator
         // timestamps, including edits made while this backup was running.
         backup = _config.Current.Backups.FirstOrDefault(b => b.Id == backup.Id) ?? backup;
         // Machine monitoring gets every run's terminal signal, independent
-        // of human notification caps and slow email delivery.
-        await SendHealthcheckTerminalAsync(backup, record);
+        // of human notification caps and slow email delivery. Sent beside
+        // the rest: a ping waiting for the network (U399) never holds back
+        // the notification.
+        var ping = SendHealthcheckTerminalAsync(backup, record);
+        try { await SendPersonAlertsAsync(backup, record).ConfigureAwait(false); }
+        finally { await ping.ConfigureAwait(false); }
+    }
+
+    private async Task SendPersonAlertsAsync(Backup backup, RunRecord record)
+    {
         var now = DateTime.UtcNow;
         // You stopped it yourself: nothing to tell you (U242).
         if (record.StoppedByYou || record.Interrupted) return;

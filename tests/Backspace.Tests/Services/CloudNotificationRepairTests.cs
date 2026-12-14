@@ -684,6 +684,59 @@ public sealed class CloudNotificationRepairTests
         finally { HealthcheckService.PingRetryDelays = delays; }
     }
 
+    /// <summary>U399 (owner, 14 December 2026: "won't lead to annoyances for
+    /// users where they shouldn't be worried"): Healthchecks.io's own trouble
+    /// (503) is tried again; a final ping still unsent after the quick tries
+    /// is sent once the network is back, unless a newer ping of the same
+    /// check came first.</summary>
+    [Fact]
+    public async Task A_final_ping_is_sent_late_once_it_can_be_and_never_after_a_newer_one()
+    {
+        var (delays, every) = (HealthcheckService.PingRetryDelays, HealthcheckService.LateRetryEvery);
+        HealthcheckService.PingRetryDelays = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        HealthcheckService.LateRetryEvery = TimeSpan.FromMilliseconds(50);
+        try
+        {
+            using var setup = new Setup();
+            const string uuid = "11111111-2222-3333-4444-555555555555";
+            var sent = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var calls = 0;
+            Func<int, HttpResponseMessage> answer = _ => Json("OK");
+            using var client = new HttpClient(new Handler(async (request, ct) =>
+            {
+                var n = Interlocked.Increment(ref calls);
+                var response = answer(n);
+                if (response.IsSuccessStatusCode) sent.Enqueue(request.RequestUri!.AbsolutePath + " " + await request.Content!.ReadAsStringAsync(ct));
+                return response;
+            }));
+            var hc = new HealthcheckService(setup.Config, setup.Secrets, client);
+
+            // Healthchecks.io answering 503 twice: the third try goes through.
+            answer = n => n <= 2 ? Json("busy", 503) : Json("OK");
+            Assert.True(await hc.PingSuccessAsync(uuid, "first", default));
+            Assert.Equal(3, calls);
+
+            // No network through the quick tries: unsent, then sent once it's back.
+            calls = 0; var online = false;
+            answer = _ => Volatile.Read(ref online) ? Json("OK") : throw new HttpRequestException("unreachable");
+            Assert.False(await hc.PingSuccessAsync(uuid, "late", default));
+            Volatile.Write(ref online, true);
+            for (var i = 0; i < 400 && !sent.Any(x => x.EndsWith(" late")); i++) await Task.Delay(10);
+            Assert.Contains(sent, x => x == "/" + uuid + " late");
+
+            // An older ping still waiting is dropped once a newer one is sent.
+            Volatile.Write(ref online, false);
+            Assert.False(await hc.PingFailureAsync(uuid, "older", default));
+            var newer = hc.PingSuccessAsync(uuid, "newer", default); // the newest from here on
+            Volatile.Write(ref online, true);
+            Assert.True(await newer);
+            await Task.Delay(300);
+            Assert.DoesNotContain(sent, x => x.EndsWith(" older"));
+            Assert.Contains(sent, x => x == "/" + uuid + " newer");
+        }
+        finally { HealthcheckService.PingRetryDelays = delays; HealthcheckService.LateRetryEvery = every; }
+    }
+
     private static Destination Cloud(string id, string token) => new() { Id = id, Kind = DestinationKind.DropboxAppScoped, OAuthTokenRef = token };
     private static string Token(string access, int days) => $"{{\"access_token\":\"{access}\",\"refresh_token\":\"fake-refresh\",\"expiry\":\"2030-01-{days + 1:00}T00:00:00Z\"}}";
     private static HttpResponseMessage Json(string body, int status = 200) => new((HttpStatusCode)status) { Content = new StringContent(body) };

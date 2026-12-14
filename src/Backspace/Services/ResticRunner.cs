@@ -117,6 +117,7 @@ internal static class ResticRunner
         11 => "the repository is locked",
         12 => "wrong password",
         LockLostExitCode => "the lock on the storage could not be kept",
+        AlreadyInitializedExitCode => "a repository, or part of one, is already there",
         130 => "cancelled",
         _ => "unknown exit code",
     };
@@ -124,6 +125,10 @@ internal static class ResticRunner
     /// <summary>restic lost its lock on the storage and stopped (Backspace's
     /// restic, patch 0008, U387). The official build ends with 130 or 1.</summary>
     internal const int LockLostExitCode = 13;
+
+    /// <summary>init found a repository, or part of one (its config, a key or
+    /// a snapshot), and created nothing (Backspace's restic, patch 0008, U387).</summary>
+    internal const int AlreadyInitializedExitCode = 14;
 
     /// <summary>Hears each restic started (its arguments and process number), for tests.</summary>
     internal static Action<IReadOnlyList<string>, int>? StartedForTests;
@@ -158,7 +163,7 @@ internal static class ResticRunner
         if (command.Repository.Password.Length > 0) start.Environment["RESTIC_PASSWORD"] = command.Repository.Password;
         // A positive inherited value would bring status lines to every command.
         start.Environment["RESTIC_PROGRESS_FPS"] = command.ProgressFps.ToString(CultureInfo.InvariantCulture);
-        // How restic ended, in numbers, for every command (patch 0009, U387):
+        // How restic ended, in numbers, for every command (patch 0008, U387):
         // its exit code and the system's error code, also for commands whose
         // own output is text (check, cleanup, unlock).
         start.Environment["RESTIC_EXIT_ERROR_JSON"] = "1";

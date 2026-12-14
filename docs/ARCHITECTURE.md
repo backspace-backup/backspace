@@ -1220,6 +1220,14 @@ only those files has no vault, and the first save asks for a password.
    a poke that comes while it is asking is counted, not lost, and a service
    still starting is waited for (U394: the window opened after Quit missed the
    two backups the service then caught up).
+   However the service was started (Windows at startup, another window, its
+   recovery after a crash), the loop also hears it from a file it writes,
+   through the system's file notifications, not a timer
+   (`BackgroundServiceActivity.WakeOnFile`, U394, 14 December 2026): the
+   Windows service's run status (service-run-status.json in
+   Backspace.config\service, written when a run starts and ends), the macOS and
+   Linux service's socket (made when it starts). A folder not there yet is
+   waited for in its parent.
    Background alerts are looked for when a run starts, stops or ends and when
    the session is unlocked (`SessionUnlockWatcher`). An unavailable service leaves
    the last known operation visibly unconfirmed; it never becomes a success.

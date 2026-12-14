@@ -5973,8 +5973,8 @@
   <data name="Shown_BackupLiveProgress_ChangedFilesBackedUp" xml:space="preserve">
     <value>{0} geänderte Dateien gesichert</value>
   </data>
-  <data name="Shown_BackupLiveProgress_ReadingAgainWhatWasAlready" xml:space="preserve">
-    <value>bereits Gespeichertes wird erneut gelesen</value>
+  <data name="Shown_BackupLiveProgress_ConfirmingWhatTheInterrupted" xml:space="preserve">
+    <value>Abgleich mit dem, was der unterbrochene Versuch bereits hochgeladen hat, ohne es erneut zu senden</value>
   </data>
   <data name="Shown_BackupLiveProgress_N1FileOrFolderCouldnt" xml:space="preserve">
     <value>1 Datei oder Ordner konnte nicht gelesen werden: {0} ({1}). Der Rest des Backups ist gespeichert.</value>
