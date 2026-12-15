@@ -1,4 +1,9 @@
-## What's new in 1.14.0
+## What's new in 1.14.1
+
+- **Two cloud accounts with the same email are no longer named by that email twice.** Backspace has always told Dropbox and Google Drive accounts apart by the service's own account ID, never by email. When you sign in again with another account that shares the destination's email (a personal and a work Dropbox account, say), the notice now says it is another account without repeating the same address on both sides.
+
+### From 1.14.0
+
 
 - **Restore lists what an incomplete revision lacks, and can bring it back from earlier revisions.** A revision whose backup couldn't read some files or folders now records which ones, beside how many, and Restore lists them when you choose it. Restoring such a revision, you can tick **Bring back what this revision lacks from earlier revisions** (off by default): Backspace then looks for each of those files in the revisions before it and restores the newest copy it finds, without ever replacing a file already there. Revisions made before 1.14.0 give the number only. Backspace's backup engine is now restic 0.19.1-backspace.15.
 - **A restore check you stop is recorded as stopped, not failed.**
