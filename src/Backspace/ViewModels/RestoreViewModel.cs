@@ -116,6 +116,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     /// </summary>
     partial void OnMultiSourceModeChanged(bool value)
     {
+        OnPropertyChanged(nameof(IsStepPickOneRevision));
+        OnPropertyChanged(nameof(IsStepPickRevisionPerSource));
+        OnPropertyChanged(nameof(IsScrollableInputStep));
         OnPropertyChanged(nameof(OriginalSourceTargetLabel));
         OnPropertyChanged(nameof(RestoreWhatLabel));
         OnPropertyChanged(nameof(SelectedRevisionIncomplete));
@@ -2630,6 +2633,12 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     public bool IsStepPickSource       => CurrentStep == Step.PickSource;
     public bool IsStepPickDestination  => CurrentStep == Step.PickDestination;
     public bool IsStepPickRevision     => CurrentStep == Step.PickRevision;
+    /// <summary>Picking one source's revision: its own layout, outside the
+    /// page's ScrollViewer, so the list scrolls by itself and Next stays in
+    /// view (U405).</summary>
+    public bool IsStepPickOneRevision  => CurrentStep == Step.PickRevision && !MultiSourceMode;
+    /// <summary>The summary of each source's revision, when restoring several.</summary>
+    public bool IsStepPickRevisionPerSource => CurrentStep == Step.PickRevision && MultiSourceMode;
     public bool IsStepPickFiles        => CurrentStep == Step.PickFiles;
     public bool IsStepPickTarget       => CurrentStep == Step.PickTarget;
     public bool IsStepProgress         => CurrentStep == Step.Progress;
@@ -2654,7 +2663,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     /// steps ScrollViewer's IsVisible.</summary>
     public bool IsScrollableInputStep =>
         CurrentStep is Step.PickBackup or Step.PickSource or Step.PickDestination
-                    or Step.PickRevision or Step.PickTarget or Step.Summary or Step.ItemVersions;
+                    or Step.PickTarget or Step.Summary or Step.ItemVersions
+        || IsStepPickRevisionPerSource;
 
     /// <summary>
     /// Wizard step counter. Computes the effective ordered list of
@@ -2761,6 +2771,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsStepPickSource));
         OnPropertyChanged(nameof(IsStepPickDestination));
         OnPropertyChanged(nameof(IsStepPickRevision));
+        OnPropertyChanged(nameof(IsStepPickOneRevision));
+        OnPropertyChanged(nameof(IsStepPickRevisionPerSource));
         OnPropertyChanged(nameof(IsStepPickFiles));
         OnPropertyChanged(nameof(IsStepPickTarget));
         OnPropertyChanged(nameof(IsStepProgress));
