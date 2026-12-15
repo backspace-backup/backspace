@@ -1,4 +1,4 @@
-From 280b3ba7bfb9862b7887ae20f242c5e005ef1efc Mon Sep 17 00:00:00 2001
+From c5e8b9d41e7972f657b62e12cd4977df0ad716bc Mon Sep 17 00:00:00 2001
 From: Backspace <noreply@backspace.invalid>
 Date: Mon, 14 Dec 2026 01:40:31 -1000
 Subject: [PATCH] backup: record in the snapshot which items could not be read
@@ -8,18 +8,18 @@ snapshot and exits with code 3, but nothing in the snapshot says so:
 restoring it later, nobody can tell it lacks files, or which. Count the
 errors the backup continued past, and the sources skipped because they
 could not be accessed, and store the count in the snapshot's summary as
-"errors" (omitted when zero), with the items of those errors, each once
-and at most 1000, as "error_items": "restic snapshots --json" shows
+"errors" (omitted when zero), with the items of those errors, each once,
+every one of them, as "error_items": "restic snapshots --json" shows
 which snapshots are incomplete and what they lack, so a restore can look
 for those items in an earlier snapshot.
 ---
  cmd/restic/cmd_backup.go                      |  32 ++++--
  .../cmd_backup_errors_integration_test.go     |  37 +++++++
  cmd/restic/cmd_rewrite.go                     |   4 +-
- internal/archiver/archiver.go                 |  46 ++++++++
+ internal/archiver/archiver.go                 |  42 ++++++++
  internal/archiver/archiver_errors_test.go     | 101 ++++++++++++++++++
  internal/data/snapshot.go                     |   8 ++
- 6 files changed, 218 insertions(+), 10 deletions(-)
+ 6 files changed, 214 insertions(+), 10 deletions(-)
  create mode 100644 cmd/restic/cmd_backup_errors_integration_test.go
  create mode 100644 internal/archiver/archiver_errors_test.go
 
@@ -139,30 +139,26 @@ index 976fe4f73..41f7748ca 100644
  
  	if filteredTree == *sn.Tree && newMetadata == nil && matchingSummary {
 diff --git a/internal/archiver/archiver.go b/internal/archiver/archiver.go
-index eddb84f78..aac27a9df 100644
+index eddb84f78..f6d6147c1 100644
 --- a/internal/archiver/archiver.go
 +++ b/internal/archiver/archiver.go
-@@ -54,9 +54,35 @@ type Summary struct {
+@@ -54,9 +54,31 @@ type Summary struct {
  	BackupEnd      time.Time
  	Files, Dirs    ChangeStats
  	ProcessedBytes uint64
 +	// Errors counts the errors the Error handler let the backup continue past.
 +	Errors uint
-+	// ErrorItems names the items of those errors, each once, the first
-+	// MaxErrorItems of them.
++	// ErrorItems names the items of those errors, each once, all of them:
++	// a backup that could not read something says exactly what.
 +	ErrorItems []string
 +	errorItems map[string]struct{}
  	ItemStats
  }
  
-+// MaxErrorItems is how many items of its errors a snapshot names at most.
-+const MaxErrorItems = 1000
-+
 +// addErrorItem names item among the summary's error items, unless it is
-+// already there or there are MaxErrorItems. Called with arch.mu held, or
-+// before the workers start.
++// already there. Called with arch.mu held, or before the workers start.
 +func (s *Summary) addErrorItem(item string) {
-+	if item == "" || len(s.ErrorItems) >= MaxErrorItems {
++	if item == "" {
 +		return
 +	}
 +	if _, known := s.errorItems[item]; known {
@@ -178,7 +174,7 @@ index eddb84f78..aac27a9df 100644
  // Add adds other to the current ItemStats.
  func (s *ItemStats) Add(other ItemStats) {
  	s.DataBlobs += other.DataBlobs
-@@ -207,6 +233,15 @@ func (arch *Archiver) error(item string, err error) error {
+@@ -207,6 +229,15 @@ func (arch *Archiver) error(item string, err error) error {
  	if err != errf {
  		debug.Log("item %v: error was filtered by handler, before: %q, after: %v", item, err, errf)
  	}
@@ -194,7 +190,7 @@ index eddb84f78..aac27a9df 100644
  	return errf
  }
  
-@@ -836,6 +871,11 @@ type SnapshotOptions struct {
+@@ -836,6 +867,11 @@ type SnapshotOptions struct {
  	ProgramVersion string
  	// SkipIfUnchanged omits the snapshot creation if it is identical to the parent snapshot.
  	SkipIfUnchanged bool
@@ -206,7 +202,7 @@ index eddb84f78..aac27a9df 100644
  }
  
  // loadParentTree loads a tree referenced by snapshot id. If id is null, nil is returned.
-@@ -882,6 +922,10 @@ func (arch *Archiver) stopWorkers() {
+@@ -882,6 +918,10 @@ func (arch *Archiver) stopWorkers() {
  func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts SnapshotOptions) (*data.Snapshot, restic.ID, *Summary, error) {
  	arch.summary = &Summary{
  		BackupStart: opts.BackupStart,
@@ -217,7 +213,7 @@ index eddb84f78..aac27a9df 100644
  	}
  
  	cleanTargets, err := resolveRelativeTargets(arch.FS, targets)
-@@ -978,6 +1022,8 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
+@@ -978,6 +1018,8 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
  		DataAddedPacked:     arch.summary.ItemStats.DataSizeInRepo + arch.summary.ItemStats.TreeSizeInRepo,
  		TotalFilesProcessed: arch.summary.Files.New + arch.summary.Files.Changed + arch.summary.Files.Unchanged,
  		TotalBytesProcessed: arch.summary.ProcessedBytes,
@@ -228,7 +224,7 @@ index eddb84f78..aac27a9df 100644
  	id, err := data.SaveSnapshot(ctx, arch.Repo, sn)
 diff --git a/internal/archiver/archiver_errors_test.go b/internal/archiver/archiver_errors_test.go
 new file mode 100644
-index 000000000..7627d2d07
+index 000000000..b49495e93
 --- /dev/null
 +++ b/internal/archiver/archiver_errors_test.go
 @@ -0,0 +1,101 @@
@@ -319,7 +315,7 @@ index 000000000..7627d2d07
 +	}
 +}
 +
-+// Each item is named once, and no more than MaxErrorItems are.
++// Each item is named once, and every one is named, however many.
 +func TestSummaryErrorItems(t *testing.T) {
 +	var s Summary
 +	s.addErrorItem("/a")
@@ -327,10 +323,10 @@ index 000000000..7627d2d07
 +	s.addErrorItem("/a")
 +	s.addErrorItem("")
 +	rtest.Equals(t, []string{"/a", "/b"}, s.ErrorItems)
-+	for i := 0; i < 2*MaxErrorItems; i++ {
++	for i := 0; i < 5000; i++ {
 +		s.addErrorItem(fmt.Sprintf("/f%d", i))
 +	}
-+	rtest.Equals(t, MaxErrorItems, len(s.ErrorItems))
++	rtest.Equals(t, 5002, len(s.ErrorItems))
 +	rtest.Equals(t, "/f0", s.ErrorItems[2])
 +}
 diff --git a/internal/data/snapshot.go b/internal/data/snapshot.go

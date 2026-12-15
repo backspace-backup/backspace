@@ -66,7 +66,8 @@ public readonly record struct RevisionSummary(int Number, DateTime CreatedUtc, i
     /// any computer sees it; 0 for a revision made before 1.13.0.</summary>
     public int NotRead { get; init; }
     /// <summary>Which they are, as paths in the source ("/Documents/report.docx",
-    /// "/" for the source itself), each once, at most 1000 (U403). Empty for
+    /// "/" for the source itself), each once, every one since restic
+    /// 0.19.1-backspace.16, the first 1000 before (U403). Empty for
     /// a revision made before 1.14.0.</summary>
     public IReadOnlyList<string> NotReadItems { get => _notReadItems ?? []; init => _notReadItems = value; }
     private readonly IReadOnlyList<string>? _notReadItems;
