@@ -185,12 +185,13 @@ restic now counts the errors the backup continued past, and the sources it
 skipped, and stores the count in the snapshot's summary as `errors` (left out
 when zero), with the items of those errors as `error_items`: each once, as the
 backup read them (the path on disk, or the path in the snapshot for an error
-about the repository), at most 1000. Backspace shows them on the revision in
+about the repository), every one of them (U403: since
+0.19.1-backspace.16 there is no limit). Backspace shows them on the revision in
 Restore, and can look for them in earlier revisions. `restic rewrite` compares
 summaries as a whole, since one holding a list can't be compared with `==`.
 Its tests: a file whose contents can't be read and two skipped sources give 3
 and name exactly those (the sources first), everything read gives 0 and
-neither field in the JSON; an item is named once and at most 1000 are; through
+neither field in the JSON; an item is named once and 5,000 are all named; through
 the command, a missing source among two gives 1 and names it (all fail without
 the change). Not proposed upstream yet.
 

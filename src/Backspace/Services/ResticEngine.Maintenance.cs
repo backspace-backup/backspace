@@ -266,7 +266,7 @@ public sealed partial class ResticEngine
         /// <summary>Those files and folders, each once, as the backup read
         /// them (the path on disk, or in the snapshot for an error about the
         /// repository): the summary's <c>error_items</c>, written since
-        /// 0.19.1-backspace.15, at most 1000. Empty for a snapshot made before.</summary>
+        /// 0.19.1-backspace.15 (the first 1000; every one since .16). Empty for a snapshot made before.</summary>
         public IReadOnlyList<string> ErrorItems { get; init; } = [];
     }
 
