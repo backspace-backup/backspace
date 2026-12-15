@@ -1272,6 +1272,10 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         if (string.IsNullOrWhiteSpace(originalId) || account is null || string.Equals(originalId, account.Id, StringComparison.Ordinal)) return null;
         var service = kind == DestinationKind.GoogleDrive ? "Google" : "Dropbox";
         static string Named(string? email) => string.IsNullOrWhiteSpace(email) ? "" : " (" + email + ")";
+        // The account is told by its id, never its email: Dropbox lets several
+        // accounts share one email (U404), and then naming it twice says nothing.
+        if (string.Equals(account.Email?.Trim(), originalEmail?.Trim(), StringComparison.OrdinalIgnoreCase))
+            return Tr.Format("Code_DestinationEditor_ThisIsAnotherAccountThan", service, "", "");
         return Tr.Format("Code_DestinationEditor_ThisIsAnotherAccountThan", service, Named(account.Email), Named(originalEmail));
     }
 
