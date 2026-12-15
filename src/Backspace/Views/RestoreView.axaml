@@ -70,6 +70,12 @@
     <Style Selector="Button.picker-row-button:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTintHover}"/>
     </Style>
+    <!-- U405: compact revision rows that show they can be clicked. -->
+    <Style Selector="ListBox.revision-list > ListBoxItem">
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTint}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.Accent}"/>
@@ -295,11 +301,8 @@
                entirely. The Next button advances straight to
                PickTarget (file picking is bypassed for multi-source).
         -->
-        <StackPanel IsVisible="{Binding IsStepPickRevision}" Spacing="16">
+        <StackPanel IsVisible="{Binding IsStepPickRevisionPerSource}" Spacing="16">
           <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-            <TextBlock Grid.Column="0" Classes="section-title"
-                       Text="{l:Tr RestoreView_GoBackToWhen}"
-                       IsVisible="{Binding !MultiSourceMode}"/>
             <TextBlock Grid.Column="0" Classes="section-title"
                        Text="{l:Tr RestoreView_PickARevisionPerSource}"
                        IsVisible="{Binding MultiSourceMode}"/>
@@ -329,73 +332,7 @@
                check the dates before committing. -->
           <TextBlock Classes="body" Foreground="{DynamicResource BS.Brush.FgSecondary}"
                      TextWrapping="Wrap"
-                     IsVisible="{Binding MultiSourceMode}"
                      Text="{l:Tr RestoreView_YouPickedMoreThanOne}"/>
-
-          <!-- Single-source picker. Hidden in multi-source mode. -->
-          <Border Classes="surface" MinHeight="240" Padding="0"
-                  IsVisible="{Binding !MultiSourceMode}">
-            <Grid>
-              <ListBox ItemsSource="{Binding Revisions}"
-                       SelectedItem="{Binding SelectedRevision}"
-                       Background="Transparent" BorderThickness="0"
-                       IsVisible="{Binding HasRevisions}">
-                <ListBox.ItemTemplate>
-                  <DataTemplate DataType="svc:RevisionSummary">
-                    <!-- File count + bytes columns dropped: the snapshot
-                         list has no per-snapshot file/bytes counts, so
-                         they were always rendering "0 files"
-                         and "0 B" — misleading. Just show revision
-                         number + creation time, which is what the
-                         user is actually picking by. The same drop
-                         applies to the multi-source summary view. -->
-                    <Grid ColumnDefinitions="90,*,Auto" Margin="16,6">
-                      <TextBlock Grid.Column="0" Classes="mono"
-                                 Text="{Binding Number, StringFormat='\#{0}'}"/>
-                      <TextBlock Grid.Column="1" Classes="body"
-                                 Text="{Binding CreatedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"/>
-                      <!-- U403: files or folders its backup couldn't read,
-                           recorded in the revision itself. -->
-                      <Border Grid.Column="2" IsVisible="{Binding IsIncomplete}" CornerRadius="999" Padding="10,2"
-                              Background="{DynamicResource BS.Brush.WarnTint}"
-                              ToolTip.Tip="{Binding IncompleteHelp}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{DynamicResource BS.Brush.Warn}"/>
-                          <TextBlock Text="{Binding IncompleteLabel}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
-                                     Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
-                        </StackPanel>
-                      </Border>
-                    </Grid>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <!-- Empty-state placeholder. Visible only when the list
-                   loaded cleanly (no LoadError, not LoadingRevisions) but
-                   came back empty — typically a freshly-created backup
-                   that has never run, or a backup whose only run failed
-                   before producing a snapshot. The LoadError callout
-                   above handles the "couldn't load" case. -->
-              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                          Spacing="6" Margin="32"
-                          IsVisible="{Binding ShowNoRevisionsHint}">
-                <TextBlock Classes="dim" HorizontalAlignment="Center" FontSize="14"
-                           Text="{l:Tr RestoreView_NoRevisionsYet}"/>
-                <TextBlock Classes="dim" HorizontalAlignment="Center" TextWrapping="Wrap"
-                           MaxWidth="420" TextAlignment="Center"
-                           Text="{l:Tr RestoreView_ThisBackupHasnTCompleted}"/>
-              </StackPanel>
-            </Grid>
-          </Border>
-
-          <!-- U403: the chosen revision lacks files its backup couldn't read. -->
-          <Border Name="IncompleteRevisionNote" IsVisible="{Binding SelectedRevisionIncomplete}"
-                  CornerRadius="8" Padding="12,8" Background="{DynamicResource BS.Brush.WarnTint}">
-            <Grid ColumnDefinitions="Auto,8,*">
-              <Ellipse Width="8" Height="8" Margin="0,5,0,0" VerticalAlignment="Top" Fill="{DynamicResource BS.Brush.Warn}"/>
-              <TextBlock Grid.Column="2" TextWrapping="Wrap" Text="{Binding SelectedRevisionIncompleteHelp}"
-                         Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
-            </Grid>
-          </Border>
 
           <!-- Multi-source picker. One row per picked source, each
                with its own ComboBox so the user can choose the
@@ -403,8 +340,7 @@
                "no revisions yet". Rows with exactly 1 revision skip
                the ComboBox (there's no choice to make) and just
                show the revision label. -->
-          <Border Classes="surface" MinHeight="180" Padding="0"
-                  IsVisible="{Binding MultiSourceMode}">
+          <Border Classes="surface" MinHeight="180" Padding="0">
             <ItemsControl ItemsSource="{Binding MultiSourceRevisions}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:MultiSourceRevisionRow">
@@ -462,14 +398,8 @@
             <Button Classes="ghost" Content="{l:Tr RestoreView_Back}"
                     IsVisible="{Binding CanGoBack}"
                     Command="{Binding BackCommand}"/>
-            <!-- Single-source: needs a SelectedRevision before advancing.
-                 Multi-source: every checked source needs a loaded snapshot. -->
+            <!-- Every checked source needs a loaded snapshot. -->
             <Button Classes="primary" Content="{Binding NextLabelAfterRevision}"
-                    IsVisible="{Binding !MultiSourceMode}"
-                    IsEnabled="{Binding SelectedRevision, Converter={x:Static vm:IsNotNull.To}}"
-                    Command="{Binding NextFromRevisionCommand}"/>
-            <Button Classes="primary" Content="{Binding NextLabelAfterRevision}"
-                    IsVisible="{Binding MultiSourceMode}"
                     IsEnabled="{Binding CanContinueMultiSource}"
                     Command="{Binding NextFromRevisionCommand}"/>
           </StackPanel>
@@ -681,6 +611,116 @@
         </Grid>
       </Grid>
     </ScrollViewer>
+
+    <!-- ============ Step 3: PICK REVISION, one source (hoisted) ============
+         U405 (owner, 15 December 2026): "it shows huge list with way too
+         much spacing ... the Next: pick files to restore button is at the
+         far bottom, requires huge scrolling!" Inside the page's
+         ScrollViewer the list grew to its full height (120 revisions: 6,600
+         pixels). Like the files step, the list now fills the window and
+         scrolls by itself, Next always in view, and while the revision's
+         files are read after Next, "Loading files…" shows beside it. Several
+         sources keep their own summary in the ScrollViewer above. -->
+    <DockPanel IsVisible="{Binding IsStepPickOneRevision}" Margin="32,18,32,24" LastChildFill="True">
+      <TextBlock DockPanel.Dock="Top" Classes="label-caps"
+                 Text="{Binding WizardStepLabel}"
+                 IsVisible="{Binding ShowWizardStepIndicator}"
+                 Margin="0,0,0,12"/>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+        <TextBlock Grid.Column="0" Classes="section-title" Text="{l:Tr RestoreView_GoBackToWhen}"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
+                    IsVisible="{Binding LoadingRevisions}">
+          <ProgressBar IsIndeterminate="True" Width="80" Height="4" VerticalAlignment="Center"
+                       Foreground="{DynamicResource BS.Brush.Accent}"
+                       Background="{DynamicResource BS.Brush.AccentTint}"/>
+          <TextBlock Classes="dim" Text="{l:Tr RestoreView_ReadingRevisionsFromTheDestination}" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Grid>
+      <Border DockPanel.Dock="Top" Classes="callout" Margin="0,0,0,10"
+              IsVisible="{Binding LoadError, Converter={x:Static vm:NotEmpty.To}}">
+        <TextBlock Classes="body" Text="{Binding LoadError}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+      </Border>
+      <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
+                    IsVisible="{Binding LoadingFiles}">
+          <ProgressBar IsIndeterminate="True" Width="80" Height="4" VerticalAlignment="Center"
+                       Foreground="{DynamicResource BS.Brush.Accent}"
+                       Background="{DynamicResource BS.Brush.AccentTint}"/>
+          <TextBlock Classes="dim" Text="{l:Tr RestoreView_LoadingFiles}" VerticalAlignment="Center"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+          <Button Classes="ghost" Content="{l:Tr RestoreView_Back}"
+                  IsVisible="{Binding CanGoBack}"
+                  Command="{Binding BackCommand}"/>
+          <!-- Needs a revision picked; greyed only while its files are read. -->
+          <Button Name="NextFromRevisionButton" Classes="primary" Content="{Binding NextLabelAfterRevision}"
+                  IsEnabled="{Binding SelectedRevision, Converter={x:Static vm:IsNotNull.To}}"
+                  Command="{Binding NextFromRevisionCommand}"/>
+        </StackPanel>
+      </Grid>
+      <!-- U403: the chosen revision lacks files its backup couldn't read. -->
+      <Border Name="IncompleteRevisionNote" DockPanel.Dock="Bottom" Margin="0,12,0,0" IsVisible="{Binding SelectedRevisionIncomplete}"
+              CornerRadius="8" Padding="12,8" Background="{DynamicResource BS.Brush.WarnTint}">
+        <Grid ColumnDefinitions="Auto,8,*">
+          <Ellipse Width="8" Height="8" Margin="0,5,0,0" VerticalAlignment="Top" Fill="{DynamicResource BS.Brush.Warn}"/>
+          <TextBlock Grid.Column="2" TextWrapping="Wrap" Text="{Binding SelectedRevisionIncompleteHelp}"
+                     Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+        </Grid>
+      </Border>
+      <Border Classes="surface" Padding="0">
+        <Grid>
+          <ListBox Name="RevisionList" Classes="revision-list" ItemsSource="{Binding Revisions}"
+                   SelectedItem="{Binding SelectedRevision}"
+                   Background="Transparent" BorderThickness="0"
+                   IsVisible="{Binding HasRevisions}">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="svc:RevisionSummary">
+                <!-- File count + bytes columns dropped: the snapshot
+                     list has no per-snapshot file/bytes counts, so
+                     they were always rendering "0 files"
+                     and "0 B" — misleading. Just show revision
+                     number + creation time, which is what the
+                     user is actually picking by. The same drop
+                     applies to the multi-source summary view. -->
+                <Grid ColumnDefinitions="90,*,Auto" Margin="16,8">
+                  <TextBlock Grid.Column="0" Classes="mono"
+                             Text="{Binding Number, StringFormat='\#{0}'}"/>
+                  <TextBlock Grid.Column="1" Classes="body"
+                             Text="{Binding CreatedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"/>
+                  <!-- U403: files or folders its backup couldn't read,
+                       recorded in the revision itself. -->
+                  <Border Grid.Column="2" IsVisible="{Binding IsIncomplete}" CornerRadius="999" Padding="10,2"
+                          Background="{DynamicResource BS.Brush.WarnTint}"
+                          ToolTip.Tip="{Binding IncompleteHelp}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{DynamicResource BS.Brush.Warn}"/>
+                      <TextBlock Text="{Binding IncompleteLabel}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                                 Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <!-- Empty-state placeholder. Visible only when the list
+               loaded cleanly (no LoadError, not LoadingRevisions) but
+               came back empty — typically a freshly-created backup
+               that has never run, or a backup whose only run failed
+               before producing a snapshot. The LoadError callout
+               above handles the "couldn't load" case. -->
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Spacing="6" Margin="32"
+                      IsVisible="{Binding ShowNoRevisionsHint}">
+            <TextBlock Classes="dim" HorizontalAlignment="Center" FontSize="14"
+                       Text="{l:Tr RestoreView_NoRevisionsYet}"/>
+            <TextBlock Classes="dim" HorizontalAlignment="Center" TextWrapping="Wrap"
+                       MaxWidth="420" TextAlignment="Center"
+                       Text="{l:Tr RestoreView_ThisBackupHasnTCompleted}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </DockPanel>
 
     <!-- ===================== Step 4: PICK FILES (hoisted) =================
          Sibling of the input ScrollViewer (NOT inside it) so the file
