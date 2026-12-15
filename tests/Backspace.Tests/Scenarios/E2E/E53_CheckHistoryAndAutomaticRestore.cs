@@ -50,6 +50,8 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         Assert.Contains("stored data not read", card.CheckScopeLabel);
         ctx.Snapshot(main, "scheduled-check-on-card", "A real repository check turns the check line green without a manual Test restore. The result says Backup records intact; its details explain that file contents were not read.");
         Click(main, () => FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
+        // A slow machine may take longer than the pump to open it (seen on GitHub's Windows runner).
+        ctx.Driver.WaitFor(() => main.OwnedWindows.OfType<BackupHistoryWindow>().Any(), 10_000);
         var history = main.OwnedWindows.OfType<BackupHistoryWindow>().Single();
         Assert.Equal("All activity", ((BackupHistoryViewModel)history.DataContext!).SelectedFilter);
         // The backup, its structure check right after it (never run before, U283), and the one run here.
