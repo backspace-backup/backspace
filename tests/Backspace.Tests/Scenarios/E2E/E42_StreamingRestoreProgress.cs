@@ -102,7 +102,9 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         while (DateTime.UtcNow < animationDeadline && !run.IsCompleted && (offsets.Count < 40 || offsets.Max() - offsets.Min() <= 1))
         {
             await Task.Delay(25, deadline.Token);
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            // Eight animation ticks per frame: the animation clock moves only on a
+            // tick, and one busy GitHub Windows run managed 5 frames in 19 seconds.
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(8);
             ctx.Driver.Pump();
             offsets.Add(restoreIcon.RenderTransform?.Value.M32 ?? 0);
             states.Add(Shown(live));
