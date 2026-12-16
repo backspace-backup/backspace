@@ -1,4 +1,13 @@
-## What's new in 1.17.0
+## What's new in 1.18.0
+
+- **Search shows its results in their folders.** What a search finds shows as the tree does: each result in the folders it is in, those folders open, so you see where it is and can tick its whole folder. A folder found opens on everything it holds. A result's name is in bold; a word of the search must be in it, so `photos 2024` finds the folder Photos/2024 rather than each photo in it.
+- **Only what you tick is downloaded.** Ticking more than 1,000 files one by one (a folder with a file left out, a search's results) used to fetch their whole folders and keep only what you ticked. Backspace's backup engine (restic 0.19.1-backspace.17) now looks up each path asked instead of comparing every file of the revision with each one: 20,000 paths are matched in 2 seconds instead of 44. In 1.17.0 this also made a restore check download whole folders for each batch of files it checks, and fail on a link among them.
+- **The folders to back up look like Restore's tree.** Drives show their icon and free space, folders their icon, rows are compact, the row under the pointer and the one selected are highlighted, and Space ticks the row selected.
+- **A restore check of all files is called that.** Run once from Verify, it was named after the backup's own sampled check ("1% of files, at most 1 GiB") in its log and result.
+- **A restore check no longer fails on files moved after the backup.** Files moved into a folder, or a folder renamed, after the backup keep their dates, so the check took them for files the backup had left out. Only a file missing from a folder unchanged since the backup is reported now, with today's date and size.
+- **Links that can't be made are named.** A restore whose only problem is links it could not recreate (Windows lets only administrators or Developer Mode make them, such as the My Music link in Documents) now says which, instead of "could not finish this restore".
+
+### From 1.17.0
 
 - **Choosing what to restore is a tree.** The revision's files show as their folders, as in a backup's sources: tick a folder to bring back everything in it, open it to leave some out, and a folder holding some of each shows a partly filled box. The top level shows at once, the rest is read in the background with a bar saying how far, and a folder opened before then is read on its own. Each folder shows how many files it holds and their size. Ticking a folder of a million files is instant and restores as one path. The arrow keys open and close folders, and Space ticks.
 - **Search covers the whole revision.** The search box finds files and folders anywhere in the revision, not only among the first 200,000 files, showing results as it goes and how much it has searched (**Searched 312,000 of 747,512 files: 214 found so far**). Words match anywhere in the path; `*` and `?` match names. Tick results one by one or all at once, or open the tree on one with **Show in its folder**.

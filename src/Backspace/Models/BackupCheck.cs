@@ -70,9 +70,12 @@ public sealed class BackupCheck
     {
         CheckKind.Structure => "Structure check",
         CheckKind.DataSample => $"Data check ({Size(MaximumBytes)} sample)",
-        CheckKind.TestRestore => MaximumBytes > 0
-            ? $"Restore check ({SamplePercent:0.##}% of files, at most {Size(MaximumBytes)})"
-            : $"Restore check ({SamplePercent:0.##}% of files)",
+        // A check run once from Verify is named by its own choices: "all
+        // files" said "1% of files" before (owner's server, 16 December 2026).
+        CheckKind.TestRestore when OnceOptions is { Full: true } => "Restore check (all files)",
+        CheckKind.TestRestore => RestoreOptions() is var options && options.MaximumSampleBytes > 0
+            ? $"Restore check ({options.SamplePercent:0.##}% of files, at most {Size(options.MaximumSampleBytes)})"
+            : $"Restore check ({RestoreOptions().SamplePercent:0.##}% of files)",
         _ => "Data check (all data)",
     };
 

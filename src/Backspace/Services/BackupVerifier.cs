@@ -560,6 +560,32 @@ public sealed class BackupVerifier
         var known = snapshot.Select(f => f.Path.Replace('\\', '/')).ToHashSet(
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var rules = SavingsEstimator.ParseRules(backup.FiltersText);
+        // The folders the snapshot has: those above a file it holds.
+        var knownFolders = new HashSet<string>(known.Comparer) { "" };
+        foreach (var path in known)
+            for (var at = path.LastIndexOf('/'); at > 0 && knownFolders.Add(path[..at]); at = path.LastIndexOf('/', at - 1)) { }
+        var changed = new Dictionary<string, bool>(known.Comparer);
+        // Whether something arrived in this folder, or in one above it up to
+        // the nearest the snapshot has, after the capture: a file moved or a
+        // folder renamed keeps its own dates, and only the folder it went
+        // into shows the change (owner's server, 16 December 2026: files
+        // moved into a new folder, and the previous Backspace.exe moved aside
+        // by an update, were reported as left out of the backup).
+        bool ArrivedSince(string folderRelative, string folderPath)
+        {
+            if (changed.TryGetValue(folderRelative, out var cached)) return cached;
+            bool result;
+            try
+            {
+                var info = new DirectoryInfo(folderPath);
+                result = info.LastWriteTimeUtc > capturedUtc || info.CreationTimeUtc > capturedUtc
+                    || (!knownFolders.Contains(folderRelative) && folderRelative.Length > 0
+                        && ArrivedSince(ParentOf(folderRelative), Path.GetDirectoryName(folderPath)!));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { result = true; }
+            return changed[folderRelative] = result;
+        }
+        static string ParentOf(string relative) { var at = relative.LastIndexOf('/'); return at < 0 ? "" : relative[..at]; }
         var stack = new Stack<string>();
         stack.Push(sourceRoot);
         while (stack.Count > 0)
@@ -590,9 +616,10 @@ public sealed class BackupVerifier
                 // Files created or edited after capture belong to the next
                 // backup. Only flag an unchanged pre-existing omission.
                 if (file.LastWriteTimeUtc > capturedUtc || file.CreationTimeUtc > capturedUtc) continue;
-                result.Add(new FileVerifyResult(relative, file.Length, 0, FileVerifyStatus.RestoreFailed,
+                if (ArrivedSince(ParentOf(relative), directory)) continue;
+                result.Add(new FileVerifyResult(relative, 0, 0, FileVerifyStatus.RestoreFailed,
                     "This unchanged source file is included by the current filters but absent from the snapshot. Run a fresh backup to check completeness.")
-                    { SourcePath = sourceRoot });
+                    { SourcePath = sourceRoot, NotInBackup = true, CurrentModifiedUtc = file.LastWriteTimeUtc, CurrentBytes = file.Length });
             }
         }
         return result;
@@ -964,6 +991,13 @@ public sealed class BackupVerifier
         var where = string.Join(" / ", new[] { r.DestinationName, r.SourcePath }.Where(s => !string.IsNullOrEmpty(s)));
         var today = r.CurrentBytes is { } bytes ? $"{When(r.CurrentModifiedUtc)}, {bytes:N0} bytes" : "not there";
         var newer = r.CurrentModifiedUtc is { } now && r.BackupModifiedUtc is { } then && now > then ? " (changed since the backup)" : "";
+        if (r.NotInBackup)
+            return
+            [
+                r.Path + (where.Length == 0 ? "" : $"   [{where}]"),
+                $"    In the backup: not there · Today's original: {today}",
+                $"    Why: {r.Detail ?? r.Status.ToString()}",
+            ];
         return
         [
             r.Path + (where.Length == 0 ? "" : $"   [{where}]"),
@@ -1574,6 +1608,10 @@ public sealed record FileVerifyResult(
     /// program keeps it from being read (U365). Not a failure; the check ends
     /// with a warning that lists these files.</summary>
     public bool NotCompared { get; init; }
+
+    /// <summary>A source file the snapshot lacks (the completeness check):
+    /// its date and size are today's original's.</summary>
+    public bool NotInBackup { get; init; }
 }
 
 public sealed record VerifyOutcome(

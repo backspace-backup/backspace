@@ -368,17 +368,17 @@ public sealed class RevisionReading : IDisposable
     }
 }
 
-/// <summary>One line of the tree, or of a search's results.</summary>
+/// <summary>One line of the tree, or of the tree of a search's results.</summary>
 public sealed partial class RestoreTreeRow : ObservableObject
 {
     private readonly RestoreTree _tree;
 
-    internal RestoreTreeRow(RestoreTree tree, TreeEntry entry, int depth, bool isHit = false)
+    internal RestoreTreeRow(RestoreTree tree, TreeEntry entry, int depth, bool inSearch = false)
     {
         _tree = tree;
         Entry = entry;
         Depth = depth;
-        IsHit = isHit;
+        InSearch = inSearch;
     }
 
     public TreeEntry Entry { get; }
@@ -389,11 +389,17 @@ public sealed partial class RestoreTreeRow : ObservableObject
     public bool IsMissing => Entry.IsMissing;
     public bool IsInRevision => !Entry.IsMissing;
     public int Depth { get; }
-    /// <summary>A search's result: shown with the folder it is in.</summary>
-    public bool IsHit { get; }
+    /// <summary>A line of the search's tree: what it found, in the folders
+    /// above it (owner, 16 December 2026: "show the tree but filtered").</summary>
+    public bool InSearch { get; }
+    /// <summary>What the search found (or what the revision lacks, shown in
+    /// its folders), not a folder shown only because it holds some.</summary>
+    public bool IsHit => InSearch && _tree.IsFound(Path);
+    public Avalonia.Media.FontWeight NameWeight => IsHit ? Avalonia.Media.FontWeight.SemiBold : Avalonia.Media.FontWeight.Normal;
+    /// <summary>A result opens the whole tree on it, with what is beside it.</summary>
+    public bool CanReveal => IsHit && IsInRevision;
     public double IndentWidth => Depth * 20;
-    /// <summary>Only a folder opens; a search's results don't.</summary>
-    public bool CanExpand => IsFolder && !IsHit && !IsMissing;
+    public bool CanExpand => IsFolder && !IsMissing;
 
     [ObservableProperty] private bool _isExpanded;
     [ObservableProperty] private bool _isLoading;
@@ -406,8 +412,6 @@ public sealed partial class RestoreTreeRow : ObservableObject
         set => _tree.Tick(this, IsChecked is null || (value ?? true));
     }
 
-    /// <summary>Where a search's result is ("Documents › Letters").</summary>
-    public string Location => IsHit ? RestoreTree.Shown(TreeTicks.ParentOf(Path)) : "";
     public string SizeLabel => IsMissing ? ""
         : IsFolder ? _tree.FolderSize(Path) is { } size ? HumanFormat.Size(size.Bytes) : ""
         : HumanFormat.Size(Entry.SizeBytes);
@@ -422,6 +426,12 @@ public sealed partial class RestoreTreeRow : ObservableObject
     [RelayCommand] private void ShowInTree() => _ = _tree.RevealAsync(Path);
 
     internal void RefreshTick() => OnPropertyChanged(nameof(IsChecked));
+    internal void RefreshFound()
+    {
+        OnPropertyChanged(nameof(IsHit));
+        OnPropertyChanged(nameof(NameWeight));
+        OnPropertyChanged(nameof(CanReveal));
+    }
     internal void RefreshSize()
     {
         OnPropertyChanged(nameof(SizeLabel));
@@ -450,8 +460,10 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
     public int RevisionNumber { get; }
     /// <summary>The tree as shown: each open folder followed by its items.</summary>
     public RowCollection<RestoreTreeRow> Rows { get; } = new();
-    /// <summary>What the search found so far.</summary>
+    /// <summary>What the search found so far (or what the revision lacks).</summary>
     public RowCollection<RestoreTreeRow> Hits { get; } = new();
+    /// <summary>The search's tree as shown: what it found, in its folders.</summary>
+    public RowCollection<RestoreTreeRow> Found { get; } = new();
 
     public RestoreTree(int revisionNumber, RevisionReading reading, IReadOnlyList<string> notSaved,
         Func<string, CancellationToken, Task<IReadOnlyList<RevisionDirEntry>>> listFolder)
@@ -500,6 +512,7 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
     internal async Task ToggleAsync(RestoreTreeRow row)
     {
         if (!row.CanExpand) return;
+        if (row.InSearch) { await ToggleFoundAsync(row); return; }
         if (row.IsExpanded) { Collapse(row); return; }
         await ExpandAsync(row);
     }
@@ -723,10 +736,11 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
         if (value)
         {
             SearchText = "";
-            Hits.ReplaceAll(NotSaved.Select(item => new RestoreTreeRow(this,
-                new TreeEntry(item, NameOf(item), false, 0, DateTime.MinValue, IsMissing: true), 0, isHit: true)));
+            ClearFound();
+            foreach (var item in NotSaved) AddFound(MissingEntry(item));
+            ShowFound();
         }
-        else if (!IsSearchActive) Hits.ReplaceAll(Array.Empty<RestoreTreeRow>());
+        else if (!IsSearchActive) ClearFound();
         OnPropertyChanged(nameof(ShowingList));
         OnPropertyChanged(nameof(ShowingTree));
         OnPropertyChanged(nameof(SearchStatus));
@@ -752,7 +766,7 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
     private void OnTicksChanged()
     {
         foreach (var row in Rows) row.RefreshTick();
-        foreach (var hit in Hits) hit.RefreshTick();
+        foreach (var row in Found) row.RefreshTick();
         UpdateSelection();
     }
 
@@ -844,7 +858,7 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowingTree));
         if (!IsSearchActive)
         {
-            if (!ShowingNotSaved) Hits.ReplaceAll(Array.Empty<RestoreTreeRow>());
+            if (!ShowingNotSaved) ClearFound();
             OnPropertyChanged(nameof(SearchStatus));
             return;
         }
@@ -900,16 +914,19 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
                 var seen = _reading.Seen;
                 if (_searchedUpTo >= seen.Count) break;
                 var end = Math.Min(seen.Count, _searchedUpTo + 20_000);
-                var found = new List<RestoreTreeRow>();
+                var found = false;
                 for (var i = _searchedUpTo; i < end; i++)
                 {
                     var node = seen[i];
                     if (!node.IsDirectory) _searchedFiles++;
                     if (_matches!(node.Path))
-                        found.Add(new RestoreTreeRow(this, new TreeEntry(node.Path, NameOf(node.Path), node.IsDirectory, node.SizeBytes, node.ModifiedUtc), 0, isHit: true));
+                    {
+                        AddFound(new TreeEntry(node.Path, NameOf(node.Path), node.IsDirectory, node.SizeBytes, node.ModifiedUtc));
+                        found = true;
+                    }
                 }
                 _searchedUpTo = end;
-                if (found.Count > 0) Hits.AddRange(found);
+                if (found) ShowFound();
                 SearchMoved();
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             }
@@ -936,8 +953,9 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
         _searchedUpTo = 0;
         _searchedFiles = 0;
         _searchGeneration = _reading.Generation;
-        Hits.ReplaceAll(NotSaved.Where(item => _matches(item)).Select(item => new RestoreTreeRow(this,
-            new TreeEntry(item, NameOf(item), false, 0, DateTime.MinValue, IsMissing: true), 0, isHit: true)));
+        ClearFound();
+        foreach (var item in NotSaved.Where(item => _matches(item))) AddFound(MissingEntry(item));
+        ShowFound();
         SearchMoved();
     }
 
@@ -949,11 +967,173 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
         OnPropertyChanged(nameof(AllHitsTicked));
     }
 
-    /// <summary>Every word typed is in the path ("photos 2024"); a word with
-    /// * or ? is a name's pattern ("*.pdf", "report-??.docx").</summary>
+    // ---------------- the search's tree ----------------
+    // What was found shows in its folders, each open, so where it is shows and
+    // its folder can be ticked whole (owner, 16 December 2026). A folder found
+    // opens on everything in it; a folder holding what was found opens on that.
+
+    /// <summary>Each folder of the search's tree and what it shows, in order.</summary>
+    private readonly Dictionary<string, List<TreeEntry>> _foundIn = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _foundParent = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _found = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RestoreTreeRow> _foundRows = new(StringComparer.Ordinal);
+    /// <summary>Folders holding what was found that were closed, and others opened.</summary>
+    private readonly HashSet<string> _foundClosed = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _foundOpened = new(StringComparer.Ordinal);
+
+    private static readonly Comparison<TreeEntry> Order = (a, b) => a.IsFolder != b.IsFolder ? (a.IsFolder ? -1 : 1)
+        : a.IsMissing != b.IsMissing ? (a.IsMissing ? -1 : 1)
+        : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase) is var byName and not 0 ? byName
+        : string.CompareOrdinal(a.Name, b.Name);
+    private static readonly IComparer<TreeEntry> OrderComparer = Comparer<TreeEntry>.Create(Order);
+
+    internal bool IsFound(string path) => _found.Contains(path);
+
+    /// <summary>Something the revision lacks, in the nearest folder it has.</summary>
+    private TreeEntry MissingEntry(string item) =>
+        new(item, Shown(item[(MissingFolder(item) is { Length: > 0 } folder ? folder.Length + 1 : 0)..]), false, 0, DateTime.MinValue, IsMissing: true);
+
+    private string MissingFolder(string item)
+    {
+        var folder = TreeTicks.ParentOf(item);
+        if (_reading.Index is { } index)
+            while (folder.Length > 0 && !index.Contains(folder)) folder = TreeTicks.ParentOf(folder);
+        return folder;
+    }
+
+    private void ClearFound()
+    {
+        _foundIn.Clear();
+        _foundParent.Clear();
+        _found.Clear();
+        _foundRows.Clear();
+        _foundClosed.Clear();
+        _foundOpened.Clear();
+        Hits.ReplaceAll(Array.Empty<RestoreTreeRow>());
+        Found.ReplaceAll(Array.Empty<RestoreTreeRow>());
+    }
+
+    /// <summary>Adds what was found, with the folders above it.</summary>
+    private void AddFound(TreeEntry entry)
+    {
+        if (!_found.Add(entry.Path)) return;
+        Place(entry);
+        Hits.Add(FoundRow(entry));
+        if (_foundRows.TryGetValue(entry.Path, out var row)) row.RefreshFound();
+    }
+
+    private void Place(TreeEntry entry)
+    {
+        if (_foundParent.ContainsKey(entry.Path)) return;
+        var parent = entry.IsMissing ? MissingFolder(entry.Path) : TreeTicks.ParentOf(entry.Path);
+        if (parent.Length > 0 && !_foundParent.ContainsKey(parent))
+            Place(_reading.Index?.Node(parent) is { } node
+                ? new TreeEntry(parent, NameOf(parent), true, node.SizeBytes, node.ModifiedUtc)
+                : new TreeEntry(parent, NameOf(parent), true, 0, DateTime.MinValue));
+        _foundParent[entry.Path] = parent;
+        if (!_foundIn.TryGetValue(parent, out var items)) _foundIn[parent] = items = new List<TreeEntry>();
+        var at = items.BinarySearch(entry, OrderComparer);
+        items.Insert(at < 0 ? ~at : at, entry);
+    }
+
+    private int FoundDepth(string path)
+    {
+        var depth = 0;
+        for (var p = _foundParent.GetValueOrDefault(path, ""); p.Length > 0; p = _foundParent.GetValueOrDefault(p, "")) depth++;
+        return depth;
+    }
+
+    private RestoreTreeRow FoundRow(TreeEntry entry, int? depth = null)
+    {
+        if (_foundRows.TryGetValue(entry.Path, out var row)) return row;
+        return _foundRows[entry.Path] = new RestoreTreeRow(this, entry, depth ?? FoundDepth(entry.Path), inSearch: true);
+    }
+
+    /// <summary>The rows inside a folder of the search's tree, and inside those open.</summary>
+    private List<RestoreTreeRow> FoundRows(string folder, int depth)
+    {
+        var rows = new List<RestoreTreeRow>();
+        void Add(string at, int level)
+        {
+            IReadOnlyList<TreeEntry>? entries = _foundIn.TryGetValue(at, out var items) ? items : _folders.GetValueOrDefault(at);
+            if (entries is null) return;
+            foreach (var entry in entries)
+            {
+                var row = FoundRow(entry, level);
+                rows.Add(row);
+                if (!row.CanExpand) continue;
+                row.IsExpanded = _foundIn.ContainsKey(entry.Path)
+                    ? !_foundClosed.Contains(entry.Path)
+                    : _foundOpened.Contains(entry.Path) && _folders.ContainsKey(entry.Path);
+                if (row.IsExpanded) Add(entry.Path, level + 1);
+            }
+        }
+        Add(folder, depth);
+        return rows;
+    }
+
+    /// <summary>Shows the search's tree as it now is: what arrived is
+    /// inserted where it goes, the rows already shown stay as they are.</summary>
+    private void ShowFound()
+    {
+        var fresh = FoundRows("", 0);
+        if (Found.Count == 0 || fresh.Count < Found.Count) { Found.ReplaceAll(fresh); return; }
+        var runs = new List<(int At, List<RestoreTreeRow> Rows)>();
+        int i = 0, j = 0;
+        while (j < fresh.Count)
+        {
+            if (i < Found.Count && ReferenceEquals(Found[i], fresh[j])) { i++; j++; continue; }
+            var run = (At: j, Rows: new List<RestoreTreeRow>());
+            while (j < fresh.Count && !(i < Found.Count && ReferenceEquals(Found[i], fresh[j]))) run.Rows.Add(fresh[j++]);
+            runs.Add(run);
+        }
+        // A row gone, or too many places: shown again as a whole.
+        if (i < Found.Count || runs.Count > 64) { Found.ReplaceAll(fresh); return; }
+        foreach (var run in runs) Found.InsertRange(run.At, run.Rows);
+    }
+
+    private async Task ToggleFoundAsync(RestoreTreeRow row)
+    {
+        var holdsFound = _foundIn.ContainsKey(row.Path);
+        if (row.IsExpanded)
+        {
+            if (holdsFound) _foundClosed.Add(row.Path);
+            else _foundOpened.Remove(row.Path);
+            row.IsExpanded = false;
+            var at = Found.IndexOf(row);
+            if (at < 0) return;
+            var end = at + 1;
+            while (end < Found.Count && Found[end].Depth > row.Depth) end++;
+            Found.RemoveRange(at + 1, end - at - 1);
+            return;
+        }
+        if (holdsFound) _foundClosed.Remove(row.Path);
+        else
+        {
+            row.IsLoading = !_folders.ContainsKey(row.Path) && !_reading.IsDone;
+            try { await ChildrenAsync(row.Path); }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex)
+            {
+                LoadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading2", Tr.Shown(ex.Message));
+                return;
+            }
+            finally { row.IsLoading = false; }
+            _foundOpened.Add(row.Path);
+        }
+        var index = Found.IndexOf(row);
+        if (index < 0 || row.IsExpanded) return;
+        row.IsExpanded = true;
+        Found.InsertRange(index + 1, FoundRows(row.Path, row.Depth + 1));
+    }
+
+    /// <summary>Every word typed is in the path, and one in the name
+    /// ("photos 2024" finds the folder Photos/2024, whose files show inside
+    /// it); a word with * or ? is a name's pattern ("*.pdf", "report-??.docx").</summary>
     internal static Func<string, bool> Matcher(string query)
     {
-        var tests = new List<Func<string, bool>>();
+        // Each test: whether the path has the word, and whether its name does.
+        var tests = new List<Func<string, (bool InPath, bool InName)>>();
         foreach (var word in query.Replace('\\', '/').Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (word.IndexOfAny(['*', '?']) >= 0)
@@ -961,11 +1141,25 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
                 var pattern = new Regex("^" + Regex.Escape(word).Replace(@"\*", ".*").Replace(@"\?", ".") + "$",
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
                 var inPath = word.Contains('/');
-                tests.Add(path => pattern.IsMatch(inPath ? path : NameOf(path)));
+                tests.Add(path => pattern.IsMatch(inPath ? path : NameOf(path)) is var match ? (match, match) : default);
             }
-            else tests.Add(path => path.Contains(word, StringComparison.OrdinalIgnoreCase));
+            else tests.Add(path =>
+            {
+                var at = path.LastIndexOf(word, StringComparison.OrdinalIgnoreCase);
+                return (at >= 0, at >= 0 && at + word.Length > path.LastIndexOf('/') + 1);
+            });
         }
-        return path => tests.All(test => test(path));
+        return path =>
+        {
+            var inName = false;
+            foreach (var test in tests)
+            {
+                var (has, named) = test(path);
+                if (!has) return false;
+                inName |= named;
+            }
+            return inName;
+        };
     }
 
     // ----------------

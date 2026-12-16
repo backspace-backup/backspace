@@ -827,8 +827,10 @@ public sealed partial class ResticEngine : IBackupEngine
         var staging = Path.Combine(targetPath, ".backspace-restore-" + Guid.NewGuid().ToString("N"));
         string OutputRelative(string path) => RelativeLiteral(staging, path);
         Directory.CreateDirectory(staging);
-        // The whole source needs no selection.
-        var asked = CoarseIncludes(includes);
+        // The whole source needs no selection. Restic looks up each path
+        // named (patch 0011), so a choice of a hundred thousand files is
+        // asked as it is and nothing else is downloaded (U405).
+        IReadOnlyList<string> asked = includes.Any(path => path.TrimEnd('/').Length == 0) ? [""] : includes;
         var includeFile = asked is [""] ? null
             : Path.Combine(Path.GetTempPath(), $"backspace-restore-include-{Guid.NewGuid():N}.txt");
         var publication = control?.Output ?? new RestoreOutputTransaction();
@@ -941,6 +943,11 @@ public sealed partial class ResticEngine : IBackupEngine
             if (status == RestoreTerminalStatus.Error && reportedTotal >= 0 && leaves.Length > 0 &&
                 (allOutputConfirmed || leaves.All(path => completedLeaves.Contains(Path.GetRelativePath(staging, path).Replace('\\', '/')))))
                 status = RestoreTerminalStatus.Warning;
+            // Only links that could not be made: say which, and why, instead
+            // of "could not finish" (owner's server, 16 December 2026: the
+            // junctions My Music, My Pictures and My Videos in Documents).
+            if (status == RestoreTerminalStatus.Warning && LinksNotMade(captured) is { Count: > 0 } links)
+                error = LinksNotMadeMessage(links);
             if (status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning)
             {
                 if (control is not null)
@@ -1117,6 +1124,41 @@ public sealed partial class ResticEngine : IBackupEngine
             return true;
         }
         catch (System.Text.Json.JsonException) { return false; }
+    }
+
+    /// <summary>The items of a restore's errors when every one is a link
+    /// restic could not make ("symlink <target> <path>: ..."); otherwise
+    /// empty. On Windows making a link takes administrator rights or
+    /// Developer Mode, and a backed-up junction is restored as a link.</summary>
+    internal static List<string> LinksNotMade(string output)
+    {
+        var links = new List<string>();
+        foreach (var line in output.Split('\n'))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                if (root.ValueKind != System.Text.Json.JsonValueKind.Object || !root.TryGetProperty("message_type", out var type)
+                    || type.GetString() != "error") continue;
+                var message = root.TryGetProperty("error", out var error) && error.TryGetProperty("message", out var text) ? text.GetString() ?? "" : "";
+                if (!message.StartsWith("symlink ", StringComparison.Ordinal)
+                    || !root.TryGetProperty("item", out var item) || item.GetString() is not { Length: > 0 } path)
+                    return new List<string>();
+                links.Add(NormalizeRestoreRelativePath(path));
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { }
+        }
+        return links;
+    }
+
+    internal static string LinksNotMadeMessage(IReadOnlyList<string> links)
+    {
+        var names = string.Join(", ", links.Take(5).Select(link => link.Replace('/', Path.DirectorySeparatorChar)))
+            + (links.Count > 5 ? $" and {links.Count - 5} more" : "");
+        return OperatingSystem.IsWindows()
+            ? $"Everything was restored except links, which Windows lets only administrators or Developer Mode create: {names}."
+            : $"Everything was restored except links that could not be made: {names}.";
     }
 
     internal static HashSet<string> ParseCompletedRestoreLeaves(string output)
@@ -1369,41 +1411,6 @@ public sealed partial class ResticEngine : IBackupEngine
     /// where a backslash escapes nothing; a closing bracket outside a class is
     /// already literal. The staging allowlist remains an independent
     /// protection against a pattern that matches more.</summary>
-    /// <summary>The most paths one restore names to restic. Restic compares
-    /// every item it walks with every path named, so a choice of a hundred
-    /// thousand files (a folder with one file left out, a search's results
-    /// ticked together) would take hours to match (U405).</summary>
-    internal const int MaxResticIncludes = 1000;
-
-    /// <summary>What restic is asked to restore for these paths: themselves
-    /// when few, else, the folders naming the most of them first, a folder
-    /// instead of what it names, a level up at a time, until few enough. Restic may then restore more than was chosen; only
-    /// what was chosen leaves the staging folder (<see cref="Chooser"/>).</summary>
-    internal static IReadOnlyList<string> CoarseIncludes(IReadOnlyList<string> includes, int limit = MaxResticIncludes)
-    {
-        static string Parent(string path) { var at = path.LastIndexOf('/'); return at < 0 ? "" : path[..at]; }
-        var set = new HashSet<string>(includes.Select(path => path.TrimEnd('/')), StringComparer.Ordinal);
-        while (set.Count > limit && !set.Contains(""))
-        {
-            var count = set.Count;
-            foreach (var group in set.GroupBy(Parent, StringComparer.Ordinal).OrderByDescending(g => g.Count()).ToList())
-            {
-                if (count <= limit) break;
-                foreach (var path in group) set.Remove(path);
-                set.Add(group.Key);
-                count = set.Count;
-            }
-        }
-        if (set.Contains("")) return [""];
-        bool Inside(string path)
-        {
-            for (var p = Parent(path); p.Length > 0; p = Parent(p))
-                if (set.Contains(p)) return true;
-            return false;
-        }
-        return set.Where(path => !Inside(path)).OrderBy(path => path, StringComparer.Ordinal).ToList();
-    }
-
     /// <summary>Whether a path restored is one chosen: named, or inside a
     /// folder named. One look per folder above it, however many are named.</summary>
     internal static Func<string, bool> Chooser(IReadOnlyList<string> includes)

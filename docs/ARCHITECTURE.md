@@ -132,10 +132,9 @@ listings, the mounted drive's reads and every restore
   `ls --json --no-lock` of that folder, one file `dump --no-lock`; a restore
   is `restore <id>:/<source> --target <staging>`, its selection in an include
   file (none for the whole source). The snapshot and paths follow `--`.
-  Restic compares every item it walks with every line of that file, so more
-  than `ResticEngine.MaxResticIncludes` (1,000) paths are asked as their
-  folders (`CoarseIncludes`, the folders naming the most first); restic may
-  then restore more than was chosen, and only chosen paths
+  Each path chosen is one line, however many: Backspace's restic looks such
+  lines up instead of matching every item with each (patch 0011, U405), so
+  restic downloads exactly what was chosen. Only chosen paths
   (`ResticEngine.Chooser`, one look per folder above a path) leave staging.
 
 The file maintenance.json in the configuration folder holds, per repository, `lastFullPruneUtc`, per plan
@@ -583,7 +582,7 @@ read `RevisionIndex` gives every folder's items, file count and size. Ticks
 are `TreeTicks`: only the choices made (a path ticked or unticked against its
 folder), never a list of files; `Paths` turns them into the fewest paths to
 restore. Search runs over the nodes read so far in slices on the UI thread,
-reporting how many it has searched. What the revision lacks (`NotReadItems`
+reporting how many it has searched; what it finds is placed in a tree of its own (`RestoreTree.Found`: each result under the folders it is in), and each slice inserts only the rows that arrived, so the rows shown stay put. What the revision lacks (`NotReadItems`
 absent from the tree) shows in its nearest folder, ticked it goes to
 `RestoreRequest.BringBack`. The reading and its tree are kept while the
 revision stays chosen, so Back and Next keep the ticks.

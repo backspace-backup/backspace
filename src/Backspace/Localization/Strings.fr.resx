@@ -9945,4 +9945,16 @@
   <data name="Code_Restore_TreeEarlierOnly_other" xml:space="preserve">
     <value>{0:N0} éléments sélectionnés, à récupérer de révisions antérieures</value>
   </data>
+  <data name="SourceTreePickerWindow_ColumnFree" xml:space="preserve">
+    <value>Espace libre</value>
+  </data>
+  <data name="Shown_BackupVerifier_NotInTheBackupToday" xml:space="preserve">
+    <value>    Dans la sauvegarde : absent · Original d’aujourd’hui : {0}</value>
+  </data>
+  <data name="Shown_ResticEngine_LinksNotMadeWindows" xml:space="preserve">
+    <value>Tout a été restauré sauf les liens, que Windows ne laisse créer qu’aux administrateurs ou en mode développeur : {0}.</value>
+  </data>
+  <data name="Shown_ResticEngine_LinksNotMade" xml:space="preserve">
+    <value>Tout a été restauré sauf les liens qui n’ont pas pu être créés : {0}.</value>
+  </data>
 </root>

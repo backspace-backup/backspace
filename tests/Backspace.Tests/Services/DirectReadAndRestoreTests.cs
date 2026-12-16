@@ -191,7 +191,7 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
     /// with thousands of paths would take hours on a large folder), and only
     /// the 1,499 leave the staging folder.</summary>
     [Fact]
-    public async Task Many_paths_chosen_ask_restic_for_their_folder_and_publish_only_those_chosen()
+    public async Task Many_paths_chosen_are_asked_one_by_one_and_restic_restores_only_those()
     {
         await using var rig = new ResticRig("restore-many", source =>
         {
@@ -203,16 +203,27 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         var target = rig.Workspace.Sub("target");
         var picked = Enumerable.Range(0, 1500).Where(i => i != 42).Select(i => $"/many/f{i:D4}.txt").Append("/kept.txt").ToArray();
         IReadOnlyList<string>? lines = null;
-        void Seen(IReadOnlyList<string> _, IReadOnlyList<string>? include) => lines = include;
+        void Seen(IReadOnlyList<string> _, IReadOnlyList<string>? include) => lines ??= include; // the first restore's
+        // Restic's own count of what it restores: with every file of the
+        // folder asked, one more than with f0042 left out. Asking for the
+        // folder (before patch 0011, U405) gave the same count twice.
+        long resticTotal = 0, resticTotalAll = 0;
         rig.Engine.RestoreStarted += Seen;
         try
         {
-            var result = await Restore(rig, target, picked);
+            var result = await Restore(rig, target, picked, progress: p => resticTotal = Math.Max(resticTotal, p.TotalFiles));
             Assert.True(result.Status == RestoreTerminalStatus.Success, result.ErrorMessage);
             Assert.Equal(1500, result.FilesRestored);
+            var all = rig.Workspace.Sub("target-all");
+            var everything = await Restore(rig, all, picked.Append("/many/f0042.txt").ToArray(),
+                progress: p => resticTotalAll = Math.Max(resticTotalAll, p.TotalFiles));
+            Assert.True(everything.Status == RestoreTerminalStatus.Success, everything.ErrorMessage);
         }
         finally { rig.Engine.RestoreStarted -= Seen; }
-        Assert.Equal(new[] { "/kept.txt", "/many" }, lines);
+        Assert.True(resticTotal > 1000, $"restic counted {resticTotal}");
+        Assert.Equal(resticTotalAll - 1, resticTotal);
+        Assert.Equal(1499, lines!.Count(line => line.StartsWith("/many/", StringComparison.Ordinal)));
+        Assert.DoesNotContain("/many", lines!);
         Assert.Equal(1499, Directory.GetFiles(Path.Combine(target, "many")).Length);
         Assert.False(File.Exists(Path.Combine(target, "many", "f0042.txt")));
         Assert.Equal("file 1499", File.ReadAllText(Path.Combine(target, "many", "f1499.txt")));

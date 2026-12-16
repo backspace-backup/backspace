@@ -9945,4 +9945,16 @@
   <data name="Code_Restore_TreeEarlierOnly_other" xml:space="preserve">
     <value>{0:N0} Elemente ausgewählt, aus früheren Revisionen zurückzuholen</value>
   </data>
+  <data name="SourceTreePickerWindow_ColumnFree" xml:space="preserve">
+    <value>Freier Speicher</value>
+  </data>
+  <data name="Shown_BackupVerifier_NotInTheBackupToday" xml:space="preserve">
+    <value>    Im Backup: nicht vorhanden · Heutiges Original: {0}</value>
+  </data>
+  <data name="Shown_ResticEngine_LinksNotMadeWindows" xml:space="preserve">
+    <value>Alles wurde wiederhergestellt außer Verknüpfungen, die Windows nur Administratoren oder im Entwicklermodus erstellen lässt: {0}.</value>
+  </data>
+  <data name="Shown_ResticEngine_LinksNotMade" xml:space="preserve">
+    <value>Alles wurde wiederhergestellt außer Verknüpfungen, die nicht erstellt werden konnten: {0}.</value>
+  </data>
 </root>

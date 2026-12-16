@@ -85,6 +85,22 @@ public sealed class BackupChecksTests
         Assert.Null(Assert.Single(inline.Checks).Schedule);
     }
 
+    /// <summary>A restore check of all files run once from Verify is named so
+    /// in its log and result, not by the saved entry's sample (owner's server,
+    /// 16 December 2026: "Restore check (1% of files, at most 1 GiB) failed ...:
+    /// Restore check (all files)").</summary>
+    [Fact]
+    public void A_check_run_once_is_named_by_its_own_choices()
+    {
+        var saved = new BackupCheck { Kind = CheckKind.TestRestore };
+        Assert.Equal("Restore check (1% of files, at most 1 GiB)", saved.Title);
+        var once = saved.Clone();
+        once.OnceOptions = new Backspace.Services.TestRestoreOptions(Full: true);
+        Assert.Equal("Restore check (all files)", once.Title);
+        once.OnceOptions = new Backspace.Services.TestRestoreOptions(Full: false, SamplePercent: 10, MaximumSampleBytes: 0);
+        Assert.Equal("Restore check (10% of files)", once.Title);
+    }
+
     [Fact]
     public void Converted_settings_save_without_the_old_fields_and_load_unchanged()
     {

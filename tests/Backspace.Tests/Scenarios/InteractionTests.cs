@@ -340,8 +340,11 @@ public class InteractionTests
 
         tree.SearchText = "Photos";
         _ = tree.SearchNowAsync();
-        Assert.True(WaitUntil(() => tree.Hits.Count == 3), "the folder and its two files");
-        Assert.All(tree.Hits, r => Assert.StartsWith("Photos", r.Path));
+        // The folder named, shown closed with its two files inside.
+        Assert.True(WaitUntil(() => tree.Hits.Count == 1 && tree.Found.Count == 1), "the folder");
+        Assert.Equal("Photos", tree.Hits[0].Path);
+        Assert.True(tree.Found[0].IsHit);
+        Assert.False(tree.Found[0].IsExpanded);
         Assert.True(tree.ShowingList);
 
         // A name's pattern looks at names only.

@@ -100,7 +100,8 @@ public sealed partial class VerifyViewModel : ObservableObject
         // result goes to Activity (U203, U205).
         if (OnceRestore() is { } options)
             chosen.Add(new BackupCheck { Id = Guid.NewGuid().ToString("N"), Kind = CheckKind.TestRestore, Schedule = null,
-                SamplePercent = options.SamplePercent, MaximumBytes = options.MaximumSampleBytes, CompareOriginals = options.CompareOriginals,
+                // All files: every file, no limit, also where only the saved fields travel (U408).
+                SamplePercent = options.Full ? 100 : options.SamplePercent, MaximumBytes = options.Full ? 0 : options.MaximumSampleBytes, CompareOriginals = options.CompareOriginals,
                 OnceOptions = options });
         return chosen;
     }
