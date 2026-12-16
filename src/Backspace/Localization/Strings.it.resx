@@ -9822,22 +9822,25 @@
   <data name="Code_Restore_AndMoreNotRead" xml:space="preserve">
     <value>…e altri {0:N0}</value>
   </data>
-  <data name="RestoreView_BringBackMissing" xml:space="preserve">
-    <value>Recuperare dalle revisioni precedenti ciò che manca a questa</value>
-  </data>
   <data name="Code_Restore_BroughtBackSummary" xml:space="preserve">
     <value>Mancanti nella revisione #{2} e recuperati da revisioni precedenti: {0:N0} su {1:N0}. Il registro indica da dove viene ciascuno.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOff_one" xml:space="preserve">
-    <value>Si ripristina solo ciò che contiene la revisione #{1}: il file o la cartella che le manca resta assente.</value>
+  <data name="RestoreView_NotInThisRevision" xml:space="preserve">
+    <value>Non in questa revisione</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOff_other" xml:space="preserve">
-    <value>Si ripristina solo ciò che contiene la revisione #{1}: i {0:N0} file o cartelle che le mancano restano assenti.</value>
+  <data name="Code_Restore_NotInRevisionTip" xml:space="preserve">
+    <value>Il backup che ha creato la revisione #{0} non ha potuto leggerlo. Spuntalo per ripristinarlo dalla revisione precedente più recente che lo contiene; non sostituisce mai un file già presente.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOn_one" xml:space="preserve">
-    <value>Backspace cerca anche il file o la cartella che manca alla revisione #{1} nelle revisioni precedenti e ripristina la copia più recente che trova, se appartiene a una cartella che ripristini per intero. Quella copia più vecchia non sostituisce mai un file già presente.</value>
+  <data name="Code_Restore_MissingListed_one" xml:space="preserve">
+    <value>Alla revisione #{1} manca 1 file o cartella che il suo backup non ha potuto leggere; compare per primo. Spuntalo per recuperarlo dalla revisione precedente più recente che lo contiene; non sostituisce mai un file già presente.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOn_other" xml:space="preserve">
-    <value>Backspace cerca anche i {0:N0} file o cartelle che mancano alla revisione #{1} nelle revisioni precedenti e ripristina la copia più recente di ciascuno che trova, se appartiene a una cartella che ripristini per intero. Quelle copie più vecchie non sostituiscono mai un file già presente.</value>
+  <data name="Code_Restore_MissingListed_other" xml:space="preserve">
+    <value>Alla revisione #{1} mancano {0:N0} file o cartelle che il suo backup non ha potuto leggere; compaiono per primi. Spunta quelli che vuoi recuperare: ognuno viene dalla revisione precedente più recente che lo contiene e non sostituisce mai un file già presente.</value>
+  </data>
+  <data name="Code_Restore_MissingPickedNext" xml:space="preserve">
+    <value>Nel passo successivo compaiono per primi tra i file: spunta quelli che vuoi recuperare da una revisione precedente.</value>
+  </data>
+  <data name="Code_Restore_LookingInEarlier" xml:space="preserve">
+    <value>Ricerca nelle revisioni precedenti di ciò che manca a #{2}: {0:N0} di {1:N0}</value>
   </data>
 </root>

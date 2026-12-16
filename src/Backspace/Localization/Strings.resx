@@ -9822,22 +9822,25 @@
   <data name="Code_Restore_AndMoreNotRead" xml:space="preserve">
     <value>…and {0:N0} more</value>
   </data>
-  <data name="RestoreView_BringBackMissing" xml:space="preserve">
-    <value>Bring back what this revision lacks from earlier revisions</value>
-  </data>
   <data name="Code_Restore_BroughtBackSummary" xml:space="preserve">
     <value>Missing from revision #{2} and brought back from earlier revisions: {0:N0} of {1:N0}. The log says where each came from.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOff_one" xml:space="preserve">
-    <value>Only what revision #{1} holds is restored: the 1 file or folder it lacks stays missing.</value>
+  <data name="RestoreView_NotInThisRevision" xml:space="preserve">
+    <value>Not in this revision</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOff_other" xml:space="preserve">
-    <value>Only what revision #{1} holds is restored: the {0:N0} files or folders it lacks stay missing.</value>
+  <data name="Code_Restore_NotInRevisionTip" xml:space="preserve">
+    <value>The backup that made revision #{0} couldn't read it. Tick it to restore it from the newest earlier revision that has it; it never replaces a file already there.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOn_one" xml:space="preserve">
-    <value>Backspace also looks for the 1 file or folder revision #{1} lacks in the revisions before it, and restores the newest copy it finds, when it belongs in a folder you restore in full. That older copy never replaces a file already there.</value>
+  <data name="Code_Restore_MissingListed_one" xml:space="preserve">
+    <value>Revision #{1} lacks 1 file or folder its backup couldn't read, listed first. Tick it to bring it back from the newest earlier revision that has it; it never replaces a file already there.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOn_other" xml:space="preserve">
-    <value>Backspace also looks for the {0:N0} files or folders revision #{1} lacks in the revisions before it, and restores the newest copy of each it finds, when it belongs in a folder you restore in full. Those older copies never replace a file already there.</value>
+  <data name="Code_Restore_MissingListed_other" xml:space="preserve">
+    <value>Revision #{1} lacks {0:N0} files or folders its backup couldn't read, listed first. Tick those you want back: each comes from the newest earlier revision that has it, and never replaces a file already there.</value>
+  </data>
+  <data name="Code_Restore_MissingPickedNext" xml:space="preserve">
+    <value>In the next step they are listed first among the files: tick any you want back from an earlier revision.</value>
+  </data>
+  <data name="Code_Restore_LookingInEarlier" xml:space="preserve">
+    <value>Looking in earlier revisions for what #{2} lacks: {0:N0} of {1:N0}</value>
   </data>
 </root>

@@ -485,14 +485,6 @@
                           Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                 <TextBlock x:Name="PermissionsHelp" Classes="dim" Margin="28,0,0,0" Text="{Binding PermissionsHelp}"/>
               </StackPanel>
-              <!-- U403: what the revision lacks, from earlier revisions; off by default. -->
-              <Border Classes="rule" IsVisible="{Binding CanBringBackMissing}"/>
-              <StackPanel Spacing="2" IsVisible="{Binding CanBringBackMissing}">
-                <CheckBox x:Name="BringBackMissingOption" IsChecked="{Binding BringBackMissing}"
-                          Content="{l:Tr RestoreView_BringBackMissing}"
-                          Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
-                <TextBlock x:Name="BringBackMissingHelp" Classes="dim" Margin="28,0,0,0" TextWrapping="Wrap" Text="{Binding BringBackMissingHelp}"/>
-              </StackPanel>
             </StackPanel>
           </Border>
 
@@ -785,6 +777,16 @@
                Text="{Binding FileFilter}"
                PlaceholderText="{l:Tr RestoreView_TypeAPartOfA}"/>
 
+      <!-- U403: what the revision lacks is listed first, unticked. -->
+      <Border Name="MissingFilesNote" DockPanel.Dock="Top" IsVisible="{Binding HasMissingFiles}"
+              CornerRadius="8" Padding="12,8" Margin="0,0,0,10" Background="{DynamicResource BS.Brush.WarnTint}">
+        <Grid ColumnDefinitions="Auto,8,*">
+          <Ellipse Width="8" Height="8" Margin="0,5,0,0" VerticalAlignment="Top" Fill="{DynamicResource BS.Brush.Warn}"/>
+          <TextBlock Grid.Column="2" TextWrapping="Wrap" Text="{Binding MissingFilesHeader}"
+                     Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+        </Grid>
+      </Border>
+
       <!-- Bottom strip: counts on the left, Back/Next on the right.
            Docked Bottom so it stays glued to the page bottom no
            matter how big the file list grows. -->
@@ -820,10 +822,17 @@
               <Grid ColumnDefinitions="28,*,100,120" Margin="12,2">
                 <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"/>
                 <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Path}" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Grid.Column="2" Classes="dim" HorizontalAlignment="Right"
+                <TextBlock Grid.Column="2" Classes="dim" HorizontalAlignment="Right" IsVisible="{Binding IsInRevision}"
                            Text="{Binding SizeBytes, Converter={x:Static vm:HumanSize.To}}"/>
-                <TextBlock Grid.Column="3" Classes="dim" HorizontalAlignment="Right"
+                <TextBlock Grid.Column="3" Classes="dim" HorizontalAlignment="Right" IsVisible="{Binding IsInRevision}"
                            Text="{Binding ModifiedUtc, StringFormat='{}{0:yyyy-MM-dd}'}"/>
+                <!-- U403: not in this revision; ticked, it comes from an earlier one. -->
+                <Border Grid.Column="2" Grid.ColumnSpan="2" IsVisible="{Binding IsMissing}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        CornerRadius="999" Padding="8,0" Background="{DynamicResource BS.Brush.WarnTint}"
+                        ToolTip.Tip="{Binding MissingTip}">
+                  <TextBlock Text="{l:Tr RestoreView_NotInThisRevision}" FontSize="12" FontWeight="SemiBold"
+                             Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+                </Border>
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>

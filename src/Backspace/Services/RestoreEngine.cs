@@ -46,7 +46,10 @@ public sealed class RestoreEngine
 
     public async Task<RestoreOutcome> RunAsync(RestoreRequest request, CancellationToken ct)
     {
-        if ((request.IncludePatterns?.Count ?? 0) == 0 && request.Files.Count == 0)
+        // Only what the revision lacks, picked in the list of files (U403):
+        // nothing of the revision itself is restored.
+        var onlyBringBack = (request.IncludePatterns?.Count ?? 0) == 0 && request.Files.Count == 0 && request.BringBack.Count > 0;
+        if ((request.IncludePatterns?.Count ?? 0) == 0 && request.Files.Count == 0 && !onlyBringBack)
             throw new ArgumentException("No files or include patterns provided.", nameof(request));
 
         // Maintenance gate (Erase / Wipe / Prune). Returns immediately
@@ -95,7 +98,7 @@ public sealed class RestoreEngine
 
         try
         {
-            var result = await _engine.RestoreFilesAsync(
+            var result = onlyBringBack ? new RestoreOpResult(0, 0, 0, 0, RestoreTerminalStatus.Success, null) : await _engine.RestoreFilesAsync(
                 request.Backup, request.SourcePath, request.Destination, request.StorageName,
                 request.Revision, includes, request.TargetPath,
                 onProgress: p =>
@@ -186,16 +189,15 @@ public sealed class RestoreEngine
         return outcome;
     }
 
-    /// <summary>How many revisions before the restored one are searched for
-    /// what it lacks (U403).</summary>
-    internal const int EarlierRevisionsSearched = 20;
-
     /// <summary>What the restored revision lacks, its backup having been
-    /// unable to read it (U403, an option off by default): each item is
-    /// looked for in the revisions before it, newest first, and the newest
-    /// copy found is restored beside the rest. That older copy never
-    /// replaces anything already there. A search or restore that fails is
-    /// said in the log and leaves the restore done as it is.</summary>
+    /// unable to read it, as picked in the list of files (U403; never by
+    /// default): each item is looked for in every revision before it, newest
+    /// first, and the newest copy found is restored beside the rest. That
+    /// older copy never replaces anything already there. Pause holds the
+    /// search between revisions and stops a copy being restored, as it does
+    /// the restore itself; progress says how many revisions were looked in.
+    /// A search or restore that fails is said in the log and leaves the
+    /// restore done as it is.</summary>
     internal async Task BringBackMissingAsync(RestoreRequest request, RestoreOutcome outcome, CancellationToken ct)
     {
         var wanted = request.BringBack.Select(p => p.Trim('/')).Where(p => p.Length > 0)
@@ -203,7 +205,13 @@ public sealed class RestoreEngine
         outcome.BringBackAsked = wanted.Count;
         if (wanted.Count == 0) return;
         var earlier = request.EarlierRevisions.Where(r => r.Number < request.Revision)
-            .OrderByDescending(r => r.Number).Take(EarlierRevisionsSearched).ToList();
+            .OrderByDescending(r => r.Number).ToList();
+        var control = request.Control;
+        // The restore itself left the control publishing its output: the
+        // search runs again, so Pause holds it too.
+        control?.ContinueNextBatch();
+        outcome.RevisionsToSearch = earlier.Count;
+        Progress?.Invoke(outcome.Snapshot());
         Log?.Invoke($"[restore] looking for {wanted.Count} item(s) revision #{request.Revision} lacks in the {earlier.Count} revision(s) before it");
         var remaining = new List<string>(wanted);
         try
@@ -211,6 +219,7 @@ public sealed class RestoreEngine
             foreach (var revision in earlier)
             {
                 if (remaining.Count == 0) break;
+                if (control is not null) await control.WaitWhilePausedAsync(ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
                 var found = new List<(string Path, bool IsDirectory)>();
                 foreach (var folder in remaining.GroupBy(ParentOf, StringComparer.Ordinal))
@@ -222,6 +231,8 @@ public sealed class RestoreEngine
                         if (entries.FirstOrDefault(e => string.Equals(e.Name, NameOf(path), StringComparison.Ordinal)) is { } entry)
                             found.Add((path, entry.IsDirectory));
                 }
+                outcome.RevisionsSearched++;
+                Progress?.Invoke(outcome.Snapshot());
                 if (found.Count == 0) continue;
                 remaining.RemoveAll(p => found.Any(f => f.Path == p));
                 var when = revision.CreatedUtc.ToLocalTime();
@@ -229,7 +240,8 @@ public sealed class RestoreEngine
                     revision.Number, found.Select(f => "/" + f.Path).ToList(), request.TargetPath, onProgress: null, ct,
                     expectedLeaves: found.All(f => !f.IsDirectory) ? found.Select(f => f.Path).ToList() : null,
                     expectedSnapshotId: revision.SnapshotId, overwrite: false, preserveStructure: request.PreserveStructure,
-                    folderPermissions: request.FolderPermissions);
+                    control: control, folderPermissions: request.FolderPermissions);
+                control?.ContinueNextBatch();
                 if (result.Status is RestoreTerminalStatus.Cancelled) throw new OperationCanceledException(ct);
                 if (result.Status is RestoreTerminalStatus.Error)
                 {
@@ -244,6 +256,7 @@ public sealed class RestoreEngine
                     continue;
                 }
                 outcome.BroughtBack += found.Count;
+                Progress?.Invoke(outcome.Snapshot());
                 foreach (var (path, _) in found)
                     Log?.Invoke($"[restore] {path}: brought back from revision #{revision.Number} ({when.ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture)})");
             }
@@ -258,44 +271,20 @@ public sealed class RestoreEngine
         }
     }
 
-    /// <summary>What a request may bring back from earlier revisions (U403):
-    /// of the items the revision lacks (<paramref name="notRead"/>, paths in
-    /// the source), those it does not hold at all, that belong in a folder
-    /// restored in full: the nearest folder above the item that the revision
-    /// holds has every one of its files in <paramref name="selected"/>
-    /// (the whole source, for an item whose folders are all missing).
-    /// <paramref name="allFiles"/> are the revision's files. Paths with or
-    /// without a leading "/"; the result has one.</summary>
-    internal static IReadOnlyList<string> BringBackInScope(IEnumerable<string> allFiles, IEnumerable<string> selected, IEnumerable<string> notRead)
+    /// <summary>Of the items a revision lacks (<paramref name="notRead"/>,
+    /// paths in the source), those it does not hold at all, neither as a file
+    /// nor as a folder of its files (<paramref name="allFiles"/>): what the
+    /// list of files offers to bring back from earlier revisions (U403). An
+    /// item the revision holds was saved without part of its contents; the
+    /// source itself ("/") is never one. The result has a leading "/".</summary>
+    internal static IReadOnlyList<string> MissingFrom(IEnumerable<string> allFiles, IEnumerable<string> notRead)
     {
         static string Norm(string p) => p.Trim('/');
-        var chosen = new HashSet<string>(selected.Select(Norm), StringComparer.Ordinal);
-        var files = new HashSet<string>(StringComparer.Ordinal);
-        var total = new Dictionary<string, int>(StringComparer.Ordinal);
-        var picked = new Dictionary<string, int>(StringComparer.Ordinal);
+        var held = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in allFiles.Select(Norm))
-        {
-            if (file.Length == 0 || !files.Add(file)) continue;
-            var isChosen = chosen.Contains(file);
-            for (var folder = ParentOf(file); ; folder = ParentOf(folder))
-            {
-                total[folder] = total.GetValueOrDefault(folder) + 1;
-                if (isChosen) picked[folder] = picked.GetValueOrDefault(folder) + 1;
-                if (folder.Length == 0) break;
-            }
-        }
-        var result = new List<string>();
-        foreach (var item in notRead.Select(Norm).Distinct(StringComparer.Ordinal))
-        {
-            // The source itself, or something the revision holds (saved without
-            // part of its contents): nothing to bring back.
-            if (item.Length == 0 || files.Contains(item) || total.ContainsKey(item)) continue;
-            var folder = ParentOf(item);
-            while (folder.Length > 0 && !total.ContainsKey(folder)) folder = ParentOf(folder);
-            if (total.TryGetValue(folder, out var count) && picked.GetValueOrDefault(folder) == count)
-                result.Add("/" + item);
-        }
-        return result;
+            for (var path = file; path.Length > 0 && held.Add(path); path = ParentOf(path)) { }
+        return notRead.Select(Norm).Distinct(StringComparer.Ordinal)
+            .Where(item => item.Length > 0 && !held.Contains(item)).Select(item => "/" + item).ToList();
     }
 
     private static string ParentOf(string path)
@@ -363,8 +352,9 @@ public sealed class RestoreRequest
     public IReadOnlyList<int>? RetryDelaysSeconds { get; init; }
 
     /// <summary>What the revision lacks, to look for in earlier revisions
-    /// once it is restored (U403; empty unless the person asked): paths in
-    /// the source, from <see cref="RestoreEngine.BringBackInScope"/>.</summary>
+    /// once it is restored (U403; empty unless the person ticked them in the
+    /// list of files): paths in the source, from <see cref="RestoreEngine.MissingFrom"/>.
+    /// With no <see cref="Files"/>, only these are restored.</summary>
     public IReadOnlyList<string> BringBack { get; init; } = Array.Empty<string>();
     /// <summary>The source's revisions, to look in for <see cref="BringBack"/>;
     /// those before <see cref="Revision"/> are searched, newest first.</summary>
@@ -404,6 +394,10 @@ public sealed class RestoreOutcome
     /// revisions, and how many of them came back (U403).</summary>
     public int BringBackAsked { get; set; }
     public int BroughtBack { get; set; }
+    /// <summary>While they are looked for: how many earlier revisions were
+    /// looked in, of how many.</summary>
+    public int RevisionsSearched { get; set; }
+    public int RevisionsToSearch { get; set; }
 
     public RestoreTerminalStatus TerminalStatus { get; set; } = RestoreTerminalStatus.Success;
     public string? ErrorMessage { get; set; }
@@ -416,14 +410,17 @@ public sealed class RestoreOutcome
         Status: TerminalStatus,
         ErrorMessage: ErrorMessage,
         BytesDownloaded: BytesDownloaded,
-        DownloadTotal: DownloadTotal);
+        DownloadTotal: DownloadTotal,
+        RevisionsSearched: RevisionsSearched,
+        RevisionsToSearch: RevisionsToSearch);
 }
 
 public readonly record struct RestoreProgressSnapshot(
     int Total, int Restored, int Failed, int InFlight,
     long TotalBytes, long BytesRestored,
     RestoreTerminalStatus Status, string? ErrorMessage,
-    long BytesDownloaded = 0, long DownloadTotal = 0)
+    long BytesDownloaded = 0, long DownloadTotal = 0,
+    int RevisionsSearched = 0, int RevisionsToSearch = 0)
 {
     /// <summary>How far the restore has come, in bytes of <see cref="TotalBytes"/>:
     /// half for what has been downloaded, half for what has been written.</summary>

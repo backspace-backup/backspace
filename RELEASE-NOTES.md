@@ -1,4 +1,10 @@
-## What's new in 1.14.1
+## What's new in 1.15.0
+
+- **What an incomplete revision lacks is in the list of files, ready to bring back.** When the revision you restore lacks files or folders its backup couldn't read, the list of files shows them first, marked **Not in this revision** and never ticked by default. Tick the ones you want: Backspace finds the newest copy in the revisions before it, looking in all of them, not only the 20 newest, and restores it beside the rest without replacing a file already there. You can tick them alone. While it looks, the restore says how many earlier revisions it has looked in, and Pause holds the search too. This replaces the 1.14.0 option on the last step, which only covered folders restored in full.
+- **A revision names every file its backup couldn't read,** not only the first 1,000. Backspace's backup engine is now restic 0.19.1-backspace.16.
+- **Picking a revision fits the window.** The list of revisions scrolls by itself with Next always in view, its rows are compact and show the hand pointer, and while a revision's files are read after Next, **Loading files…** shows beside the button instead of a greyed-out button and nothing else.
+
+### From 1.14.1
 
 - **Two cloud accounts with the same email are no longer named by that email twice.** Backspace has always told Dropbox and Google Drive accounts apart by the service's own account ID, never by email. When you sign in again with another account that shares the destination's email (a personal and a work Dropbox account, say), the notice now says it is another account without repeating the same address on both sides.
 

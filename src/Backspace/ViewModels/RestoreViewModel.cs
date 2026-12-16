@@ -122,7 +122,6 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(OriginalSourceTargetLabel));
         OnPropertyChanged(nameof(RestoreWhatLabel));
         OnPropertyChanged(nameof(SelectedRevisionIncomplete));
-        OnPropertyChanged(nameof(CanBringBackMissing));
         OnPropertyChanged(nameof(WizardStepLabel));
         OnPropertyChanged(nameof(CanGoBack));
         // Multi-source mode flips the "Next" button labels because
@@ -184,33 +183,35 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(RestoreWhatLabel));
         OnPropertyChanged(nameof(SelectedRevisionIncomplete));
         OnPropertyChanged(nameof(SelectedRevisionIncompleteHelp));
-        // Off for each revision chosen: only on when asked (U403).
-        BringBackMissing = false;
-        OnPropertyChanged(nameof(CanBringBackMissing));
-        OnPropertyChanged(nameof(BringBackMissingHelp));
     }
 
-    /// <summary>Look in earlier revisions for what the chosen one lacks, and
-    /// restore the newest copy found (U403). Off by default.</summary>
-    [ObservableProperty] private bool _bringBackMissing;
-
-    /// <summary>The chosen revision names what it lacks, and has revisions
-    /// before it to look in.</summary>
-    public bool CanBringBackMissing => !MultiSourceMode && SelectedRevision is { NotReadItems.Count: > 0 } revision
-        && Revisions.Any(r => r.Number < revision.Number);
-
-    /// <summary>What that option does, as it is set (U217), below it.</summary>
-    public string BringBackMissingHelp => SelectedRevision is { NotReadItems.Count: > 0 } revision
-        ? Tr.Plural(BringBackMissing ? "Code_Restore_BringBackMissingOn" : "Code_Restore_BringBackMissingOff",
-            revision.NotReadItems.Count, revision.Number)
-        : "";
-    partial void OnBringBackMissingChanged(bool value) => OnPropertyChanged(nameof(BringBackMissingHelp));
 
     /// <summary>The chosen revision lacks files its backup couldn't read (U403).</summary>
     public bool SelectedRevisionIncomplete => !MultiSourceMode && SelectedRevision is { IsIncomplete: true };
 
-    /// <summary>What that means, below the list of revisions.</summary>
-    public string SelectedRevisionIncompleteHelp => SelectedRevision?.IncompleteHelp ?? "";
+    /// <summary>What that means, below the list of revisions, and, when an
+    /// earlier revision may have what it lacks, that the next step offers it.</summary>
+    public string SelectedRevisionIncompleteHelp => SelectedRevision is not { } revision ? ""
+        : CanBringBack(revision) ? revision.IncompleteHelp + "\n" + Tr.Get("Code_Restore_MissingPickedNext")
+        : revision.IncompleteHelp;
+
+    /// <summary>The revision names what it lacks and has revisions before it
+    /// to look in (U403).</summary>
+    private bool CanBringBack(RevisionSummary revision) => !MultiSourceMode && revision.NotReadItems.Count > 0
+        && Revisions.Any(r => r.Number < revision.Number);
+
+    /// <summary>What the chosen revision lacks, first in the list of files,
+    /// each unticked: ticked, it is restored from the newest earlier revision
+    /// that has it (U403, owner 15 December 2026: "seamlessly show them the
+    /// missing files in the revision where they pick them").</summary>
+    public ObservableCollection<RevisionFileRow> MissingFiles { get; } = new();
+    public bool HasMissingFiles => MissingFiles.Count > 0;
+    /// <summary>Above the list of files when the revision lacks some.</summary>
+    public string MissingFilesHeader => SelectedRevision is { } revision && MissingFiles.Count > 0
+        ? Tr.Plural("Code_Restore_MissingListed", MissingFiles.Count, revision.Number) : "";
+    /// <summary>The missing items ticked, to bring back from earlier revisions.</summary>
+    public IReadOnlyList<string> SelectedMissingPaths =>
+        MissingFiles.Where(f => f.IsSelected).Select(f => f.File.Path).ToList();
     [ObservableProperty] private bool _loadingRevisions;
 
     /// <summary>
@@ -349,8 +350,12 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         RestoreControlState.Paused => Tr.Get("Code_Restore_Paused"),
         RestoreControlState.Pausing => Tr.Get("Code_Restore_Pausing"),
         RestoreControlState.Finishing => Tr.Get("Code_Restore_Finishing"),
+        _ when _revisionsToSearch > 0 => Tr.Format("Code_Restore_LookingInEarlier", _revisionsSearched, _revisionsToSearch, _currentRequest?.Revision ?? 0),
         _ => Tr.Get("Code_Restore_Restoring"),
     };
+    /// <summary>While what the revision lacks is looked for in earlier ones
+    /// (U403): how many were looked in, of how many.</summary>
+    private int _revisionsSearched, _revisionsToSearch;
     private RestoreRequest? _currentRequest;
     private RestoreOutcome? _currentOutcome;
 
@@ -538,6 +543,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             SelectedRevision = null;
             Revisions.Clear();
             AllFiles.Clear();
+            MissingFiles.Clear();
             FilteredFiles.Clear();
             CurrentStep = Step.PickBackup;
             OnPropertyChanged(nameof(HasRevisions));
@@ -1260,10 +1266,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             capturedFiles);
         var capturedOverwrite = OverwriteExisting;
         var capturedPreserveStructure = PreserveStructure;
-        // What the revision lacks, looked for in earlier ones when asked (U403).
-        var capturedBringBack = BringBackMissing && CanBringBackMissing
-            ? RestoreEngine.BringBackInScope(AllFiles.Select(r => r.File.Path), capturedFiles, capturedRevision.NotReadItems)
-            : Array.Empty<string>();
+        // What the revision lacks, ticked to look for in earlier ones (U403).
+        var capturedBringBack = SelectedMissingPaths;
         var capturedEarlier = capturedBringBack.Count > 0 ? Revisions.ToList() : new List<RevisionSummary>();
         var capturedThreads = Threads;
         var capturedRetryDelays = ServiceLocator.Config.Current.Restore.RetryDelaysSeconds;
@@ -1337,6 +1341,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     private async Task RunRequestAsync(RestoreRequest request, Func<RestoreOutcome, Task>? place = null)
     {
         _currentRequest = request;
+        (_revisionsSearched, _revisionsToSearch) = (0, 0);
         TotalFiles = _currentRequest.Files.Count;
         RestoredCount = 0;
         FailedCount = 0;
@@ -1902,6 +1907,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         SourcesForBackup.Clear();
         MultiSourceMode = false;
         AllFiles.Clear();
+        MissingFiles.Clear();
         FilteredFiles.Clear();
         SelectedFilesCount = 0;
         SelectedFilesBytes = 0;
@@ -2013,7 +2019,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     private void ApplyFileFilter()
     {
         FilteredFiles.Clear();
-        IEnumerable<RevisionFileRow> src = AllFiles;
+        IEnumerable<RevisionFileRow> src = MissingFiles.Concat(AllFiles);
         // Shell-launch filter applies first and is sticky — surviving any
         // edit to FileFilter so right-click-restored users don't lose the
         // narrow they were given. The user-typed FileFilter further
@@ -2045,7 +2051,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     private void ClearSelection()
     {
         _suppressSelectionDelta = true;
-        try { foreach (var r in AllFiles) r.IsSelected = false; }
+        try { foreach (var r in AllFiles.Concat(MissingFiles)) r.IsSelected = false; }
         finally { _suppressSelectionDelta = false; }
         RecomputeSelectionTotals();
     }
@@ -2090,7 +2096,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     {
         int count = 0;
         long bytes = 0;
-        foreach (var r in AllFiles)
+        foreach (var r in AllFiles.Concat(MissingFiles))
         {
             if (!r.IsSelected) continue;
             count++;
@@ -2223,6 +2229,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         LoadingFiles = true;
         LoadError = null;
         AllFiles.Clear();
+        MissingFiles.Clear();
         FilteredFiles.Clear();
         try
         {
@@ -2243,6 +2250,11 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             {
                 foreach (var f in list) AllFiles.Add(new RevisionFileRow(f, this));
             }
+            if (CanBringBack(revision))
+                foreach (var item in RestoreEngine.MissingFrom(list.Select(f => f.Path), revision.NotReadItems))
+                    MissingFiles.Add(new RevisionFileRow(new RevisionFile(item.TrimStart('/'), 0, default), this, missingFrom: revision.Number));
+            OnPropertyChanged(nameof(HasMissingFiles));
+            OnPropertyChanged(nameof(MissingFilesHeader));
             ApplyFileFilter();
             return true;
         }
@@ -2416,6 +2428,11 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             RestoredCount = _msBaselineRestored + s.Restored;
             FailedCount   = _msBaselineFailed   + s.Failed;
             InFlightCount = s.InFlight;
+            if ((_revisionsSearched, _revisionsToSearch) != (s.RevisionsSearched, s.RevisionsToSearch))
+            {
+                (_revisionsSearched, _revisionsToSearch) = (s.RevisionsSearched, s.RevisionsToSearch);
+                OnPropertyChanged(nameof(RestorePhaseLabel));
+            }
         });
 
     // restic's restore reports overall results rather than a reliable
@@ -2934,11 +2951,19 @@ public sealed partial class RevisionFileRow : ObservableObject
     public long SizeBytes => File.SizeBytes;
     public DateTime ModifiedUtc => File.ModifiedUtc;
 
-    public RevisionFileRow(RevisionFile f, RestoreViewModel parent)
+    public RevisionFileRow(RevisionFile f, RestoreViewModel parent, int missingFrom = 0)
     {
         File = f;
         _parent = parent;
+        _missingFrom = missingFrom;
     }
+
+    private readonly int _missingFrom;
+    /// <summary>Not in the revision: its backup couldn't read it (U403).
+    /// Ticked, it is restored from the newest earlier revision that has it.</summary>
+    public bool IsMissing => _missingFrom > 0;
+    public bool IsInRevision => !IsMissing;
+    public string MissingTip => IsMissing ? Tr.Format("Code_Restore_NotInRevisionTip", _missingFrom) : "";
 
     partial void OnIsSelectedChanged(bool value) => _parent.OnRowSelectionDelta(this, value);
 }

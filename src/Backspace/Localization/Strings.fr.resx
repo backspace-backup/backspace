@@ -9822,22 +9822,25 @@
   <data name="Code_Restore_AndMoreNotRead" xml:space="preserve">
     <value>…et {0:N0} de plus</value>
   </data>
-  <data name="RestoreView_BringBackMissing" xml:space="preserve">
-    <value>Récupérer dans les révisions antérieures ce qui manque à celle-ci</value>
-  </data>
   <data name="Code_Restore_BroughtBackSummary" xml:space="preserve">
     <value>Manquants dans la révision #{2} et récupérés dans des révisions antérieures : {0:N0} sur {1:N0}. Le journal indique d’où vient chacun.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOff_one" xml:space="preserve">
-    <value>Seul ce que contient la révision #{1} est restauré : le fichier ou dossier qui lui manque reste absent.</value>
+  <data name="RestoreView_NotInThisRevision" xml:space="preserve">
+    <value>Absent de cette révision</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOff_other" xml:space="preserve">
-    <value>Seul ce que contient la révision #{1} est restauré : les {0:N0} fichiers ou dossiers qui lui manquent restent absents.</value>
+  <data name="Code_Restore_NotInRevisionTip" xml:space="preserve">
+    <value>La sauvegarde qui a créé la révision #{0} n’a pas pu le lire. Cochez-le pour le restaurer depuis la révision antérieure la plus récente qui l’a ; il ne remplace jamais un fichier déjà présent.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOn_one" xml:space="preserve">
-    <value>Backspace cherche aussi le fichier ou dossier qui manque à la révision #{1} dans les révisions précédentes, et restaure la copie la plus récente trouvée, s’il fait partie d’un dossier que vous restaurez en entier. Cette copie plus ancienne ne remplace jamais un fichier déjà présent.</value>
+  <data name="Code_Restore_MissingListed_one" xml:space="preserve">
+    <value>Il manque à la révision #{1} 1 fichier ou dossier que sa sauvegarde n’a pas pu lire ; il apparaît en premier. Cochez-le pour le récupérer de la révision antérieure la plus récente qui l’a ; il ne remplace jamais un fichier déjà présent.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOn_other" xml:space="preserve">
-    <value>Backspace cherche aussi les {0:N0} fichiers ou dossiers qui manquent à la révision #{1} dans les révisions précédentes, et restaure la copie la plus récente trouvée de chacun, s’il fait partie d’un dossier que vous restaurez en entier. Ces copies plus anciennes ne remplacent jamais un fichier déjà présent.</value>
+  <data name="Code_Restore_MissingListed_other" xml:space="preserve">
+    <value>Il manque à la révision #{1} {0:N0} fichiers ou dossiers que sa sauvegarde n’a pas pu lire ; ils apparaissent en premier. Cochez ceux que vous voulez récupérer : chacun vient de la révision antérieure la plus récente qui l’a, et ne remplace jamais un fichier déjà présent.</value>
+  </data>
+  <data name="Code_Restore_MissingPickedNext" xml:space="preserve">
+    <value>À l’étape suivante, ils apparaissent en premier parmi les fichiers : cochez ceux que vous voulez récupérer d’une révision antérieure.</value>
+  </data>
+  <data name="Code_Restore_LookingInEarlier" xml:space="preserve">
+    <value>Recherche dans les révisions antérieures de ce qui manque à #{2} : {0:N0} sur {1:N0}</value>
   </data>
 </root>
