@@ -1,0 +1,249 @@
+From 862092946f30c3ab19762860796b5bd3f2d621ca Mon Sep 17 00:00:00 2001
+From: Backspace <noreply@backspace.invalid>
+Date: Wed, 16 Dec 2026 09:16:15 -1000
+Subject: [PATCH] filter: look up include patterns that name one path
+
+A restore of chosen files and folders names each one with an absolute
+include pattern without wildcards. restic matched every item it walks
+against every such pattern, so choosing a hundred thousand files took
+hours. Such patterns are now kept in a set: an item is looked up, with
+each folder above it, so the cost depends on the depth of the path and
+not on the number of patterns. Other patterns are matched as before; with
+a negated pattern nothing changes, as the order of the patterns matters.
+---
+ internal/filter/include.go    |  19 ++++++-
+ internal/filter/paths.go      |  78 ++++++++++++++++++++++++++
+ internal/filter/paths_test.go | 101 ++++++++++++++++++++++++++++++++++
+ 3 files changed, 195 insertions(+), 3 deletions(-)
+ create mode 100644 internal/filter/paths.go
+ create mode 100644 internal/filter/paths_test.go
+
+diff --git a/internal/filter/include.go b/internal/filter/include.go
+index 56c4d7258..6a2c6bad2 100644
+--- a/internal/filter/include.go
++++ b/internal/filter/include.go
+@@ -78,14 +78,27 @@ func (opts IncludePatternOptions) CollectPatterns(warnf func(msg string, args ..
+ // IncludeByPattern returns an IncludeByNameFunc which includes files that match
+ // one of the patterns.
+ func IncludeByPattern(patterns []string, warnf func(msg string, args ...interface{})) IncludeByNameFunc {
+-	parsedPatterns := ParsePatterns(patterns)
++	// Paths, such as the files and folders chosen for a restore, are looked
++	// up instead of matched one by one.
++	paths, rest := splitPaths(ParsePatterns(patterns))
+ 	return func(item string) (matched bool, childMayMatch bool) {
+-		matched, childMayMatch, err := ListWithChild(parsedPatterns, item)
++		if paths != nil {
++			strs, err := prepareStr(item)
++			if err != nil {
++				warnf("error for include pattern: %v", err)
++				return false, false
++			}
++			matched, childMayMatch = paths.list(strs)
++			if matched || len(rest) == 0 {
++				return matched, childMayMatch
++			}
++		}
++		m, c, err := ListWithChild(rest, item)
+ 		if err != nil {
+ 			warnf("error for include pattern: %v", err)
+ 		}
+ 
+-		return matched, childMayMatch
++		return matched || m, childMayMatch || c
+ 	}
+ }
+ 
+diff --git a/internal/filter/paths.go b/internal/filter/paths.go
+new file mode 100644
+index 000000000..eb8ba1510
+--- /dev/null
++++ b/internal/filter/paths.go
+@@ -0,0 +1,78 @@
++package filter
++
++import "strings"
++
++// pathSet holds the absolute patterns without wildcards, such as a list of
++// the files and folders chosen for a restore. Matching such a pattern is
++// comparing the first components of a path with it, so instead of running
++// match for each one, pathSet looks up the path and each folder above it:
++// the cost depends on the depth of the path, not on the number of patterns.
++type pathSet struct {
++	// paths holds each pattern, parents every folder above one.
++	paths   map[string]struct{}
++	parents map[string]struct{}
++}
++
++// isPath reports whether the pattern names one path: absolute, not negated,
++// without "**" and without wildcards.
++func (pattern Pattern) isPath() bool {
++	if pattern.isNegated || len(pattern.parts) == 0 || pattern.parts[0].pattern != "/" {
++		return false
++	}
++	for _, part := range pattern.parts {
++		if !part.isSimple || part.pattern == "" {
++			return false
++		}
++	}
++	return true
++}
++
++// splitPaths returns a pathSet of the patterns that name one path and the
++// other patterns. With a negated pattern the order of the patterns matters,
++// so nothing is taken out.
++func splitPaths(patterns []Pattern) (*pathSet, []Pattern) {
++	for _, pattern := range patterns {
++		if pattern.isNegated {
++			return nil, patterns
++		}
++	}
++	set := &pathSet{paths: map[string]struct{}{}, parents: map[string]struct{}{}}
++	var rest []Pattern
++	for _, pattern := range patterns {
++		if !pattern.isPath() {
++			rest = append(rest, pattern)
++			continue
++		}
++		var key strings.Builder
++		for i, part := range pattern.parts {
++			if i > 0 {
++				set.parents[key.String()] = struct{}{}
++				key.WriteByte(0)
++			}
++			key.WriteString(part.pattern)
++		}
++		set.paths[key.String()] = struct{}{}
++	}
++	if len(set.paths) == 0 {
++		return nil, patterns
++	}
++	return set, rest
++}
++
++// list returns what list(patterns, true, str) returns for the patterns in
++// the set: whether a pattern names the path or a folder above it, and
++// whether one may match something inside it.
++func (set *pathSet) list(strs []string) (matched bool, childMayMatch bool) {
++	var key strings.Builder
++	for i, part := range strs {
++		if i > 0 {
++			key.WriteByte(0)
++		}
++		key.WriteString(part)
++		if _, ok := set.paths[key.String()]; ok {
++			return true, true
++		}
++	}
++	_, ok := set.parents[key.String()]
++	return false, ok
++}
+diff --git a/internal/filter/paths_test.go b/internal/filter/paths_test.go
+new file mode 100644
+index 000000000..5b8f9dc00
+--- /dev/null
++++ b/internal/filter/paths_test.go
+@@ -0,0 +1,101 @@
++package filter
++
++import (
++	"fmt"
++	"testing"
++)
++
++// A pathSet answers like list for every path, with paths among other
++// patterns, the case of a restore of chosen files and folders.
++func TestPathSetAnswersLikeList(t *testing.T) {
++	patterns := []string{
++		"/home/user/doc",
++		"/home/user/photos/2026/a.jpg",
++		"/home/user/photos/2026/b.jpg",
++		"/home/user/photos 2026/c d.jpg",
++		"/home/user/$$x",
++		"/srv",
++		"/home/other/*.go",
++		"README.md",
++		"/home/**/cache",
++	}
++	paths := []string{
++		"/", "/home", "/home/user", "/home/user/doc", "/home/user/doc/x.txt",
++		"/home/user/doc/sub/y", "/home/user/docs", "/home/user/do",
++		"/home/user/photos", "/home/user/photos/2026", "/home/user/photos/2026/a.jpg",
++		"/home/user/photos/2026/c.jpg", "/home/user/photos/2025/a.jpg",
++		"/home/user/photos 2026", "/home/user/photos 2026/c d.jpg",
++		"/srv", "/srv/a/b/c", "/srvx", "/home/other/a.go", "/home/other/a.c",
++		"/home/x/README.md", "/home/a/b/cache", "/home/a/b/cache/f", "/other",
++		"/home/user/$x", "/home/user/$$x",
++	}
++	for _, withRest := range []bool{true, false} {
++		list := patterns
++		if !withRest {
++			list = patterns[:6]
++		}
++		parsed := ParsePatterns(list)
++		set, rest := splitPaths(parsed)
++		if set == nil {
++			t.Fatal("no paths found among the patterns")
++		}
++		if want := len(parsed) - 6; len(rest) != want {
++			t.Fatalf("rest: want %d patterns, got %d", want, len(rest))
++		}
++		include := IncludeByPattern(list, func(msg string, args ...any) { t.Fatalf(msg, args...) })
++		for _, path := range paths {
++			wantMatched, wantChild, err := ListWithChild(parsed, path)
++			if err != nil {
++				t.Fatal(err)
++			}
++			matched, child := include(path)
++			if matched != wantMatched || child != wantChild {
++				t.Errorf("%v (all patterns: %v): want %v %v, got %v %v", path, withRest, wantMatched, wantChild, matched, child)
++			}
++		}
++	}
++}
++
++// A negated pattern keeps the patterns in order: nothing is taken out.
++func TestPathSetNotWithNegatedPatterns(t *testing.T) {
++	parsed := ParsePatterns([]string{"/a/b", "!/a/b/c"})
++	if set, rest := splitPaths(parsed); set != nil || len(rest) != 2 {
++		t.Fatalf("want no set and both patterns, got %v and %d", set, len(rest))
++	}
++	include := IncludeByPattern([]string{"/a/b", "!/a/b/c"}, nil)
++	if matched, _ := include("/a/b/c"); matched {
++		t.Fatal("/a/b/c is excluded by the negated pattern")
++	}
++	if matched, _ := include("/a/b/d"); !matched {
++		t.Fatal("/a/b/d is included")
++	}
++}
++
++// Wildcards, "**" and relative patterns are not paths.
++func TestPathSetOnlyTakesPaths(t *testing.T) {
++	for _, pattern := range []string{"/a/*", "/a/[*]", "/a/b?", "/a/**/b", "a/b", "b"} {
++		if set, _ := splitPaths(ParsePatterns([]string{pattern})); set != nil {
++			t.Errorf("%v is not a path", pattern)
++		}
++	}
++}
++
++// A hundred thousand paths chosen out of a revision: each look is a few
++// map lookups, not a hundred thousand matches.
++func TestPathSetManyPaths(t *testing.T) {
++	var patterns []string
++	for i := 0; i < 100000; i++ {
++		patterns = append(patterns, fmt.Sprintf("/data/folder%d/file%d.txt", i%500, i))
++	}
++	include := IncludeByPattern(patterns, nil)
++	for i := 0; i < 200000; i++ {
++		path := fmt.Sprintf("/data/folder%d/file%d.txt", i%500, i)
++		matched, child := include(path)
++		if want := i < 100000; matched != want || child != want {
++			t.Fatalf("%v: want %v, got %v %v", path, want, matched, child)
++		}
++	}
++	if matched, child := include("/data/folder7"); matched || !child {
++		t.Fatalf("/data/folder7: want false true, got %v %v", matched, child)
++	}
++}
+-- 
+2.50.1.windows.1
+

@@ -195,16 +195,31 @@ neither field in the JSON; an item is named once and 5,000 are all named; throug
 the command, a missing source among two gives 1 and names it (all fail without
 the change). Not proposed upstream yet.
 
+`0011-filter-look-up-include-patterns-that-name-one-path.patch` makes a
+restore of many chosen files and folders quick (U405, 16 December 2026).
+Backspace names what you chose in an include file, one absolute path per line
+without wildcards, and restic matched every item it walked against every line:
+choosing a hundred thousand files out of a revision would take hours, so
+Backspace asked for their folders instead and restored more than chosen into
+its staging folder. restic now keeps such patterns in a set and looks up the
+item and each folder above it, so the cost depends on how deep a path is, not
+on how many were chosen; other patterns are matched as before, and with a
+negated pattern nothing changes (their order matters). Its tests compare the
+answers with restic's own matching for paths among other patterns, check that
+wildcards, `**`, relative and negated patterns are left to it, and look up
+200,000 paths against 100,000 patterns. Not proposed upstream yet.
+
 ## When to remove it
 
-When a restic release contains all ten changes (or, for 0004, an option to
+When a restic release contains all eleven changes (or, for 0004, an option to
 restore without the saved security descriptors; for 0005, a way to back up a
 snapshot under the original paths; for 0006, restore progress that reports
 downloaded bytes; for 0007, names Windows rewrites kept as written; for 0008,
 distinct exit codes for a lost lock and an init over a repository, the
 system's error code and the exit error as JSON without `--json`; for 0009,
 the lock of an ended Windows process treated as stale; for 0010, snapshots
-that record the errors of their backup): set `restic` to that release, delete
+that record the errors of their backup; for 0011, include patterns naming
+many paths matched without comparing each with every item): set `restic` to that release, delete
 `resticBackspace` and the patches, and every system uses the official release
 again. Until then, a restic upgrade means rebasing the patches onto the new
 tag, running the filter, fs and archiver tests, building a new
