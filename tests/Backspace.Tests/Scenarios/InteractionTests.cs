@@ -316,7 +316,7 @@ public class InteractionTests
     // ---- 4: Restore PickFiles search filter narrows the list ----
 
     [AvaloniaFact]
-    public void RestorePickFiles_SearchFilter_NarrowsFilteredFiles()
+    public void RestorePickFiles_Search_FindsAcrossTheWholeTree()
     {
         ResetConfig();
         var dest = new Destination { Name = "D", Kind = DestinationKind.LocalFolder, PathOrSubpath = @"D:\d" };
@@ -331,21 +331,30 @@ public class InteractionTests
             SelectedSourcePath = b.SourcePaths[0],
             SelectedRevision = new RevisionSummary(1, DateTime.UtcNow, 0, 0),
         };
-        foreach (var p in new[] { "Documents/notes.txt", "Documents/budget.csv", "Photos/cat.jpg", "Photos/dog.jpg" })
-            vm.AllFiles.Add(new RevisionFileRow(new RevisionFile(p, 1024, DateTime.UtcNow), vm));
-        // Real flow: LoadFilesAsync populates AllFiles then explicitly
-        // calls ApplyFileFilter. Mirror that here by changing FileFilter
-        // away from its initial "" so OnFileFilterChanged fires.
-        vm.FileFilter = " ";
-        vm.FileFilter = "";
-        Assert.Equal(4, vm.FilteredFiles.Count);
+        var tree = vm.ShowTree(new[] { "Documents/notes.txt", "Documents/budget.csv", "Photos/cat.jpg", "Photos/dog.jpg" }
+            .Select(p => new RevisionTreeNode(p, false, 1024, DateTime.UtcNow)));
+        // The tree shows the top level: two folders, nothing searched.
+        Assert.True(WaitUntil(() => tree.Rows.Count == 2));
+        Assert.Equal(new[] { "Documents", "Photos" }, tree.Rows.Select(r => r.Name));
+        Assert.True(tree.ShowingTree);
 
-        vm.FileFilter = "Photos";
-        Assert.Equal(2, vm.FilteredFiles.Count);
-        Assert.All(vm.FilteredFiles, r => Assert.StartsWith("Photos", r.File.Path));
+        tree.SearchText = "Photos";
+        _ = tree.SearchNowAsync();
+        Assert.True(WaitUntil(() => tree.Hits.Count == 3), "the folder and its two files");
+        Assert.All(tree.Hits, r => Assert.StartsWith("Photos", r.Path));
+        Assert.True(tree.ShowingList);
 
-        vm.FileFilter = "nothing-matches-xyz";
-        Assert.Empty(vm.FilteredFiles);
+        // A name's pattern looks at names only.
+        tree.SearchText = "*.csv";
+        _ = tree.SearchNowAsync();
+        Assert.True(WaitUntil(() => tree.Hits.Count == 1 && tree.Hits[0].Path == "Documents/budget.csv"));
+
+        tree.SearchText = "nothing-matches-xyz";
+        _ = tree.SearchNowAsync();
+        Assert.True(WaitUntil(() => tree.Hits.Count == 0 && tree.SearchStatus.Contains("0 found")), tree.SearchStatus);
+
+        tree.SearchText = "";
+        Assert.True(tree.ShowingTree);
     }
 
     // ---- 5: Restore PickTarget radio toggle drives TargetOriginalSource ----

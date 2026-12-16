@@ -426,15 +426,18 @@ public sealed partial class ResticEngine : IBackupEngine
 
     public async Task<IReadOnlyList<RevisionTreeNode>?> ListSnapshotTreeAsync(
         Backup backup, string sourcePath, Destination destination, string storageName,
-        int revision, CancellationToken ct, string? expectedSnapshotId = null, IProgress<int>? progress = null)
+        int revision, CancellationToken ct, string? expectedSnapshotId = null, IProgress<int>? progress = null,
+        Action<IReadOnlyList<RevisionTreeNode>>? onNodes = null)
     {
+        // Entries heard as they come are read shared out, the faster way.
+        if (onNodes is not null) progress ??= new InlineCount(_ => { });
         var snapshot = await ResolveSnapshotIdAsync(
             backup, sourcePath, destination, storageName, revision, ct, expectedSnapshotId).ConfigureAwait(false);
         var snapshotId = snapshot.SnapshotId;
         var identity = new SnapshotIdentity(snapshot.RepoId, MakePlanId(backup, sourcePath, destination, storageName),
             snapshot.Repository.Uri, snapshotId);
         lock (_snapshotTreeGate)
-            if (_snapshotTrees.TryGetValue(identity, out var cached)) return cached;
+            if (_snapshotTrees.TryGetValue(identity, out var cached)) { onNodes?.Invoke(cached); return cached; }
         TreeListingStarted?.Invoke(snapshotId);
         await new CloudDestinationPreflight(_secrets).CheckAsync(destination, ct).ConfigureAwait(false);
         // The listing reads without a repository lock: keep cleanup out (U159).
@@ -477,7 +480,7 @@ public sealed partial class ResticEngine : IBackupEngine
         {
             SnapshotTreeListing? listing = null;
             var partProgress = progress is null ? null : new InlineCount(count => { counts[listing!] = count; Report(); });
-            listing = new SnapshotTreeListing(rootBound, snapshotId, partProgress);
+            listing = new SnapshotTreeListing(rootBound, snapshotId, partProgress, onNodes);
             if (recursive && paths.Count == 1 && paths[0] == rootBound) wholeListing = listing;
             try
             {
@@ -486,6 +489,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 // subsequent line is a node (struct_type=node).
                 var result = await StreamingRestoreProcess.RunAsync(StartInfo(paths, recursive), listing.Accept, token,
                     operationName: "snapshot listing", includeStandardOutput: false).ConfigureAwait(false);
+                listing.Flush();
                 if (result.Cancelled) throw new OperationCanceledException(token);
                 if (result.ExitCode != 0 || result.HadErrors || !listing.IsComplete)
                 {
@@ -635,9 +639,12 @@ public sealed partial class ResticEngine : IBackupEngine
     /// permissions, atime, ctime) but they don't apply to a
     /// read-only WinFSP volume that presents an everyone-read SD.
     /// Lower-case field names match restic's JSON shape verbatim.</summary>
-    internal sealed class SnapshotTreeListing(string rootBound, string snapshotId, IProgress<int>? progress = null)
+    internal sealed class SnapshotTreeListing(string rootBound, string snapshotId, IProgress<int>? progress = null,
+        Action<IReadOnlyList<RevisionTreeNode>>? onNodes = null)
     {
         private readonly List<RevisionTreeNode> _nodes = new(2048);
+        /// <summary>Entries read since <c>onNodes</c> last heard (U405).</summary>
+        private int _heard;
         private bool _sawSnapshot;
         private bool _invalid;
         private int _files;
@@ -696,7 +703,18 @@ public sealed partial class ResticEngine : IBackupEngine
                 _nodes.Add(new(relative, directory, directory || special is not null ? 0 : parsed.size, modified, special));
                 if (!directory) _files++;
                 if (progress is not null && _nodes.Count % 5000 == 0) progress.Report(_files);
+                if (onNodes is not null && _nodes.Count - _heard >= 2000) Tell();
             }
+        }
+
+        /// <summary>Tells <c>onNodes</c> what was read since it last heard.</summary>
+        internal void Flush() { lock (_nodes) if (onNodes is not null && _nodes.Count > _heard) Tell(); }
+
+        private void Tell()
+        {
+            var batch = _nodes.GetRange(_heard, _nodes.Count - _heard);
+            _heard = _nodes.Count;
+            try { onNodes!(batch); } catch (Exception) { /* a listener never stops the listing */ }
         }
     }
 
@@ -795,6 +813,7 @@ public sealed partial class ResticEngine : IBackupEngine
         Directory.CreateDirectory(targetPath);
         var srcPrefix = SourcePathToSnapshotPrefix(sourcePath);
         var includes = includePatterns.Select(NormalizeRestoreRelativePath).ToArray();
+        var chosen = Chooser(includes);
         var exact = expectedLeaves?.Select(NormalizeRestoreRelativePath)
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
@@ -809,7 +828,8 @@ public sealed partial class ResticEngine : IBackupEngine
         string OutputRelative(string path) => RelativeLiteral(staging, path);
         Directory.CreateDirectory(staging);
         // The whole source needs no selection.
-        var includeFile = includes.Contains("") ? null
+        var asked = CoarseIncludes(includes);
+        var includeFile = asked is [""] ? null
             : Path.Combine(Path.GetTempPath(), $"backspace-restore-include-{Guid.NewGuid():N}.txt");
         var publication = control?.Output ?? new RestoreOutputTransaction();
         var status = RestoreTerminalStatus.Error;
@@ -833,7 +853,7 @@ public sealed partial class ResticEngine : IBackupEngine
         try
         {
             ReportStaging(staging);
-            var includeLines = includeFile is null ? null : includes.Select(ResticIncludeLine).ToArray();
+            var includeLines = includeFile is null ? null : asked.Select(ResticIncludeLine).ToArray();
             if (includeFile is not null)
                 await File.WriteAllLinesAsync(includeFile, includeLines!, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
@@ -934,7 +954,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 var output = leaves.Where(path =>
                 {
                     var relative = OutputRelative(path);
-                    return exact?.Contains(relative) ?? includes.Any(p => p.Length == 0 || relative == p || relative.StartsWith(p.TrimEnd('/') + "/", StringComparison.Ordinal));
+                    return exact?.Contains(relative) ?? chosen(relative);
                 }).ToArray();
                 // Restic counts directories in its summary. The browser counts
                 // files, so a confirmed whole-tree success must compare the
@@ -953,7 +973,7 @@ public sealed partial class ResticEngine : IBackupEngine
                     ? EnumerateRestoreDirectories(staging).Where(path =>
                     {
                         var relative = OutputRelative(path);
-                        return includes.Any(p => p.Length == 0 || relative == p || relative.StartsWith(p.TrimEnd('/') + "/", StringComparison.Ordinal));
+                        return chosen(relative);
                     }).Select(path => SafeRestorePath(targetPath, OutputRelative(path))).ToArray()
                     : Array.Empty<string>();
                 foreach (var directory in directoryDestinations)
@@ -1349,6 +1369,59 @@ public sealed partial class ResticEngine : IBackupEngine
     /// where a backslash escapes nothing; a closing bracket outside a class is
     /// already literal. The staging allowlist remains an independent
     /// protection against a pattern that matches more.</summary>
+    /// <summary>The most paths one restore names to restic. Restic compares
+    /// every item it walks with every path named, so a choice of a hundred
+    /// thousand files (a folder with one file left out, a search's results
+    /// ticked together) would take hours to match (U405).</summary>
+    internal const int MaxResticIncludes = 1000;
+
+    /// <summary>What restic is asked to restore for these paths: themselves
+    /// when few, else, the folders naming the most of them first, a folder
+    /// instead of what it names, a level up at a time, until few enough. Restic may then restore more than was chosen; only
+    /// what was chosen leaves the staging folder (<see cref="Chooser"/>).</summary>
+    internal static IReadOnlyList<string> CoarseIncludes(IReadOnlyList<string> includes, int limit = MaxResticIncludes)
+    {
+        static string Parent(string path) { var at = path.LastIndexOf('/'); return at < 0 ? "" : path[..at]; }
+        var set = new HashSet<string>(includes.Select(path => path.TrimEnd('/')), StringComparer.Ordinal);
+        while (set.Count > limit && !set.Contains(""))
+        {
+            var count = set.Count;
+            foreach (var group in set.GroupBy(Parent, StringComparer.Ordinal).OrderByDescending(g => g.Count()).ToList())
+            {
+                if (count <= limit) break;
+                foreach (var path in group) set.Remove(path);
+                set.Add(group.Key);
+                count = set.Count;
+            }
+        }
+        if (set.Contains("")) return [""];
+        bool Inside(string path)
+        {
+            for (var p = Parent(path); p.Length > 0; p = Parent(p))
+                if (set.Contains(p)) return true;
+            return false;
+        }
+        return set.Where(path => !Inside(path)).OrderBy(path => path, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Whether a path restored is one chosen: named, or inside a
+    /// folder named. One look per folder above it, however many are named.</summary>
+    internal static Func<string, bool> Chooser(IReadOnlyList<string> includes)
+    {
+        var set = new HashSet<string>(includes.Select(path => path.TrimEnd('/')), StringComparer.Ordinal);
+        if (set.Contains("")) return _ => true;
+        return relative =>
+        {
+            for (var p = relative; ;)
+            {
+                if (set.Contains(p)) return true;
+                var at = p.LastIndexOf('/');
+                if (at < 0) return false;
+                p = p[..at];
+            }
+        };
+    }
+
     internal static string ResticIncludeLine(string rel)
     {
         var line = new System.Text.StringBuilder("/", rel.Length + 8);

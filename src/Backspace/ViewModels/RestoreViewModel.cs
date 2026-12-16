@@ -104,7 +104,11 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     public string RestoreWhatLabel => MultiSourceMode
         ? Tr.Format("Code_Restore_FoldersEachAsBackedUp", CheckedSourcePaths.Count)
         : SelectedRevision is { } revision
-            ? Tr.Plural("Code_Restore_FilesAsBackedUpOn", SelectedFilesCount, HumanFormat.Size(SelectedFilesBytes), revision.CreatedUtc.ToLocalTime())
+            // Files and size once the revision is read whole (it may finish
+            // while this step is open), else how many items were ticked.
+            ? FileTree?.SelectedFiles is null && _treeChoice is { } choice
+                ? Tr.Plural("Code_Restore_ItemsAsBackedUpOn", choice.Paths.Count + choice.BringBack.Count, revision.CreatedUtc.ToLocalTime())
+                : Tr.Plural("Code_Restore_FilesAsBackedUpOn", SelectedFilesCount, HumanFormat.Size(SelectedFilesBytes), revision.CreatedUtc.ToLocalTime())
             : "";
 
     /// <summary>
@@ -193,14 +197,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     // it stays chosen for a moment, so Next usually finds its files ready;
     // Next waits for that same reading rather than starting another.
 
-    private sealed class FilesRead(string key, Task<IReadOnlyList<RevisionFile>> task, CancellationTokenSource cts)
-    {
-        public string Key { get; } = key;
-        public Task<IReadOnlyList<RevisionFile>> Task { get; } = task;
-        public CancellationTokenSource Cts { get; } = cts;
-        public bool Used { get; set; }
-    }
-    private FilesRead? _filesRead;
+    private RevisionReading? _filesRead;
     private CancellationTokenSource? _readSoon;
     /// <summary>How long a revision stays chosen before its files are read:
     /// moving through the list with the arrow keys reads none of those passed.</summary>
@@ -225,34 +222,32 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         });
     }
 
-    /// <summary>The files of the revision: the reading already under way or
-    /// done for it, or a new one. A reading ahead that nothing waits for is
-    /// stopped when another revision is read.</summary>
-    private Task<IReadOnlyList<RevisionFile>> ReadFiles(RevisionSummary revision, bool use)
+    /// <summary>The reading of the revision's whole tree: the one already
+    /// under way or done for it, or a new one. The reading of another
+    /// revision is stopped (U405): only one revision's files are shown.</summary>
+    private RevisionReading ReadFiles(RevisionSummary revision, bool use)
     {
         var key = FilesKey(revision);
-        if (_filesRead is { } read && read.Key == key && !read.Task.IsCanceled && !read.Task.IsFaulted)
+        if (_filesRead is { } read && read.Key == key && !read.Whole.IsCanceled && !read.Whole.IsFaulted)
         {
             read.Used |= use;
-            return read.Task;
+            return read;
         }
-        StopReadingAhead();
-        var cts = new CancellationTokenSource();
-        var source = SelectedSourcePath ?? SelectedBackup!.SourcePaths.FirstOrDefault() ?? "";
-        var task = ServiceLocator.Revisions.ListFilesAsync(SelectedBackup!, source, SelectedDestination!,
-            SelectedStorageName, revision.Number, cts.Token, revision.SnapshotId);
-        // A reading ahead that fails is read again, and its error shown, by Next.
-        _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-        _filesRead = new FilesRead(key, task, cts) { Used = use };
-        return task;
+        StopReading();
+        var backup = SelectedBackup!;
+        var destination = SelectedDestination!;
+        var storage = SelectedStorageName;
+        var source = SelectedSourcePath ?? backup.SourcePaths.FirstOrDefault() ?? "";
+        return _filesRead = new RevisionReading(key, revision.FileCount, (onNodes, ct) =>
+            ServiceLocator.Revisions.ListTreeAsync(backup, source, destination, storage, revision.Number, revision.SnapshotId, onNodes, ct)) { Used = use };
     }
 
-    private void StopReadingAhead()
+    private void StopReading()
     {
-        if (_filesRead is { Used: false } unused)
-            try { unused.Cts.Cancel(); } catch (ObjectDisposedException) { }
+        if (FileTree is { } shown && ReferenceEquals(_filesRead?.Tree, shown)) FileTree = null;
+        _filesRead?.Dispose();
+        _filesRead = null;
     }
-
 
     /// <summary>The chosen revision lacks files its backup couldn't read (U403).</summary>
     public bool SelectedRevisionIncomplete => !MultiSourceMode && SelectedRevision is { IsIncomplete: true };
@@ -268,37 +263,6 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     private bool CanBringBack(RevisionSummary revision) => !MultiSourceMode && revision.NotReadItems.Count > 0
         && Revisions.Any(r => r.Number < revision.Number);
 
-    /// <summary>What the chosen revision lacks, first in the list of files,
-    /// each unticked: ticked, it is restored from the newest earlier revision
-    /// that has it (U403, owner 15 December 2026: "seamlessly show them the
-    /// missing files in the revision where they pick them").</summary>
-    public ObservableCollection<RevisionFileRow> MissingFiles { get; } = new();
-    public bool HasMissingFiles => MissingFiles.Count > 0;
-    /// <summary>Above the list of files when the revision lacks some.</summary>
-    public string MissingFilesHeader => SelectedRevision is { } revision && MissingFiles.Count > 0
-        ? Tr.Plural("Code_Restore_MissingListed", MissingFiles.Count, revision.Number) : "";
-    /// <summary>How many of them are ticked; said beside the count of files
-    /// (U403, owner 16 December 2026).</summary>
-    [ObservableProperty] private int _selectedMissingCount;
-    partial void OnSelectedMissingCountChanged(int value)
-    {
-        OnPropertyChanged(nameof(SelectedFromEarlierLabel));
-        OnPropertyChanged(nameof(AllMissingSelected));
-    }
-    public string SelectedFromEarlierLabel => SelectedMissingCount > 0
-        ? Tr.Format("Code_Restore_FromEarlierSelected", SelectedMissingCount) : "";
-    /// <summary>Ticks or unticks every missing item at once (U403, owner 16
-    /// December 2026: "What if 50% of thousands of files are missing? How can
-    /// the user select them at once"). Checked when all are ticked.</summary>
-    public bool AllMissingSelected
-    {
-        get => MissingFiles.Count > 0 && SelectedMissingCount == MissingFiles.Count;
-        set { SetSelected(MissingFiles, value); OnPropertyChanged(); }
-    }
-    public string AllMissingLabel => Tr.Plural("Code_Restore_BringAllBack", MissingFiles.Count);
-    /// <summary>The missing items ticked, to bring back from earlier revisions.</summary>
-    public IReadOnlyList<string> SelectedMissingPaths =>
-        MissingFiles.Where(f => f.IsSelected).Select(f => f.File.Path).ToList();
     [ObservableProperty] private bool _loadingRevisions;
 
     /// <summary>
@@ -331,19 +295,32 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         && string.IsNullOrEmpty(LoadError)
         && Revisions.Count == 0;
 
-    // Step 4
-    public ObservableCollection<RevisionFileRow> AllFiles { get; } = new();
-    /// <summary>What the list shows: every file the search lets through, put
-    /// in at once (one change, not one per file: U405).</summary>
-    public RowCollection<RevisionFileRow> FilteredFiles { get; } = new();
-    [ObservableProperty] private string _fileFilter = "";
+    // Step 4: the revision's tree, ticked and searched (U405).
+    [ObservableProperty] private RestoreTree? _fileTree;
     [ObservableProperty] private bool _loadingFiles;
+    /// <summary>Next waits for the rest of the revision to be read, to know
+    /// exactly what the ticks cover.</summary>
+    [ObservableProperty] private bool _preparingChoice;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RestoreWhatLabel))] private int _selectedFilesCount;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RestoreWhatLabel))] private long _selectedFilesBytes;
+    /// <summary>What the ticks came to when Next was pressed.</summary>
+    private TreeChoice? _treeChoice;
+    public bool HasFileSelection => FileTree?.HasSelection == true;
 
-    /// <summary>Materialised list of paths currently checked — the wire format for RestoreEngine.</summary>
-    public IReadOnlyList<string> SelectedPaths =>
-        AllFiles.Where(f => f.IsSelected).Select(f => f.File.Path).ToList();
+    partial void OnFileTreeChanged(RestoreTree? oldValue, RestoreTree? newValue)
+    {
+        if (oldValue is not null) oldValue.SelectionChanged -= OnTreeSelectionChanged;
+        if (newValue is not null) newValue.SelectionChanged += OnTreeSelectionChanged;
+        OnTreeSelectionChanged();
+    }
+
+    private void OnTreeSelectionChanged()
+    {
+        SelectedFilesCount = FileTree?.SelectedFiles ?? 0;
+        SelectedFilesBytes = FileTree?.SelectedBytes ?? 0;
+        OnPropertyChanged(nameof(HasFileSelection));
+        OnPropertyChanged(nameof(RestoreWhatLabel));
+    }
 
     // Step 5
     [ObservableProperty] private bool _targetOriginalSource = true;
@@ -608,7 +585,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         try { _revisionLoadCts?.Dispose(); } catch { }
         _revisionLoadCts = null;
         try { _readSoon?.Cancel(); } catch { }
-        StopReadingAhead();
+        StopReading();
         _refreshDebouncer.Dispose();
     }
 
@@ -633,9 +610,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             SelectedSourcePath = null;
             SelectedRevision = null;
             Revisions.Clear();
-            AllFiles.Clear();
-            MissingFiles.Clear();
-            FilteredFiles.Clear();
+            StopReading();
             CurrentStep = Step.PickBackup;
             OnPropertyChanged(nameof(HasRevisions));
             OnPropertyChanged(nameof(ShowNoRevisionsHint));
@@ -680,7 +655,6 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     partial void OnShellLaunchFilterPathChanged(string? value)
     {
         OnPropertyChanged(nameof(HasShellLaunchFilter));
-        ApplyFileFilter();
     }
 
     /// <summary>
@@ -1306,10 +1280,21 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
-    private void NextFromFiles()
+    private async Task NextFromFilesAsync()
     {
-        if (SelectedFilesCount == 0) return;
-        CurrentStep = Step.PickTarget;
+        if (FileTree is not { HasSelection: true } tree || PreparingChoice) return;
+        PreparingChoice = true;
+        try
+        {
+            if (await tree.ChooseAsync() is not { } choice || FileTree != tree || CurrentStep != Step.PickFiles) return;
+            if (choice.Paths.Count == 0 && choice.BringBack.Count == 0) return;
+            _treeChoice = choice;
+            SelectedFilesCount = choice.Files ?? 0;
+            SelectedFilesBytes = choice.Bytes ?? 0;
+            OnPropertyChanged(nameof(RestoreWhatLabel));
+            CurrentStep = Step.PickTarget;
+        }
+        finally { PreparingChoice = false; }
     }
 
     [RelayCommand]
@@ -1341,24 +1326,15 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         var capturedRevisionNumber = capturedRevision.Number;
         var capturedSourcePath = SelectedSourcePath ?? capturedBackup.SourcePaths.FirstOrDefault() ?? "";
         var capturedStorageName = SelectedStorageName;
-        var capturedFiles = SelectedPaths.ToList();
-        // Collapse fully-selected folders into single include patterns
-        // before handing the request to the engine. AllFiles is the
-        // full snapshot universe; capturedFiles is the user's leaf
-        // selection. The minimizer walks both and emits the smallest
-        // include pattern set that covers exactly the selection — e.g.
-        // a user picking 2 folders gets 2 patterns, not 2400. Without
-        // this collapse, the engine log says "restoring 2400 files"
-        // when the user picked 2 folders and we'd waste restic match
-        // time enumerating leaves restic already knows belong to the
-        // included folder.
-        var capturedIncludePatterns = RestoreSelectionMinimizer.Compute(
-            AllFiles.Select(r => r.File.Path),
-            capturedFiles);
+        // What the ticks came to (U405): a ticked folder is one path, ""
+        // the whole source; what the revision lacks comes from earlier ones.
+        if (_treeChoice is not { } choice) return;
+        var capturedIncludePatterns = choice.Paths.Select(path => path.Length == 0 ? "" : "/" + path).ToList();
+        var capturedFiles = new List<string>();
         var capturedOverwrite = OverwriteExisting;
         var capturedPreserveStructure = PreserveStructure;
         // What the revision lacks, ticked to look for in earlier ones (U403).
-        var capturedBringBack = SelectedMissingPaths;
+        var capturedBringBack = choice.BringBack;
         var capturedEarlier = capturedBringBack.Count > 0 ? Revisions.ToList() : new List<RevisionSummary>();
         var capturedThreads = Threads;
         var capturedRetryDelays = ServiceLocator.Config.Current.Restore.RetryDelaysSeconds;
@@ -1988,7 +1964,6 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     {
         var backup = SelectedBackup;
         ShellLaunchFilterPath = null;
-        FileFilter = "";
         if (!IsStepProgressOrSummary) RestartWizard();
         AppNavigator.Go(NavItem.Restore);
         if (backup is not null) AppNavigator.PreselectRestoreBackup(backup);
@@ -2008,9 +1983,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         SelectedSourcePath = null;
         SourcesForBackup.Clear();
         MultiSourceMode = false;
-        AllFiles.Clear();
-        MissingFiles.Clear();
-        FilteredFiles.Clear();
+        StopReading();
+        _treeChoice = null;
         SelectedFilesCount = 0;
         SelectedFilesBytes = 0;
         ResetProgressLog();
@@ -2018,7 +1992,6 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         ShellLaunchPath = null;
         ShellLaunchFilterPath = null;
         ItemVersions = null;
-        FileFilter = "";
         _currentOutcome = null;
         _currentRequest = null;
         CurrentStep = Step.PickBackup;
@@ -2116,102 +2089,14 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
     // ---- file list helpers ----
 
-    partial void OnFileFilterChanged(string value) => ApplyFileFilter();
-
-    /// <summary>The list shows every file that matches, not the first 5,000
-    /// (U405): the list draws only the rows in view, so its length costs
-    /// nothing, and files past 5,000 could otherwise be reached only by a
-    /// search. The shell-launch filter applies first and is sticky; the typed
-    /// search narrows on top of it.</summary>
-    private void ApplyFileFilter() => FilteredFiles.ReplaceAll(Matching(MissingFiles.Concat(AllFiles)));
-
-    /// <summary>Ticks everything listed: with a search typed, what it finds
-    /// (not files it hides), and what the revision lacks, which then comes
-    /// from earlier revisions (U403, owner 16 December 2026: "'Select all'
-    /// doesn't tick them either").</summary>
+    /// <summary>Ticks everything: with a search typed, everything it found,
+    /// and what the revision lacks, which then comes from earlier revisions
+    /// (U403, owner 16 December 2026: "'Select all' doesn't tick them either").</summary>
     [RelayCommand]
-    private void SelectAll() => SetSelected(Matching(MissingFiles.Concat(AllFiles)), true);
+    private void SelectAll() => FileTree?.TickAll();
 
     [RelayCommand]
-    private void ClearSelection() => SetSelected(AllFiles.Concat(MissingFiles), false);
-
-    private void SetSelected(IEnumerable<RevisionFileRow> rows, bool selected)
-    {
-        _suppressSelectionDelta = true;
-        try { foreach (var r in rows) r.IsSelected = selected; }
-        finally { _suppressSelectionDelta = false; }
-        RecomputeSelectionTotals();
-    }
-
-    /// <summary>The rows the search and a right-click's folder let through.</summary>
-    private IEnumerable<RevisionFileRow> Matching(IEnumerable<RevisionFileRow> src)
-    {
-        if (!string.IsNullOrWhiteSpace(ShellLaunchFilterPath))
-        {
-            var sticky = ShellLaunchFilterPath.Trim();
-            src = src.Where(r => r.File.Path.Contains(sticky, StringComparison.OrdinalIgnoreCase));
-        }
-        if (!string.IsNullOrWhiteSpace(FileFilter))
-        {
-            var q = FileFilter.Trim();
-            src = src.Where(r => r.File.Path.Contains(q, StringComparison.OrdinalIgnoreCase));
-        }
-        return src;
-    }
-
-    /// <summary>
-    /// True while a bulk selection mutation (SelectAll / ClearAll /
-    /// LoadFiles complete) is in progress. RevisionFileRow's
-    /// per-toggle callback skips its delta update during the bulk
-    /// path; the caller does a single RecomputeSelectionTotals at
-    /// the end. Avoids the O(n²) cost of recomputing for every row
-    /// when the user clicks Select All on a 200k-file restore.
-    /// </summary>
-    private bool _suppressSelectionDelta;
-
-    /// <summary>
-    /// Called by RevisionFileRow on its IsSelected change. Updates the
-    /// header counter by delta — O(1) per toggle instead of the O(n)
-    /// LINQ scan a full recompute would cost.
-    /// </summary>
-    internal void OnRowSelectionDelta(RevisionFileRow row, bool nowSelected)
-    {
-        if (_suppressSelectionDelta) return;
-        if (row.IsMissing) SelectedMissingCount = Math.Max(0, SelectedMissingCount + (nowSelected ? 1 : -1));
-        if (nowSelected)
-        {
-            SelectedFilesCount++;
-            SelectedFilesBytes += row.File.SizeBytes;
-        }
-        else
-        {
-            SelectedFilesCount = Math.Max(0, SelectedFilesCount - 1);
-            SelectedFilesBytes = Math.Max(0, SelectedFilesBytes - row.File.SizeBytes);
-        }
-    }
-
-    /// <summary>
-    /// Full recount of selected files + bytes from <see cref="AllFiles"/>.
-    /// O(n) — used after operations that mutate the row set itself
-    /// (LoadFiles, filter change, SelectAll, ClearAll). For per-toggle
-    /// updates, see <see cref="OnRowSelectionDelta"/>.
-    /// </summary>
-    internal void RecomputeSelectionTotals()
-    {
-        int count = 0, missing = 0;
-        long bytes = 0;
-        foreach (var r in AllFiles.Concat(MissingFiles))
-        {
-            if (!r.IsSelected) continue;
-            count++;
-            if (r.IsMissing) missing++;
-            bytes += r.File.SizeBytes;
-        }
-        SelectedFilesCount = count;
-        SelectedFilesBytes = bytes;
-        SelectedMissingCount = missing;
-        OnPropertyChanged(nameof(AllMissingSelected));
-    }
+    private void ClearSelection() => FileTree?.UntickAll();
 
     // ---- loaders ----
 
@@ -2312,13 +2197,31 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>
-    /// A snapshot with millions of files would blow out memory if we
-    /// added them all to the visible selection list. The mounted browser
-    /// provides access beyond this selection limit; search is local to the list.
-    /// </summary>
-    public const int MaxFilesInRestoreList = 200_000;
+    /// <summary>Shows these entries as the chosen revision's tree, already
+    /// read whole (a test, a screenshot).</summary>
+    internal RestoreTree ShowTree(IEnumerable<RevisionTreeNode> nodes, IReadOnlyList<string>? notSaved = null)
+    {
+        var revision = SelectedRevision ?? new RevisionSummary(1, DateTime.UtcNow, 0, 0);
+        StopReading();
+        var reading = _filesRead = new RevisionReading(FilesKey(revision), nodes.ToList()) { Used = true };
+        var tree = reading.Tree = new RestoreTree(revision.Number, reading, notSaved ?? Array.Empty<string>(),
+            (_, _) => Task.FromResult<IReadOnlyList<RevisionDirEntry>>(Array.Empty<RevisionDirEntry>()));
+        _ = tree.StartAsync();
+        FileTree = tree;
+        OpenOnShellItem(tree);
+        return tree;
+    }
 
+    /// <summary>Opened for one item (a right-click's "browse the whole
+    /// backup"): the tree opens on it, selected.</summary>
+    private void OpenOnShellItem(RestoreTree tree)
+    {
+        if (!string.IsNullOrWhiteSpace(ShellLaunchFilterPath)) _ = tree.RevealAsync(ShellLaunchFilterPath);
+    }
+
+    /// <summary>Opens the revision's tree: its top level at once, its whole
+    /// tree read meanwhile (U405). Going back to the revisions and returning
+    /// to the same one finds the tree as it was left, ticks included.</summary>
     private async Task<bool> LoadFilesAsync()
     {
         if (SelectedBackup is null || SelectedDestination is null || SelectedRevision is null) return false;
@@ -2335,33 +2238,27 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         }
         LoadingFiles = true;
         LoadError = null;
-        AllFiles.Clear();
-        MissingFiles.Clear();
-        FilteredFiles.Clear();
+        _treeChoice = null;
         try
         {
-            var list = await ReadFiles(revision, use: true);
+            var reading = ReadFiles(revision, use: true);
+            var tree = reading.Tree ??= new RestoreTree(revision.Number, reading,
+                CanBringBack(revision) ? revision.NotReadItems : Array.Empty<string>(),
+                (folder, ct) => ServiceLocator.Revisions.ListFolderAsync(backup, source, destination, storage,
+                    revision.Number, revision.SnapshotId, folder, ct));
+            var shown = await tree.StartAsync();
             if (SelectedBackup != backup || SelectedDestination != destination ||
                 SelectedRevision != revision || SelectedStorageName != storage ||
                 (SelectedSourcePath ?? SelectedBackup?.SourcePaths.FirstOrDefault()) != source || CurrentStep != step) return false;
-
-            if (list.Count > MaxFilesInRestoreList)
+            if (!shown)
             {
-                LoadError = Tr.Format("Code_Restore_ThisRevisionHasFilesShowing", list.Count, MaxFilesInRestoreList);
-                foreach (var f in list.Take(MaxFilesInRestoreList))
-                    AllFiles.Add(new RevisionFileRow(f, this));
+                LoadError = tree.LoadError;
+                reading.Tree = null;
+                tree.Dispose();
+                return false;
             }
-            else
-            {
-                foreach (var f in list) AllFiles.Add(new RevisionFileRow(f, this));
-            }
-            if (CanBringBack(revision))
-                foreach (var item in RestoreEngine.MissingFrom(list.Select(f => f.Path), revision.NotReadItems))
-                    MissingFiles.Add(new RevisionFileRow(new RevisionFile(item.TrimStart('/'), 0, default), this, missingFrom: revision.Number));
-            OnPropertyChanged(nameof(HasMissingFiles));
-            OnPropertyChanged(nameof(MissingFilesHeader));
-            OnPropertyChanged(nameof(AllMissingLabel));
-            ApplyFileFilter();
+            FileTree = tree;
+            OpenOnShellItem(tree);
             return true;
         }
         catch (Exception ex)
@@ -2369,7 +2266,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             LoadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading2", Tr.Shown(ex.Message));
             return false;
         }
-        finally { LoadingFiles = false; RecomputeSelectionTotals(); }
+        finally { LoadingFiles = false; }
     }
 
     // ---- engine callbacks (marshaled to UI thread) ----
@@ -3057,55 +2954,5 @@ public sealed partial class DestinationPickRow : ObservableObject
     {
         Destination = destination;
         _isSelected = isSelected;
-    }
-}
-
-/// <summary>
-/// Wraps a <see cref="RevisionFile"/> with a mutable IsSelected flag so the UI
-/// checkbox can bind two-way and selection totals update via the parent VM.
-/// </summary>
-public sealed partial class RevisionFileRow : ObservableObject
-{
-    private readonly RestoreViewModel _parent;
-    public RevisionFile File { get; }
-
-    [ObservableProperty] private bool _isSelected;
-
-    // Convenience getters for XAML binding (DataType=svc:RevisionFile previously).
-    public string Path => File.Path;
-    public long SizeBytes => File.SizeBytes;
-    public DateTime ModifiedUtc => File.ModifiedUtc;
-
-    public RevisionFileRow(RevisionFile f, RestoreViewModel parent, int missingFrom = 0)
-    {
-        File = f;
-        _parent = parent;
-        _missingFrom = missingFrom;
-    }
-
-    private readonly int _missingFrom;
-    /// <summary>Not in the revision: its backup couldn't read it (U403).
-    /// Ticked, it is restored from the newest earlier revision that has it.</summary>
-    public bool IsMissing => _missingFrom > 0;
-    public bool IsInRevision => !IsMissing;
-    public string MissingTip => IsMissing ? Tr.Format("Code_Restore_NotInRevisionTip", _missingFrom) : "";
-
-    partial void OnIsSelectedChanged(bool value) => _parent.OnRowSelectionDelta(this, value);
-}
-
-/// <summary>An observable list that can be replaced in one change (a reset)
-/// instead of one notification per item, which the list would handle one by
-/// one for each of up to 200,000 files (U405).</summary>
-public sealed class RowCollection<T> : ObservableCollection<T>
-{
-    public void ReplaceAll(IEnumerable<T> items)
-    {
-        CheckReentrancy();
-        Items.Clear();
-        foreach (var item in items) Items.Add(item);
-        OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Count)));
-        OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs("Item[]"));
-        OnCollectionChanged(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
-            System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
     }
 }

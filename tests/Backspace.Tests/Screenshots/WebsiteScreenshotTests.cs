@@ -590,18 +590,14 @@ public class WebsiteScreenshotTests : IDisposable
             new RevisionFile(@"Documents/work/Q1-plan.docx",                 132_410,         now.AddDays(-2)),
             new RevisionFile(@"Documents/work/proposal-final.docx",          218_004,         now.AddDays(-9)),
         };
-        foreach (var f in samples)
-        {
-            var row = new RevisionFileRow(f, rvm) { IsSelected = false };
-            rvm.AllFiles.Add(row);
-            rvm.FilteredFiles.Add(row);
-        }
-        // Keep every selected sample in the first visible rows so a person
-        // can verify the count directly without guessing at offscreen rows.
-        rvm.AllFiles[0].IsSelected      = true;
-        rvm.AllFiles[1].IsSelected      = true;
-        rvm.AllFiles[2].IsSelected      = true;
-        rvm.TotalFiles                  = samples.Length;
+        // Shown as the revision's tree (U405): Letters open and ticked,
+        // one photo ticked in its folder.
+        var tree = rvm.ShowTree(samples.Select(f => new RevisionTreeNode(f.Path, false, f.SizeBytes, f.ModifiedUtc)));
+        Assert.True(tree.RevealAsync("Documents/Letters/lease-signed.pdf").IsCompletedSuccessfully);
+        Assert.True(tree.RevealAsync("Documents/Photos/2026/01-trip/IMG_2143.jpg").IsCompletedSuccessfully);
+        tree.Ticks.SetMany(new[] { "Documents/Letters", "Documents/Photos/2026/01-trip/IMG_2143.jpg" }, true);
+        tree.SelectedRow = null;
+        rvm.TotalFiles = samples.Length;
         Assert.Equal(3, rvm.SelectedFilesCount);
         Assert.Equal(samples[0].SizeBytes + samples[1].SizeBytes + samples[2].SizeBytes, rvm.SelectedFilesBytes);
     }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using Backspace.Models;
@@ -24,7 +26,7 @@ public sealed class S15_RestoreFilesStep : ScenarioBase
 
     [AvaloniaFact] public async Task Run_S15() => await Run();
 
-    protected override Task RunAsync(ScenarioContext ctx)
+    protected override async Task RunAsync(ScenarioContext ctx)
     {
         var dest = new Destination { Name = "Local", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("d") };
         var backup = new Backup { Name = "FilesTest", SourcePaths = { ctx.MakeSource("src", seed: 1, targetBytes: 100_000) } };
@@ -52,32 +54,38 @@ public sealed class S15_RestoreFilesStep : ScenarioBase
         ctx.Snapshot(host, "files step empty",
             "Empty file list (synthetic) — Select all / Clear visible.");
 
-        // 30 synthetic file rows.
+        // 30 synthetic files in five folders, shown as a tree.
         var dirs = new[] { "Documents", "Photos", "Music", "Code/backspace", "Code/notes-app" };
         var exts = new[] { "txt", "md", "jpg", "png", "csv" };
         var rng  = new Random(1);
+        var nodes = new List<RevisionTreeNode>();
         for (int i = 0; i < 30; i++)
         {
             var p = $"{dirs[i % dirs.Length]}/file_{i:D3}.{exts[i % exts.Length]}";
-            vm.AllFiles.Add(new RevisionFileRow(
-                new RevisionFile(p, SizeBytes: rng.Next(1024, 5_000_000), ModifiedUtc: DateTime.UtcNow.AddDays(-i)), vm));
+            nodes.Add(new RevisionTreeNode(p, false, rng.Next(1024, 5_000_000), DateTime.UtcNow.AddDays(-i)));
         }
-        // Trigger a filter pass so FilteredFiles populates.
-        vm.FileFilter = "";
+        var tree = vm.ShowTree(nodes);
+        ctx.Driver.Pump();
+        await tree.RevealAsync("Photos/file_001.md");
         ctx.Driver.Pump();
         ctx.Snapshot(host, "files step populated none-selected",
-            "30 file rows visible; bottom strip shows '0 files · 0 B selected'.");
+            "Folders with their file counts and sizes; Photos open; nothing ticked, Next greyed.");
 
-        // Half checked + a search filter. Tests selected-count
-        // recompute and the search-narrow path.
-        for (int i = 0; i < vm.AllFiles.Count; i += 2) vm.AllFiles[i].IsSelected = true;
-        vm.RecomputeSelectionTotals();
-        vm.FileFilter = "Photos";
+        // A folder ticked, one file in it left out, and a search.
+        tree.Rows.First(r => r.Name == "Photos").IsChecked = true;
+        tree.Rows.First(r => r.Name == "file_001.md").IsChecked = false;
+        Assert.Null(tree.Rows.First(r => r.Name == "Photos").IsChecked);   // some of it
+        Assert.Equal(5, vm.SelectedFilesCount);
+        tree.SearchText = "Photos";
+        await tree.SearchNowAsync();
         ctx.Driver.Pump();
+        // Next is live with something ticked (its colour fades in).
+        Assert.True(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(host).OfType<Avalonia.Controls.Button>()
+            .Single(b => b.Name == "NextFromFiles").IsEffectivelyEnabled);
+        await ctx.Driver.PumpAsync(400);
         ctx.Snapshot(host, "files step half-selected with-filter",
-            "Search narrowed to 'Photos'; selected-count reflects ALL ticked rows, not just visible.");
+            "Search for 'Photos': its results with their folder, five ticked; the count counts every ticked file.");
 
         host.Close();
-        return Task.CompletedTask;
     }
 }

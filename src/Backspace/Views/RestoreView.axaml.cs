@@ -1,4 +1,6 @@
+using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Backspace.ViewModels;
 using Backspace.Localization;
 
@@ -50,5 +52,48 @@ public partial class RestoreView : UserControl
             if (picks.Count > 0 && Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(picks[0]) is { Length: > 0 } folder)
                 item.OtherFolder = folder;
         };
+        // The item the tree opens on (a search's result shown in its
+        // folder, a right-click's item) comes into view (U405).
+        FileList.SelectionChanged += (_, _) =>
+        {
+            if (FileList.SelectedItem is { } row) FileList.ScrollIntoView(row);
+        };
+    }
+
+    /// <summary>A double click on a folder opens or closes it.</summary>
+    private void OnTreeRowDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is Control { DataContext: RestoreTreeRow { CanExpand: true } row })
+        {
+            row.ToggleExpandCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>The tree by keyboard, as in a file manager: Right opens the
+    /// folder (or goes into it), Left closes it (or goes to its folder),
+    /// Space ticks or unticks.</summary>
+    private void OnTreeKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not RestoreViewModel { FileTree: { } tree } || FileList.SelectedItem is not RestoreTreeRow row) return;
+        switch (e.Key)
+        {
+            case Key.Right when row.CanExpand:
+                if (!row.IsExpanded) row.ToggleExpandCommand.Execute(null);
+                else if (tree.Rows.IndexOf(row) is var at and >= 0 && at + 1 < tree.Rows.Count && tree.Rows[at + 1].Depth > row.Depth)
+                    tree.SelectedRow = tree.Rows[at + 1];
+                e.Handled = true;
+                break;
+            case Key.Left:
+                if (row.CanExpand && row.IsExpanded) row.ToggleExpandCommand.Execute(null);
+                else if (row.Depth > 0)
+                    tree.SelectedRow = tree.Rows.Take(tree.Rows.IndexOf(row)).LastOrDefault(r => r.Depth < row.Depth);
+                e.Handled = true;
+                break;
+            case Key.Space:
+                row.IsChecked = row.IsChecked != true;
+                e.Handled = true;
+                break;
+        }
     }
 }

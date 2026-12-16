@@ -57,33 +57,44 @@ public sealed class S149_BringBackPauseAndProgress : ScenarioBase
             await vm.NextFromRevisionCommand.ExecuteAsync(null);
             await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles);
             await ctx.Driver.PumpAsync(150);
-            Assert.Equal(3, vm.MissingFiles.Count);
+            var tree = vm.FileTree!;
+            await Until(() => tree.IsComplete);
+            await ctx.Driver.PumpAsync(100);
+            Assert.Equal(3, tree.NotSaved.Count);
             var all = view.FindControl<CheckBox>("AllMissingCheckBox")!;
             Assert.True(all.IsEffectivelyVisible);
             Assert.False(all.IsChecked);
             all.IsChecked = true;                        // the note's box: all three at once
             await ctx.Driver.PumpAsync(150);
-            Assert.All(vm.MissingFiles, m => Assert.True(m.IsSelected));
-            Assert.All(vm.AllFiles, f => Assert.False(f.IsSelected));
-            Assert.Equal("(3 from earlier revisions)", vm.SelectedFromEarlierLabel);
+            Assert.All(tree.NotSaved, m => Assert.True(tree.Ticks.Effective(m)));
+            Assert.False(tree.Ticks.Effective("letter.txt"));
+            Assert.False(tree.Ticks.Effective("Finance/report.docx"));
+            Assert.Equal("3 items selected, to bring back from earlier revisions", tree.SelectionLabel);
+            // The folder shows some of it ticked; opened, the three are first in it.
+            var finance = tree.Rows.Single(r => r.Name == "Finance");
+            Assert.Null(finance.IsChecked);
+            finance.ToggleExpandCommand.Execute(null);
+            await ctx.Driver.PumpAsync(150);
+            Assert.Equal(new[] { "Finance", "Finance/accounts.xlsx", "Finance/budget.xlsx", "Finance/old.pst", "Finance/report.docx", "letter.txt" },
+                tree.Rows.Select(r => r.Path));
             // Compact rows (U405), and a file's name ticks it as its box does.
             var rows = view.FindControl<ListBox>("FileList")!.GetVisualDescendants().OfType<ListBoxItem>().ToList();
-            Assert.Equal(5, rows.Count);
+            Assert.Equal(6, rows.Count);
             Assert.All(rows, row => Assert.InRange(row.Bounds.Height, 18, 36));
-            var nameBox = window.GetVisualDescendants().OfType<CheckBox>().Single(c => ReferenceEquals(c.DataContext, vm.AllFiles[0]));
-            Assert.Contains(nameBox.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == "Finance/report.docx");
-            ctx.Snapshot(window, "1-all-missing-ticked", "Revision #40's files: the orange note says it lacks 3 files, listed first; its box «Bring all 3 back from earlier revisions» is ticked, and so are the three rows. The count reads «3 files 0 B selected (3 from earlier revisions)».");
+            var nameBox = window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.DataContext is RestoreTreeRow { Path: "Finance/report.docx" });
+            Assert.Contains(nameBox.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == "report.docx");
+            ctx.Snapshot(window, "1-all-missing-ticked", "Revision #40 as a tree: the orange note says 3 files couldn't be saved when it was made, each shown in its folder; its box «Bring all 3 back from earlier revisions» is ticked. Finance is open and half ticked: accounts.xlsx, budget.xlsx and old.pst first, marked Not saved and ticked; report.docx unticked; letter.txt unticked.");
 
-            vm.NextFromFilesCommand.Execute(null);
+            await vm.NextFromFilesCommand.ExecuteAsync(null);
             vm.TargetOriginalSource = false;
             vm.CustomTargetPath = ctx.MakeRestoreTarget("brought-back");
             await ctx.Driver.PumpAsync(100);
             var running = vm.NextFromTargetCommand.ExecuteAsync(null);
             await Until(() => fake.Listed.Count >= 4);
             await ctx.Driver.PumpAsync(250);
-            Assert.StartsWith("Looking in earlier revisions for what #40 lacks: ", vm.RestorePhaseLabel);
+            Assert.StartsWith("Looking in earlier revisions for what #40 couldn't save: ", vm.RestorePhaseLabel);
             Assert.EndsWith(" of 39", vm.RestorePhaseLabel);
-            ctx.Snapshot(window, "2-looking-in-earlier-revisions", "While it looks: the phase reads «Looking in earlier revisions for what #40 lacks: N of 39», N counting up as each earlier revision is read. Pause and Cancel are available.");
+            ctx.Snapshot(window, "2-looking-in-earlier-revisions", "While it looks: the phase reads «Looking in earlier revisions for what #40 couldn't save: N of 39», N counting up as each earlier revision is read. Pause and Cancel are available.");
 
             vm.TogglePauseCommand.Execute(null);
             await Until(() => vm.IsRestorePaused);
@@ -101,7 +112,7 @@ public sealed class S149_BringBackPauseAndProgress : ScenarioBase
             Assert.Contains("brought back from earlier revisions: 2 of 3", view.FindControl<TextBlock>("RestoreSummaryDetails")!.Text);
             // Counted with the restore: 3 asked for, 2 restored, 1 not (in no revision).
             Assert.Equal((3, 2, 1), (vm.TotalFiles, vm.RestoredCount, vm.FailedCount));
-            ctx.Snapshot(window, "4-summary", "Resumed and done: Total 3, Restored 2, Not restored 1; the summary adds «Missing from revision #40 and brought back from earlier revisions: 2 of 3»; the log names where each came from and that old.pst is in none of the 39 revisions before.");
+            ctx.Snapshot(window, "4-summary", "Resumed and done: Total 3, Restored 2, Not restored 1; the summary adds «Not saved in revision #40 and brought back from earlier revisions: 2 of 3»; the log names where each came from and that old.pst is in none of the 39 revisions before.");
         }
         finally
         {
@@ -143,6 +154,21 @@ public sealed class S149_BringBackPauseAndProgress : ScenarioBase
                         new RevisionFile("Finance/report.docx", 20_000, DateTime.UtcNow),
                         new RevisionFile("letter.txt", 3_000, DateTime.UtcNow),
                     });
+                case nameof(IBackupEngine.ListSnapshotTreeAsync):
+                    var nodes = new[]
+                    {
+                        new RevisionTreeNode("", true, 0, DateTime.UtcNow),
+                        new RevisionTreeNode("Finance", true, 0, DateTime.UtcNow),
+                        new RevisionTreeNode("Finance/report.docx", false, 20_000, DateTime.UtcNow),
+                        new RevisionTreeNode("letter.txt", false, 3_000, DateTime.UtcNow),
+                    };
+                    (args![8] as Action<IReadOnlyList<RevisionTreeNode>>)?.Invoke(nodes);
+                    return Task.FromResult<IReadOnlyList<RevisionTreeNode>?>(nodes);
+                case nameof(IBackupEngine.ListSnapshotDirectoryAsync) when (int)args![4]! == 40:
+                    // The revision shown: its top level, at once.
+                    return Task.FromResult<IReadOnlyList<RevisionDirEntry>?>((string)args[5]! == ""
+                        ? new[] { new RevisionDirEntry("Finance", true, 0, DateTime.UtcNow), new RevisionDirEntry("letter.txt", false, 3_000, DateTime.UtcNow) }
+                        : new[] { new RevisionDirEntry("report.docx", false, 20_000, DateTime.UtcNow) });
                 case nameof(IBackupEngine.ListSnapshotDirectoryAsync):
                     return Listing((int)args![4]!, (string)args[5]!, (CancellationToken)args[6]!);
                 case nameof(IBackupEngine.RestoreFilesAsync):

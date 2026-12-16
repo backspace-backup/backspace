@@ -68,8 +68,9 @@ public sealed class E46_RestoreOptionsThroughUi : BackupE2EBase
         await fixture.Engine.PruneSnapshotIdAsync(backup, source, dest, "default", revisions.Last().SnapshotId!, ct);
         await PressButton(vm.NextFromRevisionCommand);
         await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles);
-        Assert.Equal(2, vm.AllFiles.Count);
-        foreach (var file in vm.AllFiles) file.IsSelected = true;
+        await Until(() => vm.FileTree is { IsComplete: true });
+        vm.SelectAllCommand.Execute(null);
+        Assert.Equal(2, vm.SelectedFilesCount);
         await PressButton(vm.NextFromFilesCommand);
         Assert.Equal(RestoreViewModel.Step.PickTarget, vm.CurrentStep);
         var target = ctx.MakeRestoreTarget("selected-target");

@@ -132,6 +132,11 @@ listings, the mounted drive's reads and every restore
   `ls --json --no-lock` of that folder, one file `dump --no-lock`; a restore
   is `restore <id>:/<source> --target <staging>`, its selection in an include
   file (none for the whole source). The snapshot and paths follow `--`.
+  Restic compares every item it walks with every line of that file, so more
+  than `ResticEngine.MaxResticIncludes` (1,000) paths are asked as their
+  folders (`CoarseIncludes`, the folders naming the most first); restic may
+  then restore more than was chosen, and only chosen paths
+  (`ResticEngine.Chooser`, one look per folder above a path) leave staging.
 
 The file maintenance.json in the configuration folder holds, per repository, `lastFullPruneUtc`, per plan
 `lastBackupStartedUtc`, `lastBackupFinishedUtc` and `lastSnapshotId`. The app
@@ -568,6 +573,20 @@ Pause. Resume reuses the same staging folder and immutable snapshot; the
 repository read lease remains held throughout. Every restore uses this
 owned process (U175). Ordinary file restores resume only within the current
 application session. Test restore saves its plan and completed batches across launches.
+
+Restore's file step is a tree (U405, `ViewModels/RestoreTree.cs`). Choosing a
+revision starts a `RevisionReading` after 300 ms: the whole tree through
+`ListSnapshotTreeAsync`, shared between processes, its nodes streamed through
+`onNodes` as they arrive. The tree's top level is one `ListSnapshotDirectoryAsync`;
+a folder opened before the whole tree is read is listed the same way, and once
+read `RevisionIndex` gives every folder's items, file count and size. Ticks
+are `TreeTicks`: only the choices made (a path ticked or unticked against its
+folder), never a list of files; `Paths` turns them into the fewest paths to
+restore. Search runs over the nodes read so far in slices on the UI thread,
+reporting how many it has searched. What the revision lacks (`NotReadItems`
+absent from the tree) shows in its nearest folder, ticked it goes to
+`RestoreRequest.BringBack`. The reading and its tree are kept while the
+revision stays chosen, so Back and Next keep the ticks.
 
 `IBackupEngine.RestoreFilesAsync` reports the `.backspace-restore-*` staging
 folder through `onStaging` once it exists (the restore creates it before

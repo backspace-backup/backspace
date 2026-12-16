@@ -51,9 +51,9 @@ public sealed class E51_TrayWindowRecreation(ITestOutputHelper output) : BackupE
             foreach (var revision in revisions) restore.Revisions.Add(revision);
             restore.SelectedRevision = revisions[0];
             await restore.NextFromRevisionCommand.ExecuteAsync(null);
-            await Until(() => restore.CurrentStep == RestoreViewModel.Step.PickFiles && restore.AllFiles.Count > 0);
-            foreach (var file in restore.AllFiles) file.IsSelected = true;
-            restore.NextFromFilesCommand.Execute(null);
+            await Until(() => restore.CurrentStep == RestoreViewModel.Step.PickFiles && restore.FileTree is { Rows.Count: > 0 });
+            restore.SelectAllCommand.Execute(null);
+            await restore.NextFromFilesCommand.ExecuteAsync(null);
             restore.TargetOriginalSource = false;
             var target = ctx.MakeRestoreTarget("recovered"); restore.CustomTargetPath = target;
             var operation = restore.NextFromTargetCommand.ExecuteAsync(null);

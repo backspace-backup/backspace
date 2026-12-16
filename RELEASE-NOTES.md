@@ -1,4 +1,10 @@
-## What's new in 1.16.0
+## What's new in 1.17.0
+
+- **Choosing what to restore is a tree.** The revision's files show as their folders, as in a backup's sources: tick a folder to bring back everything in it, open it to leave some out, and a folder holding some of each shows a partly filled box. The top level shows at once, the rest is read in the background with a bar saying how far, and a folder opened before then is read on its own. Each folder shows how many files it holds and their size. Ticking a folder of a million files is instant and restores as one path. The arrow keys open and close folders, and Space ticks.
+- **Search covers the whole revision.** The search box finds files and folders anywhere in the revision, not only among the first 200,000 files, showing results as it goes and how much it has searched (**Searched 312,000 of 747,512 files: 214 found so far**). Words match anywhere in the path; `*` and `?` match names. Tick results one by one or all at once, or open the tree on one with **Show in its folder**.
+- **What an incomplete revision lacks is said more clearly.** Its mark reads **Incomplete: 3 not saved**, and the note says that while the revision was being made those files or folders couldn't be saved, because another program had them open or Backspace wasn't allowed to read them. In the tree each shows in its own folder, marked **Not saved**, ready to bring back from an earlier revision; **Show them** lists them together.
+
+### From 1.16.0
 
 - **Restoring several sources at once can bring back what a revision lacks.** A source whose chosen revision is incomplete now offers, under its row, to **also bring back, from earlier revisions,** the files and folders its backup couldn't read (unticked by default). Ticked, each comes from the newest earlier revision that has it, as for a single source.
 - **All the missing files at once.** When a revision lacks files, the orange note above the list of files has a box that ticks or unticks all of them, however many. **Select all** now ticks them too, and with a search typed it ticks only what the search shows. The count of ticked files says how many come from earlier revisions.

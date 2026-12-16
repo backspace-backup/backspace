@@ -69,7 +69,7 @@ public class BringBackMissingTests
         var when = new DateTime(2026, 12, 14, 9, 30, 0, DateTimeKind.Utc);
         var listed = new RevisionSummary(3, when, 10, 100) { NotRead = 2, NotReadItems = new[] { "/Documents/report.docx", "/Searches" } };
         var sep = System.IO.Path.DirectorySeparatorChar;
-        Assert.Contains("another revision may have them:\n• Documents" + sep + "report.docx\n• Searches", listed.IncompleteHelp);
+        Assert.Contains("an earlier revision may have them whole:\n• Documents" + sep + "report.docx\n• Searches", listed.IncompleteHelp);
         Assert.DoesNotContain("log names", listed.IncompleteHelp);
         // Before 1.14.0 a revision gave only the count: the log names them.
         var counted = new RevisionSummary(3, when, 10, 100) { NotRead = 2 };
@@ -194,7 +194,7 @@ public class BringBackMissingTests
         vm.Revisions.Add(lacking);
         vm.Revisions.Add(oldest);
         vm.SelectedRevision = lacking;
-        Assert.EndsWith("• a.txt\nIn the next step they are listed first among the files: tick any you want back from an earlier revision.", vm.SelectedRevisionIncompleteHelp);
+        Assert.EndsWith("• a.txt\nIn the next step each is shown in its folder, marked Not saved: tick those you want back from an earlier revision.", vm.SelectedRevisionIncompleteHelp);
         vm.SelectedRevision = oldest;                // nothing before #1 to look in
         Assert.EndsWith("• b.txt", vm.SelectedRevisionIncompleteHelp);
         vm.SelectedRevision = new RevisionSummary(3, DateTime.UtcNow, 10, 100) { NotRead = 4 }; // counted, not named

@@ -95,37 +95,50 @@ public sealed class E86_RestoreWizardSpeed : BackupE2EBase
                 Note($"round {round}: revisions on screen", clock.Elapsed);
                 if (round == 1) ctx.Snapshot(window, "1-revisions", $"{revisionCount} revisions listed.");
 
-                // 2. Next: until the files are on screen.
+                // 2. Next: until the revision's top level is on screen, then
+                // until it has been read whole (folder sizes, the search).
                 clock.Restart();
                 await vm.NextFromRevisionCommand.ExecuteAsync(null);
-                await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles && vm.FilteredFiles.Count > 0);
+                await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles && vm.FileTree is { Rows.Count: > 0 });
                 await ctx.Driver.PumpAsync(1);
-                Note($"round {round}: files of the newest revision on screen ({vm.AllFiles.Count} files)", clock.Elapsed);
-                Assert.Equal(fileCount, vm.AllFiles.Count);
+                Note($"round {round}: top level of the newest revision on screen ({vm.FileTree!.Rows.Count} folders)", clock.Elapsed);
+                await Until(() => vm.FileTree!.IsComplete);
+                Note($"round {round}: newest revision read whole ({vm.FileTree!.ReadingStatus})", clock.Elapsed);
+                if (round == 1) ctx.Snapshot(window, "2-tree", "The newest revision as a tree: its folders with their file counts and sizes.");
 
-                // 3. Select all, a search, clearing it.
+                // 3. A folder opened, Select all, a search over everything, clearing it.
+                clock.Restart();
+                vm.FileTree!.Rows[0].ToggleExpandCommand.Execute(null);
+                await Until(() => vm.FileTree.Rows.Count > fileCount / 100);
+                await ctx.Driver.PumpAsync(1);
+                Note($"round {round}: a folder opened", clock.Elapsed);
                 clock.Restart();
                 vm.SelectAllCommand.Execute(null);
                 await ctx.Driver.PumpAsync(1);
                 Note($"round {round}: Select all", clock.Elapsed);
                 clock.Restart();
-                vm.FileFilter = "folder-012";
+                vm.FileTree.SearchText = "file-0123";
+                await vm.FileTree.SearchNowAsync();
                 await ctx.Driver.PumpAsync(1);
-                Note($"round {round}: search narrowed to one folder", clock.Elapsed);
+                Note($"round {round}: search of all {fileCount} files ({vm.FileTree.SearchStatus})", clock.Elapsed);
+                Assert.Equal(10, vm.FileTree.Hits.Count);
+                if (round == 1) ctx.Snapshot(window, "3-search", "A search over the whole revision: the files found, each with its folder.");
                 clock.Restart();
-                vm.FileFilter = "";
+                vm.FileTree.SearchText = "";
                 await ctx.Driver.PumpAsync(1);
                 Note($"round {round}: search cleared", clock.Elapsed);
 
-                // 4. Back, an older revision, Next: until its files are on screen.
+                // 4. Back, an older revision, Next: until its top level is on screen.
                 vm.BackCommand.Execute(null);
                 await ctx.Driver.PumpAsync(1);
                 vm.SelectedRevision = vm.Revisions[revisionCount / 2];
                 clock.Restart();
                 await vm.NextFromRevisionCommand.ExecuteAsync(null);
-                await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles && vm.FilteredFiles.Count > 0);
+                await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles && vm.FileTree is { Rows.Count: > 0 });
                 await ctx.Driver.PumpAsync(1);
-                Note($"round {round}: files of an older revision on screen", clock.Elapsed);
+                Note($"round {round}: top level of an older revision on screen", clock.Elapsed);
+                await Until(() => vm.FileTree!.IsComplete);
+                Note($"round {round}: older revision read whole", clock.Elapsed);
 
                 // 5. Back, another older revision, two seconds looking at the
                 // list as a person would, then Next.
@@ -135,17 +148,18 @@ public sealed class E86_RestoreWizardSpeed : BackupE2EBase
                 await ctx.Driver.PumpAsync(2000);
                 clock.Restart();
                 await vm.NextFromRevisionCommand.ExecuteAsync(null);
-                await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles && vm.FilteredFiles.Count > 0);
+                await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles && vm.FileTree is { Rows.Count: > 0 });
                 await ctx.Driver.PumpAsync(1);
-                Note($"round {round}: files of another older revision on screen, Next pressed 2 s after choosing it", clock.Elapsed);
-                Assert.Equal(fileCount, vm.FilteredFiles.Count); // every file listed, not the first 5,000
+                Note($"round {round}: top level of another older revision on screen, Next pressed 2 s after choosing it", clock.Elapsed);
+                await Until(() => vm.FileTree!.IsComplete);
+                Assert.Equal(fileCount, vm.FileTree!.FolderSize("")!.Value.Files);
 
                 if (round == 2)
                 {
-                    // 5. The restore: one folder, from Restore to the summary.
-                    vm.FileFilter = "folder-007";
-                    foreach (var row in vm.FilteredFiles) row.IsSelected = true;
-                    vm.NextFromFilesCommand.Execute(null);
+                    // 6. The restore: one folder, from Restore to the summary.
+                    vm.FileTree.Rows.Single(row => row.Name == "folder-007").IsChecked = true;
+                    await vm.NextFromFilesCommand.ExecuteAsync(null);
+                    Assert.Equal(100, vm.SelectedFilesCount);
                     vm.TargetOriginalSource = false;
                     vm.CustomTargetPath = ctx.MakeRestoreTarget("one-folder");
                     clock.Restart();
@@ -153,6 +167,7 @@ public sealed class E86_RestoreWizardSpeed : BackupE2EBase
                     await Until(() => vm.CurrentStep == RestoreViewModel.Step.Summary);
                     await running;
                     Note("restore of one folder (100 files): Restore to the summary", clock.Elapsed);
+                    Assert.Equal(100, Directory.GetFiles(vm.CustomTargetPath, "*", SearchOption.AllDirectories).Length);
                 }
             }
             finally { window.Close(); vm.Dispose(); }

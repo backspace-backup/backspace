@@ -186,6 +186,41 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         Assert.Empty(Directory.GetDirectories(target, ".backspace-restore-*"));
     }
 
+    /// <summary>U405: a folder of 1,500 files with one left out is 1,499
+    /// paths chosen. Restic is asked for the folder (comparing every item
+    /// with thousands of paths would take hours on a large folder), and only
+    /// the 1,499 leave the staging folder.</summary>
+    [Fact]
+    public async Task Many_paths_chosen_ask_restic_for_their_folder_and_publish_only_those_chosen()
+    {
+        await using var rig = new ResticRig("restore-many", source =>
+        {
+            Files(source);
+            Directory.CreateDirectory(Path.Combine(source, "many"));
+            for (var i = 0; i < 1500; i++) File.WriteAllText(Path.Combine(source, "many", $"f{i:D4}.txt"), $"file {i}");
+        });
+        await rig.BackUpAsync();
+        var target = rig.Workspace.Sub("target");
+        var picked = Enumerable.Range(0, 1500).Where(i => i != 42).Select(i => $"/many/f{i:D4}.txt").Append("/kept.txt").ToArray();
+        IReadOnlyList<string>? lines = null;
+        void Seen(IReadOnlyList<string> _, IReadOnlyList<string>? include) => lines = include;
+        rig.Engine.RestoreStarted += Seen;
+        try
+        {
+            var result = await Restore(rig, target, picked);
+            Assert.True(result.Status == RestoreTerminalStatus.Success, result.ErrorMessage);
+            Assert.Equal(1500, result.FilesRestored);
+        }
+        finally { rig.Engine.RestoreStarted -= Seen; }
+        Assert.Equal(new[] { "/kept.txt", "/many" }, lines);
+        Assert.Equal(1499, Directory.GetFiles(Path.Combine(target, "many")).Length);
+        Assert.False(File.Exists(Path.Combine(target, "many", "f0042.txt")));
+        Assert.Equal("file 1499", File.ReadAllText(Path.Combine(target, "many", "f1499.txt")));
+        Assert.Equal("kept", File.ReadAllText(Path.Combine(target, "kept.txt")));
+        Assert.False(File.Exists(Path.Combine(target, "selectedd.txt")));
+        Assert.Empty(Directory.GetDirectories(target, ".backspace-restore-*"));
+    }
+
     [Fact]
     public async Task A_whole_source_restore_brings_back_every_file_and_empty_folder()
     {
