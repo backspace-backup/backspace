@@ -35,6 +35,12 @@ public sealed class ItemVersionsTests
         var source = Path.Combine(Path.GetTempPath(), "Docs");
         Assert.Equal("", ItemVersionsViewModel.Relative(source, source + Path.DirectorySeparatorChar));
         Assert.Equal("a/b.txt", ItemVersionsViewModel.Relative(source, Path.Combine(source, "a", "b.txt")));
+        // U409: on a drive or "/" the name starts right after the separator,
+        // not one letter later ("hatsApp Image…" was looked for).
+        var root = Path.GetPathRoot(Path.GetTempPath())!;
+        Assert.Equal("WhatsApp Image.jpeg", ItemVersionsViewModel.Relative(root, Path.Combine(root, "WhatsApp Image.jpeg")));
+        Assert.Equal("a/b.txt", ItemVersionsViewModel.Relative(root, Path.Combine(root, "a", "b.txt")));
+        Assert.Equal("", ItemVersionsViewModel.Relative(root, root));
         Assert.Equal(("a", "b.txt"), ItemVersionsViewModel.Split("a/b.txt"));
         Assert.Equal(("", "b.txt"), ItemVersionsViewModel.Split("b.txt"));
 

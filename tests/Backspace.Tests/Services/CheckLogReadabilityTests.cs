@@ -73,6 +73,13 @@ public sealed class CheckLogReadabilityTests
             BackupOrchestrator.ResultLine("Data check (1 GiB sample)", RunKind.Check, "Google Drive", BackupRunStatus.Success, "x", TimeSpan.FromSeconds(488)));
         var failed = BackupOrchestrator.ResultLine("Structure check", RunKind.Check, "USB", BackupRunStatus.Failed, "Pack 1a2b is damaged.\nmore", TimeSpan.FromSeconds(42));
         Assert.Equal("[error] Structure check failed on «USB» after 42s: Pack 1a2b is damaged.", failed);
+        // U408: the restore check's summary names it in fewer words; the line
+        // says what failed, not the name again (the owner's server log).
+        Assert.Equal("[error] Restore check (1% of files, at most 1 GiB) failed on «OneDrive» after 1h 3m: 12 files are missing from the backup.",
+            BackupOrchestrator.ResultLine("Restore check (1% of files, at most 1 GiB)", RunKind.TestRestore, "OneDrive", BackupRunStatus.Failed,
+                "Restore check (1% of files)\n12 files are missing from the backup.", TimeSpan.FromMinutes(63)));
+        Assert.Equal("Restore check (all files)", new TestRestoreOptions(false, 100, 0).Label);
+        Assert.Equal("Restore check (100% of files)", new TestRestoreOptions(false, 100, 1024).Label);
         Assert.Equal(ConsoleLineKind.Error, ConsoleLineClassifier.Classify(failed));
         Assert.Equal(ConsoleLineKind.Summary, ConsoleLineClassifier.Classify("[recap] Data check passed on «USB» in 1m 0s."));
     }

@@ -9957,4 +9957,7 @@
   <data name="Shown_ResticEngine_LinksNotMade" xml:space="preserve">
     <value>È stato ripristinato tutto tranne i collegamenti che non è stato possibile creare: {0}.</value>
   </data>
+  <data name="Code_ShellIntegration_MenuEntry" xml:space="preserve">
+    <value>Ripristina una versione precedente (Backspace)</value>
+  </data>
 </root>

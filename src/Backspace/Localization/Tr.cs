@@ -91,6 +91,12 @@ public static class Tr
         return Pseudo ? Pseudolocalize(text) : text;
     }
 
+    /// <summary>The text for <paramref name="key"/> in <paramref name="culture"/>,
+    /// whatever the window shows: the right-click entry's names in every
+    /// language, to find one written in another (U410).</summary>
+    public static string In(string key, CultureInfo culture)
+        => Resources.GetString(key, culture) ?? throw new KeyNotFoundException("No text named " + key + " in Strings.resx.");
+
     /// <summary>The text for <paramref name="key"/> with its {0}, {1}… filled in.</summary>
     public static string Format(string key, params object?[] values)
         => string.Format(CultureInfo.CurrentCulture, Get(key), values);

@@ -26,6 +26,17 @@ public sealed class HandleRenameTests
     }
 
     [Fact]
+    public void A_file_on_a_restored_drive_is_inside_it()
+    {
+        // U409: "D:\" keeps its separator; a file on it was taken as outside.
+        Assert.Equal("photo.jpeg", HandleRename.RelativeTo(@"D:\", @"D:\photo.jpeg"));
+        Assert.Equal(@"a\b.txt", HandleRename.RelativeTo(@"D:\", @"D:\a\b.txt"));
+        Assert.Equal("b.txt", HandleRename.RelativeTo(@"D:\a", @"D:\a\b.txt"));
+        Assert.Null(HandleRename.RelativeTo(@"D:\a", @"D:\ab\b.txt"));
+        Assert.Null(HandleRename.RelativeTo(@"D:\", @"E:\photo.jpeg"));
+    }
+
+    [Fact]
     public void Moves_a_restored_file_and_never_replaces_one()
     {
         using var ws = new TempWorkspace("handle-rename");

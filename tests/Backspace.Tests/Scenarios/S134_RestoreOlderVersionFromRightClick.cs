@@ -172,6 +172,20 @@ public sealed class S134_RestoreOlderVersionFromRightClick : ScenarioBase
         await Restore(item);
         Assert.Equal("version two, longer", File.ReadAllText(Path.Combine(sourceCopy, "notes", "report.txt")));
 
+        // In the backup's folder but never backed up: said plainly, and no
+        // place to choose or button under it (U409).
+        var fresh = Path.Combine(source, "new since.txt");
+        File.WriteAllText(fresh, "new");
+        item = await RightClick(fresh);
+        Assert.Empty(item.Versions);
+        Assert.True(item.ShowNoVersions);
+        Assert.False(item.ShowPlacement);
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<RadioButton>(), r => r.Name == "ItemBesideRadio" && r.IsEffectivelyVisible);
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => b.IsEffectivelyVisible && Equals(b.Content, item.RestoreLabel));
+        ctx.Snapshot(window, "file never backed up",
+            "\"Older versions of “new since.txt”\": \"No backup on this destination holds this file yet.\" and only \"Browse all files of this backup\" under it: no place to choose, no Restore button.");
+        File.Delete(fresh);
+
         // Outside every backup: said plainly, nothing to pick.
         var outside = Path.Combine(ctx.RootDir, "Elsewhere", "report.txt");
         window.HandleForwardedArgs(["--restore-prompt", outside]);

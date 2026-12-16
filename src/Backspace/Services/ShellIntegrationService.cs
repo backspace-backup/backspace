@@ -78,6 +78,25 @@ public static class ShellIntegrationService
         }
     }
 
+    /// <summary>The entry named in the language Backspace shows (U410): a
+    /// language chosen in Settings applies as Backspace starts again, so this
+    /// runs as it starts. Only this copy's entry is renamed.</summary>
+    public static void Relabel()
+    {
+        try
+        {
+#if WINDOWS
+            if (PlatformInfo.IsWindows) { Platform.Windows.WindowsShellIntegration.Relabel(); return; }
+#endif
+            if (PlatformInfo.IsWindows || StoreEdition.IsPackaged) return;
+            if (Environment.ProcessPath is { Length: > 0 } executable) Platform.Unix.UnixShellIntegration.Relabel(executable);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            AppLogger.For(nameof(ShellIntegrationService)).Warning(ex, "Could not rename the right-click entry");
+        }
+    }
+
     /// <summary>
     /// Idempotent sweep of stale shell-integration verbs from previous
     /// Backspace dev builds and from the predecessor app Duplimate, on

@@ -581,8 +581,8 @@
               </Grid>
             </Border>
 
-            <TextBlock Classes="section-title" Text="{l:Tr RestoreView_WhereShouldItGo}" Margin="0,6,0,0"/>
-            <Border Classes="settings-card" Padding="20,16">
+            <TextBlock Classes="section-title" Text="{l:Tr RestoreView_WhereShouldItGo}" Margin="0,6,0,0" IsVisible="{Binding ShowPlacement}"/>
+            <Border Classes="settings-card" Padding="20,16" IsVisible="{Binding ShowPlacement}">
               <StackPanel Spacing="12">
                 <StackPanel Spacing="2">
                   <RadioButton x:Name="ItemBesideRadio" GroupName="itemPlace" IsChecked="{Binding ChoiceBeside, Mode=OneWay}"
@@ -615,7 +615,7 @@
             <Button Grid.Column="0" Classes="ghost" HorizontalAlignment="Left" Content="{l:Tr RestoreView_BrowseAllFilesOfThis}"
                     Command="{Binding BrowseWholeBackupCommand}"/>
             <Button Grid.Column="1" Classes="primary" DataContext="{Binding ItemVersions}" x:DataType="vm:ItemVersionsViewModel"
-                    Content="{Binding RestoreLabel}" Command="{Binding RestoreCommand}"/>
+                    Content="{Binding RestoreLabel}" Command="{Binding RestoreCommand}" IsVisible="{Binding ShowPlacement}"/>
           </Grid>
         </StackPanel>
 

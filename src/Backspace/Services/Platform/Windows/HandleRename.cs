@@ -109,12 +109,14 @@ internal static class HandleRename
     /// <summary><paramref name="path"/> relative to <paramref name="root"/>
     /// ("." for the root itself), compared name by name as written; null
     /// when it is not inside.</summary>
-    private static string? RelativeTo(string root, string path)
+    internal static string? RelativeTo(string root, string path)
     {
         var r = Path.TrimEndingDirectorySeparator(Full(root));
         var p = Path.TrimEndingDirectorySeparator(Full(path));
         if (string.Equals(p, r, StringComparison.OrdinalIgnoreCase)) return ".";
-        return p.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? p[(r.Length + 1)..] : null;
+        // A drive keeps its separator ("D:\"), U409.
+        var inside = Path.EndsInDirectorySeparator(r) ? r : r + Path.DirectorySeparatorChar;
+        return p.StartsWith(inside, StringComparison.OrdinalIgnoreCase) ? p[inside.Length..] : null;
     }
 
     private static bool Inside(string root, string path) => RelativeTo(root, path) is not null;

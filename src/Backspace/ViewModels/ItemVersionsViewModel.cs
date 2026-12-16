@@ -79,6 +79,9 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
     [ObservableProperty] private string _loadingText = "";
     [ObservableProperty] private string? _loadError;
     public bool ShowNoVersions => !Loading && LoadError is null && Versions.Count == 0;
+    /// <summary>Where it should go, and the button, only once there is a
+    /// version to restore (U409: not under "no backup holds this file").</summary>
+    public bool ShowPlacement => Versions.Count > 0;
     public string NoVersionsText => IsFolder
         ? Tr.Get("Code_ItemVersions_NoBackupOnThisDestination")
         : Tr.Get("Code_ItemVersions_NoBackupOnThisDestination2");
@@ -135,8 +138,8 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
         RestoreCommand.NotifyCanExecuteChanged();
     }
     partial void OnRunningChanged(bool value) { OnPropertyChanged(nameof(CanRestore)); RestoreCommand.NotifyCanExecuteChanged(); }
-    partial void OnLoadingChanged(bool value) => OnPropertyChanged(nameof(ShowNoVersions));
-    partial void OnLoadErrorChanged(string? value) => OnPropertyChanged(nameof(ShowNoVersions));
+    partial void OnLoadingChanged(bool value) { OnPropertyChanged(nameof(ShowNoVersions)); OnPropertyChanged(nameof(ShowPlacement)); }
+    partial void OnLoadErrorChanged(string? value) { OnPropertyChanged(nameof(ShowNoVersions)); OnPropertyChanged(nameof(ShowPlacement)); }
     partial void OnSelectedDestinationChanged(Destination? value) { if (value is not null) _ = LoadAsync(); }
 
     [RelayCommand(CanExecute = nameof(CanRestore))]
@@ -167,14 +170,14 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
         LoadError = null;
         Loading = true;
         LoadingText = Tr.Format("Code_ItemVersions_ReadingTheBackupsOn", destination.Name);
-        OnPropertyChanged(nameof(ShowNoVersions));
+        OnPropertyChanged(nameof(ShowNoVersions)); OnPropertyChanged(nameof(ShowPlacement));
         try
         {
             var engine = ServiceLocator.Engine;
             var snapshots = await engine.ListSnapshotsAsync(Backup, SourcePath, destination, storage, ct);
             if (ct.IsCancellationRequested) return;
             var rows = snapshots.OrderByDescending(s => s.CreatedUtc).Select(s => new ItemVersionRow(s)).ToList();
-            foreach (var row in rows) Versions.Add(row);
+            foreach (var row in rows) Versions.Add(row); OnPropertyChanged(nameof(ShowPlacement));
             SelectDefault();
             var (parent, name) = Split(RelativePath);
             var done = 0;
@@ -216,7 +219,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
         }
         finally
         {
-            if (ReferenceEquals(_load, cts)) { Loading = false; OnPropertyChanged(nameof(ShowNoVersions)); }
+            if (ReferenceEquals(_load, cts)) { Loading = false; OnPropertyChanged(nameof(ShowNoVersions)); OnPropertyChanged(nameof(ShowPlacement)); }
         }
     }
 
@@ -265,7 +268,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
             SelectedVersion = picked is not null && kept.Contains(picked) ? picked : null;
         }
         finally { _choosing = false; }
-        OnPropertyChanged(nameof(ShowNoVersions));
+        OnPropertyChanged(nameof(ShowNoVersions)); OnPropertyChanged(nameof(ShowPlacement));
     }
 
     /// <summary>The newest version that differs from the current file, until
@@ -288,7 +291,10 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
     {
         var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourcePath));
         var item = Path.TrimEndingDirectorySeparator(Path.GetFullPath(itemPath));
-        return item.Length <= source.Length ? "" : item[(source.Length + 1)..].Replace('\\', '/');
+        // A drive or "/" keeps its separator ("D:\"): a file on it starts
+        // right after, not one character later (U409).
+        var start = Path.EndsInDirectorySeparator(source) ? source.Length : source.Length + 1;
+        return item.Length <= source.Length ? "" : item[start..].Replace('\\', '/');
     }
 
     /// <summary>"report (2026-12-05 14.02).docx", "Projects (2026-12-05 20.00)":

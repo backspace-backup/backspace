@@ -123,6 +123,8 @@ public partial class App : Application
         {
             // No white rectangle before a window is drawn (U240).
             NoWhiteFlash.Install();
+            // The right-click entry in the language shown (U410).
+            ShellIntegrationService.Relabel();
             // Settings this version can't use (U378): say why and which version to
             // install, and run nothing, so they stay as they are.
             if (ServiceLocator.Config.Refusal is { } refusal)

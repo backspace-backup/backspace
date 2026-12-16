@@ -14,7 +14,8 @@ namespace Backspace.Services;
 public sealed record TestRestoreOptions(bool Full = false, double SamplePercent = 1, long MaximumSampleBytes = 1024L * 1024 * 1024,
     bool CompareOriginals = false)
 {
-    public string Label => Full ? "Restore check (all files)" : $"Restore check ({SamplePercent:0.##}% of files)";
+    /// <summary>The check's name, as its entry names it (U408): every file is "all files".</summary>
+    public string Label => EveryFile ? "Restore check (all files)" : $"Restore check ({SamplePercent:0.##}% of files)";
     /// <summary>Every file of the backup is restored: "all files", or 100% with
     /// no download limit (the owner's scheduled 100% check, U365).</summary>
     public bool EveryFile => Full || (SamplePercent >= 100 && MaximumSampleBytes == 0);

@@ -124,6 +124,7 @@
     <Compile Remove="Services/EmbeddedAssetCacheTests.cs" />
     <Compile Remove="Services/ExactPathDeleteTests.cs" />
     <Compile Remove="Services/HandleRenameTests.cs" />
+    <Compile Remove="Services/WindowsShellEntryTests.cs" />
     <Compile Remove="Services/InteractiveCloudOptInTests.cs" />
     <Compile Remove="Services/MountBenchmark.cs" />
     <Compile Remove="Services/ResticRunnerTests.cs" />

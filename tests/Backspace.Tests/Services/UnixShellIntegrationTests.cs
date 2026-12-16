@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using Backspace.Services.Platform.Unix;
 using Backspace.Tests.TestHelpers;
 using Xunit;
@@ -130,5 +131,52 @@ public sealed class UnixShellIntegrationTests
             Assert.False(Directory.Exists(UnixShellIntegration.MacWorkflow));
         }
         finally { UnixShellIntegration.Home = saved; }
+    }
+
+    /// <summary>U410 (owner, 16 December 2026): "Please make sure it respects
+    /// chosen language." GNOME Files, Caja and Finder show the file's name, so
+    /// the entries are named in the language shown, and named again when it
+    /// changes; another copy's entries are left as they are.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Entries_are_named_in_the_language_shown_and_renamed_when_it_changes(bool mac)
+    {
+        using var ws = new TempWorkspace("shell-language");
+        var saved = UnixShellIntegration.Home;
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            UnixShellIntegration.Home = Path.Combine(ws.Root, "home");
+            const string exe = "/opt/Bob's Apps/Backspace";
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("fr");
+            UnixShellIntegration.Install(exe, mac);
+            var french = UnixShellIntegration.Entries(mac);
+            Assert.Contains(french, e => e.Contains("Restaurer une version antérieure (Backspace)", StringComparison.Ordinal));
+            if (mac) Assert.Contains("<string>Restaurer une version antérieure (Backspace)</string>", File.ReadAllText(Path.Combine(UnixShellIntegration.MacWorkflow, "Contents", "Info.plist")));
+            else Assert.Contains("Name=Restaurer une version antérieure (Backspace)", File.ReadAllText(UnixShellIntegration.DolphinMenu));
+
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
+            Assert.True(UnixShellIntegration.IsInstalled(mac)); // Found under its French name.
+            Assert.False(UnixShellIntegration.Relabel("/elsewhere/Backspace", mac)); // Another copy's: left.
+            Assert.All(french, e => Assert.True(File.Exists(e) || Directory.Exists(e), e));
+
+            Assert.True(UnixShellIntegration.Relabel(exe, mac));
+            foreach (var e in UnixShellIntegration.Entries(mac)) Assert.True(File.Exists(e) || Directory.Exists(e), e);
+            foreach (var e in french.Except(UnixShellIntegration.Entries(mac))) Assert.False(File.Exists(e) || Directory.Exists(e), e);
+            Assert.EndsWith("Restore an older version (Backspace)" + (mac ? ".workflow" : ""), UnixShellIntegration.Entries(mac)[0]);
+            if (!mac) Assert.Contains("Name=Restore an older version (Backspace)", File.ReadAllText(UnixShellIntegration.NemoAction));
+            Assert.False(UnixShellIntegration.Relabel(exe, mac)); // Already so.
+
+            // Removing finds every language's entry.
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("de");
+            Assert.True(UnixShellIntegration.Uninstall(mac));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(UnixShellIntegration.Home, "*", SearchOption.AllDirectories).Select(p => Path.GetRelativePath(UnixShellIntegration.Home, p)).Where(p => p.Contains("Backspace") || p.Contains("backspace-restore")));
+        }
+        finally
+        {
+            UnixShellIntegration.Home = saved;
+            System.Globalization.CultureInfo.CurrentUICulture = culture;
+        }
     }
 }

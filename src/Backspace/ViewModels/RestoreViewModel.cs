@@ -690,6 +690,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             // No backup includes this path — leave the user on step 1
             // with a banner. We can't auto-pick, but the message
             // explains why.
+            ItemVersions = null; // An earlier item's, left from before.
             CurrentStep = Step.PickBackup;
             PickBackupNoticeText = Tr.Format("Code_Restore_NoBackupKeepsOlderVersions", path);
             return;

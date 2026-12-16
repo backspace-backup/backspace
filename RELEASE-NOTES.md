@@ -1,4 +1,11 @@
-## What's new in 1.18.0
+## What's new in 1.18.1
+
+- **Restore an older version works for files at the top of a drive.** For a backup of a whole drive (such as D:\, or / on macOS and Linux), a file directly on it was looked for under its name without its first letter, so no version was found. A file or folder in a subfolder was not affected.
+- **No place to choose when there is no version.** When no backup holds the item yet, the page says so and offers Browse all files of this backup, without asking where to put it.
+- **The right-click entry is in Backspace's language.** **Restore an older version (Backspace)** in Explorer, Finder's Quick Actions and the Linux file managers is named in the language chosen in Settings, and renamed when Backspace starts in another one.
+- **A restore check's result says what failed.** Its line in the log no longer repeats the check's name in place of the problem, also for sampled checks.
+
+### From 1.18.0
 
 - **Search shows its results in their folders.** What a search finds shows as the tree does: each result in the folders it is in, those folders open, so you see where it is and can tick its whole folder. A folder found opens on everything it holds. A result's name is in bold; a word of the search must be in it, so `photos 2024` finds the folder Photos/2024 rather than each photo in it.
 - **Only what you tick is downloaded.** Ticking more than 1,000 files one by one (a folder with a file left out, a search's results) used to fetch their whole folders and keep only what you ticked. Backspace's backup engine (restic 0.19.1-backspace.17) now looks up each path asked instead of comparing every file of the revision with each one: 20,000 paths are matched in 2 seconds instead of 44. In 1.17.0 this also made a restore check download whole folders for each batch of files it checks, and fail on a link among them.

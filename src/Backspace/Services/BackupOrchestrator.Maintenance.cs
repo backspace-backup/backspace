@@ -653,12 +653,18 @@ public sealed partial class BackupOrchestrator
         };
     }
 
+    private static bool NamesACheck(string line) => line.Length <= 60 && !line.Contains(':')
+        && (line.StartsWith("Structure check", StringComparison.Ordinal) || line.StartsWith("Data check", StringComparison.Ordinal)
+            || line.StartsWith("Restore check", StringComparison.Ordinal));
+
     /// <summary>How a check or cleanup on one destination ended, for its log (U233).</summary>
     internal static string ResultLine(string action, RunKind kind, string destination, BackupRunStatus status, string summary, TimeSpan took)
     {
         // A restore check's summary starts with its own name: say what happened instead.
         var lines = (summary ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var first = lines.FirstOrDefault(l => l != action) ?? lines.FirstOrDefault() ?? "";
+        // Its name may be worded otherwise ("1% of files" under "1% of files,
+        // at most 1 GiB"): a first line naming a check is passed over too (U408).
+        var first = lines.FirstOrDefault(l => l != action && !NamesACheck(l)) ?? lines.FirstOrDefault() ?? "";
         var after = MaintenanceRunLog.Took(took);
         return status switch
         {
