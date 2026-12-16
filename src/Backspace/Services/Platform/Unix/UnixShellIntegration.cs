@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security;
 using System.Text;
 
@@ -26,14 +27,27 @@ namespace Backspace.Services.Platform.Unix;
 /// </summary>
 internal static class UnixShellIntegration
 {
-    internal const string Label = "Restore an older version (Backspace)";
+    /// <summary>The entry's name in the language Backspace shows (U410).
+    /// GNOME Files, Caja and Finder show a file's name, so the files are
+    /// named so too.</summary>
+    internal static string Label => Backspace.Localization.Tr.Get(LabelKey);
+    private const string LabelKey = "Code_ShellIntegration_MenuEntry";
+
+    /// <summary>The name in every language Backspace has, and the current one:
+    /// entries written in another language are found and replaced.</summary>
+    internal static IEnumerable<string> Labels => Backspace.Localization.Tr.Languages
+        .Select(l => Backspace.Localization.Tr.In(LabelKey, System.Globalization.CultureInfo.GetCultureInfo(l.Code)))
+        .Append(Label).Distinct(StringComparer.Ordinal);
 
     /// <summary>The home folder; tests point it at a folder of their own.</summary>
     internal static string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    internal static string MacWorkflow => Path.Combine(Home, "Library", "Services", Label + ".workflow");
-    internal static string NautilusScript => Path.Combine(Home, ".local", "share", "nautilus", "scripts", Label);
-    internal static string CajaScript => Path.Combine(Home, ".config", "caja", "scripts", Label);
+    internal static string MacWorkflow => MacWorkflowNamed(Label);
+    internal static string NautilusScript => NautilusScriptNamed(Label);
+    internal static string CajaScript => CajaScriptNamed(Label);
+    private static string MacWorkflowNamed(string label) => Path.Combine(Home, "Library", "Services", label + ".workflow");
+    private static string NautilusScriptNamed(string label) => Path.Combine(Home, ".local", "share", "nautilus", "scripts", label);
+    private static string CajaScriptNamed(string label) => Path.Combine(Home, ".config", "caja", "scripts", label);
     internal static string DolphinMenu => Path.Combine(Home, ".local", "share", "kio", "servicemenus", "backspace-restore.desktop");
     internal static string NemoAction => Path.Combine(Home, ".local", "share", "nemo", "actions", "backspace-restore.nemo_action");
 
@@ -42,9 +56,14 @@ internal static class UnixShellIntegration
         ? [MacWorkflow]
         : [NautilusScript, CajaScript, DolphinMenu, NemoAction];
 
+    /// <summary>These, and the same entries named in another language.</summary>
+    internal static IReadOnlyList<string> AllEntries(bool mac) => mac
+        ? [.. Labels.Select(MacWorkflowNamed)]
+        : [.. Labels.Select(NautilusScriptNamed), .. Labels.Select(CajaScriptNamed), DolphinMenu, NemoAction];
+
     internal static bool IsInstalled(bool? mac = null)
     {
-        foreach (var entry in Entries(mac ?? OperatingSystem.IsMacOS()))
+        foreach (var entry in AllEntries(mac ?? OperatingSystem.IsMacOS()))
             if (File.Exists(entry) || Directory.Exists(entry)) return true;
         return false;
     }
@@ -69,12 +88,32 @@ internal static class UnixShellIntegration
     /// <summary>Removes the entries; true when none is left.</summary>
     internal static bool Uninstall(bool? mac = null)
     {
-        foreach (var entry in Entries(mac ?? OperatingSystem.IsMacOS()))
+        foreach (var entry in AllEntries(mac ?? OperatingSystem.IsMacOS()))
         {
             if (Directory.Exists(entry)) Directory.Delete(entry, recursive: true);
             else if (File.Exists(entry)) File.Delete(entry);
         }
         return !IsInstalled(mac);
+    }
+
+    /// <summary>Writes the entries again in the language Backspace now shows
+    /// (U410), when they are there, start <paramref name="executable"/> and
+    /// are named otherwise. Another copy's entries are left as they are.</summary>
+    internal static bool Relabel(string executable, bool? mac = null)
+    {
+        var onMac = mac ?? OperatingSystem.IsMacOS();
+        if (!IsInstalled(onMac)) return false;
+        var current = Entries(onMac);
+        var present = AllEntries(onMac).Where(e => File.Exists(e) || Directory.Exists(e)).ToList();
+        if (present.Count == current.Count && present.All(current.Contains)
+            && (onMac || File.ReadAllText(DolphinMenu).Contains("Name=" + Label + "\n", StringComparison.Ordinal))) return false;
+        var mine = present.Any(e => Directory.Exists(e)
+            ? File.Exists(Path.Combine(e, "Contents", "document.wflow")) && File.ReadAllText(Path.Combine(e, "Contents", "document.wflow")).Contains(SecurityElement.Escape(ShellQuote(executable)) ?? "", StringComparison.Ordinal)
+            : File.ReadAllText(e) is var text && (text.Contains(ShellQuote(executable), StringComparison.Ordinal) || text.Contains(DesktopQuote(executable), StringComparison.Ordinal)));
+        if (!mine) return false;
+        Uninstall(onMac);
+        Install(executable, onMac);
+        return true;
     }
 
     private static readonly UTF8Encoding Utf8 = new(false);

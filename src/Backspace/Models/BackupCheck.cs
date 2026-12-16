@@ -72,8 +72,7 @@ public sealed class BackupCheck
         CheckKind.DataSample => $"Data check ({Size(MaximumBytes)} sample)",
         // A check run once from Verify is named by its own choices: "all
         // files" said "1% of files" before (owner's server, 16 December 2026).
-        CheckKind.TestRestore when OnceOptions is { Full: true } || (SamplePercent >= 100 && MaximumBytes <= 0 && OnceOptions is null)
-            => "Restore check (all files)",
+        CheckKind.TestRestore when RestoreOptions().EveryFile => "Restore check (all files)",
         CheckKind.TestRestore => RestoreOptions() is var options && options.MaximumSampleBytes > 0
             ? $"Restore check ({options.SamplePercent:0.##}% of files, at most {Size(options.MaximumSampleBytes)})"
             : $"Restore check ({RestoreOptions().SamplePercent:0.##}% of files)",

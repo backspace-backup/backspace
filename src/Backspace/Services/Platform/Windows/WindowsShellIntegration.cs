@@ -32,8 +32,13 @@ internal static class WindowsShellIntegration
 {
     private static ILogger _log => AppLogger.For(nameof(WindowsShellIntegration));
 
+    /// <summary>HKCU; tests use a key of their own.</summary>
+    internal static RegistryKey Root = Registry.CurrentUser;
+
     private const string VerbName = "BackspaceRestore";
-    private const string VerbLabel = "Restore an older version (Backspace)";
+    /// <summary>In the language Backspace shows (U410): Explorer shows the
+    /// text as written, so it is rewritten when the language changes.</summary>
+    private static string VerbLabel => Localization.Tr.Get("Code_ShellIntegration_MenuEntry");
 
     // Per-class registration paths under HKCU\Software\Classes.
     // We register on three classes:
@@ -77,7 +82,7 @@ internal static class WindowsShellIntegration
     {
         try
         {
-            using var k = Registry.CurrentUser.OpenSubKey(HkcuClassPaths[0]);
+            using var k = Root.OpenSubKey(HkcuClassPaths[0]);
             return k is not null;
         }
         catch (Exception ex)
@@ -119,7 +124,7 @@ internal static class WindowsShellIntegration
             var iconRef = "\"" + exe + "\",0";
             for (int i = 0; i < HkcuClassPaths.Length; i++)
             {
-                using var verbKey = Registry.CurrentUser.CreateSubKey(HkcuClassPaths[i])!;
+                using var verbKey = Root.CreateSubKey(HkcuClassPaths[i])!;
                 verbKey.SetValue("", VerbLabel);
                 verbKey.SetValue("Icon", iconRef);
                 using var cmdKey = verbKey.CreateSubKey("command")!;
@@ -136,6 +141,38 @@ internal static class WindowsShellIntegration
         }
     }
 
+    /// <summary>Names the entry in the language Backspace now shows (U410),
+    /// when it is there and starts this Backspace: another copy's entry
+    /// (a test run, another folder) is left as it is.</summary>
+    public static bool Relabel()
+    {
+        try
+        {
+            var exe = ResolveExePath();
+            if (exe is null) return false;
+            var label = VerbLabel;
+            var changed = false;
+            foreach (var path in HkcuClassPaths)
+            {
+                using var verbKey = Root.OpenSubKey(path, writable: true);
+                if (verbKey is null) return false;
+                using var cmdKey = verbKey.OpenSubKey("command");
+                if (cmdKey?.GetValue("") is not string command
+                    || !command.StartsWith("\"" + exe + "\"", StringComparison.OrdinalIgnoreCase)) return false;
+                if (verbKey.GetValue("") as string == label) continue;
+                verbKey.SetValue("", label);
+                changed = true;
+            }
+            if (changed) _log.Information("ShellIntegration entry renamed for the language in use");
+            return changed;
+        }
+        catch (Exception ex)
+        {
+            _log.Warning(ex, "ShellIntegration relabel failed");
+            return false;
+        }
+    }
+
     /// <summary>Removes the verb registration. Safe to call when the
     /// keys don't exist (no-op). Also sweeps the legacy verb names
     /// — see <see cref="CleanLegacyEntries"/> — so a user who
@@ -146,7 +183,7 @@ internal static class WindowsShellIntegration
         var ok = true;
         foreach (var p in HkcuClassPaths)
         {
-            try { Registry.CurrentUser.DeleteSubKeyTree(p, throwOnMissingSubKey: false); }
+            try { Root.DeleteSubKeyTree(p, throwOnMissingSubKey: false); }
             catch (Exception ex)
             {
                 _log.Warning(ex, "ShellIntegration uninstall failed at {Path}", p);
@@ -184,9 +221,9 @@ internal static class WindowsShellIntegration
                 var path = prefix + verb;
                 try
                 {
-                    using (var k = Registry.CurrentUser.OpenSubKey(path))
+                    using (var k = Root.OpenSubKey(path))
                         if (k is null) continue;
-                    Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
+                    Root.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
                     removed++;
                     _log.Information("Removed legacy shell verb {Path}", path);
                 }

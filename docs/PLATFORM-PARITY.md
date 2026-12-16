@@ -101,7 +101,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/Platform/Unix/UnixServiceNotifications.cs` | 1 | The service's alerts, saved for the window to show (U332) |
 | `Services/Platform/Unix/UnixFileSnapshots.cs` | 8 | The snapshot helper: btrfs, ZFS, LVM and blksnap (ext4 and xfs without LVM) on Linux, APFS on macOS (U338) |
 | `Services/Platform/Unix/UnixSessionReader.cs` | 7 | Linux login sessions; the macOS login window (U332) |
-| `Services/Platform/Unix/UnixShellIntegration.cs` | 4 | Finder Quick Action on macOS; GNOME Files, Dolphin, Nemo and Caja entries on Linux (U336) |
+| `Services/Platform/Unix/UnixShellIntegration.cs` | 5 | Finder Quick Action on macOS; GNOME Files, Dolphin, Nemo and Caja entries on Linux (U336); all named in the language shown and renamed when it changes, as on Windows (U410) |
 | `Services/Platform/Unix/UnixSnapshotMountRegistry.cs` | 10 | Served by Backspace through FUSE as WinFsp does on Windows (`FuseMount`): libfuse 3 on Linux, installed after asking when missing; FUSE-T on a Mac, offered on the first Mount. Without it (declined, or a library that won't mount): macOS's WebDAV client, or rclone on Linux (U333) |
 | `Services/Platform/Unix/UnixSounds.cs` | 2 | afplay on macOS; the freedesktop sound theme on Linux (U337) |
 | `Services/RcloneConfigBuilder.cs` | 2 | The file private to the account |
@@ -117,7 +117,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/ServiceMeasuredSizes.cs` | 2 | The service saves sizes in these same settings, read as its run ends (U332) |
 | `Services/SessionTaskControl.cs` | 13 | Quit pauses the sign-in session there too, read by `UnixSessionReader`; asks about the service's runs through its socket (U332) |
 | `Services/SettingsRecovery.cs` | 1 | The search's temporary cloud connection file private to the account (U355) |
-| `Services/ShellIntegrationService.cs` | 13 | Finder Quick Action and Linux file-manager entries (`UnixShellIntegration`, U336) |
+| `Services/ShellIntegrationService.cs` | 16 | Finder Quick Action and Linux file-manager entries (`UnixShellIntegration`, U336); renamed in the language shown as Backspace starts, on every system (U410) |
 | `Services/SignInStart.cs` | 5 | macOS: a LaunchAgent; Linux: XDG autostart |
 | `Services/SingleInstanceCoordinator.cs` | 3 | The mutex name without `Local\`; paths with case |
 | `Services/SleepWake.cs` | 11 | Each system's two clocks (U330); on Windows also Modern Standby, which stops neither clock, from the System log (U387). Linux's s2idle stops CLOCK_MONOTONIC like any suspend; macOS's dark wakes are time awake |
