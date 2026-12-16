@@ -19,6 +19,8 @@ public partial class SourceTreePickerWindow : Window
         _vm = new SourceTreePickerViewModel(initiallyChecked, initiallyExcluded);
         DataContext = _vm;
         InitializeComponent();
+        // Before the tree handles Space itself (U406).
+        SourceTree.AddHandler(KeyDownEvent, OnTreeKeyDown, RoutingStrategies.Tunnel);
         WindowPlacement.Attach(this);
     }
 
@@ -30,6 +32,14 @@ public partial class SourceTreePickerWindow : Window
         // A folder no rule can leave out: the list stays open, saying so.
         if (_vm.Result is null) return;
         Close(new SourcePick(_vm.Result, _vm.Exclusions));
+    }
+
+    /// <summary>Space ticks or unticks the row selected, as in Restore's tree (U406).</summary>
+    private void OnTreeKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Space || sender is not TreeView { SelectedItem: FileSystemNode { IsPlaceholder: false, IsMounted: true } node }) return;
+        node.IsChecked = node.IsChecked != true;
+        e.Handled = true;
     }
 
     /// <summary>

@@ -33,6 +33,11 @@ public sealed partial class FileSystemNode : ObservableObject
     public bool IsDirectory { get; }
     public bool IsMounted { get; }
     public long? FreeBytes { get; set; }
+    /// <summary>A drive at the top of the tree, shown with its icon and free space (U406).</summary>
+    public bool IsDrive => Parent is null && !IsPlaceholder;
+    public bool IsFolder => Parent is not null && IsDirectory && !IsPlaceholder;
+    public bool IsFile => !IsDirectory && !IsPlaceholder;
+    public string FreeLabel => FreeBytes is { } free ? Services.HumanFormat.Size(free) : "";
 
     public FileSystemNode? Parent { get; set; }
     public ObservableCollection<FileSystemNode> Children { get; } = new();

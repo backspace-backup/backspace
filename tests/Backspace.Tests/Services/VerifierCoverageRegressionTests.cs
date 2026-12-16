@@ -63,4 +63,53 @@ public sealed class VerifierCoverageRegressionTests
         Assert.Equal("omitted.txt", item.Path);
         Assert.Equal(FileVerifyStatus.RestoreFailed, item.Status);
     }
+
+    /// <summary>A file moved, or a folder renamed, after the backup keeps its
+    /// own dates: only the folder it went into shows the change. The owner's
+    /// server (16 December 2026) reported eleven PDFs moved into a new folder,
+    /// and the previous Backspace.exe an update moved aside, as left out of
+    /// the backup. A file the snapshot lacks in a folder unchanged since is
+    /// still reported, with today's date and size, not as in the backup.</summary>
+    [Fact]
+    public void CompletenessScan_LeavesOutWhatWasMovedInAfterTheBackup_ButFindsAnOmission()
+    {
+        using var workspace = new TempWorkspace("verify-moved");
+        var source = workspace.Sub("source");
+        var captured = DateTime.UtcNow.AddMinutes(-10);
+        var old = captured.AddDays(-5);
+        void Old(string path, bool folder = false)
+        {
+            if (folder) { Directory.SetLastWriteTimeUtc(path, old); Directory.SetCreationTimeUtc(path, old); }
+            else { File.SetLastWriteTimeUtc(path, old); File.SetCreationTimeUtc(path, old); }
+        }
+        // In the snapshot, unchanged since: kept.txt is in it, omitted.txt is not.
+        var docs = Directory.CreateDirectory(Path.Combine(source, "Docs")).FullName;
+        File.WriteAllText(Path.Combine(docs, "kept.txt"), "kept");
+        File.WriteAllText(Path.Combine(docs, "omitted.txt"), "left out");
+        Old(Path.Combine(docs, "kept.txt")); Old(Path.Combine(docs, "omitted.txt"));
+        // Moved into Docs/Views after the backup: the file and its folder are
+        // old, Views (in the snapshot) changed when it arrived.
+        var views = Directory.CreateDirectory(Path.Combine(docs, "Views")).FullName;
+        File.WriteAllText(Path.Combine(views, "seen.pdf"), "in the snapshot");
+        var moved = Directory.CreateDirectory(Path.Combine(views, "Dec 11")).FullName;
+        File.WriteAllText(Path.Combine(moved, "Dashboard.pdf"), "moved in later");
+        Old(Path.Combine(views, "seen.pdf")); Old(Path.Combine(moved, "Dashboard.pdf")); Old(moved, folder: true);
+        Old(docs, folder: true); // Views is in the snapshot: Docs unchanged since
+        // An update moving the running program aside: a new folder, an old file.
+        var previous = Directory.CreateDirectory(Path.Combine(source, "updates", "previous")).FullName;
+        File.WriteAllText(Path.Combine(previous, "Backspace.exe"), "program");
+        Old(Path.Combine(previous, "Backspace.exe"));
+        Old(Path.Combine(source, "updates"), folder: true);
+        var snapshot = new[]
+        {
+            new RevisionFile("Docs/kept.txt", 4, old),
+            new RevisionFile("Docs/Views/seen.pdf", 15, old),
+        };
+        var missing = BackupVerifier.FindMissingSnapshotFiles(new Backup(), source, snapshot, captured, CancellationToken.None);
+        var item = Assert.Single(missing);
+        Assert.Equal("Docs/omitted.txt", item.Path);
+        Assert.True(item.NotInBackup);
+        Assert.Equal(8, item.CurrentBytes);
+        Assert.StartsWith("    In the backup: not there · Today's original: ", BackupVerifier.DescribeFile(item)[1]);
+    }
 }

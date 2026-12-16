@@ -920,13 +920,16 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <ListBox Name="HitList" Classes="file-list" ItemsSource="{Binding FileTree.Hits, FallbackValue={x:Null}}"
+            <!-- A search shows the tree, with only what it found and the
+                 folders it is in (owner, 16 December 2026), each open. -->
+            <ListBox Name="HitList" Classes="file-list" ItemsSource="{Binding FileTree.Found, FallbackValue={x:Null}}"
                      IsVisible="{Binding FileTree.ShowingList, FallbackValue=False}"
+                     KeyDown="OnTreeKeyDown"
                      Background="Transparent" BorderThickness="0"
                      ScrollViewer.VerticalScrollBarVisibility="Visible">
               <ListBox.ItemTemplate>
                 <DataTemplate DataType="vm:RestoreTreeRow">
-              <Grid ColumnDefinitions="*,Auto,96,84,96" Margin="8,0" MinHeight="26" Background="Transparent">
+              <Grid ColumnDefinitions="*,Auto,96,84,96" Margin="8,0" MinHeight="26" Background="Transparent" DoubleTapped="OnTreeRowDoubleTapped">
                 <DockPanel Grid.Column="0" LastChildFill="True">
                   <Border DockPanel.Dock="Left" Width="{Binding IndentWidth}"/>
                   <Button DockPanel.Dock="Left" Classes="tree-chevron" Width="22" Height="22" Padding="0"
@@ -949,14 +952,14 @@
                       <PathIcon Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFile}"
                                 Data="{StaticResource Icon.FileText}" Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
                       <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                 Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                                 FontWeight="{Binding NameWeight}" Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
                       <TextBlock Grid.Column="3" Classes="dim" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                 Text="{Binding Location}" IsVisible="{Binding IsHit}"/>
+                                 Text="{l:Tr RestoreView_LoadingFiles}" IsVisible="{Binding IsLoading}"/>
                     </Grid>
                   </CheckBox>
                 </DockPanel>
                 <Button Grid.Column="1" Classes="row-action reveal" Content="{l:Tr RestoreView_ShowInFolder}" Margin="8,1"
-                        Command="{Binding ShowInTreeCommand}" IsVisible="{Binding IsInRevision}"/>
+                        Command="{Binding ShowInTreeCommand}" IsVisible="{Binding CanReveal}"/>
                 <TextBlock Grid.Column="2" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding FilesLabel}"/>
                 <TextBlock Grid.Column="3" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding SizeLabel}"/>
                 <TextBlock Grid.Column="4" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding DateLabel}"/>

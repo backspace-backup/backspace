@@ -132,8 +132,12 @@ public class RestoreTreeTests
     }
 
     [Theory]
-    [InlineData("photos 2024", "Photos/2024/cat.jpg", true)]
+    [InlineData("photos 2024", "Photos/2024", true)]
+    [InlineData("photos 2024", "Photos/2024/cat.jpg", false)] // shown inside the folder found
+    [InlineData("photos 2024", "Photos/2023/cat 2024.jpg", true)]
     [InlineData("photos 2024", "Photos/2023/cat.jpg", false)]
+    [InlineData("tax", "Tax/2023.pdf", false)]
+    [InlineData("tax", "Documents/tax notes.txt", true)]
     [InlineData("*.PDF", "Documents/Letters/a.pdf", true)]
     [InlineData("*.pdf", "Documents/pdf/notes.txt", false)]
     [InlineData("a?.pdf", "Documents/ab.pdf", true)]
@@ -175,20 +179,75 @@ public class RestoreTreeTests
         Assert.EndsWith("(2 from earlier revisions)", tree.SelectionLabel);
     }
 
+    /// <summary>A search shows a tree: what it found, in the folders it is in,
+    /// open, so where it is shows and its folder can be ticked whole (owner,
+    /// 16 December 2026: "show the tree but filtered to only show nodes that match").</summary>
+    [AvaloniaFact]
+    public async Task TheSearch_ShowsWhatItFound_InItsFolders_AndAFolderCanBeTickedWhole()
+    {
+        var now = DateTime.UtcNow;
+        var reading = new RevisionReading("k", new[]
+        {
+            new RevisionTreeNode("Documents", true, 0, now),
+            new RevisionTreeNode("Documents/Letters", true, 0, now),
+            new RevisionTreeNode("Documents/Letters/2024 tax.pdf", false, 5, now),
+            new RevisionTreeNode("Documents/Letters/hello.txt", false, 3, now),
+            new RevisionTreeNode("Documents/tax notes.txt", false, 2, now),
+            new RevisionTreeNode("Documents/other.txt", false, 1, now),
+            new RevisionTreeNode("Tax", true, 0, now),
+            new RevisionTreeNode("Tax/2023.pdf", false, 7, now),
+            new RevisionTreeNode("Tax/Old", true, 0, now),
+            new RevisionTreeNode("Tax/Old/a.pdf", false, 9, now),
+            new RevisionTreeNode("Music", true, 0, now),
+            new RevisionTreeNode("Music/song.mp3", false, 4, now),
+        });
+        using var tree = new RestoreTree(3, reading, Array.Empty<string>(),
+            (_, _) => throw new InvalidOperationException("read whole: nothing listed on its own"));
+        Assert.True(await tree.StartAsync());
+        tree.SearchText = "tax";
+        await tree.SearchNowAsync();
+
+        // What was found: the Tax folder and two files elsewhere.
+        Assert.Equal(new[] { "Documents/Letters/2024 tax.pdf", "Documents/tax notes.txt", "Tax" },
+            tree.Hits.Select(h => h.Path).Order(StringComparer.Ordinal));
+        // Shown in their folders, open; the Tax folder found shows closed, all it holds inside.
+        Assert.Equal(new[]
+        {
+            "0 Documents", "1 Documents/Letters", "2 Documents/Letters/2024 tax.pdf", "1 Documents/tax notes.txt", "0 Tax",
+        }, tree.Found.Select(r => $"{r.Depth} {r.Path}"));
+        Assert.Equal(new[] { false, false, true, true, true }, tree.Found.Select(r => r.IsHit));
+        Assert.True(tree.Found[0].IsExpanded);
+        Assert.False(tree.Found[4].IsExpanded);
+        Assert.DoesNotContain(tree.Found, r => r.Path.StartsWith("Music", StringComparison.Ordinal));
+
+        // The found folder opens on everything in it.
+        await tree.ToggleAsync(tree.Found[4]);
+        Assert.Equal(new[] { "Tax/Old", "Tax/2023.pdf" }, tree.Found.Skip(5).Select(r => r.Path));
+        // A folder holding what was found closes and opens again.
+        await tree.ToggleAsync(tree.Found[0]);
+        Assert.Equal(new[] { "Documents", "Tax", "Tax/Old", "Tax/2023.pdf" }, tree.Found.Select(r => r.Path));
+        await tree.ToggleAsync(tree.Found[0]);
+        Assert.Equal(7, tree.Found.Count);
+
+        // The folder of a result ticked: everything in it, not only what was found.
+        tree.Found.Single(r => r.Path == "Documents/Letters").IsChecked = true;
+        var choice = await tree.ChooseAsync();
+        Assert.Equal(new[] { "Documents/Letters" }, choice!.Paths);
+        Assert.Equal((2, 8L), (choice.Files, choice.Bytes));
+        // Tick all found: only what was found.
+        tree.UntickAll();
+        tree.AllHitsTicked = true;
+        choice = await tree.ChooseAsync();
+        Assert.Equal(new[] { "Documents/Letters/2024 tax.pdf", "Documents/tax notes.txt", "Tax" }, choice!.Paths.Order(StringComparer.Ordinal));
+        Assert.True(tree.Found.Single(r => r.Path == "Documents").IsChecked is null);
+    }
+
     [Fact]
-    public void ManyPaths_AskResticForTheirFolders_AndOnlyThoseChosenLeave()
+    public void ManyPaths_OnlyThoseChosenLeave()
     {
         // A folder of 5,000 files with one left out: 4,999 paths chosen.
         var chosen = Enumerable.Range(0, 5000).Where(i => i != 17).Select(i => $"Big/file-{i:D4}.txt")
             .Append("Docs/a.txt").Append("Docs/Deep/b.txt").ToList();
-        var asked = ResticEngine.CoarseIncludes(chosen);
-        Assert.Equal(new[] { "Big", "Docs/Deep/b.txt", "Docs/a.txt" }, asked);
-        // Few stay as they are; one already inside another is dropped.
-        Assert.Equal(new[] { "Docs" }, ResticEngine.CoarseIncludes(new[] { "Docs", "Docs/a.txt" }));
-        Assert.Equal(new[] { "" }, ResticEngine.CoarseIncludes(new[] { "", "Docs" }));
-        // Too many at the top: the whole source.
-        Assert.Equal(new[] { "" }, ResticEngine.CoarseIncludes(Enumerable.Range(0, 1001).Select(i => $"f{i}").ToList()));
-
         var keep = ResticEngine.Chooser(chosen);
         Assert.True(keep("Big/file-0016.txt"));
         Assert.False(keep("Big/file-0017.txt")); // left out: restored to staging, never published

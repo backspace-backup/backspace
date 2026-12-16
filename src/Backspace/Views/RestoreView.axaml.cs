@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -75,19 +76,20 @@ public partial class RestoreView : UserControl
     /// Space ticks or unticks.</summary>
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)
     {
-        if (DataContext is not RestoreViewModel { FileTree: { } tree } || FileList.SelectedItem is not RestoreTreeRow row) return;
+        // The tree, or the search's tree (U405).
+        if (sender is not ListBox { SelectedItem: RestoreTreeRow row, ItemsSource: IList<RestoreTreeRow> rows } list) return;
         switch (e.Key)
         {
             case Key.Right when row.CanExpand:
                 if (!row.IsExpanded) row.ToggleExpandCommand.Execute(null);
-                else if (tree.Rows.IndexOf(row) is var at and >= 0 && at + 1 < tree.Rows.Count && tree.Rows[at + 1].Depth > row.Depth)
-                    tree.SelectedRow = tree.Rows[at + 1];
+                else if (rows.IndexOf(row) is var at and >= 0 && at + 1 < rows.Count && rows[at + 1].Depth > row.Depth)
+                    list.SelectedItem = rows[at + 1];
                 e.Handled = true;
                 break;
             case Key.Left:
                 if (row.CanExpand && row.IsExpanded) row.ToggleExpandCommand.Execute(null);
                 else if (row.Depth > 0)
-                    tree.SelectedRow = tree.Rows.Take(tree.Rows.IndexOf(row)).LastOrDefault(r => r.Depth < row.Depth);
+                    list.SelectedItem = rows.Take(rows.IndexOf(row)).LastOrDefault(r => r.Depth < row.Depth);
                 e.Handled = true;
                 break;
             case Key.Space:

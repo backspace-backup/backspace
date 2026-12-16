@@ -19,9 +19,18 @@
                  Text="{l:Tr SourceTreePickerWindow_TickADriveOrFolder}"/>
     </StackPanel>
 
-    <!-- Tree -->
-    <Border Grid.Row="1" Classes="surface" Padding="12,10">
-      <TreeView ItemsSource="{Binding Roots}" Background="Transparent" BorderThickness="0">
+    <!-- Tree: the look of Restore's tree (U406): compact rows, a drive or
+         folder icon, a partly filled box for a folder with some of it
+         ticked, the row under the pointer highlighted, Space ticks. -->
+    <Border Grid.Row="1" Classes="surface" Padding="0">
+      <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,110" Margin="12,8,10,4">
+        <TextBlock Grid.Column="0" Classes="label-caps" Margin="22,0,0,0" Text="{l:Tr RestoreView_ColumnName}"/>
+        <TextBlock Grid.Column="1" Classes="label-caps" HorizontalAlignment="Right" Text="{l:Tr SourceTreePickerWindow_ColumnFree}"/>
+      </Grid>
+      <TreeView Name="SourceTree" ItemsSource="{Binding Roots}" Background="Transparent" BorderThickness="0"
+                Padding="4,0,8,6"
+                ScrollViewer.VerticalScrollBarVisibility="Visible">
         <TreeView.ItemTemplate>
           <TreeDataTemplate DataType="vm:FileSystemNode" ItemsSource="{Binding Children}">
             <!-- Row hit-target: clicks anywhere in the row toggle
@@ -30,8 +39,8 @@
                  The lenient hit target matches Explorer's pattern —
                  single-click on the row text expands, just like the
                  user expects. -->
-            <Grid ColumnDefinitions="Auto,8,*,Auto" VerticalAlignment="Center" Margin="0,2"
-                  Background="Transparent"
+            <Grid ColumnDefinitions="Auto,6,Auto,7,*,Auto,110" VerticalAlignment="Center" Margin="0,1"
+                  Background="Transparent" Cursor="Hand"
                   PointerPressed="OnTreeRowPointerPressed">
               <!-- Real node: checkbox + name. Hidden for placeholder
                    children, which exist only to make TreeViewItem render
@@ -43,22 +52,30 @@
                         IsEnabled="{Binding IsMounted}"
                         VerticalAlignment="Center"
                         IsVisible="{Binding !IsPlaceholder}"/>
-              <TextBlock Grid.Column="2"
+              <PathIcon Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsDrive}"
+                        Data="{StaticResource Icon.HardDrive}" Foreground="{DynamicResource BS.Brush.Accent}"/>
+              <PathIcon Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFolder}"
+                        Data="{StaticResource Icon.Folder}" Foreground="{DynamicResource BS.Brush.Accent}"/>
+              <PathIcon Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFile}"
+                        Data="{StaticResource Icon.FileText}" Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
+              <TextBlock Grid.Column="4"
                          Text="{Binding DisplayName}"
-                         VerticalAlignment="Center"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                          Foreground="{DynamicResource BS.Brush.FgPrimary}"
                          IsVisible="{Binding !IsPlaceholder}"/>
+              <TextBlock Grid.Column="6" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center"
+                         Text="{Binding FreeLabel}"/>
 
               <!-- Placeholder: a dim "Loading…" hint in place of the
                    normal row content. Users rarely see this for more
                    than a frame on a local disk. -->
-              <TextBlock Grid.Column="2"
+              <TextBlock Grid.Column="4"
                          Classes="dim" FontStyle="Italic"
                          Text="{l:Tr SourceTreePickerWindow_Loading}"
                          VerticalAlignment="Center"
                          IsVisible="{Binding IsPlaceholder}"/>
 
-              <TextBlock Grid.Column="3"
+              <TextBlock Grid.Column="5"
                          Classes="dim" FontSize="12"
                          Text="{l:Tr SourceTreePickerWindow_Loading2}"
                          VerticalAlignment="Center"
@@ -75,8 +92,27 @@
           <Style Selector="TreeViewItem">
             <Setter Property="IsExpanded" Value="{ReflectionBinding IsExpanded, Mode=TwoWay}"/>
           </Style>
+          <!-- Restore's colours: a light tint under the pointer, the
+               accent tint with a bar for the row selected (U406). -->
+          <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="MinHeight" Value="26"/>
+          </Style>
+          <Style Selector="TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTintHover}"/>
+          </Style>
+          <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTint}"/>
+          </Style>
+          <Style Selector="TreeViewItem:selected:pointerover /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTintHover}"/>
+          </Style>
+          <Style Selector="TreeViewItem /template/ ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgSecondary}"/>
+          </Style>
         </TreeView.Styles>
       </TreeView>
+      </DockPanel>
     </Border>
 
     <!-- Footer -->

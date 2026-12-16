@@ -76,7 +76,7 @@ public sealed class S15_RestoreFilesStep : ScenarioBase
         tree.Rows.First(r => r.Name == "file_001.md").IsChecked = false;
         Assert.Null(tree.Rows.First(r => r.Name == "Photos").IsChecked);   // some of it
         Assert.Equal(5, vm.SelectedFilesCount);
-        tree.SearchText = "Photos";
+        tree.SearchText = "file_00";
         await tree.SearchNowAsync();
         ctx.Driver.Pump();
         // Next is live with something ticked (its colour fades in).
@@ -84,7 +84,7 @@ public sealed class S15_RestoreFilesStep : ScenarioBase
             .Single(b => b.Name == "NextFromFiles").IsEffectivelyEnabled);
         await ctx.Driver.PumpAsync(400);
         ctx.Snapshot(host, "files step half-selected with-filter",
-            "Search for 'Photos': its results with their folder, five ticked; the count counts every ticked file.");
+            "Search for 'file_00': the ten files found, each in its folder, open; Photos partly ticked; the count counts every ticked file.");
 
         host.Close();
     }

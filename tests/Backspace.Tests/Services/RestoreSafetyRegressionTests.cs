@@ -119,4 +119,20 @@ public sealed class RestoreSafetyRegressionTests
         Assert.Contains("good.txt", complete);
         Assert.DoesNotContain("bad.txt", complete);
     }
+
+    /// <summary>A restore whose only errors are links restic could not make
+    /// (a Windows server's Documents holds the junctions My Music, My
+    /// Pictures and My Videos, owner, 16 December 2026) names them; any other
+    /// error keeps the general message.</summary>
+    [Fact]
+    public void Links_that_could_not_be_made_are_named()
+    {
+        const string link = "{\"message_type\":\"error\",\"error\":{\"message\":\"symlink C:\\\\Users\\\\u\\\\Music C:\\\\t\\\\My Music: A required privilege is not held by the client.\"},\"during\":\"restore\",\"item\":\"\\\\My Music\"}\n";
+        const string other = "{\"message_type\":\"error\",\"error\":{\"message\":\"write failed\"},\"during\":\"restore\",\"item\":\"/bad.txt\"}\n";
+        const string exit = "{\"message_type\":\"exit_error\",\"code\":1,\"message\":\"Fatal: There were 1 errors\"}\n";
+        Assert.Equal(new[] { "My Music" }, ResticEngine.LinksNotMade(link + exit));
+        Assert.Empty(ResticEngine.LinksNotMade(link + other + exit));
+        Assert.Empty(ResticEngine.LinksNotMade(exit));
+        Assert.Contains("My Music", ResticEngine.LinksNotMadeMessage(new[] { "My Music" }));
+    }
 }

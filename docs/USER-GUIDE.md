@@ -1024,12 +1024,17 @@ arrow keys open and close folders, and Space ticks.
 
 The search box above the tree searches the whole revision, not only what has
 been read when you type: every word must appear in the path, in any case, and
-a word with `*` or `?` matches names (`*.pdf`, `report-202?`). Results
-come as it goes, with how much of the revision it has searched so far
-(**Searched 312,000 of 747,512 files: 214 found so far**). Tick results one
-by one, or all of them with the box beside the count; **Show in its folder**
-opens the tree on one; **Back to the folders** clears the search, keeping
-what is ticked.
+one of them in the name (`photos 2024` finds the folder Photos/2024 rather
+than each photo in it); a word with `*` or `?` matches names (`*.pdf`,
+`report-202?`). What it finds shows as the tree does, in the folders it is
+in, those folders open and nothing else in them, so you see where each result
+is and can tick its folder whole. A folder found opens on everything it
+holds. Results come as it goes, with how much of the revision it has searched
+so far (**Searched 312,000 of 747,512 files: 214 found so far**). Tick
+results one by one, or all of them with the box beside the count; **Show in
+its folder** opens the whole tree on one; **Back to the folders** clears the
+search, keeping what is ticked. However many files you tick, only those are
+downloaded.
 
 Restores run as you, so you own the files you restore. **Keep the files' permissions**
 (under **How should they be restored?**) gives them back who may read and change them, as when they
