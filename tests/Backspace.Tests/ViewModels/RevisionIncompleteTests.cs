@@ -49,13 +49,13 @@ public class RevisionIncompleteTests
         var when = new DateTime(2026, 12, 14, 9, 30, 0, DateTimeKind.Utc);
         var one = new RevisionSummary(3, when, 10, 100) { NotRead = 1 };
         Assert.True(one.IsIncomplete);
-        Assert.Equal("Incomplete: 1 not read", one.IncompleteLabel);
+        Assert.Equal("Incomplete: 1 not saved", one.IncompleteLabel);
         Assert.StartsWith("Revision #3 (", one.IncompleteHelp);
-        Assert.Contains("1 file or folder couldn't be read", one.IncompleteHelp);
-        Assert.Contains("It is missing from this revision, or saved without part of its contents", one.IncompleteHelp);
+        Assert.Contains("1 file or folder couldn't be saved", one.IncompleteHelp);
+        Assert.Contains("another program had it open, or Backspace wasn't allowed to read it. This revision lacks it, or holds only part of it", one.IncompleteHelp);
         var many = new RevisionSummary(3, when, 10, 100) { NotRead = 1234 };
-        Assert.Equal("Incomplete: 1,234 not read", many.IncompleteLabel);
-        Assert.Contains("1,234 files or folders couldn't be read", many.IncompleteHelp);
+        Assert.Equal("Incomplete: 1,234 not saved", many.IncompleteLabel);
+        Assert.Contains("1,234 files or folders couldn't be saved", many.IncompleteHelp);
     }
 
     [AvaloniaFact]
@@ -74,13 +74,13 @@ public class RevisionIncompleteTests
             var note = view.FindControl<Border>("IncompleteRevisionNote")!;
             Assert.False(note.IsEffectivelyVisible);
             var marks = window.GetVisualDescendants().OfType<TextBlock>()
-                .Where(t => t.IsEffectivelyVisible && t.Text == "Incomplete: 2 not read").ToList();
+                .Where(t => t.IsEffectivelyVisible && t.Text == "Incomplete: 2 not saved").ToList();
             Assert.Single(marks);
 
             vm.SelectedRevision = vm.Revisions[1];
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.True(note.IsEffectivelyVisible);
-            Assert.Contains("2 files or folders couldn't be read", note.GetVisualDescendants().OfType<TextBlock>().Single().Text);
+            Assert.Contains("2 files or folders couldn't be saved", note.GetVisualDescendants().OfType<TextBlock>().Single().Text);
 
             // Several sources at once: the note belongs to the single-source list.
             vm.MultiSourceMode = true;
