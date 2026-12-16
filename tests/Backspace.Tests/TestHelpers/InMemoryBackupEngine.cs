@@ -241,7 +241,8 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
 
     public Task<IReadOnlyList<RevisionTreeNode>?> ListSnapshotTreeAsync(
         Backup backup, string sourcePath, Destination destination, string storageName,
-        int revision, CancellationToken ct, string? expectedSnapshotId = null, IProgress<int>? progress = null)
+        int revision, CancellationToken ct, string? expectedSnapshotId = null, IProgress<int>? progress = null,
+        Action<IReadOnlyList<RevisionTreeNode>>? onNodes = null)
     {
         Calls.Enqueue($"ListSnapshotTree({backup.Name},{sourcePath},r{revision})");
         if (ListSnapshotTreeGate is { } gate) gate.Wait(ct);
@@ -262,6 +263,7 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
             var rel = System.IO.Path.GetRelativePath(revDir, f).Replace('\\', '/');
             nodes.Add(new RevisionTreeNode(rel, IsDirectory: false, fi.Length, fi.LastWriteTimeUtc));
         }
+        onNodes?.Invoke(nodes);
         return Task.FromResult<IReadOnlyList<RevisionTreeNode>?>(nodes);
     }
 

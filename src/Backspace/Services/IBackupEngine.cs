@@ -186,14 +186,19 @@ public interface IBackupEngine
     /// shape (the caller falls back to the lazy per-directory path).
     /// <paramref name="progress"/> hears how many files (not folders) have
     /// been read so far, for a large snapshot's mount (U158): comparable with
-    /// the snapshot summary's file count, for a percentage (U166).</summary>
+    /// the snapshot summary's file count, for a percentage (U166).
+    /// <paramref name="onNodes"/> hears the entries as they are read, in
+    /// batches, before the listing is complete and checked: Restore searches
+    /// them while the rest is read (U405). A shared-out listing can name an
+    /// entry twice; only the result is complete and checked.</summary>
     Task<IReadOnlyList<RevisionTreeNode>?> ListSnapshotTreeAsync(
         Backup backup,
         string sourcePath,
         Destination destination,
         string storageName,
         int revision,
-        CancellationToken ct, string? expectedSnapshotId = null, IProgress<int>? progress = null);
+        CancellationToken ct, string? expectedSnapshotId = null, IProgress<int>? progress = null,
+        Action<IReadOnlyList<RevisionTreeNode>>? onNodes = null);
 
     /// <summary>Bulk restore — materialise EVERY file in a snapshot's
     /// source subtree onto <paramref name="targetDir"/> in one restic

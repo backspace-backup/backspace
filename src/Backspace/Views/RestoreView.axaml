@@ -76,6 +76,24 @@
       <Setter Property="MinHeight" Value="0"/>
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
+    <!-- The tree's open/close arrow: no button chrome (U405). -->
+    <Style Selector="Button.tree-chevron">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.tree-chevron:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTint}"/>
+    </Style>
+    <!-- A search result's «Show in its folder» shows on the row pointed at
+         or selected, not on every row (U405). -->
+    <Style Selector="ListBox.file-list ListBoxItem Button.reveal">
+      <Setter Property="Opacity" Value="0"/>
+    </Style>
+    <Style Selector="ListBox.file-list ListBoxItem:pointerover Button.reveal, ListBox.file-list ListBoxItem:selected Button.reveal">
+      <Setter Property="Opacity" Value="1"/>
+    </Style>
     <!-- The list of files: compact rows like the revisions' (U405). -->
     <Style Selector="ListBox.file-list > ListBoxItem">
       <Setter Property="Padding" Value="0"/>
@@ -763,102 +781,198 @@
         <TextBlock Classes="body" Text="{Binding LoadError}" TextWrapping="Wrap"
                    Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
       </Border>
-
-      <!-- Shell-launch filter chip (same as the in-scroll version). -->
-      <Border DockPanel.Dock="Top"
-              Background="{DynamicResource BS.Brush.AccentTint}"
-              CornerRadius="{DynamicResource BS.CornerRadiusSmall}"
-              Padding="14,10"
-              Margin="0,0,0,10"
-              IsVisible="{Binding HasShellLaunchFilter}">
-        <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-          <TextBlock Grid.Column="0" Classes="body" VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis"
-                     Foreground="{DynamicResource BS.Brush.FgPrimary}">
-            <Run Text="{l:Tr RestoreView_FilteredTo}"/>
-            <Run Text="{Binding ShellLaunchFilterPath}" FontWeight="SemiBold"/>
-          </TextBlock>
-          <Button Grid.Column="1" Classes="row-action"
-                  Content="{l:Tr RestoreView_Clear}"
-                  Command="{Binding ClearShellLaunchFilterCommand}"/>
-        </Grid>
+      <Border DockPanel.Dock="Top" Classes="callout" Margin="0,0,0,10"
+              IsVisible="{Binding FileTree.LoadError, Converter={x:Static vm:NotEmpty.To}, FallbackValue=False}">
+        <TextBlock Classes="body" Text="{Binding FileTree.LoadError}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+      </Border>
+      <Border DockPanel.Dock="Top" Classes="callout" Margin="0,0,0,10"
+              IsVisible="{Binding FileTree.ReadError, Converter={x:Static vm:NotEmpty.To}, FallbackValue=False}">
+        <TextBlock Classes="body" Text="{Binding FileTree.ReadError}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
       </Border>
 
-      <TextBox DockPanel.Dock="Top"
+      <!-- One search over the whole revision, not only what is open: results
+           arrive as the revision is read, with how much has been looked
+           through (owner, 16 December 2026). -->
+      <TextBox Name="TreeSearch" DockPanel.Dock="Top"
                Margin="0,0,0,10"
-               Text="{Binding FileFilter}"
-               PlaceholderText="{l:Tr RestoreView_TypeAPartOfA}"/>
+               Text="{Binding FileTree.SearchText, FallbackValue=''}"
+               PlaceholderText="{l:Tr RestoreView_SearchTheRevision}"/>
 
-      <!-- U403: what the revision lacks is listed first, unticked. -->
-      <Border Name="MissingFilesNote" DockPanel.Dock="Top" IsVisible="{Binding HasMissingFiles}"
+      <!-- U403: what the revision lacks, each shown in its folder. -->
+      <Border Name="MissingFilesNote" DockPanel.Dock="Top" IsVisible="{Binding FileTree.HasNotSaved, FallbackValue=False}"
               CornerRadius="8" Padding="12,8" Margin="0,0,0,10" Background="{DynamicResource BS.Brush.WarnTint}">
         <Grid ColumnDefinitions="Auto,8,*" RowDefinitions="Auto,Auto">
           <Ellipse Width="8" Height="8" Margin="0,5,0,0" VerticalAlignment="Top" Fill="{DynamicResource BS.Brush.Warn}"/>
-          <TextBlock Grid.Column="2" TextWrapping="Wrap" Text="{Binding MissingFilesHeader}"
+          <TextBlock Grid.Column="2" TextWrapping="Wrap" Text="{Binding FileTree.NotSavedHeader}"
                      Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
-          <!-- All of them at once, however many (owner, 16 December 2026). -->
-          <CheckBox Grid.Row="1" Grid.Column="2" Name="AllMissingCheckBox" Margin="0,6,0,0"
-                    IsChecked="{Binding AllMissingSelected, Mode=TwoWay}">
-            <TextBlock Text="{Binding AllMissingLabel}" FontWeight="SemiBold"
-                       Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
-          </CheckBox>
+          <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="14" Margin="0,6,0,0">
+            <!-- All of them at once, however many (owner, 16 December 2026). -->
+            <CheckBox Name="AllMissingCheckBox" IsChecked="{Binding FileTree.AllNotSavedTicked, Mode=TwoWay}">
+              <TextBlock Text="{Binding FileTree.AllNotSavedLabel}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+            </CheckBox>
+            <Button Name="ShowNotSaved" Classes="row-action" Content="{l:Tr RestoreView_ShowThem}"
+                    Command="{Binding FileTree.ShowNotSavedCommand}" VerticalAlignment="Center"/>
+          </StackPanel>
         </Grid>
       </Border>
 
-      <!-- Bottom strip: counts on the left, Back/Next on the right.
-           Docked Bottom so it stays glued to the page bottom no
-           matter how big the file list grows. -->
-      <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
-        <TextBlock Grid.Column="0" Classes="dim" VerticalAlignment="Center">
-          <Run Text="{Binding SelectedFilesCount}"/>
-          <Run Text="{l:Tr RestoreView_Files}"/>
-          <Run Text="{Binding SelectedFilesBytes, Converter={x:Static vm:HumanSize.To}}"/>
-          <Run Text="{l:Tr RestoreView_Selected}"/>
-          <Run Text="{Binding SelectedFromEarlierLabel}" Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
-        </TextBlock>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+      <!-- A search's progress, and all it found ticked at once. -->
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8"
+            IsVisible="{Binding FileTree.ShowingList, FallbackValue=False}">
+        <TextBlock Name="SearchStatus" Grid.Column="0" Classes="dim" VerticalAlignment="Center" TextWrapping="Wrap"
+                   Text="{Binding FileTree.SearchStatus}"/>
+        <CheckBox Name="AllHitsCheckBox" Grid.Column="1" Margin="12,0,0,0" IsVisible="{Binding FileTree.HasHits}"
+                  IsChecked="{Binding FileTree.AllHitsTicked, Mode=TwoWay}">
+          <TextBlock Text="{Binding FileTree.AllHitsLabel}" FontWeight="SemiBold"/>
+        </CheckBox>
+        <Button Grid.Column="2" Classes="row-action" Margin="12,0,0,0" Content="{l:Tr RestoreView_BackToTheFolders}"
+                Command="{Binding FileTree.ShowTreeCommand}"/>
+      </Grid>
+
+      <!-- Bottom strip: what is ticked and how far the reading has come on
+           the left, Back/Next on the right, always in view. -->
+      <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,12,0,0">
+        <TextBlock Name="SelectionSummary" Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap"
+                   Foreground="{DynamicResource BS.Brush.FgPrimary}"
+                   Text="{Binding FileTree.SelectionLabel, FallbackValue=''}"/>
+        <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+          <ProgressBar Width="90" Height="4" VerticalAlignment="Center" Minimum="0" Maximum="100"
+                       Value="{Binding FileTree.ReadingPercent, FallbackValue=0}"
+                       IsVisible="{Binding FileTree.IsReading, FallbackValue=False}"/>
+          <TextBlock Name="ReadingStatus" Classes="dim" FontSize="12" VerticalAlignment="Center"
+                     Text="{Binding FileTree.ReadingStatus, FallbackValue=''}"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Grid.RowSpan="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Classes="dim" VerticalAlignment="Center" Text="{l:Tr RestoreView_ReadingTheRest}" IsVisible="{Binding PreparingChoice}"/>
           <Button Classes="ghost" Content="{l:Tr RestoreView_Back}"
                   IsVisible="{Binding CanGoBack}"
                   Command="{Binding BackCommand}"/>
-          <Button Classes="primary" Content="{Binding NextLabelAfterFiles}"
+          <Button Name="NextFromFiles" Classes="primary" Content="{Binding NextLabelAfterFiles}"
+                  IsEnabled="{Binding HasFileSelection}"
                   Command="{Binding NextFromFilesCommand}"/>
         </StackPanel>
       </Grid>
 
-      <!-- LastChildFill: the file list takes whatever vertical space
-           remains between the docked header and the docked footer.
-           Its inner ScrollViewer handles overflow internally — the
-           user reported "put the scrollbar inside the file list".
-           No MaxHeight here: the DockPanel layout naturally caps it
-           at the window viewport, and the MainWindow's MinHeight
-           keeps that viewport tall enough to be usable. -->
+      <!-- LastChildFill: the tree takes the space between the docked
+           header and footer; its own scrollbar handles the rest. Only the
+           rows in view are drawn, so a revision of a million files costs
+           no more than one of ten. -->
       <Border Classes="surface" Padding="0">
-        <ListBox Name="FileList" Classes="file-list" ItemsSource="{Binding FilteredFiles}"
-                 Background="Transparent" BorderThickness="0"
-                 ScrollViewer.VerticalScrollBarVisibility="Visible">
-          <ListBox.ItemTemplate>
-            <DataTemplate DataType="vm:RevisionFileRow">
-              <Grid ColumnDefinitions="*,100,120" Margin="12,1">
-                <!-- The name is the box's label: clicking it ticks the file too. -->
-                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" Cursor="Hand"
-                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                  <TextBlock Classes="mono" Text="{Binding Path}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                </CheckBox>
-                <TextBlock Grid.Column="1" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding IsInRevision}"
-                           Text="{Binding SizeBytes, Converter={x:Static vm:HumanSize.To}}"/>
-                <TextBlock Grid.Column="2" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding IsInRevision}"
-                           Text="{Binding ModifiedUtc, StringFormat='{}{0:yyyy-MM-dd}'}"/>
-                <!-- U403: not in this revision; ticked, it comes from an earlier one. -->
-                <Border Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding IsMissing}" HorizontalAlignment="Right" VerticalAlignment="Center"
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,96,84,96" Margin="8,6,24,4">
+            <TextBlock Grid.Column="0" Classes="label-caps" Margin="22,0,0,0" Text="{l:Tr RestoreView_ColumnName}"/>
+            <TextBlock Grid.Column="1" Classes="label-caps" HorizontalAlignment="Right" Text="{l:Tr RestoreView_ColumnFiles}"/>
+            <TextBlock Grid.Column="2" Classes="label-caps" HorizontalAlignment="Right" Text="{l:Tr RestoreView_ColumnSize}"/>
+            <TextBlock Grid.Column="3" Classes="label-caps" HorizontalAlignment="Right" Text="{l:Tr RestoreView_ColumnModified}"/>
+          </Grid>
+          <Panel>
+            <ListBox Name="FileList" Classes="file-list" ItemsSource="{Binding FileTree.Rows, FallbackValue={x:Null}}"
+                     SelectedItem="{Binding FileTree.SelectedRow, Mode=TwoWay, FallbackValue={x:Null}}"
+                     IsVisible="{Binding FileTree.ShowingTree, FallbackValue=True}"
+                     KeyDown="OnTreeKeyDown"
+                     Background="Transparent" BorderThickness="0"
+                     ScrollViewer.VerticalScrollBarVisibility="Visible">
+              <ListBox.ItemTemplate>
+                <DataTemplate DataType="vm:RestoreTreeRow">
+              <Grid ColumnDefinitions="*,96,84,96" Margin="8,0" MinHeight="26" Background="Transparent" DoubleTapped="OnTreeRowDoubleTapped">
+                <DockPanel Grid.Column="0" LastChildFill="True">
+                  <Border DockPanel.Dock="Left" Width="{Binding IndentWidth}"/>
+                  <Button DockPanel.Dock="Left" Classes="tree-chevron" Width="22" Height="22" Padding="0"
+                          Command="{Binding ToggleExpandCommand}" IsVisible="{Binding CanExpand}" Cursor="Hand"
+                          ToolTip.Tip="{l:Tr RestoreView_OpenOrCloseFolder}">
+                    <Panel>
+                      <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="10" Height="10" IsVisible="{Binding !IsExpanded}"
+                                Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
+                      <PathIcon Data="M6 9l6 6 6-6" Width="10" Height="10" IsVisible="{Binding IsExpanded}"
+                                Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
+                    </Panel>
+                  </Button>
+                  <Border DockPanel.Dock="Left" Width="22" IsVisible="{Binding !CanExpand}"/>
+                  <!-- The name is the box's label: clicking it ticks it too (U405). -->
+                  <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" IsThreeState="False" Cursor="Hand"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Grid ColumnDefinitions="Auto,7,Auto,*">
+                      <PathIcon Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFolder}"
+                                Data="{StaticResource Icon.Folder}" Foreground="{DynamicResource BS.Brush.Accent}"/>
+                      <PathIcon Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFile}"
+                                Data="{StaticResource Icon.FileText}" Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                 Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                      <TextBlock Grid.Column="3" Classes="dim" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 Text="{l:Tr RestoreView_LoadingFiles}" IsVisible="{Binding IsLoading}"/>
+                    </Grid>
+                  </CheckBox>
+                </DockPanel>
+                <TextBlock Grid.Column="1" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding FilesLabel}"/>
+                <TextBlock Grid.Column="2" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding SizeLabel}"/>
+                <TextBlock Grid.Column="3" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding DateLabel}"/>
+                <!-- U403: not saved in this revision; ticked, it comes from an earlier one. -->
+                <Border Grid.Column="1" Grid.ColumnSpan="3" IsVisible="{Binding IsMissing}" HorizontalAlignment="Right" VerticalAlignment="Center"
                         CornerRadius="999" Padding="8,0" Background="{DynamicResource BS.Brush.WarnTint}"
                         ToolTip.Tip="{Binding MissingTip}">
                   <TextBlock Text="{l:Tr RestoreView_NotInThisRevision}" FontSize="12" FontWeight="SemiBold"
                              Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
                 </Border>
               </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <ListBox Name="HitList" Classes="file-list" ItemsSource="{Binding FileTree.Hits, FallbackValue={x:Null}}"
+                     IsVisible="{Binding FileTree.ShowingList, FallbackValue=False}"
+                     Background="Transparent" BorderThickness="0"
+                     ScrollViewer.VerticalScrollBarVisibility="Visible">
+              <ListBox.ItemTemplate>
+                <DataTemplate DataType="vm:RestoreTreeRow">
+              <Grid ColumnDefinitions="*,Auto,96,84,96" Margin="8,0" MinHeight="26" Background="Transparent">
+                <DockPanel Grid.Column="0" LastChildFill="True">
+                  <Border DockPanel.Dock="Left" Width="{Binding IndentWidth}"/>
+                  <Button DockPanel.Dock="Left" Classes="tree-chevron" Width="22" Height="22" Padding="0"
+                          Command="{Binding ToggleExpandCommand}" IsVisible="{Binding CanExpand}" Cursor="Hand"
+                          ToolTip.Tip="{l:Tr RestoreView_OpenOrCloseFolder}">
+                    <Panel>
+                      <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="10" Height="10" IsVisible="{Binding !IsExpanded}"
+                                Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
+                      <PathIcon Data="M6 9l6 6 6-6" Width="10" Height="10" IsVisible="{Binding IsExpanded}"
+                                Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
+                    </Panel>
+                  </Button>
+                  <Border DockPanel.Dock="Left" Width="22" IsVisible="{Binding !CanExpand}"/>
+                  <!-- The name is the box's label: clicking it ticks it too (U405). -->
+                  <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" IsThreeState="False" Cursor="Hand"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Grid ColumnDefinitions="Auto,7,Auto,*">
+                      <PathIcon Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFolder}"
+                                Data="{StaticResource Icon.Folder}" Foreground="{DynamicResource BS.Brush.Accent}"/>
+                      <PathIcon Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFile}"
+                                Data="{StaticResource Icon.FileText}" Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                 Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
+                      <TextBlock Grid.Column="3" Classes="dim" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 Text="{Binding Location}" IsVisible="{Binding IsHit}"/>
+                    </Grid>
+                  </CheckBox>
+                </DockPanel>
+                <Button Grid.Column="1" Classes="row-action reveal" Content="{l:Tr RestoreView_ShowInFolder}" Margin="8,1"
+                        Command="{Binding ShowInTreeCommand}" IsVisible="{Binding IsInRevision}"/>
+                <TextBlock Grid.Column="2" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding FilesLabel}"/>
+                <TextBlock Grid.Column="3" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding SizeLabel}"/>
+                <TextBlock Grid.Column="4" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding DateLabel}"/>
+                <!-- U403: not saved in this revision; ticked, it comes from an earlier one. -->
+                <Border Grid.Column="2" Grid.ColumnSpan="3" IsVisible="{Binding IsMissing}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        CornerRadius="999" Padding="8,0" Background="{DynamicResource BS.Brush.WarnTint}"
+                        ToolTip.Tip="{Binding MissingTip}">
+                  <TextBlock Text="{l:Tr RestoreView_NotInThisRevision}" FontSize="12" FontWeight="SemiBold"
+                             Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+                </Border>
+              </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Panel>
+        </DockPanel>
       </Border>
     </DockPanel>
 

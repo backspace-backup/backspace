@@ -50,11 +50,11 @@ public sealed class S148_MultiSourceIncompleteRevision : ScenarioBase
         await ctx.Driver.PumpAsync(200);
         Assert.True(vm.IsStepPickRevisionPerSource);
         Assert.False(vm.IsStepPickOneRevision);
-        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "Incomplete: 1 not read");
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "Incomplete: 1 not saved");
         var offers = window.GetVisualDescendants().OfType<CheckBox>().Where(c => c.Name == "SourceBringBack" && c.IsEffectivelyVisible).ToList();
         Assert.Same(vm.MultiSourceRevisions[0], Assert.Single(offers).DataContext);
         Assert.False(offers[0].IsChecked);
-        ctx.Snapshot(window, "1-revision-per-source", "Two sources: Documents' latest (#12) carries «Incomplete: 1 not read», and under it an unticked box «Also bring back, from an earlier revision, the item this revision's backup couldn't read». Pictures, complete, has no box.");
+        ctx.Snapshot(window, "1-revision-per-source", "Two sources: Documents' latest (#12) carries «Incomplete: 1 not saved», and under it an unticked box «Also bring back the item this revision couldn't save (another program had it open, or access was denied), from an earlier revision». Pictures, complete, has no box.");
         vm.MultiSourceRevisions[0].BringBackMissing = true;
         vm.MultiSourceRevisions[0].SelectedRevision = vm.MultiSourceRevisions[0].AvailableRevisions[1];
         await ctx.Driver.PumpAsync(100);
@@ -64,7 +64,7 @@ public sealed class S148_MultiSourceIncompleteRevision : ScenarioBase
 
         vm.CurrentStep = RestoreViewModel.Step.PickTarget;
         await ctx.Driver.PumpAsync(200);
-        Assert.False(vm.HasMissingFiles);
+        Assert.Null(vm.FileTree);
         ctx.Snapshot(window, "2-last-step", "The last step: where the files go and how; the choice to bring back what a revision lacks was made per source on the step before.");
         window.Close();
         vm.Dispose();

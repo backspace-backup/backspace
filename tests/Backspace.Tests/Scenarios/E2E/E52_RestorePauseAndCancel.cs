@@ -190,9 +190,9 @@ public sealed class E52_RestorePauseAndCancel(ITestOutputHelper output) : Backup
             vm.SelectedBackup = backup; vm.SelectedSourcePath = source; vm.SelectedDestination = dest;
             vm.CurrentStep = RestoreViewModel.Step.PickRevision; vm.Revisions.Clear(); vm.Revisions.Add(snapshot); vm.SelectedRevision = snapshot;
             await vm.NextFromRevisionCommand.ExecuteAsync(null);
-            await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles && vm.AllFiles.Count > 0);
-            foreach (var file in vm.AllFiles) file.IsSelected = true;
-            vm.NextFromFilesCommand.Execute(null); vm.TargetOriginalSource = false; vm.CustomTargetPath = folder;
+            await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles && vm.FileTree is { Rows.Count: > 0 });
+            vm.SelectAllCommand.Execute(null);
+            await vm.NextFromFilesCommand.ExecuteAsync(null); vm.TargetOriginalSource = false; vm.CustomTargetPath = folder;
             var operation = vm.NextFromTargetCommand.ExecuteAsync(null);
             await Until(() => vm.IsRunning && ServiceLocator.ActiveRestores.HasRunning);
             await ctx.Driver.PumpAsync(100); return operation;

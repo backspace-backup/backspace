@@ -80,30 +80,36 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
         {
             var note = view.FindControl<Border>("MissingFilesNote")!;
             Assert.True(note.IsEffectivelyVisible);
-            Assert.Equal("Revision #2 lacks 1 file or folder its backup couldn't read, listed first. Tick it to bring it back from the newest earlier revision that has it; it never replaces a file already there.",
+            Assert.Equal("When revision #2 was made, 1 file or folder couldn't be saved: another program had it open, or Backspace wasn't allowed to read it. This revision lacks it; it is shown in its folder, marked Not saved. Ticked, it comes from the newest earlier revision that has it, and never replaces a file already there.",
                 note.GetVisualDescendants().OfType<TextBlock>().First().Text);
-            var missing = Assert.Single(vm.MissingFiles);
+            var tree = vm.FileTree!;
+            var missing = Assert.Single(tree.Rows, r => r.IsMissing);
             Assert.Equal("accounts.xlsx", missing.Path);
-            Assert.False(missing.IsSelected);            // never by default
-            Assert.Same(missing, vm.FilteredFiles[0]);   // listed first
-            // Select all ticks everything listed, the missing file too (owner,
-            // 16 December 2026); the count says how many come from earlier revisions.
+            Assert.False(missing.IsChecked);             // never by default
+            Assert.Same(missing, tree.Rows[0]);          // first in its folder
+            // Select all ticks everything, the missing file too (owner, 16
+            // December 2026); the count says how many come from earlier revisions.
             vm.SelectAllCommand.Execute(null);
-            Assert.True(missing.IsSelected);
-            Assert.Equal(2, vm.SelectedFilesCount);
-            Assert.Equal("(1 from earlier revisions)", vm.SelectedFromEarlierLabel);
+            Assert.True(missing.IsChecked);
+            Assert.Equal(1, vm.SelectedFilesCount);      // letter.txt, of revision #2
+            Assert.EndsWith("selected (1 from earlier revisions)", tree.SelectionLabel);
             var all = view.FindControl<CheckBox>("AllMissingCheckBox")!;
             Assert.True(all.IsEffectivelyVisible);
             Assert.True(all.IsChecked);
             await Toggle(window, all);                   // the note's box unticks them all
-            Assert.False(missing.IsSelected);
-            Assert.Equal(1, vm.SelectedFilesCount);
-            Assert.Equal("", vm.SelectedFromEarlierLabel);
+            Assert.False(missing.IsChecked);
+            Assert.DoesNotContain("earlier", tree.SelectionLabel);
             await Toggle(window, RowCheckBox(window, missing));
-            Assert.True(missing.IsSelected);
+            Assert.True(missing.IsChecked);
             Assert.True(all.IsChecked);
-            Assert.Equal(2, vm.SelectedFilesCount);
-            ctx.Snapshot(window, "1-missing-listed-first", "The files of revision #2: above the list, an orange note says it lacks 1 file its backup couldn't read, listed first, and that ticking it brings it back from the newest earlier revision that has it. accounts.xlsx comes first, marked «Not in this revision», ticked; under the note a ticked box «Bring it back from an earlier revision»; letter.txt below; the count says «2 files … selected (1 from earlier revisions)».");
+            // «Show them» lists only what the revision lacks.
+            view.FindControl<Button>("ShowNotSaved")!.Command!.Execute(null);
+            await ctx.Driver.PumpAsync(100);
+            Assert.Equal(new[] { "accounts.xlsx" }, tree.Hits.Select(h => h.Path));
+            Assert.Equal("1 item revision #2 couldn't save", tree.SearchStatus);
+            tree.ShowTreeCommand.Execute(null);
+            await ctx.Driver.PumpAsync(100);
+            ctx.Snapshot(window, "1-missing-listed-first", "The files of revision #2 as a tree: above it, an orange note says that when revision #2 was made 1 file couldn't be saved (another program had it open, or access was denied), that it is shown in its folder marked Not saved, and that ticked it comes from the newest earlier revision; under it a ticked box «Bring it back from an earlier revision» and «Show them». accounts.xlsx comes first, marked «Not saved», ticked; letter.txt below, ticked; the count says «1 file … selected (1 from earlier revisions)».");
             await ToTarget(window, vm, target);
             await Press(window, vm.NextFromTargetCommand);
             await Until(() => vm.CurrentStep == RestoreViewModel.Step.Summary);
@@ -112,9 +118,9 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
             var details = view.FindControl<TextBlock>("RestoreSummaryDetails")!;
             await Until(() => details.Text?.Contains("brought back from earlier revisions: 1 of 1") == true
                 && vm.ProgressLog.Contains("accounts.xlsx: brought back from revision #1"));
-            Assert.Contains("Missing from revision #2 and brought back from earlier revisions: 1 of 1.", details.Text);
+            Assert.Contains("Not saved in revision #2 and brought back from earlier revisions: 1 of 1.", details.Text);
             await ctx.Driver.PumpAsync(180);
-            ctx.Snapshot(window, "2-brought-back", "The restore of revision #2 finished: the summary adds «Missing from revision #2 and brought back from earlier revisions: 1 of 1», and the log says «accounts.xlsx: brought back from revision #1 (date)». The folder holds letter.txt as revision #2 has it and accounts.xlsx as revision #1 has it.");
+            ctx.Snapshot(window, "2-brought-back", "The restore of revision #2 finished: the summary adds «Not saved in revision #2 and brought back from earlier revisions: 1 of 1», and the log says «accounts.xlsx: brought back from revision #1 (date)». The folder holds letter.txt as revision #2 has it and accounts.xlsx as revision #1 has it.");
         }
         finally { window.Close(); vm.Dispose(); }
 
@@ -123,7 +129,7 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
         (vm, view, window) = await OpenAtFiles(revisions);
         try
         {
-            foreach (var file in vm.AllFiles) file.IsSelected = true;
+            vm.FileTree!.Rows.Single(r => r.Name == "letter.txt").IsChecked = true;
             await ToTarget(window, vm, plain);
             await Press(window, vm.NextFromTargetCommand);
             await Until(() => vm.CurrentStep == RestoreViewModel.Step.Summary);
@@ -140,8 +146,8 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
         (vm, view, window) = await OpenAtFiles(revisions);
         try
         {
-            foreach (var file in vm.AllFiles) file.IsSelected = true;
-            await Toggle(window, RowCheckBox(window, vm.MissingFiles[0]));
+            vm.FileTree!.Rows.Single(r => r.Name == "letter.txt").IsChecked = true;
+            await Toggle(window, RowCheckBox(window, vm.FileTree.Rows.Single(r => r.IsMissing)));
             await ToTarget(window, vm, occupied);
             await Press(window, vm.NextFromTargetCommand);
             await Until(() => vm.CurrentStep == RestoreViewModel.Step.Summary);
@@ -157,7 +163,7 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
         (vm, view, window) = await OpenAtFiles(revisions);
         try
         {
-            await Toggle(window, RowCheckBox(window, vm.MissingFiles[0]));
+            await Toggle(window, RowCheckBox(window, vm.FileTree!.Rows.Single(r => r.IsMissing)));
             await ToTarget(window, vm, only);
             await Press(window, vm.NextFromTargetCommand);
             await Until(() => vm.CurrentStep == RestoreViewModel.Step.Summary);
@@ -206,7 +212,7 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
             Assert.False(documentsBox.IsChecked);          // never by default
             await Toggle(msWindow, documentsBox);
             Assert.True(msVm.MultiSourceRevisions[0].BringBackMissing);
-            ctx.Snapshot(msWindow, "3-several-sources-offer", "Restoring two sources at once: the documents row's revision #2 is marked incomplete, and under it a ticked box «Also bring back, from an earlier revision, the item this revision's backup couldn't read». The photos row, complete, has no such box.");
+            ctx.Snapshot(msWindow, "3-several-sources-offer", "Restoring two sources at once: the documents row's revision #2 is marked incomplete, and under it a ticked box «Also bring back the item this revision couldn't save (another program had it open, or access was denied), from an earlier revision». The photos row, complete, has no such box.");
             await Press(msWindow, msVm.NextFromRevisionCommand);
             msVm.TargetOriginalSource = false;
             msVm.CustomTargetPath = several;
@@ -220,10 +226,10 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
             var msDetails = msView.FindControl<TextBlock>("RestoreSummaryDetails")!;
             await Until(() => msDetails.Text?.Contains("brought back from earlier ones: 1 of 1") == true);
             await ctx.Driver.PumpAsync(180);
-            ctx.Snapshot(msWindow, "4-several-sources-brought-back", "The restore of both sources finished: the summary adds «Missing from the revisions and brought back from earlier ones: 1 of 1». The documents folder holds accounts.xlsx as revision #1 has it.");
+            ctx.Snapshot(msWindow, "4-several-sources-brought-back", "The restore of both sources finished: the summary adds «Not saved in the revisions and brought back from earlier ones: 1 of 1». The documents folder holds accounts.xlsx as revision #1 has it.");
         }
         finally { msWindow.Close(); msVm.Dispose(); }
-        ctx.Report.RecordNote("Real engine", "Revision #2 (accounts.xlsx held open without sharing) names /accounts.xlsx in its summary; revision #1 names nothing. In the list of files of #2, accounts.xlsx comes first, marked not in this revision and unticked; Select all ticks it too, and the note's box unticks or ticks every missing item at once. Ticked: the restore of #2 brought it back as revision #1 holds it. Unticked (the default): it stays missing. Ticked into a folder that already had accounts.xlsx: that file kept its contents, and the summary says 0 of 1. Ticked alone: only accounts.xlsx is restored.");
+        ctx.Report.RecordNote("Real engine", "Revision #2 (accounts.xlsx held open without sharing) names /accounts.xlsx in its summary; revision #1 names nothing. In the tree of #2, accounts.xlsx comes first in its folder, marked Not saved and unticked; Select all ticks it too, and the note's box unticks or ticks every missing item at once. Ticked: the restore of #2 brought it back as revision #1 holds it. Unticked (the default): it stays missing. Ticked into a folder that already had accounts.xlsx: that file kept its contents, and the summary says 0 of 1. Ticked alone: only accounts.xlsx is restored.");
 
         async Task<(RestoreViewModel, RestoreView, Window)> OpenAtFiles(System.Collections.Generic.IReadOnlyList<RevisionSummary> list)
         {
@@ -237,7 +243,10 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
             Assert.True(restoreView.FindControl<Border>("IncompleteRevisionNote")!.IsEffectivelyVisible);
             await Press(shown, model.NextFromRevisionCommand);
             await Until(() => model.CurrentStep == RestoreViewModel.Step.PickFiles);
-            Assert.Single(model.AllFiles); // letter.txt: accounts.xlsx is not in revision #2
+            await Until(() => model.FileTree is { IsComplete: true, HasNotSaved: true });
+            // letter.txt, and accounts.xlsx, not in revision #2, where it would be.
+            Assert.Equal(new[] { "accounts.xlsx", "letter.txt" }, model.FileTree!.Rows.Select(r => r.Name));
+            Assert.Single(model.FileTree.Rows, r => !r.IsMissing);
             await ctx.Driver.PumpAsync(100);
             return (model, restoreView, shown);
         }
@@ -249,7 +258,7 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
             model.CustomTargetPath = folder;
             await ctx.Driver.PumpAsync(200);
         }
-        CheckBox RowCheckBox(Window shown, RevisionFileRow row) =>
+        CheckBox RowCheckBox(Window shown, RestoreTreeRow row) =>
             shown.GetVisualDescendants().OfType<CheckBox>().Single(c => ReferenceEquals(c.DataContext, row));
         async Task Toggle(Window shown, CheckBox control)
         {

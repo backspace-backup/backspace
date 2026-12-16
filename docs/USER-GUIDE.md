@@ -1011,6 +1011,26 @@ a moment in time, tick the files you want and choose where they go. You decide
 whether to replace existing files and whether to keep their original folder
 structure.
 
+The revision's files show as a tree, as the folders of a backup's sources
+do: tick a folder to bring back everything in it, open it to tick or untick
+what it holds, and a folder holding some of each shows a partly filled box.
+Its top level shows at once; the rest of the revision is read in the
+background (the bar under the tree says how far), and until then a folder you
+open is read on its own. Once read, each folder shows how many files it holds
+and their size, and the line beside Next counts what is ticked. Ticking a
+folder costs nothing however many files it holds: Backspace keeps the choices
+you make, not a list of files, and restores the folder as one path. The
+arrow keys open and close folders, and Space ticks.
+
+The search box above the tree searches the whole revision, not only what has
+been read when you type: every word must appear in the path, in any case, and
+a word with `*` or `?` matches names (`*.pdf`, `report-202?`). Results
+come as it goes, with how much of the revision it has searched so far
+(**Searched 312,000 of 747,512 files: 214 found so far**). Tick results one
+by one, or all of them with the box beside the count; **Show in its folder**
+opens the tree on one; **Back to the folders** clears the search, keeping
+what is ticked.
+
 Restores run as you, so you own the files you restore. **Keep the files' permissions**
 (under **How should they be restored?**) gives them back who may read and change them, as when they
 were backed up; unticked, they get the permissions of the folder they land in,
@@ -1022,9 +1042,11 @@ before anything starts; restore elsewhere instead.
 
 A revision whose backup couldn't read some files or folders (another program
 had them open, access was denied) carries an orange mark beside its date, for
-example **Incomplete: 3 not read**. Choose it, and a note below the list says
-what that means: those files or folders are missing from that revision, or
-saved without part of their contents, and another revision may have them. The
+example **Incomplete: 3 not saved**. Choose it, and a note below the list says
+what happened: while that revision was being made, those files or folders
+couldn't be saved because another program had them open or Backspace wasn't
+allowed to read them, so the revision lacks them or holds only part of them,
+and an earlier revision may have them whole. The
 note lists them (the first eight, then how many more). The number and the list
 are saved in the revision itself, so any computer restoring from that
 destination sees them. Revisions made before Backspace 1.13.0 aren't marked;
@@ -1032,12 +1054,13 @@ those made before 1.14.0 give the number only, and that backup's log names
 the files; those made by 1.14 name the first 1,000, since 1.15.0 every one.
 
 When the revision you restore lists what it lacks and has revisions before it,
-the list of files shows those files and folders first, marked **Not in this
-revision** and never ticked by default. Tick the ones you want back, or all of
-them at once with the box under the orange note above the list (**Bring all …
-back from earlier revisions**); **Select all** ticks them too, with everything
-else the search shows, and the count of ticked files says how many come from
-earlier revisions: Backspace looks for each in every revision before it,
+the tree shows each of those files and folders in its folder, first among its
+items, marked **Not saved** and never ticked by default. Tick the ones you
+want back, or all of them at once with the box under the orange note above
+the tree (**Bring all … back from earlier revisions**); **Show them** lists
+them together. **Select all** ticks them too, with everything else (with a
+search typed, only what it found), and the count of ticked files says how many
+come from earlier revisions: Backspace looks for each in every revision before it,
 newest first, and restores the newest copy it finds beside the rest; you can
 tick them alone, without anything the revision holds. Such an older copy
 never replaces a file already there. While it looks, the restore says how many

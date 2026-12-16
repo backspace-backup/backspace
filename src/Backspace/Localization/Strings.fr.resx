@@ -1383,18 +1383,6 @@
   <data name="RestoreView_Clear" xml:space="preserve">
     <value>Effacer</value>
   </data>
-  <data name="RestoreView_FilteredTo" xml:space="preserve">
-    <value>Filtré sur : </value>
-  </data>
-  <data name="RestoreView_TypeAPartOfA" xml:space="preserve">
-    <value>Tapez une partie d’un nom de fichier pour filtrer…</value>
-  </data>
-  <data name="RestoreView_Files" xml:space="preserve">
-    <value> fichiers · </value>
-  </data>
-  <data name="RestoreView_Selected" xml:space="preserve">
-    <value> sélectionnés</value>
-  </data>
   <data name="RestoreView_FinalCountsAppearWhenThe" xml:space="preserve">
     <value>Les totaux définitifs apparaissent à la fin de la restauration.</value>
   </data>
@@ -1418,6 +1406,9 @@
   </data>
   <data name="RestoreView_OpenFolder" xml:space="preserve">
     <value>Ouvrir le dossier</value>
+  </data>
+  <data name="RestoreView_OpenOrCloseFolder" xml:space="preserve">
+    <value>Ouvrir ou fermer ce dossier</value>
   </data>
   <data name="RestoreView_OpenTargetFolder" xml:space="preserve">
     <value>Ouvrir le dossier cible</value>
@@ -3194,9 +3185,6 @@
   </data>
   <data name="Code_Restore_SomethingWentWrongWhileReading" xml:space="preserve">
     <value>Erreur pendant la lecture des révisions : {0}</value>
-  </data>
-  <data name="Code_Restore_ThisRevisionHasFilesShowing" xml:space="preserve">
-    <value>Cette révision contient {0:N0} fichiers ; les {1:N0} premiers sont affichés. La recherche ne porte que sur ceux-ci. Utilisez Parcourir la sauvegarde pour accéder aux autres.</value>
   </data>
   <data name="Code_Restore_SomethingWentWrongWhileReading2" xml:space="preserve">
     <value>Erreur pendant la lecture des fichiers : {0}</value>
@@ -9802,46 +9790,46 @@
     <value>Les révisions de chaque sauvegarde sur «{0}» de plus de {2} seront supprimées pour libérer de l’espace : {1}. La plus récente de chacune est gardée, quel que soit son âge. Tapez OK pour confirmer.</value>
   </data>
   <data name="Code_Restore_NotRead_one" xml:space="preserve">
-    <value>Incomplète : 1 non lu</value>
+    <value>Incomplète : 1 non sauvegardé</value>
   </data>
   <data name="Code_Restore_NotRead_other" xml:space="preserve">
-    <value>Incomplète : {0:N0} non lus</value>
+    <value>Incomplète : {0:N0} non sauvegardés</value>
   </data>
   <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
-    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète : lors de sa création, 1 fichier ou dossier n’a pas pu être lu (utilisé par un autre programme, accès refusé…). Il manque dans cette révision, ou y est enregistré sans une partie de son contenu ; une autre révision l’a peut-être. Le journal de cette sauvegarde le nomme.</value>
+    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète. Pendant sa création, 1 fichier ou dossier n’a pas pu être sauvegardé : un autre programme l’avait ouvert, ou Backspace n’avait pas le droit de le lire. Il manque à cette révision, ou elle n’en a qu’une partie ; une révision antérieure l’a peut-être en entier. Le journal de cette sauvegarde le nomme.</value>
   </data>
   <data name="Code_Restore_RevisionIncomplete_other" xml:space="preserve">
-    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète : lors de sa création, {0:N0} fichiers ou dossiers n’ont pas pu être lus (utilisés par un autre programme, accès refusé…). Ils manquent dans cette révision, ou y sont enregistrés sans une partie de leur contenu ; une autre révision les a peut-être. Le journal de cette sauvegarde les nomme.</value>
+    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète. Pendant sa création, {0:N0} fichiers ou dossiers n’ont pas pu être sauvegardés : d’autres programmes les avaient ouverts, ou Backspace n’avait pas le droit de les lire. Ils manquent à cette révision, ou elle n’en a qu’une partie ; une révision antérieure les a peut-être en entier. Le journal de cette sauvegarde les nomme.</value>
   </data>
   <data name="Code_Restore_RevisionIncompleteListed_one" xml:space="preserve">
-    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète : lors de sa création, 1 fichier ou dossier n’a pas pu être lu (utilisé par un autre programme, accès refusé…). Il manque dans cette révision, ou y est enregistré sans une partie de son contenu ; une autre révision l’a peut-être :</value>
+    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète. Pendant sa création, 1 fichier ou dossier n’a pas pu être sauvegardé : un autre programme l’avait ouvert, ou Backspace n’avait pas le droit de le lire. Il manque à cette révision, ou elle n’en a qu’une partie ; une révision antérieure l’a peut-être en entier :</value>
   </data>
   <data name="Code_Restore_RevisionIncompleteListed_other" xml:space="preserve">
-    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète : lors de sa création, {0:N0} fichiers ou dossiers n’ont pas pu être lus (utilisés par un autre programme, accès refusé…). Ils manquent dans cette révision, ou y sont enregistrés sans une partie de leur contenu ; une autre révision les a peut-être :</value>
+    <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète. Pendant sa création, {0:N0} fichiers ou dossiers n’ont pas pu être sauvegardés : d’autres programmes les avaient ouverts, ou Backspace n’avait pas le droit de les lire. Ils manquent à cette révision, ou elle n’en a qu’une partie ; une révision antérieure les a peut-être en entier :</value>
   </data>
   <data name="Code_Restore_AndMoreNotRead" xml:space="preserve">
     <value>…et {0:N0} de plus</value>
   </data>
   <data name="Code_Restore_BroughtBackSummary" xml:space="preserve">
-    <value>Manquants dans la révision #{2} et récupérés dans des révisions antérieures : {0:N0} sur {1:N0}. Le journal indique d’où vient chacun.</value>
+    <value>Non sauvegardés dans la révision #{2} et récupérés de révisions antérieures : {0:N0} sur {1:N0}. Le journal indique d’où vient chacun.</value>
   </data>
   <data name="RestoreView_NotInThisRevision" xml:space="preserve">
-    <value>Absent de cette révision</value>
+    <value>Non sauvegardé</value>
   </data>
   <data name="Code_Restore_NotInRevisionTip" xml:space="preserve">
-    <value>La sauvegarde qui a créé la révision #{0} n’a pas pu le lire. Cochez-le pour le restaurer depuis la révision antérieure la plus récente qui l’a ; il ne remplace jamais un fichier déjà présent.</value>
+    <value>Non sauvegardé lors de la création de la révision #{0} : un autre programme l’avait ouvert, ou Backspace n’avait pas le droit de le lire. Cochez-le pour le restaurer depuis la révision antérieure la plus récente qui l’a ; il ne remplace jamais un fichier déjà présent.</value>
   </data>
   <data name="Code_Restore_MissingListed_one" xml:space="preserve">
-    <value>Il manque à la révision #{1} 1 fichier ou dossier que sa sauvegarde n’a pas pu lire ; il apparaît en premier. Cochez-le pour le récupérer de la révision antérieure la plus récente qui l’a ; il ne remplace jamais un fichier déjà présent.</value>
+    <value>Lors de la création de la révision #{1}, 1 fichier ou dossier n’a pas pu être sauvegardé : un autre programme l’avait ouvert, ou Backspace n’avait pas le droit de le lire. Il manque à cette révision ; il apparaît dans son dossier, marqué Non sauvegardé. Coché, il vient de la révision antérieure la plus récente qui l’a, et ne remplace jamais un fichier déjà présent.</value>
   </data>
   <data name="Code_Restore_MissingListed_other" xml:space="preserve">
-    <value>Il manque à la révision #{1} {0:N0} fichiers ou dossiers que sa sauvegarde n’a pas pu lire ; ils apparaissent en premier. Cochez ceux que vous voulez récupérer : chacun vient de la révision antérieure la plus récente qui l’a, et ne remplace jamais un fichier déjà présent.</value>
+    <value>Lors de la création de la révision #{1}, {0:N0} fichiers ou dossiers n’ont pas pu être sauvegardés : d’autres programmes les avaient ouverts, ou Backspace n’avait pas le droit de les lire. Ils manquent à cette révision ; chacun apparaît dans son dossier, marqué Non sauvegardé. Coché, chacun vient de la révision antérieure la plus récente qui l’a, et ne remplace jamais un fichier déjà présent.</value>
   </data>
   <data name="Code_Restore_MissingPickedNext" xml:space="preserve">
-    <value>À l’étape suivante, ils apparaissent en premier parmi les fichiers : cochez ceux que vous voulez récupérer d’une révision antérieure.</value>
+    <value>À l’étape suivante, chacun apparaît dans son dossier, marqué Non sauvegardé : cochez ceux que vous voulez récupérer d’une révision antérieure.</value>
   </data>
   <data name="Code_Restore_LookingInEarlier" xml:space="preserve">
-    <value>Recherche dans les révisions antérieures de ce qui manque à #{2} : {0:N0} sur {1:N0}</value>
+    <value>Recherche dans les révisions antérieures de ce que #{2} n’a pas pu sauvegarder : {0:N0} sur {1:N0}</value>
   </data>
   <data name="Code_Restore_FromEarlierSelected" xml:space="preserve">
     <value>({0:N0} de révisions antérieures)</value>
@@ -9853,12 +9841,108 @@
     <value>Récupérer les {0:N0} de révisions antérieures</value>
   </data>
   <data name="Code_Restore_SourceBringBack_one" xml:space="preserve">
-    <value>Récupérer aussi, d’une révision antérieure, l’élément que la sauvegarde de cette révision n’a pas pu lire</value>
+    <value>Récupérer aussi l’élément que cette révision n’a pas pu sauvegarder (un autre programme l’avait ouvert, ou l’accès était refusé), d’une révision antérieure</value>
   </data>
   <data name="Code_Restore_SourceBringBack_other" xml:space="preserve">
-    <value>Récupérer aussi, de révisions antérieures, les {0:N0} éléments que la sauvegarde de cette révision n’a pas pu lire</value>
+    <value>Récupérer aussi les {0:N0} éléments que cette révision n’a pas pu sauvegarder (d’autres programmes les avaient ouverts, ou l’accès était refusé), de révisions antérieures</value>
   </data>
   <data name="Code_Restore_BroughtBackSummaryMany" xml:space="preserve">
-    <value>Absents des révisions et récupérés de révisions antérieures : {0:N0} sur {1:N0}. Le journal indique d’où vient chacun.</value>
+    <value>Non sauvegardés dans les révisions et récupérés de révisions antérieures : {0:N0} sur {1:N0}. Le journal indique d’où vient chacun.</value>
+  </data>
+  <data name="Code_Restore_TreeFiles_one" xml:space="preserve">
+    <value>1 fichier</value>
+  </data>
+  <data name="Code_Restore_TreeFiles_other" xml:space="preserve">
+    <value>{0:N0} fichiers</value>
+  </data>
+  <data name="Code_Restore_TreeRead_one" xml:space="preserve">
+    <value>1 fichier, {1}, dans cette révision</value>
+  </data>
+  <data name="Code_Restore_TreeRead_other" xml:space="preserve">
+    <value>{0:N0} fichiers, {1}, dans cette révision</value>
+  </data>
+  <data name="Code_Restore_TreeReading" xml:space="preserve">
+    <value>Lecture de toute la révision, pour la taille des dossiers et la recherche : {0:N0} fichiers sur {1:N0}</value>
+  </data>
+  <data name="Code_Restore_TreeReadingCount" xml:space="preserve">
+    <value>Lecture de toute la révision, pour la taille des dossiers et la recherche : {0:N0} fichiers jusqu’ici</value>
+  </data>
+  <data name="Code_Restore_TreeSelected_one" xml:space="preserve">
+    <value>1 fichier ({1}) sélectionné</value>
+  </data>
+  <data name="Code_Restore_TreeSelected_other" xml:space="preserve">
+    <value>{0:N0} fichiers ({1}) sélectionnés</value>
+  </data>
+  <data name="Code_Restore_TreeItemsSelected_one" xml:space="preserve">
+    <value>1 élément sélectionné ; le nombre de fichiers qu’il contient s’affiche une fois la révision lue</value>
+  </data>
+  <data name="Code_Restore_TreeItemsSelected_other" xml:space="preserve">
+    <value>{0:N0} éléments sélectionnés ; le nombre de fichiers qu’ils contiennent s’affiche une fois la révision lue</value>
+  </data>
+  <data name="Code_Restore_TreeSomeSelected" xml:space="preserve">
+    <value>Éléments sélectionnés ; le nombre de fichiers qu’ils contiennent s’affiche une fois la révision lue</value>
+  </data>
+  <data name="Code_Restore_ItemsAsBackedUpOn_one" xml:space="preserve">
+    <value>1 fichier ou dossier, tel que sauvegardé le {1:d MMM yyyy, HH:mm}.</value>
+  </data>
+  <data name="Code_Restore_ItemsAsBackedUpOn_other" xml:space="preserve">
+    <value>{0:N0} fichiers et dossiers, tels que sauvegardés le {1:d MMM yyyy, HH:mm}.</value>
+  </data>
+  <data name="Code_Restore_NotSavedShown_one" xml:space="preserve">
+    <value>1 élément que la révision #{1} n’a pas pu sauvegarder</value>
+  </data>
+  <data name="Code_Restore_NotSavedShown_other" xml:space="preserve">
+    <value>{0:N0} éléments que la révision #{1} n’a pas pu sauvegarder</value>
+  </data>
+  <data name="Code_Restore_SearchDone_one" xml:space="preserve">
+    <value>1 trouvé parmi {1:N0} fichiers</value>
+  </data>
+  <data name="Code_Restore_SearchDone_other" xml:space="preserve">
+    <value>{0:N0} trouvés parmi {1:N0} fichiers</value>
+  </data>
+  <data name="Code_Restore_SearchProgress" xml:space="preserve">
+    <value>{0:N0} fichiers sur {1:N0} parcourus : {2:N0} trouvés jusqu’ici</value>
+  </data>
+  <data name="Code_Restore_SearchProgressCount" xml:space="preserve">
+    <value>{0:N0} fichiers parcourus : {1:N0} trouvés jusqu’ici</value>
+  </data>
+  <data name="Code_Restore_TickAllFound_one" xml:space="preserve">
+    <value>Le cocher</value>
+  </data>
+  <data name="Code_Restore_TickAllFound_other" xml:space="preserve">
+    <value>Cocher les {0:N0} trouvés</value>
+  </data>
+  <data name="RestoreView_ShowInFolder" xml:space="preserve">
+    <value>Montrer dans son dossier</value>
+  </data>
+  <data name="RestoreView_SearchTheRevision" xml:space="preserve">
+    <value>Rechercher dans toute la révision : une partie d’un nom ou d’un chemin, ou un motif comme *.pdf</value>
+  </data>
+  <data name="RestoreView_ShowThem" xml:space="preserve">
+    <value>Les montrer</value>
+  </data>
+  <data name="RestoreView_BackToTheFolders" xml:space="preserve">
+    <value>Revenir aux dossiers</value>
+  </data>
+  <data name="RestoreView_ReadingTheRest" xml:space="preserve">
+    <value>Lecture du reste de la révision…</value>
+  </data>
+  <data name="RestoreView_ColumnName" xml:space="preserve">
+    <value>Nom</value>
+  </data>
+  <data name="RestoreView_ColumnFiles" xml:space="preserve">
+    <value>Fichiers</value>
+  </data>
+  <data name="RestoreView_ColumnSize" xml:space="preserve">
+    <value>Taille</value>
+  </data>
+  <data name="RestoreView_ColumnModified" xml:space="preserve">
+    <value>Modifié</value>
+  </data>
+  <data name="Code_Restore_TreeEarlierOnly_one" xml:space="preserve">
+    <value>1 élément sélectionné, à récupérer d’une révision antérieure</value>
+  </data>
+  <data name="Code_Restore_TreeEarlierOnly_other" xml:space="preserve">
+    <value>{0:N0} éléments sélectionnés, à récupérer de révisions antérieures</value>
   </data>
 </root>

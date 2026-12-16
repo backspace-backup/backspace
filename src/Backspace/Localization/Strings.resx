@@ -1383,18 +1383,6 @@
   <data name="RestoreView_Clear" xml:space="preserve">
     <value>Clear</value>
   </data>
-  <data name="RestoreView_FilteredTo" xml:space="preserve">
-    <value>Filtered to: </value>
-  </data>
-  <data name="RestoreView_TypeAPartOfA" xml:space="preserve">
-    <value>Type a part of a filename to narrow down…</value>
-  </data>
-  <data name="RestoreView_Files" xml:space="preserve">
-    <value> files · </value>
-  </data>
-  <data name="RestoreView_Selected" xml:space="preserve">
-    <value> selected</value>
-  </data>
   <data name="RestoreView_FinalCountsAppearWhenThe" xml:space="preserve">
     <value>Final counts appear when the restore finishes.</value>
   </data>
@@ -1418,6 +1406,9 @@
   </data>
   <data name="RestoreView_OpenFolder" xml:space="preserve">
     <value>Open folder</value>
+  </data>
+  <data name="RestoreView_OpenOrCloseFolder" xml:space="preserve">
+    <value>Open or close this folder</value>
   </data>
   <data name="RestoreView_OpenTargetFolder" xml:space="preserve">
     <value>Open target folder</value>
@@ -3194,9 +3185,6 @@
   </data>
   <data name="Code_Restore_SomethingWentWrongWhileReading" xml:space="preserve">
     <value>Something went wrong while reading revisions: {0}</value>
-  </data>
-  <data name="Code_Restore_ThisRevisionHasFilesShowing" xml:space="preserve">
-    <value>This revision has {0:N0} files; showing the first {1:N0}. Search applies only to those files. Use Browse backup to access files beyond this list.</value>
   </data>
   <data name="Code_Restore_SomethingWentWrongWhileReading2" xml:space="preserve">
     <value>Something went wrong while reading files: {0}</value>
@@ -9802,46 +9790,46 @@
     <value>The revisions of every backup on «{0}» older than {2} will be deleted to reclaim space: {1}. The most recent one of each is kept, however old. Type OK to confirm.</value>
   </data>
   <data name="Code_Restore_NotRead_one" xml:space="preserve">
-    <value>Incomplete: 1 not read</value>
+    <value>Incomplete: 1 not saved</value>
   </data>
   <data name="Code_Restore_NotRead_other" xml:space="preserve">
-    <value>Incomplete: {0:N0} not read</value>
+    <value>Incomplete: {0:N0} not saved</value>
   </data>
   <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
-    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete: when it was made, 1 file or folder couldn't be read (in use by another program, access denied…). It is missing from this revision, or saved without part of its contents; another revision may have it. That backup's log names it.</value>
+    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete. While it was being made, 1 file or folder couldn't be saved: another program had it open, or Backspace wasn't allowed to read it. This revision lacks it, or holds only part of it; an earlier revision may have it whole. That backup's log names it.</value>
   </data>
   <data name="Code_Restore_RevisionIncomplete_other" xml:space="preserve">
-    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete: when it was made, {0:N0} files or folders couldn't be read (in use by another program, access denied…). They are missing from this revision, or saved without part of their contents; another revision may have them. That backup's log names them.</value>
+    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete. While it was being made, {0:N0} files or folders couldn't be saved: other programs had them open, or Backspace wasn't allowed to read them. This revision lacks them, or holds only part of them; an earlier revision may have them whole. That backup's log names them.</value>
   </data>
   <data name="Code_Restore_RevisionIncompleteListed_one" xml:space="preserve">
-    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete: when it was made, 1 file or folder couldn't be read (in use by another program, access denied…). It is missing from this revision, or saved without part of its contents; another revision may have it:</value>
+    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete. While it was being made, 1 file or folder couldn't be saved: another program had it open, or Backspace wasn't allowed to read it. This revision lacks it, or holds only part of it; an earlier revision may have it whole:</value>
   </data>
   <data name="Code_Restore_RevisionIncompleteListed_other" xml:space="preserve">
-    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete: when it was made, {0:N0} files or folders couldn't be read (in use by another program, access denied…). They are missing from this revision, or saved without part of their contents; another revision may have them:</value>
+    <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) is incomplete. While it was being made, {0:N0} files or folders couldn't be saved: other programs had them open, or Backspace wasn't allowed to read them. This revision lacks them, or holds only part of them; an earlier revision may have them whole:</value>
   </data>
   <data name="Code_Restore_AndMoreNotRead" xml:space="preserve">
     <value>…and {0:N0} more</value>
   </data>
   <data name="Code_Restore_BroughtBackSummary" xml:space="preserve">
-    <value>Missing from revision #{2} and brought back from earlier revisions: {0:N0} of {1:N0}. The log says where each came from.</value>
+    <value>Not saved in revision #{2} and brought back from earlier revisions: {0:N0} of {1:N0}. The log says where each came from.</value>
   </data>
   <data name="RestoreView_NotInThisRevision" xml:space="preserve">
-    <value>Not in this revision</value>
+    <value>Not saved</value>
   </data>
   <data name="Code_Restore_NotInRevisionTip" xml:space="preserve">
-    <value>The backup that made revision #{0} couldn't read it. Tick it to restore it from the newest earlier revision that has it; it never replaces a file already there.</value>
+    <value>Not saved when revision #{0} was made: another program had it open, or Backspace wasn't allowed to read it. Tick it to restore it from the newest earlier revision that has it; it never replaces a file already there.</value>
   </data>
   <data name="Code_Restore_MissingListed_one" xml:space="preserve">
-    <value>Revision #{1} lacks 1 file or folder its backup couldn't read, listed first. Tick it to bring it back from the newest earlier revision that has it; it never replaces a file already there.</value>
+    <value>When revision #{1} was made, 1 file or folder couldn't be saved: another program had it open, or Backspace wasn't allowed to read it. This revision lacks it; it is shown in its folder, marked Not saved. Ticked, it comes from the newest earlier revision that has it, and never replaces a file already there.</value>
   </data>
   <data name="Code_Restore_MissingListed_other" xml:space="preserve">
-    <value>Revision #{1} lacks {0:N0} files or folders its backup couldn't read, listed first. Tick those you want back: each comes from the newest earlier revision that has it, and never replaces a file already there.</value>
+    <value>When revision #{1} was made, {0:N0} files or folders couldn't be saved: other programs had them open, or Backspace wasn't allowed to read them. This revision lacks them; each is shown in its folder, marked Not saved. Ticked, each comes from the newest earlier revision that has it, and never replaces a file already there.</value>
   </data>
   <data name="Code_Restore_MissingPickedNext" xml:space="preserve">
-    <value>In the next step they are listed first among the files: tick any you want back from an earlier revision.</value>
+    <value>In the next step each is shown in its folder, marked Not saved: tick those you want back from an earlier revision.</value>
   </data>
   <data name="Code_Restore_LookingInEarlier" xml:space="preserve">
-    <value>Looking in earlier revisions for what #{2} lacks: {0:N0} of {1:N0}</value>
+    <value>Looking in earlier revisions for what #{2} couldn't save: {0:N0} of {1:N0}</value>
   </data>
   <data name="Code_Restore_FromEarlierSelected" xml:space="preserve">
     <value>({0:N0} from earlier revisions)</value>
@@ -9853,12 +9841,108 @@
     <value>Bring all {0:N0} back from earlier revisions</value>
   </data>
   <data name="Code_Restore_SourceBringBack_one" xml:space="preserve">
-    <value>Also bring back, from an earlier revision, the item this revision's backup couldn't read</value>
+    <value>Also bring back the item this revision couldn't save (another program had it open, or access was denied), from an earlier revision</value>
   </data>
   <data name="Code_Restore_SourceBringBack_other" xml:space="preserve">
-    <value>Also bring back, from earlier revisions, the {0:N0} items this revision's backup couldn't read</value>
+    <value>Also bring back the {0:N0} items this revision couldn't save (other programs had them open, or access was denied), from earlier revisions</value>
   </data>
   <data name="Code_Restore_BroughtBackSummaryMany" xml:space="preserve">
-    <value>Missing from the revisions and brought back from earlier ones: {0:N0} of {1:N0}. The log says where each came from.</value>
+    <value>Not saved in the revisions and brought back from earlier ones: {0:N0} of {1:N0}. The log says where each came from.</value>
+  </data>
+  <data name="Code_Restore_TreeFiles_one" xml:space="preserve">
+    <value>1 file</value>
+  </data>
+  <data name="Code_Restore_TreeFiles_other" xml:space="preserve">
+    <value>{0:N0} files</value>
+  </data>
+  <data name="Code_Restore_TreeRead_one" xml:space="preserve">
+    <value>1 file, {1}, in this revision</value>
+  </data>
+  <data name="Code_Restore_TreeRead_other" xml:space="preserve">
+    <value>{0:N0} files, {1}, in this revision</value>
+  </data>
+  <data name="Code_Restore_TreeReading" xml:space="preserve">
+    <value>Reading the whole revision, for folder sizes and the search: {0:N0} of {1:N0} files</value>
+  </data>
+  <data name="Code_Restore_TreeReadingCount" xml:space="preserve">
+    <value>Reading the whole revision, for folder sizes and the search: {0:N0} files so far</value>
+  </data>
+  <data name="Code_Restore_TreeSelected_one" xml:space="preserve">
+    <value>1 file ({1}) selected</value>
+  </data>
+  <data name="Code_Restore_TreeSelected_other" xml:space="preserve">
+    <value>{0:N0} files ({1}) selected</value>
+  </data>
+  <data name="Code_Restore_TreeItemsSelected_one" xml:space="preserve">
+    <value>1 item selected; how many files it holds shows once the revision is read</value>
+  </data>
+  <data name="Code_Restore_TreeItemsSelected_other" xml:space="preserve">
+    <value>{0:N0} items selected; how many files they hold shows once the revision is read</value>
+  </data>
+  <data name="Code_Restore_TreeSomeSelected" xml:space="preserve">
+    <value>Items selected; how many files they hold shows once the revision is read</value>
+  </data>
+  <data name="Code_Restore_ItemsAsBackedUpOn_one" xml:space="preserve">
+    <value>1 file or folder, as backed up on {1:d MMM yyyy, HH:mm}.</value>
+  </data>
+  <data name="Code_Restore_ItemsAsBackedUpOn_other" xml:space="preserve">
+    <value>{0:N0} files and folders, as backed up on {1:d MMM yyyy, HH:mm}.</value>
+  </data>
+  <data name="Code_Restore_NotSavedShown_one" xml:space="preserve">
+    <value>1 item revision #{1} couldn't save</value>
+  </data>
+  <data name="Code_Restore_NotSavedShown_other" xml:space="preserve">
+    <value>{0:N0} items revision #{1} couldn't save</value>
+  </data>
+  <data name="Code_Restore_SearchDone_one" xml:space="preserve">
+    <value>1 found among {1:N0} files</value>
+  </data>
+  <data name="Code_Restore_SearchDone_other" xml:space="preserve">
+    <value>{0:N0} found among {1:N0} files</value>
+  </data>
+  <data name="Code_Restore_SearchProgress" xml:space="preserve">
+    <value>Searched {0:N0} of {1:N0} files: {2:N0} found so far</value>
+  </data>
+  <data name="Code_Restore_SearchProgressCount" xml:space="preserve">
+    <value>Searched {0:N0} files: {1:N0} found so far</value>
+  </data>
+  <data name="Code_Restore_TickAllFound_one" xml:space="preserve">
+    <value>Tick it</value>
+  </data>
+  <data name="Code_Restore_TickAllFound_other" xml:space="preserve">
+    <value>Tick all {0:N0} found</value>
+  </data>
+  <data name="RestoreView_ShowInFolder" xml:space="preserve">
+    <value>Show in its folder</value>
+  </data>
+  <data name="RestoreView_SearchTheRevision" xml:space="preserve">
+    <value>Search the whole revision: part of a name or path, or a pattern such as *.pdf</value>
+  </data>
+  <data name="RestoreView_ShowThem" xml:space="preserve">
+    <value>Show them</value>
+  </data>
+  <data name="RestoreView_BackToTheFolders" xml:space="preserve">
+    <value>Back to the folders</value>
+  </data>
+  <data name="RestoreView_ReadingTheRest" xml:space="preserve">
+    <value>Reading the rest of the revision…</value>
+  </data>
+  <data name="RestoreView_ColumnName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="RestoreView_ColumnFiles" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="RestoreView_ColumnSize" xml:space="preserve">
+    <value>Size</value>
+  </data>
+  <data name="RestoreView_ColumnModified" xml:space="preserve">
+    <value>Modified</value>
+  </data>
+  <data name="Code_Restore_TreeEarlierOnly_one" xml:space="preserve">
+    <value>1 item selected, to bring back from an earlier revision</value>
+  </data>
+  <data name="Code_Restore_TreeEarlierOnly_other" xml:space="preserve">
+    <value>{0:N0} items selected, to bring back from earlier revisions</value>
   </data>
 </root>

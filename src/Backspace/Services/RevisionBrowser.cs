@@ -52,6 +52,33 @@ public sealed class RevisionBrowser
             files.Count, backup.Name, revision);
         return files;
     }
+
+    /// <summary>The revision's whole tree, shared between several listings,
+    /// its entries heard as they come (U405).</summary>
+    public async Task<IReadOnlyList<RevisionTreeNode>> ListTreeAsync(
+        Backup backup, string sourcePath, Destination destination, string storageName,
+        int revision, string? expectedSnapshotId, Action<IReadOnlyList<RevisionTreeNode>> onNodes, CancellationToken ct)
+    {
+        await _engine.EnsureInitializedAsync(backup, sourcePath, destination, storageName, ct);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var tree = await _engine.ListSnapshotTreeAsync(backup, sourcePath, destination, storageName, revision, ct,
+                expectedSnapshotId, progress: null, onNodes: onNodes)
+            ?? throw new System.IO.IOException("The backup engine could not list this snapshot's files. Open Activity & logs for details.");
+        _log.Information("Read the tree of {Backup} revision {Rev}: {Count} entries in {Ms} ms",
+            backup.Name, revision, tree.Count, clock.ElapsedMilliseconds);
+        return tree;
+    }
+
+    /// <summary>One folder's items in a revision ("" for the source itself),
+    /// to show it before the whole tree is read (U405).</summary>
+    public async Task<IReadOnlyList<RevisionDirEntry>> ListFolderAsync(
+        Backup backup, string sourcePath, Destination destination, string storageName,
+        int revision, string? expectedSnapshotId, string folder, CancellationToken ct)
+    {
+        await _engine.EnsureInitializedAsync(backup, sourcePath, destination, storageName, ct);
+        return await _engine.ListSnapshotDirectoryAsync(backup, sourcePath, destination, storageName, revision, folder, ct, expectedSnapshotId)
+            ?? throw new System.IO.IOException("The backup engine could not list this folder. Open Activity & logs for details.");
+    }
 }
 
 public readonly record struct RevisionSummary(int Number, DateTime CreatedUtc, int FileCount, long TotalBytes)

@@ -128,11 +128,11 @@ of it in the wizard or later.
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/04-restore-pick.png" alt="Choose a moment in time"></td>
-    <td width="50%"><img src="docs/screenshots/05-restore-files.png" alt="Tick the files to restore"></td>
+    <td width="50%"><img src="docs/screenshots/05-restore-files.png" alt="Tick the folders and files to restore"></td>
   </tr>
   <tr>
     <td align="center">Choose a moment in time</td>
-    <td align="center">Tick the files you want back</td>
+    <td align="center">Tick the folders and files you want back, or search the whole revision</td>
   </tr>
 </table>
 
