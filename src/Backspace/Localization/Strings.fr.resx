@@ -9843,4 +9843,22 @@
   <data name="Code_Restore_LookingInEarlier" xml:space="preserve">
     <value>Recherche dans les révisions antérieures de ce qui manque à #{2} : {0:N0} sur {1:N0}</value>
   </data>
+  <data name="Code_Restore_FromEarlierSelected" xml:space="preserve">
+    <value>({0:N0} de révisions antérieures)</value>
+  </data>
+  <data name="Code_Restore_BringAllBack_one" xml:space="preserve">
+    <value>Le récupérer d’une révision antérieure</value>
+  </data>
+  <data name="Code_Restore_BringAllBack_other" xml:space="preserve">
+    <value>Récupérer les {0:N0} de révisions antérieures</value>
+  </data>
+  <data name="Code_Restore_SourceBringBack_one" xml:space="preserve">
+    <value>Récupérer aussi, d’une révision antérieure, l’élément que la sauvegarde de cette révision n’a pas pu lire</value>
+  </data>
+  <data name="Code_Restore_SourceBringBack_other" xml:space="preserve">
+    <value>Récupérer aussi, de révisions antérieures, les {0:N0} éléments que la sauvegarde de cette révision n’a pas pu lire</value>
+  </data>
+  <data name="Code_Restore_BroughtBackSummaryMany" xml:space="preserve">
+    <value>Absents des révisions et récupérés de révisions antérieures : {0:N0} sur {1:N0}. Le journal indique d’où vient chacun.</value>
+  </data>
 </root>

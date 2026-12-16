@@ -116,6 +116,10 @@ public class BringBackMissingTests
 
         Assert.Equal(5, outcome.BringBackAsked);
         Assert.Equal(3, outcome.BroughtBack);
+        // Counted with the restore: 5 more in all, 3 restored, 2 not (gone.txt
+        // in no revision, top.txt already there), so the restore has a warning.
+        Assert.Equal((5, 3, 2), (outcome.TotalFiles, outcome.RestoredCount, outcome.FailedCount));
+        Assert.Equal(RestoreTerminalStatus.Warning, outcome.TerminalStatus);
         Assert.DoesNotContain(fake.Listed, l => l.Revision >= 5);
         Assert.Equal(3, fake.Restores.Count);
         var (rev4, rev3, rev2) = (fake.Restores[0], fake.Restores[1], fake.Restores[2]);

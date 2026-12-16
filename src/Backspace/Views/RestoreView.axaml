@@ -76,6 +76,11 @@
       <Setter Property="MinHeight" Value="0"/>
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
+    <!-- The list of files: compact rows like the revisions' (U405). -->
+    <Style Selector="ListBox.file-list > ListBoxItem">
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+    </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTint}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.Accent}"/>
@@ -344,7 +349,7 @@
             <ItemsControl ItemsSource="{Binding MultiSourceRevisions}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:MultiSourceRevisionRow">
-                  <Grid ColumnDefinitions="Auto,10,*,12,Auto" Margin="16,8" VerticalAlignment="Center">
+                  <Grid ColumnDefinitions="Auto,10,*,12,Auto" RowDefinitions="Auto,Auto" Margin="16,8" VerticalAlignment="Center">
                     <PathIcon Grid.Column="0" Data="{StaticResource Icon.Folder}"
                               Width="13" Height="13"
                               Foreground="{DynamicResource BS.Brush.Accent}"
@@ -388,6 +393,13 @@
                                Classes="dim"
                                Margin="14,0,0,0" VerticalAlignment="Center"
                                Text="{Binding VerdictLabel}"/>
+                    <!-- U403: the picked revision lacks what its backup
+                         couldn't read; ticked, that comes from earlier ones. -->
+                    <CheckBox Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Name="SourceBringBack" Margin="0,6,0,0"
+                              IsVisible="{Binding CanBringBack}" IsChecked="{Binding BringBackMissing, Mode=TwoWay}">
+                      <TextBlock Text="{Binding BringBackLabel}" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+                    </CheckBox>
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -780,10 +792,16 @@
       <!-- U403: what the revision lacks is listed first, unticked. -->
       <Border Name="MissingFilesNote" DockPanel.Dock="Top" IsVisible="{Binding HasMissingFiles}"
               CornerRadius="8" Padding="12,8" Margin="0,0,0,10" Background="{DynamicResource BS.Brush.WarnTint}">
-        <Grid ColumnDefinitions="Auto,8,*">
+        <Grid ColumnDefinitions="Auto,8,*" RowDefinitions="Auto,Auto">
           <Ellipse Width="8" Height="8" Margin="0,5,0,0" VerticalAlignment="Top" Fill="{DynamicResource BS.Brush.Warn}"/>
           <TextBlock Grid.Column="2" TextWrapping="Wrap" Text="{Binding MissingFilesHeader}"
                      Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+          <!-- All of them at once, however many (owner, 16 December 2026). -->
+          <CheckBox Grid.Row="1" Grid.Column="2" Name="AllMissingCheckBox" Margin="0,6,0,0"
+                    IsChecked="{Binding AllMissingSelected, Mode=TwoWay}">
+            <TextBlock Text="{Binding AllMissingLabel}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+          </CheckBox>
         </Grid>
       </Border>
 
@@ -796,6 +814,7 @@
           <Run Text="{l:Tr RestoreView_Files}"/>
           <Run Text="{Binding SelectedFilesBytes, Converter={x:Static vm:HumanSize.To}}"/>
           <Run Text="{l:Tr RestoreView_Selected}"/>
+          <Run Text="{Binding SelectedFromEarlierLabel}" Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
         </TextBlock>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
           <Button Classes="ghost" Content="{l:Tr RestoreView_Back}"
@@ -814,20 +833,23 @@
            at the window viewport, and the MainWindow's MinHeight
            keeps that viewport tall enough to be usable. -->
       <Border Classes="surface" Padding="0">
-        <ListBox ItemsSource="{Binding FilteredFiles}"
+        <ListBox Name="FileList" Classes="file-list" ItemsSource="{Binding FilteredFiles}"
                  Background="Transparent" BorderThickness="0"
                  ScrollViewer.VerticalScrollBarVisibility="Visible">
           <ListBox.ItemTemplate>
             <DataTemplate DataType="vm:RevisionFileRow">
-              <Grid ColumnDefinitions="28,*,100,120" Margin="12,2">
-                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"/>
-                <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Path}" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Grid.Column="2" Classes="dim" HorizontalAlignment="Right" IsVisible="{Binding IsInRevision}"
+              <Grid ColumnDefinitions="*,100,120" Margin="12,1">
+                <!-- The name is the box's label: clicking it ticks the file too. -->
+                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" Cursor="Hand"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                  <TextBlock Classes="mono" Text="{Binding Path}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </CheckBox>
+                <TextBlock Grid.Column="1" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding IsInRevision}"
                            Text="{Binding SizeBytes, Converter={x:Static vm:HumanSize.To}}"/>
-                <TextBlock Grid.Column="3" Classes="dim" HorizontalAlignment="Right" IsVisible="{Binding IsInRevision}"
+                <TextBlock Grid.Column="2" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding IsInRevision}"
                            Text="{Binding ModifiedUtc, StringFormat='{}{0:yyyy-MM-dd}'}"/>
                 <!-- U403: not in this revision; ticked, it comes from an earlier one. -->
-                <Border Grid.Column="2" Grid.ColumnSpan="2" IsVisible="{Binding IsMissing}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                <Border Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding IsMissing}" HorizontalAlignment="Right" VerticalAlignment="Center"
                         CornerRadius="999" Padding="8,0" Background="{DynamicResource BS.Brush.WarnTint}"
                         ToolTip.Tip="{Binding MissingTip}">
                   <TextBlock Text="{l:Tr RestoreView_NotInThisRevision}" FontSize="12" FontWeight="SemiBold"
