@@ -45,6 +45,12 @@ public sealed class E46_RestoreOptionsThroughUi : BackupE2EBase
             Assert.Equal(BackupRunStatus.Success, (await fixture.Engine.BackupPruneCheckAsync(backup, source, dest, "default", ct)).Status);
         }
         var revisions = await fixture.Engine.ListSnapshotsAsync(backup, source, dest, "default", ct);
+        // Reading the chosen revision's files ahead (U405) holds the destination
+        // for the second it lasts, which the removal below would rightly wait
+        // for; this checks the page after a removal, so nothing is read ahead.
+        var readAhead = RestoreViewModel.ReadAheadDelay;
+        RestoreViewModel.ReadAheadDelay = TimeSpan.FromHours(1);
+        using var restoreDelay = new RestoreReadAhead(readAhead);
         using var vm = new RestoreViewModel { SelectedBackup = backup, SelectedDestination = dest,
             SelectedSourcePath = source, CurrentStep = RestoreViewModel.Step.PickRevision };
         foreach (var revision in revisions) vm.Revisions.Add(revision);
@@ -137,4 +143,9 @@ public sealed class E46_RestoreOptionsThroughUi : BackupE2EBase
             while (!ready()) { ct.ThrowIfCancellationRequested(); await ctx.Driver.PumpAsync(50); }
         }
     }
+}
+
+file sealed class RestoreReadAhead(TimeSpan previous) : IDisposable
+{
+    public void Dispose() => RestoreViewModel.ReadAheadDelay = previous;
 }
