@@ -9822,22 +9822,25 @@
   <data name="Code_Restore_AndMoreNotRead" xml:space="preserve">
     <value>…e mais {0:N0}</value>
   </data>
-  <data name="RestoreView_BringBackMissing" xml:space="preserve">
-    <value>Trazer de revisões anteriores o que falta nesta</value>
-  </data>
   <data name="Code_Restore_BroughtBackSummary" xml:space="preserve">
     <value>Faltando na revisão #{2} e trazidos de revisões anteriores: {0:N0} de {1:N0}. O log diz de onde veio cada um.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOff_one" xml:space="preserve">
-    <value>Só o que a revisão #{1} contém é restaurado: o arquivo ou pasta que falta continua faltando.</value>
+  <data name="RestoreView_NotInThisRevision" xml:space="preserve">
+    <value>Não está nesta revisão</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOff_other" xml:space="preserve">
-    <value>Só o que a revisão #{1} contém é restaurado: os {0:N0} arquivos ou pastas que faltam continuam faltando.</value>
+  <data name="Code_Restore_NotInRevisionTip" xml:space="preserve">
+    <value>O backup que criou a revisão #{0} não conseguiu lê-lo. Marque-o para restaurá-lo da revisão anterior mais recente que o tenha; ele nunca substitui um arquivo que já esteja lá.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOn_one" xml:space="preserve">
-    <value>O Backspace também procura o arquivo ou pasta que falta na revisão #{1} nas revisões anteriores e restaura a cópia mais recente que encontrar, se pertencer a uma pasta que você restaura por inteiro. Essa cópia mais antiga nunca substitui um arquivo que já esteja lá.</value>
+  <data name="Code_Restore_MissingListed_one" xml:space="preserve">
+    <value>Falta na revisão #{1} 1 arquivo ou pasta que o backup não conseguiu ler; ele aparece primeiro. Marque-o para recuperá-lo da revisão anterior mais recente que o tenha; ele nunca substitui um arquivo que já esteja lá.</value>
   </data>
-  <data name="Code_Restore_BringBackMissingOn_other" xml:space="preserve">
-    <value>O Backspace também procura os {0:N0} arquivos ou pastas que faltam na revisão #{1} nas revisões anteriores e restaura a cópia mais recente de cada um que encontrar, se pertencer a uma pasta que você restaura por inteiro. Essas cópias mais antigas nunca substituem um arquivo que já esteja lá.</value>
+  <data name="Code_Restore_MissingListed_other" xml:space="preserve">
+    <value>Faltam na revisão #{1} {0:N0} arquivos ou pastas que o backup não conseguiu ler; eles aparecem primeiro. Marque os que quiser recuperar: cada um vem da revisão anterior mais recente que o tenha e nunca substitui um arquivo que já esteja lá.</value>
+  </data>
+  <data name="Code_Restore_MissingPickedNext" xml:space="preserve">
+    <value>No próximo passo, eles aparecem primeiro entre os arquivos: marque os que quiser recuperar de uma revisão anterior.</value>
+  </data>
+  <data name="Code_Restore_LookingInEarlier" xml:space="preserve">
+    <value>Procurando nas revisões anteriores o que falta em #{2}: {0:N0} de {1:N0}</value>
   </data>
 </root>

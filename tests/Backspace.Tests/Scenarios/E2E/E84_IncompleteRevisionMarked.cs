@@ -107,8 +107,9 @@ public sealed class E84_IncompleteRevisionMarked : BackupE2EBase
             Assert.StartsWith("Revision #1 (", help);
             Assert.Contains("is incomplete: when it was made, 1 file or folder couldn't be read", help);
             Assert.EndsWith("another revision may have it:\n• accounts.xlsx", help);
-            // The oldest revision: no earlier one to bring it back from.
-            Assert.False(vm.CanBringBackMissing);
+            // The oldest revision: no earlier one to bring it back from, so
+            // the note doesn't point to the next step.
+            Assert.DoesNotContain("next step", help);
             ctx.Snapshot(window, "2-incomplete-chosen", "Revision #1 chosen: below the list, «Revision #1 (date) is incomplete: when it was made, 1 file or folder couldn't be read (in use by another program, access denied…). It is missing from this revision, or saved without part of its contents; another revision may have it:», then «• accounts.xlsx».");
         }
         finally { window.Close(); }

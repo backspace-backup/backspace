@@ -1029,16 +1029,20 @@ note lists them (the first eight, then how many more). The number and the list
 are saved in the revision itself, so any computer restoring from that
 destination sees them. Revisions made before Backspace 1.13.0 aren't marked;
 those made before 1.14.0 give the number only, and that backup's log names
-the files.
+the files; those made by 1.14 name the first 1,000, since 1.15.0 every one.
 
-When the revision you restore lists what it lacks, the last step offers
-**Bring back what this revision lacks from earlier revisions**, unticked by
-default. Ticked, Backspace looks for each of those files or folders in the
-revisions before it (the 20 newest at most), newest first, and restores the
-newest copy it finds beside the rest, for those that belong in a folder you
-restore in full. Such an older copy never replaces a file already there. The
+When the revision you restore lists what it lacks and has revisions before it,
+the list of files shows those files and folders first, marked **Not in this
+revision** and never ticked by default (not even by **Select all**). Tick the
+ones you want back: Backspace looks for each in every revision before it,
+newest first, and restores the newest copy it finds beside the rest; you can
+tick them alone, without anything the revision holds. Such an older copy
+never replaces a file already there. While it looks, the restore says how many
+earlier revisions it has looked in, and **Pause** holds the search too. The
 summary says how many came back, and the restore's log says which revision
-each came from, or that none of them had it. Since 1.12.0, a backup that asks for shadow
+each came from, or that none of them had it. Restoring several sources at once restores every
+file of each source's revision and offers no list of files, so nothing to bring
+back either. Since 1.12.0, a backup that asks for shadow
 copies never reads files without one, so a busy disk no longer leaves such
 gaps. Mounted snapshots show the same mark beside the revision's date.
 
