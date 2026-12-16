@@ -71,8 +71,8 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
         Assert.Equal(new[] { "/accounts.xlsx" }, revisions[0].NotReadItems); // #2 names what it lacks
         Assert.Equal(1, revisions[0].NotRead);
 
-        // 1. Into an empty folder: in the list of files, accounts.xlsx comes
-        // first, marked "Not in this revision", unticked; ticked, it comes back
+        // 1. Into an empty folder: in the tree, accounts.xlsx comes first in
+        // its folder, marked "Not saved", unticked; ticked, it comes back
         // as revision #1 holds it, beside revision #2's letter.txt.
         var target = ctx.MakeRestoreTarget("with-earlier-copies");
         var (vm, view, window) = await OpenAtFiles(revisions);
