@@ -1,4 +1,11 @@
-## What's new in 1.15.0
+## What's new in 1.16.0
+
+- **Restoring several sources at once can bring back what a revision lacks.** A source whose chosen revision is incomplete now offers, under its row, to **also bring back, from earlier revisions,** the files and folders its backup couldn't read (unticked by default). Ticked, each comes from the newest earlier revision that has it, as for a single source.
+- **All the missing files at once.** When a revision lacks files, the orange note above the list of files has a box that ticks or unticks all of them, however many. **Select all** now ticks them too, and with a search typed it ticks only what the search shows. The count of ticked files says how many come from earlier revisions.
+- **The restore counts what it brings back.** Total, Restored and Not restored include the files looked for in earlier revisions; one found in none of them counts as not restored, and the restore says it needs attention.
+- **Restore is quicker to move through.** The files of the revision you choose are read as soon as you choose it, so Next usually finds them ready (measured on 20,000 files: 74 ms instead of 1.4 s when Next comes two seconds after choosing). The list of files shows every file, not only the first 5,000, with compact rows, and clicking a file's name ticks it.
+
+### From 1.15.0
 
 - **What an incomplete revision lacks is in the list of files, ready to bring back.** When the revision you restore lacks files or folders its backup couldn't read, the list of files shows them first, marked **Not in this revision** and never ticked by default. Tick the ones you want: Backspace finds the newest copy in the revisions before it, looking in all of them, not only the 20 newest, and restores it beside the rest without replacing a file already there. You can tick them alone. While it looks, the restore says how many earlier revisions it has looked in, and Pause holds the search too. This replaces the 1.14.0 option on the last step, which only covered folders restored in full.
 - **A revision names every file its backup couldn't read,** not only the first 1,000. Backspace's backup engine is now restic 0.19.1-backspace.16.

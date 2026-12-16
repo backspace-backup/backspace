@@ -15,7 +15,9 @@ namespace Backspace.Tests.Scenarios;
 /// <summary>U403 (owner, 15 December 2026), on restoring several sources at
 /// once: "Show me what the flow looks like so I can decide it it is
 /// appropriate or a gap." Two sources, the latest revision of one incomplete:
-/// the revision step and the last step, as they are.</summary>
+/// the revision step offers, under that source, to bring back what it lacks
+/// (owner, 16 December 2026: "It should be made simple"); the other source,
+/// complete, offers nothing; choosing the earliest revision, nothing to look in.</summary>
 [Collection(ScenarioCollection.Name)]
 public sealed class S148_MultiSourceIncompleteRevision : ScenarioBase
 {
@@ -49,12 +51,21 @@ public sealed class S148_MultiSourceIncompleteRevision : ScenarioBase
         Assert.True(vm.IsStepPickRevisionPerSource);
         Assert.False(vm.IsStepPickOneRevision);
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "Incomplete: 1 not read");
-        ctx.Snapshot(window, "1-revision-per-source", "Two sources: each row shows the revision to restore; Documents' latest (#12) carries «Incomplete: 1 not read». Hovering it gives the note with accounts.xlsx. No list of files follows: every file of each source's revision is restored.");
+        var offers = window.GetVisualDescendants().OfType<CheckBox>().Where(c => c.Name == "SourceBringBack" && c.IsEffectivelyVisible).ToList();
+        Assert.Same(vm.MultiSourceRevisions[0], Assert.Single(offers).DataContext);
+        Assert.False(offers[0].IsChecked);
+        ctx.Snapshot(window, "1-revision-per-source", "Two sources: Documents' latest (#12) carries «Incomplete: 1 not read», and under it an unticked box «Also bring back, from an earlier revision, the item this revision's backup couldn't read». Pictures, complete, has no box.");
+        vm.MultiSourceRevisions[0].BringBackMissing = true;
+        vm.MultiSourceRevisions[0].SelectedRevision = vm.MultiSourceRevisions[0].AvailableRevisions[1];
+        await ctx.Driver.PumpAsync(100);
+        Assert.False(vm.MultiSourceRevisions[0].CanBringBack);    // #11: nothing before it
+        Assert.False(vm.MultiSourceRevisions[0].BringBackMissing);
+        vm.MultiSourceRevisions[0].SelectedRevision = vm.MultiSourceRevisions[0].AvailableRevisions[0];
 
         vm.CurrentStep = RestoreViewModel.Step.PickTarget;
         await ctx.Driver.PumpAsync(200);
         Assert.False(vm.HasMissingFiles);
-        ctx.Snapshot(window, "2-last-step", "The last step: where the files go and how. Nothing offers to bring accounts.xlsx back from #11: with several sources there is no list of files to tick it in.");
+        ctx.Snapshot(window, "2-last-step", "The last step: where the files go and how; the choice to bring back what a revision lacks was made per source on the step before.");
         window.Close();
         vm.Dispose();
     }

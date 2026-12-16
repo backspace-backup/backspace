@@ -9843,4 +9843,22 @@
   <data name="Code_Restore_LookingInEarlier" xml:space="preserve">
     <value>Suche in früheren Revisionen nach dem, was #{2} fehlt: {0:N0} von {1:N0}</value>
   </data>
+  <data name="Code_Restore_FromEarlierSelected" xml:space="preserve">
+    <value>({0:N0} aus früheren Revisionen)</value>
+  </data>
+  <data name="Code_Restore_BringAllBack_one" xml:space="preserve">
+    <value>Aus einer früheren Revision zurückholen</value>
+  </data>
+  <data name="Code_Restore_BringAllBack_other" xml:space="preserve">
+    <value>Alle {0:N0} aus früheren Revisionen zurückholen</value>
+  </data>
+  <data name="Code_Restore_SourceBringBack_one" xml:space="preserve">
+    <value>Auch das Element, das die Sicherung dieser Revision nicht lesen konnte, aus einer früheren Revision zurückholen</value>
+  </data>
+  <data name="Code_Restore_SourceBringBack_other" xml:space="preserve">
+    <value>Auch die {0:N0} Elemente, die die Sicherung dieser Revision nicht lesen konnte, aus früheren Revisionen zurückholen</value>
+  </data>
+  <data name="Code_Restore_BroughtBackSummaryMany" xml:space="preserve">
+    <value>In den Revisionen fehlend und aus früheren zurückgeholt: {0:N0} von {1:N0}. Das Protokoll nennt die Herkunft jeder Datei.</value>
+  </data>
 </root>

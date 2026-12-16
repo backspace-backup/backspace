@@ -9843,4 +9843,22 @@
   <data name="Code_Restore_LookingInEarlier" xml:space="preserve">
     <value>Ricerca nelle revisioni precedenti di ciò che manca a #{2}: {0:N0} di {1:N0}</value>
   </data>
+  <data name="Code_Restore_FromEarlierSelected" xml:space="preserve">
+    <value>({0:N0} da revisioni precedenti)</value>
+  </data>
+  <data name="Code_Restore_BringAllBack_one" xml:space="preserve">
+    <value>Recuperalo da una revisione precedente</value>
+  </data>
+  <data name="Code_Restore_BringAllBack_other" xml:space="preserve">
+    <value>Recupera tutti i {0:N0} da revisioni precedenti</value>
+  </data>
+  <data name="Code_Restore_SourceBringBack_one" xml:space="preserve">
+    <value>Recupera anche, da una revisione precedente, l’elemento che il backup di questa revisione non ha potuto leggere</value>
+  </data>
+  <data name="Code_Restore_SourceBringBack_other" xml:space="preserve">
+    <value>Recupera anche, da revisioni precedenti, i {0:N0} elementi che il backup di questa revisione non ha potuto leggere</value>
+  </data>
+  <data name="Code_Restore_BroughtBackSummaryMany" xml:space="preserve">
+    <value>Mancanti dalle revisioni e recuperati da quelle precedenti: {0:N0} di {1:N0}. Il registro indica da dove viene ciascuno.</value>
+  </data>
 </root>

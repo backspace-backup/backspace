@@ -183,6 +183,74 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(RestoreWhatLabel));
         OnPropertyChanged(nameof(SelectedRevisionIncomplete));
         OnPropertyChanged(nameof(SelectedRevisionIncompleteHelp));
+        ReadFilesSoon(value);
+    }
+
+    // ---- reading a revision's files ahead (U405) ----
+    // Reading the files of a revision is restic listing its whole tree: 1.4 s
+    // for 20,000 files from a local disk, longer from the cloud, while showing
+    // them once read takes under 0.1 s. The revision picked is read as soon as
+    // it stays chosen for a moment, so Next usually finds its files ready;
+    // Next waits for that same reading rather than starting another.
+
+    private sealed class FilesRead(string key, Task<IReadOnlyList<RevisionFile>> task, CancellationTokenSource cts)
+    {
+        public string Key { get; } = key;
+        public Task<IReadOnlyList<RevisionFile>> Task { get; } = task;
+        public CancellationTokenSource Cts { get; } = cts;
+        public bool Used { get; set; }
+    }
+    private FilesRead? _filesRead;
+    private CancellationTokenSource? _readSoon;
+    /// <summary>How long a revision stays chosen before its files are read:
+    /// moving through the list with the arrow keys reads none of those passed.</summary>
+    internal static TimeSpan ReadAheadDelay { get; set; } = TimeSpan.FromMilliseconds(300);
+
+    private string FilesKey(RevisionSummary revision) => string.Join("|", SelectedBackup?.Id, SelectedDestination?.Id,
+        SelectedStorageName, SelectedSourcePath ?? SelectedBackup?.SourcePaths.FirstOrDefault(), revision.SnapshotId ?? "#" + revision.Number);
+
+    private void ReadFilesSoon(RevisionSummary? revision)
+    {
+        try { _readSoon?.Cancel(); _readSoon?.Dispose(); } catch (ObjectDisposedException) { }
+        _readSoon = null;
+        if (revision is not { } chosen || MultiSourceMode || CurrentStep != Step.PickRevision
+            || SelectedBackup is null || SelectedDestination is null) return;
+        var soon = _readSoon = new CancellationTokenSource();
+        _ = Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            try { await Task.Delay(ReadAheadDelay, soon.Token); }
+            catch (OperationCanceledException) { return; }
+            if (SelectedRevision == chosen && CurrentStep == Step.PickRevision && !MultiSourceMode)
+                ReadFiles(chosen, use: false);
+        });
+    }
+
+    /// <summary>The files of the revision: the reading already under way or
+    /// done for it, or a new one. A reading ahead that nothing waits for is
+    /// stopped when another revision is read.</summary>
+    private Task<IReadOnlyList<RevisionFile>> ReadFiles(RevisionSummary revision, bool use)
+    {
+        var key = FilesKey(revision);
+        if (_filesRead is { } read && read.Key == key && !read.Task.IsCanceled && !read.Task.IsFaulted)
+        {
+            read.Used |= use;
+            return read.Task;
+        }
+        StopReadingAhead();
+        var cts = new CancellationTokenSource();
+        var source = SelectedSourcePath ?? SelectedBackup!.SourcePaths.FirstOrDefault() ?? "";
+        var task = ServiceLocator.Revisions.ListFilesAsync(SelectedBackup!, source, SelectedDestination!,
+            SelectedStorageName, revision.Number, cts.Token, revision.SnapshotId);
+        // A reading ahead that fails is read again, and its error shown, by Next.
+        _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        _filesRead = new FilesRead(key, task, cts) { Used = use };
+        return task;
+    }
+
+    private void StopReadingAhead()
+    {
+        if (_filesRead is { Used: false } unused)
+            try { unused.Cts.Cancel(); } catch (ObjectDisposedException) { }
     }
 
 
@@ -209,6 +277,25 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     /// <summary>Above the list of files when the revision lacks some.</summary>
     public string MissingFilesHeader => SelectedRevision is { } revision && MissingFiles.Count > 0
         ? Tr.Plural("Code_Restore_MissingListed", MissingFiles.Count, revision.Number) : "";
+    /// <summary>How many of them are ticked; said beside the count of files
+    /// (U403, owner 16 December 2026).</summary>
+    [ObservableProperty] private int _selectedMissingCount;
+    partial void OnSelectedMissingCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(SelectedFromEarlierLabel));
+        OnPropertyChanged(nameof(AllMissingSelected));
+    }
+    public string SelectedFromEarlierLabel => SelectedMissingCount > 0
+        ? Tr.Format("Code_Restore_FromEarlierSelected", SelectedMissingCount) : "";
+    /// <summary>Ticks or unticks every missing item at once (U403, owner 16
+    /// December 2026: "What if 50% of thousands of files are missing? How can
+    /// the user select them at once"). Checked when all are ticked.</summary>
+    public bool AllMissingSelected
+    {
+        get => MissingFiles.Count > 0 && SelectedMissingCount == MissingFiles.Count;
+        set { SetSelected(MissingFiles, value); OnPropertyChanged(); }
+    }
+    public string AllMissingLabel => Tr.Plural("Code_Restore_BringAllBack", MissingFiles.Count);
     /// <summary>The missing items ticked, to bring back from earlier revisions.</summary>
     public IReadOnlyList<string> SelectedMissingPaths =>
         MissingFiles.Where(f => f.IsSelected).Select(f => f.File.Path).ToList();
@@ -246,7 +333,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
     // Step 4
     public ObservableCollection<RevisionFileRow> AllFiles { get; } = new();
-    public ObservableCollection<RevisionFileRow> FilteredFiles { get; } = new();
+    /// <summary>What the list shows: every file the search lets through, put
+    /// in at once (one change, not one per file: U405).</summary>
+    public RowCollection<RevisionFileRow> FilteredFiles { get; } = new();
     [ObservableProperty] private string _fileFilter = "";
     [ObservableProperty] private bool _loadingFiles;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RestoreWhatLabel))] private int _selectedFilesCount;
@@ -518,6 +607,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         try { _revisionLoadCts?.Cancel(); } catch { }
         try { _revisionLoadCts?.Dispose(); } catch { }
         _revisionLoadCts = null;
+        try { _readSoon?.Cancel(); } catch { }
+        StopReadingAhead();
         _refreshDebouncer.Dispose();
     }
 
@@ -1486,6 +1577,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         var perSourcePick = MultiSourceRevisions
             .Where(r => r.SelectedRevision is not null)
             .ToDictionary(r => r.SourcePath, r => r.SelectedRevision!.Value);
+        // Sources whose revision's gaps are to be filled from earlier ones (U403).
+        var bringBackSources = MultiSourceRevisions.Where(r => r.BringBackMissing && r.CanBringBack)
+            .Select(r => r.SourcePath).ToHashSet();
         var pickedSources = CheckedSourcePaths;
         if (pickedSources.Count == 0) return;
         var targetRoot = capturedTargetOriginalSource ? null : (CustomTargetPath?.Trim() ?? "");
@@ -1617,6 +1711,10 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                     continue;
                 }
                 TotalFiles += files.Count;
+                // What this revision lacks, to look for in earlier ones (U403).
+                var bringBack = bringBackSources.Contains(src)
+                    ? RestoreEngine.MissingFrom(files.Select(f => f.Path), latest.NotReadItems) : Array.Empty<string>();
+                (_revisionsSearched, _revisionsToSearch) = (0, 0);
 
                 // Per-source target. Original-source mode → write back
                 // to the source path. Custom-target mode → put each
@@ -1655,6 +1753,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                     PreserveStructure = capturedPreserveStructure,
                     Threads = capturedThreads,
                     RetryDelaysSeconds = capturedRetryDelays,
+                    BringBack = bringBack,
+                    EarlierRevisions = bringBack.Count > 0 ? revs : Array.Empty<RevisionSummary>(),
                 };
                 try
                 {
@@ -1685,7 +1785,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 // jump backwards on iteration boundaries.
                 if (lastOutcome is not null)
                 {
-                    _msBaselineTotal += files.Count;
+                    _msBaselineTotal += files.Count + lastOutcome.BringBackAsked;
                     _msBaselineRestored += lastOutcome.RestoredCount;
                     _msBaselineFailed += lastOutcome.FailedCount;
                 }
@@ -1700,6 +1800,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 FailedCount = sourceOutcomes.Sum(o => o.FailedCount),
                 TotalBytes = sourceOutcomes.Sum(o => o.TotalBytes),
                 BytesRestored = sourceOutcomes.Sum(o => o.BytesRestored),
+                BringBackAsked = sourceOutcomes.Sum(o => o.BringBackAsked),
+                BroughtBack = sourceOutcomes.Sum(o => o.BroughtBack),
                 TerminalStatus = _cts.IsCancellationRequested ? RestoreTerminalStatus.Cancelled :
                     problem ? (restored > 0 ? RestoreTerminalStatus.Warning : RestoreTerminalStatus.Error) :
                     sourceOutcomes.Count == 0 ? RestoreTerminalStatus.Error : RestoreTerminalStatus.Success,
@@ -2016,14 +2118,34 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
     partial void OnFileFilterChanged(string value) => ApplyFileFilter();
 
-    private void ApplyFileFilter()
+    /// <summary>The list shows every file that matches, not the first 5,000
+    /// (U405): the list draws only the rows in view, so its length costs
+    /// nothing, and files past 5,000 could otherwise be reached only by a
+    /// search. The shell-launch filter applies first and is sticky; the typed
+    /// search narrows on top of it.</summary>
+    private void ApplyFileFilter() => FilteredFiles.ReplaceAll(Matching(MissingFiles.Concat(AllFiles)));
+
+    /// <summary>Ticks everything listed: with a search typed, what it finds
+    /// (not files it hides), and what the revision lacks, which then comes
+    /// from earlier revisions (U403, owner 16 December 2026: "'Select all'
+    /// doesn't tick them either").</summary>
+    [RelayCommand]
+    private void SelectAll() => SetSelected(Matching(MissingFiles.Concat(AllFiles)), true);
+
+    [RelayCommand]
+    private void ClearSelection() => SetSelected(AllFiles.Concat(MissingFiles), false);
+
+    private void SetSelected(IEnumerable<RevisionFileRow> rows, bool selected)
     {
-        FilteredFiles.Clear();
-        IEnumerable<RevisionFileRow> src = MissingFiles.Concat(AllFiles);
-        // Shell-launch filter applies first and is sticky — surviving any
-        // edit to FileFilter so right-click-restored users don't lose the
-        // narrow they were given. The user-typed FileFilter further
-        // narrows on top of it.
+        _suppressSelectionDelta = true;
+        try { foreach (var r in rows) r.IsSelected = selected; }
+        finally { _suppressSelectionDelta = false; }
+        RecomputeSelectionTotals();
+    }
+
+    /// <summary>The rows the search and a right-click's folder let through.</summary>
+    private IEnumerable<RevisionFileRow> Matching(IEnumerable<RevisionFileRow> src)
+    {
         if (!string.IsNullOrWhiteSpace(ShellLaunchFilterPath))
         {
             var sticky = ShellLaunchFilterPath.Trim();
@@ -2034,26 +2156,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             var q = FileFilter.Trim();
             src = src.Where(r => r.File.Path.Contains(q, StringComparison.OrdinalIgnoreCase));
         }
-        foreach (var r in src.Take(5000))
-            FilteredFiles.Add(r);
-    }
-
-    [RelayCommand]
-    private void SelectAll()
-    {
-        _suppressSelectionDelta = true;
-        try { foreach (var r in AllFiles) r.IsSelected = true; }
-        finally { _suppressSelectionDelta = false; }
-        RecomputeSelectionTotals();
-    }
-
-    [RelayCommand]
-    private void ClearSelection()
-    {
-        _suppressSelectionDelta = true;
-        try { foreach (var r in AllFiles.Concat(MissingFiles)) r.IsSelected = false; }
-        finally { _suppressSelectionDelta = false; }
-        RecomputeSelectionTotals();
+        return src;
     }
 
     /// <summary>
@@ -2074,6 +2177,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     internal void OnRowSelectionDelta(RevisionFileRow row, bool nowSelected)
     {
         if (_suppressSelectionDelta) return;
+        if (row.IsMissing) SelectedMissingCount = Math.Max(0, SelectedMissingCount + (nowSelected ? 1 : -1));
         if (nowSelected)
         {
             SelectedFilesCount++;
@@ -2094,16 +2198,19 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     /// </summary>
     internal void RecomputeSelectionTotals()
     {
-        int count = 0;
+        int count = 0, missing = 0;
         long bytes = 0;
         foreach (var r in AllFiles.Concat(MissingFiles))
         {
             if (!r.IsSelected) continue;
             count++;
+            if (r.IsMissing) missing++;
             bytes += r.File.SizeBytes;
         }
         SelectedFilesCount = count;
         SelectedFilesBytes = bytes;
+        SelectedMissingCount = missing;
+        OnPropertyChanged(nameof(AllMissingSelected));
     }
 
     // ---- loaders ----
@@ -2233,9 +2340,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         FilteredFiles.Clear();
         try
         {
-            var list = await ServiceLocator.Revisions.ListFilesAsync(
-                backup, source, destination, storage,
-                revision.Number, CancellationToken.None, revision.SnapshotId);
+            var list = await ReadFiles(revision, use: true);
             if (SelectedBackup != backup || SelectedDestination != destination ||
                 SelectedRevision != revision || SelectedStorageName != storage ||
                 (SelectedSourcePath ?? SelectedBackup?.SourcePaths.FirstOrDefault()) != source || CurrentStep != step) return false;
@@ -2255,6 +2360,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                     MissingFiles.Add(new RevisionFileRow(new RevisionFile(item.TrimStart('/'), 0, default), this, missingFrom: revision.Number));
             OnPropertyChanged(nameof(HasMissingFiles));
             OnPropertyChanged(nameof(MissingFilesHeader));
+            OnPropertyChanged(nameof(AllMissingLabel));
             ApplyFileFilter();
             return true;
         }
@@ -2629,8 +2735,10 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 _ => Tr.Get("Code_Restore_TheRestoreStoppedBecauseOf"),
             };
         if (_currentOutcome.BringBackAsked > 0)
-            SummaryDetails += "\n" + Tr.Format("Code_Restore_BroughtBackSummary", _currentOutcome.BroughtBack,
-                _currentOutcome.BringBackAsked, _currentOutcome.RevisionNumber);
+            SummaryDetails += "\n" + (MultiSourceMode
+                ? Tr.Format("Code_Restore_BroughtBackSummaryMany", _currentOutcome.BroughtBack, _currentOutcome.BringBackAsked)
+                : Tr.Format("Code_Restore_BroughtBackSummary", _currentOutcome.BroughtBack,
+                    _currentOutcome.BringBackAsked, _currentOutcome.RevisionNumber));
         if (!string.IsNullOrWhiteSpace(_currentOutcome.ErrorMessage))
             AppendProgressLine($"[restore] {_currentOutcome.ErrorMessage}");
         // The summary is a finished result, not another streaming frame. Make
@@ -2864,7 +2972,24 @@ public sealed partial class MultiSourceRevisionRow : ObservableObject
             : Tr.Get("Code_Restore_NoRevisionsYet");
 
     partial void OnSelectedRevisionChanged(Backspace.Services.RevisionSummary? value)
-        => OnPropertyChanged(nameof(VerdictLabel));
+    {
+        OnPropertyChanged(nameof(VerdictLabel));
+        OnPropertyChanged(nameof(CanBringBack));
+        OnPropertyChanged(nameof(BringBackLabel));
+        if (!CanBringBack) BringBackMissing = false;
+    }
+
+    /// <summary>The picked revision names what its backup couldn't read and
+    /// has earlier revisions to look in (U403, owner 16 December 2026: "what
+    /// is the flow if user does want to choose to restore missing files from
+    /// earlier revisions? It should be made simple").</summary>
+    public bool CanBringBack => SelectedRevision is { } r && r.NotReadItems.Count > 0
+        && AvailableRevisions.Any(x => x.Number < r.Number);
+    /// <summary>Ticked: what the revision lacks is restored too, each from
+    /// the newest earlier revision that has it. Never by default.</summary>
+    [ObservableProperty] private bool _bringBackMissing;
+    public string BringBackLabel => SelectedRevision is { } r && r.NotReadItems.Count > 0
+        ? Tr.Plural("Code_Restore_SourceBringBack", r.NotReadItems.Count) : "";
 
     public MultiSourceRevisionRow(string sourcePath,
         IReadOnlyList<Backspace.Services.RevisionSummary> availableRevisions, bool loadFailed = false)
@@ -2966,4 +3091,21 @@ public sealed partial class RevisionFileRow : ObservableObject
     public string MissingTip => IsMissing ? Tr.Format("Code_Restore_NotInRevisionTip", _missingFrom) : "";
 
     partial void OnIsSelectedChanged(bool value) => _parent.OnRowSelectionDelta(this, value);
+}
+
+/// <summary>An observable list that can be replaced in one change (a reset)
+/// instead of one notification per item, which the list would handle one by
+/// one for each of up to 200,000 files (U405).</summary>
+public sealed class RowCollection<T> : ObservableCollection<T>
+{
+    public void ReplaceAll(IEnumerable<T> items)
+    {
+        CheckReentrancy();
+        Items.Clear();
+        foreach (var item in items) Items.Add(item);
+        OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Count)));
+        OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+    }
 }

@@ -80,7 +80,7 @@ public sealed class RestoreEngine
             TotalFiles = request.Files.Count > 0 ? request.Files.Count : includes.Count,
         };
 
-        Log?.Invoke($"[restore] starting {outcome.TotalFiles} item(s)");
+        if (!onlyBringBack) Log?.Invoke($"[restore] starting {outcome.TotalFiles} item(s)");
 
         // Register with the multi-restore registry so the "Restores"
         // left-nav cards reflect the in-flight operation.
@@ -150,7 +150,7 @@ public sealed class RestoreEngine
                 ct.IsCancellationRequested);
             if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
                 _log.Warning("Restore result needs attention: {Reason}", result.ErrorMessage);
-            Log?.Invoke($"[restore] done: status={result.Status} {result.FilesRestored}/{outcome.TotalFiles}");
+            if (!onlyBringBack) Log?.Invoke($"[restore] done: status={result.Status} {result.FilesRestored}/{outcome.TotalFiles}");
             if (request.BringBack.Count > 0 && result.Status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning)
                 await BringBackMissingAsync(request, outcome, ct);
             if (session is not null)
@@ -204,6 +204,11 @@ public sealed class RestoreEngine
             .Distinct(StringComparer.Ordinal).ToList();
         outcome.BringBackAsked = wanted.Count;
         if (wanted.Count == 0) return;
+        // Counted with the restore's own items (U403: a restore of only what
+        // the revision lacks said "0 restored" after bringing two back): each
+        // item asked for is one more in all, restored once brought back, and
+        // not restored when no earlier revision gave it.
+        outcome.TotalFiles += wanted.Count;
         var earlier = request.EarlierRevisions.Where(r => r.Number < request.Revision)
             .OrderByDescending(r => r.Number).ToList();
         var control = request.Control;
@@ -256,6 +261,7 @@ public sealed class RestoreEngine
                     continue;
                 }
                 outcome.BroughtBack += found.Count;
+                outcome.RestoredCount += found.Count;
                 Progress?.Invoke(outcome.Snapshot());
                 foreach (var (path, _) in found)
                     Log?.Invoke($"[restore] {path}: brought back from revision #{revision.Number} ({when.ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture)})");
@@ -269,6 +275,11 @@ public sealed class RestoreEngine
             _log.Warning(ex, "Bringing back what revision {Revision} lacks failed", request.Revision);
             Log?.Invoke($"[restore] looking for what revision #{request.Revision} lacks stopped: {ex.Message}");
         }
+        var notBack = outcome.BringBackAsked - outcome.BroughtBack;
+        outcome.FailedCount += notBack;
+        if (notBack > 0 && outcome.TerminalStatus == RestoreTerminalStatus.Success)
+            outcome.TerminalStatus = RestoreTerminalStatus.Warning;
+        Progress?.Invoke(outcome.Snapshot());
     }
 
     /// <summary>Of the items a revision lacks (<paramref name="notRead"/>,
