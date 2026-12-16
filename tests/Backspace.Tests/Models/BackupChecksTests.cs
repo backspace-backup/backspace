@@ -99,6 +99,8 @@ public sealed class BackupChecksTests
         Assert.Equal("Restore check (all files)", once.Title);
         once.OnceOptions = new Backspace.Services.TestRestoreOptions(Full: false, SamplePercent: 10, MaximumSampleBytes: 0);
         Assert.Equal("Restore check (10% of files)", once.Title);
+        // Every file, no limit, is all files, also where only the saved fields travel.
+        Assert.Equal("Restore check (all files)", new BackupCheck { Kind = CheckKind.TestRestore, SamplePercent = 100, MaximumBytes = 0 }.Title);
     }
 
     [Fact]
