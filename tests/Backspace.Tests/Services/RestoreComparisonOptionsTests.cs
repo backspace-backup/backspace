@@ -42,6 +42,32 @@ public sealed class RestoreComparisonOptionsTests
         Assert.Contains("open in another program", compared.Detail);
     }
 
+    /// <summary>U411 (owner's Windows Server, 17 December 2026): crafty.sqlite-shm
+    /// kept the date it had on 10 December while SQLite changed it through a
+    /// memory mapping, so a check found it "differs from today's original".
+    /// A database's -shm that differs is not compared; one that matches is
+    /// OK; a file named -shm with no database beside it is compared as any
+    /// other, and a difference still fails.</summary>
+    [Fact]
+    public void A_sqlite_shared_memory_index_that_differs_is_not_compared()
+    {
+        using var ws = new TempWorkspace();
+        var source = ws.Sub("source"); var restored = ws.Sub("restored");
+        var stamp = new DateTime(2026, 12, 10, 4, 24, 55, DateTimeKind.Utc);
+        void Write(string root, string name, string text) { var p = Path.Combine(root, name); File.WriteAllText(p, text); File.SetLastWriteTimeUtc(p, stamp); }
+        Write(source, "crafty.sqlite", "pages"); Write(source, "crafty.sqlite-wal", "log");
+        Write(source, "crafty.sqlite-shm", "today"); Write(restored, "crafty.sqlite-shm", "saved");
+        var shm = BackupVerifier.VerifyOneFile(new("crafty.sqlite-shm", 5, stamp), source, restored, new());
+        Assert.Equal(FileVerifyStatus.OkNoCompare, shm.Status);
+        Assert.True(shm.NotCompared);
+        Assert.Contains("SQLite", shm.Detail);
+        Write(restored, "crafty.sqlite-shm", "today");
+        Assert.Equal(FileVerifyStatus.OK, BackupVerifier.VerifyOneFile(new("crafty.sqlite-shm", 5, stamp), source, restored, new()).Status);
+        // No database beside it: an ordinary file, and a difference fails.
+        Write(source, "notes-shm", "today"); Write(restored, "notes-shm", "saved");
+        Assert.Equal(FileVerifyStatus.BytesMismatch, BackupVerifier.VerifyOneFile(new("notes-shm", 5, stamp), source, restored, new()).Status);
+    }
+
     /// <summary>U363 (owner, Windows Server): crafty.sqlite, open in the
     /// program that uses it, made a full restore check with comparison fail.
     /// A file another program has open for writing but lets others read, as

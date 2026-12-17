@@ -1298,7 +1298,9 @@ comparison but doesn't establish which copy changed. An original that
 another program has open (a database, for example) is still read, as
 Explorer would copy it. An original that can't be compared is not a failure:
 it changed since the backup, is gone, or another program lets nobody read
-it. The check then ends with a warning that counts these files; a sample
+it. A SQLite database's -shm file that differs is not compared either: SQLite
+changes it in memory without changing its date, and rebuilds it from the
+database. The check then ends with a warning that counts these files; a sample
 picks other files instead where it can. The end of the check's log lists
 each file that failed, then each one that wasn't compared, with the date and
 size the backup recorded, today's original's date and size, the recovered
