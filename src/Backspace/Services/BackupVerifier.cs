@@ -1386,12 +1386,36 @@ public sealed class BackupVerifier
     /// file's date, so a -shm changed since the backup keeps the backup's date
     /// (on the server: 10 December for a file changed 39,021 times since).
     /// SQLite rebuilds it from the database when it opens it; its contents
-    /// say nothing about the backup.</summary>
+    /// say nothing about the backup. The name alone is not trusted: the file
+    /// must start as SQLite's index does (version 3007000, initialised), and
+    /// beside it the database must start with "SQLite format 3" or its log
+    /// with SQLite's WAL magic number.</summary>
     internal static bool IsSqliteSharedMemory(string path)
     {
-        if (!path.EndsWith("-shm", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!path.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) || path.Length <= 4) return false;
         var database = path[..^4];
-        return database.Length > 0 && (File.Exists(database) || File.Exists(database + "-wal"));
+        var index = Head(path, 136);
+        // The index header is in the computer's own byte order; every system
+        // Backspace runs on is little-endian.
+        if (index.Length < 136 || BitConverter.ToUInt32(index, 0) != 3007000 || index[12] != 1) return false;
+        var db = Head(database, 16);
+        if (db.Length == 16 && System.Text.Encoding.ASCII.GetString(db) == "SQLite format 3\0") return true;
+        var wal = Head(database + "-wal", 4);
+        return wal.Length == 4 && wal[0] == 0x37 && wal[1] == 0x7f && wal[2] == 0x06 && (wal[3] == 0x82 || wal[3] == 0x83);
+    }
+
+    /// <summary>A file's first bytes, read alongside the program using it;
+    /// empty when it is missing or can't be read.</summary>
+    private static byte[] Head(string path, int count)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new byte[count];
+            var read = stream.ReadAtLeast(buffer, count, throwOnEndOfStream: false);
+            return read == count ? buffer : buffer[..read];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Array.Empty<byte>(); }
     }
 
     /// <summary>An entry the backup holds as a device, a pipe or another

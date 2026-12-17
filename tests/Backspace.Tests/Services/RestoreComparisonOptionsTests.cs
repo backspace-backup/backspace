@@ -54,18 +54,30 @@ public sealed class RestoreComparisonOptionsTests
         using var ws = new TempWorkspace();
         var source = ws.Sub("source"); var restored = ws.Sub("restored");
         var stamp = new DateTime(2026, 12, 10, 4, 24, 55, DateTimeKind.Utc);
-        void Write(string root, string name, string text) { var p = Path.Combine(root, name); File.WriteAllText(p, text); File.SetLastWriteTimeUtc(p, stamp); }
-        Write(source, "crafty.sqlite", "pages"); Write(source, "crafty.sqlite-wal", "log");
-        Write(source, "crafty.sqlite-shm", "today"); Write(restored, "crafty.sqlite-shm", "saved");
-        var shm = BackupVerifier.VerifyOneFile(new("crafty.sqlite-shm", 5, stamp), source, restored, new());
+        void Write(string root, string name, byte[] bytes) { var p = Path.Combine(root, name); File.WriteAllBytes(p, bytes); File.SetLastWriteTimeUtc(p, stamp); }
+        // SQLite's index: version 3007000, initialised, then a change counter.
+        byte[] Index(uint changes) { var b = new byte[32768]; BitConverter.GetBytes(3007000u).CopyTo(b, 0); BitConverter.GetBytes(changes).CopyTo(b, 8); b[12] = 1; return b; }
+        var database = new byte[4096]; System.Text.Encoding.ASCII.GetBytes("SQLite format 3\0").CopyTo(database, 0);
+        Write(source, "crafty.sqlite", database);
+        Write(source, "crafty.sqlite-shm", Index(39021)); Write(restored, "crafty.sqlite-shm", Index(38000));
+        FileVerifyResult Check(string name) => BackupVerifier.VerifyOneFile(new(name, 32768, stamp), source, restored, new());
+        var shm = Check("crafty.sqlite-shm");
         Assert.Equal(FileVerifyStatus.OkNoCompare, shm.Status);
         Assert.True(shm.NotCompared);
         Assert.Contains("SQLite", shm.Detail);
-        Write(restored, "crafty.sqlite-shm", "today");
-        Assert.Equal(FileVerifyStatus.OK, BackupVerifier.VerifyOneFile(new("crafty.sqlite-shm", 5, stamp), source, restored, new()).Status);
-        // No database beside it: an ordinary file, and a difference fails.
-        Write(source, "notes-shm", "today"); Write(restored, "notes-shm", "saved");
-        Assert.Equal(FileVerifyStatus.BytesMismatch, BackupVerifier.VerifyOneFile(new("notes-shm", 5, stamp), source, restored, new()).Status);
+        // Only its log beside it (database elsewhere): SQLite's WAL magic number.
+        File.Delete(Path.Combine(source, "crafty.sqlite"));
+        Assert.Equal(FileVerifyStatus.BytesMismatch, Check("crafty.sqlite-shm").Status);
+        Write(source, "crafty.sqlite-wal", new byte[] { 0x37, 0x7f, 0x06, 0x82, 0, 0x2d, 0xe2, 0x18 });
+        Assert.Equal(FileVerifyStatus.OkNoCompare, Check("crafty.sqlite-shm").Status);
+        Write(restored, "crafty.sqlite-shm", Index(39021));
+        Assert.Equal(FileVerifyStatus.OK, Check("crafty.sqlite-shm").Status);
+        // Named like one but not SQLite's: compared, and a difference fails.
+        Write(source, "notes-shm", new byte[32768]); Write(restored, "notes-shm", Index(1));
+        Write(source, "notes", database);
+        Assert.Equal(FileVerifyStatus.BytesMismatch, Check("notes-shm").Status);
+        Write(source, "fake.sqlite", new byte[4096]); Write(source, "fake.sqlite-shm", Index(2)); Write(restored, "fake.sqlite-shm", Index(3));
+        Assert.Equal(FileVerifyStatus.BytesMismatch, Check("fake.sqlite-shm").Status);
     }
 
     /// <summary>U363 (owner, Windows Server): crafty.sqlite, open in the

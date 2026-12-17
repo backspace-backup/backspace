@@ -1,4 +1,8 @@
-## What's new in 1.19.1
+## What's new in 1.19.2
+
+- **A file is taken for SQLite's -shm index only by its contents.** 1.19.1 went by the name; now the file must start as SQLite's index does, and the database beside it as a SQLite database (or its log as SQLite's), before a difference is counted as not compared. Any other file ending in -shm is compared as before.
+
+### From 1.19.1
 
 - **A SQLite database's -shm file no longer fails a restore check.** SQLite changes this index in memory, which leaves the file's date as it was, so a check comparing with today's files took it for an unchanged file that differed (crafty.sqlite-shm on a Windows server, dated a week before it last changed). A -shm beside its database that differs is now counted as not compared, like any file changed since the backup.
 
