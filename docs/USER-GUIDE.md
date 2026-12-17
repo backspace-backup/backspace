@@ -120,7 +120,7 @@ Backspace works like Dropbox and other sync apps. It starts when you sign in
 and sits in the tray, and its schedules run while it does. You can turn this
 off in **Settings → Startup and tray**.
 
-The same place has **Restore an older version** in the right-click menu: in
+The same place has **Older versions** in the right-click menu (Explorer shows it with Backspace's icon): in
 Explorer on Windows, under Quick Actions in Finder on a Mac, and in GNOME
 Files (under Scripts), Dolphin, Nemo and Caja on Linux. Right-click a file or
 folder and Backspace lists its older versions, newest first: a file's versions
@@ -1045,6 +1045,16 @@ permissions may name accounts that don't exist there. A folder your account
 can't write to (Program Files, Windows, another account's folders) is said
 before anything starts; restore elsewhere instead.
 
+A link (a symbolic link, or on Windows a junction such as Documents\My Music)
+is backed up as a link, never as the files it leads to, like other backup
+programs do. Restored to its original place, it comes back as it was.
+Restored anywhere else, a link that leads outside the folder you restore to is
+left out, and the result names it: there it would lead to your current files,
+not the backup's, and deleting through it could change them. A link inside
+what you restore (a project's own links) is restored. On Windows, making a link
+takes administrator rights or Developer Mode; without them, the links are
+named and everything else is restored.
+
 A revision whose backup couldn't read some files or folders (another program
 had them open, access was denied) carries an orange mark beside its date, for
 example **Incomplete: 3 not saved**. Choose it, and a note below the list says
@@ -1331,8 +1341,8 @@ you, and impossible for Backspace to delete. Restoring your files keeps their
 saved permissions. If Windows still refuses to delete a temporary copy for
 two minutes, Backspace stops waiting and says where it was left; a file
 another program has open is waited for as long as it takes. Copies are
-removed after each batch of up to 4,096 files or 1 GiB (less when the disk
-has less than 6 GiB free); a larger file is handled alone. Each batch is one
+removed after each batch of up to 16,384 files or 4 GiB (less when the disk
+has less than 24 GiB free); a larger file is handled alone. Each batch is one
 run of the engine, which opens the destination again: on a cloud drive that
 alone takes 10 seconds or more. The next batch is downloaded while the one
 before it is compared, and several files of a batch are compared at once.

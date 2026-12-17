@@ -17,7 +17,7 @@ using Xunit;
 namespace Backspace.Tests.Scenarios.E2E;
 
 /// <summary>U373: a full restore check of many small files. Each restic run
-/// recovers up to 4,096 files, the next batch is recovered while the one
+/// recovers up to 4,096 files here (16,384 in the app since U408), the next batch is recovered while the one
 /// before it is compared, and the card's time left is the whole check's.
 /// An 80,910-file check on OneDrive restarted restic every 1,024 files and
 /// said "about 9s left" for an hour and a half.</summary>
@@ -64,6 +64,8 @@ public sealed class E79_RestoreCheckPace : BackupE2EBase
         ServiceLocator.Engine.LineWritten += Line;
         engine.RestoreStarted += Restic;
         ActiveRestoreSession? running = null;
+        var batchFiles = BackupVerifier.MaxFilesPerBatch;
+        BackupVerifier.MaxFilesPerBatch = 4096;
         try
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
@@ -110,6 +112,7 @@ public sealed class E79_RestoreCheckPace : BackupE2EBase
         }
         finally
         {
+            BackupVerifier.MaxFilesPerBatch = batchFiles;
             ServiceLocator.Engine.LineWritten -= Line; engine.RestoreStarted -= Restic;
             // A failed assertion must not leave the check running into the next scenario.
             if (running is { IsRunning: true })

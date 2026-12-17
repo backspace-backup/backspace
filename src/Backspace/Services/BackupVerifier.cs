@@ -931,13 +931,22 @@ public sealed class BackupVerifier
     /// small repository, U373), so 128 per call made a 5,209-file sample take
     /// about 35 minutes (U183), and 1,024 per call kept an 80,000-file check
     /// on OneDrive restarting restic every minute (U373). The patterns go in
-    /// an include file, so a longer list costs no command-line length; restic
-    /// compares each entry it reads with every pattern, so a much longer list
-    /// costs seconds of its own.</summary>
-    internal const int MaxFilesPerBatch = 4096;
+    /// an include file, so a longer list costs no command-line length, and
+    /// Backspace's restic looks each one up rather than comparing every item
+    /// with it (patch 0011), so a longer list costs nothing of its own. The
+    /// Windows Server check of 16 December 2026 spent 44 of its 64 minutes in
+    /// 22 batches of 4,096 small files, about two minutes each, mostly
+    /// restic starting and walking the revision again (U408): the batch's
+    /// bytes (at most 1 GiB) now end most batches. A test sets a smaller
+    /// number to see batches overlap with fewer files.</summary>
+    internal static int MaxFilesPerBatch = 16384;
 
-    /// <summary>The most a batch recovers at once (U373; was 256 MiB).</summary>
-    internal const long MaxBatchBytes = 1L << 30;
+    /// <summary>The most a batch recovers at once (U373; was 256 MiB, then
+    /// 1 GiB). Each restic run of the server's check spent about 20 s
+    /// starting before downloading its 1 GiB (U408), 27 runs for 22 GB of
+    /// large files; with room for them, batches of 4 GiB start a quarter as
+    /// many. Less free space still means smaller batches.</summary>
+    internal const long MaxBatchBytes = 4L << 30;
 
     /// <summary>A batch's bytes for this much free space: a batch can hold two
     /// copies while it is published, beside the batch being compared.</summary>

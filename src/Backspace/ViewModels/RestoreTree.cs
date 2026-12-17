@@ -398,7 +398,8 @@ public sealed partial class RestoreTreeRow : ObservableObject
     public Avalonia.Media.FontWeight NameWeight => IsHit ? Avalonia.Media.FontWeight.SemiBold : Avalonia.Media.FontWeight.Normal;
     /// <summary>A result opens the whole tree on it, with what is beside it.</summary>
     public bool CanReveal => IsHit && IsInRevision;
-    public double IndentWidth => Depth * 20;
+    /// <summary>16 per level, as the sources picker's tree (U406).</summary>
+    public double IndentWidth => Depth * 16;
     public bool CanExpand => IsFolder && !IsMissing;
 
     [ObservableProperty] private bool _isExpanded;

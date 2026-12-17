@@ -232,6 +232,53 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         Assert.Empty(Directory.GetDirectories(target, ".backspace-restore-*"));
     }
 
+    /// <summary>U407 (owner, 17 December 2026: a restored link must never
+    /// lead to the original folder). Restored somewhere else, a link to a
+    /// place outside the folder restored to is left out and named; a link
+    /// inside it (a project's relative link) is restored. Restored to the
+    /// original place, a link comes back as it was.</summary>
+    [Fact]
+    public async Task A_link_leading_outside_is_left_out_of_a_restore_elsewhere_and_kept_in_place()
+    {
+        string? outside = null;
+        var made = true;
+        await using var rig = new ResticRig("restore-links", source =>
+        {
+            Files(source);
+            outside = Path.Combine(Path.GetDirectoryName(source)!, "elsewhere");
+            Directory.CreateDirectory(outside);
+            File.WriteAllText(Path.Combine(outside, "today.txt"), "today's file");
+            Directory.CreateDirectory(Path.Combine(source, "project", "lib"));
+            File.WriteAllText(Path.Combine(source, "project", "lib", "code.txt"), "code");
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(source, "project", "current"), "lib");
+                Directory.CreateSymbolicLink(Path.Combine(source, "My Music"), outside);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { made = false; }
+        });
+        // Windows makes links only for administrators or in Developer Mode;
+        // GitHub's runners, Linux and macOS make them.
+        if (!made) return;
+        await rig.BackUpAsync();
+        var target = rig.Workspace.Sub("target");
+        var result = await Restore(rig, target, [""]);
+        Assert.Equal(RestoreTerminalStatus.Warning, result.Status);
+        Assert.Contains("My Music", result.ErrorMessage);
+        Assert.Contains(outside!, result.ErrorMessage);
+        Assert.False(File.Exists(Path.Combine(target, "My Music")) || Directory.Exists(Path.Combine(target, "My Music")));
+        Assert.Equal("lib", new DirectoryInfo(Path.Combine(target, "project", "current")).LinkTarget);
+        Assert.Equal("code", File.ReadAllText(Path.Combine(target, "project", "current", "code.txt")));
+        Assert.Equal("today's file", File.ReadAllText(Path.Combine(outside!, "today.txt")));
+
+        // To the original place: the link comes back as it was.
+        Directory.Delete(Path.Combine(rig.Source, "My Music"));
+        var inPlace = await Restore(rig, rig.Source, ["/My Music"]);
+        Assert.True(inPlace.Status == RestoreTerminalStatus.Success, inPlace.ErrorMessage);
+        Assert.Equal(outside, new DirectoryInfo(Path.Combine(rig.Source, "My Music")).LinkTarget);
+        Assert.Equal("today's file", File.ReadAllText(Path.Combine(outside!, "today.txt")));
+    }
+
     [Fact]
     public async Task A_whole_source_restore_brings_back_every_file_and_empty_folder()
     {

@@ -59,7 +59,7 @@ public sealed class UnixShellIntegrationTests
 
             var dolphin = File.ReadAllText(UnixShellIntegration.DolphinMenu);
             Assert.Contains("Exec=\"" + exe + "\" --restore-prompt %f", dolphin);
-            Assert.Contains("Name=Restore an older version (Backspace)", dolphin);
+            Assert.Contains("Name=Older versions", dolphin);
             Assert.Contains("Exec=\"" + exe + "\" --restore-prompt %F", File.ReadAllText(UnixShellIntegration.NemoAction));
             Assert.Equal("\"a\\$b\\\"c\"", UnixShellIntegration.DesktopQuote("a$b\"c"));
 
@@ -107,9 +107,9 @@ public sealed class UnixShellIntegrationTests
             var exe = OperatingSystem.IsWindows() ? "/Applications/Bob's Apps/Backspace.app/Contents/MacOS/Backspace" : StandIn(ws).Executable;
             UnixShellIntegration.Install(exe, mac: true);
             var contents = Path.Combine(UnixShellIntegration.MacWorkflow, "Contents");
-            Assert.EndsWith(Path.Combine("Library", "Services", "Restore an older version (Backspace).workflow"), UnixShellIntegration.MacWorkflow);
+            Assert.EndsWith(Path.Combine("Library", "Services", "Older versions.workflow"), UnixShellIntegration.MacWorkflow);
             var info = File.ReadAllText(Path.Combine(contents, "Info.plist"));
-            Assert.Contains("<string>Restore an older version (Backspace)</string>", info);
+            Assert.Contains("<string>Older versions</string>", info);
             Assert.Contains("<string>public.item</string>", info);
             var document = File.ReadAllText(Path.Combine(contents, "document.wflow"));
             Assert.Contains("com.apple.Automator.servicesMenu", document);
@@ -152,9 +152,9 @@ public sealed class UnixShellIntegrationTests
             System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("fr");
             UnixShellIntegration.Install(exe, mac);
             var french = UnixShellIntegration.Entries(mac);
-            Assert.Contains(french, e => e.Contains("Restaurer une version antérieure (Backspace)", StringComparison.Ordinal));
-            if (mac) Assert.Contains("<string>Restaurer une version antérieure (Backspace)</string>", File.ReadAllText(Path.Combine(UnixShellIntegration.MacWorkflow, "Contents", "Info.plist")));
-            else Assert.Contains("Name=Restaurer une version antérieure (Backspace)", File.ReadAllText(UnixShellIntegration.DolphinMenu));
+            Assert.Contains(french, e => e.Contains("Versions antérieures", StringComparison.Ordinal));
+            if (mac) Assert.Contains("<string>Versions antérieures</string>", File.ReadAllText(Path.Combine(UnixShellIntegration.MacWorkflow, "Contents", "Info.plist")));
+            else Assert.Contains("Name=Versions antérieures", File.ReadAllText(UnixShellIntegration.DolphinMenu));
 
             System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
             Assert.True(UnixShellIntegration.IsInstalled(mac)); // Found under its French name.
@@ -164,14 +164,55 @@ public sealed class UnixShellIntegrationTests
             Assert.True(UnixShellIntegration.Relabel(exe, mac));
             foreach (var e in UnixShellIntegration.Entries(mac)) Assert.True(File.Exists(e) || Directory.Exists(e), e);
             foreach (var e in french.Except(UnixShellIntegration.Entries(mac))) Assert.False(File.Exists(e) || Directory.Exists(e), e);
-            Assert.EndsWith("Restore an older version (Backspace)" + (mac ? ".workflow" : ""), UnixShellIntegration.Entries(mac)[0]);
-            if (!mac) Assert.Contains("Name=Restore an older version (Backspace)", File.ReadAllText(UnixShellIntegration.NemoAction));
+            Assert.EndsWith("Older versions" + (mac ? ".workflow" : ""), UnixShellIntegration.Entries(mac)[0]);
+            if (!mac) Assert.Contains("Name=Older versions", File.ReadAllText(UnixShellIntegration.NemoAction));
             Assert.False(UnixShellIntegration.Relabel(exe, mac)); // Already so.
 
             // Removing finds every language's entry.
             System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("de");
             Assert.True(UnixShellIntegration.Uninstall(mac));
-            Assert.Empty(Directory.EnumerateFileSystemEntries(UnixShellIntegration.Home, "*", SearchOption.AllDirectories).Select(p => Path.GetRelativePath(UnixShellIntegration.Home, p)).Where(p => p.Contains("Backspace") || p.Contains("backspace-restore")));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(UnixShellIntegration.Home, "*", SearchOption.AllDirectories).Select(p => Path.GetRelativePath(UnixShellIntegration.Home, p)).Where(p => p.Contains("versions", StringComparison.OrdinalIgnoreCase) || p.Contains("Backspace") || p.Contains("backspace-restore")));
+        }
+        finally
+        {
+            UnixShellIntegration.Home = saved;
+            System.Globalization.CultureInfo.CurrentUICulture = culture;
+        }
+    }
+    /// <summary>U410: 1.18.1 named the entry "... (Backspace)"; an update
+    /// replaces it with the short name. A script of the person's own that
+    /// happens to have the short name is neither counted nor removed.</summary>
+    [Fact]
+    public void Entries_named_by_1_18_1_are_replaced_and_a_persons_own_script_is_left()
+    {
+        using var ws = new TempWorkspace("shell-earlier-name");
+        var saved = UnixShellIntegration.Home;
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            UnixShellIntegration.Home = Path.Combine(ws.Root, "home");
+            const string exe = "/opt/Backspace/Backspace";
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
+            var scripts = Path.GetDirectoryName(UnixShellIntegration.NautilusScript)!;
+            Directory.CreateDirectory(scripts);
+            var earlier = Path.Combine(scripts, "Restore an older version (Backspace)");
+            File.WriteAllText(earlier, "#!/bin/sh\n'" + exe + "' --restore-prompt \"$1\"\n");
+
+            Assert.True(UnixShellIntegration.IsInstalled(false));
+            Assert.True(UnixShellIntegration.Relabel(exe, false));
+            Assert.False(File.Exists(earlier));
+            Assert.True(File.Exists(UnixShellIntegration.NautilusScript));
+            Assert.EndsWith("Older versions", UnixShellIntegration.NautilusScript);
+
+            // The person's own "Older versions" script in Caja's folder.
+            Assert.True(UnixShellIntegration.Uninstall(false));
+            var own = UnixShellIntegration.CajaScript;
+            Directory.CreateDirectory(Path.GetDirectoryName(own)!);
+            File.WriteAllText(own, "#!/bin/sh\nmy-own-tool \"$@\"\n");
+            Assert.False(UnixShellIntegration.IsInstalled(false));
+            Assert.False(UnixShellIntegration.Relabel(exe, false));
+            Assert.True(UnixShellIntegration.Uninstall(false));
+            Assert.Equal("#!/bin/sh\nmy-own-tool \"$@\"\n", File.ReadAllText(own));
         }
         finally
         {

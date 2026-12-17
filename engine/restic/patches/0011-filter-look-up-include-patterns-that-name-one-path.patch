@@ -1,4 +1,4 @@
-From 862092946f30c3ab19762860796b5bd3f2d621ca Mon Sep 17 00:00:00 2001
+From f47b34ddc7cd703821e9dcd44421addffc5ef6e9 Mon Sep 17 00:00:00 2001
 From: Backspace <noreply@backspace.invalid>
 Date: Wed, 16 Dec 2026 09:16:15 -1000
 Subject: [PATCH] filter: look up include patterns that name one path
@@ -8,18 +8,21 @@ include pattern without wildcards. restic matched every item it walks
 against every such pattern, so choosing a hundred thousand files took
 hours. Such patterns are now kept in a set: an item is looked up, with
 each folder above it, so the cost depends on the depth of the path and
-not on the number of patterns. Other patterns are matched as before; with
-a negated pattern nothing changes, as the order of the patterns matters.
+not on the number of patterns. A name containing *, ? or [ is written
+with classes of one character, such as [*], which match only that
+character: such a pattern names one path too. Other patterns are matched
+as before; with a negated pattern nothing changes, as the order of the
+patterns matters.
 ---
- internal/filter/include.go    |  19 ++++++-
- internal/filter/paths.go      |  78 ++++++++++++++++++++++++++
- internal/filter/paths_test.go | 101 ++++++++++++++++++++++++++++++++++
- 3 files changed, 195 insertions(+), 3 deletions(-)
+ internal/filter/include.go    |  19 ++++-
+ internal/filter/paths.go      | 116 +++++++++++++++++++++++++++++
+ internal/filter/paths_test.go | 134 ++++++++++++++++++++++++++++++++++
+ 3 files changed, 266 insertions(+), 3 deletions(-)
  create mode 100644 internal/filter/paths.go
  create mode 100644 internal/filter/paths_test.go
 
 diff --git a/internal/filter/include.go b/internal/filter/include.go
-index 56c4d7258..6a2c6bad2 100644
+index 56c4d72..6a2c6ba 100644
 --- a/internal/filter/include.go
 +++ b/internal/filter/include.go
 @@ -78,14 +78,27 @@ func (opts IncludePatternOptions) CollectPatterns(warnf func(msg string, args ..
@@ -55,13 +58,16 @@ index 56c4d7258..6a2c6bad2 100644
  
 diff --git a/internal/filter/paths.go b/internal/filter/paths.go
 new file mode 100644
-index 000000000..eb8ba1510
+index 0000000..bbf20d6
 --- /dev/null
 +++ b/internal/filter/paths.go
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,116 @@
 +package filter
 +
-+import "strings"
++import (
++	"strings"
++	"unicode/utf8"
++)
 +
 +// pathSet holds the absolute patterns without wildcards, such as a list of
 +// the files and folders chosen for a restore. Matching such a pattern is
@@ -75,17 +81,51 @@ index 000000000..eb8ba1510
 +}
 +
 +// isPath reports whether the pattern names one path: absolute, not negated,
-+// without "**" and without wildcards.
++// without "**" and without wildcards. A class of one character, such as
++// "[*]" or "[[]", matches only that character: it is how a name containing
++// a wildcard character is written, so such a name is a path too.
 +func (pattern Pattern) isPath() bool {
 +	if pattern.isNegated || len(pattern.parts) == 0 || pattern.parts[0].pattern != "/" {
 +		return false
 +	}
 +	for _, part := range pattern.parts {
-+		if !part.isSimple || part.pattern == "" {
++		if _, ok := part.literal(); !ok {
 +			return false
 +		}
 +	}
 +	return true
++}
++
++// literal returns the name a part matches when it matches only one: a
++// simple part, or one whose wildcards are all classes of one character.
++// Anything else, a backslash included (an escape except on Windows), is
++// left to filepath.Match.
++func (part patternPart) literal() (string, bool) {
++	if part.pattern == "" {
++		return "", false
++	}
++	if part.isSimple {
++		return part.pattern, true
++	}
++	var name strings.Builder
++	for i := 0; i < len(part.pattern); i++ {
++		switch c := part.pattern[i]; c {
++		case '*', '?', '\\':
++			return "", false
++		case '[':
++			r, size := utf8.DecodeRuneInString(part.pattern[i+1:])
++			end := i + 1 + size
++			if size == 0 || r == utf8.RuneError || r == '^' || r == '-' || r == ']' || r == '\\' ||
++				end >= len(part.pattern) || part.pattern[end] != ']' {
++				return "", false
++			}
++			name.WriteRune(r)
++			i = end
++		default:
++			name.WriteByte(c)
++		}
++	}
++	return name.String(), true
 +}
 +
 +// splitPaths returns a pathSet of the patterns that name one path and the
@@ -110,7 +150,8 @@ index 000000000..eb8ba1510
 +				set.parents[key.String()] = struct{}{}
 +				key.WriteByte(0)
 +			}
-+			key.WriteString(part.pattern)
++			name, _ := part.literal()
++			key.WriteString(name)
 +		}
 +		set.paths[key.String()] = struct{}{}
 +	}
@@ -139,10 +180,10 @@ index 000000000..eb8ba1510
 +}
 diff --git a/internal/filter/paths_test.go b/internal/filter/paths_test.go
 new file mode 100644
-index 000000000..5b8f9dc00
+index 0000000..1c48347
 --- /dev/null
 +++ b/internal/filter/paths_test.go
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,134 @@
 +package filter
 +
 +import (
@@ -216,9 +257,10 @@ index 000000000..5b8f9dc00
 +	}
 +}
 +
-+// Wildcards, "**" and relative patterns are not paths.
++// Wildcards, "**", classes of more than one character and relative
++// patterns are not paths.
 +func TestPathSetOnlyTakesPaths(t *testing.T) {
-+	for _, pattern := range []string{"/a/*", "/a/[*]", "/a/b?", "/a/**/b", "a/b", "b"} {
++	for _, pattern := range []string{"/a/*", "/a/[ab]", "/a/[^a]", "/a/[a-c]", "/a/[*", "/a/b?", "/a/b\\*", "/a/**/b", "a/b", "b"} {
 +		if set, _ := splitPaths(ParsePatterns([]string{pattern})); set != nil {
 +			t.Errorf("%v is not a path", pattern)
 +		}
@@ -242,6 +284,38 @@ index 000000000..5b8f9dc00
 +	}
 +	if matched, child := include("/data/folder7"); matched || !child {
 +		t.Fatalf("/data/folder7: want false true, got %v %v", matched, child)
++	}
++}
++
++// A name containing *, ? or [ is written with classes of one character, as
++// Backspace writes it: such a pattern is a path, and is answered as
++// restic's own matching answers it.
++func TestPathSetTakesNamesWrittenWithClasses(t *testing.T) {
++	patterns := []string{"/a/[[]1].txt", "/a/x[*]y", "/a/q[?]", "/a/sp[ ]", "/a/é[é]", "/b/[[]draft]/c"}
++	parsed := ParsePatterns(patterns)
++	set, rest := splitPaths(parsed)
++	if set == nil || len(rest) != 0 {
++		t.Fatalf("want every pattern taken as a path, got %v and %d left", set, len(rest))
++	}
++	include := IncludeByPattern(patterns, func(msg string, args ...any) { t.Fatalf(msg, args...) })
++	for _, path := range []string{
++		"/a", "/a/[1].txt", "/a/1].txt", "/a/x*y", "/a/xzy", "/a/q?", "/a/qz", "/a/sp ", "/a/sp",
++		"/a/éé", "/a/éx", "/b", "/b/[draft]", "/b/[draft]/c", "/b/[draft]/c/d", "/b/d", "/b/[draft]/x",
++	} {
++		wantMatched, wantChild, err := ListWithChild(parsed, path)
++		if err != nil {
++			t.Fatal(err)
++		}
++		matched, child := include(path)
++		if matched != wantMatched || child != wantChild {
++			t.Errorf("%v: want %v %v, got %v %v", path, wantMatched, wantChild, matched, child)
++		}
++	}
++	if matched, _ := include("/a/x*y"); !matched {
++		t.Error("/a/x*y is named")
++	}
++	if matched, _ := include("/a/xzy"); matched {
++		t.Error("/a/xzy is not named")
 +	}
 +}
 -- 

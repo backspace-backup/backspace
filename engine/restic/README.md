@@ -207,11 +207,32 @@ on how many were chosen; other patterns are matched as before, and with a
 negated pattern nothing changes (their order matters). Its tests compare the
 answers with restic's own matching for paths among other patterns, check that
 wildcards, `**`, relative and negated patterns are left to it, and look up
-200,000 paths against 100,000 patterns. Not proposed upstream yet.
+200,000 paths against 100,000 patterns. Since 0.19.1-backspace.18 a name
+containing `*`, `?` or `[` is a path too: Backspace writes each such
+character as a class of one character (`[*]`, `[?]`, `[[]`), which matches
+only that character, so the pattern still names one path and is looked up
+(before, it was matched against every item like a wildcard pattern). Its
+test compares such names with restic's own matching. Not proposed upstream
+yet.
+
+`0012-walker-load-the-trees-of-a-folders-folders-in-parallel.patch` makes
+listing a snapshot about twice as fast (U405, 17 December 2026). `ls`,
+`find`, `dump` and `stats` walk a snapshot in one goroutine, and loading and
+decoding its trees one at a time took most of that time (a CPU profile of
+`ls --json`: about 40 % decoding trees, 13 % loading them); with a cold cache
+each tree is also a download in turn, which is how opening a revision of the
+owner's 868,000-item local_c took 50 s, and 5 minutes once. When the walk enters a tree,
+the trees of its folders are now loaded and decoded ahead of it, a few at a
+time (twice the processors, at least 4). The walk visits the same nodes in
+the same order and reports the same errors; it already loaded each of these
+trees before asking whether to enter it, so nothing more is read. Measured on
+a local repository of 200,000 files: `ls --json` 3.9 s instead of 7.4 s, the
+same output byte for byte. Its tests are restic's walker, dump, ls and find
+tests. Not proposed upstream yet.
 
 ## When to remove it
 
-When a restic release contains all eleven changes (or, for 0004, an option to
+When a restic release contains all twelve changes (or, for 0004, an option to
 restore without the saved security descriptors; for 0005, a way to back up a
 snapshot under the original paths; for 0006, restore progress that reports
 downloaded bytes; for 0007, names Windows rewrites kept as written; for 0008,
@@ -219,7 +240,8 @@ distinct exit codes for a lost lock and an init over a repository, the
 system's error code and the exit error as JSON without `--json`; for 0009,
 the lock of an ended Windows process treated as stale; for 0010, snapshots
 that record the errors of their backup; for 0011, include patterns naming
-many paths matched without comparing each with every item): set `restic` to that release, delete
+many paths matched without comparing each with every item; for 0012, a
+walk that loads trees in parallel): set `restic` to that release, delete
 `resticBackspace` and the patches, and every system uses the official release
 again. Until then, a restic upgrade means rebasing the patches onto the new
 tag, running the filter, fs and archiver tests, building a new

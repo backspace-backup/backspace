@@ -9958,6 +9958,6 @@
     <value>Alles wurde wiederhergestellt außer Verknüpfungen, die nicht erstellt werden konnten: {0}.</value>
   </data>
   <data name="Code_ShellIntegration_MenuEntry" xml:space="preserve">
-    <value>Ältere Version wiederherstellen (Backspace)</value>
+    <value>Ältere Versionen</value>
   </data>
 </root>
