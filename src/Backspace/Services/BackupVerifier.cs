@@ -1367,6 +1367,9 @@ public sealed class BackupVerifier
         if (srcFi.LastWriteTimeUtc != previousWrite || srcFi.Length != previousLength)
             return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
                 "Today's original changed while it was being compared, so the comparison tells nothing.") { IsMidFlightDirty = true, NotCompared = true };
+        if (!matches && IsSqliteSharedMemory(sourcePath))
+            return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
+                "SQLite's shared-memory index (-shm), which SQLite changes in memory without changing the file's date, and rebuilds from its database: it changed since the backup, so it was not compared.") { NotCompared = true };
         return matches
             ? new FileVerifyResult(
                 snapshot.Path, snapshot.SizeBytes, restoredFi.Length,
@@ -1375,6 +1378,20 @@ public sealed class BackupVerifier
                 snapshot.Path, snapshot.SizeBytes, restoredFi.Length,
                 FileVerifyStatus.BytesMismatch,
                 "Recovered contents differ from today's original. The comparison failed; this alone does not show which copy changed.");
+    }
+
+    /// <summary>A SQLite database's shared-memory index, NAME-shm beside its
+    /// database NAME or its log NAME-wal (U411, the server's crafty.sqlite-shm).
+    /// SQLite writes it through a memory mapping, which does not change the
+    /// file's date, so a -shm changed since the backup keeps the backup's date
+    /// (on the server: 10 December for a file changed 39,021 times since).
+    /// SQLite rebuilds it from the database when it opens it; its contents
+    /// say nothing about the backup.</summary>
+    internal static bool IsSqliteSharedMemory(string path)
+    {
+        if (!path.EndsWith("-shm", StringComparison.OrdinalIgnoreCase)) return false;
+        var database = path[..^4];
+        return database.Length > 0 && (File.Exists(database) || File.Exists(database + "-wal"));
     }
 
     /// <summary>An entry the backup holds as a device, a pipe or another

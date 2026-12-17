@@ -1,4 +1,9 @@
-## What's new in 1.19.0
+## What's new in 1.19.1
+
+- **A SQLite database's -shm file no longer fails a restore check.** SQLite changes this index in memory, which leaves the file's date as it was, so a check comparing with today's files took it for an unchanged file that differed (crafty.sqlite-shm on a Windows server, dated a week before it last changed). A -shm beside its database that differs is now counted as not compared, like any file changed since the backup.
+
+### From 1.19.0
+
 
 - **Opening a revision is about twice as fast.** Backspace's backup engine (restic 0.19.1-backspace.18) reads a revision's folders several at a time instead of one after another, so the tree of files, search and a mounted revision show sooner; on a cloud destination, folders not read before are also downloaded several at a time. A revision of 200,000 files is listed in 3.9 seconds instead of 7.4.
 - **Names with `*`, `?` or `[` are restored as quickly as any other.** Chosen one by one, such a file was compared with every file of the revision; it is now looked up like the others.
