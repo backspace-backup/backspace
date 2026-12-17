@@ -196,6 +196,16 @@ public sealed partial class ResticEngine
                     Announce(LogSection.Line(backup.Name, "cleanup", destination.Name), lineSink);
                     var prune = NeedsPrune(previousUnfinished, MaintenanceRecords.LastFullPrune(repoId, ct), DateTime.UtcNow);
                     (var result, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune).ConfigureAwait(false);
+                    // A brief network or cloud-service error is tried again
+                    // after a wait (U414: Google Drive answered 500 while the
+                    // computer's network dropped); anything else is said at once.
+                    for (var retry = 0; retry < CleanupRetryDelays.Length && CleanupMayPassLater(result); retry++)
+                    {
+                        Announce($"[backspace] The cleanup could not reach {destination.Name} ({FirstLine(result.DisplayMessage)}). "
+                            + $"Trying again in {HumanFormat.Duration(CleanupRetryDelays[retry])} ({retry + 1} of {CleanupRetryDelays.Length}).", lineSink);
+                        await Task.Delay(CleanupRetryDelays[retry], ct).ConfigureAwait(false);
+                        (result, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune).ConfigureAwait(false);
+                    }
                     if (result.Status is TerminalStatus.Success || cleanup != default) Announce(cleanup.Recap(), lineSink);
                     if (result.Status is not TerminalStatus.Success)
                     {
@@ -1003,6 +1013,27 @@ public sealed partial class ResticEngine
 
     /// <summary>A maintenance command's end; how restic ended in numbers
     /// when it failed (U387).</summary>
+    /// <summary>Waits before trying a cleanup again after a brief network or
+    /// cloud-service error (U414), about 12 minutes in all.</summary>
+    internal static TimeSpan[] CleanupRetryDelays = [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10)];
+
+    /// <summary>A cleanup that failed because the destination could not be
+    /// reached, was busy or answered with its own error, or because restic lost
+    /// its lock: worth trying again. A wrong password, a missing repository, a
+    /// lock held by another program or a full disk are not.</summary>
+    private static bool CleanupMayPassLater(DirectOutcome result) =>
+        result.Status == TerminalStatus.Error
+        && (result.LockLost || EngineErrorClassifier.Classify(result.DisplayMessage, result.ExitCode, result.SystemError)
+            is EngineErrorClassifier.Verdict.Tolerable || EngineErrorClassifier.SaysServerBusy(result.DisplayMessage));
+
+    private static string FirstLine(string text)
+    {
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // restic's last line says why it stopped ("Fatal: ...").
+        var line = lines.LastOrDefault(l => l.StartsWith("Fatal:", StringComparison.Ordinal)) ?? lines.FirstOrDefault() ?? "";
+        return line.Length > 200 ? line[..200] + "…" : line;
+    }
+
     private sealed record DirectOutcome(string Status, string DisplayMessage, int? ExitCode = null, int? SystemError = null, bool LockLost = false);
 
     /// <summary>A maintenance command's result.</summary>
