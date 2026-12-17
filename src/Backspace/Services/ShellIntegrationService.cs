@@ -4,7 +4,7 @@ using Backspace.Services.Platform;
 namespace Backspace.Services;
 
 /// <summary>
-/// "Restore an older version (Backspace)" in the file manager's right-click
+/// "Older versions" in the file manager's right-click
 /// menu. Windows: a verb under HKCU for Explorer. macOS: a Finder Quick
 /// Action; Linux: GNOME Files, Dolphin, Nemo and Caja entries (U336,
 /// <see cref="Platform.Unix.UnixShellIntegration"/>). All per-user, no

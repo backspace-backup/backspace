@@ -8,7 +8,7 @@ using System.Text;
 namespace Backspace.Services.Platform.Unix;
 
 /// <summary>
-/// "Restore an older version (Backspace)" in the file manager's right-click
+/// "Older versions" in the file manager's right-click
 /// menu on macOS and Linux (U336; owner, 7 December 2026: "Address ALL the
 /// gaps"). As on Windows, the entry starts Backspace with
 /// <c>--restore-prompt &lt;path&gt;</c>, which a running Backspace receives
@@ -37,7 +37,19 @@ internal static class UnixShellIntegration
     /// entries written in another language are found and replaced.</summary>
     internal static IEnumerable<string> Labels => Backspace.Localization.Tr.Languages
         .Select(l => Backspace.Localization.Tr.In(LabelKey, System.Globalization.CultureInfo.GetCultureInfo(l.Code)))
-        .Append(Label).Distinct(StringComparer.Ordinal);
+        .Append(Label).Concat(EarlierLabels).Distinct(StringComparer.Ordinal);
+
+    /// <summary>The names 1.18.1 and earlier gave the entry, so an update
+    /// replaces it (U410: the name no longer ends with "(Backspace)").</summary>
+    private static readonly string[] EarlierLabels =
+    [
+        "Restore an older version (Backspace)",
+        "Restaurer une version antérieure (Backspace)",
+        "Ältere Version wiederherstellen (Backspace)",
+        "Restaurar una versión anterior (Backspace)",
+        "Ripristina una versione precedente (Backspace)",
+        "Restaurar uma versão anterior (Backspace)",
+    ];
 
     /// <summary>The home folder; tests point it at a folder of their own.</summary>
     internal static string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -64,8 +76,23 @@ internal static class UnixShellIntegration
     internal static bool IsInstalled(bool? mac = null)
     {
         foreach (var entry in AllEntries(mac ?? OperatingSystem.IsMacOS()))
-            if (File.Exists(entry) || Directory.Exists(entry)) return true;
+            if (IsBackspaces(entry)) return true;
         return false;
+    }
+
+    /// <summary>True when the entry is there and was written by Backspace:
+    /// its command asks for --restore-prompt. The names are ordinary words
+    /// now, so a script of the person's own with the same name is left
+    /// alone.</summary>
+    internal static bool IsBackspaces(string entry)
+    {
+        try
+        {
+            var file = Directory.Exists(entry) ? Path.Combine(entry, "Contents", "document.wflow") : entry;
+            return File.Exists(file) && File.ReadAllText(file).Contains("--restore-prompt", StringComparison.Ordinal);
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>Writes the entries for <paramref name="executable"/>.</summary>
@@ -90,6 +117,7 @@ internal static class UnixShellIntegration
     {
         foreach (var entry in AllEntries(mac ?? OperatingSystem.IsMacOS()))
         {
+            if (!IsBackspaces(entry)) continue;
             if (Directory.Exists(entry)) Directory.Delete(entry, recursive: true);
             else if (File.Exists(entry)) File.Delete(entry);
         }
@@ -104,7 +132,7 @@ internal static class UnixShellIntegration
         var onMac = mac ?? OperatingSystem.IsMacOS();
         if (!IsInstalled(onMac)) return false;
         var current = Entries(onMac);
-        var present = AllEntries(onMac).Where(e => File.Exists(e) || Directory.Exists(e)).ToList();
+        var present = AllEntries(onMac).Where(IsBackspaces).ToList();
         if (present.Count == current.Count && present.All(current.Contains)
             && (onMac || File.ReadAllText(DolphinMenu).Contains("Name=" + Label + "\n", StringComparison.Ordinal))) return false;
         var mine = present.Any(e => Directory.Exists(e)

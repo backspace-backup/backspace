@@ -990,6 +990,11 @@ public sealed partial class ResticEngine : IBackupEngine
                 }
                 foreach (var directory in directoryDestinations) { ct.ThrowIfCancellationRequested(); publication.CreateDirectory(directory); }
                 var skipped = 0;
+                // Restored somewhere else, a link to a place outside what was
+                // restored would lead to today's files, not the backup's
+                // (owner, 17 December 2026, U407): it is left out and named.
+                var elsewhere = !SamePlace(targetPath, sourcePath);
+                var linksLeftOut = new List<string>();
                 for (var outputIndex = 0; outputIndex < output.Length; outputIndex++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -998,6 +1003,11 @@ public sealed partial class ResticEngine : IBackupEngine
                     if (!overwrite && (File.Exists(destinationPath) || Directory.Exists(destinationPath)))
                     {
                         skipped++;
+                        continue;
+                    }
+                    if (elsewhere && LeadsOutside(path, destinationPath, targetPath) is { } leadsTo)
+                    {
+                        linksLeftOut.Add(OutputRelative(path).Replace('/', Path.DirectorySeparatorChar) + " → " + leadsTo);
                         continue;
                     }
                     var attributes = File.GetAttributes(path);
@@ -1011,6 +1021,12 @@ public sealed partial class ResticEngine : IBackupEngine
                 {
                     status = RestoreTerminalStatus.Warning;
                     error = $"Restored {restored} file(s). Left {skipped} existing item(s) unchanged because replacing existing files is turned off.";
+                }
+                if (linksLeftOut.Count > 0)
+                {
+                    if (status == RestoreTerminalStatus.Success) status = RestoreTerminalStatus.Warning;
+                    error = (error is null ? "" : error + " ") + LinksLeftOutMessage(linksLeftOut);
+                    total -= Math.Min(total, linksLeftOut.Count);
                 }
                 if (status == RestoreTerminalStatus.Success && (errors > 0 || restored < total))
                 {
@@ -1150,6 +1166,47 @@ public sealed partial class ResticEngine : IBackupEngine
             catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { }
         }
         return links;
+    }
+
+    /// <summary>Whether two folders are the same place: a restore to where
+    /// the files were backed up from.</summary>
+    internal static bool SamePlace(string a, string b)
+    {
+        try
+        {
+            return string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
+                OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
+
+    /// <summary>Where a restored link leads, when it leads outside the folder
+    /// restored to (<paramref name="targetRoot"/>) once at
+    /// <paramref name="destination"/>; null for anything else, a link that
+    /// stays inside included (a project's relative links).</summary>
+    internal static string? LeadsOutside(string staged, string destination, string targetRoot)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(staged);
+            if ((attributes & FileAttributes.ReparsePoint) == 0) return null;
+            var target = (attributes & FileAttributes.Directory) != 0 ? new DirectoryInfo(staged).LinkTarget : new FileInfo(staged).LinkTarget;
+            if (string.IsNullOrEmpty(target)) return null;
+            var resolved = Path.GetFullPath(Path.IsPathRooted(target) ? target : Path.Combine(Path.GetDirectoryName(destination)!, target));
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetRoot));
+            var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            var inside = string.Equals(Path.TrimEndingDirectorySeparator(resolved), root, comparison)
+                || resolved.StartsWith(root + Path.DirectorySeparatorChar, comparison);
+            return inside ? null : target;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    internal static string LinksLeftOutMessage(IReadOnlyList<string> links)
+    {
+        var names = string.Join(", ", links.Take(5)) + (links.Count > 5 ? $" and {links.Count - 5} more" : "");
+        return $"Links that lead outside the folder restored to were left out, so that nothing restored there opens or changes your current files: {names}. "
+            + "Restore to the original place to bring them back as they were.";
     }
 
     internal static string LinksNotMadeMessage(IReadOnlyList<string> links)

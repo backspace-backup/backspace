@@ -42,11 +42,12 @@ try {
         $marked = $text -replace ('const Version = "' + [regex]::Escape($tag.Substring(1)) + '"'), ('const Version = "' + $version + '"')
         if ($marked -eq $text) { throw "could not set the version in $global" }
         [IO.File]::WriteAllText($global, $marked)
-        # The packages the patches change. On Windows the fs and archiver
+        # The packages the patches change (0012: the walker that ls, find, dump
+        # and stats use). On Windows the fs and archiver
         # tests make symbolic links and shadow copies: they need an elevated runner.
-        go test ./internal/filter/ ./internal/fs/ ./internal/archiver/
+        go test ./internal/filter/ ./internal/fs/ ./internal/archiver/ ./internal/walker/ ./internal/dump/
         if ($LASTEXITCODE -ne 0) { throw 'restic tests failed' }
-        go test ./cmd/restic/ -run 'TestBackupSnapshotMap|TestSystemErrorCode|TestExitErrorAsJSON|TestInitOverARepositoryIsItsOwnError|TestSnapshotCountsSkippedSources|TestRewrite'
+        go test ./cmd/restic/ -run 'TestBackupSnapshotMap|TestSystemErrorCode|TestExitErrorAsJSON|TestInitOverARepositoryIsItsOwnError|TestSnapshotCountsSkippedSources|TestRewrite|TestRunLs|TestFind|TestDump'
         if ($LASTEXITCODE -ne 0) { throw 'restic snapshot map test failed' }
         # Patch 0006: the download counts in restore progress; patch 0008: init over a repository; patch 0009: stale locks.
         go test ./internal/repository/ ./internal/ui/restore/ ./internal/restic/

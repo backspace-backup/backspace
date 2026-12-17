@@ -91,6 +91,12 @@
     <Style Selector="ListBox.file-list ListBoxItem Button.reveal">
       <Setter Property="Opacity" Value="0"/>
     </Style>
+    <!-- Small enough to keep a result's row as compact as the others (U406). -->
+    <Style Selector="ListBox.file-list ListBoxItem Button.reveal">
+      <Setter Property="Padding" Value="8,2"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
     <Style Selector="ListBox.file-list ListBoxItem:pointerover Button.reveal, ListBox.file-list ListBoxItem:selected Button.reveal">
       <Setter Property="Opacity" Value="1"/>
     </Style>
@@ -863,7 +869,7 @@
       <Border Classes="surface" Padding="0">
         <DockPanel>
           <Grid DockPanel.Dock="Top" ColumnDefinitions="*,96,84,96" Margin="8,6,24,4">
-            <TextBlock Grid.Column="0" Classes="label-caps" Margin="22,0,0,0" Text="{l:Tr RestoreView_ColumnName}"/>
+            <TextBlock Grid.Column="0" Classes="label-caps" Margin="18,0,0,0" Text="{l:Tr RestoreView_ColumnName}"/>
             <TextBlock Grid.Column="1" Classes="label-caps" HorizontalAlignment="Right" Text="{l:Tr RestoreView_ColumnFiles}"/>
             <TextBlock Grid.Column="2" Classes="label-caps" HorizontalAlignment="Right" Text="{l:Tr RestoreView_ColumnSize}"/>
             <TextBlock Grid.Column="3" Classes="label-caps" HorizontalAlignment="Right" Text="{l:Tr RestoreView_ColumnModified}"/>
@@ -880,21 +886,21 @@
               <Grid ColumnDefinitions="*,96,84,96" Margin="8,0" MinHeight="26" Background="Transparent" DoubleTapped="OnTreeRowDoubleTapped">
                 <DockPanel Grid.Column="0" LastChildFill="True">
                   <Border DockPanel.Dock="Left" Width="{Binding IndentWidth}"/>
-                  <Button DockPanel.Dock="Left" Classes="tree-chevron" Width="22" Height="22" Padding="0"
+                  <Button DockPanel.Dock="Left" Classes="tree-chevron" Width="16" Height="22" Padding="0"
                           Command="{Binding ToggleExpandCommand}" IsVisible="{Binding CanExpand}" Cursor="Hand"
                           ToolTip.Tip="{l:Tr RestoreView_OpenOrCloseFolder}">
                     <Panel>
-                      <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="10" Height="10" IsVisible="{Binding !IsExpanded}"
+                      <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="11" Height="11" IsVisible="{Binding !IsExpanded}"
                                 Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
-                      <PathIcon Data="M6 9l6 6 6-6" Width="10" Height="10" IsVisible="{Binding IsExpanded}"
+                      <PathIcon Data="M6 9l6 6 6-6" Width="11" Height="11" IsVisible="{Binding IsExpanded}"
                                 Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
                     </Panel>
                   </Button>
-                  <Border DockPanel.Dock="Left" Width="22" IsVisible="{Binding !CanExpand}"/>
+                  <Border DockPanel.Dock="Left" Width="16" IsVisible="{Binding !CanExpand}"/>
                   <!-- The name is the box's label: clicking it ticks it too (U405). -->
-                  <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" IsThreeState="False" Cursor="Hand"
+                  <CheckBox Classes="tree-check" Margin="2,0,0,0" IsChecked="{Binding IsChecked, Mode=TwoWay}" IsThreeState="False" Cursor="Hand"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                    <Grid ColumnDefinitions="Auto,7,Auto,*">
+                    <Grid ColumnDefinitions="Auto,6,Auto,*">
                       <PathIcon Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFolder}"
                                 Data="{StaticResource Icon.Folder}" Foreground="{DynamicResource BS.Brush.Accent}"/>
                       <PathIcon Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFile}"
@@ -932,21 +938,21 @@
               <Grid ColumnDefinitions="*,Auto,96,84,96" Margin="8,0" MinHeight="26" Background="Transparent" DoubleTapped="OnTreeRowDoubleTapped">
                 <DockPanel Grid.Column="0" LastChildFill="True">
                   <Border DockPanel.Dock="Left" Width="{Binding IndentWidth}"/>
-                  <Button DockPanel.Dock="Left" Classes="tree-chevron" Width="22" Height="22" Padding="0"
+                  <Button DockPanel.Dock="Left" Classes="tree-chevron" Width="16" Height="22" Padding="0"
                           Command="{Binding ToggleExpandCommand}" IsVisible="{Binding CanExpand}" Cursor="Hand"
                           ToolTip.Tip="{l:Tr RestoreView_OpenOrCloseFolder}">
                     <Panel>
-                      <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="10" Height="10" IsVisible="{Binding !IsExpanded}"
+                      <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="11" Height="11" IsVisible="{Binding !IsExpanded}"
                                 Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
-                      <PathIcon Data="M6 9l6 6 6-6" Width="10" Height="10" IsVisible="{Binding IsExpanded}"
+                      <PathIcon Data="M6 9l6 6 6-6" Width="11" Height="11" IsVisible="{Binding IsExpanded}"
                                 Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
                     </Panel>
                   </Button>
-                  <Border DockPanel.Dock="Left" Width="22" IsVisible="{Binding !CanExpand}"/>
+                  <Border DockPanel.Dock="Left" Width="16" IsVisible="{Binding !CanExpand}"/>
                   <!-- The name is the box's label: clicking it ticks it too (U405). -->
-                  <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" IsThreeState="False" Cursor="Hand"
+                  <CheckBox Classes="tree-check" Margin="2,0,0,0" IsChecked="{Binding IsChecked, Mode=TwoWay}" IsThreeState="False" Cursor="Hand"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                    <Grid ColumnDefinitions="Auto,7,Auto,*">
+                    <Grid ColumnDefinitions="Auto,6,Auto,*">
                       <PathIcon Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFolder}"
                                 Data="{StaticResource Icon.Folder}" Foreground="{DynamicResource BS.Brush.Accent}"/>
                       <PathIcon Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding IsFile}"
@@ -958,7 +964,7 @@
                     </Grid>
                   </CheckBox>
                 </DockPanel>
-                <Button Grid.Column="1" Classes="row-action reveal" Content="{l:Tr RestoreView_ShowInFolder}" Margin="8,1"
+                <Button Grid.Column="1" Classes="row-action reveal" Content="{l:Tr RestoreView_ShowInFolder}" Margin="8,0" VerticalAlignment="Center"
                         Command="{Binding ShowInTreeCommand}" IsVisible="{Binding CanReveal}"/>
                 <TextBlock Grid.Column="2" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding FilesLabel}"/>
                 <TextBlock Grid.Column="3" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding SizeLabel}"/>

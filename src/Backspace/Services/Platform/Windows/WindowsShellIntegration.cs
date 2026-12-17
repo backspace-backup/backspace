@@ -8,7 +8,7 @@ namespace Backspace.Services.Platform.Windows;
 
 /// <summary>
 /// Per-user (HKCU) Windows Explorer integration: registers a
-/// "Restore an older version with Backspace" right-click entry on
+/// "Older versions" right-click entry (with Backspace's icon) on
 /// files and folders. Per-user means we don't need elevation — install
 /// is a registry write under the user's own classes hive.
 ///

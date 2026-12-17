@@ -136,6 +136,9 @@ listings, the mounted drive's reads and every restore
   lines up instead of matching every item with each (patch 0011, U405), so
   restic downloads exactly what was chosen. Only chosen paths
   (`ResticEngine.Chooser`, one look per folder above a path) leave staging.
+  Restored anywhere but the source's own folder, a link whose target is
+  outside the folder restored to stays in staging and is named
+  (`ResticEngine.LeadsOutside`, U407): it would lead to today's files.
 
 The file maintenance.json in the configuration folder holds, per repository, `lastFullPruneUtc`, per plan
 `lastBackupStartedUtc`, `lastBackupFinishedUtc` and `lastSnapshotId`. The app
@@ -472,7 +475,7 @@ data coverage.
 
 `TestRestoreService` owns manual and optional automatic sample/full checks independently
 of backup cards and navigation. `BackupVerifier` uses the production restore
-service for bounded batches (up to 4,096 files or 1 GiB, fewer bytes on a
+service for bounded batches (up to 16,384 files or 4 GiB, fewer bytes on a
 nearly full disk) and checks recovered file sizes. Batch N+1 is recovered while
 batch N is compared, a few files at a time; only one restic run and one
 comparison are under way, and the publication record is released only between

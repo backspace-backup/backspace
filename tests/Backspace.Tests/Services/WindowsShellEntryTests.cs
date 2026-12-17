@@ -32,13 +32,13 @@ public sealed class WindowsShellEntryTests
 
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fr");
             Assert.True(WindowsShellIntegration.Install());
-            Assert.Equal("Restaurer une version antérieure (Backspace)", Label(files));
+            Assert.Equal("Versions antérieures", Label(files));
 
             // The language changed: the entry follows as Backspace starts.
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("de");
             Assert.True(WindowsShellIntegration.Relabel());
-            Assert.Equal("Ältere Version wiederherstellen (Backspace)", Label(files));
-            Assert.Equal("Ältere Version wiederherstellen (Backspace)", Label(background));
+            Assert.Equal("Ältere Versionen", Label(files));
+            Assert.Equal("Ältere Versionen", Label(background));
             Assert.False(WindowsShellIntegration.Relabel()); // Already so: nothing written.
 
             // Another copy's entry (another folder) is left as it is.
@@ -46,7 +46,7 @@ public sealed class WindowsShellEntryTests
                 command.SetValue("", "\"C:\\Elsewhere\\Backspace.exe\" --restore-prompt \"%1\"");
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
             Assert.False(WindowsShellIntegration.Relabel());
-            Assert.Equal("Ältere Version wiederherstellen (Backspace)", Label(files));
+            Assert.Equal("Ältere Versionen", Label(files));
 
             Assert.True(WindowsShellIntegration.Uninstall());
             Assert.False(WindowsShellIntegration.IsInstalled());

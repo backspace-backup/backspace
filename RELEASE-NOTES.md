@@ -1,4 +1,13 @@
-## What's new in 1.18.1
+## What's new in 1.19.0
+
+- **Opening a revision is about twice as fast.** Backspace's backup engine (restic 0.19.1-backspace.18) reads a revision's folders several at a time instead of one after another, so the tree of files, search and a mounted revision show sooner; on a cloud destination, folders not read before are also downloaded several at a time. A revision of 200,000 files is listed in 3.9 seconds instead of 7.4.
+- **Names with `*`, `?` or `[` are restored as quickly as any other.** Chosen one by one, such a file was compared with every file of the revision; it is now looked up like the others.
+- **Restore checks of many small files start the engine far less often.** A check now recovers up to 16,384 files or 4 GiB at a time (it was 4,096 files or 1 GiB): the Windows Server check that took 22 engine runs for its 78,583 small files now takes 5.
+- **A link restored elsewhere never leads to your current files.** Restored anywhere but its original place, a link (such as the My Music junction in Documents) that leads outside the folder you restore to is left out and named, so nothing restored there opens or changes the files it points to. Restored to its original place, it comes back as it was.
+- **Compact trees.** The rows of Restore's tree and of the folders to back up are 26 pixels high with a smaller box, the arrow next to the box, as file trees usually are, so more of the tree fits without being harder to read.
+- **A shorter right-click entry.** It is now **Older versions** (in French **Versions antérieures**), beside Backspace's icon in Explorer, instead of **Restore an older version (Backspace)**.
+
+### From 1.18.1
 
 - **Restore an older version works for files at the top of a drive.** For a backup of a whole drive (such as D:\, or / on macOS and Linux), a file directly on it was looked for under its name without its first letter, so no version was found. A file or folder in a subfolder was not affected.
 - **No place to choose when there is no version.** When no backup holds the item yet, the page says so and offers Browse all files of this backup, without asking where to put it.

@@ -226,10 +226,16 @@ public sealed class TestRestoreJournalTests
     [Fact]
     public void Batches_limit_both_file_count_and_temporary_bytes()
     {
-        var files = Enumerable.Range(0, 9_000).Select(i => new RevisionFile("file-" + i, 1, DateTime.UnixEpoch)).ToArray();
-        Assert.Equal(new[] { 4096, 4096, 808 }, BackupVerifier.VerificationBatches(files).Select(b => b.Length));
+        var files = Enumerable.Range(0, 40_000).Select(i => new RevisionFile("file-" + i, 1, DateTime.UnixEpoch)).ToArray();
+        Assert.Equal(new[] { 16384, 16384, 7232 }, BackupVerifier.VerificationBatches(files).Select(b => b.Length));
+        // The server's check of 16 December 2026 (U408): 78,583 small files,
+        // 7.2 GB, took 22 restic runs; now 5.
+        var small = Enumerable.Range(0, 78_583).Select(i => new RevisionFile("small-" + i, 7_163L * 1048576 / 78_583, DateTime.UnixEpoch)).ToArray();
+        Assert.InRange(BackupVerifier.VerificationBatches(small, 1L << 30).Count(), 7, 9);
+        Assert.Equal(5, BackupVerifier.VerificationBatches(small).Count()); // 16,384 files each
         var large = new[] { new RevisionFile("a", 200_000_000, DateTime.UnixEpoch), new RevisionFile("b", 200_000_000, DateTime.UnixEpoch), new RevisionFile("c", 1_000_000_000, DateTime.UnixEpoch) };
-        Assert.Equal(new[] { 2, 1 }, BackupVerifier.VerificationBatches(large).Select(b => b.Length));
+        Assert.Equal(new[] { 3 }, BackupVerifier.VerificationBatches(large).Select(b => b.Length));
+        Assert.Equal(new[] { 2, 1 }, BackupVerifier.VerificationBatches(large, 1L << 30).Select(b => b.Length));
         // Less free space, smaller batches (U373): each fits three copies with room to spare.
         Assert.Equal(new[] { 1, 1, 1 }, BackupVerifier.VerificationBatches(large, BackupVerifier.BatchBytesFor(2L << 30)).Select(b => b.Length));
         Assert.Equal(BackupVerifier.MaxBatchBytes, BackupVerifier.BatchBytesFor(100L << 30));

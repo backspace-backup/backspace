@@ -9958,6 +9958,6 @@
     <value>Tudo foi restaurado exceto os links que não puderam ser criados: {0}.</value>
   </data>
   <data name="Code_ShellIntegration_MenuEntry" xml:space="preserve">
-    <value>Restaurar uma versão anterior (Backspace)</value>
+    <value>Versões anteriores</value>
   </data>
 </root>
