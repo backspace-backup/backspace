@@ -1,4 +1,11 @@
-## What's new in 1.19.2
+## What's new in 1.19.3
+
+- **Retry runs the check that failed.** After a restore check of all files failed, Retry under Backup health ran the backup's own restore check of 1% of the files instead, and its pass left Backup health saying failed. Retry now runs the same check again, with the same choices (every file, compared with today's originals), and a pass of it clears the failure.
+- **A restore check is listed once while it runs.** Activity & logs showed "Restore check" and "Restore check (all files)" side by side for one check.
+- **Healthchecks.io no longer reports a backup down because the computer was off.** Backspace sent a "started" ping when a backup began; when no result followed (the computer turned off, or the backup waited for its drive), Healthchecks.io said the backup was down after its grace of 3 days, whatever the period. Only results are sent now, so a backup is reported down only when none has succeeded for its period and grace.
+- **Links are restored as they were, wherever you restore to**, as other backup programs do. 1.19.0 left out links leading outside the folder restored to; deleting a restored link removes only the link.
+
+### From 1.19.2
 
 - **A file is taken for SQLite's -shm index only by its contents.** 1.19.1 went by the name; now the file must start as SQLite's index does, and the database beside it as a SQLite database (or its log as SQLite's), before a difference is counted as not compared. Any other file ending in -shm is compared as before.
 

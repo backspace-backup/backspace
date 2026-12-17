@@ -11,6 +11,9 @@ public sealed record BackupCheckEntry(string RunId, DateTime When, BackupRunStat
     CheckDepth Depth, string Summary, TimeSpan? Took = null)
 {
     public string Scope => BackupCheckHistory.Describe(Depth);
+    /// <summary>A restore check's choices, when its record kept them: Retry
+    /// runs exactly this check again (U413).</summary>
+    public TestRestoreOptions? Options { get; init; }
 }
 
 /// <param name="Kinds">One line per check of the backup, with its latest
@@ -68,8 +71,18 @@ public static class BackupCheckHistory
         _ => CheckDepth.RestoreSample,
     };
 
+    /// <summary>What a check entry checks: a restore check of every file is
+    /// "all files", whatever its kind alone says (U413).</summary>
+    internal static CheckDepth DepthOf(BackupCheck check)
+        => check.Kind == CheckKind.TestRestore && check.RestoreOptions().EveryFile ? CheckDepth.RestoreAllFiles : DepthOf(check.Kind);
+
+    private static CheckDepth DepthOf(CheckKind kind, TestRestoreOptions? options)
+        => kind == CheckKind.TestRestore && options is { } o ? (o.EveryFile ? CheckDepth.RestoreAllFiles : CheckDepth.RestoreSample) : DepthOf(kind);
+
     public static List<BackupCheckEntry> Entries(Backup backup, IEnumerable<RunRecord> history)
     {
+        var runs = history as IReadOnlyCollection<RunRecord> ?? history.ToList();
+        history = runs;
         var entries = new List<BackupCheckEntry>();
         // A check you stopped is not a result (U242).
         // Checks of storage since erased say nothing about what is stored now.
@@ -99,7 +112,7 @@ public static class BackupCheckHistory
                     var detail = string.Join("\n", checks.Select(c => string.IsNullOrEmpty(c.DestinationName) ? c.Summary : c.DestinationName + ": " + c.Summary));
                     if (status == BackupRunStatus.Warning) detail += "\nThis check did not establish success for every configured destination.";
                     entries.Add(new(run.Id, checks.Max(c => c.EndedUtc), status, group.Key, detail,
-                        run.Kind is RunKind.Check or RunKind.TestRestore ? TookOf(run) : null));
+                        run.Kind is RunKind.Check or RunKind.TestRestore ? TookOf(run) : null) { Options = run.RestoreOptions });
                 }
             }
             // A sample test restore entry (U179): its test restore saved its
@@ -109,7 +122,12 @@ public static class BackupCheckHistory
             {
                 if (kind == CheckKind.TestRestore && run.Cells.Any(c => !c.DestinationUnavailable && c.Status is BackupRunStatus.Success)) continue;
                 if (run.Cells.Count > 0 && run.Cells.All(c => c.DestinationUnavailable)) continue;
-                entries.Add(new(run.Id, run.EndedUtc!.Value, run.Status, DepthOf(kind), run.Summary, TookOf(run)));
+                // A restore check that ran saved its own record, with how many
+                // files it checked: that record is its result. This one,
+                // counted too and taken for a sample, made Retry run the
+                // backup's 1% check after an all-files check failed (U413).
+                if (kind == CheckKind.TestRestore && RestoreRecordWithin(history, run)) continue;
+                entries.Add(new(run.Id, run.EndedUtc!.Value, run.Status, DepthOf(kind, run.RestoreOptions), run.Summary, TookOf(run)) { Options = run.RestoreOptions });
             }
             else if (run.Kind is RunKind.Check or RunKind.TestRestore)
             {
@@ -132,6 +150,12 @@ public static class BackupCheckHistory
     }
 
     private static string Ago(DateTime nowUtc, DateTime when) => HumanFormat.Ago(when, nowUtc);
+
+    /// <summary>Whether the restore check this check run started saved its
+    /// own record: one of the backup's, started while the run went.</summary>
+    private static bool RestoreRecordWithin(IEnumerable<RunRecord> history, RunRecord check)
+        => history.Any(r => r.Kind == RunKind.TestRestore && r.BackupId == check.BackupId && r.Checks.Count > 0
+            && r.StartedUtc >= check.StartedUtc.AddSeconds(-5) && r.StartedUtc <= (check.EndedUtc ?? DateTime.MaxValue));
 
     /// <summary>A check or restore check that failed only because its
     /// destination could not be reached (U287): nothing was checked.</summary>
@@ -373,12 +397,22 @@ public static class BackupCheckHistory
         _ => "Check",
     };
 
-    /// <summary>The check a Retry runs for a failed result (U281): the
-    /// backup's own check that covers it, the cheapest first; otherwise one
-    /// run once of the kind the result recorded.</summary>
+    /// <summary>The check a Retry runs for a failed result (U281): the same
+    /// check again (U413). A restore check whose choices were kept runs with
+    /// those choices (every file, today's originals compared); the backup's
+    /// own entry when it is that check. Otherwise the backup's own check that
+    /// covers it, the cheapest first, or one run once of the kind recorded.</summary>
     public static BackupCheck RetryFor(Backup backup, BackupCheckEntry failed)
     {
-        var own = BackupCheck.InRunOrder(backup.Checks).FirstOrDefault(c => Clears(DepthOf(c.Kind), failed.Depth));
+        if (failed.Options is { } options)
+        {
+            options = options with { Full = options.EveryFile, SamplePercent = options.EveryFile ? 100 : options.SamplePercent,
+                MaximumSampleBytes = options.EveryFile ? 0 : options.MaximumSampleBytes };
+            var same = backup.Checks.FirstOrDefault(c => c.Kind == CheckKind.TestRestore && Same(c.RestoreOptions(), options));
+            return same ?? new BackupCheck { Kind = CheckKind.TestRestore, SamplePercent = options.SamplePercent,
+                MaximumBytes = options.MaximumSampleBytes, CompareOriginals = options.CompareOriginals, OnceOptions = options };
+        }
+        var own = BackupCheck.InRunOrder(backup.Checks).FirstOrDefault(c => Clears(DepthOf(c), failed.Depth));
         if (own is not null) return own;
         return new BackupCheck
         {
@@ -393,6 +427,12 @@ public static class BackupCheckHistory
             MaximumBytes = failed.Depth == CheckDepth.RestoreAllFiles ? 0 : BackupCheck.OneGiB,
         };
     }
+
+    /// <summary>Two restore checks that check the same: every file of both,
+    /// or the same share and limit; and both compare with today's originals or neither.</summary>
+    private static bool Same(TestRestoreOptions a, TestRestoreOptions b)
+        => a.CompareOriginals == b.CompareOriginals && (a.EveryFile && b.EveryFile
+            || !a.EveryFile && !b.EveryFile && a.SamplePercent == b.SamplePercent && a.MaximumSampleBytes == b.MaximumSampleBytes);
 
     /// <summary>The card's hover: the result, then each check's latest result.</summary>
     internal static string Hover(string text, IReadOnlyList<string> kinds, string title = "Latest result of each check")

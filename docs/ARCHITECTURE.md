@@ -136,9 +136,7 @@ listings, the mounted drive's reads and every restore
   lines up instead of matching every item with each (patch 0011, U405), so
   restic downloads exactly what was chosen. Only chosen paths
   (`ResticEngine.Chooser`, one look per folder above a path) leave staging.
-  Restored anywhere but the source's own folder, a link whose target is
-  outside the folder restored to stays in staging and is named
-  (`ResticEngine.LeadsOutside`, U407): it would lead to today's files.
+  A link is published as it was, wherever the restore goes (U407).
 
 The file maintenance.json in the configuration folder holds, per repository, `lastFullPruneUtc`, per plan
 `lastBackupStartedUtc`, `lastBackupFinishedUtc` and `lastSnapshotId`. The app

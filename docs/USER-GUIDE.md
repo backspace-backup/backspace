@@ -215,8 +215,10 @@ check), **Retry** and **View logs** sit under its line, in the tile's colour.
 View logs opens the run the line describes: the backup under Last backup, the
 check under Backup health, even when another run came after it.
 Retry under Last backup runs the backup again, as **Run now**; under Backup
-health it runs the check that failed again, at once (a check the backup no
-longer has runs once).
+health it runs the check that failed again, at once, with the same choices
+(a restore check of all files compared with today's originals runs as that
+again, not as the backup's sample check); a check the backup no longer has
+runs once.
 
 The **Backup health** hover starts with what the tile says: the check, its
 result, when, and how long it took. Then what it found, then what to do (for a
@@ -1047,11 +1049,10 @@ before anything starts; restore elsewhere instead.
 
 A link (a symbolic link, or on Windows a junction such as Documents\My Music)
 is backed up as a link, never as the files it leads to, like other backup
-programs do. Restored to its original place, it comes back as it was.
-Restored anywhere else, a link that leads outside the folder you restore to is
-left out, and the result names it: there it would lead to your current files,
-not the backup's, and deleting through it could change them. A link inside
-what you restore (a project's own links) is restored. On Windows, making a link
+programs do, and it is restored as it was, wherever you restore to. A link
+that leads outside the folder you restore to still leads to the same place
+as before, so to your current files, not the backup's. Deleting the link
+(in Explorer, Finder or with rm) removes only the link. On Windows, making a link
 takes administrator rights or Developer Mode; without them, the links are
 named and everything else is restored.
 
@@ -1396,7 +1397,10 @@ drive is back and backed up to.
 - **Healthchecks.io**: paste your API key and Backspace creates and names one
   check per backup for you (when you save the key, and for a backup added
   later when Backspace starts). Each backup run pings its check when it
-  starts and when it succeeds or fails. A backup with checks gets a second
+  succeeds or fails, not when it starts: after a "started" ping,
+  Healthchecks.io says the backup is down if no result follows within the
+  grace, so a computer turned off during a backup would be reported down
+  after 3 days whatever the period. A backup with checks gets a second
   check, "<name> · checks", pinged when a check passes or fails. Each
   check expects a ping within the backup's quiet skipped-run alerts period
   (for the checks' check, the longest time between two of its checks, if

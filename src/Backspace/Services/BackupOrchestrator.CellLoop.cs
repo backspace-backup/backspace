@@ -87,8 +87,10 @@ public sealed partial class BackupOrchestrator
         // go first there.
         using var onItsWay = IntendDestinations(backup);
 
-        if (HealthcheckAddress(backup) is { } hcUuid)
-            await _hc.PingStartAsync(hcUuid, ct);
+        // No "started" ping to Healthchecks.io (U412): after one, it
+        // says the backup is down when no result follows within the grace
+        // (3 days), whatever the period. A laptop turned off during a backup
+        // for 3 days was reported down though its owner allowed 14.
 
         // Pre-populate the (source × destination) cell matrix in the
         // progress service so the Overall denominator reflects the FULL

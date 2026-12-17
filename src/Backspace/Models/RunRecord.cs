@@ -199,6 +199,12 @@ public sealed class RunRecord
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CheckKind? CheckKind { get; set; }
 
+    /// <summary>A restore check's choices (how many files, the download
+    /// limit, compared with today's originals): what Retry runs again, the
+    /// same check (U413). Null for other runs and older records.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Backspace.Services.TestRestoreOptions? RestoreOptions { get; set; }
+
     /// <summary>A backup that stored everything it could reach, its network
     /// destinations left waiting for the network (U226): as quiet as a
     /// skipped run during the quiet period (B027, U269).</summary>

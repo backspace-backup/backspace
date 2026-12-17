@@ -238,7 +238,7 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
     /// inside it (a project's relative link) is restored. Restored to the
     /// original place, a link comes back as it was.</summary>
     [Fact]
-    public async Task A_link_leading_outside_is_left_out_of_a_restore_elsewhere_and_kept_in_place()
+    public async Task A_link_is_restored_as_it_was_elsewhere_and_in_place()
     {
         string? outside = null;
         var made = true;
@@ -262,13 +262,16 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         if (!made) return;
         await rig.BackUpAsync();
         var target = rig.Workspace.Sub("target");
+        // Restored elsewhere, both links come back as they were (U407): the
+        // standard, as restic, Borg, tar and Time Machine do.
         var result = await Restore(rig, target, [""]);
-        Assert.Equal(RestoreTerminalStatus.Warning, result.Status);
-        Assert.Contains("My Music", result.ErrorMessage);
-        Assert.Contains(outside!, result.ErrorMessage);
-        Assert.False(File.Exists(Path.Combine(target, "My Music")) || Directory.Exists(Path.Combine(target, "My Music")));
+        Assert.True(result.Status == RestoreTerminalStatus.Success, result.ErrorMessage);
+        Assert.Equal(outside, new DirectoryInfo(Path.Combine(target, "My Music")).LinkTarget);
         Assert.Equal("lib", new DirectoryInfo(Path.Combine(target, "project", "current")).LinkTarget);
         Assert.Equal("code", File.ReadAllText(Path.Combine(target, "project", "current", "code.txt")));
+        Assert.Equal("today's file", File.ReadAllText(Path.Combine(outside!, "today.txt")));
+        // Deleting the restored link removes the link, never what it leads to.
+        Directory.Delete(Path.Combine(target, "My Music"));
         Assert.Equal("today's file", File.ReadAllText(Path.Combine(outside!, "today.txt")));
 
         // To the original place: the link comes back as it was.

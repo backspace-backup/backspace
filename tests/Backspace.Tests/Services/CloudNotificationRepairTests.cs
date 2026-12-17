@@ -376,7 +376,9 @@ public sealed class CloudNotificationRepairTests
         Assert.Equal(BackupRunStatus.Skipped, run.Status);
         Assert.Equal(BackupRunStatus.Skipped, setup.Config.Current.Backups.Single().LastRunStatus);
         Assert.All(run.Cells, cell => Assert.Equal(BackupRunStatus.Skipped, cell.Status));
-        Assert.Single(pings); Assert.EndsWith("/start", pings[0]);
+        // Nothing at all (U412): a "started" ping with no result after it
+        // made Healthchecks.io say the backup was down after its grace.
+        Assert.Empty(pings);
     }
 
     [Theory]
@@ -394,13 +396,13 @@ public sealed class CloudNotificationRepairTests
         using var client = new HttpClient(new Handler((r, _) =>
         {
             pings.Add(r.RequestUri!.AbsolutePath);
-            return Task.FromResult(Json("{}", rejectFirstFailure && pings.Count == 2 ? 503 : 200));
+            return Task.FromResult(Json("{}", rejectFirstFailure && pings.Count == 1 ? 503 : 200));
         }));
         var run = await setup.Orchestrator(client, client).RunBackupAsync(backup, default);
         Assert.Equal(BackupRunStatus.Failed, run.Status);
         Assert.Single(run.Cells); Assert.Equal(BackupRunStatus.Failed, run.Cells[0].Status);
-        Assert.Equal(rejectFirstFailure ? 3 : 2, pings.Count);
-        Assert.EndsWith("/start", pings[0]); Assert.EndsWith("/fail", pings[1]);
+        Assert.Equal(rejectFirstFailure ? 2 : 1, pings.Count);
+        Assert.DoesNotContain(pings, p => p.EndsWith("/start")); Assert.EndsWith("/fail", pings[0]);
         Assert.EndsWith("/fail", pings[^1]);
     }
 
@@ -674,11 +676,6 @@ public sealed class CloudNotificationRepairTests
             // Refused by the server: once.
             calls = 0; answer = _ => Json("not found", 404);
             Assert.False(await hc.PingSuccessAsync(uuid, "done", default));
-            Assert.Equal(1, calls);
-
-            // The start ping: once, even without network.
-            calls = 0; answer = _ => throw new HttpRequestException("unreachable");
-            Assert.False(await hc.PingStartAsync(uuid, default));
             Assert.Equal(1, calls);
         }
         finally { HealthcheckService.PingRetryDelays = delays; }
