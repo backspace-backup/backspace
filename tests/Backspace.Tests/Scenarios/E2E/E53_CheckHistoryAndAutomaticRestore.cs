@@ -85,6 +85,7 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
             + string.Join("; ", mainVm.Logs.History.Select(Describe)) + ". Selection changes: " + string.Join(" | ", selections));
         AppNavigator.Go(NavItem.Backups); await ctx.Driver.PumpAsync(200);
         Click(main, () => FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
+        ctx.Driver.WaitFor(() => main.OwnedWindows.OfType<BackupHistoryWindow>().Any(), 10_000);
         history = main.OwnedWindows.OfType<BackupHistoryWindow>().Single();
         Assert.Equal("All activity", ((BackupHistoryViewModel)history.DataContext!).SelectedFilter);
         ((BackupHistoryViewModel)history.DataContext!).SelectedFilter = "Checks";
@@ -145,6 +146,7 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
         await ctx.Driver.PumpAsync(300); card = cards.Cards.Single(); Assert.Equal("fail", card.VerifyClass);
         ctx.Snapshot(main, "shallow-success-keeps-comparison-failure", "After a same-size, same-date content mismatch, a later structure-only check succeeds. The card still says Check needs attention.");
         Click(main, () => FindButton(main, "Activity")); await ctx.Driver.PumpAsync(200);
+        ctx.Driver.WaitFor(() => main.OwnedWindows.OfType<BackupHistoryWindow>().Any(), 10_000);
         history = main.OwnedWindows.OfType<BackupHistoryWindow>().Single();
         Assert.Contains(((BackupHistoryViewModel)history.DataContext!).Rows, r => r.Status == BackupRunStatus.Failed);
         ctx.Snapshot(history, "failed-comparison-in-history", "The failed restore comparison and later successful repository check remain separate dated results."); history.Close();

@@ -531,6 +531,60 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.False(File.Exists(Path.Combine(rig.Destination.PathOrSubpath, "config")));
     }
 
+    /// <summary>U414: the cleanup after a backup met Google Drive's "500
+    /// Internal Server Error" while the computer's network dropped. It is
+    /// tried again after a wait and the backup ends well; an error that waiting
+    /// can't fix (a wrong password) is not tried again; an error that lasts
+    /// past every try still ends as the warning it was.</summary>
+    [Theory]
+    [InlineData(1, BackupRunStatus.Success, 2)]
+    [InlineData(99, BackupRunStatus.Warning, 4)]
+    [InlineData(-1, BackupRunStatus.Warning, 1)]
+    public async Task A_cleanup_that_meets_a_brief_cloud_error_is_tried_again(int failures, BackupRunStatus expected, int forgets)
+    {
+        const string busy = "Stat(<config/>) returned error, retrying after 1.399124937s: unexpected HTTP response (500): 500 Internal Server Error\n"
+            + "Stat(<config/>) failed: unexpected HTTP response (500): 500 Internal Server Error\n"
+            + "Fatal: unable to open config file: unexpected HTTP response (500): 500 Internal Server Error";
+        const string wrongPassword = "Fatal: wrong password or no key found";
+        await using var rig = new Rig("cleanup-retry", inline: true);
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        File.WriteAllText(Path.Combine(rig.Source, "more.txt"), "more");
+        rig.Forget();
+        var delays = ResticEngine.CleanupRetryDelays;
+        ResticEngine.CleanupRetryDelays = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        var failed = 0;
+        ResticRunner.AnswerForTests = command =>
+        {
+            if (command.Arguments[0] != "forget" || failures >= 0 && failed >= failures) return null;
+            failed++;
+            return failures < 0
+                ? new ResticResult(12, false, ResticStop.None, TimeSpan.Zero, null, wrongPassword, "", 0, wrongPassword)
+                : new ResticResult(1, false, ResticStop.None, TimeSpan.Zero, null, busy, "", 0, busy);
+        };
+        try
+        {
+            var run = await rig.BackUpAsync();
+            Assert.Equal(expected, run.Status);
+            Assert.Equal(forgets, rig.Ran("forget").Length);
+            var said = string.Join("\n", rig.Log);
+            if (failures > 0)
+                Assert.Contains("The cleanup could not reach Local cleanup-retry (Fatal: unable to open config file: unexpected HTTP response (500)", said);
+            else
+                Assert.DoesNotContain("The cleanup could not reach", said);
+            if (expected == BackupRunStatus.Warning)
+                Assert.Contains("maintenance reported STATUS_ERROR", run.Summary);
+            else
+                Assert.DoesNotContain("maintenance", run.Summary);
+            // The snapshot was saved whatever the cleanup did.
+            Assert.Equal(2, JsonDocument.Parse((await rig.ResticAsync("snapshots", "--json", "--no-lock")).Output).RootElement.GetArrayLength());
+        }
+        finally
+        {
+            ResticRunner.AnswerForTests = null;
+            ResticEngine.CleanupRetryDelays = delays;
+        }
+    }
+
     /// <summary>Exit code 11 and the lock rule: a live lock held by another
     /// restic makes cleanup ask for one ordinary unlock (never --remove-all),
     /// which leaves the live lock, and one retry; the backup itself is saved.</summary>

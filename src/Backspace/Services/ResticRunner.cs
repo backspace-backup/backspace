@@ -133,6 +133,10 @@ internal static class ResticRunner
     /// <summary>Hears each restic started (its arguments and process number), for tests.</summary>
     internal static Action<IReadOnlyList<string>, int>? StartedForTests;
 
+    /// <summary>Tests only: a result given instead of running restic, such as
+    /// a cloud service's brief error (U414). Null runs restic.</summary>
+    internal static Func<ResticCommand, ResticResult?>? AnswerForTests;
+
     private static readonly ConcurrentDictionary<int, Action> Running = new();
     private static int _runs;
 
@@ -211,6 +215,7 @@ internal static class ResticRunner
         if (!File.Exists(command.Binary))
             throw new EngineBinaryMissingException("A required backup component is missing. Restart Backspace while online to download it again. " +
                 "Your Backspace.config folder is not affected.", command.Binary);
+        if (AnswerForTests?.Invoke(command) is { } answer) return Task.FromResult(answer);
         return RunStartAsync(StartInfo(command), command, onLine, transcript, ct, onStarted);
     }
 

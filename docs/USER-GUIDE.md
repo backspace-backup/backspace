@@ -442,7 +442,13 @@ failure; the time asleep doesn't count toward a scheduled run's time limit
 either. When the connection to the destination fails for about 20 minutes
 during a backup, restic stops it to keep the storage safe (it can no longer
 renew its lock there); Backspace waits 5 minutes and tries again, up to three
-times, then reports the run as failed with that reason. A backup cut short instead (by a restart, Windows shutting down, a
+times, then reports the run as failed with that reason. The cleanup after a
+backup (removing the backups its keep rules no longer keep) is tried again too
+when the destination can't be reached or its service answers with an error of
+its own (such as Google Drive's "500 Internal Server Error"): after 30 seconds,
+2 minutes and 10 minutes. Only if it still fails does the backup end with a
+warning; what the backup saved is kept, and the next backup's cleanup catches
+up. A backup cut short instead (by a restart, Windows shutting down, a
 power loss, a crash, an update of Backspace or Quit) starts again by itself
 when Backspace runs again, even with "Run missed backups as soon as possible" off. What it had
 already stored is reused, except what it sent in its last few minutes: the

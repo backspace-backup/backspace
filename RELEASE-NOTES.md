@@ -1,4 +1,8 @@
-## What's new in 1.19.3
+## What's new in 1.19.4
+
+- **The cleanup after a backup is tried again after a brief network or cloud error.** When the destination could not be reached or its service answered with an error of its own (Google Drive's "500 Internal Server Error" while a laptop's network dropped), the backup ended with a warning at once. The cleanup is now tried again after 30 seconds, 2 minutes and 10 minutes; only if it still fails does the backup end with that warning. What the backup saved was never affected.
+
+### From 1.19.3
 
 - **Retry runs the check that failed.** After a restore check of all files failed, Retry under Backup health ran the backup's own restore check of 1% of the files instead, and its pass left Backup health saying failed. Retry now runs the same check again, with the same choices (every file, compared with today's originals), and a pass of it clears the failure.
 - **A restore check is listed once while it runs.** Activity & logs showed "Restore check" and "Restore check (all files)" side by side for one check.
