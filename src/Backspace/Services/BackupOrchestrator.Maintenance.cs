@@ -269,6 +269,7 @@ public sealed partial class BackupOrchestrator
             Kind = kind,
             CheckId = check?.Id,
             CheckKind = check?.Kind,
+            RestoreOptions = check is { Kind: CheckKind.TestRestore } ? check.RestoreOptions() : null,
             StartedUtc = started,
             EndedUtc = started,
             Status = BackupRunStatus.Success,

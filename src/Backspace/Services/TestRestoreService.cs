@@ -209,6 +209,7 @@ public sealed class TestRestoreService
             record.Summary = summary;
             record.TriggeredAutomatically = journal.Scheduled && !journal.StartedByOwner;
             record.StoppedByYou = stoppedByYou;
+            record.RestoreOptions = journal.Options;
             record.Checks = new() { new BackupCheckResult
             {
                 Depth = journal.Options.EveryFile ? CheckDepth.RestoreAllFiles : CheckDepth.RestoreSample,

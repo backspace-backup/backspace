@@ -1042,20 +1042,24 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
             .Where(r => !persisted.Any(p => p.StartedUtc == r.StartedUtc))
             .ToList();
         if (deduped.Count == 0) return persisted;
-        return deduped.Concat(persisted);
+        // A restore check running as a check shows once, as the check (U413).
+        return WithoutFoldedRestoreRecords(deduped.Concat(persisted).ToList());
     }
 
     /// <summary>A restore check run as a check is listed once (U232): the
     /// check's record, whose log holds the restore's lines and every file
     /// checked, not the restore's own record beside it. Records from before
-    /// checks kept a log keep both.</summary>
+    /// checks kept a log keep both. While both run, the check is listed
+    /// alone too: "Restore check" and "Restore check (all files)" side by
+    /// side looked like two checks (owner's server, U413).</summary>
     internal static IReadOnlyList<RunRecord> WithoutFoldedRestoreRecords(IReadOnlyList<RunRecord> runs)
     {
-        var checks = runs.Where(r => r is { Kind: RunKind.Check, CheckKind: CheckKind.TestRestore, EndedUtc: not null }
-            && !string.IsNullOrEmpty(r.LogPath)).ToList();
+        var checks = runs.Where(r => r is { Kind: RunKind.Check, CheckKind: CheckKind.TestRestore }
+            && (r.Status == BackupRunStatus.Running || r.EndedUtc is not null && !string.IsNullOrEmpty(r.LogPath))).ToList();
         if (checks.Count == 0) return runs;
         return runs.Where(r => r.Kind != RunKind.TestRestore || !checks.Any(c =>
-            r.StartedUtc >= c.StartedUtc.AddMinutes(-1) && (r.EndedUtc ?? r.StartedUtc) <= c.EndedUtc!.Value.AddMinutes(1))).ToList();
+            r.StartedUtc >= c.StartedUtc.AddMinutes(-1)
+            && (c.Status == BackupRunStatus.Running || (r.EndedUtc ?? r.StartedUtc) <= c.EndedUtc!.Value.AddMinutes(1)))).ToList();
     }
 
     // Batched live-tail updates. Two concerns drove this design:

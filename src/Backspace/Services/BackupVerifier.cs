@@ -406,7 +406,7 @@ public sealed class BackupVerifier
         // persist must never demote a successful drill.
         string logText;
         lock (capturedLog) logText = capturedLog.ToString();
-        try { PersistTestRestoreRunRecord(backup, outcome, runRecord.Id, logText); }
+        try { PersistTestRestoreRunRecord(backup, outcome, runRecord.Id, logText, context?.Journal.Options); }
         catch (Exception ex)
         {
             _log.Warning(ex, "Failed to persist test-restore RunRecord for {Backup}", backup.Name);
@@ -423,7 +423,7 @@ public sealed class BackupVerifier
     /// notification uses, which is what the user wants to see in
     /// the terminal pane).
     /// </summary>
-    private void PersistTestRestoreRunRecord(Backup backup, VerifyOutcome outcome, string runId, string capturedLog)
+    private void PersistTestRestoreRunRecord(Backup backup, VerifyOutcome outcome, string runId, string capturedLog, TestRestoreOptions? options)
     {
         string? logPath = null;
         try
@@ -484,6 +484,7 @@ public sealed class BackupVerifier
             Summary    = summary,
             TriggeredAutomatically = outcome.IsScheduled,
             LogPath    = logPath ?? "",
+            RestoreOptions = options,
             Checks = new() { new BackupCheckResult
             {
                 Depth = outcome.IsSample ? CheckDepth.RestoreSample : CheckDepth.RestoreAllFiles,

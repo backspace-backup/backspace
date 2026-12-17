@@ -421,10 +421,6 @@ public sealed class HealthcheckService
 
     // ---- pings ----
 
-    /// <summary>Send a "started" ping. Optional — some users prefer final-ping-only.</summary>
-    public Task<bool> PingStartAsync(string pingUuid, CancellationToken ct) =>
-        PingAsync(pingUuid, "/start", null, ct);
-
     public Task<bool> PingSuccessAsync(string pingUuid, string body, CancellationToken ct) =>
         PingAgainAsync(pingUuid, "", body, ct);
 
@@ -434,8 +430,7 @@ public sealed class HealthcheckService
     /// <summary>Waits before the final ping is sent again when the network
     /// could not be reached (U399: a laptop just awake has no network for a
     /// moment, and a lost success ping left Healthchecks.io reporting the
-    /// backup as down). The start ping isn't sent again: arriving after the
-    /// final one, it would show the backup as running.</summary>
+    /// backup as down). No "started" ping is sent at all (U412).</summary>
     internal static TimeSpan[] PingRetryDelays = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(60)];
 
     /// <summary>After those, a final ping still unsent for want of a network

@@ -373,4 +373,93 @@ public sealed class BackupChecksTests
         Assert.False(BackupCheckHistory.Unreachable(damaged));
         Assert.Equal("fail", BackupCheckHistory.State(backup, BackupCheckHistory.Entries(backup, [passed, damaged]), now, firstBackupUtc: now.AddDays(-27)).Tone);
     }
+    /// <summary>U413 (owner, 17 December 2026, Windows Server 2022): after
+    /// a restore check of all files, compared with today's originals, failed,
+    /// Retry ran the backup's own "Restore check (1% of files, at most
+    /// 1 GiB)"; it passed, and Backup health still said failed. The check's
+    /// own record (no depth of its own) was counted beside the restore's, taken
+    /// for a sample, and Retry picked the sample check for it.</summary>
+    [Fact]
+    public void Retry_after_an_all_files_restore_check_runs_that_check_again()
+    {
+        var now = new DateTime(2026, 12, 17, 7, 0, 0, DateTimeKind.Utc);
+        var backup = new Backup { Id = "b", Enabled = true, CreatedUtc = now.AddDays(-60) };
+        backup.Checks.Add(new BackupCheck { Kind = CheckKind.DataSample });
+        var monthly = new BackupCheck { Kind = CheckKind.TestRestore, SamplePercent = 1, MaximumBytes = BackupCheck.OneGiB };
+        backup.Checks.Add(monthly);
+        var allFiles = new TestRestoreOptions(Full: true, SamplePercent: 100, MaximumSampleBytes: 0, CompareOriginals: true);
+        RunRecord Pair(DateTime start, BackupRunStatus status, TestRestoreOptions options, bool keptOptions, out RunRecord restore)
+        {
+            var depth = options.EveryFile ? CheckDepth.RestoreAllFiles : CheckDepth.RestoreSample;
+            restore = new RunRecord { Id = "t" + start.Ticks, BackupId = "b", Kind = RunKind.TestRestore, StartedUtc = start.AddSeconds(2),
+                EndedUtc = start.AddMinutes(60), Status = status, Summary = options.Label, RestoreOptions = keptOptions ? options : null,
+                Checks = [new BackupCheckResult { Depth = depth, Status = status, EndedUtc = start.AddMinutes(60), Summary = options.Label }] };
+            var check = new RunRecord { Id = "c" + start.Ticks, BackupId = "b", Kind = RunKind.Check, CheckKind = CheckKind.TestRestore,
+                CheckId = "once", StartedUtc = start, EndedUtc = start.AddMinutes(61), Status = status, Summary = options.Label,
+                RestoreOptions = keptOptions ? options : null };
+            check.Cells.Add(new CellOutcome { DestinationName = "OneDrive", Status = status });
+            return check;
+        }
+
+        // Records saved by 1.19.2 and earlier: no choices kept. The check's
+        // own record no longer counts; the restore's says "all files".
+        var oldCheck = Pair(now.AddHours(-5), BackupRunStatus.Failed, allFiles, keptOptions: false, out var oldRestore);
+        var entries = BackupCheckHistory.Entries(backup, [oldCheck, oldRestore]);
+        var failed = Assert.Single(entries);
+        Assert.Equal(CheckDepth.RestoreAllFiles, failed.Depth);
+        var state = BackupCheckHistory.State(backup, entries, now);
+        Assert.Equal("fail", state.Tone);
+        var retry = BackupCheckHistory.RetryFor(backup, state.Failed!);
+        Assert.NotSame(monthly, retry);
+        Assert.True(retry.RestoreOptions().EveryFile);
+        Assert.Equal("Restore check (all files)", retry.Title);
+
+        // Saved from now on: the same choices again, originals compared too.
+        var newCheck = Pair(now.AddHours(-3), BackupRunStatus.Failed, allFiles, keptOptions: true, out var newRestore);
+        state = BackupCheckHistory.State(backup, BackupCheckHistory.Entries(backup, [newCheck, newRestore]), now);
+        retry = BackupCheckHistory.RetryFor(backup, state.Failed!);
+        Assert.True(retry.RestoreOptions().EveryFile);
+        Assert.True(retry.RestoreOptions().CompareOriginals);
+        Assert.DoesNotContain(retry, backup.Checks);
+        // The choices survive the trip through the background service's report.
+        var trip = JsonSerializer.Deserialize<RunRecord>(JsonSerializer.Serialize(newCheck, ServiceJson.Strict), ServiceJson.Strict)!;
+        Assert.Equal(allFiles, trip.RestoreOptions);
+        Assert.Null(JsonSerializer.Deserialize<RunRecord>(JsonSerializer.Serialize(oldCheck, ServiceJson.Strict), ServiceJson.Strict)!.RestoreOptions);
+
+        // The 1% check passing after it does not clear it; all files passing does.
+        var sample = Pair(now.AddHours(-2), BackupRunStatus.Success, monthly.RestoreOptions(), keptOptions: true, out var sampleRestore);
+        Assert.Equal("fail", BackupCheckHistory.State(backup, BackupCheckHistory.Entries(backup, [newCheck, newRestore, sample, sampleRestore]), now).Tone);
+        var again = Pair(now.AddHours(-1), BackupRunStatus.Success, allFiles, keptOptions: true, out var againRestore);
+        // (The data check, which never ran here, keeps the tile from "ok".)
+        var cleared = BackupCheckHistory.State(backup, BackupCheckHistory.Entries(backup, [newCheck, newRestore, sample, sampleRestore, again, againRestore]), now);
+        Assert.NotEqual("fail", cleared.Tone);
+        Assert.Null(cleared.Failed);
+
+        // A failed 1% check retries the backup's own 1% entry, not all files.
+        var sampleFailed = Pair(now.AddHours(-1), BackupRunStatus.Failed, monthly.RestoreOptions(), keptOptions: true, out var sampleFailedRestore);
+        state = BackupCheckHistory.State(backup, BackupCheckHistory.Entries(backup, [sampleFailed, sampleFailedRestore]), now);
+        Assert.Same(monthly, BackupCheckHistory.RetryFor(backup, state.Failed!));
+
+        // A check that failed before its restore could start still counts,
+        // with the depth it was asked for.
+        var early = new RunRecord { Id = "e", BackupId = "b", Kind = RunKind.Check, CheckKind = CheckKind.TestRestore, StartedUtc = now.AddHours(-1),
+            EndedUtc = now.AddHours(-1).AddSeconds(5), Status = BackupRunStatus.Failed, Summary = "could not start", RestoreOptions = allFiles };
+        early.Cells.Add(new CellOutcome { DestinationName = "OneDrive", Status = BackupRunStatus.Failed });
+        Assert.Equal(CheckDepth.RestoreAllFiles, Assert.Single(BackupCheckHistory.Entries(backup, [early])).Depth);
+    }
+
+    /// <summary>U413: while a restore check runs as a check, Activity &amp;
+    /// logs listed both "Restore check" and "Restore check (all files)".</summary>
+    [Fact]
+    public void A_running_restore_check_is_listed_once()
+    {
+        var start = new DateTime(2026, 12, 17, 7, 0, 0, DateTimeKind.Utc);
+        var check = new RunRecord { Id = "c", BackupId = "b", Kind = RunKind.Check, CheckKind = CheckKind.TestRestore, StartedUtc = start, Status = BackupRunStatus.Running };
+        var restore = new RunRecord { Id = "t", BackupId = "b", Kind = RunKind.TestRestore, StartedUtc = start.AddSeconds(3), Status = BackupRunStatus.Running };
+        var earlier = new RunRecord { Id = "o", BackupId = "b", Kind = RunKind.TestRestore, StartedUtc = start.AddDays(-3), EndedUtc = start.AddDays(-3).AddHours(1), Status = BackupRunStatus.Success };
+        var shown = Backspace.ViewModels.LogsViewModel.WithoutFoldedRestoreRecords([check, restore, earlier]);
+        Assert.Equal(["c", "o"], shown.Select(r => r.Id));
+        // A restore check you started from Restore, with no check around it, stays.
+        Assert.Equal(2, Backspace.ViewModels.LogsViewModel.WithoutFoldedRestoreRecords([restore, earlier]).Count);
+    }
 }
