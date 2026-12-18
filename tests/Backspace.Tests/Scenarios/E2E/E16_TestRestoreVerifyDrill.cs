@@ -164,7 +164,10 @@ public sealed class E16_TestRestoreVerifyDrill : BackupE2EBase
         Assert.Contains("Files recovered successfully", failed.LastVerifySummary);
         Assert.Contains("from today's original", failed.LastVerifySummary);
         foreach (var line in failed.LastVerifySummary!.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)) Assert.Contains(line, card.VerifyDetails);
-        var runs = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Where(r => r.Kind == RunKind.TestRestore).ToList();
+        // A check is one record (U413): each click saved one check record, no separate restore-check record.
+        var history = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id);
+        Assert.DoesNotContain(history, r => r.Kind == RunKind.TestRestore);
+        var runs = history.Where(r => r.Kind == RunKind.Check && r.CheckKind == CheckKind.TestRestore).ToList();
         Assert.Equal(2, runs.Count);
         Assert.Contains(runs, r => r.Status == BackupRunStatus.Success);
         Assert.Contains(runs, r => r.Status == BackupRunStatus.Failed);
