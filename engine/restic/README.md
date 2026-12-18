@@ -231,7 +231,11 @@ trees before asking whether to enter it, so nothing more is read. Measured on
 a local repository of 200,000 files: `ls --json` 3.9 s instead of 7.4 s, the
 same output byte for byte. Its tests are restic's walker, dump, ls and find
 tests, and one checking that a folder of many folders loads only that many
-ahead and hands each over in order. Not proposed upstream yet.
+ahead and hands each over in order. Proposed upstream together with 0013 as
+restic PR #22288 (18 December 2026), rewritten for restic master, which streams
+a tree's nodes as it decodes them: one loader in `internal/data` serves the walk
+and the restore. On master, `ls` of 100,000 files in 2,000 folders took 2.0 to
+2.6 s instead of 4.9 to 5.3 s.
 
 `0013-restorer-load-the-trees-of-the-folders-it-enters-in-parallel.patch`
 does the same for restore (U405, 17 December 2026). The restorer walks a
@@ -250,7 +254,9 @@ cached is a download, the difference grows with the number of folders. Its
 tests count the trees read when restoring one chosen file (only the trees on
 its path), restore everything with the trees loaded ahead, stop a restore
 while trees are loading, and check the limit; restic's restorer tests pass as
-before. Not proposed upstream yet.
+before. Proposed upstream with 0012 as restic PR #22288; on master,
+`restore --dry-run` of the same snapshot took 8.6 to 10.0 s instead of 13.2 to
+15.1 s.
 
 ## When to remove it
 
