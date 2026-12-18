@@ -92,7 +92,7 @@ the fix must be released, bundled and tested before removing protections.
 
 **Next-agent reminder — check whether Backspace still needs its own restic,
 on 12 January 2027 and at each restic upgrade.** Backspace's
-restic (every system since 1.3.0) carries twelve patches (engine/restic/README.md): 0001 is
+restic (every system since 1.3.0) carries thirteen patches (engine/restic/README.md): 0001 is
 restic PR #22165 (faster exclusion matching, U137), 0002 is restic
 PR #22134 (two `**` in one rule, restic issue #22131, U151), 0003 is restic
 PR #22231 (Dropbox placeholders as cloud files, U168, U279); 0004 (restore
@@ -106,11 +106,11 @@ that `exit_error` as JSON for every command when `RESTIC_EXIT_ERROR_JSON` is
 set, U387, one patch since 14 December 2026) is not proposed upstream; 0009
 (on Windows, a lock whose process has ended is stale, U392) is restic PR #22271; 0010
 (a snapshot records how many items its backup could not read, and which, U403), 0011
-(include patterns naming one path looked up, not matched one by one, U405) and 0012
-(a snapshot's trees loaded in parallel while ls, find, dump and stats walk it, U405) are not
-proposed upstream. Check
+(include patterns naming one path looked up, not matched one by one, U405), 0012
+(a snapshot's trees loaded in parallel while ls, find, dump and stats walk it, U405) and
+0013 (the same while restore walks it, U405) are not proposed upstream. Check
 whether each PR has merged and whether a stable restic release contains it.
-When a release contains them all (0004 to 0006, 0008, 0010 to 0012 or equivalent options included),
+When a release contains them all (0004 to 0006, 0008, 0010 to 0013 or equivalent options included),
 follow "When to remove it" in engine/restic/README.md:
 pin that release, drop `resticBackspace` and the patches, keep Simulate's
 fixed matching (`FilterTranslator.ResticMatch`) only if that release has it,
