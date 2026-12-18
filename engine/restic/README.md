@@ -212,8 +212,8 @@ containing `*`, `?` or `[` is a path too: Backspace writes each such
 character as a class of one character (`[*]`, `[?]`, `[[]`), which matches
 only that character, so the pattern still names one path and is looked up
 (before, it was matched against every item like a wildcard pattern). Its
-test compares such names with restic's own matching. Not proposed upstream
-yet.
+test compares such names with restic's own matching. Proposed upstream as
+restic PR #22287 (18 December 2026).
 
 `0012-walker-load-the-trees-of-a-folders-folders-in-parallel.patch` makes
 listing a snapshot about twice as fast (U405, 17 December 2026). `ls`,

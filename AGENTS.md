@@ -105,12 +105,12 @@ restic PR #22262 (restic issue #2745); 0008 (exit codes 13 for a lost lock and
 that `exit_error` as JSON for every command when `RESTIC_EXIT_ERROR_JSON` is
 set, U387, one patch since 14 December 2026) is not proposed upstream; 0009
 (on Windows, a lock whose process has ended is stale, U392) is restic PR #22271; 0010
-(a snapshot records how many items its backup could not read, and which, U403), 0011
-(include patterns naming one path looked up, not matched one by one, U405), 0012
+(a snapshot records how many items its backup could not read, and which, U403), 0012
 (a snapshot's trees loaded in parallel while ls, find, dump and stats walk it, U405) and
-0013 (the same while restore walks it, U405) are not proposed upstream. Check
+0013 (the same while restore walks it, U405) are not proposed upstream; 0011 (include
+patterns naming one path looked up, not matched one by one, U405) is restic PR #22287. Check
 whether each PR has merged and whether a stable restic release contains it.
-When a release contains them all (0004 to 0006, 0008, 0010 to 0013 or equivalent options included),
+When a release contains them all (0004 to 0006, 0008, 0010, 0012 and 0013 or equivalent options included),
 follow "When to remove it" in engine/restic/README.md:
 pin that release, drop `resticBackspace` and the patches, keep Simulate's
 fixed matching (`FilterTranslator.ResticMatch`) only if that release has it,
