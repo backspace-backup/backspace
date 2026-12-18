@@ -265,10 +265,6 @@ internal sealed class ChangePlanner
     /// <summary>How long one listing may take.</summary>
     internal static readonly TimeSpan ListingLimit = TimeSpan.FromMinutes(3);
 
-    /// <summary>Listings started at most, when the computer keeps sleeping
-    /// through them.</summary>
-    internal const int MaxListings = 4;
-
     private ChangePlanner(ChangePlanStore store, string planId, string sourcePath, SourceSizeRules rules, string? previousSnapshotId, CancellationToken ct,
         Func<int, TimeSpan>? limitFor)
     {
@@ -286,10 +282,13 @@ internal sealed class ChangePlanner
                 // December 2026: local_c entered standby 3 minutes into its
                 // backup, the listing ran out of time, and the run went on
                 // for 1h 53m with no total and no time left). A listing the
-                // computer slept through is started again.
+                // computer slept through is started again, however often it
+                // sleeps (owner, 18 December 2026: no limit of 4); one that is
+                // only slow is not, so a drive too big to list in time is
+                // listed once.
                 var mark = SleepWake.Now();
                 files = ChangePlan.List(sourcePath, rules, limitFor?.Invoke(listing) ?? ListingLimit, ct, out cloudOnly, out cloudOnlyPaths);
-                if (files is not null || listing >= MaxListings || ct.IsCancellationRequested || !Slept(mark)) break;
+                if (files is not null || ct.IsCancellationRequested || !Slept(mark)) break;
             }
             if (files is null) return ((ChangePlanStore.Entry[]?)null, (ChangePlan?)null, (ChangePlanStore.Saved?)null, 0L, (IReadOnlyList<string>)[]);
             var before = previousSnapshotId is null ? null : store.Read(planId);

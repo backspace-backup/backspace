@@ -190,6 +190,77 @@ public sealed class CheckTimingTests : IDisposable
         Assert.Single(_runs);
     }
 
+    private static RunRecord WaitedCheck(Backup b, BackupCheck c, DateTime ended, string? waitingFor)
+    {
+        var run = CheckRun(b, c, ended, BackupRunStatus.Skipped);
+        run.Cells.Add(new CellOutcome { DestinationName = "Google Drive", Status = BackupRunStatus.Skipped, DestinationUnavailable = true,
+            WaitingFor = waitingFor, DestinationId = waitingFor is null ? null : "gdrive" });
+        return run;
+    }
+
+    /// <summary>U416 (owner, 18 December 2026: "isn't this the exact same kind
+    /// of issue [as U414] ... with the same logic?"): Alyssa's check after her
+    /// backup could not reach Google Drive while her laptop's Wi-Fi was down.
+    /// Like a waiting cleanup, it runs again after a network change or a day
+    /// later, not only after the next backup; never in a loop.</summary>
+    [Fact]
+    public async Task A_check_that_waited_for_the_network_runs_again_after_a_network_change_or_a_day()
+    {
+        var (b, c) = Setup();
+        b.Schedule.Frequency = ScheduleFrequency.Weekly; b.Schedule.WeeklyDaysBitmask = 1 << (int)DayOfWeek.Monday; // no backup in the way
+        var loop = Loop(b);
+        _now = Local(25, 8);
+        await loop.TickAsync(default);
+        _history.Add(BackupRun(b, Local(25, 3)));
+        _history.Add(WaitedCheck(b, c, Local(25, 3, 10), "reachable"));
+        Assert.Null(CheckTiming.FollowUp(b, c, _history, _now)); // tried after that backup already
+
+        // Nothing changed: it waits, however often the schedule looks.
+        for (var i = 0; i < 3; i++) { _now = _now.AddMinutes(10); await loop.TickAsync(default); }
+        Assert.Empty(_runs);
+
+        // The network changes: the check runs once, beside its Sunday time.
+        loop.NetworkChanged();
+        await loop.TickAsync(default);
+        var run = Assert.Single(_runs);
+        Assert.Equal(ScheduledTaskKind.Check, run.Plan.Kind);
+        Assert.True(run.Plan.AfterNetworkWait);
+        Assert.Equal("the network changed since it waited", run.Plan.FollowUp);
+        _now = _now.AddMinutes(5);
+        await loop.TickAsync(default);
+        Assert.Single(_runs);
+
+        // It could not reach Google Drive again: no retry until the next change or a day.
+        var waitedAgain = _now;
+        _history.Add(WaitedCheck(b, c, waitedAgain, "reachable"));
+        _now = waitedAgain.AddHours(23);
+        await loop.TickAsync(default);
+        Assert.Single(_runs);
+        _now = waitedAgain.AddHours(24).AddMinutes(1);
+        await loop.TickAsync(default);
+        Assert.Equal(2, _runs.Count);
+        Assert.Equal("it waited a day for its destination", _runs[1].Plan.FollowUp);
+    }
+
+    [Fact]
+    public void Only_a_check_that_waited_for_the_network_runs_again_before_the_next_backup()
+    {
+        var (b, c) = Setup();
+        var waited = Local(25, 3);
+        var changed = Local(25, 9);
+        Assert.NotNull(CheckTiming.AfterNetworkWait(b, c, [WaitedCheck(b, c, waited, "connection")], Local(25, 10), changed));
+        Assert.NotNull(CheckTiming.AfterNetworkWait(b, c, [WaitedCheck(b, c, waited, "unmetered")], Local(25, 10), changed));
+        // A drive not plugged in waits for the next backup there (U174), not for the network.
+        Assert.Null(CheckTiming.AfterNetworkWait(b, c, [WaitedCheck(b, c, waited, null)], Local(27, 10), changed));
+        // A failed or passed check is not a wait; a network change before it waited doesn't count.
+        Assert.Null(CheckTiming.AfterNetworkWait(b, c, [CheckRun(b, c, waited, BackupRunStatus.Failed)], Local(27, 10), changed));
+        Assert.Null(CheckTiming.AfterNetworkWait(b, c, [CheckRun(b, c, waited)], Local(27, 10), changed));
+        Assert.Null(CheckTiming.AfterNetworkWait(b, c, [WaitedCheck(b, c, waited, "reachable")], Local(25, 10), Local(25, 2)));
+        // A check with no schedule runs only with its backup.
+        c.Schedule = null;
+        Assert.Null(CheckTiming.AfterNetworkWait(b, c, [WaitedCheck(b, c, waited, "reachable")], Local(25, 10), changed));
+    }
+
     [Fact]
     public async Task The_schedule_passes_over_a_sunday_check_after_one_passed_on_friday_but_runs_it_after_a_tuesday_pass()
     {

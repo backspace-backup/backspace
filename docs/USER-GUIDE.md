@@ -201,8 +201,9 @@ quiet, and neither a notification, the banner nor the tray warns. A check
 falling due meanwhile is not flagged either, nor one that waits for the drive
 while every check has passed (its hover says it waits). A check that could not
 reach its destination at all (no network, a name that did not resolve) found
-nothing about the backup: it is not a failure, and it runs again right after
-the next backup there. Once the period ends, the tile
+nothing about the backup: it is not a failure. A check of a network or cloud
+destination runs again when the network changes, or a day later, as a waiting
+cleanup does; a drive's, right after the next backup there. Once the period ends, the tile
 turns orange and the notification says it was skipped, never that it failed.
 A backup that has never stored anything is different: a day after it was made,
 its tile turns orange ("Not backed up yet"), and the banner and the tray say it
@@ -351,7 +352,8 @@ reached although the network seems fine is tried again when the network
 changes, or a day later, never in a loop. A backup whose destinations are all
 in the cloud simply waits for the network. Checks work the same way: a
 check of a backup with a local destination checks it, and its network
-destinations wait for the next backup there.
+destinations wait: they are checked when the network changes, a day later, or
+after the next backup there, whichever comes first.
 
 A run missed while the computer was off, asleep or signed out happens once,
 as soon as Backspace is running again. A backup never overlaps itself: if it

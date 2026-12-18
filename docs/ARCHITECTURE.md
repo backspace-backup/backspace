@@ -400,7 +400,10 @@ rules (U266, U268). `FollowUp`: a check whose last run was stopped or
 skipped, failed, or is overdue is due once after its backup's latest successful
 run (`SchedulePlan.FollowUp`), beside its schedule, whose time is untouched;
 any try after that backup, or one started in this process for it
-(`_followed`), waits for the next backup. `PassedRecently`: a scheduled time
+(`_followed`), waits for the next backup. `AfterNetworkWait` (U416): a check
+whose last run waited for a network destination (a cell with `WaitingFor`) is
+due again after a network change or a day (`SchedulePlan.AfterNetworkWait`),
+as a waiting cleanup (U414); once per waiting run. `PassedRecently`: a scheduled time
 is passed over (`SchedulePlanner.Advance`) when an entry answering the check
 (`BackupCheckHistory.Answers`) passed less than half the gap to the following
 time before it. `BackupTiming.RanRecently` does the same for a scheduled

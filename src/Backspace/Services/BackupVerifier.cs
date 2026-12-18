@@ -408,7 +408,10 @@ public sealed class BackupVerifier
             var reason = EngineErrorClassifier.Classify(string.Join("\n", perDestErrors)) == EngineErrorClassifier.Verdict.Tolerable
                 ? EngineErrorClassifier.ReasonForTolerable(string.Join("\n", perDestErrors)) : "the service answered with an error";
             outcome = outcome with { Summary = (context is null ? "" : context.Journal.Options.Label + "\n")
-                + $"{names} could not be reached ({reason}): nothing was checked. It runs again right after the next backup there.\n"
+                + $"{names} could not be reached ({reason}): nothing was checked. It runs again "
+                + (reachableDests.All(d => Backup.DestinationNeedsNetwork(d.Item1))
+                    ? "when the network changes, a day later at the latest, or right after the next backup there.\n"
+                    : "right after the next backup there.\n")
                 + string.Join("\n", perDestErrors) };
         }
 

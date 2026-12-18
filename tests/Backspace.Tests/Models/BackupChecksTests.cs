@@ -195,6 +195,11 @@ public sealed class BackupChecksTests
         waiting.Cells.Add(new CellOutcome { DestinationName = "My Passport", Status = BackupRunStatus.Skipped, DestinationUnavailable = true });
         Assert.Equal("Data check (1 GiB sample) waits for «My Passport»: it runs by itself right after the next backup there.",
             CheckRunWording.Summary(check, waiting, ["My Passport"], metered: false));
+        // A network destination is tried again sooner (U416).
+        var cloud = new RunRecord { StartedUtc = start, EndedUtc = start };
+        cloud.Cells.Add(new CellOutcome { DestinationName = "Google Drive", Status = BackupRunStatus.Skipped, DestinationUnavailable = true, WaitingFor = "reachable" });
+        Assert.Equal("Data check (1 GiB sample) waits for «Google Drive»: it runs by itself when the network changes, a day later at the latest, or right after the next backup there.",
+            CheckRunWording.Summary(check, cloud, ["Google Drive"], metered: false));
         Assert.Equal("45s", CheckRunWording.Duration(TimeSpan.FromSeconds(45)));
         Assert.Equal("20m 1s", CheckRunWording.Duration(TimeSpan.FromSeconds(1201.3)));
         Assert.Equal("1h 5m", CheckRunWording.Duration(TimeSpan.FromMinutes(65)));

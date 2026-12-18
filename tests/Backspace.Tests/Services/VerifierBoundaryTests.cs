@@ -386,7 +386,8 @@ public sealed class VerifierBoundaryTests
                     Assert.Equal(BackupRunStatus.Skipped, record.Status);
                     Assert.Equal(RunState.Waited, RunLifecycle.StateOf(record));
                     Assert.Contains("«Google Drive» could not be reached", record.Summary);
-                    Assert.Contains("runs again right after the next backup there", record.Summary);
+                    // Over the network it waits as a cleanup does (U414, U416).
+                    Assert.Contains("runs again when the network changes, a day later at the latest, or right after the next backup there", record.Summary);
                     break;
                 default:
                     Assert.False(outcome.Unreachable);
