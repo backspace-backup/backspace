@@ -197,7 +197,13 @@ internal static class DesktopSchedule
             if (backup is null) return true;
             // Only the network destinations that waited (U226).
             backup = ScheduledRuns.ForTargets(backup, plan.OnlyTargets);
-            if (backup.Targets.Count == 0) { ScheduleLoop.ReportWaiting([], needsChange: false); return true; }
+            if (backup.Targets.Count == 0)
+            {
+                ScheduleLoop.ReportWaiting([], needsChange: false);
+                // Their waiting cleanup goes with them (U414).
+                if (plan.CleanupCatchUp) ScheduleLoop.ReportCleanup([], plan.OnlyTargets ?? []);
+                return true;
+            }
             var record = plan.Kind switch
             {
                 ScheduledTaskKind.Prune => await ServiceLocator.Orchestrator.RunPruneAsync(backup, run.Token).ConfigureAwait(false),

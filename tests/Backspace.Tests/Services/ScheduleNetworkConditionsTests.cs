@@ -48,7 +48,7 @@ public sealed class ScheduleNetworkConditionsTests : IDisposable
         () => SchedulePlan.From(new AppConfig { Backups = [.. backups], Destinations = [_drive, _cloud] }),
         (plan, ct) => { _runs.Add(plan); _work(plan); return System.Threading.Tasks.Task.FromResult(true); },
         plan => ScheduleConditions.Blocked(plan, [_drive, _cloud], () => _battery, () => !_offline, () => _metered),
-        () => _battery, () => _now, TimeSpan.FromDays(1), TimeSpan.FromMilliseconds(20), Metered: () => _metered));
+        () => _battery, () => _now, TimeSpan.FromDays(1), TimeSpan.FromMilliseconds(20), Metered: () => _metered, Online: () => !_offline));
 
     [Fact]
     public void A_destination_on_this_computer_never_waits_for_the_network()
@@ -132,6 +132,78 @@ public sealed class ScheduleNetworkConditionsTests : IDisposable
         await loop.TickAsync(default);
         Assert.Equal(3, _runs.Count);
         Assert.Equal(new[] { Key(_cloud) }, _runs[2].OnlyTargets);
+    }
+
+    /// <summary>U414 (owner, 18 December 2026: "build it this way"): a
+    /// backup whose cleanup could not reach its destination ends well, and
+    /// the cleanup waits. It runs on its own once the network is back (after
+    /// a network change), or a day after it was last tried, never in a loop;
+    /// one that ran no longer waits, and the next backup's own cleanup ends
+    /// the wait too.</summary>
+    [Fact]
+    public async Task A_cleanup_that_waits_for_its_destination_runs_on_its_own_once_it_can_be_reached()
+    {
+        var backup = Daily(_drive, _cloud);
+        backup.Schedule.Frequency = ScheduleFrequency.Weekly;
+        backup.Schedule.WeeklyDaysBitmask = 1 << (int)DayOfWeek.Wednesday;
+        var loop = Loop(backup);
+        await loop.TickAsync(default);
+        // The backup's cleanup ran on the drive; the cloud's waits.
+        var reached = false;
+        _work = plan => ScheduleLoop.ReportCleanup(reached ? [] : [Key(_cloud)], reached ? [Key(_cloud)] : plan.CleanupCatchUp ? [] : [Key(_drive)]);
+        _now = Local(4, 20, 1);
+        await loop.TickAsync(default);
+        Assert.Single(_runs);
+        // Nothing changed: not tried again, however often the schedule looks.
+        for (var i = 0; i < 5; i++) { _now = _now.AddMinutes(10); await loop.TickAsync(default); }
+        Assert.Single(_runs);
+        // The network goes: the cleanup waits for it. No notification comes
+        // (macOS and Linux send none): the schedule sees it go and come back.
+        _offline = true;
+        _now = _now.AddMinutes(1);
+        await loop.TickAsync(default);
+        Assert.Single(_runs);
+        // It is back: the cloud's cleanup alone runs.
+        _offline = false;
+        _now = _now.AddMinutes(1);
+        await loop.TickAsync(default);
+        Assert.Equal(2, _runs.Count);
+        Assert.Equal(ScheduledTaskKind.Prune, _runs[1].Kind);
+        Assert.True(_runs[1].CleanupCatchUp);
+        Assert.Equal(new[] { Key(_cloud) }, _runs[1].OnlyTargets);
+        // Still unreachable: not again before a change or a day.
+        _now = _now.AddHours(23);
+        await loop.TickAsync(default);
+        Assert.Equal(2, _runs.Count);
+        _now = _now.AddHours(2);
+        await loop.TickAsync(default);
+        Assert.Equal(3, _runs.Count);
+        Assert.True(_runs[2].CleanupCatchUp);
+        // Reached: it ran, and nothing waits any more.
+        reached = true;
+        _now = _now.AddMinutes(5);
+        loop.NetworkChanged();
+        await loop.TickAsync(default);
+        Assert.Equal(4, _runs.Count);
+        loop.NetworkChanged();
+        _now = _now.AddDays(2);
+        await loop.TickAsync(default);
+        Assert.Equal(4, _runs.Count);
+        Assert.Null(ScheduleState.Load(_state).Entries[ScheduleState.BackupKey(backup.Id)].CleanupPending);
+
+        // The next backup's cleanup ends a wait as well.
+        reached = false;
+        _now = Local(11, 20, 1);
+        await loop.TickAsync(default);
+        Assert.Equal(5, _runs.Count);
+        Assert.False(_runs[4].CleanupCatchUp);
+        Assert.Equal(new[] { Key(_cloud) }, ScheduleState.Load(_state).Entries[ScheduleState.BackupKey(backup.Id)].CleanupPending);
+        reached = true;
+        _now = Local(18, 20, 1);
+        await loop.TickAsync(default);
+        Assert.Equal(6, _runs.Count);
+        Assert.False(_runs[5].CleanupCatchUp);
+        Assert.Null(ScheduleState.Load(_state).Entries[ScheduleState.BackupKey(backup.Id)].CleanupPending);
     }
 
     [Fact]

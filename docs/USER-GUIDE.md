@@ -444,11 +444,17 @@ during a backup, restic stops it to keep the storage safe (it can no longer
 renew its lock there); Backspace waits 5 minutes and tries again, up to three
 times, then reports the run as failed with that reason. The cleanup after a
 backup (removing the backups its keep rules no longer keep) is tried again too
-when the destination can't be reached or its service answers with an error of
-its own (such as Google Drive's "500 Internal Server Error"): after 30 seconds,
-2 minutes and 10 minutes. Only if it still fails does the backup end with a
-warning; what the backup saved is kept, and the next backup's cleanup catches
-up. A backup cut short instead (by a restart, Windows shutting down, a
+when the destination's service answers with an error of its own (such as
+Google Drive's "500 Internal Server Error"): after 30 seconds, 2 minutes and
+10 minutes. If it still can't reach the destination, or the computer has no
+network, the backup still ends well, since what it saved is stored: the
+cleanup waits, and the log says so ("The cleanup waits: … could not be
+reached"). It runs on its own once the network comes back, or a day later, or
+with the next backup, whichever comes first; the destination keeps its older
+backups meanwhile. Only a cleanup that has waited longer than the backup's
+quiet period for skipped runs (or at once, without one) is reported as a
+warning. Errors waiting can't fix, such as a wrong password, a missing
+storage or a full disk, are reported at once. A backup cut short instead (by a restart, Windows shutting down, a
 power loss, a crash, an update of Backspace or Quit) starts again by itself
 when Backspace runs again, even with "Run missed backups as soon as possible" off. What it had
 already stored is reused, except what it sent in its last few minutes: the

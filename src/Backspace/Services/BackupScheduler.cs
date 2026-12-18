@@ -16,8 +16,11 @@ namespace Backspace.Services;
 /// network (U226), run on their own once it is back; null for a regular run.</param>
 /// <param name="FollowUp">A check run after its backup, beside its schedule,
 /// and why (U266: "overdue"); null for a run at its scheduled time.</param>
+/// <param name="CleanupCatchUp">The cleanup after a backup, which waited
+/// for these destinations (<paramref name="OnlyTargets"/>), run once they can
+/// be reached (U414).</param>
 public sealed record SchedulePlan(Backup Backup, ScheduledTaskKind Kind, BackupSchedule Schedule, BackupCheck? Check = null,
-    IReadOnlyList<string>? OnlyTargets = null, string? FollowUp = null, DateTime FollowsUtc = default)
+    IReadOnlyList<string>? OnlyTargets = null, string? FollowUp = null, DateTime FollowsUtc = default, bool CleanupCatchUp = false)
 {
     internal string Key => Check is null ? Backup.Id + "/" + Kind : Backup.Id + "/" + Kind + "/" + Check.Id;
     internal string Timing => FormattableString.Invariant(
@@ -66,9 +69,14 @@ internal sealed class ScheduleState
     /// <param name="PendingNeedsChange">They couldn't be reached although the
     /// network seemed fine: they run again after a network change, or a day
     /// later, never in a loop.</param>
+    /// <param name="CleanupPending">Destinations whose cleanup after a backup
+    /// could not reach them and waits (U414), as <see cref="Backup.TargetKey"/>s.
+    /// It runs after a network change, or a day after it was last tried,
+    /// unless the next backup runs it first.</param>
+    /// <param name="CleanupTriedUtc">When it was last tried.</param>
     internal sealed record Entry(DateTime NextUtc, string Timing, DateTime? RunningSlotUtc = null,
         bool ResumeDue = false, bool Resuming = false, string[]? Pending = null, DateTime? PendingSinceUtc = null,
-        bool PendingNeedsChange = false);
+        bool PendingNeedsChange = false, string[]? CleanupPending = null, DateTime? CleanupTriedUtc = null);
 
     internal static string BackupKey(string backupId) => backupId + "/" + ScheduledTaskKind.Backup;
 
@@ -227,7 +235,8 @@ internal static class SchedulePlanner
     {
         var old = state.Entries.GetValueOrDefault(plan.Key);
         state.Set(plan.Key, NextAfter(plan.Schedule, utc) is { } next
-            ? new(next, plan.Timing, Pending: old?.Pending, PendingSinceUtc: old?.PendingSinceUtc, PendingNeedsChange: old?.PendingNeedsChange ?? false)
+            ? new(next, plan.Timing, Pending: old?.Pending, PendingSinceUtc: old?.PendingSinceUtc, PendingNeedsChange: old?.PendingNeedsChange ?? false,
+                CleanupPending: old?.CleanupPending, CleanupTriedUtc: old?.CleanupTriedUtc)
             : null);
     }
 
@@ -256,6 +265,14 @@ internal static class SchedulePlanner
                     && (!entry.PendingNeedsChange || networkChangedUtc > (entry.PendingSinceUtc ?? DateTime.MinValue)
                         || nowUtc - (entry.PendingSinceUtc ?? DateTime.MinValue) >= PendingLongestWait))
                     due.Add((plan with { OnlyTargets = pending }, entry.PendingSinceUtc ?? nowUtc));
+                // A cleanup that waited for its destinations (U414): after a
+                // network change, or a day after it was last tried. When the
+                // backup itself is due, its own cleanup runs instead.
+                if (plan.Kind == ScheduledTaskKind.Backup && entry.CleanupPending is { Length: > 0 } cleanup
+                    && plan.Backup.Enabled && plan.Backup.PruneSchedule is null && !(plan.Schedule.PausedUntilUtc > nowUtc)
+                    && (networkChangedUtc > (entry.CleanupTriedUtc ?? DateTime.MinValue)
+                        || nowUtc - (entry.CleanupTriedUtc ?? DateTime.MinValue) >= PendingLongestWait))
+                    due.Add((plan with { Kind = ScheduledTaskKind.Prune, OnlyTargets = cleanup, CleanupCatchUp = true }, entry.CleanupTriedUtc ?? nowUtc));
                 continue;
             }
             // A missed run always runs as soon as possible (U226: "Who would
@@ -309,7 +326,9 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         // finishing them (U312): resumed like a scheduled run cut short,
         // then forgotten (Claimed) so they resume once.
         Func<IReadOnlyList<string>>? AbandonedRuns = null,
-        Action<string>? Claimed = null);
+        Action<string>? Claimed = null,
+        // Whether the computer has a network; ScheduleConditions.NetworkAvailable when not given.
+        Func<bool>? Online = null);
 
     private readonly SemaphoreSlim _wake = new(0, 1);
     private TaskCompletionSource _signal = NewSignal();
@@ -328,6 +347,20 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         public string? NotStarted;
         /// <summary>Stopped to be resumed: for an update (U322).</summary>
         public bool Interrupted;
+        /// <summary>The run said whose cleanup waits and whose ran (U414).</summary>
+        public bool CleanupReported;
+        public string[]? CleanupWaiting;
+        public string[]? CleanupRan;
+    }
+
+    /// <summary>Called by a backup or cleanup run: these destinations'
+    /// cleanup could not reach them and waits; those ran (U414).</summary>
+    internal static void ReportCleanup(IEnumerable<string> waiting, IEnumerable<string> ran)
+    {
+        if (Outcome.Value is not { } box) return;
+        box.CleanupReported = true;
+        box.CleanupWaiting = waiting.Distinct(StringComparer.Ordinal).ToArray();
+        box.CleanupRan = ran.Distinct(StringComparer.Ordinal).ToArray();
     }
 
     /// <summary>Called by a backup run: these network destinations wait for
@@ -342,6 +375,21 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
     }
 
     private long _networkChangedTicks;
+    private bool _wasOffline;
+
+    /// <summary>The network came back since the last look: a network change,
+    /// on every system. Windows also says so at once (ScheduleSignals); macOS
+    /// and Linux are looked at each minute, so a cleanup or destination
+    /// waiting for the network runs within a minute of its return there too
+    /// (U414), not a day later.</summary>
+    private void NoticeNetworkReturn()
+    {
+        bool online;
+        try { online = options.Online?.Invoke() ?? ScheduleConditions.NetworkAvailable(); }
+        catch (Exception ex) { Log.Debug(ex, "Could not tell whether the network is there"); return; }
+        if (online && _wasOffline) Interlocked.Exchange(ref _networkChangedTicks, Now().Ticks);
+        _wasOffline = !online;
+    }
 
     /// <summary>Windows reported a network change: wake, and try again the
     /// destinations that couldn't be reached (U226).</summary>
@@ -438,6 +486,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         // again each minute rather than once a day.
         if (options.Plans() is not { } plans) return RetrySleep;
         if (HeldForUpdate) return RetrySleep;
+        NoticeNetworkReturn();
         var parallel = Math.Max(1, options.MaxParallel?.Invoke() ?? 1);
         ScheduleState state;
         DateTime now;
@@ -448,7 +497,9 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             now = Now();
             ResumeAbandonedRuns(state, plans, now);
             due = SchedulePlanner.Due(plans, state, now, new DateTime(Interlocked.Read(ref _networkChangedTicks), DateTimeKind.Utc))
-                .Where(p => !_running.ContainsKey(p.Key)).ToList();
+                .Where(p => !_running.ContainsKey(p.Key)
+                    // Not beside its backup, which runs the cleanup itself (U414).
+                    && !(p.CleanupCatchUp && _running.ContainsKey(ScheduleState.BackupKey(p.Backup.Id)))).ToList();
             if (options.History is { } history) PlanChecks(plans, state, now, due, history);
             state.Save();
             foreach (var key in _waiting.Keys.Where(k => due.All(p => p.Key != k)).ToList()) _waiting.Remove(key);
@@ -692,6 +743,16 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         lock (_sync)
         {
             var after = ScheduleState.Load(options.StatePath);
+            // A waiting cleanup tried again (U414): the backup's entry says
+            // what still waits, and when it was tried.
+            if (plan.CleanupCatchUp)
+            {
+                var backupKey = ScheduleState.BackupKey(plan.Backup.Id);
+                if (ran && after.Entries.GetValueOrDefault(backupKey) is { } waited)
+                    after.Set(backupKey, WithCleanup(waited, outcome, now, tried: true));
+                after.Save();
+                return ran;
+            }
             if (pendingRun)
             {
                 if (ran && plan.FollowUp is not null) _followed[plan.Key] = plan.FollowsUtc;
@@ -699,6 +760,8 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
                 // said; the regular time is untouched (U226).
                 if (ran && outcome.Reported && after.Entries.GetValueOrDefault(plan.Key) is { } current)
                     after.Set(plan.Key, WithPending(current, outcome, now));
+                if (ran && outcome.CleanupReported && after.Entries.GetValueOrDefault(plan.Key) is { } cleaned)
+                    after.Set(plan.Key, WithCleanup(cleaned, outcome, now, tried: false));
                 after.Save();
                 return ran;
             }
@@ -723,9 +786,26 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             if (ran && !cutByCondition && plan.Kind == ScheduledTaskKind.Backup && outcome.Reported
                 && after.Entries.GetValueOrDefault(plan.Key) is { } ended)
                 after.Set(plan.Key, WithPending(ended, outcome, now));
+            // Its cleanup waits for destinations it could not reach, or ran (U414).
+            if (ran && plan.Kind == ScheduledTaskKind.Backup && outcome.CleanupReported
+                && after.Entries.GetValueOrDefault(plan.Key) is { } cleanedUp)
+                after.Set(plan.Key, WithCleanup(cleanedUp, outcome, now, tried: false));
             after.Save();
         }
         return ran;
+    }
+
+    /// <summary>The destinations whose cleanup still waits (U414): those
+    /// waiting before or now, less those whose cleanup ran. Tried now when it
+    /// was tried again, or a cleanup has just begun to wait.</summary>
+    private static ScheduleState.Entry WithCleanup(ScheduleState.Entry entry, StrongBox outcome, DateTime now, bool tried)
+    {
+        if (!outcome.CleanupReported) return tried ? entry with { CleanupTriedUtc = now } : entry;
+        var waiting = outcome.CleanupWaiting ?? [];
+        var pending = (entry.CleanupPending ?? []).Union(waiting, StringComparer.Ordinal)
+            .Except(outcome.CleanupRan ?? [], StringComparer.Ordinal).ToArray();
+        return pending.Length == 0 ? entry with { CleanupPending = null, CleanupTriedUtc = null }
+            : entry with { CleanupPending = pending, CleanupTriedUtc = tried || waiting.Length > 0 ? now : entry.CleanupTriedUtc };
     }
 
     private static ScheduleState.Entry WithPending(ScheduleState.Entry entry, StrongBox outcome, DateTime now)

@@ -122,8 +122,9 @@ internal static class ServiceApprovedWorker
             var notifications = new ServiceNotificationQueue(binding.DataDirectory);
             ServiceLocator.Notifier.DurableDelivery = notice => { notifications.Add(notice); return Task.CompletedTask; };
             var backup = ServiceLocator.Config.Current.Backups.Single(b => b.Id == run.Backup.Id);
-            // A scheduled run of the network destinations that waited (U226).
-            if (Environment.GetEnvironmentVariable(ScheduledRuns.OnlyTargetsVariable) is { Length: > 0 } only && run.Kind == RunKind.Backup)
+            // A scheduled run of the network destinations that waited (U226),
+            // or of the cleanup that waited for them (U414).
+            if (Environment.GetEnvironmentVariable(ScheduledRuns.OnlyTargetsVariable) is { Length: > 0 } only && run.Kind is RunKind.Backup or RunKind.Prune)
                 backup = ScheduledRuns.ForTargets(backup, only.Split('|', StringSplitOptions.RemoveEmptyEntries));
             // "Run now anyway" (U226), for the owner's own run only.
             BackupOrchestrator.ConditionsWaived.Value = ownerCommand ? WaivedConditions.Decode(Environment.GetEnvironmentVariable(WaiveConditionsVariable)) : default;

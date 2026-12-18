@@ -533,14 +533,20 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
 
     /// <summary>U414: the cleanup after a backup met Google Drive's "500
     /// Internal Server Error" while the computer's network dropped. It is
-    /// tried again after a wait and the backup ends well; an error that waiting
-    /// can't fix (a wrong password) is not tried again; an error that lasts
-    /// past every try still ends as the warning it was.</summary>
+    /// tried again after a wait and the backup ends well. An error that lasts
+    /// past every try leaves the cleanup waiting for the destination, quietly,
+    /// the backup a success (owner, 18 December 2026: "build it this way"),
+    /// unless the backup has no quiet period for skipped runs; without a
+    /// network it waits at once, untried. An error that waiting can't fix (a
+    /// wrong password) is said at once and not tried again.</summary>
     [Theory]
-    [InlineData(1, BackupRunStatus.Success, 2)]
-    [InlineData(99, BackupRunStatus.Warning, 4)]
-    [InlineData(-1, BackupRunStatus.Warning, 1)]
-    public async Task A_cleanup_that_meets_a_brief_cloud_error_is_tried_again(int failures, BackupRunStatus expected, int forgets)
+    [InlineData(1, 7, true, BackupRunStatus.Success, 2, "ran")]
+    [InlineData(99, 7, true, BackupRunStatus.Success, 4, "waits")]
+    [InlineData(99, 0, true, BackupRunStatus.Warning, 4, "too long")]
+    [InlineData(99, 7, false, BackupRunStatus.Success, 1, "waits")]
+    [InlineData(-1, 7, true, BackupRunStatus.Warning, 1, "said")]
+    public async Task A_cleanup_that_meets_a_brief_cloud_error_is_tried_again_then_waits(int failures, int quietDays, bool network,
+        BackupRunStatus expected, int forgets, string cleanup)
     {
         const string busy = "Stat(<config/>) returned error, retrying after 1.399124937s: unexpected HTTP response (500): 500 Internal Server Error\n"
             + "Stat(<config/>) failed: unexpected HTTP response (500): 500 Internal Server Error\n"
@@ -550,8 +556,15 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
         File.WriteAllText(Path.Combine(rig.Source, "more.txt"), "more");
         rig.Forget();
+        rig.Backup.SkipNotificationGraceDays = quietDays;
         var delays = ResticEngine.CleanupRetryDelays;
         ResticEngine.CleanupRetryDelays = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        // A cloud destination, the computer offline.
+        if (!network)
+        {
+            Backup.NeedsNetworkOverride = d => d.Id == rig.Destination.Id ? true : null;
+            ResticEngine.NetworkAvailableForTests = () => false;
+        }
         var failed = 0;
         ResticRunner.AnswerForTests = command =>
         {
@@ -567,16 +580,99 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
             Assert.Equal(expected, run.Status);
             Assert.Equal(forgets, rig.Ran("forget").Length);
             var said = string.Join("\n", rig.Log);
-            if (failures > 0)
+            if (failures > 0 && network)
                 Assert.Contains("The cleanup could not reach Local cleanup-retry (Fatal: unable to open config file: unexpected HTTP response (500)", said);
             else
                 Assert.DoesNotContain("The cleanup could not reach", said);
-            if (expected == BackupRunStatus.Warning)
-                Assert.Contains("maintenance reported STATUS_ERROR", run.Summary);
-            else
-                Assert.DoesNotContain("maintenance", run.Summary);
+            var since = MaintenanceRecords.CleanupWaitingSince(rig.PlanId);
+            switch (cleanup)
+            {
+                case "ran":
+                    Assert.True(run.CleanupRan);
+                    Assert.Null(run.CleanupWaitingSinceUtc);
+                    Assert.Null(since);
+                    Assert.DoesNotContain("maintenance", run.Summary);
+                    break;
+                case "waits":
+                    Assert.NotNull(since);
+                    Assert.Equal(since, run.CleanupWaitingSinceUtc);
+                    Assert.False(run.CleanupRan);
+                    Assert.Contains(network
+                        ? "The cleanup waits: Local cleanup-retry could not be reached (Fatal: unable to open config file"
+                        : "The cleanup waits: Local cleanup-retry could not be reached (there is no network connection)", said);
+                    Assert.DoesNotContain("cleanup", run.Summary, StringComparison.OrdinalIgnoreCase);
+                    Assert.Empty(run.Warnings);
+                    break;
+                case "too long":
+                    Assert.Null(run.CleanupWaitingSinceUtc);
+                    Assert.Contains("The cleanup of Local cleanup-retry has waited since", run.Summary);
+                    Assert.Contains("Older backups are kept there until it runs.", run.Summary);
+                    break;
+                default:
+                    Assert.Null(run.CleanupWaitingSinceUtc);
+                    Assert.Null(since);
+                    Assert.Contains("maintenance reported STATUS_ERROR", run.Summary);
+                    break;
+            }
             // The snapshot was saved whatever the cleanup did.
             Assert.Equal(2, JsonDocument.Parse((await rig.ResticAsync("snapshots", "--json", "--no-lock")).Output).RootElement.GetArrayLength());
+        }
+        finally
+        {
+            ResticRunner.AnswerForTests = null;
+            ResticEngine.CleanupRetryDelays = delays;
+            Backup.NeedsNetworkOverride = null;
+            ResticEngine.NetworkAvailableForTests = null;
+        }
+    }
+
+    /// <summary>U414: a cleanup that waited is run again on its own, as the
+    /// schedule does once the destination can be reached: still unreachable,
+    /// it keeps waiting from when it began, quietly; reached, it applies the
+    /// keep rules as the cleanup after a backup does (a full prune only when
+    /// one is due) and no longer waits.</summary>
+    [Fact]
+    public async Task A_waiting_cleanup_run_again_keeps_waiting_or_catches_up()
+    {
+        const string busy = "Fatal: unable to open config file: unexpected HTTP response (503): 503 Service Unavailable";
+        await using var rig = new Rig("cleanup-catch-up", inline: true);
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        File.WriteAllText(Path.Combine(rig.Source, "more.txt"), "more");
+        var delays = ResticEngine.CleanupRetryDelays;
+        ResticEngine.CleanupRetryDelays = [TimeSpan.FromMilliseconds(10)];
+        var unreachable = true;
+        ResticRunner.AnswerForTests = command => unreachable && command.Arguments[0] == "forget"
+            ? new ResticResult(1, false, ResticStop.None, TimeSpan.Zero, null, busy, "", 0, busy) : null;
+        try
+        {
+            Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+            var since = MaintenanceRecords.CleanupWaitingSince(rig.PlanId);
+            Assert.NotNull(since);
+            var waiting = ScheduledRuns.ForTargets(rig.Backup, [Backup.TargetKey(rig.Destination.Id, "default")]);
+
+            // Tried again, still unreachable: waits, from when it began.
+            rig.Forget();
+            var again = await rig.Engine.RunPruneOnlyAsync(waiting, rig.Source, rig.Destination, "default", default, line => rig.Log.Enqueue(line));
+            Assert.Equal(BackupRunStatus.Skipped, again.Status);
+            Assert.Equal(since, again.CleanupWaitingSinceUtc);
+            Assert.Contains("The cleanup waits: Local cleanup-catch-up could not be reached", again.Summary);
+            Assert.Empty(again.Errors);
+
+            // Reached: forget with the keep rules, no full prune (one ran
+            // after the first backup), and it no longer waits.
+            unreachable = false;
+            rig.Forget();
+            var caughtUp = await rig.Engine.RunPruneOnlyAsync(waiting, rig.Source, rig.Destination, "default", default, line => rig.Log.Enqueue(line));
+            Assert.Equal(BackupRunStatus.Success, caughtUp.Status);
+            Assert.True(caughtUp.CleanupRan);
+            Assert.Single(rig.Ran("forget"));
+            Assert.Empty(rig.Ran("prune"));
+            Assert.Null(MaintenanceRecords.CleanupWaitingSince(rig.PlanId));
+
+            // The cleanup schedule you start yourself still ends with a full prune.
+            rig.Forget();
+            Assert.Equal(BackupRunStatus.Success, (await rig.Engine.RunPruneOnlyAsync(rig.Backup, rig.Source, rig.Destination, "default", default)).Status);
+            Assert.Single(rig.Ran("prune"));
         }
         finally
         {

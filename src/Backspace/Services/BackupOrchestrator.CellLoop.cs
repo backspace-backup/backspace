@@ -919,6 +919,10 @@ public sealed partial class BackupOrchestrator
                 (cell.FilesNew, cell.FilesModified, cell.BytesAdded) = (lastRun.FilesNew, lastRun.FilesModified, lastRun.BytesUploaded);
                 (cell.SnapshotsRemoved, cell.BytesFreed) = (lastRun.SnapshotsRemoved, lastRun.BytesFreed);
                 cell.CloudOnlySkipped = lastRun.CloudOnlySkipped;
+                // Its cleanup waits for the destination, or ran (U414): the
+                // schedule tries a waiting one again once it can be reached.
+                if (lastRun.CleanupWaitingSinceUtc is { } waits) { cell.CleanupWaitingSinceUtc = waits; cell.DestinationId ??= dest.Id; }
+                else if (lastRun.CleanupRan) { cell.CleanupRan = true; cell.DestinationId ??= dest.Id; }
                 // Carry the per-attempt log file path up so the
                 // LogsView's "Selected run" pane has something to
                 // render. Earlier this was only set on init failures,

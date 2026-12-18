@@ -1095,6 +1095,22 @@ only those files has no vault, and the first save asks for a password.
    (`SchedulePlan.OnlyTargets`, `ScheduledRuns`, the worker's
    `BACKSPACE_ONLY_TARGETS`) once not blocked; unreachable ones only after
    Windows reports a network change (`ScheduleLoop.NetworkChanged`) or a day.
+   The loop also counts the network coming back since its last look as a
+   change, on every system (`NoticeNetworkReturn`): macOS and Linux send no
+   notification, and are looked at each minute. A cleanup after a backup that
+   could not reach its destination (no network, or the service's own errors
+   after three tries) leaves the backup a success and waits (U414): restic's
+   engine records since when (`MaintenanceRecords.CleanupWaits`, per plan)
+   and marks the cell (`CellOutcome.CleanupWaitingSinceUtc`); the entry keeps
+   those destinations in `CleanupPending` and runs a cleanup of them alone
+   (`SchedulePlan.CleanupCatchUp`, a Prune plan with `OnlyTargets`; in the
+   service the worker's `BACKSPACE_ONLY_TARGETS`) after a network change or a
+   day after it was last tried (`CleanupTriedUtc`), never beside its backup.
+   That cleanup does what the one after a backup does (a full prune only when
+   one is due), saves no record while it still waits, and a cleanup that ran
+   (`CellOutcome.CleanupRan`), the next backup's included, ends the wait. One
+   that waited longer than the backup's `SkipNotificationGraceDays` is a
+   warning (a failure on its own); errors waiting can't fix are said at once.
    A mixed backup's metered watchdog stops only its network destination's cell. The execution time limit and "stop on
    battery" cancel a running plan; on battery only after
    `ScheduleConditions.BatteryGrace` (one minute, U312) without power coming

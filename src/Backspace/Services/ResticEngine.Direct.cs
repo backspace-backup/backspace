@@ -172,6 +172,8 @@ public sealed partial class ResticEngine
                 namedLive: liveProgress.NamedFiles <= MaxNamedBackedUpFiles).ConfigureAwait(false);
         if (saved) await changes.SaveAsync(snapshotId!, liveProgress.MeasuredPace).ConfigureAwait(false);
         CleanupResult cleanup = default;
+        DateTime? cleanupWaitingSince = null;
+        var cleanupRan = false;
         if (status is BackupRunStatus.Success or BackupRunStatus.Warning && !ct.IsCancellationRequested)
         {
             // Restic lets backups share a repository but needs it alone for
@@ -196,10 +198,10 @@ public sealed partial class ResticEngine
                     Announce(LogSection.Line(backup.Name, "cleanup", destination.Name), lineSink);
                     var prune = NeedsPrune(previousUnfinished, MaintenanceRecords.LastFullPrune(repoId, ct), DateTime.UtcNow);
                     (var result, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune).ConfigureAwait(false);
-                    // A brief network or cloud-service error is tried again
-                    // after a wait (U414: Google Drive answered 500 while the
-                    // computer's network dropped); anything else is said at once.
-                    for (var retry = 0; retry < CleanupRetryDelays.Length && CleanupMayPassLater(result); retry++)
+                    // A brief cloud-service error is tried again after a wait
+                    // (U414: Google Drive answered 500 while the computer's
+                    // network dropped); without a network there is no point.
+                    for (var retry = 0; retry < CleanupRetryDelays.Length && CleanupMayPassLater(result) && !NetworkGone(destination); retry++)
                     {
                         Announce($"[backspace] The cleanup could not reach {destination.Name} ({FirstLine(result.DisplayMessage)}). "
                             + $"Trying again in {HumanFormat.Duration(CleanupRetryDelays[retry])} ({retry + 1} of {CleanupRetryDelays.Length}).", lineSink);
@@ -207,7 +209,28 @@ public sealed partial class ResticEngine
                         (result, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune).ConfigureAwait(false);
                     }
                     if (result.Status is TerminalStatus.Success || cleanup != default) Announce(cleanup.Recap(), lineSink);
-                    if (result.Status is not TerminalStatus.Success)
+                    if (result.Status is TerminalStatus.Success)
+                    {
+                        cleanupRan = true;
+                        MaintenanceRecords.CleanupDone(planId, DateTime.UtcNow, ct);
+                    }
+                    // Still unreachable: the backup is saved, so the cleanup
+                    // waits for the destination, quietly, and runs once it can
+                    // be reached or after the next backup (U414, owner 18
+                    // December 2026: "build it this way"). One that waited
+                    // longer than the backup's quiet period is said.
+                    else if (CleanupMayPassLater(result))
+                    {
+                        var waits = CleanupWaits(backup, destination, planId, result, ct);
+                        Announce("[backspace] " + waits.Line, lineSink);
+                        if (waits.TooLong)
+                        {
+                            status = BackupRunStatus.Warning;
+                            details += " Backup content completed. " + waits.Line;
+                        }
+                        else cleanupWaitingSince = waits.Since;
+                    }
+                    else
                     {
                         status = BackupRunStatus.Warning;
                         details += $" Backup content completed; maintenance reported {result.Status}: {result.DisplayMessage}";
@@ -259,6 +282,7 @@ public sealed partial class ResticEngine
             StartedUtc = started, EndedUtc = DateTime.UtcNow, Status = status,
             FilesNew = stats?.New ?? 0, FilesModified = stats?.Changed ?? 0, BytesUploaded = stats?.Added ?? 0,
             SnapshotsRemoved = cleanup.SnapshotsRemoved, BytesFreed = cleanup.BytesFreed,
+            CleanupWaitingSinceUtc = cleanupWaitingSince, CleanupRan = cleanupRan,
             CloudOnlySkipped = cloudOnlySkipped,
             Summary = $"Backup result: {terminalStatus}. {details}".Trim(),
             Errors = status == BackupRunStatus.Failed
@@ -1025,6 +1049,30 @@ public sealed partial class ResticEngine
         result.Status == TerminalStatus.Error
         && (result.LockLost || EngineErrorClassifier.Classify(result.DisplayMessage, result.ExitCode, result.SystemError)
             is EngineErrorClassifier.Verdict.Tolerable || EngineErrorClassifier.SaysServerBusy(result.DisplayMessage));
+
+    /// <summary>For tests: whether the network is there; the system says otherwise.</summary>
+    internal static Func<bool>? NetworkAvailableForTests;
+
+    /// <summary>A network destination while the computer has no network.</summary>
+    private static bool NetworkGone(Destination destination) =>
+        Backup.DestinationNeedsNetwork(destination) && !(NetworkAvailableForTests?.Invoke() ?? ScheduleConditions.NetworkAvailable());
+
+    /// <summary>A cleanup that could not reach its destination waits (U414):
+    /// recorded, with since when, and what the log says. It is said as a
+    /// warning once it has waited longer than the backup's quiet period for
+    /// skipped runs (none: at once): the destination then keeps older backups
+    /// than its rules say.</summary>
+    private static (DateTime Since, bool TooLong, string Line) CleanupWaits(Backup backup, Destination destination, string planId, DirectOutcome result, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        MaintenanceRecords.CleanupWaits(planId, now, ct);
+        var since = MaintenanceRecords.CleanupWaitingSince(planId, ct) ?? now;
+        var why = NetworkGone(destination) ? "there is no network connection" : FirstLine(result.DisplayMessage);
+        var tooLong = backup.SkipNotificationGraceDays <= 0 || now - since >= TimeSpan.FromDays(backup.SkipNotificationGraceDays);
+        return (since, tooLong, tooLong
+            ? $"The cleanup of {destination.Name} has waited since {since.ToLocalTime():g}: it could not reach it ({why}). Older backups are kept there until it runs."
+            : $"The cleanup waits: {destination.Name} could not be reached ({why}). It runs once it can be, or after the next backup; older backups are kept there meanwhile.");
+    }
 
     private static string FirstLine(string text)
     {

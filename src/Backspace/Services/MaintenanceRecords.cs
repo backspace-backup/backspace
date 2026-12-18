@@ -136,6 +136,32 @@ internal static class MaintenanceRecords
     internal static void SourcesReconcile(string key, string sources, CancellationToken ct = default)
         => Update(file => file.Sources[key] = sources, ct);
 
+    // ---- a cleanup waiting for its destination (U414) ----
+
+    /// <summary>The cleanup after a backup could not reach its destination
+    /// (no network, or the service answering with its own error): it waits
+    /// from <paramref name="utc"/>, or from when it began to wait.</summary>
+    internal static void CleanupWaits(string planId, DateTime utc, CancellationToken ct = default)
+        => Update(file => Plan(file, planId).CleanupWaitingSinceUtc ??= utc, ct);
+
+    /// <summary>This plan's cleanup ran to its end: it no longer waits.</summary>
+    internal static void CleanupDone(string planId, DateTime utc, CancellationToken ct = default)
+        => Update(file =>
+        {
+            var plan = Plan(file, planId);
+            plan.LastCleanupUtc = utc;
+            plan.CleanupWaitingSinceUtc = null;
+        }, ct);
+
+    /// <summary>Since when this plan's cleanup waits, or null: the earliest
+    /// wait after its last cleanup, in the app's file or the service's.</summary>
+    internal static DateTime? CleanupWaitingSince(string planId, CancellationToken ct = default)
+    {
+        var plans = ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p : null).OfType<PlanRecord>().ToList();
+        var done = plans.Select(p => p.LastCleanupUtc).Max();
+        return plans.Select(p => p.CleanupWaitingSinceUtc).Where(w => w is { } at && (done is not { } d || at > d)).Min();
+    }
+
     // ---- a first backup cut short (U315) ----
 
     /// <summary>How far this plan's interrupted first backups read (bytes) and
@@ -317,6 +343,10 @@ internal static class MaintenanceRecords
         [JsonPropertyName("firstBackupReachedBytes")] public long? FirstBackupReachedBytes { get; set; }
         /// <summary>Their pace of new data, bytes a second (U315).</summary>
         [JsonPropertyName("newDataBytesPerSecond")] public double? NewDataBytesPerSecond { get; set; }
+        /// <summary>The cleanup after a backup waits for its destination
+        /// since then (U414); null when it does not wait.</summary>
+        [JsonPropertyName("cleanupWaitingSinceUtc")] public DateTime? CleanupWaitingSinceUtc { get; set; }
+        [JsonPropertyName("lastCleanupUtc")] public DateTime? LastCleanupUtc { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement>? Other { get; set; }
     }
 }

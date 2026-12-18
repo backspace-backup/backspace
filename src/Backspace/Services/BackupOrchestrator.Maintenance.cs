@@ -483,6 +483,9 @@ public sealed partial class BackupOrchestrator
                             if (check is { Kind: CheckKind.FullDataRead })
                                 cell.Checks = cell.Checks.Select(c => c with { Depth = CheckDepth.AllData }).ToList();
                             AddOutcome(aggregate, src, dest.Name, target.StorageName, status, summary, cell);
+                            // A cleanup that still waits for its destination, or ran (U414).
+                            if (cell.CleanupWaitingSinceUtc is { } waits) (aggregate.Cells[^1].CleanupWaitingSinceUtc, aggregate.Cells[^1].DestinationId) = (waits, dest.Id);
+                            else if (cell.CleanupRan) (aggregate.Cells[^1].CleanupRan, aggregate.Cells[^1].DestinationId) = (true, dest.Id);
                             Say(ResultLine(action, kind, dest.Name, status, summary, (cell.EndedUtc ?? DateTime.UtcNow) - cell.StartedUtc));
                         }
                         catch (OperationCanceledException)
@@ -553,6 +556,13 @@ public sealed partial class BackupOrchestrator
             }
 
             MarkIfStoppedByYou(aggregate, action);
+            // A waiting cleanup the schedule tried again that still waits
+            // (U414): nothing to see, as after the backup that left it.
+            if (kind == RunKind.Prune && aggregate.Cells.Count > 0 && aggregate.Cells.All(c => c.CleanupWaitingSinceUtc is not null))
+            {
+                aggregate.NotRecorded = true;
+                return aggregate;
+            }
             try { _logs.AppendRun(aggregate); }
             catch (Exception ex) { _log.Warning(ex, "Failed to persist {Action} run for {Backup}", action, backup.Name); }
             return aggregate;

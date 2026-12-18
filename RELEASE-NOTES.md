@@ -1,4 +1,10 @@
-## What's new in 1.19.4
+## What's new in 1.20.0
+
+- **A cleanup that can't reach its destination waits instead of warning.** When a laptop's network dropped, or the cloud service kept answering with its own errors, the backup ended with a warning although everything it saved was stored. The backup now ends well and its cleanup waits: it runs on its own as soon as the network is back, or a day later, or with the next backup, whichever comes first. Only a cleanup that has waited longer than the backup's quiet period for skipped runs is reported. A wrong password, a missing storage or a full disk are still reported at once.
+- **Opening a revision to restore from is quicker with the background service.** The list of a revision's files is read by the background service, which keeps the engine's cache filled between runs, instead of starting a new engine with an empty cache: on a revision of 875,000 items in Google Drive, 32 seconds instead of 87.
+- **Restores start sooner.** Backspace's restic now loads the folders a restore enters several at a time instead of one after another: a dry run over 100,000 files took 5 to 6 seconds instead of 9 to 10 from a local destination, and more is saved from a cloud destination, where each folder not yet cached is a download. Listing a revision loads at most a few folders ahead per folder, so a folder holding many folders no longer loads them all into memory at once.
+
+### From 1.19.4
 
 - **The cleanup after a backup is tried again after a brief network or cloud error.** When the destination could not be reached or its service answered with an error of its own (Google Drive's "500 Internal Server Error" while a laptop's network dropped), the backup ended with a warning at once. The cleanup is now tried again after 30 seconds, 2 minutes and 10 minutes; only if it still fails does the backup end with that warning. What the backup saved was never affected.
 

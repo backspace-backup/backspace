@@ -205,6 +205,15 @@ public sealed class RunRecord
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Backspace.Services.TestRestoreOptions? RestoreOptions { get; set; }
 
+    /// <summary>The engine's record of one part: its cleanup could not reach
+    /// the destination and waits since then (U414). Not kept.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? CleanupWaitingSinceUtc { get; set; }
+
+    /// <summary>The engine's record of one part: its cleanup ran to its end. Not kept.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CleanupRan { get; set; }
+
     /// <summary>A backup that stored everything it could reach, its network
     /// destinations left waiting for the network (U226): as quiet as a
     /// skipped run during the quiet period (B027, U269).</summary>
@@ -254,7 +263,19 @@ public sealed class CellOutcome
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? WaitingFor { get; set; }
 
-    /// <summary>The destination's id, for a part waiting for the network (U226).</summary>
+    /// <summary>This destination's cleanup waits for it since then (U414):
+    /// the schedule runs it once the destination can be reached, or the next
+    /// backup does. Older backups are kept meanwhile.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? CleanupWaitingSinceUtc { get; set; }
+
+    /// <summary>This destination's cleanup ran to its end (U414): one that
+    /// waited no longer does.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CleanupRan { get; set; }
+
+    /// <summary>The destination's id, for a part waiting for the network
+    /// (U226) or whose cleanup waited or ran (U414).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? DestinationId { get; set; }
 
