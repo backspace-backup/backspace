@@ -60,7 +60,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/BackupKeepAwake.cs` | 4 | The computer kept from sleeping by itself during a backup on mains power (U387): `caffeinate -i` on macOS, systemd-logind's idle inhibitor (`systemd-inhibit --what=idle`) on Linux, each ending with Backspace; a Linux without systemd-inhibit holds nothing and the log says so |
 | `Services/BackupLiveProgress.cs` | 1 | Paths are already Unix paths |
 | `Services/BackupOrchestrator.CellLoop.cs` | 3 | Snapshots off need the same confirmation, worded for APFS, btrfs, ZFS and LVM; without administrator access a run reads files as they are and says so, never prompting (U338) |
-| `Services/BackgroundServiceActivity.cs` | 3 | The service's activity through its socket (`UnixServiceActivity`), as through the Windows pipe (U332) |
+| `Services/BackgroundServiceActivity.cs` | 6 | The service's activity through its socket (`UnixServiceActivity`), as through the Windows pipe (U332); a revision's files listed by the service the same way on all three (U405) |
 | `Services/BackupScheduler.cs` | 6 | AC power and metered from `UnixConditions`; the schedule looks every minute instead of waiting for Windows' notifications |
 | `Services/BackupVerifier.cs` | 4 | Paths compared with case; a file another program keeps from being read is recognised by its Unix error code (EAGAIN/EWOULDBLOCK) instead of the Windows sharing and lock violations (U363); an entry the backup holds as a device is a real device or pipe there, not a failure (on Windows it is a file named like a device whose contents restic did not save, U368) |
 | `Services/CloudFileBehavior.cs` | 1 | No online-only detection (gap U334) |
@@ -95,7 +95,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/Platform/Unix/UnixDrives.cs` | 3 | Where macOS and Linux mount external drives (U341) |
 | `Services/Platform/Unix/UnixPcRemoval.cs` | 1 | Wording for macOS or Linux; the same steps on both (U339) |
 | `Services/Platform/Unix/UnixBackgroundService.cs` | 4 | systemd service on Linux, launch daemon on macOS (U332), each with its root snapshot helper (U338) |
-| `Services/Platform/Unix/UnixServiceActivity.cs` | 1 | The service's socket: activity, live log, Stop, Run now and the command line (U332) |
+| `Services/Platform/Unix/UnixServiceActivity.cs` | 1 | The service's socket: activity, live log, Stop, Run now, the command line (U332) and a revision's files listed for the window (U405) |
 | `Services/EngineErrorClassifier.cs` | 4 | What the system error code restic reports means, and the short reason shown for one that says the destination could not be reached: Windows error codes on Windows, errno elsewhere, whose numbers differ between Linux and macOS (U387). The same verdicts and reasons on each |
 | `Services/PreviousSession.cs` | 2 | A session that ended abruptly, with what each system recorded: Windows' Application log, macOS's crash reports, Linux's systemd-coredump (U343) |
 | `Services/Platform/Unix/UnixServiceNotifications.cs` | 1 | The service's alerts, saved for the window to show (U332) |

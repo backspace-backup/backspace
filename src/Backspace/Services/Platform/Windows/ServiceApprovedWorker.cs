@@ -102,14 +102,9 @@ internal static class ServiceApprovedWorker
 
         // All process-local state and engine scratch belongs to the service.
         // A caller's inherited portable-config/TEMP overrides cannot redirect it.
-        Environment.SetEnvironmentVariable("BACKSPACE_CONFIG_ROOT", binding.DataDirectory);
         // Engine scratch is on this computer, beside its other working files,
         // never in the synced portable folder (U153).
-        var scratch = EngineWorkPaths.ScratchDir;
-        Directory.CreateDirectory(scratch);
-        foreach (var key in new[] { "TEMP", "TMP", "TMPDIR" }) Environment.SetEnvironmentVariable(key, scratch);
-        Environment.SetEnvironmentVariable("BACKSPACE_NO_UPDATE_CHECK", "1");
-        Environment.CurrentDirectory = binding.DataDirectory;
+        UseServiceFolders(binding);
         HasVerifiedVssIdentity = true;
         // Its shadow copy comes from the service, shared with the backups
         // that start with it (U382).
@@ -169,6 +164,71 @@ internal static class ServiceApprovedWorker
         }
     }
 
+    /// <summary>Lists a revision for the owner's window (U405): with the
+    /// service's own engine cache, filled by its backups, and only reading.
+    /// The host passes what the window asked, which is checked here against
+    /// the service's settings; the frames go to the host on standard output.</summary>
+    internal static async Task<int> ListOwnedAsync(string backupId, string sourcePath, string destinationId, string storageName, string snapshotId)
+    {
+        var installation = ServiceInstallationSecurity.CanonicalLocalPath(AppContext.BaseDirectory.TrimEnd('\\'));
+        var binding = ServiceWorkerBinding.Load(installation);
+        binding.ValidateWorkerIdentity();
+        var start = await Console.In.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+        if (start != "start") throw new SecurityException("The service did not admit this worker.");
+        using var stop = new CancellationTokenSource();
+        // The host closes standard input when the window goes away.
+        _ = Task.Run(async () =>
+        {
+            try { await Console.In.ReadLineAsync().ConfigureAwait(false); } catch (IOException) { }
+            try { stop.Cancel(); } catch (ObjectDisposedException) { }
+        });
+        var output = Console.OpenStandardOutput();
+        Task Send(byte[] frame, CancellationToken token) => BackupServicePipe.WriteMessageAsync(output, frame, TimeSpan.FromMinutes(1), token);
+        var request = new ServiceListing.Request(backupId, sourcePath, destinationId, storageName, snapshotId);
+        try
+        {
+            if (!binding.CanRun) throw new SecurityException("Service setup must finish (open Backspace on this computer) first.");
+            if (!request.WellFormed) throw new InvalidDataException("The request is not well formed.");
+            // Read only, as a check is: the backup as the service has it.
+            var run = SystemServiceRuns.Authorize(installation, backupId, "check", ownerCommand: true);
+            var vault = ServiceVaultUnlock.ServiceVault(installation, EngineWorkPaths.MachineRoot);
+            if (vault.Refresh() is VaultState.Locked or VaultState.Unreadable)
+                throw new VaultLockedException(vault.State, VaultLockedException.LockedMessage);
+            ServiceWorkerPrivileges.EnableExistingBackupRights();
+            using var shares = ServiceNetworkShares.Connect(run.Backup, run.Configuration, vault);
+            UseServiceFolders(binding);
+            ServiceLocator.InitializeCore(vault, new WorkerScheduler());
+            if (!ServiceLocator.Config.IsLoaded) throw new IOException("The service settings could not be read.");
+            ServiceLocator.Config.ApplyServiceApproval(run.Configuration);
+            await ServiceListing.ServeAsync(request, ServiceLocator.Config.Current, ServiceLocator.Engine, Send, stop.Token).ConfigureAwait(false);
+            return 0;
+        }
+        catch (OperationCanceledException) { return 4; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Refused before listing: the window is told why and lists it itself.
+            try { await Send(ServiceListing.Failed(ex.Message), CancellationToken.None).ConfigureAwait(false); } catch (IOException) { }
+            return 4;
+        }
+        finally
+        {
+            if (ServiceLocator.Initialized) ServiceLocator.Updates.Dispose();
+            AppLogger.Shutdown();
+        }
+    }
+
+    /// <summary>A worker's files and scratch are the service's, whatever the
+    /// caller's environment says.</summary>
+    private static void UseServiceFolders(ServiceWorkerBinding binding)
+    {
+        Environment.SetEnvironmentVariable("BACKSPACE_CONFIG_ROOT", binding.DataDirectory);
+        var scratch = EngineWorkPaths.ScratchDir;
+        Directory.CreateDirectory(scratch);
+        foreach (var key in new[] { "TEMP", "TMP", "TMPDIR" }) Environment.SetEnvironmentVariable(key, scratch);
+        Environment.SetEnvironmentVariable("BACKSPACE_NO_UPDATE_CHECK", "1");
+        Environment.CurrentDirectory = binding.DataDirectory;
+    }
+
     /// <summary>The credentials this run uses. Version 3 opens the portable
     /// vault with the service's own key copy (U153); when it can't, the run
     /// stops before any engine starts and the reason goes into its history.</summary>
@@ -210,7 +270,7 @@ internal static class ServiceApprovedWorker
         return null;
     }
 
-    private sealed class WorkerScheduler : IScheduler
+    internal sealed class WorkerScheduler : IScheduler
     {
         public void UpsertTask(Backup backup, string exePath) => throw new InvalidOperationException("A service worker cannot register user tasks.");
         public void DeleteTask(Backup backup) => throw new InvalidOperationException("A service worker cannot delete user tasks.");

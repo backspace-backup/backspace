@@ -1024,7 +1024,12 @@ do: tick a folder to bring back everything in it, open it to tick or untick
 what it holds, and a folder holding some of each shows a partly filled box.
 Its top level shows at once; the rest of the revision is read in the
 background (the bar under the tree says how far), and until then a folder you
-open is read on its own. Once read, each folder shows how many files it holds
+open is read on its own. With the background service on, it reads the
+revision for you: its backups have already downloaded the revisions' folder
+lists, so a big cloud revision opens sooner (874,597 files on Google Drive:
+about 32 seconds instead of 87 the first time). It only reads, and only a
+backup it has; otherwise Backspace reads the revision itself, as before.
+Once read, each folder shows how many files it holds
 and their size, and the line beside Next counts what is ticked. Ticking a
 folder costs nothing however many files it holds: Backspace keeps the choices
 you make, not a list of files, and restores the folder as one path. The

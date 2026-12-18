@@ -33,6 +33,31 @@ internal static partial class ServiceActivity
         return Parse(await BackupServicePipe.ReadResponseAsync(pipe, Timeout.InfiniteTimeSpan, token).ConfigureAwait(false));
     }
 
+    /// <summary>A revision's files, listed by the service with its filled
+    /// cache (U405); null when it could not.</summary>
+    internal static async Task<System.Collections.Generic.IReadOnlyList<RevisionTreeNode>?> ListAsync(ServiceWorkerBinding binding,
+        ServiceListing.Request request, IProgress<int>? progress, Action<System.Collections.Generic.IReadOnlyList<RevisionTreeNode>>? onNodes,
+        CancellationToken token)
+    {
+        using var pipe = await BackupServicePipe.ConnectAsync(binding.ServiceName + "-runs", binding.ServiceSid, TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
+        await BackupServicePipe.WriteMessageAsync(pipe, Encode(new ServiceHostRequest(1, "list", BackupId: request.BackupId, Path: request.SourcePath,
+            Destination: request.DestinationId, Storage: request.StorageName, Snapshot: request.SnapshotId)), TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
+        // The last frame waits for its receipt (SendResponseAsync).
+        var ended = false;
+        var listed = await ServiceListing.ReceiveAsync(async t =>
+        {
+            var frame = await BackupServicePipe.ReadMessageAsync(pipe, Timeout.InfiniteTimeSpan, t).ConfigureAwait(false);
+            ended = frame.AsSpan().StartsWith("{\"end\":true"u8);
+            return frame;
+        }, progress, onNodes, token).ConfigureAwait(false);
+        if (ended)
+        {
+            await pipe.WriteAsync(new byte[] { 6 }, token).ConfigureAwait(false);
+            await pipe.FlushAsync(token).ConfigureAwait(false);
+        }
+        return listed;
+    }
+
     internal static async Task CancelAsync(ServiceWorkerBinding binding, string runId, CancellationToken token)
     {
         if (!Guid.TryParseExact(runId, "N", out _)) throw new ArgumentException("Invalid run identity.");

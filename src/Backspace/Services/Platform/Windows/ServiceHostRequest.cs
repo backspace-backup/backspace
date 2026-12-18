@@ -8,7 +8,7 @@ namespace Backspace.Services.Platform.Windows;
 internal sealed record ServiceHostRequest(int Version, string Command, string? Revision = null,
     string? BackupId = null, string? Operation = null, string? RunId = null, string? Path = null,
     string? Filters = null, bool SkipCloudOnly = false, string? VaultId = null, string? Key = null, bool WaiveConditions = false,
-    bool WaiveBattery = false, string? OnlyTargets = null)
+    bool WaiveBattery = false, string? OnlyTargets = null, string? Destination = null, string? Storage = null, string? Snapshot = null)
 {
     // A size estimate carries the backup's exclusion rules (U123), which can
     // run to tens of kilobytes; every other request stays small.
@@ -33,11 +33,16 @@ internal sealed record ServiceHostRequest(int Version, string Command, string? R
             throw new InvalidDataException("Unsupported run request.");
         if (request.Command != "unlock" && (request.VaultId is not null || request.Key is not null))
             throw new InvalidDataException("Unsupported run request.");
-        if (request.Version != 1 || (request.Command is not ("measure") && (request.Path is not null || request.Filters is not null
+        // A revision's files (U405): the backup, one of its sources and destinations, and the revision.
+        if (request.Command != "list" && (request.Destination is not null || request.Storage is not null || request.Snapshot is not null))
+            throw new InvalidDataException("Unsupported run request.");
+        if (request.Version != 1 || (request.Command is not ("measure" or "list") && (request.Path is not null || request.Filters is not null
                 || request.SkipCloudOnly || bytes.Length > 4096)) || (request.Command switch
         {
             // U106: a size estimate with the service's rights; totals only.
             "measure" => !ServiceSizeMeasurements.Acceptable(request.Path) || request.Revision is not null || request.BackupId is not null || request.Operation is not null || request.RunId is not null,
+            "list" => !ListingOf(request).WellFormed || request.Revision is not null || request.Operation is not null || request.RunId is not null
+                || request.Filters is not null || request.SkipCloudOnly,
             "measure-result" => !Guid.TryParseExact(request.RunId, "N", out _) || request.Revision is not null || request.BackupId is not null || request.Operation is not null,
             // U153: the vault key for the service's own copy; both or neither.
             "unlock" => request.Revision is not null || request.BackupId is not null || request.Operation is not null || request.RunId is not null
@@ -57,6 +62,10 @@ internal sealed record ServiceHostRequest(int Version, string Command, string? R
         })) throw new InvalidDataException("Unsupported run request.");
         return request;
     }
+
+    /// <summary>The revision a "list" request names.</summary>
+    internal static ServiceListing.Request ListingOf(ServiceHostRequest request)
+        => new(request.BackupId ?? "", request.Path ?? "", request.Destination ?? "", request.Storage ?? "", request.Snapshot ?? "");
 
     private static bool IsKey(string? text)
     {

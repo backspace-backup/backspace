@@ -240,4 +240,37 @@ public sealed class UnixServiceActivityTests
         Assert.True(await window.DeliverOneAsync(Token));
         Assert.Equal(2, shown.Count);
     }
+
+    /// <summary>U405: the window asks the service for a revision's files over
+    /// its socket. A list longer than one line's limit arrives whole, in
+    /// several lines; a revision its settings don't name is refused, and the
+    /// window then lists it itself.</summary>
+    [Fact]
+    public async Task The_service_lists_a_revision_for_the_window_over_its_socket()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("The macOS and Linux service; the Windows pipe is covered by ServiceListingTests.");
+        using var rig = new Rig();
+        var source = rig.Backup.SourcePaths[0];
+        var deep = Directory.CreateDirectory(Path.Combine(source, "Dossier été")).FullName;
+        for (var i = 0; i < 5000; i++) File.WriteAllText(Path.Combine(deep, $"fichier {i:0000} " + new string('n', 150) + ".txt"), "x");
+        var run = await rig.Orchestrator.RunBackupAsync(rig.Backup, Token);
+        Assert.Equal(BackupRunStatus.Success, run.Status);
+        var destination = rig.Config.Current.Destinations.Single();
+        var expected = await rig.Engine.ListSnapshotTreeAsync(rig.Backup, source, destination, "default", 1, Token);
+        Assert.NotNull(expected);
+        Assert.True(expected!.Count > 5000);
+        var request = new ServiceListing.Request(rig.Backup.Id, source, destination.Id, rig.Backup.Targets[0].StorageName, new string('a', 64));
+        var shown = 0;
+        var listed = await UnixServiceActivity.ListAsync(request, null, nodes => shown += nodes.Count, Token);
+        Assert.NotNull(listed);
+        Assert.Equal(expected.OrderBy(n => n.Path, StringComparer.Ordinal), listed!.OrderBy(n => n.Path, StringComparer.Ordinal));
+        Assert.Equal(expected.Count, shown);
+        // More than one line's worth crossed.
+        Assert.True(ServiceListing.Files(expected).Count() > 1);
+        // Not a backup the service has: refused, nothing listed.
+        var calls = rig.Engine.Calls.Count(c => c.StartsWith("ListSnapshotTree", StringComparison.Ordinal));
+        Assert.Null(await UnixServiceActivity.ListAsync(request with { BackupId = "someone-else" }, null, null, Token));
+        Assert.Null(await UnixServiceActivity.ListAsync(request with { SourcePath = "/etc" }, null, null, Token));
+        Assert.Equal(calls, rig.Engine.Calls.Count(c => c.StartsWith("ListSnapshotTree", StringComparison.Ordinal)));
+    }
 }

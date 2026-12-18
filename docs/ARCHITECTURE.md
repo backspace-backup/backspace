@@ -1132,6 +1132,19 @@ only those files has no vault, and the first save asks for a password.
    command line's `--run` / `--check` / `--prune` (`select`, then `start`) as
    the Windows pipes. A socket left by a stopped service refuses the
    connection (`NotReachedException`), and the window runs the backup itself.
+   A revision the window has not listed yet is listed by the service
+   (`ServiceListing`, U405), whose engine cache its backups already filled:
+   the window sends `list` with the backup, one of its sources, one of its
+   destinations and the full revision ID; the service checks them against
+   its own settings, lists with restic `ls --no-lock` and answers in frames
+   of at most 512 KiB (progress, files, then an end frame with the count or
+   why not). On Windows the request goes on the `-runs` pipe and a
+   `--service-worker-list` worker reads the revision, as runs do; on macOS
+   and Linux the socket's service lists it in process. The window uses the
+   list only when the end frame counts what arrived, and otherwise lists the
+   revision itself. The window never shares the service's cache folder: the
+   service writing, as SYSTEM or root, where the owner's account can plant
+   a link would let any program of that account take over the computer.
    Its alerts are saved in `ServiceNotificationQueue` in the settings folder
    and shown by the window (`UnixServiceNotifications`) when a run starts or
    ends and when it opens. After an update it interrupts its runs and exits;

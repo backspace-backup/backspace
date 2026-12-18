@@ -13,6 +13,7 @@ public sealed class ServiceHostRequestTests
     [InlineData("{\"version\":1,\"command\":\"run-status\",\"runId\":\"0123456789abcdef0123456789abcdef\"}")]
     [InlineData("{\"version\":1,\"command\":\"start-cli\",\"revision\":\"0123456789abcdef0123456789abcdef\",\"backupId\":\"backup\",\"operation\":\"check\"}")]
     [InlineData("{\"version\":1,\"command\":\"start\",\"revision\":\"0123456789abcdef0123456789abcdef\",\"backupId\":\"backup\",\"operation\":\"backup\"}")]
+    [InlineData("{\"version\":1,\"command\":\"list\",\"backupId\":\"backup\",\"path\":\"C:\\\\Users\",\"destination\":\"dest\",\"storage\":\"default\",\"snapshot\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}")]
     public void Only_the_bounded_control_vocabulary_is_accepted(string json) =>
         Assert.NotNull(ServiceHostRequest.Parse(Encoding.UTF8.GetBytes(json)));
 
@@ -33,6 +34,11 @@ public sealed class ServiceHostRequestTests
     // The service keeps the schedule itself (U043): no client may start a scheduled run.
     [InlineData("{\"version\":1,\"command\":\"start-scheduled\",\"revision\":\"0123456789abcdef0123456789abcdef\",\"backupId\":\"backup\",\"operation\":\"check\"}")]
     [InlineData("{\"version\":1,\"command\":\"scheduled\",\"revision\":\"0123456789abcdef0123456789abcdef\",\"backupId\":\"backup\",\"operation\":\"check\"}")]
+    // A revision's files (U405): a full revision ID, a source and a destination; nothing else.
+    [InlineData("{\"version\":1,\"command\":\"list\",\"backupId\":\"backup\",\"path\":\"C:\\\\Users\",\"destination\":\"dest\",\"storage\":\"default\",\"snapshot\":\"latest\"}")]
+    [InlineData("{\"version\":1,\"command\":\"list\",\"backupId\":\"backup\",\"destination\":\"dest\",\"storage\":\"default\",\"snapshot\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}")]
+    [InlineData("{\"version\":1,\"command\":\"list\",\"backupId\":\"backup\",\"path\":\"C:\\\\Users\",\"destination\":\"dest\",\"storage\":\"default\",\"snapshot\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"operation\":\"restore\"}")]
+    [InlineData("{\"version\":1,\"command\":\"status\",\"snapshot\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}")]
     public void Ambiguous_unapproved_and_injected_commands_fail(string json) =>
         Assert.NotNull(Record.Exception(() => ServiceHostRequest.Parse(Encoding.UTF8.GetBytes(json))));
 

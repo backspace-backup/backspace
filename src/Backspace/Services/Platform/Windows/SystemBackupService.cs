@@ -441,6 +441,12 @@ internal sealed class SystemBackupService : ServiceBase
             try
             {
                 request = await BackupServicePipe.ReadMessageAsync(listener, TimeSpan.FromSeconds(10), _stop.Token).ConfigureAwait(false);
+                // A revision's files (U405): several messages, from a worker.
+                if (Listing(request) is { } listing)
+                {
+                    await RelayListingAsync(listing, listener, _stop.Token).ConfigureAwait(false);
+                    continue;
+                }
                 // Each connection is answered on its own; the run list has its
                 // own short lock, and no file is read while holding it (U224).
                 // "activity-wait" is answered when something changes.
@@ -457,6 +463,76 @@ internal sealed class SystemBackupService : ServiceBase
             {
                 if (request is not null) CryptographicOperations.ZeroMemory(request);
                 try { listener.Disconnect(); } catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
+            }
+        }
+    }
+
+    /// <summary>The revision a well-formed "list" request names; null for any
+    /// other request, which <see cref="Dispatch"/> answers or refuses.</summary>
+    private static ServiceListing.Request? Listing(byte[] bytes)
+    {
+        try { return ServiceHostRequest.Parse(bytes) is { Command: "list" } request ? ServiceHostRequest.ListingOf(request) : null; }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException) { return null; }
+    }
+
+    private int _listings;
+
+    /// <summary>Lists a revision for the window (U405) in a worker, which reads
+    /// it with the service's own engine cache, and passes its frames on. Two
+    /// at a time: each loads the repository's index. A window gone is noticed
+    /// at the next frame, and its worker is stopped.</summary>
+    private async Task RelayListingAsync(ServiceListing.Request listing, Stream window, CancellationToken token)
+    {
+        if (Interlocked.Increment(ref _listings) > 2)
+        {
+            Interlocked.Decrement(ref _listings);
+            await BackupServicePipe.SendResponseAsync(window, ServiceListing.Failed("The background service is already listing two revisions."),
+                TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
+            return;
+        }
+        Process? worker = null;
+        try
+        {
+            var start = new ProcessStartInfo(Path.Combine(_installation, "Backspace.exe")) { UseShellExecute = false, CreateNoWindow = true,
+                WorkingDirectory = _binding.DataDirectory, RedirectStandardInput = true, RedirectStandardOutput = true };
+            start.Environment["BACKSPACE_DEBUG"] = "0";
+            foreach (var argument in new[] { "--service-worker-list", listing.BackupId, listing.SourcePath, listing.DestinationId, listing.StorageName, listing.SnapshotId })
+                start.ArgumentList.Add(argument);
+            worker = Process.Start(start) ?? throw new IOException("The listing worker could not start.");
+            if (!KillOnExitJobObject.TryAssign(worker)) throw new IOException("The worker lifetime could not be protected.");
+            worker.StandardInput.WriteLine("start"); worker.StandardInput.Flush();
+            var output = worker.StandardOutput.BaseStream;
+            while (true)
+            {
+                byte[] frame;
+                // Silent while restic loads the repository's index: no time limit.
+                try { frame = await BackupServicePipe.ReadMessageAsync(output, Timeout.InfiniteTimeSpan, token).ConfigureAwait(false); }
+                catch (EndOfStreamException)
+                {
+                    frame = ServiceListing.Failed("The listing worker ended without a list.");
+                }
+                if (frame.AsSpan().StartsWith("{\"end\":true"u8))
+                {
+                    await BackupServicePipe.SendResponseAsync(window, frame, TimeSpan.FromSeconds(30), token).ConfigureAwait(false);
+                    return;
+                }
+                await BackupServicePipe.WriteMessageAsync(window, frame, TimeSpan.FromSeconds(30), token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            AppLogger.For<SystemBackupService>().Warning(ex, "A revision could not be listed for the window");
+            try { await BackupServicePipe.SendResponseAsync(window, ServiceListing.Failed(ex.Message), TimeSpan.FromSeconds(10), token).ConfigureAwait(false); }
+            catch (Exception) { /* the window went away */ }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _listings);
+            if (worker is not null)
+            {
+                try { if (!worker.HasExited) worker.Kill(entireProcessTree: true); }
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { }
+                worker.Dispose();
             }
         }
     }

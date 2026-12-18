@@ -32,7 +32,7 @@ internal static class UnixServiceActivity
 
     internal sealed record Request(string Command, long Known = 0, bool StateOnly = false, string? RunId = null,
         string? BackupId = null, string? Operation = null, bool WaiveBattery = false, bool WaiveMetered = false, string[]? OnlyTargets = null,
-        string? BackupName = null);
+        string? BackupName = null, string? SourcePath = null, string? DestinationId = null, string? StorageName = null, string? SnapshotId = null);
 
     internal sealed record Reply(string? Error = null, string? RunId = null, string[][]? Backups = null);
 
@@ -184,6 +184,50 @@ internal static class UnixServiceActivity
             return await ReadLineAsync(socket, token).ConfigureAwait(false) ?? throw new IOException("The background service closed the connection without answering.");
         }
         catch (SocketException ex) { throw new IOException("The background service couldn't be reached: " + ex.Message, ex); }
+    }
+
+    /// <summary>A revision's files, listed by the service with its filled
+    /// cache (U405); null when it is not running or could not.</summary>
+    internal static async Task<IReadOnlyList<RevisionTreeNode>?> ListAsync(ServiceListing.Request request, IProgress<int>? progress,
+        Action<IReadOnlyList<RevisionTreeNode>>? onNodes, CancellationToken token)
+    {
+        if (!Reachable()) return null;
+        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        try { await socket.ConnectAsync(new UnixDomainSocketEndPoint(SocketPath(Program!)), token).ConfigureAwait(false); }
+        catch (SocketException) { return null; }
+        await socket.SendAsync(Line(JsonSerializer.SerializeToUtf8Bytes(new Request("list", BackupId: request.BackupId, SourcePath: request.SourcePath,
+            DestinationId: request.DestinationId, StorageName: request.StorageName, SnapshotId: request.SnapshotId), ServiceJson.Strict)), SocketFlags.None, token).ConfigureAwait(false);
+        using var stream = new NetworkStream(socket, ownsSocket: false);
+        var lines = new LineReader(stream, ServiceListing.MaximumFrameBytes);
+        return await ServiceListing.ReceiveAsync(async t => await lines.NextAsync(t).ConfigureAwait(false)
+            ?? throw new IOException("The background service closed the connection before the end of the list."), progress, onNodes, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Lines one after another, keeping what came after each.</summary>
+    internal sealed class LineReader(Stream stream, int limit)
+    {
+        private readonly byte[] _chunk = new byte[65536];
+        private int _start, _end;
+
+        internal async Task<byte[]?> NextAsync(CancellationToken token)
+        {
+            var line = new List<byte>();
+            while (true)
+            {
+                var newline = Array.IndexOf(_chunk, (byte)'\n', _start, _end - _start);
+                if (newline >= 0)
+                {
+                    line.AddRange(new ArraySegment<byte>(_chunk, _start, newline - _start));
+                    _start = newline + 1;
+                    return line.ToArray();
+                }
+                line.AddRange(new ArraySegment<byte>(_chunk, _start, _end - _start));
+                if (line.Count > limit) throw new InvalidDataException("The background service's answer is too large.");
+                _start = 0;
+                _end = await stream.ReadAsync(_chunk, token).ConfigureAwait(false);
+                if (_end == 0) return line.Count > 0 ? line.ToArray() : null;
+            }
+        }
     }
 
     private static byte[] Line(byte[] json) => [.. json, (byte)'\n'];
@@ -444,6 +488,8 @@ internal static class UnixServiceActivity
                     var line = await ReadLineAsync(client, first.Token).ConfigureAwait(false);
                     if (line is null) return;
                     var request = JsonSerializer.Deserialize<Request>(line, ServiceJson.Tolerant) ?? throw new InvalidDataException();
+                    // A revision's files (U405): answered in several lines.
+                    if (request.Command == "list") { await ListAsync(request, client).ConfigureAwait(false); return; }
                     var reply = request.Command switch
                     {
                         "activity" => ServiceActivity.Encode(Activity()),
@@ -456,6 +502,39 @@ internal static class UnixServiceActivity
                     await client.SendAsync(Line(reply), SocketFlags.None, _stop.Token).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or JsonException or InvalidDataException) { }
+            }
+        }
+
+        /// <summary>Two listings at a time: each loads the repository's index.</summary>
+        private readonly SemaphoreSlim _listings = new(2, 2);
+
+        /// <summary>Lists a revision for the window with this service's engine
+        /// and its filled cache (U405); stops if the window goes away.</summary>
+        private async Task ListAsync(Request request, Socket client)
+        {
+            using var stream = new NetworkStream(client, ownsSocket: false);
+            using var listening = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+            async Task Send(byte[] frame, CancellationToken token) => await stream.WriteAsync(Line(frame), token).ConfigureAwait(false);
+            if (!await _listings.WaitAsync(0).ConfigureAwait(false))
+            {
+                await Send(ServiceListing.Failed("The background service is already listing two revisions."), listening.Token).ConfigureAwait(false);
+                return;
+            }
+            // The window sends nothing more: a read that ends means it went away.
+            var gone = stream.ReadAsync(new byte[1], listening.Token).AsTask()
+                .ContinueWith(_ => { try { listening.Cancel(); } catch (ObjectDisposedException) { } }, TaskScheduler.Default);
+            try
+            {
+                try { await _config.ReloadIfChangedAsync(listening.Token).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { /* the settings as last read */ }
+                await ServiceListing.ServeAsync(new ServiceListing.Request(request.BackupId ?? "", request.SourcePath ?? "", request.DestinationId ?? "",
+                    request.StorageName ?? "", request.SnapshotId ?? ""), _config.Current, _engine, Send, listening.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                _listings.Release();
+                try { listening.Cancel(); } catch (ObjectDisposedException) { }
+                try { await gone.ConfigureAwait(false); } catch (Exception) { /* cancelled */ }
             }
         }
 

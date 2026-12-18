@@ -69,6 +69,24 @@ internal sealed class BackgroundServiceActivity : IDisposable
     /// U332); null without one.</summary>
     /// <param name="root">The portable copy; this one by default. The
     /// installed-service test (U246) follows a copy it set up.</param>
+    /// <summary>Asks this copy's running service to list a revision; null
+    /// when there is none running or it can't (the window then lists it).</summary>
+    private static Func<ServiceListing.Request, IProgress<int>?, Action<System.Collections.Generic.IReadOnlyList<RevisionTreeNode>>?, CancellationToken,
+        Task<System.Collections.Generic.IReadOnlyList<RevisionTreeNode>?>> ListingRoute(string? root) => async (request, progress, onNodes, token) =>
+    {
+#if WINDOWS
+        if (OperatingSystem.IsWindows())
+        {
+            root ??= AppContext.BaseDirectory.TrimEnd('\\');
+            if (Platform.Windows.ServiceWorkerBinding.ForDesktop(root) is not { CanRun: true } binding
+                || Platform.Windows.SystemService.Status(binding.ServiceName) != System.ServiceProcess.ServiceControllerStatus.Running) return null;
+            return await ServiceActivity.ListAsync(binding, request, progress, onNodes, token).ConfigureAwait(false);
+        }
+#endif
+        if (!OperatingSystem.IsWindows()) return await Platform.Unix.UnixServiceActivity.ListAsync(request, progress, onNodes, token).ConfigureAwait(false);
+        return null;
+    };
+
     internal static BackgroundServiceActivity? ForDesktop(string? root = null)
     {
         BackgroundServiceActivity? monitor = null;
@@ -77,6 +95,9 @@ internal sealed class BackgroundServiceActivity : IDisposable
 #endif
         if (!OperatingSystem.IsWindows()) monitor = Platform.Unix.UnixServiceActivity.ForDesktop();
         if (monitor is not null) _ = monitor.PollAsync();
+        // A revision the window has not opened is listed by the service, with
+        // the cache its backups filled (U405).
+        ServiceListing.Route = monitor is null ? null : ListingRoute(root);
         return monitor;
     }
 
