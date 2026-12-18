@@ -159,19 +159,24 @@ public sealed partial class BackupOrchestrator
     /// there is no network, or the connection is metered and the check runs
     /// only on an unmetered one (U226): a check of a backup with a local
     /// destination then still checks the local one.</param>
-    private async Task<string?> UnavailableForCheckAsync(Destination dest, string sourcePath, string storageName, CancellationToken ct,
+    /// <returns>Also what a network destination waits for ("connection",
+    /// "unmetered", "reachable"): the schedule then runs the check again
+    /// after a network change or a day later, as a waiting cleanup (U414,
+    /// U416); null for a drive, which waits for the next backup there.</returns>
+    private async Task<(string Reason, string? WaitingFor)?> UnavailableForCheckAsync(Destination dest, string sourcePath, string storageName, CancellationToken ct,
         Backup? backup = null, BackupCheck? check = null)
     {
-        if (backup is not null && Backup.DestinationNeedsNetwork(dest))
+        var network = Backup.DestinationNeedsNetwork(dest);
+        if (backup is not null && network)
         {
-            if (!NetworkAvailableNow()) return "Waits for a network connection; it runs right after the next backup there.";
+            if (!NetworkAvailableNow()) return ("Waits for a network connection; it runs once the network is back, or right after the next backup there.", "connection");
             var unmeteredOnly = check?.Schedule is { OwnConditions: true } own ? own.UnmeteredOnly : backup.WaitForUnmeteredNetwork;
-            if (unmeteredOnly && !ConditionsWaived.Value.Metered && MeteredNow()) return "Waits for an unmetered connection; it runs right after the next backup there.";
+            if (unmeteredOnly && !ConditionsWaived.Value.Metered && MeteredNow()) return ("Waits for an unmetered connection; it runs once the connection isn't metered, or right after the next backup there.", "unmetered");
         }
         if (dest.IsLocalLike && VolumeDetector.Check(dest.ExpectedDriveLetter, dest.ExpectedVolumeLabel) is { Verdict: not VolumeDetector.Verdict.Mounted } volume)
-            return volume.Detail;
+            return (volume.Detail, null);
         return await ProbeReachabilityAsync(dest, sourcePath, storageName, ct).ConfigureAwait(false) is { Status: BackupRunStatus.Skipped } offline
-            ? offline.Summary : null;
+            ? (offline.Summary, network ? "reachable" : null) : null;
     }
 
     /// <summary>Right after a backup, while its turn is over, in the tray app
@@ -413,12 +418,13 @@ public sealed partial class BackupOrchestrator
                         // A check of a drive that is not connected (or a share
                         // offline) waits for the next backup there (U174),
                         // rather than failing and waiting a whole schedule.
-                        if (kind == RunKind.Check && await UnavailableForCheckAsync(dest, src, target.StorageName, linked.Token, backup, check) is { } unavailable)
+                        if (kind == RunKind.Check && await UnavailableForCheckAsync(dest, src, target.StorageName, linked.Token, backup, check) is ({ } unavailable, var waitsFor))
                         {
                             _log.Information("{Check} of {Dest} waits for the destination: {Detail}", action, dest.Name, unavailable);
                             Say($"[skip] {action} of «{dest.Name}» waits: {unavailable}");
                             AddOutcome(aggregate, src, dest.Name, target.StorageName, BackupRunStatus.Skipped, unavailable);
                             aggregate.Cells[^1].DestinationUnavailable = true;
+                            if (waitsFor is not null) (aggregate.Cells[^1].WaitingFor, aggregate.Cells[^1].DestinationId) = (waitsFor, dest.Id);
                             waitingFor.Add(dest.Name);
                             continue;
                         }
@@ -545,11 +551,13 @@ public sealed partial class BackupOrchestrator
                 {
                     cell.Status = BackupRunStatus.Skipped;
                     cell.Summary = "The connection was lost; it runs again once the connection is back. (" + cell.Summary + ")";
+                    if (kind == RunKind.Check) (cell.WaitingFor, cell.DestinationId) = ("connection", dest.Id);
                 }
                 else if (network && meteredAborted)
                 {
                     cell.Status = BackupRunStatus.Skipped;
                     cell.Summary = "Stopped because the connection became metered; it runs again once it isn't. (" + cell.Summary + ")";
+                    if (kind == RunKind.Check) (cell.WaitingFor, cell.DestinationId) = ("unmetered", dest.Id);
                 }
                 // The destination could not be reached (a name that did not
                 // resolve, no route): nothing was checked, so it waits for the
@@ -558,7 +566,14 @@ public sealed partial class BackupOrchestrator
                 {
                     cell.Status = BackupRunStatus.Skipped;
                     cell.DestinationUnavailable = true;
-                    cell.Summary = $"«{dest.Name}» could not be reached ({EngineErrorClassifier.ReasonForTolerable(cell.Summary, cell.EngineSystemError)}); it runs again right after the next backup there.";
+                    // Over the network, a check waits as a cleanup does (U414,
+                    // owner 18 December 2026, U416: "the exact same kind of
+                    // issue"): the schedule runs it again after a network
+                    // change or a day later, or after the next backup there.
+                    var overNetwork = network && kind == RunKind.Check;
+                    if (overNetwork) (cell.WaitingFor, cell.DestinationId) = ("reachable", dest.Id);
+                    cell.Summary = $"«{dest.Name}» could not be reached ({EngineErrorClassifier.ReasonForTolerable(cell.Summary, cell.EngineSystemError)}); "
+                        + (overNetwork ? "it runs again when the network changes, a day later at the latest, or right after the next backup there." : "it runs again right after the next backup there.");
                     // Said in the run's summary too: it was empty when no
                     // other destination was checked (U416).
                     if (!waitingFor.Contains(dest.Name)) waitingFor.Add(dest.Name);
@@ -756,11 +771,12 @@ public sealed partial class BackupOrchestrator
                     $"Destination id={target.DestinationId} no longer exists. Backup needs reconfiguration.");
                 continue;
             }
-            if (await UnavailableForCheckAsync(dest, source, target.StorageName, linked.Token, backup, check).ConfigureAwait(false) is { } unavailable)
+            if (await UnavailableForCheckAsync(dest, source, target.StorageName, linked.Token, backup, check).ConfigureAwait(false) is ({ } unavailable, var waitsFor))
             {
                 say($"[skip] {check.Title} of «{dest.Name}» waits: {unavailable}");
                 AddOutcome(aggregate, source, dest.Name, target.StorageName, BackupRunStatus.Skipped, unavailable);
                 aggregate.Cells[^1].DestinationUnavailable = true;
+                if (waitsFor is not null) (aggregate.Cells[^1].WaitingFor, aggregate.Cells[^1].DestinationId) = (waitsFor, dest.Id);
                 waitingFor.Add(dest.Name);
                 continue;
             }
@@ -825,7 +841,13 @@ public sealed partial class BackupOrchestrator
             foreach (var (target, dest) in reachable)
             {
                 AddOutcome(aggregate, source, dest.Name, target.StorageName, status, outcome.Summary);
-                if (outcome.Unreachable) { aggregate.Cells[^1].DestinationUnavailable = true; if (!waitingFor.Contains(dest.Name)) waitingFor.Add(dest.Name); }
+                if (outcome.Unreachable)
+                {
+                    aggregate.Cells[^1].DestinationUnavailable = true;
+                    // Waits as a cleanup does (U414, U416).
+                    if (Backup.DestinationNeedsNetwork(dest)) (aggregate.Cells[^1].WaitingFor, aggregate.Cells[^1].DestinationId) = ("reachable", dest.Id);
+                    if (!waitingFor.Contains(dest.Name)) waitingFor.Add(dest.Name);
+                }
                 // The restore check's result, in this run's record: one
                 // record per check (U413). One that reached nothing checked
                 // nothing, and is no result (U287).

@@ -56,7 +56,11 @@ internal static class CheckRunWording
         if (limitIgnored && headline.Length > 0)
             headline += " It read at most 1 GiB: this version of the backup engine does not apply another limit yet.";
         if (waitingFor.Count > 0)
-            headline += (headline.Length > 0 ? "\n" : "") + $"{check.Title} waits for {Names(waitingFor)}: it runs by itself right after the next backup there.";
+            // Over the network it is tried again sooner, as a cleanup (U414, U416).
+            headline += (headline.Length > 0 ? "\n" : "") + $"{check.Title} waits for {Names(waitingFor)}: it runs by itself "
+                + (waiting.Count > 0 && waiting.All(c => c.WaitingFor is not null)
+                    ? "when the network changes, a day later at the latest, or right after the next backup there."
+                    : "right after the next backup there.");
         return headline;
     }
 

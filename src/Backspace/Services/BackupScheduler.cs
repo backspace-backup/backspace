@@ -19,8 +19,12 @@ namespace Backspace.Services;
 /// <param name="CleanupCatchUp">The cleanup after a backup, which waited
 /// for these destinations (<paramref name="OnlyTargets"/>), run once they can
 /// be reached (U414).</param>
+/// <param name="AfterNetworkWait">The <paramref name="FollowUp"/> is a check
+/// that waited for a network destination, run again after a network change
+/// or a day (U416); <paramref name="FollowsUtc"/> is when it waited.</param>
 public sealed record SchedulePlan(Backup Backup, ScheduledTaskKind Kind, BackupSchedule Schedule, BackupCheck? Check = null,
-    IReadOnlyList<string>? OnlyTargets = null, string? FollowUp = null, DateTime FollowsUtc = default, bool CleanupCatchUp = false)
+    IReadOnlyList<string>? OnlyTargets = null, string? FollowUp = null, DateTime FollowsUtc = default, bool CleanupCatchUp = false,
+    bool AfterNetworkWait = false)
 {
     internal string Key => Check is null ? Backup.Id + "/" + Kind : Backup.Id + "/" + Kind + "/" + Check.Id;
     internal string Timing => FormattableString.Invariant(
@@ -185,6 +189,27 @@ internal static class CheckTiming
         if (attempt?.Status == BackupRunStatus.Failed || latest is { Status: not BackupRunStatus.Success }) return ("its last run did not pass", after);
         if (schedule.ComputeNextFire((latest?.When ?? backup.CreatedUtc).ToLocalTime())?.ToUniversalTime() is { } due && nowUtc > due)
             return ("it is overdue", after);
+        return null;
+    }
+
+    /// <summary>U416 (owner, 18 December 2026: "isn't this the exact same kind
+    /// of issue [as U414] ... with the same logic?"): a check whose last run
+    /// waited for a network destination (no connection, a metered one, or it
+    /// could not be reached) runs again after a network change or a day later,
+    /// as a waiting cleanup does (U414), besides after the next backup there
+    /// (<see cref="FollowUp"/>). Once per waiting run: a try that waits again
+    /// waits for the next change. The reason and the run it follows, or null.</summary>
+    internal static (string Why, DateTime WaitedUtc)? AfterNetworkWait(Backup backup, BackupCheck check, IReadOnlyList<RunRecord> history,
+        DateTime nowUtc, DateTime networkChangedUtc)
+    {
+        if (check.Schedule is null) return null;
+        var attempt = history.Where(r => r.BackupId == backup.Id && r.Kind == RunKind.Check && r.EndedUtc is not null
+                && (r.CheckId == check.Id || r.CheckId is null && r.CheckKind == check.Kind))
+            .OrderByDescending(r => r.EndedUtc).FirstOrDefault();
+        if (attempt is not { EndedUtc: { } waited } || RunLifecycle.StateOf(attempt) != RunState.Waited
+            || !attempt.Cells.Any(c => c.WaitingFor is not null)) return null;
+        if (networkChangedUtc > waited) return ("the network changed since it waited", waited);
+        if (nowUtc - waited >= SchedulePlanner.PendingLongestWait) return ("it waited a day for its destination", waited);
         return null;
     }
 
@@ -496,11 +521,12 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             state = ScheduleState.Load(options.StatePath);
             now = Now();
             ResumeAbandonedRuns(state, plans, now);
-            due = SchedulePlanner.Due(plans, state, now, new DateTime(Interlocked.Read(ref _networkChangedTicks), DateTimeKind.Utc))
+            var networkChanged = new DateTime(Interlocked.Read(ref _networkChangedTicks), DateTimeKind.Utc);
+            due = SchedulePlanner.Due(plans, state, now, networkChanged)
                 .Where(p => !_running.ContainsKey(p.Key)
                     // Not beside its backup, which runs the cleanup itself (U414).
                     && !(p.CleanupCatchUp && _running.ContainsKey(ScheduleState.BackupKey(p.Backup.Id)))).ToList();
-            if (options.History is { } history) PlanChecks(plans, state, now, due, history);
+            if (options.History is { } history) PlanChecks(plans, state, now, due, history, networkChanged);
             state.Save();
             foreach (var key in _waiting.Keys.Where(k => due.All(p => p.Key != k)).ToList()) _waiting.Remove(key);
         }
@@ -561,7 +587,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
     /// (U400), checks after their backup (U266) and scheduled checks passed
     /// over after a recent pass (U268). Called under the lock.</summary>
     private void PlanChecks(IReadOnlyList<SchedulePlan> plans, ScheduleState state, DateTime now, List<SchedulePlan> due,
-        Func<Backup, IReadOnlyList<RunRecord>> history)
+        Func<Backup, IReadOnlyList<RunRecord>> history, DateTime networkChangedUtc)
     {
         var read = new Dictionary<string, IReadOnlyList<RunRecord>>(StringComparer.Ordinal);
         IReadOnlyList<RunRecord>? HistoryOf(Backup backup)
@@ -593,9 +619,17 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         {
             if (plan is not { Kind: ScheduledTaskKind.Check, Check: { } check } || _running.ContainsKey(plan.Key) || due.Any(p => p.Key == plan.Key)
                 || !plan.Backup.Enabled || plan.Backup.Schedule.PausedUntilUtc > now || plan.Schedule.PausedUntilUtc > now) continue;
-            if (HistoryOf(plan.Backup) is not { } runs || CheckTiming.FollowUp(plan.Backup, check, runs, now, options.LongestRun?.Invoke()) is not { } follow) continue;
-            if (_followed.GetValueOrDefault(plan.Key) == follow.BackupUtc) continue;
-            due.Add(plan with { FollowUp = follow.Why, FollowsUtc = follow.BackupUtc });
+            if (HistoryOf(plan.Backup) is not { } runs) continue;
+            if (CheckTiming.FollowUp(plan.Backup, check, runs, now, options.LongestRun?.Invoke()) is { } follow)
+            {
+                if (_followed.GetValueOrDefault(plan.Key) == follow.BackupUtc) continue;
+                due.Add(plan with { FollowUp = follow.Why, FollowsUtc = follow.BackupUtc });
+            }
+            // Waited for a network destination: after a network change or a
+            // day, as a waiting cleanup (U414, U416).
+            else if (CheckTiming.AfterNetworkWait(plan.Backup, check, runs, now, networkChangedUtc) is { } again
+                && _followed.GetValueOrDefault(plan.Key) != again.WaitedUtc)
+                due.Add(plan with { FollowUp = again.Why, FollowsUtc = again.WaitedUtc, AfterNetworkWait = true });
         }
     }
 
@@ -689,7 +723,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         }
         // A check after its backup that ran meanwhile, in the backup's own
         // turn (U283): nothing left to do.
-        if (plan is { FollowUp: not null, Check: { } followed } && options.History is { } read)
+        if (plan is { FollowUp: not null, AfterNetworkWait: false, Check: { } followed } && options.History is { } read)
         {
             IReadOnlyList<RunRecord>? runs = null;
             try { runs = read(plan.Backup); } catch (Exception ex) { Log.Warning(ex, "Could not read {Name}'s history for its checks", plan.Backup.Name); }
@@ -709,6 +743,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         try
         {
             if (quiet) Log.Debug("Trying the paused scheduled {Kind} for {Name} again", plan.Kind, plan.Backup.Name);
+            else if (plan is { FollowUp: { } again, AfterNetworkWait: true }) Log.Information("Starting the {Check} for {Name} again: {Why}", plan.Check?.Title, plan.Backup.Name, again);
             else if (plan.FollowUp is { } why) Log.Information("Starting the {Check} for {Name} after its backup: {Why}", plan.Check?.Title, plan.Backup.Name, why);
             else Log.Information("Starting scheduled {Kind} for {Name}", plan.Kind, plan.Backup.Name);
             Outcome.Value = outcome;

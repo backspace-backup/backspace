@@ -306,15 +306,16 @@ public sealed class SleepWakeTests : IDisposable
         var planner = ChangePlanner.Start(store, "plan", source, rules, "snap-1", CancellationToken.None, listing =>
         {
             listings = listing;
-            if (listing > 1) return TimeSpan.FromMinutes(3);
-            // The first listing runs out of time while the computer sleeps.
+            if (listing > 6) return TimeSpan.FromMinutes(3);
+            // The first six listings run out of time while the computer
+            // sleeps: each is started again, with no limit on how often.
             if (how == "sleep") _asleep += TimeSpan.FromMinutes(40);
             else _standbyTime = TimeSpan.FromMinutes(40);
             return TimeSpan.FromSeconds(-1);
         });
 
         Assert.True(SpinWait.SpinUntil(() => planner.Plan is not null, 10_000));
-        Assert.Equal(2, listings);
+        Assert.Equal(7, listings);
         Assert.Equal((2L, 13L), planner.Listed);
         Assert.Equal(1, planner.Plan!.ChangedFiles);
     }
