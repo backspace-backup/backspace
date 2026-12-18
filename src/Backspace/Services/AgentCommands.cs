@@ -196,7 +196,7 @@ internal static class AgentCommands
         {
             var history = ServiceLocator.Logs.LoadHistoryByBackupId(b.Id);
             var lastBackup = history.Where(r => r.Kind == RunKind.Backup && r.EndedUtc is not null).MaxBy(r => r.EndedUtc);
-            var running = history.Where(r => r.EndedUtc is null && r.Status == BackupRunStatus.Running).MaxBy(r => r.StartedUtc);
+            var running = history.Where(r => RunLifecycle.StateOf(r) == RunState.Running).MaxBy(r => r.StartedUtc);
             backups.Add(new JsonObject
             {
                 ["id"] = b.Id,

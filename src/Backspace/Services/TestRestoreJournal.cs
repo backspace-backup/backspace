@@ -176,7 +176,22 @@ internal sealed class TestRestoreContext
             try
             {
                 if (unavailable is not null) throw new IOException(unavailable);
-                var snapshots = await revisions.ListRevisionsAsync(backup, source, dest, target.StorageName, ct);
+                // A brief network or cloud-service error is tried again after
+                // a wait (U416: a laptop's Wi-Fi coming back from Modern
+                // Standby failed its restore check). Without a network, or
+                // after the last wait, it is said; the check then waits.
+                IReadOnlyList<RevisionSummary> snapshots;
+                for (var attempt = 0; ; attempt++)
+                {
+                    try { snapshots = await revisions.ListRevisionsAsync(backup, source, dest, target.StorageName, ct); break; }
+                    catch (Exception ex) when (ex is not OperationCanceledException && attempt < ResticEngine.BriefErrorRetryDelays.Length
+                        && Backup.DestinationNeedsNetwork(dest) && !ResticEngine.NetworkGone(dest) && ResticEngine.MayPassLater(ex.Message, null, null))
+                    {
+                        var wait = ResticEngine.BriefErrorRetryDelays[attempt];
+                        Phase($"Could not reach {dest.Name}; trying again in {HumanFormat.Duration(wait)} ({attempt + 1} of {ResticEngine.BriefErrorRetryDelays.Length})");
+                        await Task.Delay(wait, ct);
+                    }
+                }
                 if (snapshots.Count == 0) throw new IOException("No snapshots yet. Run a backup first.");
                 cell.Snapshot = snapshots.OrderByDescending(s => s.Number).First();
                 if (string.IsNullOrWhiteSpace(cell.Snapshot.SnapshotId))

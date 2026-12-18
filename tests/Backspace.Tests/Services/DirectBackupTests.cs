@@ -557,8 +557,8 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         File.WriteAllText(Path.Combine(rig.Source, "more.txt"), "more");
         rig.Forget();
         rig.Backup.SkipNotificationGraceDays = quietDays;
-        var delays = ResticEngine.CleanupRetryDelays;
-        ResticEngine.CleanupRetryDelays = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        var delays = ResticEngine.BriefErrorRetryDelays;
+        ResticEngine.BriefErrorRetryDelays = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
         // A cloud destination, the computer offline.
         if (!network)
         {
@@ -620,7 +620,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         finally
         {
             ResticRunner.AnswerForTests = null;
-            ResticEngine.CleanupRetryDelays = delays;
+            ResticEngine.BriefErrorRetryDelays = delays;
             Backup.NeedsNetworkOverride = null;
             ResticEngine.NetworkAvailableForTests = null;
         }
@@ -638,8 +638,8 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         await using var rig = new Rig("cleanup-catch-up", inline: true);
         Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
         File.WriteAllText(Path.Combine(rig.Source, "more.txt"), "more");
-        var delays = ResticEngine.CleanupRetryDelays;
-        ResticEngine.CleanupRetryDelays = [TimeSpan.FromMilliseconds(10)];
+        var delays = ResticEngine.BriefErrorRetryDelays;
+        ResticEngine.BriefErrorRetryDelays = [TimeSpan.FromMilliseconds(10)];
         var unreachable = true;
         ResticRunner.AnswerForTests = command => unreachable && command.Arguments[0] == "forget"
             ? new ResticResult(1, false, ResticStop.None, TimeSpan.Zero, null, busy, "", 0, busy) : null;
@@ -677,7 +677,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         finally
         {
             ResticRunner.AnswerForTests = null;
-            ResticEngine.CleanupRetryDelays = delays;
+            ResticEngine.BriefErrorRetryDelays = delays;
         }
     }
 

@@ -114,7 +114,12 @@ public sealed class TestRestoreService
             if (handedOff) throw;
             // No journal belongs to us yet: cancellation or acquisition failure
             // must not modify the other owner's progress or history.
-            owner?.Dispose(); cts.Dispose();
+            owner?.Dispose(); owner = null;
+            // A resumed check stopped before it got going (U413): unless
+            // another process owns it, the stop ends it, once, instead of
+            // leaving it to resume again at the next start.
+            if (resumed && ex is OperationCanceledException) EndStoppedBeforeStart(root, backup, journal.Id);
+            cts.Dispose();
             session.VerificationError = ex.Message;
             _running.TryRemove(backup.Id, out _);
             ServiceLocator.ActiveRestores.End(session, ex is OperationCanceledException
@@ -138,7 +143,8 @@ public sealed class TestRestoreService
             context.Control!.Complete(cancelled: false);
             if (!context.Finish(outcome.OverallPass ? "completed" : "failed", outcome.Summary))
                 throw new OperationCanceledException(cts.Token);
-            try { _verifier.PersistOutcome(outcome); }
+            // One that reached no destination says nothing about the backup (U416).
+            try { if (!outcome.Unreachable) _verifier.PersistOutcome(outcome); }
             catch (Exception ex) { AppLogger.For<TestRestoreService>().Error(ex, "Could not update the backup card with the saved test restore result"); }
             ServiceLocator.ActiveRestores.Describe(session, outcome.Summary);
             terminal = outcome.OverallPass ? RestoreTerminalStatus.Success : RestoreTerminalStatus.Error;
@@ -191,6 +197,32 @@ public sealed class TestRestoreService
         }
     }
 
+    /// <summary>Saves as stopped a resumed check stopped before it took its
+    /// owner lock. Done only when the lock is free (no other process runs
+    /// it) and its record still says it runs.</summary>
+    private static void EndStoppedBeforeStart(string root, Backup backup, string journalId)
+    {
+        try
+        {
+            var lockPath = Path.Combine(root, TestRestoreContext.Hash(backup.Id) + ".lock");
+            using var owner = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            var journalPath = Path.Combine(root, journalId + ".json");
+            var journal = JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(journalPath));
+            if (journal is null || journal.State is not ("running" or "paused")) return;
+            journal.State = "cancelled";
+            journal.Summary = "Cancelled before it continued. Completed checks remain in the history; this test will not resume.";
+            journal.EndedUtc = DateTime.UtcNow;
+            TestRestoreContext.WriteAtomic(journalPath, journal, reason: FileWaitReason.Result);
+            PersistInterruptedAttempt(journal, BackupRunStatus.Skipped,
+                "Restore check stopped before it finished. Earlier results were kept.",
+                stoppedByYou: StopsByYou.Marks(journal.BackupId, journal.StartedUtc));
+        }
+        // Held by another process, or unreadable: it isn't ours to end.
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (JsonException) { }
+    }
+
     private static void PersistInterruptedAttempt(TestRestoreContext context, BackupRunStatus status, string summary, bool stoppedByYou = false) =>
         PersistInterruptedAttempt(context.Journal, status, summary, stoppedByYou);
 
@@ -225,9 +257,9 @@ public sealed class TestRestoreService
         try
         {
             await ServiceLocator.Notifier.NotifyAsync(
-                title: $"{backup.Name}: {label} {(outcome.OverallPass ? "succeeded" : "FAILED")}",
+                title: $"{backup.Name}: {label} {(outcome.OverallPass ? "succeeded" : outcome.Unreachable ? "could not reach its destination" : "FAILED")}",
                 detail: outcome.Summary,
-                severity: outcome.OverallPass ? NotificationSeverity.Success : NotificationSeverity.Failure,
+                severity: outcome.OverallPass ? NotificationSeverity.Success : outcome.Unreachable ? NotificationSeverity.Warning : NotificationSeverity.Failure,
                 dismissAfter: TimeSpan.FromSeconds(13));
         }
         catch (Exception ex) { AppLogger.For<TestRestoreService>().Error(ex, "Could not show test restore notification"); }

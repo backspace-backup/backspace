@@ -752,9 +752,11 @@ Traps, each checked with restic 0.19.1:
   rendered without sources (every rule) for a folder backup offers the
   drive-top ones for removal.
 - **The Essentials can be unticked.** Windows' app execution aliases
-  (`?:/Users/*/AppData/Local/Microsoft/WindowsApps/`) are in that group; with
-  it unticked, restic reports each alias as an unsupported file type and a
-  backup of a profile ends as a partial backup (STATUS_WARNING).
+  (`?:/Users/*/AppData/Local/Microsoft/WindowsApps/`) and Windows' container
+  images (`?:/ProgramData/Microsoft/Windows/Containers/`, U415) are in that
+  group; with it unticked, restic reports each alias or image file as an
+  unsupported file type ("irregular") and a backup of a profile or of C:\
+  ends as a partial backup (STATUS_WARNING).
 
 Left out (`LeftOutAnalyzer`), the size estimates, the change listing and test-restore
 completeness read the text with `FilterTranslator` on full paths, restic's

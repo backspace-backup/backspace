@@ -46,6 +46,9 @@ internal static class TestSetup
         // A healthcheck ping without network is sent again after a minute and
         // more (U399); tests that reach no server don't wait for it.
         HealthcheckService.PingRetryDelays = [TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)];
+        // A cleanup or check that meets a brief network error is tried again
+        // after 30 s, 2 and 10 minutes (U414, U416); in tests, at once.
+        ResticEngine.BriefErrorRetryDelays = [TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)];
 
         // Make window.Close() actually CLOSE in tests. The defaults
         // (ShowTrayIcon + MinimizeToTrayOnClose both true) route

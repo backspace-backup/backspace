@@ -512,7 +512,23 @@ manual restore checks do not substitute for a repository check. Old records
 without depth metadata are labelled as such rather than interpreted using
 today's preferences. The card refreshes elapsed times once a minute.
 
-`LogStore` retains compact dated outcomes in each backup log folder's
+A run's life is explicit (`RunLifecycle`, U413): every record, of any
+version, reads as one `RunState` (running, succeeded, warned, failed, waited
+for its destination or conditions, stopped by you, interrupted to resume or
+its worker gone), from its status and its `StoppedByYou` and `Interrupted`
+flags in one place. Backup health, the card, notifications, the schedule's
+follow-up checks and complete backups (`RunRecord.Complete`) ask that state
+(`IsOutcome`, `DidItsWork`) rather than combining the fields themselves.
+`LogStore.AppendRun` is the one place a record changes state: it makes an
+ended record consistent first (`RunLifecycle.Seal`: an end without a result
+is a failure, a failure is not a stop you pressed, a run is not both stopped
+by you and to be resumed, nor ends before it starts), and refuses a move the
+lifecycle does not allow (`RunLifecycle.Refusal`): a run ends once, and an
+ended run neither runs again nor ends differently, so two paths ending one run
+(a forced end and the natural one, a worker's result and the service's
+recovery) can't both write it; the first end is kept. The same end saved again
+with more details is allowed. `RunLifecycleTests` walks every state and move.
+
 `timeline.json`, alongside the limited detailed history and transcripts.
 The detailed history and its transcripts follow Settings' "Keep logs for"
 (`LoggingSettings.RetentionDays`, as the app's own logs do; U390): a run that

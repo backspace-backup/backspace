@@ -181,7 +181,7 @@ internal static class CheckTiming
         if (longestRun is { } cap && attempt is { EndedUtc: { } ended } && attempt.Status != BackupRunStatus.Success
             && ended - attempt.StartedUtc >= cap - TimeSpan.FromMinutes(1)) return null;
         if (latest is null && attempt is null) return ("it has not run yet", after);
-        if (attempt is { } tried && (tried.StoppedByYou || tried.Status == BackupRunStatus.Skipped)) return ("its last run did not finish", after);
+        if (attempt is { } tried && RunLifecycle.StateOf(tried) is RunState.StoppedByYou or RunState.Waited or RunState.Interrupted) return ("its last run did not finish", after);
         if (attempt?.Status == BackupRunStatus.Failed || latest is { Status: not BackupRunStatus.Success }) return ("its last run did not pass", after);
         if (schedule.ComputeNextFire((latest?.When ?? backup.CreatedUtc).ToLocalTime())?.ToUniversalTime() is { } due && nowUtc > due)
             return ("it is overdue", after);

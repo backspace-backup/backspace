@@ -86,7 +86,7 @@ public static class BackupCheckHistory
         var entries = new List<BackupCheckEntry>();
         // A check you stopped is not a result (U242).
         // Checks of storage since erased say nothing about what is stored now.
-        foreach (var run in RestorableRuns.SinceErase(backup, history).Where(r => r.BackupId == backup.Id && r.EndedUtc is not null && !r.StoppedByYou))
+        foreach (var run in RestorableRuns.SinceErase(backup, history).Where(r => r.BackupId == backup.Id && r.EndedUtc is not null && RunLifecycle.StateOf(r) != RunState.StoppedByYou))
         {
             // A check that could not reach its destination (no network, a
             // name that did not resolve) found nothing about the backup: no
@@ -134,7 +134,7 @@ public static class BackupCheckHistory
                 // Old restore records did not preserve sample/full scope. A
                 // worker that stopped before it could report says nothing
                 // about the backup: the check did not finish (U282).
-                entries.Add(new(run.Id, run.EndedUtc!.Value, run.Interrupted && run.Status == BackupRunStatus.Failed ? BackupRunStatus.Warning : run.Status,
+                entries.Add(new(run.Id, run.EndedUtc!.Value, RunLifecycle.StateOf(run) == RunState.Interrupted && run.Status == BackupRunStatus.Failed ? BackupRunStatus.Warning : run.Status,
                     run.Kind == RunKind.TestRestore ? CheckDepth.RestoreUnspecified : CheckDepth.Unknown,
                     run.Summary + (run.Kind == RunKind.TestRestore ? "\nHistorical record: the sample/full setting was not saved." : ""), TookOf(run)));
             }

@@ -447,8 +447,12 @@ public sealed partial class BackupOrchestrator
                             // (U283). A cleanup is not interrupted.
                             RunRecord cell;
                             var gaveWay = false;
+                            var retries = 0;
+                            TimeSpan? waitFirst = null;
                             while (true)
                             {
+                                // Waits with the destination free, so a backup can use it meanwhile.
+                                if (waitFirst is { } wait) { await Task.Delay(wait, linked.Token); waitFirst = null; }
                                 using var access = await AcquireRepositoryAsync(backup, aggregate, dest, target.StorageName,
                                     RepositoryAccess.Kind.Exclusive, linked.Token, HolderOf(backup, check));
                                 if (kind == RunKind.Prune)
@@ -465,6 +469,22 @@ public sealed partial class BackupOrchestrator
                                             progress: CheckStepReporter(backup.Id, dest.Name, distinctTargets.IndexOf(target), distinctTargets.Count, progressLines));
                                     }
                                     catch (OperationCanceledException) when (access.GaveWayTo is not null && !linked.IsCancellationRequested) { cell = null!; }
+                                }
+                                // A brief network or cloud-service error (the
+                                // computer's Wi-Fi coming back after sleep, Google
+                                // Drive answering 500): tried again after a wait,
+                                // as a cleanup is (U416, a second laptop, 17
+                                // December 2026). Without a network it waits for
+                                // it instead, below.
+                                var delays = ResticEngine.BriefErrorRetryDelays;
+                                if (access.GaveWayTo is null && cell is { Status: BackupRunStatus.Failed } && retries < delays.Length
+                                    && !linked.IsCancellationRequested && UsesNetwork(dest) && NetworkAvailableNow()
+                                    && ResticEngine.MayPassLater(string.Join("\n", cell.Errors.Prepend(cell.Summary)), cell.EngineExitCode, cell.EngineSystemError))
+                                {
+                                    waitFirst = delays[retries++];
+                                    _log.Information("{Check} of {Dest} met a brief error; trying again in {Wait}", action, dest.Name, waitFirst);
+                                    Say($"[backspace] {action} could not reach «{dest.Name}» ({ResticEngine.FirstLine(cell.Summary ?? "")}). Trying again in {HumanFormat.Duration(waitFirst.Value)} ({retries} of {delays.Length}).");
+                                    continue;
                                 }
                                 // One that passed just as the backup came is kept.
                                 if (access.GaveWayTo is not { } other || linked.IsCancellationRequested || cell?.Status == BackupRunStatus.Success) break;
@@ -539,6 +559,9 @@ public sealed partial class BackupOrchestrator
                     cell.Status = BackupRunStatus.Skipped;
                     cell.DestinationUnavailable = true;
                     cell.Summary = $"«{dest.Name}» could not be reached ({EngineErrorClassifier.ReasonForTolerable(cell.Summary, cell.EngineSystemError)}); it runs again right after the next backup there.";
+                    // Said in the run's summary too: it was empty when no
+                    // other destination was checked (U416).
+                    if (!waitingFor.Contains(dest.Name)) waitingFor.Add(dest.Name);
                 }
             }
             aggregate.EndedUtc = DateTime.UtcNow;
@@ -794,10 +817,16 @@ public sealed partial class BackupOrchestrator
                 gaveWay = true;
             }
             // Files not compared with today's originals: a warning, never a failure (U365).
-            var status = !outcome.OverallPass ? BackupRunStatus.Failed
+            // Its destination could not be reached, also when tried again: it
+            // waits for the next backup there, never a failure (U416).
+            var status = outcome.Unreachable ? BackupRunStatus.Skipped
+                : !outcome.OverallPass ? BackupRunStatus.Failed
                 : outcome.Files.Any(r => r.NotCompared) ? BackupRunStatus.Warning : BackupRunStatus.Success;
             foreach (var (target, dest) in reachable)
+            {
                 AddOutcome(aggregate, source, dest.Name, target.StorageName, status, outcome.Summary);
+                if (outcome.Unreachable) { aggregate.Cells[^1].DestinationUnavailable = true; if (!waitingFor.Contains(dest.Name)) waitingFor.Add(dest.Name); }
+            }
             // Every file checked, shown with Verbose; the result after it, last (U233).
             foreach (var file in outcome.Files)
                 log.Write(file.Status is FileVerifyStatus.SizeMismatch or FileVerifyStatus.BytesMismatch or FileVerifyStatus.RestoreFailed
@@ -811,7 +840,7 @@ public sealed partial class BackupOrchestrator
             // The test restore's own record holds its result for the check
             // history (BackupCheckHistory); this record holds the plain
             // summary and which destinations it reached (U174).
-            if (!outcome.OverallPass) aggregate.Errors.Add("The restore check needs attention. " + outcome.Summary);
+            if (!outcome.OverallPass && !outcome.Unreachable) aggregate.Errors.Add("The restore check needs attention. " + outcome.Summary);
         }
         catch (OperationCanceledException)
         {

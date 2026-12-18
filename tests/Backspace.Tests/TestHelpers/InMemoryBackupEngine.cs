@@ -57,6 +57,12 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
     /// like restic's: a Skipped record, not an exception (U267).</summary>
     public Func<Backup, CancellationToken, Task>? HoldCheck { get; set; }
 
+    /// <summary>When set, the snapshot listing numbered (from 1) fails with
+    /// the error it returns, as restic's does when its destination can't be
+    /// reached (U416).</summary>
+    public Func<int, Exception?>? ListingFails { get; set; }
+    private int _listings;
+
     /// <summary>Backups currently in flight. Incremented at the top of
     /// <see cref="BackupPruneCheckAsync"/> and decremented after the
     /// scripted lines + file mirror finish. Tests that care about
@@ -177,6 +183,7 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
         CancellationToken ct)
     {
         Calls.Enqueue($"ListSnapshots({backup.Name},{sourcePath})");
+        if (ListingFails?.Invoke(++_listings) is { } failure) return Task.FromException<IReadOnlyList<RevisionSummary>>(failure);
         var snapshotDir = SnapshotDir(backup, sourcePath, destination);
         if (!Directory.Exists(snapshotDir))
             return Task.FromResult<IReadOnlyList<RevisionSummary>>(Array.Empty<RevisionSummary>());

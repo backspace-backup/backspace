@@ -822,10 +822,12 @@ the temporary folders of Windows Update, upgrades, resets and installers
 (Config.Msi, $WinREAgent, $GetCurrent, $SysReset, $Windows.~BT, $Windows.~WS,
 Windows10Upgrade, OneDriveTemp), the previous installation an upgrade leaves
 (Windows.old), PerfLogs, the boot files at the top of the drive (bootmgr,
-BOOTNXT, BOOTSECT.BAK, the Boot folder), and in every profile Windows' app shortcuts
-(AppData\Local\Microsoft\WindowsApps). Those shortcuts are links the engine
-can't store: with the Essentials unticked, each one is an error and a backup
-of a profile ends as a warning. The Windows folder and the registry hives are
+BOOTNXT, BOOTSECT.BAK, the Boot folder), Windows' container and Sandbox images
+(ProgramData\Microsoft\Windows\Containers, a copy of Windows that Windows
+rebuilds), and in every profile Windows' app shortcuts
+(AppData\Local\Microsoft\WindowsApps). Those images and shortcuts are links the
+engine can't store: with the Essentials unticked, each one is an error and a
+backup of a drive or a profile ends as a warning. The Windows folder and the registry hives are
 in other groups or not recommended at all, and the Recovery folder is never
 excluded: a manufacturer may keep recovery files there. Before 9 November
 2026 these files were a separate block at the end of every backup's rules
@@ -1392,8 +1394,12 @@ backup. Each check waits on its own. Meanwhile the card's check line reads
 "Restore check overdue: waits for the drive" (or "Checks overdue: …"
 when several wait), and its hover says when the check was missed and that
 nothing else is needed. A backup that doesn't reach the drive (still
-unplugged, or failed) leaves the check waiting. A check that fails for any
-other reason is reported as before and waits for its next scheduled time.
+unplugged, or failed) leaves the check waiting. A cloud destination that
+stops answering while a check runs (a laptop's Wi-Fi coming back from
+sleep, the service answering with an error of its own) is tried again after
+30 seconds, 2 minutes and 10 minutes; if it still can't be reached, the
+check waits in the same way. A check that fails for any other reason is
+reported as before and waits for its next scheduled time.
 
 For a drive you connect rarely, a monthly check thus runs the first time the
 drive is back and backed up to.

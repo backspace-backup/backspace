@@ -106,6 +106,13 @@ public static class RecommendedFilters
         // type" error and the run ends as a partial backup (local_c: 92
         // errors, 4 November 2026).
         "?:/Users/*/AppData/Local/Microsoft/WindowsApps/",
+
+        // Windows' container and Sandbox images: a virtual copy of Windows
+        // that Windows builds and rebuilds itself. Its files are links restic
+        // can't store or placeholders it skips; without this rule a backup of
+        // C:\ ends with thousands of "unsupported file type" warnings (a
+        // laptop's C:\, 3,972 of them and 26,977 skipped, U415).
+        "?:/ProgramData/Microsoft/Windows/Containers/",
     };
 
     private static readonly string[] WindowsSystem =

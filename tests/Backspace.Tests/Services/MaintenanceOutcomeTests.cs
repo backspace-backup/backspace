@@ -174,6 +174,42 @@ public sealed class MaintenanceOutcomeTests
         Assert.Equal(BackupRunStatus.Failed, real.Status);
     }
 
+    /// <summary>U416, a second laptop, 17 December 2026: its Wi-Fi came back
+    /// from Modern Standby while the data check after the backup ran; Google
+    /// Drive answered 500 and "no such host", and the check was recorded with
+    /// an empty summary. A brief error is tried again, with the destination
+    /// free meanwhile; one that lasts makes the check wait for the next
+    /// backup there, said in its summary. A real failure is not tried again.</summary>
+    [Theory]
+    [InlineData("dial tcp: lookup www.googleapis.com: no such host", 1, BackupRunStatus.Success)]
+    [InlineData("unexpected HTTP response (500): 500 Internal Server Error", 3, BackupRunStatus.Success)]
+    [InlineData("error talking HTTP to rclone: context deadline exceeded (Client.Timeout exceeded while awaiting headers)", 99, BackupRunStatus.Skipped)]
+    [InlineData("Fatal: repository contains errors", 1, BackupRunStatus.Failed)]
+    public async Task A_check_meeting_a_brief_network_error_is_tried_again_then_waits(string error, int failures, BackupRunStatus expected)
+    {
+        using var fixture = new Fixture(1);
+        fixture.Config.Update(c => { var d = c.Destinations.Single(); d.Kind = DestinationKind.GoogleDrive; });
+        fixture.Orchestrator.NetworkAvailableOverride = () => true;
+        fixture.Engine.Result = (call, _) => call <= failures
+            ? new RunRecord { Status = BackupRunStatus.Failed, Summary = "Backup check result: STATUS_ERROR. " + error, Errors = { error }, StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow }
+            : new RunRecord { Status = BackupRunStatus.Success, Summary = "ok", StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow };
+        var run = await fixture.Run(RunKind.Check);
+        Assert.Equal(expected, run.Status);
+        var tries = ResticEngine.BriefErrorRetryDelays.Length + 1;
+        // Tried again only for a brief error, at most three times more.
+        Assert.Equal(expected == BackupRunStatus.Failed ? 1 : Math.Min(failures + 1, tries), fixture.Engine.Calls);
+        Assert.NotEqual("", run.Summary);
+        if (expected == BackupRunStatus.Skipped)
+        {
+            Assert.True(Assert.Single(run.Cells).DestinationUnavailable);
+            Assert.Contains("waits for «Review repository»", run.Summary);
+            Assert.Contains("could not be reached", run.Cells[0].Summary);
+        }
+        // Without a network it is not tried again: it waits for it.
+        fixture.Orchestrator.NetworkAvailableOverride = () => false;
+        if (expected != BackupRunStatus.Failed) Assert.Equal(BackupRunStatus.Skipped, (await fixture.Run(RunKind.Check)).Status);
+    }
+
     /// <summary>U387: a check or cleanup of a share that can't be reached is
     /// skipped until the next backup there because of the system's error code
     /// restic reports, whatever language the system words it in; on macOS and
