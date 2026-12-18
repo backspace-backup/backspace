@@ -123,6 +123,17 @@ internal static class Program
                 return 4;
             }
         }
+        // A revision's files for the owner's window (U405), read by the service.
+        if (args.Length > 0 && args[0] == "--service-worker-list")
+        {
+            if (args.Length != 6) return 2;
+            try { return Services.Platform.Windows.ServiceApprovedWorker.ListOwnedAsync(args[1], args[2], args[3], args[4], args[5]).GetAwaiter().GetResult(); }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("The protected listing worker could not complete: " + ex.Message);
+                return 4;
+            }
+        }
 #endif
         IDisposable? updateRuntimeLease = null;
         SessionTaskControl.UnattendedLease? scheduledSession = null;

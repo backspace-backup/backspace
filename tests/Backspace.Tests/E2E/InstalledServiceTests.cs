@@ -119,6 +119,24 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             Assert.Equal(BackupRunStatus.Success, record.Status);
             Assert.False(record.StoppedByYou);
 
+            // U405: the window asks the service to list the revision; the
+            // service's worker reads it with its own cache. The same files as
+            // the window's own listing; a backup it doesn't have is refused.
+            {
+                var owner = ServiceWorkerBinding.LoadForOwner(root);
+                var window = new ResticEngine(ServiceLocator.Secrets);
+                var latest = await window.ResolveSnapshotIdAsync(backup, source, destination, "default", 1, deadline.Token);
+                var own = await window.ListSnapshotTreeAsync(backup, source, destination, "default", 1, deadline.Token, expectedSnapshotId: latest.SnapshotId);
+                var request = new ServiceListing.Request(backup.Id, source, destination.Id, "default", latest.SnapshotId);
+                var listingClock = Stopwatch.StartNew();
+                var byService = await ServiceActivity.ListAsync(owner, request, null, null, deadline.Token);
+                output.WriteLine($"The service listed {byService?.Count} entries in {listingClock.ElapsedMilliseconds} ms; the window {own?.Count}");
+                Assert.NotNull(byService);
+                Assert.Equal(own!.OrderBy(n => n.Path, StringComparer.Ordinal), byService!.OrderBy(n => n.Path, StringComparer.Ordinal));
+                Assert.Null(await ServiceActivity.ListAsync(owner, request with { BackupId = "not-this-one" }, null, null, deadline.Token));
+                Assert.Null(await ServiceActivity.ListAsync(owner, request with { SourcePath = config }, null, null, deadline.Token));
+            }
+
             // A cleanup, as the schedule or More > Clean up starts it: it reports
             // no live result, so the service reads it back from its history.
             // 1.1.54 sent that with its log paths, the window refused every

@@ -438,6 +438,26 @@ public sealed partial class ResticEngine : IBackupEngine
             snapshot.Repository.Uri, snapshotId);
         lock (_snapshotTreeGate)
             if (_snapshotTrees.TryGetValue(identity, out var cached)) { onNodes?.Invoke(cached); return cached; }
+        // The background service lists it with its own, already filled cache
+        // (U405); without a service, or when it can't, the window lists it.
+        if (ServiceListing.Route is { } route)
+        {
+            var asked = Stopwatch.StartNew();
+            try
+            {
+                if (await route(new ServiceListing.Request(backup.Id, sourcePath, destination.Id, storageName, snapshotId), progress, onNodes, ct)
+                        .ConfigureAwait(false) is { } listedByService)
+                {
+                    _log.Information("Listed snapshot {Snap}: {Count} entries in {Ms} ms by the background service", snapshotId[..8], listedByService.Count, asked.ElapsedMilliseconds);
+                    return Remember(listedByService.ToArray());
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _log.Information(ex, "The background service did not list snapshot {Snap}; listing it here", snapshotId[..8]);
+            }
+        }
         TreeListingStarted?.Invoke(snapshotId);
         await new CloudDestinationPreflight(_secrets).CheckAsync(destination, ct).ConfigureAwait(false);
         // The listing reads without a repository lock: keep cleanup out (U159).
@@ -567,21 +587,25 @@ public sealed partial class ResticEngine : IBackupEngine
         if (listed is null) return null;
         _log.Information("Listed snapshot {Snap}: {Count} entries in {Ms} ms ({How})", snapshotId[..8], listed.Count, listingClock.ElapsedMilliseconds,
             progress is null ? "one listing" : fanOut.Task.IsCompleted ? "shared out" : "one listing");
-        var nodes = listed.ToArray();
-        if (nodes.Length <= 65536)
+        return Remember(listed.ToArray());
+
+        RevisionTreeNode[] Remember(RevisionTreeNode[] nodes)
         {
-            lock (_snapshotTreeGate)
+            if (nodes.Length <= 65536)
             {
-                if (!_snapshotTrees.ContainsKey(identity))
+                lock (_snapshotTreeGate)
                 {
-                    if (_snapshotTrees.Count >= 8 || _cachedTreeNodeCount + nodes.Length > 65536)
-                    { _snapshotTrees.Clear(); _cachedTreeNodeCount = 0; }
-                    _snapshotTrees.Add(identity, Array.AsReadOnly(nodes));
-                    _cachedTreeNodeCount += nodes.Length;
+                    if (!_snapshotTrees.ContainsKey(identity))
+                    {
+                        if (_snapshotTrees.Count >= 8 || _cachedTreeNodeCount + nodes.Length > 65536)
+                        { _snapshotTrees.Clear(); _cachedTreeNodeCount = 0; }
+                        _snapshotTrees.Add(identity, Array.AsReadOnly(nodes));
+                        _cachedTreeNodeCount += nodes.Length;
+                    }
                 }
             }
+            return nodes;
         }
-        return nodes;
     }
 
     public async Task<bool> RestoreSnapshotSubtreeAsync(
