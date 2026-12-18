@@ -977,6 +977,8 @@ internal sealed class SystemBackupService : ServiceBase
         if (plan.OnlyTargets is { } only && !plan.Backup.Targets.Any(t => only.Contains(Backup.TargetKey(t.DestinationId, t.StorageName))))
         {
             ScheduleLoop.ReportWaiting([], needsChange: false);
+            // Their waiting cleanup goes with them (U414).
+            if (plan.CleanupCatchUp) ScheduleLoop.ReportCleanup([], only);
             return true;
         }
         Task exited;
@@ -1009,8 +1011,11 @@ internal sealed class SystemBackupService : ServiceBase
         // The worker succeeded: not run again for a condition that began
         // after it (U185).
         lock (_gate) if (run.Result == 0) ScheduleLoop.ReportCompleted();
-        // Network destinations it left waiting run once the network allows (U226).
-        if (plan.Kind == ScheduledTaskKind.Backup && run.SavedHistoryId is { } historyId)
+        // Network destinations it left waiting run once the network allows
+        // (U226), and cleanups that wait for theirs once they can be reached
+        // (U414). A waiting cleanup that still waits saves no record: it
+        // stays waiting.
+        if ((plan.Kind == ScheduledTaskKind.Backup || plan.CleanupCatchUp) && run.SavedHistoryId is { } historyId)
         {
             try
             {

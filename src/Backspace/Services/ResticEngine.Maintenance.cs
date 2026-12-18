@@ -59,9 +59,37 @@ public sealed partial class ResticEngine
         Backup backup, string sourcePath, Destination destination, string storageName,
         RunKind kind, CancellationToken ct, Action<string>? lineSink, Action<CheckStep, double>? progress = null)
     {
-        var (restic, repoId, repository) = await PrepareDirectAsync(backup, destination, storageName,
-            checkConnection: true, create: true, ct, lineSink).ConfigureAwait(false);
         var started = DateTime.UtcNow;
+        // A cleanup after each backup that waited for its destination, run by
+        // the schedule once it can be reached (U414): what that cleanup does,
+        // a full prune only when one is due, and still waiting if it can't.
+        var catchUp = kind == RunKind.Prune && backup.PruneSchedule is null && backup.OnlyTargets is not null;
+        var planId = MakePlanId(backup, sourcePath, destination, storageName);
+        RunRecord StillWaits(DirectOutcome why)
+        {
+            var waits = CleanupWaits(backup, destination, planId, why, ct);
+            Announce("[backspace] " + waits.Line, lineSink);
+            return new RunRecord
+            {
+                BackupId = backup.Id, BackupName = backup.Name, Kind = kind,
+                StartedUtc = started, EndedUtc = DateTime.UtcNow,
+                Status = waits.TooLong ? BackupRunStatus.Failed : BackupRunStatus.Skipped, Summary = waits.Line,
+                Errors = waits.TooLong ? new() { waits.Line } : new(),
+                CleanupWaitingSinceUtc = waits.TooLong ? null : waits.Since,
+            };
+        }
+        string restic, repoId;
+        ResticRepository repository;
+        try
+        {
+            (restic, repoId, repository) = await PrepareDirectAsync(backup, destination, storageName,
+                checkConnection: true, create: true, ct, lineSink).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (catchUp && ex is not OperationCanceledException
+            && CleanupMayPassLater(new DirectOutcome(TerminalStatus.Error, ex.Message, (ex as EngineRunFailedException)?.ExitCode, (ex as EngineRunFailedException)?.SystemError)))
+        {
+            return StillWaits(new DirectOutcome(TerminalStatus.Error, ex.Message));
+        }
         DirectOutcome terminal;
         CleanupResult cleanup = default;
         // Where this check or cleanup starts in the log (U176).
@@ -81,10 +109,12 @@ public sealed partial class ResticEngine
                     Status = BackupRunStatus.Skipped, Summary = skipped,
                 };
             }
-            var planId = MakePlanId(backup, sourcePath, destination, storageName);
             // The cleanup schedule always ends with a full prune.
-            (terminal, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune: true, waitWhileLocked: true).ConfigureAwait(false);
+            var prune = !catchUp || NeedsPrune(MaintenanceRecords.PreviousBackupUnfinished(planId, ct), MaintenanceRecords.LastFullPrune(repoId, ct), DateTime.UtcNow);
+            (terminal, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune: prune, waitWhileLocked: true).ConfigureAwait(false);
             if (terminal.Status is TerminalStatus.Success || cleanup != default) Announce(cleanup.Recap(), lineSink);
+            if (terminal.Status is TerminalStatus.Success) MaintenanceRecords.CleanupDone(planId, DateTime.UtcNow, ct);
+            else if (catchUp && CleanupMayPassLater(terminal)) return StillWaits(terminal);
         }
         else terminal = await RunDirectCheckAsync(restic, repoId, repository, backup, ct, lineSink, progress).ConfigureAwait(false);
         var status = StatusFromTerminal(terminal.Status);
@@ -93,6 +123,7 @@ public sealed partial class ResticEngine
             BackupId = backup.Id, BackupName = backup.Name, Kind = kind,
             StartedUtc = started, EndedUtc = DateTime.UtcNow,
             SnapshotsRemoved = cleanup.SnapshotsRemoved, BytesFreed = cleanup.BytesFreed,
+            CleanupRan = kind == RunKind.Prune && terminal.Status is TerminalStatus.Success,
             Status = status,
             Checks = kind == RunKind.Check
                 ? new() { CheckResult(backup, destination, storageName, status, terminal.DisplayMessage) }

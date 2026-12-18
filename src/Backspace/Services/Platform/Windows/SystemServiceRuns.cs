@@ -63,7 +63,9 @@ internal static class SystemServiceRuns
         {
             "backup" => RunKind.Backup,
             "check" when ownerCommand || backup.Checks.Any(c => c.Schedule is not null) => RunKind.Check,
-            "prune" when ownerCommand || backup.PruneSchedule is not null => RunKind.Prune,
+            // Its own cleanup schedule, or the cleanup after each backup that
+            // waited for its destination, run once it can be reached (U414).
+            "prune" => RunKind.Prune,
             _ => throw new SecurityException("This operation is not run by the background service."),
         };
         return new("current", backup, config, kind);
