@@ -189,6 +189,8 @@ public sealed class E24_BackupCardActionShelf : BackupE2EBase
         // the verifier would leave no completed result).
         Assert.True(ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).LastVerifyPass);
         Assert.Contains(ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id),
-            r => r.Kind == RunKind.TestRestore && r.Status == BackupRunStatus.Success);
+            r => r.Kind == RunKind.Check && r.CheckKind == CheckKind.TestRestore && r.Status == BackupRunStatus.Success);
+        // A check is one record (U413).
+        Assert.DoesNotContain(ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id), r => r.Kind == RunKind.TestRestore);
     }
 }

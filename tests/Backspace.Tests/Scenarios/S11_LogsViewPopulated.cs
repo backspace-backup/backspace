@@ -236,6 +236,8 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
         vm.Refresh();
         view.FindControl<ComboBox>("BackupPicker")!.SelectedItem = fresh.Name;
         await ctx.Driver.PumpAsync(180);
+        // Its runs are read off the window's thread; a slow read says Loading… first (U420).
+        Assert.True(ctx.Driver.WaitFor(() => !vm.LoadingHistory), "The page must finish reading the new backup's runs.");
         Assert.True(vm.HasNoHistoryForSelected);
         Assert.False(badge.IsEffectivelyVisible);
         var emptyNotice = view.GetVisualDescendants().OfType<TextBlock>()
