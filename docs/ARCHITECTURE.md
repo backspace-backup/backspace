@@ -774,7 +774,7 @@ Portuguese, Portugal's included, gets it until a `pt-PT` exists.
   `RunRecord.Problems` (files restic could not read and online-only files left
   out, grouped by reason and folder by `ProblemDigest` as restic reports them,
   at most 40 groups of 5 examples) and the log's error lines, each once,
-  within 80 lines and 20 KB.
+  within 50 lines and 20 KB.
 - The language follows the computer's unless Settings > Appearance >
   Language names one (`Preferences.Language`, empty for the computer's;
   owner, 12 December 2026). `Tr.Use` applies it as the window starts, before

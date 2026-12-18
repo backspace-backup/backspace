@@ -17,7 +17,7 @@ namespace Backspace.Services;
 /// </summary>
 internal static class EmailDetails
 {
-    internal const int MaxLines = 80;
+    internal const int MaxLines = 50;
     internal const int MaxBytes = 20 * 1024;
     private const int MaxLogLines = 15;
     private const int MaxLineLength = 300;
@@ -27,7 +27,7 @@ internal static class EmailDetails
     internal static string? Text(RunRecord r)
     {
         var parts = new List<string>();
-        var problems = ProblemDigest.EmailText(r.Problems, maxLines: 60);
+        var problems = ProblemDigest.EmailText(r.Problems, maxLines: 34);
         if (problems is not null) parts.Add(problems);
         // The log's own error lines: why a run failed, or which files a check
         // found wrong. Not repeated after the grouped files.

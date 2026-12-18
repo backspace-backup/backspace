@@ -1418,7 +1418,7 @@ drive is back and backed up to.
   wrong: the files not in the backup, grouped by reason and folder with a few
   examples each ("3,972 in C:\ProgramData\Microsoft\Windows\Containers\BaseImages:
   it isn't a file or folder restic can save"), and the log's error lines, each
-  once. However many files are affected, the details stay within 80 lines.
+  once. However many files are affected, the details stay within 50 lines.
   Off by default, since they name your files and folders.
 - **How often**: a backup that runs daily or less often tells you of every
   run. One that runs every few hours tells you of the same result (alert and
