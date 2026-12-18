@@ -229,7 +229,10 @@ public sealed class BackupVerifier
             Status     = BackupRunStatus.Running,
             Summary    = "Running…",
         };
-        ServiceLocator.Activity.Register(runRecord);
+        // Run by a check run: that run is listed and holds the result, one
+        // record per check (U413).
+        var checkRun = context?.Journal.CheckRun == true;
+        if (!checkRun) ServiceLocator.Activity.Register(runRecord);
 
         // Capture every stdout line the engine emits during the
         // drill so the persisted log file contains the actual
@@ -249,7 +252,7 @@ public sealed class BackupVerifier
         // Tell the Activity &amp; logs view to flip into Live mode AND
         // pre-select the in-flight Running entry on this backup so
         // the user sees the test-restore stream as it happens.
-        AppNavigator.SignalLiveActivity(backup.Name);
+        if (!checkRun) AppNavigator.SignalLiveActivity(backup.Name);
 
         try
         {
@@ -260,7 +263,7 @@ public sealed class BackupVerifier
             // Symmetrical cleanup: always unsubscribe + unregister
             // even on early-return / cancellation / unexpected throw.
             _engine.LineWritten -= tee;
-            ServiceLocator.Activity.Unregister(runRecord.Id);
+            if (!checkRun) ServiceLocator.Activity.Unregister(runRecord.Id);
         }
     }
 
@@ -417,6 +420,9 @@ public sealed class BackupVerifier
         // persist must never demote a successful drill.
         string logText;
         lock (capturedLog) logText = capturedLog.ToString();
+        // A check run's restore check: the check run's record and log hold
+        // the result and every file checked (U413).
+        if (context?.Journal.CheckRun != true)
         try { PersistTestRestoreRunRecord(backup, outcome, runRecord.Id, logText, context?.Journal.Options); }
         catch (Exception ex)
         {

@@ -551,6 +551,12 @@
                pruned). Without this the user stared at an empty
                black terminal pane with no hint that the dropdown
                was waiting on data they hadn't generated yet. -->
+          <!-- The backup's runs are still being read (U420): the window
+               does not wait for them. -->
+          <TextBlock x:Name="LoadingRuns" IsVisible="{Binding LoadingHistory}"
+                     Text="{l:Tr Code_Logs_Loading}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     FontSize="14" Foreground="#A8B3C1"/>
           <Border IsVisible="{Binding HasNoHistoryForSelected}"
                   Background="#0E1116"
                   HorizontalAlignment="Stretch"

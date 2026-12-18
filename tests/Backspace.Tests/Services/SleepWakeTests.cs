@@ -282,6 +282,58 @@ public sealed class SleepWakeTests : IDisposable
         return new(config, secrets, engine, logs, new HealthcheckService(config, secrets), new MailService(config, secrets),
             new NotificationService(config), new BackupProgressService());
     }
+
+    /// <summary>U418 (owner, 18 December 2026): local_c entered Modern Standby
+    /// three minutes into its backup; Backspace's listing of C: ran out of time
+    /// and was never started again, so the run showed no total, no changes and
+    /// no time left for 1h 53m. A listing the computer slept or stood by through
+    /// is started again; one that is simply too slow is not.</summary>
+    [Theory]
+    [InlineData("sleep")]
+    [InlineData("standby")]
+    public void A_listing_the_computer_slept_through_is_started_again(string how)
+    {
+        using var ws = new TempWorkspace("change-plan-sleep");
+        var source = ws.Sub("src");
+        File.WriteAllText(Path.Combine(source, "a.txt"), "hello");
+        var store = new ChangePlanStore(ws.Sub("lists"));
+        var rules = new SourceSizeRules(null, false);
+        var first = ChangePlanner.Start(store, "plan", source, rules, previousSnapshotId: null, CancellationToken.None);
+        first.SaveAsync("snap-1", (1_000, 1_000_000)).Wait();
+        File.WriteAllText(Path.Combine(source, "b.txt"), "new file");
+
+        var listings = 0;
+        var planner = ChangePlanner.Start(store, "plan", source, rules, "snap-1", CancellationToken.None, listing =>
+        {
+            listings = listing;
+            if (listing > 1) return TimeSpan.FromMinutes(3);
+            // The first listing runs out of time while the computer sleeps.
+            if (how == "sleep") _asleep += TimeSpan.FromMinutes(40);
+            else _standbyTime = TimeSpan.FromMinutes(40);
+            return TimeSpan.FromSeconds(-1);
+        });
+
+        Assert.True(SpinWait.SpinUntil(() => planner.Plan is not null, 10_000));
+        Assert.Equal(2, listings);
+        Assert.Equal((2L, 13L), planner.Listed);
+        Assert.Equal(1, planner.Plan!.ChangedFiles);
+    }
+
+    [Fact]
+    public void A_listing_that_is_only_too_slow_is_not_started_again()
+    {
+        using var ws = new TempWorkspace("change-plan-slow");
+        var source = ws.Sub("src");
+        File.WriteAllText(Path.Combine(source, "a.txt"), "hello");
+        var listings = 0;
+        var planner = ChangePlanner.Start(new ChangePlanStore(ws.Sub("lists")), "plan", source, new SourceSizeRules(null, false), "snap-1",
+            CancellationToken.None, listing => { listings = listing; return TimeSpan.FromSeconds(-1); });
+        Assert.True(SpinWait.SpinUntil(() => listings == 1, 10_000));
+        Thread.Sleep(500);
+        Assert.Equal(1, listings);
+        Assert.Null(planner.Listed);
+        Assert.Null(planner.Plan);
+    }
 }
 
 [CollectionDefinition(nameof(SleepWakeTests), DisableParallelization = true)]

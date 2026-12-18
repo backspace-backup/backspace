@@ -262,13 +262,35 @@ internal sealed class ChangePlanner
     private readonly string _planId;
     private readonly Task<(ChangePlanStore.Entry[]? Files, ChangePlan? Plan, ChangePlanStore.Saved? Before, long CloudOnly, IReadOnlyList<string> CloudOnlyPaths)> _work;
 
-    private ChangePlanner(ChangePlanStore store, string planId, string sourcePath, SourceSizeRules rules, string? previousSnapshotId, CancellationToken ct)
+    /// <summary>How long one listing may take.</summary>
+    internal static readonly TimeSpan ListingLimit = TimeSpan.FromMinutes(3);
+
+    /// <summary>Listings started at most, when the computer keeps sleeping
+    /// through them.</summary>
+    internal const int MaxListings = 4;
+
+    private ChangePlanner(ChangePlanStore store, string planId, string sourcePath, SourceSizeRules rules, string? previousSnapshotId, CancellationToken ct,
+        Func<int, TimeSpan>? limitFor)
     {
         _store = store;
         _planId = planId;
         _work = Task.Run(() =>
         {
-            var files = ChangePlan.List(sourcePath, rules, TimeSpan.FromMinutes(3), ct, out var cloudOnly, out var cloudOnlyPaths);
+            List<ChangePlan.FileState>? files;
+            long cloudOnly;
+            IReadOnlyList<string> cloudOnlyPaths;
+            for (var listing = 1; ; listing++)
+            {
+                // The time allowed is the clock's, and a computer asleep or in
+                // Modern Standby lists nothing while it runs (U418, owner, 18
+                // December 2026: local_c entered standby 3 minutes into its
+                // backup, the listing ran out of time, and the run went on
+                // for 1h 53m with no total and no time left). A listing the
+                // computer slept through is started again.
+                var mark = SleepWake.Now();
+                files = ChangePlan.List(sourcePath, rules, limitFor?.Invoke(listing) ?? ListingLimit, ct, out cloudOnly, out cloudOnlyPaths);
+                if (files is not null || listing >= MaxListings || ct.IsCancellationRequested || !Slept(mark)) break;
+            }
             if (files is null) return ((ChangePlanStore.Entry[]?)null, (ChangePlan?)null, (ChangePlanStore.Saved?)null, 0L, (IReadOnlyList<string>)[]);
             var before = previousSnapshotId is null ? null : store.Read(planId);
             // Only against the snapshot restic compares with.
@@ -278,8 +300,16 @@ internal sealed class ChangePlanner
         }, ct);
     }
 
-    internal static ChangePlanner Start(ChangePlanStore store, string planId, string sourcePath, SourceSizeRules rules, string? previousSnapshotId, CancellationToken ct)
-        => new(store, planId, sourcePath, rules, previousSnapshotId, ct);
+    /// <summary>Whether the computer slept, or stood by, during a listing that
+    /// ran out of time. Windows' log of Modern Standby is read whatever the
+    /// listing's length: this is asked only when a listing ran out of time.</summary>
+    private static bool Slept(SleepWake.Mark mark)
+        => SleepWake.SleptSince(mark) > TimeSpan.Zero || SleepWake.Standby(mark.AtUtc, DateTime.UtcNow) > TimeSpan.FromSeconds(5);
+
+    /// <param name="limitFor">Tests: the time each listing (1, 2, …) may take.</param>
+    internal static ChangePlanner Start(ChangePlanStore store, string planId, string sourcePath, SourceSizeRules rules, string? previousSnapshotId, CancellationToken ct,
+        Func<int, TimeSpan>? limitFor = null)
+        => new(store, planId, sourcePath, rules, previousSnapshotId, ct, limitFor);
 
     /// <summary>The files and bytes of this run's listing of the source, once
     /// listed: restic counts nothing with --no-scan (U145).</summary>

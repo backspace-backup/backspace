@@ -79,11 +79,23 @@ internal static class UiStallWatchdog
             Interlocked.Exchange(ref _stalledFor, (long)silent.TotalMilliseconds);
             if (reported) continue;
             reported = true;
-            AppLogger.For(nameof(UiStallWatchdog)).Warning("The window has not responded for {Seconds:F0} s", silent.TotalSeconds);
+            AppLogger.For(nameof(UiStallWatchdog)).Warning("The window has not responded for {Seconds:F0} s (it was {Doing})",
+                silent.TotalSeconds, Volatile.Read(ref _doing) ?? "not in a step that says what it does");
         }
     }
 
     private static long _stalledFor;
+    private static string? _doing;
+
+    /// <summary>What the window's thread is doing, said if it stops
+    /// responding (U420: Activity &amp; logs held the window for 616 s, and
+    /// the log could not say why). Ends when disposed.</summary>
+    internal static IDisposable Doing(string what) => new Step(Interlocked.Exchange(ref _doing, what));
+
+    private sealed class Step(string? before) : IDisposable
+    {
+        public void Dispose() => Volatile.Write(ref _doing, before);
+    }
 
     /// <summary>A one-second wait that took longer than a freeze would be
     /// reported after: the computer was asleep.</summary>

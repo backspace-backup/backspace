@@ -34,14 +34,17 @@ public sealed class TestRestoreService
     }
 
     /// <summary>A sample test restore check entry (U179), with its options.</summary>
+    /// <param name="checkRun">Run by a check run that records the result
+    /// (U413): no record of its own.</param>
     public async Task<VerifyOutcome> RunScheduledAsync(Backup backup, TestRestoreOptions options, CancellationToken ct, bool maintenanceLeaseHeld = false,
-        bool startedByOwner = false)
+        bool startedByOwner = false, bool checkRun = false)
     {
         ct.ThrowIfCancellationRequested();
         backup = JsonSerializer.Deserialize<Backup>(JsonSerializer.Serialize(backup))!;
         options.Validate();
         var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name,
-            Options = options, Scheduled = true, StartedByOwner = startedByOwner, RouteFingerprint = TestRestoreContext.Fingerprint(backup, _config) };
+            Options = options, Scheduled = true, StartedByOwner = startedByOwner, CheckRun = checkRun,
+            RouteFingerprint = TestRestoreContext.Fingerprint(backup, _config) };
         var session = Launch(backup, journal, resumed: false, ct, maintenanceLeaseHeld);
         await session.Completion.ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
@@ -97,6 +100,9 @@ public sealed class TestRestoreService
                 // said "Paused" while it ran (review, 30 November 2026).
                 if (journal.State == "paused" && control.State is not (RestoreControlState.Pausing or RestoreControlState.Paused))
                     journal.State = "running";
+                // The check run that started it ended with Backspace: resumed,
+                // it records its own result (U413).
+                journal.CheckRun = false;
             }
             var context = new TestRestoreContext(journal, journalPath, session,
                 Path.Combine(root, "history-" + TestRestoreContext.Hash(backup.Id) + ".json"), control, cts.Token)
@@ -223,8 +229,12 @@ public sealed class TestRestoreService
         catch (JsonException) { }
     }
 
-    private static void PersistInterruptedAttempt(TestRestoreContext context, BackupRunStatus status, string summary, bool stoppedByYou = false) =>
-        PersistInterruptedAttempt(context.Journal, status, summary, stoppedByYou);
+    /// <summary>Not for a check run's restore check: the check run records
+    /// how it ended (U413).</summary>
+    private static void PersistInterruptedAttempt(TestRestoreContext context, BackupRunStatus status, string summary, bool stoppedByYou = false)
+    {
+        if (!context.Journal.CheckRun) PersistInterruptedAttempt(context.Journal, status, summary, stoppedByYou);
+    }
 
     /// <summary>The attempt's record in the backup's Activity.</summary>
     /// <param name="stoppedByYou">You pressed Stop or Cancel (U242): not a result.</param>
