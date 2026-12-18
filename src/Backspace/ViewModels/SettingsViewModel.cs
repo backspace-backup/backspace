@@ -158,6 +158,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     }
 
     partial void OnMailFromChanged(string value)              { RecomputeEmailGate(); ScheduleAutoSave(); }
+    partial void OnMailIncludeDetailsChanged(bool value)      => ScheduleAutoSave();
     // Per-event notification matrix. Each OnEmail* additionally
     // re-derives the AnyEmailEnabled aggregate that gates the nested
     // email-provider subsection's visibility.
@@ -340,6 +341,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     // ---- mail ----
     [ObservableProperty] private MailProvider _mailProvider;
     [ObservableProperty] private string _mailFrom = "";
+    /// <summary>Emails about warnings and failures say what went wrong (U419).</summary>
+    [ObservableProperty] private bool _mailIncludeDetails;
 
     /// <summary>Text the user is typing in the "add a recipient" entry box;
     /// empties on each successful Add.</summary>
@@ -917,6 +920,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 
         MailProvider = cfg.Mail.Provider;
         MailFrom = cfg.Mail.FromAddress;
+        MailIncludeDetails = cfg.Mail.IncludeDetails;
 
         // Populate the recipient pills. Prefer the new ToAddresses
         // list; for older configs that only have the legacy
@@ -1106,6 +1110,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 
                 cfg.Mail.Provider = MailProvider;
                 cfg.Mail.FromAddress = MailFrom;
+                cfg.Mail.IncludeDetails = MailIncludeDetails;
                 // Multi-recipient: persist the pill list. Keep the legacy
                 // ToAddress in sync (first pill) so older code paths that
                 // still read it don't break, but new code reads ToAddresses.

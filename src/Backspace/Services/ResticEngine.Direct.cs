@@ -165,6 +165,11 @@ public sealed partial class ResticEngine
         {
             cloudOnlySkipped = skipped.Count;
             foreach (var line in CloudFileBehavior.SkippedLines(skipped.Count, skipped.Paths)) Announce(line, lineSink);
+            // Where they are, for an email with details (U419): Alyssa's 26,977
+            // were Windows' container images, not her files.
+            foreach (var path in skipped.Paths) liveProgress.Problems.Add(path, CloudFileBehavior.SkippedReason);
+            if (skipped.Count > skipped.Paths.Count)
+                liveProgress.Problems.Add(new ProblemGroup { Reason = CloudFileBehavior.SkippedReason, Folder = sourcePath, Count = (int)Math.Min(int.MaxValue, skipped.Count - skipped.Paths.Count) });
         }
         // Before retention can remove the previous snapshot.
         if (saved && VerboseLogFilter.IsVerboseOn() && !ct.IsCancellationRequested)
@@ -284,6 +289,7 @@ public sealed partial class ResticEngine
             SnapshotsRemoved = cleanup.SnapshotsRemoved, BytesFreed = cleanup.BytesFreed,
             CleanupWaitingSinceUtc = cleanupWaitingSince, CleanupRan = cleanupRan,
             CloudOnlySkipped = cloudOnlySkipped,
+            Problems = liveProgress.Problems.ToGroups(),
             Summary = $"Backup result: {terminalStatus}. {details}".Trim(),
             Errors = status == BackupRunStatus.Failed
                 ? new() { string.IsNullOrWhiteSpace(details) ? $"Backup result: {terminalStatus}." : details }

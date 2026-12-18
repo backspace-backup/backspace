@@ -769,7 +769,12 @@ Portuguese, Portugal's included, gets it until a `pt-PT` exists.
   checks English texts word for word.
 - Log lines, file names and what the command line prints for scripts stay
   English, so support can read them. Emails are written in the language set
-  in Settings (`MailService`).
+  in Settings (`MailService`). With `MailSettings.IncludeDetails` (U419), an
+  email about a warning or failure adds `EmailDetails.Text`: the run's
+  `RunRecord.Problems` (files restic could not read and online-only files left
+  out, grouped by reason and folder by `ProblemDigest` as restic reports them,
+  at most 40 groups of 5 examples) and the log's error lines, each once,
+  within 80 lines and 20 KB.
 - The language follows the computer's unless Settings > Appearance >
   Language names one (`Preferences.Language`, empty for the computer's;
   owner, 12 December 2026). `Tr.Use` applies it as the window starts, before

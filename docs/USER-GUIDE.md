@@ -1413,7 +1413,13 @@ drive is back and backed up to.
   the system's own alert: Windows' sounds, macOS's (Basso for a failure), or
   the desktop's sound theme on Linux.
 - **Email**: optional, through [Resend](https://resend.com) or Mailgun, using
-  the provider's HTTP API and an API key.
+  the provider's HTTP API and an API key. Tick **Include details of warnings
+  and failures** and an email about a warning or a failure says what went
+  wrong: the files not in the backup, grouped by reason and folder with a few
+  examples each ("3,972 in C:\ProgramData\Microsoft\Windows\Containers\BaseImages:
+  it isn't a file or folder restic can save"), and the log's error lines, each
+  once. However many files are affected, the details stay within 80 lines.
+  Off by default, since they name your files and folders.
 - **How often**: a backup that runs daily or less often tells you of every
   run. One that runs every few hours tells you of the same result (alert and
   email) once per day, by the computer's calendar, so an hourly backup that

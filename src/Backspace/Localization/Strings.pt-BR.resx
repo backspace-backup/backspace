@@ -1707,6 +1707,12 @@
   <data name="SettingsView_SendsToYourSavedRecipients" xml:space="preserve">
     <value>Envia para os destinatários salvos. Um endereço válido ainda no campo é adicionado e salvo antes.</value>
   </data>
+  <data name="SettingsView_IncludeDetailsInEmails" xml:space="preserve">
+    <value>Incluir detalhes de avisos e falhas</value>
+  </data>
+  <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
+    <value>Lista os arquivos que não puderam ser salvos, agrupados por pasta com alguns exemplos, e as linhas de erro do registro, para que o e-mail diga se você precisa agir. Ele cita seus arquivos e pastas: deixe desativado se outras pessoas leem estes e-mails.</value>
+  </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Confira os dados acima e tente de novo.</value>
   </data>
@@ -9959,5 +9965,50 @@
   </data>
   <data name="Code_ShellIntegration_MenuEntry" xml:space="preserve">
     <value>Versões anteriores</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_WaitsForANetworkConnectionBack" xml:space="preserve">
+    <value>Espera uma conexão de rede; roda assim que a rede voltar, ou logo após o próximo backup ali.</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_WaitsForAnUnmeteredConnectionBack" xml:space="preserve">
+    <value>Espera uma conexão ilimitada; roda assim que a conexão deixar de ser limitada, ou logo após o próximo backup ali.</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_CouldNotBeReachedNetworkChanges" xml:space="preserve">
+    <value>“{0}” não pôde ser acessado ({1}); roda de novo quando a rede mudar, no máximo um dia depois, ou logo após o próximo backup ali.</value>
+  </data>
+  <data name="Shown_CheckRunWording_WaitsForItRunsByNetworkChanges" xml:space="preserve">
+    <value>{0}{1} espera {2}: roda sozinha quando a rede mudar, no máximo um dia depois, ou logo após o próximo backup ali.</value>
+  </data>
+  <data name="Shown_BackupVerifier_CouldNotBeReachedNothingChecked" xml:space="preserve">
+    <value>{0} não pôde ser acessado ({1}): nada foi verificado. Roda de novo logo após o próximo backup ali.</value>
+  </data>
+  <data name="Shown_BackupVerifier_CouldNotBeReachedNothingCheckedNetwork" xml:space="preserve">
+    <value>{0} não pôde ser acessado ({1}): nada foi verificado. Roda de novo quando a rede mudar, no máximo um dia depois, ou logo após o próximo backup ali.</value>
+  </data>
+  <data name="Shown_ProblemDigest_FilesOrFoldersArenTIn" xml:space="preserve">
+    <value>{0} arquivos ou pastas não estão neste backup:</value>
+  </data>
+  <data name="Shown_ProblemDigest_1FileOrFolderIsnT" xml:space="preserve">
+    <value>1 arquivo ou pasta não está neste backup:</value>
+  </data>
+  <data name="Shown_ProblemDigest_InFolder" xml:space="preserve">
+    <value>- {0} em {1}: {2}</value>
+  </data>
+  <data name="Shown_ProblemDigest_AndMore" xml:space="preserve">
+    <value>    e mais {0}</value>
+  </data>
+  <data name="Shown_ProblemDigest_AndMoreInOtherFolders" xml:space="preserve">
+    <value>- e mais {0} em {1} outras pastas</value>
+  </data>
+  <data name="Shown_EmailDetails_Details" xml:space="preserve">
+    <value>Detalhes</value>
+  </data>
+  <data name="Shown_EmailDetails_FromTheLog" xml:space="preserve">
+    <value>Do registro:</value>
+  </data>
+  <data name="Shown_EmailDetails_Shortened" xml:space="preserve">
+    <value>(resumido: Atividade e registros tem tudo)</value>
+  </data>
+  <data name="Shown_CloudFileBehavior_OnlineOnlySkippedReason" xml:space="preserve">
+    <value>somente online: guardado só na nuvem, não baixado e fora deste backup</value>
   </data>
 </root>

@@ -222,9 +222,14 @@ internal sealed class BackupLiveProgress
     private int _unread;
     private readonly System.Collections.Generic.List<ResticFileError.Described> _unreadExamples = new();
 
+    /// <summary>Every file or folder restic couldn't read, grouped, for an
+    /// email with details (U419).</summary>
+    internal readonly ProblemDigest Problems = new();
+
     /// <summary>A file or folder restic couldn't read (U375).</summary>
     internal void NoteUnread(ResticFileError.Described file)
     {
+        Problems.Add(file.Item, file.Reason);
         lock (_unreadGate)
         {
             _unread++;

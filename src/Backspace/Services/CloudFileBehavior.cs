@@ -90,6 +90,10 @@ public static class CloudFileBehavior
     /// The logs don't provide this info even in verbose"): the count, with the
     /// files named when there are few, then each one as a [file] line, which
     /// shows with Verbose.</summary>
+    /// <summary>Why an online-only file is not in the backup, in an email
+    /// with details (U419).</summary>
+    internal const string SkippedReason = "online-only: kept only in the cloud, not downloaded and not in this backup";
+
     internal static IReadOnlyList<string> SkippedLines(long count, IReadOnlyList<string> paths)
     {
         if (SkippedPhrase(count) is not { } phrase) return [];

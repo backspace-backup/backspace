@@ -186,7 +186,7 @@ public sealed partial class BackupOrchestrator
         // — that's the SMTP / API side, not the "when to send" side.
         if (channels.Email)
         {
-            var sent = await _mail.SendAsync(title, BuildEmailBody(backup, record), CancellationToken.None);
+            var sent = await _mail.SendAsync(title, BuildEmailBody(backup, record, _config.Current.Mail.IncludeDetails), CancellationToken.None);
             if (!sent.Succeeded && !sent.Disabled)
             {
                 var delivery = _notify.NotifyAsync("Backspace: email alerts need attention",
@@ -509,7 +509,7 @@ public sealed partial class BackupOrchestrator
         return null;
     }
 
-    private static string BuildEmailBody(Backup b, RunRecord r)
+    internal static string BuildEmailBody(Backup b, RunRecord r, bool details = false)
     {
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"Backup:   {b.Name}");
@@ -567,6 +567,12 @@ public sealed partial class BackupOrchestrator
             sb.AppendLine();
             sb.AppendLine("Warnings:");
             foreach (var l in r.Warnings) sb.AppendLine("  " + l);
+        }
+        // What went wrong, when you chose to be told (U419).
+        if (details && r.Status is BackupRunStatus.Warning or BackupRunStatus.Failed && EmailDetails.Text(r) is { } told)
+        {
+            sb.AppendLine();
+            sb.AppendLine(told);
         }
         sb.AppendLine();
         sb.AppendLine($"Full log: {r.LogPath}");

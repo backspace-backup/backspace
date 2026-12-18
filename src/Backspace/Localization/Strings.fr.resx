@@ -1707,6 +1707,12 @@
   <data name="SettingsView_SendsToYourSavedRecipients" xml:space="preserve">
     <value>Envoie à vos destinataires enregistrés. Une adresse valide encore dans le champ est d’abord ajoutée et enregistrée.</value>
   </data>
+  <data name="SettingsView_IncludeDetailsInEmails" xml:space="preserve">
+    <value>Inclure le détail des avertissements et des échecs</value>
+  </data>
+  <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
+    <value>Liste les fichiers qui n’ont pas pu être sauvegardés, groupés par dossier avec quelques exemples, et les lignes d’erreur du journal, pour que l’e-mail vous dise si vous devez agir. Il nomme vos fichiers et dossiers : laissez cette option désactivée si d’autres lisent ces e-mails.</value>
+  </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Vérifiez les informations ci-dessus, puis réessayez.</value>
   </data>
@@ -9959,5 +9965,50 @@
   </data>
   <data name="Code_ShellIntegration_MenuEntry" xml:space="preserve">
     <value>Versions antérieures</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_WaitsForANetworkConnectionBack" xml:space="preserve">
+    <value>Attend une connexion réseau ; elle s’exécute dès le retour du réseau, ou juste après la prochaine sauvegarde à cet endroit.</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_WaitsForAnUnmeteredConnectionBack" xml:space="preserve">
+    <value>Attend une connexion non limitée ; elle s’exécute dès que la connexion n’est plus limitée, ou juste après la prochaine sauvegarde à cet endroit.</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_CouldNotBeReachedNetworkChanges" xml:space="preserve">
+    <value>« {0} » n’a pas pu être atteinte ({1}) ; elle s’exécute de nouveau quand le réseau change, au plus tard un jour après, ou juste après la prochaine sauvegarde à cet endroit.</value>
+  </data>
+  <data name="Shown_CheckRunWording_WaitsForItRunsByNetworkChanges" xml:space="preserve">
+    <value>{0}{1} attend {2} : elle s’exécute d’elle-même quand le réseau change, au plus tard un jour après, ou juste après la prochaine sauvegarde à cet endroit.</value>
+  </data>
+  <data name="Shown_BackupVerifier_CouldNotBeReachedNothingChecked" xml:space="preserve">
+    <value>{0} n’a pas pu être atteinte ({1}) : rien n’a été vérifié. Elle s’exécute de nouveau juste après la prochaine sauvegarde à cet endroit.</value>
+  </data>
+  <data name="Shown_BackupVerifier_CouldNotBeReachedNothingCheckedNetwork" xml:space="preserve">
+    <value>{0} n’a pas pu être atteinte ({1}) : rien n’a été vérifié. Elle s’exécute de nouveau quand le réseau change, au plus tard un jour après, ou juste après la prochaine sauvegarde à cet endroit.</value>
+  </data>
+  <data name="Shown_ProblemDigest_FilesOrFoldersArenTIn" xml:space="preserve">
+    <value>{0} fichiers ou dossiers ne sont pas dans cette sauvegarde :</value>
+  </data>
+  <data name="Shown_ProblemDigest_1FileOrFolderIsnT" xml:space="preserve">
+    <value>1 fichier ou dossier n’est pas dans cette sauvegarde :</value>
+  </data>
+  <data name="Shown_ProblemDigest_InFolder" xml:space="preserve">
+    <value>- {0} dans {1} : {2}</value>
+  </data>
+  <data name="Shown_ProblemDigest_AndMore" xml:space="preserve">
+    <value>    et {0} de plus</value>
+  </data>
+  <data name="Shown_ProblemDigest_AndMoreInOtherFolders" xml:space="preserve">
+    <value>- et {0} de plus dans {1} autres dossiers</value>
+  </data>
+  <data name="Shown_EmailDetails_Details" xml:space="preserve">
+    <value>Détails</value>
+  </data>
+  <data name="Shown_EmailDetails_FromTheLog" xml:space="preserve">
+    <value>Extrait du journal :</value>
+  </data>
+  <data name="Shown_EmailDetails_Shortened" xml:space="preserve">
+    <value>(raccourci : Activité et journaux contient tout)</value>
+  </data>
+  <data name="Shown_CloudFileBehavior_OnlineOnlySkippedReason" xml:space="preserve">
+    <value>en ligne uniquement : conservé seulement dans le cloud, non téléchargé et absent de cette sauvegarde</value>
   </data>
 </root>

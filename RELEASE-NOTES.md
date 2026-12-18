@@ -1,8 +1,14 @@
-## What's new in 1.20.1
+## What's new in 1.21.0
+
+- **Emails can say what went wrong.** In Settings → Email, tick **Include details of warnings and failures** and an email about a backup that ended with warnings, or a run that failed, says what happened: the files that aren't in the backup, grouped by reason and folder with a few examples each (for example "3,972 in C:\ProgramData\Microsoft\Windows\Containers\BaseImages: it isn't a file or folder restic can save"), online-only files left out and where they are, and the error lines of the run's log, each once. However many files are affected, the details stay within 80 lines, so you can tell from the email whether to act. Off by default, since the details name your files and folders.
+- **A check that waited for the network runs as soon as it is back.** A data check or restore check of a cloud or network destination that could not reach it used to wait for the next backup there. Like a cleanup that waits, it now runs again when the network changes, or a day later at the latest, or with the next backup, whichever comes first.
+- **The time left shows however often the computer sleeps early in a backup.** The listing that gives a backup its total and time left is started again each time a sleep or Modern Standby cuts it short, instead of at most four times.
+
+### From 1.20.1
 
 - **The time left shows after the computer slept early in a backup.** Backspace lists the source as a backup starts, to know its size, the changed files and the time left. When the computer went to sleep or into Modern Standby in the first minutes, that listing ran out of time and was not started again, so a backup of a whole drive showed only the files checked, for hours. It now starts again once the computer is awake.
 - **Activity & logs no longer holds the window while a backup's runs are read.** Picking a backup whose history could not be read at once froze the window, once for ten minutes; the page now says Loading… and lists the runs when they are in. Should the window ever stop responding, the log now says what it was doing.
-- **A check is one record.** A check with a restore check saved two records, the check's and the restore check's; Activity & logs and Backup health already showed one, but each read had to pick. The check's record now holds the restore check's result and its log every file checked. A restore check you start yourself, or one resumed after Backspace restarted, keeps its own record.
+- **A check is one record.** A check with a restore check saved two records, the check's and the restore check's; Activity & logs and Backup health already showed one, but each read had to pick. The check's record now holds the restore check's result and its log every file checked. Only a restore check resumed after Backspace restarted keeps its own record, since the check that started it is gone.
 
 ### From 1.20.0
 

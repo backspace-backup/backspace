@@ -508,6 +508,14 @@
             </Grid>
           </StackPanel>
 
+          <!-- What an email about a warning or failure adds (U419): off by
+               default, since it names files and folders. -->
+          <StackPanel Spacing="4" IsVisible="{Binding IsMailEnabled}">
+            <CheckBox x:Name="MailIncludeDetailsBox" IsChecked="{Binding MailIncludeDetails}"
+                      Content="{l:Tr SettingsView_IncludeDetailsInEmails}"/>
+            <TextBlock Classes="helper" TextWrapping="Wrap" Margin="28,0,0,0"
+                       Text="{l:Tr SettingsView_IncludeDetailsInEmailsHelp}"/>
+          </StackPanel>
           <Border Classes="rule" IsVisible="{Binding IsMailEnabled}"/>
 
           <!-- Resend block -->

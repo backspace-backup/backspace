@@ -919,6 +919,7 @@ public sealed partial class BackupOrchestrator
                 (cell.FilesNew, cell.FilesModified, cell.BytesAdded) = (lastRun.FilesNew, lastRun.FilesModified, lastRun.BytesUploaded);
                 (cell.SnapshotsRemoved, cell.BytesFreed) = (lastRun.SnapshotsRemoved, lastRun.BytesFreed);
                 cell.CloudOnlySkipped = lastRun.CloudOnlySkipped;
+                cell.Problems = lastRun.Problems;
                 // Its cleanup waits for the destination, or ran (U414): the
                 // schedule tries a waiting one again once it can be reached.
                 if (lastRun.CleanupWaitingSinceUtc is { } waits) { cell.CleanupWaitingSinceUtc = waits; cell.DestinationId ??= dest.Id; }
@@ -1048,6 +1049,10 @@ public sealed partial class BackupOrchestrator
         // Per source: each destination's backup of a source skips the same files.
         run.CloudOnlySkipped = run.Cells.GroupBy(c => c.SourcePath, StringComparer.OrdinalIgnoreCase)
             .Sum(g => g.Max(c => c.CloudOnlySkipped));
+        // The files not saved, grouped (U419): per source, the destination
+        // that missed the most, since each misses the same files.
+        run.Problems = ProblemDigest.Merge(run.Cells.GroupBy(c => c.SourcePath, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.MaxBy(c => c.Problems?.Sum(p => (long)p.Count) ?? 0)?.Problems));
         // We don't have per-cell bytes/files in CellOutcome today —
         // they live on the RunRecord returned from the runner, which
         // RunCellWithRetryAsync currently discards. If we need per-cell
