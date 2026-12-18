@@ -42,6 +42,11 @@ internal sealed class TestRestoreJournal
     /// <summary>Run as a check you started (Verify), not by the schedule: not
     /// labelled "Automatic" in Activity.</summary>
     public bool StartedByOwner { get; set; }
+    /// <summary>Run by a check run, whose record holds its result (U413, one
+    /// record per check): it saves no record of its own and is not listed
+    /// apart while it runs. Resumed after Backspace restarted, it runs on its
+    /// own and saves its own record again.</summary>
+    public bool CheckRun { get; set; }
     public List<TestRestoreCell> Cells { get; set; } = new();
 }
 

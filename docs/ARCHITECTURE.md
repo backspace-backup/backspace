@@ -529,6 +529,17 @@ ended run neither runs again nor ends differently, so two paths ending one run
 recovery) can't both write it; the first end is kept. The same end saved again
 with more details is allowed. `RunLifecycleTests` walks every state and move.
 
+A check is one record. A restore check run by a check run
+(`TestRestoreService.RunScheduledAsync` with `checkRun`, saved in its journal
+as `CheckRun`) saves no record of its own and is not listed apart while it
+runs: the check run's record holds its result in `Checks` (its depth, status
+and destination) and its log holds every file checked. One that reached no
+destination adds no result (it waits, U287/U416). A restore check resumed
+after Backspace restarted has lost the check run that started it, so it runs
+on its own and saves its own `TestRestore` record, as one started from Verify
+does. Records of older versions, two per check, are still read as one
+(`BackupCheckHistory`, `LogsViewModel.WithoutFoldedRestoreRecords`).
+
 `timeline.json`, alongside the limited detailed history and transcripts.
 The detailed history and its transcripts follow Settings' "Keep logs for"
 (`LoggingSettings.RetentionDays`, as the app's own logs do; U390): a run that

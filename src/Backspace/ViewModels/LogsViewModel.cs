@@ -33,7 +33,12 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     /// from a more explicit "this backup hasn't run yet" hint.
     /// </summary>
     public bool HasNoHistoryForSelected =>
-        BackupNames.Count > 0 && SelectedBackup is not null && History.Count == 0;
+        BackupNames.Count > 0 && SelectedBackup is not null && History.Count == 0 && !LoadingHistory;
+
+    /// <summary>The selected backup's runs are being read (U420): the list
+    /// fills once they are in; the window does not wait for them.</summary>
+    [ObservableProperty] private bool _loadingHistory;
+    partial void OnLoadingHistoryChanged(bool value) => OnPropertyChanged(nameof(HasNoHistoryForSelected));
 
     [ObservableProperty] private string? _selectedBackup;
     [ObservableProperty] private RunRecord? _selectedRun;
@@ -586,7 +591,9 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         var selected = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Name == SelectedBackup);
         if (selected?.Id == backupId)
         {
-            var showingLive = SelectedRun is null;
+            // Its runs were still being read: the newest is picked now, as
+            // when they are listed at once (U420).
+            var showingLive = SelectedRun is null && !LoadingHistory;
             ReloadHistoryForSelected();
             if (showingLive) SelectedRun = null;
         }
@@ -957,6 +964,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     private void ReloadHistoryForSelected()
     {
         if (string.IsNullOrEmpty(SelectedBackup)) return;
+        using var step = UiStallWatchdog.Doing($"listing {SelectedBackup}'s runs again in Activity & logs");
         var previouslySelectedRunId = _wantedRunId ?? SelectedRun?.Id;
         // Clearing the list makes the run picker clear the selection for a
         // moment; that is not the reader choosing live output (U176).
@@ -1002,8 +1010,12 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         }
         else
         {
-            var byId = ServiceLocator.Logs.LoadHistoryByBackupId(b.Id);
-            persisted = byId.Count > 0 ? byId : ServiceLocator.Logs.LoadHistory(SelectedBackup);
+            // Never waited for (U420): while it is read the page says so, and
+            // the list fills once it is in (OnHistoryRefreshed).
+            var byId = ServiceLocator.Logs.HistoryByBackupIdIfReady(b.Id);
+            LoadingHistory = byId is null;
+            persisted = byId is null ? Array.Empty<RunRecord>()
+                : byId.Count > 0 ? byId : ServiceLocator.Logs.LoadHistory(SelectedBackup);
         }
 
         // In-flight run synthesis. We surface the tracker's OWN
@@ -1227,6 +1239,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
 
     partial void OnSelectedBackupChanged(string? value)
     {
+        using var step = UiStallWatchdog.Doing($"listing {value}'s runs in Activity & logs");
         if (!string.IsNullOrEmpty(value) && _backgroundActivity is not null) UpdateServiceRun();
         History.Clear();
         if (string.IsNullOrEmpty(value))
@@ -1281,6 +1294,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         // The picker's list is being rebuilt: the selection set right after
         // it counts, not the moment without one.
         if (_reloadingHistory) return;
+        using var step = UiStallWatchdog.Doing($"opening a run of {SelectedBackup} in Activity & logs ({value?.Kind} of {value?.StartedUtc:u})");
         // Notify the dependent computed properties so the unified log
         // pane swaps between LiveTail and LogText cleanly.
         OnPropertyChanged(nameof(IsShowingLive));
@@ -1416,6 +1430,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
                         // order completions can't clobber.
                         if (_logLoadGen != thisGen) return;
                         if (SelectedRun?.Id != runId) return;
+                        using var shown = UiStallWatchdog.Doing($"showing {lines.Count:N0} lines of a run's log in Activity & logs");
                         // Persisted log files are RAW (every persistence
                         // path writes the unfiltered restic stream). All
                         // lines are kept, so a later Verbose toggle shows

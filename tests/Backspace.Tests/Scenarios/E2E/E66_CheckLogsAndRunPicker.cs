@@ -72,6 +72,13 @@ public sealed class E66_CheckLogsAndRunPicker(ITestOutputHelper output) : Backup
         var restore = history.Where(r => r.Kind == RunKind.Check && r.CheckKind == CheckKind.TestRestore).MaxBy(r => r.StartedUtc)!;
         Assert.True(data.Status == BackupRunStatus.Success, data.Summary);
         Assert.True(restore.Status == BackupRunStatus.Success, restore.Summary);
+        // One record per check (U413): the restore check's result is in the
+        // check's record, and it saved none of its own.
+        Assert.DoesNotContain(history, r => r.Kind == RunKind.TestRestore);
+        var result = Assert.Single(restore.Checks);
+        Assert.Equal(CheckDepth.RestoreSample, result.Depth);
+        Assert.Equal(BackupRunStatus.Success, result.Status);
+        Assert.Equal(dest.Id + "/" + restore.Cells.Single().StorageName, result.TargetKey);
 
         // U233: each check has its log.
         Assert.True(File.Exists(data.LogPath), "The data check kept no log.");

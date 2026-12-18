@@ -164,7 +164,9 @@ public sealed class LogStore
 
     private static bool OnWindowThread => Avalonia.Application.Current is not null && Avalonia.Threading.Dispatcher.UIThread.CheckAccess();
 
-    private List<RunRecord> ForWindow(string key, Func<List<RunRecord>> read, Func<string?> backupId)
+    /// <param name="waitFirst">Without a copy yet, wait for the read as long
+    /// as it takes; otherwise return null past <see cref="WindowWait"/>.</param>
+    private List<RunRecord>? ForWindow(string key, Func<List<RunRecord>> read, Func<string?> backupId, bool waitFirst = true)
     {
         // Read here when this thread holds a lock the read may need.
         if (!OnWindowThread || StateFileLock.HeldByThisThread) return read();
@@ -183,7 +185,11 @@ public sealed class LogStore
             {
                 try
                 {
+                    var took = System.Diagnostics.Stopwatch.StartNew();
                     var records = read();
+                    // Said, so a slow read can be found (U420).
+                    if (took.Elapsed > SlowWindowRead)
+                        AppLogger.For<LogStore>().Warning("Reading the history the window asked for ({Key}) took {Seconds:F0} s", key, took.Elapsed.TotalSeconds);
                     _windowCopies[key] = (generation, JsonSerializer.SerializeToUtf8Bytes(records, JsonOpts));
                     promise.SetResult(records);
                 }
@@ -191,15 +197,19 @@ public sealed class LogStore
                 finally { _windowReads.TryRemove(new KeyValuePair<string, System.Threading.Tasks.Task<List<RunRecord>>>(key, promise.Task)); }
             }, null);
         }
-        // The first read waits as long as it takes: there is nothing to show yet.
-        if (!hasCopy || reading.Wait(WindowWait)) return reading.GetAwaiter().GetResult();
+        // The first read waits as long as it takes: there is nothing to show
+        // yet. A view that can say it is loading does not wait (U420).
+        using (UiStallWatchdog.Doing($"waiting for the history ({key}) to be read"))
+            if (!hasCopy && waitFirst || reading.Wait(WindowWait)) return reading.GetAwaiter().GetResult();
         _ = reading.ContinueWith(done =>
         {
             if (done.IsCompletedSuccessfully && backupId() is { Length: > 0 } id)
                 try { HistoryRefreshed?.Invoke(id); } catch { /* views reload on their own next refresh */ }
         }, System.Threading.Tasks.TaskScheduler.Default);
-        return Copy(copy.Json);
+        return hasCopy ? Copy(copy.Json) : null;
     }
+
+    internal static TimeSpan SlowWindowRead = TimeSpan.FromSeconds(3);
 
     private static List<RunRecord> Copy(byte[] json) => JsonSerializer.Deserialize<List<RunRecord>>(json, JsonOpts) ?? new();
 
@@ -234,7 +244,7 @@ public sealed class LogStore
 
     public List<RunRecord> LoadHistory(string backupName)
         => ForWindow("name|" + backupName, () => ReadHistoryByName(backupName),
-            () => ServiceLocator.Config?.Current.Backups.FirstOrDefault(b => b.Name == backupName)?.Id);
+            () => ServiceLocator.Config?.Current.Backups.FirstOrDefault(b => b.Name == backupName)?.Id)!;
 
     private List<RunRecord> ReadHistoryByName(string backupName)
     {
@@ -259,8 +269,18 @@ public sealed class LogStore
     public List<RunRecord> LoadHistoryByBackupId(string backupId)
     {
         if (string.IsNullOrEmpty(backupId)) return new();
-        return ForWindow("id|" + backupId, () => ReadHistoryByBackupId(backupId), () => backupId);
+        return ForWindow("id|" + backupId, () => ReadHistoryByBackupId(backupId), () => backupId)!;
     }
+
+    /// <summary>For a view that can say it is loading (Activity &amp; logs):
+    /// the backup's history, or null while the window has no copy yet and the
+    /// read takes longer than <see cref="WindowWait"/>; <see cref="HistoryRefreshed"/>
+    /// says when it is in. The window never waits for it (U420, owner, 18
+    /// December 2026: picking local_c in Activity &amp; logs held the window
+    /// for 616 s while its history was read).</summary>
+    internal List<RunRecord>? HistoryByBackupIdIfReady(string backupId)
+        => string.IsNullOrEmpty(backupId) ? new()
+            : ForWindow("id|" + backupId, () => ReadHistoryByBackupId(backupId), () => backupId, waitFirst: false);
 
     private List<RunRecord> ReadHistoryByBackupId(string backupId)
     {

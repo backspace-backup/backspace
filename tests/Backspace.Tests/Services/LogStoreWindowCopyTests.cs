@@ -64,6 +64,42 @@ public sealed class LogStoreWindowCopyTests
         Assert.Equal(2, await elsewhere!.WaitAsync(TimeSpan.FromSeconds(30)));
     }
 
+    /// <summary>U420 (owner, 18 December 2026): picking local_c in Activity &amp;
+    /// logs held the window for 616 s. With no copy yet, the page that can say
+    /// it is loading gets nothing at once instead of waiting, and is told when
+    /// the history is in. The plain read still waits for its first copy.</summary>
+    [AvaloniaFact]
+    public async Task A_page_that_can_say_it_is_loading_never_waits_for_the_first_read()
+    {
+        using var workspace = new TempWorkspace();
+        new LogStore().AppendRun(Run(0));
+        var store = new LogStore();
+        var file = store.GetHistoryFile("shared");
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holder = Task.Factory.StartNew(() =>
+        {
+            using (StateFileLock.Acquire(file)) { held.Set(); release.Wait(TimeSpan.FromMinutes(1)); }
+        }, TaskCreationOptions.LongRunning);
+        Assert.True(held.Wait(TimeSpan.FromSeconds(10)));
+        var refreshed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.HistoryRefreshed += id => refreshed.TrySetResult(id);
+        try
+        {
+            var clock = Stopwatch.StartNew();
+            var shown = store.HistoryByBackupIdIfReady("backup-id");
+            clock.Stop();
+            Assert.Null(shown); // nothing yet: the page says it is loading
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"The window waited {clock.Elapsed.TotalMilliseconds:F0} ms for a held history.");
+            await Task.Delay(500);
+            Assert.False(refreshed.Task.IsCompleted);
+        }
+        finally { release.Set(); await holder; }
+
+        Assert.Equal("backup-id", await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Single(store.HistoryByBackupIdIfReady("backup-id")!);
+    }
+
     [AvaloniaFact]
     public void A_history_written_in_this_program_is_read_again_by_the_window()
     {

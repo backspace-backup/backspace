@@ -798,7 +798,7 @@ public sealed partial class BackupOrchestrator
                 teeing.Value = true;
                 _engine.LineWritten += tee;
                 try { outcome = await ServiceLocator.TestRestores.RunScheduledAsync(view, check.RestoreOptions(), giveWay.Token, maintenanceLeaseHeld: true,
-                    startedByOwner: ChecksStartedByOwner.Value).ConfigureAwait(false); }
+                    startedByOwner: ChecksStartedByOwner.Value, checkRun: true).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (!linked.IsCancellationRequested && giveWay.IsCancellationRequested) { outcome = null!; }
                 finally
                 {
@@ -826,6 +826,15 @@ public sealed partial class BackupOrchestrator
             {
                 AddOutcome(aggregate, source, dest.Name, target.StorageName, status, outcome.Summary);
                 if (outcome.Unreachable) { aggregate.Cells[^1].DestinationUnavailable = true; if (!waitingFor.Contains(dest.Name)) waitingFor.Add(dest.Name); }
+                // The restore check's result, in this run's record: one
+                // record per check (U413). One that reached nothing checked
+                // nothing, and is no result (U287).
+                else aggregate.Checks.Add(new BackupCheckResult
+                {
+                    Depth = outcome.IsSample ? CheckDepth.RestoreSample : CheckDepth.RestoreAllFiles,
+                    Status = status, EndedUtc = outcome.EndedUtc, Summary = outcome.Summary,
+                    TargetKey = target.DestinationId + "/" + target.StorageName, DestinationName = dest.Name,
+                });
             }
             // Every file checked, shown with Verbose; the result after it, last (U233).
             foreach (var file in outcome.Files)

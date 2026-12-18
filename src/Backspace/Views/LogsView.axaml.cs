@@ -124,6 +124,7 @@ public partial class LogsView : UserControl
     {
         if (LogScroll is null || !_follow || _boundVm is null) return;
         _scrollingProgrammatically = true;
+        using var step = Backspace.Services.UiStallWatchdog.Doing("scrolling Activity & logs to its last line");
         try
         {
             var count = _boundVm.DisplayLines.Count;
