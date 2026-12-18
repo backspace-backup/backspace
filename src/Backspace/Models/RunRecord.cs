@@ -160,6 +160,13 @@ public sealed class RunRecord
     public List<string> Errors { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
 
+    /// <summary>The files and folders the backup couldn't save, grouped by
+    /// reason and folder, with a few examples each (U419): what an email with
+    /// details shows. Kept small (<see cref="ProblemGroup.MaxGroups"/>);
+    /// absent when there were none, and in records saved before 1.21.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<ProblemGroup>? Problems { get; set; }
+
     /// <summary>A failed run: restic's exit code (U387), so retries decide on
     /// the number rather than on restic's words.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -288,6 +295,11 @@ public sealed class CellOutcome
     [System.Text.Json.Serialization.JsonIgnore]
     public List<string> Warnings { get; set; } = new();
 
+    /// <summary>The files this part couldn't save, grouped (U419). Carried to
+    /// the run's own <see cref="RunRecord.Problems"/>; not kept here.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<ProblemGroup>? Problems { get; set; }
+
     /// <summary>Number of retry attempts this cell burned before settling on Status.</summary>
     public int AttemptsMade { get; set; }
 
@@ -337,4 +349,23 @@ public sealed class CellOutcome
     /// the next backup there (U174, <see cref="Services.CheckOverdue"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool DestinationUnavailable { get; set; }
+}
+
+/// <summary>Files or folders a backup couldn't save for one reason in one
+/// folder (U419): how many, and a few of them.</summary>
+public sealed class ProblemGroup
+{
+    /// <summary>Groups kept in a run's record, examples kept per group.</summary>
+    public const int MaxGroups = 40, MaxExamples = 5;
+
+    /// <summary>Why, in plain words ("another program has it open").</summary>
+    public string Reason { get; set; } = "";
+
+    /// <summary>The folder holding them all (a drive's root at most).</summary>
+    public string Folder { get; set; } = "";
+
+    public int Count { get; set; }
+
+    /// <summary>Up to <see cref="MaxExamples"/> of them, full paths.</summary>
+    public List<string> Examples { get; set; } = new();
 }

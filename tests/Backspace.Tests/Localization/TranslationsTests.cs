@@ -152,6 +152,27 @@ public sealed class TranslationsTests
         Assert.Equal("Selected files checked", In("fr", () => Tr.Shown("Selected files checked")));
     }
 
+    /// <summary>U419 and U416: an email's details and a check's new waiting
+    /// texts are in the language set in Settings, the paths as written.</summary>
+    [Fact]
+    public void Email_details_and_network_waits_are_translated()
+    {
+        var details = "Details\n30,951 files or folders aren't in this backup:\n- 26,977 in C:\\ProgramData\\Containers\\Layers: online-only: kept only in the cloud, not downloaded and not in this backup\n    C:\\ProgramData\\Containers\\Layers\\a.exe\n    and 26,976 more";
+        var french = In("fr", () => Tr.Shown(details));
+        Assert.Contains("Détails", french);
+        Assert.Contains("ne sont pas dans cette sauvegarde", french);
+        Assert.Contains("en ligne uniquement", french);
+        Assert.Contains("C:\\ProgramData\\Containers\\Layers\\a.exe", french);
+        Assert.DoesNotContain("aren't in this backup", french);
+        Assert.DoesNotContain("and 26", french);
+        foreach (var text in new[]
+        {
+            "Waits for a network connection; it runs once the network is back, or right after the next backup there.",
+            "«Google Drive» could not be reached (no network); it runs again when the network changes, a day later at the latest, or right after the next backup there.",
+        })
+            Assert.NotEqual(text, In("de", () => Tr.Shown(text)));
+    }
+
     [Fact]
     public void A_line_cut_from_a_longer_text_is_translated_on_its_own()
     {

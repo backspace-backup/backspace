@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text.Json;
 using Backspace.Services;
 using Xunit;
@@ -47,6 +48,23 @@ public sealed class ResticFileErrorTests
         ResticEngine.NoteFileError(new ResticLine(LockedLog, StandardError: true, "error", Json(LockedLog), false), plain);
         Assert.Equal(plain.UnreadText(), ResticEngine.WarningText(plain));
         Assert.Null(ResticEngine.WarningText(new BackupLiveProgress()));
+    }
+
+    /// <summary>U419: each file restic reports reaches the run's grouped
+    /// problems, which an email with details shows; the shadow copy refused
+    /// is not a file and is not counted.</summary>
+    [Fact]
+    public void Each_file_restic_could_not_read_is_grouped_for_the_email()
+    {
+        var progress = new BackupLiveProgress();
+        ResticEngine.NoteFileError(new ResticLine(Refused, StandardError: true, "error", Json(Refused), false), progress);
+        ResticEngine.NoteFileError(new ResticLine(LockedLog, StandardError: true, "error", Json(LockedLog), false), progress);
+        ResticEngine.NoteFileError(new ResticLine(InUse, StandardError: true, "error", Json(InUse), false), progress);
+        var groups = progress.Problems.ToGroups()!;
+        Assert.Equal(2, groups.Sum(g => g.Count));
+        Assert.All(groups, g => Assert.Equal("another program has it open", g.Reason));
+        Assert.Contains(groups, g => g.Examples.Contains(@"C:\Users\me\ntuser.dat.LOG2"));
+        Assert.Contains(groups, g => g.Examples.Contains(@"C:\Users\sam\file00.bin"));
     }
 
     private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement.Clone();

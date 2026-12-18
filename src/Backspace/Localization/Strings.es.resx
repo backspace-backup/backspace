@@ -1707,6 +1707,12 @@
   <data name="SettingsView_SendsToYourSavedRecipients" xml:space="preserve">
     <value>Envía a sus destinatarios guardados. Una dirección válida que siga en el campo se añade y guarda antes.</value>
   </data>
+  <data name="SettingsView_IncludeDetailsInEmails" xml:space="preserve">
+    <value>Incluir detalles de advertencias y errores</value>
+  </data>
+  <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
+    <value>Enumera los archivos que no se pudieron guardar, agrupados por carpeta con algunos ejemplos, y las líneas de error del registro, para que el correo le diga si tiene que hacer algo. Nombra sus archivos y carpetas: déjelo desactivado si otras personas leen estos correos.</value>
+  </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Revise los datos de arriba y vuelva a intentarlo.</value>
   </data>
@@ -9959,5 +9965,50 @@
   </data>
   <data name="Code_ShellIntegration_MenuEntry" xml:space="preserve">
     <value>Versiones anteriores</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_WaitsForANetworkConnectionBack" xml:space="preserve">
+    <value>Espera una conexión de red; se ejecuta en cuanto vuelva la red, o justo después de la próxima copia allí.</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_WaitsForAnUnmeteredConnectionBack" xml:space="preserve">
+    <value>Espera una conexión sin uso medido; se ejecuta en cuanto la conexión deje de ser de uso medido, o justo después de la próxima copia allí.</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_CouldNotBeReachedNetworkChanges" xml:space="preserve">
+    <value>No se pudo alcanzar «{0}» ({1}); se ejecuta de nuevo cuando cambie la red, un día después como muy tarde, o justo después de la próxima copia allí.</value>
+  </data>
+  <data name="Shown_CheckRunWording_WaitsForItRunsByNetworkChanges" xml:space="preserve">
+    <value>{0}{1} espera {2}: se ejecuta sola cuando cambie la red, un día después como muy tarde, o justo después de la próxima copia allí.</value>
+  </data>
+  <data name="Shown_BackupVerifier_CouldNotBeReachedNothingChecked" xml:space="preserve">
+    <value>No se pudo alcanzar {0} ({1}): no se comprobó nada. Se ejecuta de nuevo justo después de la próxima copia allí.</value>
+  </data>
+  <data name="Shown_BackupVerifier_CouldNotBeReachedNothingCheckedNetwork" xml:space="preserve">
+    <value>No se pudo alcanzar {0} ({1}): no se comprobó nada. Se ejecuta de nuevo cuando cambie la red, un día después como muy tarde, o justo después de la próxima copia allí.</value>
+  </data>
+  <data name="Shown_ProblemDigest_FilesOrFoldersArenTIn" xml:space="preserve">
+    <value>{0} archivos o carpetas no están en esta copia:</value>
+  </data>
+  <data name="Shown_ProblemDigest_1FileOrFolderIsnT" xml:space="preserve">
+    <value>1 archivo o carpeta no está en esta copia:</value>
+  </data>
+  <data name="Shown_ProblemDigest_InFolder" xml:space="preserve">
+    <value>- {0} en {1}: {2}</value>
+  </data>
+  <data name="Shown_ProblemDigest_AndMore" xml:space="preserve">
+    <value>    y {0} más</value>
+  </data>
+  <data name="Shown_ProblemDigest_AndMoreInOtherFolders" xml:space="preserve">
+    <value>- y {0} más en {1} carpetas más</value>
+  </data>
+  <data name="Shown_EmailDetails_Details" xml:space="preserve">
+    <value>Detalles</value>
+  </data>
+  <data name="Shown_EmailDetails_FromTheLog" xml:space="preserve">
+    <value>Del registro:</value>
+  </data>
+  <data name="Shown_EmailDetails_Shortened" xml:space="preserve">
+    <value>(acortado: Actividad y registros lo tiene todo)</value>
+  </data>
+  <data name="Shown_CloudFileBehavior_OnlineOnlySkippedReason" xml:space="preserve">
+    <value>solo en línea: guardado solo en la nube, no descargado y no incluido en esta copia</value>
   </data>
 </root>

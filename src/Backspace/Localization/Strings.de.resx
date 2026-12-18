@@ -1707,6 +1707,12 @@
   <data name="SettingsView_SendsToYourSavedRecipients" xml:space="preserve">
     <value>Sendet an Ihre gespeicherten Empfänger. Eine gültige Adresse, die noch im Eingabefeld steht, wird vorher hinzugefügt und gespeichert.</value>
   </data>
+  <data name="SettingsView_IncludeDetailsInEmails" xml:space="preserve">
+    <value>Details zu Warnungen und Fehlern einfügen</value>
+  </data>
+  <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
+    <value>Listet die Dateien, die nicht gesichert werden konnten, nach Ordnern gruppiert mit einigen Beispielen, und die Fehlerzeilen des Protokolls, damit Sie schon an der E-Mail sehen, ob Sie etwas tun müssen. Sie nennt Ihre Dateien und Ordner: Lassen Sie dies aus, wenn andere diese E-Mails lesen.</value>
+  </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Prüfen Sie die Angaben oben und versuchen Sie es erneut.</value>
   </data>
@@ -9959,5 +9965,50 @@
   </data>
   <data name="Code_ShellIntegration_MenuEntry" xml:space="preserve">
     <value>Ältere Versionen</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_WaitsForANetworkConnectionBack" xml:space="preserve">
+    <value>Wartet auf eine Netzwerkverbindung; läuft, sobald das Netzwerk zurück ist, oder direkt nach dem nächsten Backup dort.</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_WaitsForAnUnmeteredConnectionBack" xml:space="preserve">
+    <value>Wartet auf eine nicht getaktete Verbindung; läuft, sobald die Verbindung nicht mehr getaktet ist, oder direkt nach dem nächsten Backup dort.</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_CouldNotBeReachedNetworkChanges" xml:space="preserve">
+    <value>„{0}“ war nicht erreichbar ({1}); läuft erneut, wenn sich das Netzwerk ändert, spätestens einen Tag später oder direkt nach dem nächsten Backup dort.</value>
+  </data>
+  <data name="Shown_CheckRunWording_WaitsForItRunsByNetworkChanges" xml:space="preserve">
+    <value>{0}{1} wartet auf {2}: Sie läuft von selbst, wenn sich das Netzwerk ändert, spätestens einen Tag später oder direkt nach dem nächsten Backup dort.</value>
+  </data>
+  <data name="Shown_BackupVerifier_CouldNotBeReachedNothingChecked" xml:space="preserve">
+    <value>{0} war nicht erreichbar ({1}): Es wurde nichts geprüft. Läuft erneut direkt nach dem nächsten Backup dort.</value>
+  </data>
+  <data name="Shown_BackupVerifier_CouldNotBeReachedNothingCheckedNetwork" xml:space="preserve">
+    <value>{0} war nicht erreichbar ({1}): Es wurde nichts geprüft. Läuft erneut, wenn sich das Netzwerk ändert, spätestens einen Tag später oder direkt nach dem nächsten Backup dort.</value>
+  </data>
+  <data name="Shown_ProblemDigest_FilesOrFoldersArenTIn" xml:space="preserve">
+    <value>{0} Dateien oder Ordner sind nicht in diesem Backup:</value>
+  </data>
+  <data name="Shown_ProblemDigest_1FileOrFolderIsnT" xml:space="preserve">
+    <value>1 Datei oder Ordner ist nicht in diesem Backup:</value>
+  </data>
+  <data name="Shown_ProblemDigest_InFolder" xml:space="preserve">
+    <value>- {0} in {1}: {2}</value>
+  </data>
+  <data name="Shown_ProblemDigest_AndMore" xml:space="preserve">
+    <value>    und {0} weitere</value>
+  </data>
+  <data name="Shown_ProblemDigest_AndMoreInOtherFolders" xml:space="preserve">
+    <value>- und {0} weitere in {1} anderen Ordnern</value>
+  </data>
+  <data name="Shown_EmailDetails_Details" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="Shown_EmailDetails_FromTheLog" xml:space="preserve">
+    <value>Aus dem Protokoll:</value>
+  </data>
+  <data name="Shown_EmailDetails_Shortened" xml:space="preserve">
+    <value>(gekürzt: Aktivität &amp; Protokolle enthält alles)</value>
+  </data>
+  <data name="Shown_CloudFileBehavior_OnlineOnlySkippedReason" xml:space="preserve">
+    <value>nur online: nur in der Cloud gespeichert, nicht heruntergeladen und nicht in diesem Backup</value>
   </data>
 </root>

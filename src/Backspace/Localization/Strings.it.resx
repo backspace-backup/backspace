@@ -1707,6 +1707,12 @@
   <data name="SettingsView_SendsToYourSavedRecipients" xml:space="preserve">
     <value>Invia ai destinatari salvati. Un indirizzo valido ancora nel campo viene prima aggiunto e salvato.</value>
   </data>
+  <data name="SettingsView_IncludeDetailsInEmails" xml:space="preserve">
+    <value>Includi i dettagli di avvisi ed errori</value>
+  </data>
+  <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
+    <value>Elenca i file che non è stato possibile salvare, raggruppati per cartella con alcuni esempi, e le righe di errore del registro, così l’e-mail ti dice se devi intervenire. Nomina i tuoi file e cartelle: lascia l’opzione disattivata se altri leggono queste e-mail.</value>
+  </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Controlla i dati qui sopra, poi riprova.</value>
   </data>
@@ -9959,5 +9965,50 @@
   </data>
   <data name="Code_ShellIntegration_MenuEntry" xml:space="preserve">
     <value>Versioni precedenti</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_WaitsForANetworkConnectionBack" xml:space="preserve">
+    <value>Attende una connessione di rete; viene eseguita appena la rete torna, o subito dopo il prossimo backup lì.</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_WaitsForAnUnmeteredConnectionBack" xml:space="preserve">
+    <value>Attende una connessione non a consumo; viene eseguita appena la connessione non è più a consumo, o subito dopo il prossimo backup lì.</value>
+  </data>
+  <data name="Shown_BackupOrchestratorMaintenance_CouldNotBeReachedNetworkChanges" xml:space="preserve">
+    <value>«{0}» non era raggiungibile ({1}); viene eseguita di nuovo quando la rete cambia, al più tardi un giorno dopo, o subito dopo il prossimo backup lì.</value>
+  </data>
+  <data name="Shown_CheckRunWording_WaitsForItRunsByNetworkChanges" xml:space="preserve">
+    <value>{0}{1} attende {2}: viene eseguita da sola quando la rete cambia, al più tardi un giorno dopo, o subito dopo il prossimo backup lì.</value>
+  </data>
+  <data name="Shown_BackupVerifier_CouldNotBeReachedNothingChecked" xml:space="preserve">
+    <value>{0} non era raggiungibile ({1}): non è stato verificato nulla. Viene eseguita di nuovo subito dopo il prossimo backup lì.</value>
+  </data>
+  <data name="Shown_BackupVerifier_CouldNotBeReachedNothingCheckedNetwork" xml:space="preserve">
+    <value>{0} non era raggiungibile ({1}): non è stato verificato nulla. Viene eseguita di nuovo quando la rete cambia, al più tardi un giorno dopo, o subito dopo il prossimo backup lì.</value>
+  </data>
+  <data name="Shown_ProblemDigest_FilesOrFoldersArenTIn" xml:space="preserve">
+    <value>{0} file o cartelle non sono in questo backup:</value>
+  </data>
+  <data name="Shown_ProblemDigest_1FileOrFolderIsnT" xml:space="preserve">
+    <value>1 file o cartella non è in questo backup:</value>
+  </data>
+  <data name="Shown_ProblemDigest_InFolder" xml:space="preserve">
+    <value>- {0} in {1}: {2}</value>
+  </data>
+  <data name="Shown_ProblemDigest_AndMore" xml:space="preserve">
+    <value>    e altri {0}</value>
+  </data>
+  <data name="Shown_ProblemDigest_AndMoreInOtherFolders" xml:space="preserve">
+    <value>- e altri {0} in {1} altre cartelle</value>
+  </data>
+  <data name="Shown_EmailDetails_Details" xml:space="preserve">
+    <value>Dettagli</value>
+  </data>
+  <data name="Shown_EmailDetails_FromTheLog" xml:space="preserve">
+    <value>Dal registro:</value>
+  </data>
+  <data name="Shown_EmailDetails_Shortened" xml:space="preserve">
+    <value>(abbreviato: Attività e registri contiene tutto)</value>
+  </data>
+  <data name="Shown_CloudFileBehavior_OnlineOnlySkippedReason" xml:space="preserve">
+    <value>solo online: conservato solo nel cloud, non scaricato e non in questo backup</value>
   </data>
 </root>

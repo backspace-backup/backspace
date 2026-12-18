@@ -66,6 +66,16 @@ public sealed class S63_SettingsPersistence : ScenarioBase
             Assert.Equal(new[] { "second@example.test" }, ReadSaved().Mail.ToAddresses);
             Assert.Equal("second@example.test", ReadSaved().Mail.ToAddress);
 
+            // U419: details in emails about warnings and failures, off until ticked.
+            var details = view.FindControl<CheckBox>("MailIncludeDetailsBox")!;
+            Assert.False(details.IsChecked);
+            Assert.False(ReadSaved().Mail.IncludeDetails);
+            await Click(details);
+            Assert.True(vm.MailIncludeDetails);
+            Assert.True(ReadSaved().Mail.IncludeDetails);
+            ctx.Snapshot(window, "email-details-option",
+                "Settings → Email: \"Include details of warnings and failures\", ticked with a click and saved; its note says it lists the files not saved and the log's errors, and names files and folders.");
+
             // Refresh from an unrelated config write: the formerly unsaved
             // recipient and domain must not disappear or revert.
             ServiceLocator.Config.Update(c => c.Logging.RetentionDays++);

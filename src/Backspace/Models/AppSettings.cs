@@ -426,6 +426,12 @@ public sealed class MailSettings
     /// </summary>
     public List<string> ToAddresses { get; set; } = new();
 
+    /// <summary>Emails about a warning or a failure say what went wrong (U419,
+    /// owner 18 December 2026): the files not saved, grouped by reason and
+    /// folder with a few examples, and the log's error lines, within a fixed
+    /// size. Off by default: they name files and folders.</summary>
+    public bool IncludeDetails { get; set; }
+
     // ---- legacy per-event email toggles ----
     //
     // Moved into NotificationSettings.OnSuccess/OnSkipped/OnFailure.Email
