@@ -1,23 +1,95 @@
-From 5b73a1088ceb61c7db010e2de2cab3426dc92a58 Mon Sep 17 00:00:00 2001
+From 402d8112527e67f24fadf7611c5298530b2e72cb Mon Sep 17 00:00:00 2001
 From: Backspace <noreply@backspace.invalid>
 Date: Wed, 16 Dec 2026 16:04:22 -1000
-Subject: [PATCH] walker: load the trees of a folder's folders in parallel
+Subject: [PATCH 1/2] walker: load the trees of a folder's folders in parallel
 
 ls, find, dump and stats walk a snapshot depth-first in one goroutine,
 and loading and decoding each tree took most of that time, one tree at a
 time; with a cold cache, each tree is also a download in turn. When the
-walk enters a tree, the trees of its folders are now loaded and decoded at
-once, a few at a time, ahead of the walk reaching them. The walk visits
-the nodes in the same order and reports the same errors; it loaded each
-of these trees anyway, before asking whether to enter it. Listing a
-snapshot of 200,000 files took 3.9 s instead of 7.4 s from a local
-repository.
+walk enters a tree, the trees of its folders are now loaded and decoded,
+a few at a time, ahead of the walk reaching them: at most twice as many
+as are loading at once, so a folder with many folders does not hold all
+their trees in memory. The walk visits the nodes in the same order and
+reports the same errors; it loaded each of these trees anyway, before
+asking whether to enter it. Listing a snapshot of 200,000 files took
+3.9 s instead of 7.4 s from a local repository.
 ---
- internal/walker/walker.go | 86 +++++++++++++++++++++++++++++++++++----
- 1 file changed, 78 insertions(+), 8 deletions(-)
+ internal/walker/lookahead_test.go |  63 ++++++++++++++
+ internal/walker/walker.go         | 138 ++++++++++++++++++++++++++++--
+ 2 files changed, 193 insertions(+), 8 deletions(-)
+ create mode 100644 internal/walker/lookahead_test.go
 
+diff --git a/internal/walker/lookahead_test.go b/internal/walker/lookahead_test.go
+new file mode 100644
+index 000000000..60a9445bc
+--- /dev/null
++++ b/internal/walker/lookahead_test.go
+@@ -0,0 +1,63 @@
++package walker
++
++import (
++	"context"
++	"errors"
++	"testing"
++
++	"github.com/restic/restic/internal/restic"
++)
++
++// noTrees fails every load at once.
++type noTrees struct{}
++
++func (noTrees) LoadBlob(context.Context, restic.BlobType, restic.ID, []byte) ([]byte, error) {
++	return nil, errors.New("no trees")
++}
++
++// A folder with many folders loads only a few of their trees ahead of the
++// traversal, not all of them at once, and hands each one over in order.
++func TestLookaheadLoadsAFewTreesAhead(t *testing.T) {
++	loader := newTreeLoader(context.Background(), noTrees{})
++	most := 2 * cap(loader.running)
++
++	ahead := loader.lookahead()
++	for i := 0; i < 10*most; i += 2 {
++		ahead.add(i, restic.ID{byte(i)})
++	}
++	ahead.start()
++	if len(ahead.trees) != most {
++		t.Fatalf("loading %d trees at the start, want %d", len(ahead.trees), most)
++	}
++	for i := 0; i < 10*most; i++ {
++		tree := ahead.take(i)
++		if (i%2 == 0) != (tree != nil) {
++			t.Fatalf("item %d: tree %v", i, tree)
++		}
++		if len(ahead.trees) > most {
++			t.Fatalf("item %d: %d trees loading, at most %d", i, len(ahead.trees), most)
++		}
++	}
++	if len(ahead.trees) != 0 {
++		t.Fatalf("%d trees left", len(ahead.trees))
++	}
++}
++
++// An item the traversal reaches before its tree started loading is passed
++// over, and the trees after it still load.
++func TestLookaheadPassesOverAnItemReachedEarly(t *testing.T) {
++	loader := newTreeLoader(context.Background(), noTrees{})
++	most := 2 * cap(loader.running)
++
++	ahead := loader.lookahead()
++	for i := 0; i < 3*most; i++ {
++		ahead.add(i, restic.ID{byte(i)})
++	}
++	ahead.start()
++	if ahead.take(2*most) != nil {
++		t.Fatal("a tree that had not started loading was handed over")
++	}
++	if ahead.take(2*most+1) == nil {
++		t.Fatal("the tree after it did not load")
++	}
++}
 diff --git a/internal/walker/walker.go b/internal/walker/walker.go
-index d5ab8fa..e9acfd7 100644
+index d5ab8faf7..4e76ff226 100644
 --- a/internal/walker/walker.go
 +++ b/internal/walker/walker.go
 @@ -3,6 +3,7 @@ package walker
@@ -44,7 +116,7 @@ index d5ab8fa..e9acfd7 100644
  
  	if err != nil {
  		if err == ErrSkipNode {
-@@ -45,14 +51,72 @@ func Walk(ctx context.Context, repo restic.BlobLoader, root restic.ID, visitor W
+@@ -45,14 +51,122 @@ func Walk(ctx context.Context, repo restic.BlobLoader, root restic.ID, visitor W
  		return err
  	}
  
@@ -101,6 +173,55 @@ index d5ab8fa..e9acfd7 100644
 +		}
 +	}()
 +	return tree
++}
++
++// lookahead loads the trees of a folder's folders in the order the walk
++// reaches them, at most twice as many as the loader runs at once ahead of
++// it: a folder with many folders does not hold all their trees in memory.
++type lookahead struct {
++	loader *treeLoader
++	order  []int
++	ids    []restic.ID
++	next   int
++	trees  map[int]*loadedTree
++}
++
++func (l *treeLoader) lookahead() *lookahead {
++	return &lookahead{loader: l, trees: make(map[int]*loadedTree)}
++}
++
++// add registers the tree of item i, in order.
++func (a *lookahead) add(i int, id restic.ID) {
++	a.order = append(a.order, i)
++	a.ids = append(a.ids, id)
++}
++
++// start begins loading the first trees.
++func (a *lookahead) start() {
++	for a.next < len(a.order) && len(a.trees) < 2*cap(a.loader.running) {
++		a.trees[a.order[a.next]] = a.loader.load(a.ids[a.next])
++		a.next++
++	}
++}
++
++// take returns the tree of item i, nil if it was not added, and starts
++// loading the next ones. The trees of items before i the traversal passed
++// over are let go.
++func (a *lookahead) take(i int) *loadedTree {
++	tree := a.trees[i]
++	for k := range a.trees {
++		if k <= i {
++			delete(a.trees, k)
++		}
++	}
++	if a.next < len(a.order) && a.order[a.next] <= i {
++		// i was reached before its tree started loading: skip past it.
++		for a.next < len(a.order) && a.order[a.next] <= i {
++			a.next++
++		}
++	}
++	a.start()
++	return tree
  }
  
  // walk recursively traverses the tree, ignoring subtrees when the ID of the
@@ -110,24 +231,27 @@ index d5ab8fa..e9acfd7 100644
 -	for item := range tree {
 +func walk(ctx context.Context, loader *treeLoader, prefix string, parentTreeID restic.ID, tree []data.NodeOrError, visitor WalkVisitor) (err error) {
 +	// The trees of the folders in this one, loading while the walk goes on.
-+	subtrees := make(map[int]*loadedTree)
++	subtrees := loader.lookahead()
 +	for i, item := range tree {
 +		if item.Error == nil && item.Node != nil && item.Node.Type == data.NodeTypeDir && item.Node.Subtree != nil {
-+			subtrees[i] = loader.load(*item.Node.Subtree)
++			subtrees.add(i, *item.Node.Subtree)
 +		}
 +	}
++	subtrees.start()
 +	for i, item := range tree {
  		if item.Error != nil {
  			return item.Error
  		}
-@@ -85,8 +149,14 @@ func walk(ctx context.Context, repo restic.BlobLoader, prefix string, parentTree
+@@ -85,8 +199,16 @@ func walk(ctx context.Context, repo restic.BlobLoader, prefix string, parentTree
  			return errors.Errorf("subtree for node %v in tree %v is nil", node.Name, p)
  		}
  
 -		subtree, err := data.LoadTree(ctx, repo, *node.Subtree)
 -		err = visitor.ProcessNode(parentTreeID, p, node, err)
-+		subtree := subtrees[i]
-+		delete(subtrees, i)
++		subtree := subtrees.take(i)
++		if subtree == nil {
++			subtree = loader.load(*node.Subtree)
++		}
 +		select {
 +		case <-subtree.done:
 +		case <-ctx.Done():
@@ -137,7 +261,7 @@ index d5ab8fa..e9acfd7 100644
  		if err != nil {
  			if err == ErrSkipNode {
  				continue
-@@ -95,7 +165,7 @@ func walk(ctx context.Context, repo restic.BlobLoader, prefix string, parentTree
+@@ -95,7 +217,7 @@ func walk(ctx context.Context, repo restic.BlobLoader, prefix string, parentTree
  			return err
  		}
  

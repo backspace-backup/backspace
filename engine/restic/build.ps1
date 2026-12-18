@@ -43,7 +43,7 @@ try {
         if ($marked -eq $text) { throw "could not set the version in $global" }
         [IO.File]::WriteAllText($global, $marked)
         # The packages the patches change (0012: the walker that ls, find, dump
-        # and stats use). On Windows the fs and archiver
+        # and stats use; 0013: the restorer). On Windows the fs and archiver
         # tests make symbolic links and shadow copies: they need an elevated runner.
         go test ./internal/filter/ ./internal/fs/ ./internal/archiver/ ./internal/walker/ ./internal/dump/
         if ($LASTEXITCODE -ne 0) { throw 'restic tests failed' }
@@ -52,7 +52,7 @@ try {
         # Patch 0006: the download counts in restore progress; patch 0008: init over a repository; patch 0009: stale locks.
         go test ./internal/repository/ ./internal/ui/restore/ ./internal/restic/
         if ($LASTEXITCODE -ne 0) { throw 'restic repository or restore progress tests failed' }
-        go test ./internal/restorer/ -run 'TestRestorerOverwriteBehavior|TestRestorerOverwritePartial|TestRestorerProgressBar|TestRestorer$|TestFileRestorer'
+        go test ./internal/restorer/ -run 'TestRestorerOverwriteBehavior|TestRestorerOverwritePartial|TestRestorerProgressBar|TestRestorer$|TestFileRestorer|TestRestorerLoadsOnlyTheTreesItEnters|TestRestorerRestoresEverythingWithTreesLoadedAhead|TestRestorerStopsWhileTreesLoadAhead|TestLookahead'
         if ($LASTEXITCODE -ne 0) { throw 'restic restorer tests failed' }
         if ($TestOnly) { return }
         New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
