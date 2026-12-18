@@ -286,9 +286,18 @@ public sealed class LogStore
         return WithServiceHistory(backupId, merged.OrderByDescending(r => r.StartedUtc).ToList());
     }
 
-    public void AppendRun(RunRecord record)
+    /// <summary>Saves a run's record, replacing the one with its id: the one
+    /// place a run's record changes state (U413). An ended record is made
+    /// consistent first (<see cref="RunLifecycle.Seal"/>), and a move the
+    /// lifecycle does not allow (an ended run saved as running again, or as
+    /// ended differently) is refused, the record saved first kept. Returns
+    /// false when refused.</summary>
+    public bool AppendRun(RunRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
+        if (RunLifecycle.Seal(record) is { } sealedAs)
+            AppLogger.For<LogStore>().Warning("The record of run {Id} ({Kind} of {Backup}) was made consistent: {Change}",
+                record.Id, record.Kind, record.BackupName, sealedAs);
         lock (_gate)
         {
             var file = GetHistoryFile(record.BackupName);
@@ -303,6 +312,14 @@ public sealed class LogStore
                 var preserved = RunHistoryFile.PreserveBroken(file);
                 AppLogger.For<LogStore>().Error(ex, "Corrupt history preserved at {Preserved}", string.Join(", ", preserved));
                 previous = new();
+            }
+            // Ended once: a second end, or a run starting again, is not saved.
+            if (previous.FirstOrDefault(r => r.Id == record.Id) is { } saved
+                && RunLifecycle.Refusal(RunLifecycle.StateOf(saved), RunLifecycle.StateOf(record)) is { } refusal)
+            {
+                AppLogger.For<LogStore>().Warning("Kept the saved record of run {Id} ({Kind} of {Backup}): {Refusal}",
+                    record.Id, record.Kind, record.BackupName, refusal);
+                return false;
             }
             var all = previous.Where(r => r.Id != record.Id).Append(record).OrderByDescending(r => r.StartedUtc).ToList();
             // Keep compact dated outcomes after detailed transcripts expire.
@@ -374,6 +391,7 @@ public sealed class LogStore
         }
         try { RunAppended?.Invoke(record); }
         catch { /* subscriber failures must not invalidate persisted history */ }
+        return true;
     }
 
     /// <summary>The runs that keep their record and log (U390, owner, 14 December

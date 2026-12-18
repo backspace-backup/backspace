@@ -120,7 +120,12 @@ internal sealed class ServiceRunRecovery(string directory, LogStore logs, Servic
         };
         // The fallback uses the host's stable ID, separate from the worker's
         // history ID. Retrying after a crash replaces only this same fallback.
-        logs.AppendRun(record);
+        // The worker saved its own end meanwhile: that is the result (U413).
+        if (!logs.AppendRun(record))
+        {
+            Confirm(context.HostRunId);
+            return logs.LoadTimelineByBackupId(context.BackupId).FirstOrDefault(r => r.Id == record.Id) ?? record;
+        }
         if (!context.StopRequested && !resumes && (context.Toast || context.Sound))
             notifications.Add(new(context.HostRunId, context.InterruptedUtc.Value,
                 "Backspace: background backup needs attention", context.BackupName + ": " + record.Summary,

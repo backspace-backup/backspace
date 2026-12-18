@@ -87,11 +87,12 @@ public sealed class RecommendationUpdatesTests
         Assert.True(RecommendedFilters.ReadChoice(after)!.Essentials);
         Assert.Equal(after, RecommendedFilters.UpgradeEssentials(after, new[] { source }));
         // Nothing to suggest because of the conversion itself: only the
-        // Essential added after these texts were saved (the Boot folder, U309)
+        // Essentials added after these texts were saved (the Boot folder, U309;
+        // Windows' container images, U415)
         // is offered, and only where it can match (a whole drive).
         var update = RecommendedFilters.CheckForUpdates(after, sources: new[] { source });
         var essentials = update.Add.Concat(update.Remove).Where(p => RecommendedFilters.EssentialPatterns.Contains(p)).ToList();
-        Assert.Equal(source.Length == 3 ? new[] { "?:/Boot/" } : Array.Empty<string>(), essentials);
+        Assert.Equal(source.Length == 3 ? new[] { "?:/Boot/", "?:/ProgramData/Microsoft/Windows/Containers/" } : Array.Empty<string>(), essentials);
         // The rest of the text is untouched.
         var own = before[..before.IndexOf(RecommendedFilters.LegacyAlwaysBlockHeader, StringComparison.Ordinal)];
         var firstEssentials = own.IndexOf(RecommendedFilters.LegacyEssentialsHeading, StringComparison.Ordinal);
@@ -129,10 +130,10 @@ public sealed class RecommendationUpdatesTests
             Assert.False(choice.CachesAndJunk);
             Assert.StartsWith("my-own/\n\n" + RecommendedFilters.AutoBlockHeader, after);
         }
-        // A whole drive then gets today's four new Essentials offered, nothing more.
+        // A whole drive then gets today's five new Essentials offered, nothing more.
         var drive = RecommendedFilters.UpgradeEssentials(before, new[] { @"C:\" });
         var update = RecommendedFilters.CheckForUpdates(drive, sources: new[] { @"C:\" });
-        Assert.Equal(new[] { "?:/$$RECYCLE.BIN/", "?:/Boot/", "?:/PerfLogs/", "?:/Windows.old/" }, update.Add.OrderBy(p => p, StringComparer.Ordinal));
+        Assert.Equal(new[] { "?:/$$RECYCLE.BIN/", "?:/Boot/", "?:/PerfLogs/", "?:/ProgramData/Microsoft/Windows/Containers/", "?:/Windows.old/" }, update.Add.OrderBy(p => p, StringComparer.Ordinal));
         Assert.Empty(update.Remove);
         // A folder where none of them can match keeps the group ticked under a note.
         var folder = RecommendedFilters.UpgradeEssentials(before, new[] { @"D:\Photos" });

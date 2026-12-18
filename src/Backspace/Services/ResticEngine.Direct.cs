@@ -201,11 +201,11 @@ public sealed partial class ResticEngine
                     // A brief cloud-service error is tried again after a wait
                     // (U414: Google Drive answered 500 while the computer's
                     // network dropped); without a network there is no point.
-                    for (var retry = 0; retry < CleanupRetryDelays.Length && CleanupMayPassLater(result) && !NetworkGone(destination); retry++)
+                    for (var retry = 0; retry < BriefErrorRetryDelays.Length && CleanupMayPassLater(result) && !NetworkGone(destination); retry++)
                     {
                         Announce($"[backspace] The cleanup could not reach {destination.Name} ({FirstLine(result.DisplayMessage)}). "
-                            + $"Trying again in {HumanFormat.Duration(CleanupRetryDelays[retry])} ({retry + 1} of {CleanupRetryDelays.Length}).", lineSink);
-                        await Task.Delay(CleanupRetryDelays[retry], ct).ConfigureAwait(false);
+                            + $"Trying again in {HumanFormat.Duration(BriefErrorRetryDelays[retry])} ({retry + 1} of {BriefErrorRetryDelays.Length}).", lineSink);
+                        await Task.Delay(BriefErrorRetryDelays[retry], ct).ConfigureAwait(false);
                         (result, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune).ConfigureAwait(false);
                     }
                     if (result.Status is TerminalStatus.Success || cleanup != default) Announce(cleanup.Recap(), lineSink);
@@ -1037,9 +1037,9 @@ public sealed partial class ResticEngine
 
     /// <summary>A maintenance command's end; how restic ended in numbers
     /// when it failed (U387).</summary>
-    /// <summary>Waits before trying a cleanup again after a brief network or
-    /// cloud-service error (U414), about 12 minutes in all.</summary>
-    internal static TimeSpan[] CleanupRetryDelays = [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10)];
+    /// <summary>Waits before trying a cleanup or a check again after a brief
+    /// network or cloud-service error (U414, U416), about 12 minutes in all.</summary>
+    internal static TimeSpan[] BriefErrorRetryDelays = [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10)];
 
     /// <summary>A cleanup that failed because the destination could not be
     /// reached, was busy or answered with its own error, or because restic lost
@@ -1047,14 +1047,20 @@ public sealed partial class ResticEngine
     /// lock held by another program or a full disk are not.</summary>
     private static bool CleanupMayPassLater(DirectOutcome result) =>
         result.Status == TerminalStatus.Error
-        && (result.LockLost || EngineErrorClassifier.Classify(result.DisplayMessage, result.ExitCode, result.SystemError)
-            is EngineErrorClassifier.Verdict.Tolerable || EngineErrorClassifier.SaysServerBusy(result.DisplayMessage));
+        && (result.LockLost || MayPassLater(result.DisplayMessage, result.ExitCode, result.SystemError));
+
+    /// <summary>An error that a moment later may be gone (U414, U416): the
+    /// destination could not be reached, was busy or answered with its own
+    /// error. A wrong password, a missing or damaged repository are not.</summary>
+    internal static bool MayPassLater(string? message, int? exitCode, int? systemError) =>
+        EngineErrorClassifier.Classify(message, exitCode, systemError) is EngineErrorClassifier.Verdict.Tolerable
+        || EngineErrorClassifier.SaysServerBusy(message ?? "");
 
     /// <summary>For tests: whether the network is there; the system says otherwise.</summary>
     internal static Func<bool>? NetworkAvailableForTests;
 
     /// <summary>A network destination while the computer has no network.</summary>
-    private static bool NetworkGone(Destination destination) =>
+    internal static bool NetworkGone(Destination destination) =>
         Backup.DestinationNeedsNetwork(destination) && !(NetworkAvailableForTests?.Invoke() ?? ScheduleConditions.NetworkAvailable());
 
     /// <summary>A cleanup that could not reach its destination waits (U414):
@@ -1074,7 +1080,7 @@ public sealed partial class ResticEngine
             : $"The cleanup waits: {destination.Name} could not be reached ({why}). It runs once it can be, or after the next backup; older backups are kept there meanwhile.");
     }
 
-    private static string FirstLine(string text)
+    internal static string FirstLine(string text)
     {
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         // restic's last line says why it stopped ("Fatal: ...").

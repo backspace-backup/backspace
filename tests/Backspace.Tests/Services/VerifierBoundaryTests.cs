@@ -333,6 +333,71 @@ public sealed class VerifierBoundaryTests
         }
     }
 
+    /// <summary>U416, Alyssa's laptop, 17 December 2026: the restore check
+    /// after the backup could not list the snapshots while the Wi-Fi came
+    /// back from Modern Standby ("context deadline exceeded") and was saved
+    /// as Failed. A brief error is tried again; one that lasts checked
+    /// nothing, so its record waits (Skipped, saying the destination could
+    /// not be reached), never a failure. A real error is not tried again and
+    /// stays a failure.</summary>
+    [Theory]
+    [InlineData("Fatal: unable to open repository at rclone:gd:backspace: error talking HTTP to rclone: context deadline exceeded (Client.Timeout exceeded while awaiting headers)", 1, "passed")]
+    [InlineData("Fatal: unable to open repository at rclone:gd:backspace: error talking HTTP to rclone: context deadline exceeded (Client.Timeout exceeded while awaiting headers)", 99, "waits")]
+    [InlineData("unexpected HTTP response (500): 500 Internal Server Error", 2, "passed")]
+    [InlineData("Fatal: wrong password or no key found", 1, "failed")]
+    public async Task A_restore_check_that_cannot_list_its_snapshots_tries_again_then_waits(string error, int failures, string expected)
+    {
+        using var workspace = new TempWorkspace();
+        if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
+        var source = workspace.Sub("source");
+        File.WriteAllText(Path.Combine(source, "file.txt"), "unchanged bytes");
+        var cloud = new Destination { Name = "Google Drive", Kind = DestinationKind.GoogleDrive, PathOrSubpath = "backspace-" + Guid.NewGuid().ToString("N")[..8], Encrypted = false };
+        var backup = new Backup { Name = "Alyssa " + Guid.NewGuid().ToString("N"), UseVss = false, VssDisabledAcknowledged = true,
+            SourcePaths = { source }, Targets = { new BackupTarget { DestinationId = cloud.Id } } };
+        var config = new ConfigStore(); config.Load();
+        config.Update(c => { c.Backups.Add(backup); c.Destinations.Add(cloud); });
+        var engine = new InMemoryBackupEngine();
+        await engine.BackupPruneCheckAsync(backup, source, cloud, "default", default);
+        engine.ListingFails = n => n <= failures ? new InvalidOperationException("The backup engine could not list this backup's snapshots. " + error) : null;
+        var secrets = new SecretsStore();
+        var verifier = new BackupVerifier(config, new RestoreEngine(config, engine, secrets), new RevisionBrowser(engine, secrets), engine);
+        var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name, Options = new TestRestoreOptions(SamplePercent: 100) };
+        var context = new TestRestoreContext(journal, Path.Combine(workspace.Root, journal.Id + ".json"),
+            new ActiveRestoreSession { Id = "u416", BackupId = backup.Id, BackupName = backup.Name, DestinationName = cloud.Name, TargetPath = "temporary" },
+            Path.Combine(workspace.Root, "history.json"));
+        var online = ResticEngine.NetworkAvailableForTests;
+        ResticEngine.NetworkAvailableForTests = () => true;
+        try
+        {
+            var outcome = await verifier.VerifyAsync(backup, default, context);
+            var record = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Single(r => r.Kind == RunKind.TestRestore);
+            var listings = engine.Calls.Count(c => c.StartsWith("ListSnapshots(", StringComparison.Ordinal));
+            switch (expected)
+            {
+                case "passed":
+                    Assert.True(outcome.OverallPass, outcome.Summary);
+                    Assert.Equal(failures + 1, listings);
+                    Assert.Equal(BackupRunStatus.Success, record.Status);
+                    break;
+                case "waits":
+                    Assert.False(outcome.OverallPass);
+                    Assert.True(outcome.Unreachable);
+                    Assert.Equal(ResticEngine.BriefErrorRetryDelays.Length + 1, listings);
+                    Assert.Equal(BackupRunStatus.Skipped, record.Status);
+                    Assert.Equal(RunState.Waited, RunLifecycle.StateOf(record));
+                    Assert.Contains("«Google Drive» could not be reached", record.Summary);
+                    Assert.Contains("runs again right after the next backup there", record.Summary);
+                    break;
+                default:
+                    Assert.False(outcome.Unreachable);
+                    Assert.Equal(1, listings);
+                    Assert.Equal(BackupRunStatus.Failed, record.Status);
+                    break;
+            }
+        }
+        finally { ResticEngine.NetworkAvailableForTests = online; }
+    }
+
     public class TerminalOverrideProxy : DispatchProxy
     {
         private readonly InMemoryBackupEngine _inner = new();

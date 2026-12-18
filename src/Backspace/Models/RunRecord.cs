@@ -90,8 +90,8 @@ public sealed class RunRecord
     /// <see cref="CutShort"/>: a source skipped because the run was stopped
     /// says so in its summary.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool Complete => Kind == RunKind.Backup && EndedUtc is not null && !StoppedByYou && !CutShort && !Interrupted
-        && Status is BackupRunStatus.Success or BackupRunStatus.Warning
+    public bool Complete => Kind == RunKind.Backup && EndedUtc is not null && !CutShort
+        && RunLifecycle.DidItsWork(RunLifecycle.StateOf(this))
         && !Warnings.Any(w => w.StartsWith("Backup stopped before", StringComparison.Ordinal))
         && !Cells.Any(c => c.Status == BackupRunStatus.Skipped && c.WaitingFor is null && c.Summary is { } s
             && (s.Contains("stopped", StringComparison.OrdinalIgnoreCase) || s.Contains("interrupted", StringComparison.OrdinalIgnoreCase)

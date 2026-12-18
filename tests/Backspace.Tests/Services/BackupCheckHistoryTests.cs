@@ -145,8 +145,12 @@ public sealed class BackupCheckHistoryTests
     [Fact] public void Updating_a_run_keeps_one_result_and_corrupt_timeline_is_preserved()
     {
         using var ws = new TempWorkspace(); var logs = new LogStore(); var b = Backup();
-        var run = Check(b, CheckDepth.RestoreAllFiles, BackupRunStatus.Success); logs.AppendRun(run);
-        run.Status = BackupRunStatus.Skipped; logs.AppendRun(run);
+        // Saved while it runs, then at its end: one result (U413: the end replaces the running record).
+        var run = Check(b, CheckDepth.RestoreAllFiles, BackupRunStatus.Running); var ended = run.EndedUtc; run.EndedUtc = null; logs.AppendRun(run);
+        run.Status = BackupRunStatus.Skipped; run.EndedUtc = ended; Assert.True(logs.AppendRun(run));
+        Assert.Equal(BackupRunStatus.Skipped, Assert.Single(logs.LoadHistoryByBackupId(b.Id)).Status);
+        // A second, different end is not saved: the first stands.
+        run.Status = BackupRunStatus.Success; Assert.False(logs.AppendRun(run));
         Assert.Equal(BackupRunStatus.Skipped, Assert.Single(logs.LoadHistoryByBackupId(b.Id)).Status);
         Assert.Single(logs.LoadTimelineByBackupId(b.Id));
         var timeline = Path.Combine(Path.GetDirectoryName(logs.GetHistoryFile(b.Name))!, "timeline.json");

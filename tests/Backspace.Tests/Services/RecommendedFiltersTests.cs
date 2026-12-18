@@ -205,6 +205,8 @@ public class RecommendedFiltersTests
             "?:/$$RECYCLE.BIN/", "?:/Config.Msi/", "?:/$$WinREAgent/", "?:/$$GetCurrent/", "?:/$$SysReset/", "?:/$$Windows.~BT/",
             "?:/$$Windows.~WS/", "?:/Windows10Upgrade/", "?:/Windows.old/", "?:/PerfLogs/", "?:/bootmgr", "?:/BOOTNXT",
             "?:/BOOTSECT.BAK", "?:/Boot/", "?:/OneDriveTemp/", "?:/Users/*/AppData/Local/Microsoft/WindowsApps/",
+            // U415: Windows' container and Sandbox images.
+            "?:/ProgramData/Microsoft/Windows/Containers/",
         }, RecommendedFilters.EssentialPatterns);
         // No rule is in two groups.
         var all = RecommendedFilters.EssentialPatterns.Concat(RecommendedFilters.WindowsSystemPatterns).Concat(RecommendedFilters.CachesAndJunkPatterns).ToList();

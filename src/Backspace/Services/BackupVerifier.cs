@@ -396,7 +396,18 @@ public sealed class BackupVerifier
             FatalError: perDestErrors.Count > 0 ? string.Join(" · ", perDestErrors) : null,
             Summary: context is null ? overallSummary : context.Journal.Options.Label + "\n" + overallSummary
                 + (context.Journal.Options.EveryFile ? "" : "\nThis checks a sample, not every file in the backup."))
-            { IsSample = context?.Journal.Options.EveryFile == false, IsScheduled = context?.Journal is { Scheduled: true, StartedByOwner: false } };
+            { IsSample = context?.Journal.Options.EveryFile == false, IsScheduled = context?.Journal is { Scheduled: true, StartedByOwner: false },
+              Unreachable = !pass && destinationsOk == 0 && allFileResults.Count == 0 && perDestErrors.Count > 0
+                  && perDestErrors.All(e => ResticEngine.MayPassLater(e, null, null)) };
+        if (outcome.Unreachable)
+        {
+            var names = string.Join(", ", reachableDests.Select(d => "«" + d.Item1.Name + "»").Distinct());
+            var reason = EngineErrorClassifier.Classify(string.Join("\n", perDestErrors)) == EngineErrorClassifier.Verdict.Tolerable
+                ? EngineErrorClassifier.ReasonForTolerable(string.Join("\n", perDestErrors)) : "the service answered with an error";
+            outcome = outcome with { Summary = (context is null ? "" : context.Journal.Options.Label + "\n")
+                + $"{names} could not be reached ({reason}): nothing was checked. It runs again right after the next backup there.\n"
+                + string.Join("\n", perDestErrors) };
+        }
 
         // Persist a RunRecord so the test restore appears in the
         // Activity & logs RUN dropdown alongside backup and restore
@@ -462,9 +473,11 @@ public sealed class BackupVerifier
             _log.Warning(ex, "Couldn't write test-restore log file for {Backup}", backup.Name);
         }
 
+        // One that could not reach its destination checked nothing: it waits
+        // for it, never a failure (U416).
         var status = outcome.OverallPass
             ? (outcome.FilesFailed == 0 && !outcome.Files.Any(r => r.NotCompared) ? Models.BackupRunStatus.Success : Models.BackupRunStatus.Warning)
-            : Models.BackupRunStatus.Failed;
+            : outcome.Unreachable ? Models.BackupRunStatus.Skipped : Models.BackupRunStatus.Failed;
 
         var summary = outcome.Summary;
 
@@ -1681,4 +1694,8 @@ public sealed record VerifyOutcome(
 {
     public bool IsSample { get; init; }
     public bool IsScheduled { get; init; }
+    /// <summary>No destination could be reached, after trying again (the
+    /// network or the cloud service was briefly gone): nothing was checked,
+    /// so this is no result about the backup; it waits (U416).</summary>
+    public bool Unreachable { get; init; }
 }
