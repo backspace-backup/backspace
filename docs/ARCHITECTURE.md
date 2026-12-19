@@ -546,6 +546,19 @@ on its own and saves its own `TestRestore` record, as one started from Verify
 does. Records of older versions, two per check, are still read as one
 (`BackupCheckHistory`, `LogsViewModel.WithoutFoldedRestoreRecords`).
 
+A check or cleanup that fails tells you as a failed backup does (U422):
+notification, sound and email as chosen under Settings → Notifications →
+Failures and warnings, the notification opening its run. A warning counts
+only when a part of it warned, not when a destination merely waited while the
+others passed. Whether a run told you is saved with it (`RunRecord.Notified`,
+decided by `BackupOrchestrator.ShouldTellMaintenance` before the record is
+saved, sent by `SendMaintenanceAlertAsync` once it is): each check entry, and
+the cleanup, has its own streak. One that keeps failing tells again only once
+`MaintenanceRepeatQuiet` (20 hours) has passed since it last did, so a check
+after each hourly backup tells about once a day and a daily one each day; the
+first result that passes after a failure it told says it passes again. A
+backup's own cleanup and checks run inside its run and are told with it.
+
 `timeline.json`, alongside the limited detailed history and transcripts.
 The detailed history and its transcripts follow Settings' "Keep logs for"
 (`LoggingSettings.RetentionDays`, as the app's own logs do; U390): a run that

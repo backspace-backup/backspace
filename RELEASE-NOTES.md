@@ -1,4 +1,8 @@
-## What's new in 1.21.4
+## What's new in 1.22.0
+
+- **A check or cleanup that fails tells you, as a failed backup does.** A structure, data or restore check that fails or finds something to look at, and a cleanup that fails, now show the failure notification, play the sound and send the email you chose under Settings → Notifications → Failures and warnings. Clicking the notification opens that run in Activity & logs. One that keeps failing tells you again only after 20 hours, and the first time it passes again, a notification says so. A check that only waited for a drive or the network says nothing, as before.
+
+### From 1.21.4
 
 - **A restore check, and Restore files, work again on a backup that could not read thousands of files.** Since 1.14.0 each revision names the items its backup could not read. On a computer where several thousand were not read (Windows' container images, for example), the restore check failed with "The restore process returned an unexpectedly large output line", and Restore files and the mounted drive could not show that revision's files. They now read it whatever the number.
 
