@@ -106,7 +106,7 @@ public sealed class E64_BackupsAtOnceRealEngine : BackupE2EBase
                 throw;
             }
             foreach (var r in both)
-                Assert.True(r.Status == BackupRunStatus.Success, $"{r.BackupName} ended {r.Status}: {r.Summary} {string.Join(" | ", r.Errors)}");
+                Assert.True(r.Status == BackupRunStatus.Success, $"{r.BackupName} ended {r.Status}: {r.Summary} {string.Join(" | ", r.Errors)} warnings: {string.Join(" | ", r.Warnings)}");
             var pa = phases["A"]; var pb = phases["B"];
             Assert.True(pa.End is not null && pb.End is not null, "Both engines backed up.");
             var together = pa.Start < pb.End && pb.Start < pa.End;
@@ -159,7 +159,7 @@ public sealed class E64_BackupsAtOnceRealEngine : BackupE2EBase
         var runM = Task.Run(() => orchestrator.RunBackupAsync(music, CancellationToken.None));
         var all = await Task.WhenAll(runC, runD, runP, runM).WaitAsync(TimeSpan.FromMinutes(8));
         foreach (var r in all)
-            Assert.True(r.Status == BackupRunStatus.Success, $"{r.BackupName} ended {r.Status}: {r.Summary} {string.Join(" | ", r.Errors)}");
+            Assert.True(r.Status == BackupRunStatus.Success, $"{r.BackupName} ended {r.Status}: {r.Summary} {string.Join(" | ", r.Errors)} warnings: {string.Join(" | ", r.Warnings)}");
         string[] Of(Backup b) => events.Where(e => e.Id == b.Id).Select(e => e.Reason).ToArray();
         Assert.Contains("waiting for local_c (E64) (same destination)", Of(d));
         Assert.Equal("", Of(d).Last());

@@ -1,4 +1,8 @@
-## What's new in 1.21.2
+## What's new in 1.21.3
+
+- **Two backups to the same destination can no longer wait for each other for good.** When one had finished backing up and was about to clean up, the other could wait for it as "earlier in Backups" while it waited for the other to go first. Seen in the tests on macOS; it could happen on any system with backups at once.
+
+### From 1.21.2
 
 - **Restore files no longer lists an old computer's folder with nothing left in it.** After Make this my computer, a folder you said is the same one here was still listed once the keep settings had removed all of its backups. It now shows only while one of them is left.
 
