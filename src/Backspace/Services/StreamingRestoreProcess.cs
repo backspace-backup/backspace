@@ -18,12 +18,18 @@ internal static class StreamingRestoreProcess
 {
     internal sealed record Result(int ExitCode, bool Cancelled, string Output, bool HadErrors);
     internal const int MaximumLineCharacters = 128 * 1024;
+    /// <summary>For restic ls: its first line is the snapshot, which names every
+    /// item its backup could not read (patch 0010, U403), so thousands of
+    /// paths on one line. Like restic snapshots (U421).</summary>
+    internal const int SnapshotListingLineCharacters = 64 << 20;
 
     /// <param name="includeStandardOutput">False: standard output goes only to
     /// <paramref name="onLine"/>, not into the result's diagnostics and error
     /// detection (standard error always does).</param>
+    /// <param name="maximumLine">The longest line accepted before the run is stopped.</param>
     internal static async Task<Result> RunAsync(ProcessStartInfo start,
-        Action<string>? onLine, CancellationToken ct, string operationName = "restore", bool includeStandardOutput = true)
+        Action<string>? onLine, CancellationToken ct, string operationName = "restore", bool includeStandardOutput = true,
+        int maximumLine = MaximumLineCharacters)
     {
         ct.ThrowIfCancellationRequested();
         start.UseShellExecute = false;
@@ -57,7 +63,7 @@ internal static class StreamingRestoreProcess
                     // each be parsed and kept as a diagnostic tail (U158).
                     if (include) output.Accept(line);
                     onLine?.Invoke(line);
-                }).ConfigureAwait(false);
+                }, maximumLine).ConfigureAwait(false);
             }
             catch (Exception ex) { failure.TrySetResult(ex); throw; }
         }
@@ -190,7 +196,7 @@ internal static class StreamingRestoreProcess
         }
     }
 
-    internal static async Task ReadLinesAsync(TextReader reader, Action<string> accept)
+    internal static async Task ReadLinesAsync(TextReader reader, Action<string> accept, int maximumLine = MaximumLineCharacters)
     {
         var buffer = new char[4096];
         var line = new StringBuilder();
@@ -206,7 +212,7 @@ internal static class StreamingRestoreProcess
                 }
                 else
                 {
-                    if (line.Length >= MaximumLineCharacters)
+                    if (line.Length >= maximumLine)
                         throw new IOException("The restore process returned an unexpectedly large output line.");
                     line.Append(buffer[i]);
                 }

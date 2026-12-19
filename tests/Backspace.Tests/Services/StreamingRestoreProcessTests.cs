@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Backspace.Models;
 using Backspace.Services;
@@ -90,5 +92,22 @@ public sealed class StreamingRestoreProcessTests
         await Assert.ThrowsAsync<IOException>(() => StreamingRestoreProcess.ReadLinesAsync(
             new StringReader(new string('x', StreamingRestoreProcess.MaximumLineCharacters + 1)), _ => seen++));
         Assert.Equal(0, seen);
+    }
+
+    /// <summary>U421: restic ls's first line is the snapshot, naming every
+    /// item its backup could not read: 3,972 on a second computer, about
+    /// 600,000 characters. A listing reads it; a line past its own limit still stops it.</summary>
+    [Fact]
+    public async Task A_snapshot_listing_reads_a_snapshot_naming_thousands_of_unread_items()
+    {
+        var snapshot = "{\"struct_type\":\"snapshot\",\"summary\":{\"error_items\":["
+            + string.Join(",", Enumerable.Range(0, 3972).Select(i => $"\"C:\\\\ProgramData\\\\Microsoft\\\\Windows\\\\Containers\\\\Layers\\\\5740af88-ef43-451b-9259-5b7fc43c64be\\\\Files\\\\Windows\\\\System32\\\\file-{i}.dll\""))
+            + "]}}";
+        Assert.True(snapshot.Length > 500_000);
+        var seen = new List<string>();
+        await StreamingRestoreProcess.ReadLinesAsync(new StringReader(snapshot + "\n{\"struct_type\":\"node\"}\n"), seen.Add,
+            StreamingRestoreProcess.SnapshotListingLineCharacters);
+        Assert.Equal(new[] { snapshot, "{\"struct_type\":\"node\"}" }, seen);
+        await Assert.ThrowsAsync<IOException>(() => StreamingRestoreProcess.ReadLinesAsync(new StringReader(snapshot), _ => { }));
     }
 }
