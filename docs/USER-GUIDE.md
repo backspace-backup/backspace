@@ -853,10 +853,12 @@ time the run has taken so far, for example **Running · 12m** (counted from
 the run's start, for a backup run by the background service too, without the
 time it spent queued: see [Simultaneous backups](#simultaneous-backups)). Each source
 and the strip below show the percentage, and the line under the strip says
-what is done, in the order it happens, kept to one line: for example
-"88,211 of ~109,320 files checked · about 40m left". Hovering it shows
-everything, one item per line: the size ("30 of ~178 GB"), the new data
-uploaded and its speed ("2.6 GB of new data uploaded, 5.7 MB/s") too. The totals, marked "~", are Backspace's own listing
+what is done, in the order it happens, the same for one source as for several:
+the files checked, the size read, the upload's speed while new data is sent,
+and the time left, for example "88,211 of ~109,320 files checked · 30 of
+~178 GB · 5.7 MB/s · 40m left". A time left is an estimate, shown without
+"about". Hovering it shows everything, one item per line, the new data
+uploaded ("2.6 GB of new data uploaded, 5.7 MB/s") too. The totals, marked "~", are Backspace's own listing
 of the source with the backup's rules, made as the backup starts (seconds for
 a whole drive). The engine doesn't count the source itself: its separate
 counting pass looked every file up a second time and took as long as the backup
@@ -892,7 +894,7 @@ own percentage is beside it, so the one in progress is the one not yet at
 100%; the line under the bar is the whole backup's: the files and the size
 done of all the sources, the upload's speed while data is sent, and the time
 left for all of them, for example "321,000 of ~458,000 files backed up · 264
-of ~768 GB · 5.1 MB/s · about 1d 4h left". The files show once every source's
+of ~768 GB · 5.1 MB/s · 1d 4h left". The files show once every source's
 count is known (counted as the backup starts, like the sizes). That time left
 is the running source's own estimate plus the sources still to come at the
 pace of new data over the last half hour; once only one source is left, it is
@@ -911,7 +913,7 @@ date (in `%LOCALAPPDATA%\Backspace\change-lists`; a cache it rebuilds when
 missing). At the start of the next backup it lists the source again (seconds)
 and compares: a file whose size or date differs is one the engine will read,
 as the engine itself decides. The line then reads, for example, "504,701 of 601,922 files checked ·
-3.1 of ~9.0 GB of changes backed up · about 25m left" (or "no changed
+3.1 of ~9.0 GB of changes backed up · 3.8 MB/s · 25m left" (or "no changed
 files" when nothing changed); the hover adds the size (190 GB) and "881 MB of
 new data uploaded, 3.8 MB/s". The percentage and the time left are of
 the work: checking the unchanged files counts for a small part, reading and
@@ -1128,14 +1130,14 @@ cancel, the folder is deleted. The line disappears once the restore finishes.
 
 The engine downloads your backup in parts of up to 32 MB, several at a time,
 and writes files only once a whole part has arrived. While it downloads, the
-restore says how much has arrived, of how much, how fast and about how long is
+restore says how much has arrived, of how much, how fast and how long is
 left, for example **Downloading from Google Drive · 120 MB of 380 MB · 2 MB/s ·
-about 3m left**. The bar counts half for what has arrived and half for what has
+3m left**. The bar counts half for what has arrived and half for what has
 been written, so it moves from the start and ends when the last file is in
 place. After **Pause** and **Resume** the amounts start again from what is
 left; the bar doesn't go back. A restore check says **Downloading the files to
 check · …**; the time it gives is the whole check's, not the part being
-downloaded, for example **about 1h 5m left**. It appears once the check
+downloaded, for example **1h 5m left**. It appears once the check
 has run for a minute, at the pace measured since it started (or since
 **Resume**), counting the files checked as much as their size, since many
 small files take about as long as a few large ones.
@@ -1419,7 +1421,7 @@ drive is back and backed up to.
   examples each ("3,972 in C:\ProgramData\Microsoft\Windows\Containers\BaseImages:
   it isn't a file or folder restic can save"), and the log's error lines, each
   once. However many files are affected, the details stay within 50 lines.
-  Off by default, since they name your files and folders.
+  Off by default; the details can include file and folder names.
 - **How often**: a backup that runs daily or less often tells you of every
   run. One that runs every few hours tells you of the same result (alert and
   email) once per day, by the computer's calendar, so an hourly backup that

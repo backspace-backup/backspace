@@ -1711,7 +1711,7 @@
     <value>Includi i dettagli di avvisi ed errori</value>
   </data>
   <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
-    <value>Elenca i file che non è stato possibile salvare, raggruppati per cartella con alcuni esempi, e le righe di errore del registro, così l’e-mail ti dice se devi intervenire. Nomina i tuoi file e cartelle: lascia l’opzione disattivata se altri leggono queste e-mail.</value>
+    <value>Elenca i file che non è stato possibile salvare, raggruppati per cartella con alcuni esempi, e le righe di errore del registro, così l’e-mail ti dice se devi intervenire. I dettagli possono includere nomi di file e cartelle.</value>
   </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Controlla i dati qui sopra, poi riprova.</value>
@@ -6013,10 +6013,10 @@
     <value>meno di un minuto rimasto</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutMLeft" xml:space="preserve">
-    <value>circa {0:0} min rimasti</value>
+    <value>{0:0} min rimasti</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutLeft" xml:space="preserve">
-    <value>circa {0} rimasti</value>
+    <value>{0} rimasti</value>
   </data>
   <data name="Shown_BackupLiveProgress_BackupCompleteFilesChecked" xml:space="preserve">
     <value>Backup completato: {0} file ({1}) verificati</value>

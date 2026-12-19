@@ -107,11 +107,11 @@ public sealed class S86_ProgressOfTheChanges : ScenarioBase
         var runningText = host.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>().Single(t => t.Name == "RunningText");
         Assert.Equal("Running · 30m", runningText.Text);
         // U155: said as the actions, in the order the work happens.
-        Assert.Matches(@"^Backing up · 551,000 of 600,001 files checked \(176 GB\) · [0-9.]+ of ~8\.4 GB changed files backed up · [0-9.]+ [KMG]?B of new data uploaded, [0-9.]+ MB/s · about .+ left$", card.ProgressDetail);
-        // U193: the card shows the short form on one line; the hover keeps
-        // everything (the size, the data uploaded and its speed) and explains
-        // why the upload is smaller than the changes.
-        Assert.Matches(@"^551,000 of 600,001 files checked · [0-9.]+ of ~8\.4 GB of changes backed up · about .+ left$", card.ProgressCardLine);
+        Assert.Matches(@"^Backing up · 551,000 of 600,001 files checked \(176 GB\) · [0-9.]+ of ~8\.4 GB changed files backed up · [0-9.]+ [KMG]?B of new data uploaded, [0-9.]+ MB/s · .+ left$", card.ProgressDetail);
+        // U193, U417: the card shows the files, the changes, the upload speed
+        // and the time left; the hover keeps everything (the size and the data
+        // uploaded too) and explains why the upload is smaller than the changes.
+        Assert.Matches(@"^551,000 of 600,001 files checked · [0-9.]+ of ~8\.4 GB of changes backed up · [0-9.]+ MB/s · [0-9][^·]* left$", card.ProgressCardLine);
         var detailText = host.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>().Single(t => t.Text == card.ProgressCardLine);
         Assert.True(detailText.IsEffectivelyVisible);
         Assert.DoesNotContain(host.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>(), t => t.IsEffectivelyVisible && (t.Text ?? "").Contains("uploaded"));
@@ -121,7 +121,7 @@ public sealed class S86_ProgressOfTheChanges : ScenarioBase
         Assert.EndsWith(BackupCardViewModel.UploadNote, tip);
         var tipOneLine = tip.Replace("\n", " / ");
         ctx.Snapshot(host, "sending the changes",
-            $"24 minutes into the large file at 3.8 MB/s: {later:0}%. The line under the bar reads \"{card.ProgressCardLine}\" on one line: files checked, changes backed up, time left. The size, the new data uploaded and its speed are in the hover: \"{tipOneLine}\".");
+            $"24 minutes into the large file at 3.8 MB/s: {later:0}%. The line under the bar reads \"{card.ProgressCardLine}\" : files checked, changes backed up, the upload speed and the time left, without \"about\". The size and the new data uploaded are in the hover: \"{tipOneLine}\".");
         host.Close();
     }
 }

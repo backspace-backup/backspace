@@ -20,7 +20,7 @@ namespace Backspace.Tests.Scenarios.E2E;
 /// recovers up to 4,096 files here (16,384 in the app since U408), the next batch is recovered while the one
 /// before it is compared, and the card's time left is the whole check's.
 /// An 80,910-file check on OneDrive restarted restic every 1,024 files and
-/// said "about 9s left" for an hour and a half.</summary>
+/// said "9s left" for an hour and a half.</summary>
 [Collection(ScenarioCollection.Name)]
 public sealed class E79_RestoreCheckPace : BackupE2EBase
 {

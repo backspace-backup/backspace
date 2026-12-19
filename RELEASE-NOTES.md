@@ -1,4 +1,10 @@
-## What's new in 1.21.0
+## What's new in 1.21.1
+
+- **A one-source backup's running line says as much as one with several sources.** Under the progress bar: the files checked, the size read (or the changes backed up, once counted), the upload's speed while new data is sent, and the time left, for example "122,087 of ~428,634 files checked · 1.2 of ~25 GB of changes backed up · 2.0 MB/s · 9m left". It used to show the files and the time left only, with the rest on hover.
+- **Times left are shown without "about"**, as Dropbox does: "9m left", "1d 4h left", in backups, restores and restore checks.
+- **The email details option says plainly that the details can include file and folder names.**
+
+### From 1.21.0
 
 - **Emails can say what went wrong.** In Settings → Email, tick **Include details of warnings and failures** and an email about a backup that ended with warnings, or a run that failed, says what happened: the files that aren't in the backup, grouped by reason and folder with a few examples each (for example "3,972 in C:\ProgramData\Microsoft\Windows\Containers\BaseImages: it isn't a file or folder restic can save"), online-only files left out and where they are, and the error lines of the run's log, each once. However many files are affected, the details stay within 50 lines, so you can tell from the email whether to act. Off by default, since the details name your files and folders.
 - **A check that waited for the network runs as soon as it is back.** A data check or restore check of a cloud or network destination that could not reach it used to wait for the next backup there. Like a cleanup that waits, it now runs again when the network changes, or a day later at the latest, or with the next backup, whichever comes first.

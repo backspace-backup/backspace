@@ -600,8 +600,10 @@ internal sealed class BackupLiveProgress
 
     internal static string TimeLeft(TimeSpan left) =>
         left < TimeSpan.FromMinutes(1) ? "under a minute left"
-        : left < TimeSpan.FromHours(1) ? $"about {Math.Ceiling(left.TotalMinutes):0}m left"
-        : $"about {HumanFormat.Duration(TimeSpan.FromMinutes(Math.Floor(left.TotalMinutes)))} left";
+        // Without "about" (U417, owner, 19 December 2026: "Dropbox doesn't show
+        // 'about'"): the line is short, and a time left is an estimate anyway.
+        : left < TimeSpan.FromHours(1) ? $"{Math.Ceiling(left.TotalMinutes):0}m left"
+        : $"{HumanFormat.Duration(TimeSpan.FromMinutes(Math.Floor(left.TotalMinutes)))} left";
 
     // In units of 1,024, like the sizes on the backup card and in Windows:
     // the card said "about 177.69 GB" for the 190.8 billion bytes the
@@ -662,8 +664,9 @@ internal sealed class BackupLiveProgress
     {
         detail ??= "";
         if (detail.Contains("under a minute left", StringComparison.Ordinal)) return TimeSpan.FromSeconds(30);
-        var m = System.Text.RegularExpressions.Regex.Match(detail, @"about (?:(?<d>\d+)d ?)?(?:(?<h>\d+)h ?)?(?:(?<m>\d+)m ?)?(?:(?<s>\d+)s)? left");
-        if (!m.Success || m.Length <= "about  left".Length) return null;
+        // "about" before U417, kept for a line an older version wrote.
+        var m = System.Text.RegularExpressions.Regex.Match(detail, @"(?<![\w.,])(?:about )?(?=\d)(?:(?<d>\d+)d ?)?(?:(?<h>\d+)h ?)?(?:(?<m>\d+)m ?)?(?:(?<s>\d+)s)? left");
+        if (!m.Success || !(m.Groups["d"].Success || m.Groups["h"].Success || m.Groups["m"].Success || m.Groups["s"].Success)) return null;
         int Part(string g) => m.Groups[g].Success ? int.Parse(m.Groups[g].Value, CultureInfo.InvariantCulture) : 0;
         return new TimeSpan(Part("d"), Part("h"), Part("m"), Part("s"));
     }

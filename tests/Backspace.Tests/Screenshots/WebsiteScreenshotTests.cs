@@ -90,7 +90,7 @@ public class WebsiteScreenshotTests : IDisposable
                 card.OverallPercent = 43;
                 foreach (var source in card.Sources) source.PercentComplete = 43;
                 card.CurrentPhaseLabel = "";
-                card.ProgressDetail = "Backing up · 5,310 of 12,408 files checked (3.9 of 9.1 GB) · 1.2 GB of new data uploaded, 31 MB/s · about 3m left";
+                card.ProgressDetail = "Backing up · 5,310 of 12,408 files checked (3.9 of 9.1 GB) · 1.2 GB of new data uploaded, 31 MB/s · 3m left";
             }
         });
     }
@@ -498,7 +498,7 @@ public class WebsiteScreenshotTests : IDisposable
             L(1, "[setup] Shadow copy on: open and locked files are read from a snapshot of the drive.");
             for (var i = 0; i < 8; i++)
                 L(5 + i * 40, System.FormattableString.Invariant(
-                    $"[progress] {i * 12.5:0.0}% · Backing up · {i * 1_551:N0} of ~12,408 files checked (~8.7 GB) · {i * 46} MB of new data uploaded, 2.1 MB/s · about {8 - i} min left"));
+                    $"[progress] {i * 12.5:0.0}% · Backing up · {i * 1_551:N0} of ~12,408 files checked (~8.7 GB) · {i * 46} MB of new data uploaded, 2.1 MB/s · {8 - i} min left"));
             if (record.Status == BackupRunStatus.Warning)
             {
                 L(330, "[restic] 20:05:30.000Z\twarn\tbackup finished: exit code 3 (some source data could not be read) after 5m 30s");

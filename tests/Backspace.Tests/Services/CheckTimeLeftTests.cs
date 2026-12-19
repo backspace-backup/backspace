@@ -28,7 +28,7 @@ public class CheckTimeLeftTests
         s.RecordWork(120_000);
         Assert.Equal(0.4, s.WorkDone, 3);
         Assert.InRange(s.CheckTimeLeft!.Value.TotalSeconds, 179, 181);
-        Assert.EndsWith(" · about 3m left", s.CheckingLabel);
+        Assert.EndsWith(" · 3m left", s.CheckingLabel);
     }
 
     [Fact]
@@ -52,13 +52,13 @@ public class CheckTimeLeftTests
     {
         var s = Check();
         s.RecordDownload(0, 244_580_000, 0);
-        s.RecordDownload(170_780_000, 244_580_000, 18_000); // 9.5 MB/s: the batch has about 8 s left
+        s.RecordDownload(170_780_000, 244_580_000, 18_000); // 9.5 MB/s: the batch has 8 s left
         Assert.DoesNotContain("left", s.DownloadingLabel);
         s.RestoredCount = 400; s.BytesRestored = 1_800_000_000;
         s.RecordWork(0);
         s.RestoredCount = 8_400; s.BytesRestored = 3_600_000_000;
         s.RecordWork(600_000);
-        Assert.Contains("· about ", s.DownloadingLabel);
+        Assert.Matches(@"· [0-9][^·]* left$", s.DownloadingLabel);
         Assert.EndsWith(" left", s.DownloadingLabel);
     }
 

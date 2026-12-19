@@ -80,7 +80,7 @@ public sealed class S96_LogConsole : ScenarioBase
             var pct = Math.Min(99.0, i * 4.3);
             files += 15_000 + i * 97;
             yield return (5 + i * 24, FormattableString.Invariant(
-                $"[progress] {pct:0.0}% · Backing up · {files:N0} of ~422,166 files checked (~176 GB) · {i * 81} MB of ~17 GB changed files backed up · {i * 47} MB of new data uploaded, 1.4 MB/s · about {Math.Max(1, 9 - i / 3)} min left"));
+                $"[progress] {pct:0.0}% · Backing up · {files:N0} of ~422,166 files checked (~176 GB) · {i * 81} MB of ~17 GB changed files backed up · {i * 47} MB of new data uploaded, 1.4 MB/s · {Math.Max(1, 9 - i / 3)} min left"));
             if (i == 9)
             {
                 yield return (230, "[restic] 20:04:46.637Z\tdebug\trclone: 2026/11/09 20:04:46 ERROR : data/ba/ba2a2566: Post request put error: googleapi: Error 500");

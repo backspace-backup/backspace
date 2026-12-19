@@ -145,7 +145,7 @@ public sealed class S31_RestoresNavItem : ScenarioBase
         sessionA.RecordDownload(120L << 20, 380L << 20, counting + 10_000);
         sessionA.ProgressBytes = RestoreProgressMath.Blend(0, 400L << 20, 120L << 20, 380L << 20);
         sessionA.RaiseChanged(); Pump(8);
-        const string counted = "Downloading from DestA · 120 MB of 380 MB · 2 MB/s · about 3m left";
+        const string counted = "Downloading from DestA · 120 MB of 380 MB · 2 MB/s · 3m left";
         Assert.Equal(counted, sessionA.StatusLabel);
         Assert.Contains(win.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == counted);
         var countedBar = win.GetVisualDescendants().OfType<ProgressBar>().First(bar => ReferenceEquals(bar.DataContext, sessionA));

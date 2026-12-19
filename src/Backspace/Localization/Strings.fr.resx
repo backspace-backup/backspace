@@ -1711,7 +1711,7 @@
     <value>Inclure le détail des avertissements et des échecs</value>
   </data>
   <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
-    <value>Liste les fichiers qui n’ont pas pu être sauvegardés, groupés par dossier avec quelques exemples, et les lignes d’erreur du journal, pour que l’e-mail vous dise si vous devez agir. Il nomme vos fichiers et dossiers : laissez cette option désactivée si d’autres lisent ces e-mails.</value>
+    <value>Liste les fichiers qui n’ont pas pu être sauvegardés, groupés par dossier avec quelques exemples, et les lignes d’erreur du journal, pour que l’e-mail vous dise si vous devez agir. Le détail peut contenir des noms de fichiers et de dossiers.</value>
   </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Vérifiez les informations ci-dessus, puis réessayez.</value>
@@ -6013,10 +6013,10 @@
     <value>moins d’une minute restante</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutMLeft" xml:space="preserve">
-    <value>environ {0:0} min restantes</value>
+    <value>{0:0} min restantes</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutLeft" xml:space="preserve">
-    <value>environ {0} restant</value>
+    <value>{0} restant</value>
   </data>
   <data name="Shown_BackupLiveProgress_BackupCompleteFilesChecked" xml:space="preserve">
     <value>Sauvegarde terminée : {0} fichiers ({1}) vérifiés</value>

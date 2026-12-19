@@ -68,8 +68,8 @@ public sealed class LastRunLineTests
         Assert.Equal("1h 5m", HumanFormat.Duration(TimeSpan.FromMinutes(65)));
         Assert.Equal("2d 3h", HumanFormat.Duration(TimeSpan.FromHours(51)));
         Assert.Equal("12m", HumanFormat.Rough(TimeSpan.FromSeconds(745)));
-        Assert.Equal("about 10m left", BackupLiveProgress.TimeLeft(TimeSpan.FromMinutes(9.5)));
-        Assert.Equal("about 1h 5m left", BackupLiveProgress.TimeLeft(TimeSpan.FromMinutes(65.4)));
+        Assert.Equal("10m left", BackupLiveProgress.TimeLeft(TimeSpan.FromMinutes(9.5)));
+        Assert.Equal("1h 5m left", BackupLiveProgress.TimeLeft(TimeSpan.FromMinutes(65.4)));
     }
 
     /// <summary>U258 (owner, 28 November 2026): "For local_dropbox it shows in
