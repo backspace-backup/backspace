@@ -183,17 +183,31 @@ code 3, and before this nothing in the snapshot said so: restoring it later,
 on this computer or another, nobody could tell it lacked files, or which.
 restic now counts the errors the backup continued past, and the sources it
 skipped, and stores the count in the snapshot's summary as `errors` (left out
-when zero), with the items of those errors as `error_items`: each once, as the
-backup read them (the path on disk, or the path in the snapshot for an error
-about the repository), every one of them (U403: since
-0.19.1-backspace.16 there is no limit). Backspace shows them on the revision in
-Restore, and can look for them in earlier revisions. `restic rewrite` compares
-summaries as a whole, since one holding a list can't be compared with `==`.
-Its tests: a file whose contents can't be read and two skipped sources give 3
-and name exactly those (the sources first), everything read gives 0 and
-neither field in the JSON; an item is named once and 5,000 are all named; through
-the command, a missing source among two gives 1 and names it (all fail without
-the change). Not proposed upstream yet.
+when zero). Which they are goes in a file at the top of the snapshot,
+`.backspace-not-read.txt`: each once, as the backup read them (the path on
+disk, or the path in the snapshot for an error about the repository), every
+one of them, one per line after a `#` header saying it is not one of the
+backed up files (an item with a line break, or starting with `"` or `#`, as a
+JSON string). Only a snapshot whose backup missed something has it; on Windows
+a restore marks it hidden; a backed up item of that name at the top is kept
+instead. Backspace shows the count beside each revision in Restore, reads the
+file (`restic dump`) when a revision is picked, and can look for those items
+in earlier revisions; its listings, change lists and whole-disk restores leave
+the file out. From 0.19.1-backspace.15 to .19 the list was the summary's
+`error_items` (U421, owner, 19 December 2026: a backup that could not read
+3,972 items made every listing of the destination, and the first line
+`restic ls --json` prints, megabytes long); since .20 the summary holds only
+the count, and `error_items` is still read so rewriting or copying an older
+snapshot keeps it. The file is particular to its snapshot, so its top tree is
+never made again by a later backup: if that tree's pack is lost, `restic
+backup` no longer heals that snapshot, which can only be forgotten (restic's
+`TestBackupTreeLoadError` now says so). Its tests: a file whose contents can't
+be read and two skipped sources give 3 and the file names exactly those (the
+sources first), with no `error_items` in the summary; everything read gives 0
+and no file; an item is named once and 20,000 are all named, over several
+blobs; the file comes in name order among the top items, and a backed up file
+of its name is kept; through the command, a missing source among two gives 1,
+and restoring the file names it. Not proposed upstream.
 
 `0011-filter-look-up-include-patterns-that-name-one-path.patch` makes a
 restore of many chosen files and folders quick (U405, 16 December 2026).

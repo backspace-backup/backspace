@@ -1,6 +1,6 @@
-From c5e8b9d41e7972f657b62e12cd4977df0ad716bc Mon Sep 17 00:00:00 2001
+From eb4bef50fb120a7ce60eb057b04ff12e04f4f9df Mon Sep 17 00:00:00 2001
 From: Backspace <noreply@backspace.invalid>
-Date: Mon, 14 Dec 2026 01:40:31 -1000
+Date: Sat, 19 Dec 2026 13:32:48 -1000
 Subject: [PATCH] backup: record in the snapshot which items could not be read
 
 A backup that could not read some files or folders still saves a
@@ -8,23 +8,43 @@ snapshot and exits with code 3, but nothing in the snapshot says so:
 restoring it later, nobody can tell it lacks files, or which. Count the
 errors the backup continued past, and the sources skipped because they
 could not be accessed, and store the count in the snapshot's summary as
-"errors" (omitted when zero), with the items of those errors, each once,
-every one of them, as "error_items": "restic snapshots --json" shows
-which snapshots are incomplete and what they lack, so a restore can look
-for those items in an earlier snapshot.
+"errors" (omitted when zero): "restic snapshots --json" shows which
+snapshots are incomplete.
+
+Name the items of those errors, each once, every one of them, in a file
+at the top of the snapshot, ".backspace-not-read.txt", one per line
+after a "#" header saying it is not one of the backed up files (an item
+with a line break, or starting with '"' or '#', as a JSON string), so a
+restore can look for them in an earlier snapshot. The list is not in
+the summary: every listing of snapshots reads the summaries, and a
+backup that could not read thousands of items made each listing, and
+the first line "restic ls --json" prints, megabytes long. The file is
+added to the top tree as it is saved, once every item has been saved or
+given up; a snapshot whose backup read everything has none. On Windows
+a restore marks it hidden. A backed up item of that name at the top is
+kept instead. As the file is particular to its snapshot, a later backup
+does not make that snapshot's top tree again if its pack is lost.
+
+The summary's "error_items", written by earlier builds of this patch,
+is still read, so rewriting or copying such a snapshot keeps it.
 ---
- cmd/restic/cmd_backup.go                      |  32 ++++--
- .../cmd_backup_errors_integration_test.go     |  37 +++++++
+ cmd/restic/cmd_backup.go                      |  32 +++-
+ .../cmd_backup_errors_integration_test.go     |  48 +++++
+ cmd/restic/cmd_backup_integration_test.go     |  18 +-
  cmd/restic/cmd_rewrite.go                     |   4 +-
- internal/archiver/archiver.go                 |  42 ++++++++
- internal/archiver/archiver_errors_test.go     | 101 ++++++++++++++++++
- internal/data/snapshot.go                     |   8 ++
- 6 files changed, 214 insertions(+), 10 deletions(-)
+ internal/archiver/archiver.go                 |  54 +++++-
+ internal/archiver/archiver_errors_test.go     | 181 ++++++++++++++++++
+ internal/archiver/archiver_test.go            |  36 ++++
+ internal/archiver/error_items.go              | 121 ++++++++++++
+ internal/archiver/tree_saver.go               |  74 ++++++-
+ internal/data/snapshot.go                     |  10 +
+ 10 files changed, 558 insertions(+), 20 deletions(-)
  create mode 100644 cmd/restic/cmd_backup_errors_integration_test.go
  create mode 100644 internal/archiver/archiver_errors_test.go
+ create mode 100644 internal/archiver/error_items.go
 
 diff --git a/cmd/restic/cmd_backup.go b/cmd/restic/cmd_backup.go
-index 549eeea26..ddf154d11 100644
+index 549eeea..ddf154d 100644
 --- a/cmd/restic/cmd_backup.go
 +++ b/cmd/restic/cmd_backup.go
 @@ -511,7 +511,19 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
@@ -75,10 +95,10 @@ index 549eeea26..ddf154d11 100644
  	if !gopts.JSON {
 diff --git a/cmd/restic/cmd_backup_errors_integration_test.go b/cmd/restic/cmd_backup_errors_integration_test.go
 new file mode 100644
-index 000000000..4c184a4ee
+index 0000000..c34ea88
 --- /dev/null
 +++ b/cmd/restic/cmd_backup_errors_integration_test.go
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,48 @@
 +package main
 +
 +import (
@@ -86,11 +106,13 @@ index 000000000..4c184a4ee
 +	"path/filepath"
 +	"testing"
 +
++	"github.com/restic/restic/internal/archiver"
 +	rtest "github.com/restic/restic/internal/test"
 +)
 +
 +// A source that can't be accessed is skipped, and the snapshot made of the
-+// others records it among its errors.
++// others records it among its errors: their number in its summary, which
++// item in a file at its top that a restore brings back too.
 +func TestSnapshotCountsSkippedSources(t *testing.T) {
 +	env, cleanup := withTestEnvironment(t)
 +	defer cleanup()
@@ -105,19 +127,64 @@ index 000000000..4c184a4ee
 +	ids := testListSnapshots(t, env.gopts, 1)
 +	first := testLoadSnapshot(t, env.gopts, ids[0])
 +	rtest.Equals(t, uint(1), first.Summary.Errors)
-+	rtest.Equals(t, []string{filepath.Join(env.testdata, "missing")}, first.Summary.ErrorItems)
++	rtest.Equals(t, 0, len(first.Summary.ErrorItems))
 +
-+	// Everything read: no errors.
++	target := filepath.Join(env.base, "restore-first")
++	testRunRestoreIncludes(t, env.gopts, target, ids[0], []string{"/" + archiver.ErrorItemsFileName})
++	text, err := os.ReadFile(filepath.Join(target, archiver.ErrorItemsFileName))
++	rtest.OK(t, err)
++	rtest.Equals(t, []string{filepath.Join(env.testdata, "missing")}, archiver.ParseErrorItems(text))
++
++	// Everything read: no errors, and no file.
 +	testRunBackup(t, "", []string{a, b}, BackupOptions{}, env.gopts)
 +	for _, id := range testListSnapshots(t, env.gopts, 2) {
 +		if id != ids[0] {
 +			rtest.Equals(t, uint(0), testLoadSnapshot(t, env.gopts, id).Summary.Errors)
-+			rtest.Equals(t, 0, len(testLoadSnapshot(t, env.gopts, id).Summary.ErrorItems))
++			target := filepath.Join(env.base, "restore-second")
++			testRunRestoreIncludes(t, env.gopts, target, id, []string{"/" + archiver.ErrorItemsFileName})
++			_, err := os.Stat(filepath.Join(target, archiver.ErrorItemsFileName))
++			rtest.Assert(t, os.IsNotExist(err), "a file naming unread items in a complete snapshot: %v", err)
 +		}
 +	}
 +}
+diff --git a/cmd/restic/cmd_backup_integration_test.go b/cmd/restic/cmd_backup_integration_test.go
+index ab000ac..4749347 100644
+--- a/cmd/restic/cmd_backup_integration_test.go
++++ b/cmd/restic/cmd_backup_integration_test.go
+@@ -342,6 +342,16 @@ func TestBackupTreeLoadError(t *testing.T) {
+ 	err := testRunBackupAssumeFailure(t, filepath.Dir(env.testdata), []string{filepath.Base(env.testdata)}, opts, env.gopts)
+ 	rtest.Assert(t, err != nil, "backup should have reported an error for the subdirectory")
+ 	testRunCheck(t, env.gopts)
++	// That backup named what it could not read in a file at the top of its
++	// snapshot, so no later backup makes the same top tree again: once its
++	// pack is lost, that snapshot can only be forgotten.
++	var withErrors []string
++	for _, id := range testListSnapshots(t, env.gopts, 3) {
++		if testLoadSnapshot(t, env.gopts, id).Summary.Errors > 0 {
++			withErrors = append(withErrors, id.String())
++		}
++	}
++	rtest.Equals(t, 1, len(withErrors))
+ 
+ 	// remove all tree packs
+ 	removePacksExcept(env.gopts, t, restic.NewIDSet(), true)
+@@ -351,7 +361,13 @@ func TestBackupTreeLoadError(t *testing.T) {
+ 	// second backup should report an error but "heal" this situation
+ 	err = testRunBackupAssumeFailure(t, filepath.Dir(env.testdata), []string{filepath.Base(env.testdata)}, opts, env.gopts)
+ 	rtest.Assert(t, err != nil, "backup should have reported an error")
+-	testRunCheck(t, env.gopts)
++	// That backup's top tree has the file too, so it is not the lost top
++	// tree of the complete snapshots: the next complete backup saves it again.
++	testRunBackup(t, filepath.Dir(env.testdata), []string{filepath.Base(env.testdata)}, opts, env.gopts)
++	testRunForget(t, env.gopts, ForgetOptions{}, withErrors...)
++	// Its file is unused until a prune.
++	output, err := testRunCheckOutput(t, env.gopts, false)
++	rtest.Assert(t, err == nil, "check: %v\n%v", err, output)
+ }
+ 
+ var backupExcludeFilenames = []string{
 diff --git a/cmd/restic/cmd_rewrite.go b/cmd/restic/cmd_rewrite.go
-index 976fe4f73..41f7748ca 100644
+index 976fe4f..41f7748 100644
 --- a/cmd/restic/cmd_rewrite.go
 +++ b/cmd/restic/cmd_rewrite.go
 @@ -2,6 +2,7 @@ package main
@@ -139,7 +206,7 @@ index 976fe4f73..41f7748ca 100644
  
  	if filteredTree == *sn.Tree && newMetadata == nil && matchingSummary {
 diff --git a/internal/archiver/archiver.go b/internal/archiver/archiver.go
-index eddb84f78..f6d6147c1 100644
+index eddb84f..e31788b 100644
 --- a/internal/archiver/archiver.go
 +++ b/internal/archiver/archiver.go
 @@ -54,9 +54,31 @@ type Summary struct {
@@ -174,7 +241,16 @@ index eddb84f78..f6d6147c1 100644
  // Add adds other to the current ItemStats.
  func (s *ItemStats) Add(other ItemStats) {
  	s.DataBlobs += other.DataBlobs
-@@ -207,6 +229,15 @@ func (arch *Archiver) error(item string, err error) error {
+@@ -100,6 +122,8 @@ type Archiver struct {
+ 	treeSaver *treeSaver
+ 	mu        sync.Mutex
+ 	summary   *Summary
++	// rootExtra adds the file naming unread items to the root tree.
++	rootExtra rootExtraFunc
+ 
+ 	// Error is called for all errors that occur during backup.
+ 	Error ErrorFunc
+@@ -207,6 +231,15 @@ func (arch *Archiver) error(item string, err error) error {
  	if err != errf {
  		debug.Log("item %v: error was filtered by handler, before: %q, after: %v", item, err, errf)
  	}
@@ -190,7 +266,23 @@ index eddb84f78..f6d6147c1 100644
  	return errf
  }
  
-@@ -836,6 +867,11 @@ type SnapshotOptions struct {
+@@ -755,7 +788,14 @@ func (arch *Archiver) saveTree(ctx context.Context, snPath string, atree *tree,
+ 		nodes = append(nodes, fn)
+ 	}
+ 
+-	fn := arch.treeSaver.Save(ctx, snPath, atree.FileInfoPath, node, nodes, complete)
++	// What the backup could not read goes in a file at the top of the
++	// snapshot, not in its summary: the summary is read whenever snapshots
++	// are listed, the list only when someone looks for what it lacks.
++	var extra rootExtraFunc
++	if snPath == "/" {
++		extra = arch.rootExtra
++	}
++	fn := arch.treeSaver.saveWithExtra(ctx, snPath, atree.FileInfoPath, node, nodes, complete, extra)
+ 	return fn, len(nodes), nil
+ }
+ 
+@@ -836,6 +876,11 @@ type SnapshotOptions struct {
  	ProgramVersion string
  	// SkipIfUnchanged omits the snapshot creation if it is identical to the parent snapshot.
  	SkipIfUnchanged bool
@@ -202,7 +294,7 @@ index eddb84f78..f6d6147c1 100644
  }
  
  // loadParentTree loads a tree referenced by snapshot id. If id is null, nil is returned.
-@@ -882,6 +918,10 @@ func (arch *Archiver) stopWorkers() {
+@@ -882,7 +927,13 @@ func (arch *Archiver) stopWorkers() {
  func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts SnapshotOptions) (*data.Snapshot, restic.ID, *Summary, error) {
  	arch.summary = &Summary{
  		BackupStart: opts.BackupStart,
@@ -211,23 +303,25 @@ index eddb84f78..f6d6147c1 100644
 +	for _, item := range opts.SourceErrorItems {
 +		arch.summary.addErrorItem(item)
  	}
++	arch.rootExtra = arch.notReadFile(opts.Time)
++	defer func() { arch.rootExtra = nil }()
  
  	cleanTargets, err := resolveRelativeTargets(arch.FS, targets)
-@@ -978,6 +1018,8 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
+ 	if err != nil {
+@@ -978,6 +1029,7 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
  		DataAddedPacked:     arch.summary.ItemStats.DataSizeInRepo + arch.summary.ItemStats.TreeSizeInRepo,
  		TotalFilesProcessed: arch.summary.Files.New + arch.summary.Files.Changed + arch.summary.Files.Unchanged,
  		TotalBytesProcessed: arch.summary.ProcessedBytes,
 +		Errors:              arch.summary.Errors,
-+		ErrorItems:          arch.summary.ErrorItems,
  	}
  
  	id, err := data.SaveSnapshot(ctx, arch.Repo, sn)
 diff --git a/internal/archiver/archiver_errors_test.go b/internal/archiver/archiver_errors_test.go
 new file mode 100644
-index 000000000..b49495e93
+index 0000000..43b19b1
 --- /dev/null
 +++ b/internal/archiver/archiver_errors_test.go
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,181 @@
 +package archiver
 +
 +import (
@@ -242,6 +336,7 @@ index 000000000..b49495e93
 +
 +	"github.com/restic/restic/internal/data"
 +	"github.com/restic/restic/internal/fs"
++	"github.com/restic/restic/internal/restic"
 +	rtest "github.com/restic/restic/internal/test"
 +)
 +
@@ -298,11 +393,14 @@ index 000000000..b49495e93
 +			rtest.Equals(t, test.want, stored.Summary.Errors, "errors in the saved snapshot")
 +
 +			// The items of those errors, the sources first: the files that
-+			// could not be read, and only those.
++			// could not be read, and only those, in a file at the top of
++			// the snapshot; the summary keeps only their number.
 +			wantItems := append(append([]string(nil), test.sourceErrors...), reported...)
-+			rtest.Equals(t, len(wantItems), len(stored.Summary.ErrorItems), "error items in the saved snapshot")
++			items, found := readErrorItemsFile(t, repo, *stored.Tree)
++			rtest.Equals(t, test.want > 0, found, "a file naming the items")
++			rtest.Equals(t, len(wantItems), len(items), "error items in the saved snapshot")
 +			for i, item := range wantItems {
-+				rtest.Equals(t, item, stored.Summary.ErrorItems[i], "error item")
++				rtest.Equals(t, item, items[i], "error item")
 +			}
 +			for _, item := range reported {
 +				rtest.Assert(t, filepath.Base(item) == "unreadable", "%v named, but it was read", item)
@@ -310,7 +408,7 @@ index 000000000..b49495e93
 +			text, err := json.Marshal(stored.Summary)
 +			rtest.OK(t, err)
 +			rtest.Equals(t, test.want > 0, strings.Contains(string(text), `"errors":`), "errors in the snapshot's JSON: "+string(text))
-+			rtest.Equals(t, test.want > 0, strings.Contains(string(text), `"error_items":`), "error items in the snapshot's JSON: "+string(text))
++			rtest.Assert(t, !strings.Contains(string(text), `"error_items":`), "error items in the snapshot's JSON: "+string(text))
 +		})
 +	}
 +}
@@ -329,11 +427,394 @@ index 000000000..b49495e93
 +	rtest.Equals(t, 5002, len(s.ErrorItems))
 +	rtest.Equals(t, "/f0", s.ErrorItems[2])
 +}
++
++// readErrorItemsFile reads the items named in the file at the top of the
++// tree root, and whether there is one.
++func readErrorItemsFile(t *testing.T, repo restic.Loader, root restic.ID) ([]string, bool) {
++	t.Helper()
++	tree, err := data.LoadTree(context.TODO(), repo, root)
++	rtest.OK(t, err)
++	node, err := data.NewTreeFinder(tree).Find(ErrorItemsFileName)
++	rtest.OK(t, err)
++	if node == nil {
++		return nil, false
++	}
++	rtest.Equals(t, data.NodeTypeFile, node.Type)
++	var text []byte
++	for _, id := range node.Content {
++		blob, err := repo.LoadBlob(context.TODO(), restic.DataBlob, id, nil)
++		rtest.OK(t, err)
++		text = append(text, blob...)
++	}
++	rtest.Equals(t, uint64(len(text)), node.Size)
++	rtest.Assert(t, strings.HasPrefix(string(text), "# Written by Backspace"), "the file says what it is: %q", text)
++	return ParseErrorItems(text), true
++}
++
++// Names that can't be written as they are on one line read back the same,
++// and the file holds more than one blob's worth.
++func TestErrorItemsFileText(t *testing.T) {
++	items := []string{"/a", "/two\nlines", "/line\nbreak", "\"quoted", "#hash", "/x\r"}
++	for i := 0; i < 20000; i++ {
++		items = append(items, fmt.Sprintf("/C/Users/someone/Documents/a rather long folder name/file %06d.docx", i))
++	}
++	text := errorItemsText(items)
++	rtest.Assert(t, len(text) > errorItemsChunk, "more than one blob: %d", len(text))
++	rtest.Equals(t, items, ParseErrorItems(text))
++}
++
++// A snapshot's file is kept, and a backed up file of that name at the top
++// is kept rather than replaced.
++func TestErrorItemsFileInTheTree(t *testing.T) {
++	tempdir, repo := prepareTempdirRepoSrc(t, TestDir{"unreadable": TestFile{Content: "x"}, "z": TestFile{Content: "z"}, "A": TestFile{Content: "A"}})
++	back := rtest.Chdir(t, tempdir)
++	defer back()
++	arch := New(repo, unreadableFS{fs.Track{FS: fs.Local{}}}, Options{})
++	arch.Error = func(string, error) error { return nil }
++	_, id, _, err := arch.Snapshot(context.TODO(), []string{"unreadable", "z", "A"}, SnapshotOptions{Time: time.Now()})
++	rtest.OK(t, err)
++	stored, err := data.LoadSnapshot(context.TODO(), repo, id)
++	rtest.OK(t, err)
++	tree, err := data.LoadTree(context.TODO(), repo, *stored.Tree)
++	rtest.OK(t, err)
++	var names []string
++	for item := range tree {
++		rtest.OK(t, item.Error)
++		names = append(names, item.Node.Name)
++	}
++	// In name order, beside what was backed up (the unreadable file is left out).
++	rtest.Equals(t, []string{ErrorItemsFileName, "A", "z"}, names)
++	items, found := readErrorItemsFile(t, repo, *stored.Tree)
++	rtest.Assert(t, found, "no file")
++	rtest.Equals(t, 1, len(items))
++}
++
++func TestErrorItemsFileKeepsABackedUpFileOfItsName(t *testing.T) {
++	tempdir, repo := prepareTempdirRepoSrc(t, TestDir{"unreadable": TestFile{Content: "x"}, ErrorItemsFileName: TestFile{Content: "mine"}})
++	back := rtest.Chdir(t, tempdir)
++	defer back()
++	arch := New(repo, unreadableFS{fs.Track{FS: fs.Local{}}}, Options{})
++	arch.Error = func(string, error) error { return nil }
++	_, id, _, err := arch.Snapshot(context.TODO(), []string{"unreadable", ErrorItemsFileName}, SnapshotOptions{Time: time.Now()})
++	rtest.OK(t, err)
++	stored, err := data.LoadSnapshot(context.TODO(), repo, id)
++	rtest.OK(t, err)
++	rtest.Equals(t, uint(1), stored.Summary.Errors)
++	// The backed up file is kept as it was; the list is not added.
++	TestEnsureSnapshot(t, repo, id, TestDir{ErrorItemsFileName: TestFile{Content: "mine"}})
++}
+diff --git a/internal/archiver/archiver_test.go b/internal/archiver/archiver_test.go
+index 7111688..2fcfd53 100644
+--- a/internal/archiver/archiver_test.go
++++ b/internal/archiver/archiver_test.go
+@@ -1499,6 +1499,18 @@ func TestArchiverSnapshot(t *testing.T) {
+ 			if want == nil {
+ 				want = test.src
+ 			}
++			// An error the handler let pass is named in a file at the top.
++			stored, err := data.LoadSnapshot(context.TODO(), repo, snapshotID)
++			rtest.OK(t, err)
++			if stored.Summary != nil && stored.Summary.Errors > 0 {
++				items, found := readErrorItemsFile(t, repo, *stored.Tree)
++				rtest.Assert(t, found, "no %v for %d errors", ErrorItemsFileName, stored.Summary.Errors)
++				withFile := TestDir{ErrorItemsFileName: TestFile{Content: string(errorItemsText(items))}}
++				for name, item := range want {
++					withFile[name] = item
++				}
++				want = withFile
++			}
+ 			TestEnsureSnapshot(t, repo, snapshotID, want)
+ 
+ 			checker.TestCheckRepo(t, repo)
+@@ -1723,6 +1735,18 @@ func TestArchiverSnapshotSelect(t *testing.T) {
+ 			if want == nil {
+ 				want = test.src
+ 			}
++			// An error the handler let pass is named in a file at the top.
++			stored, err := data.LoadSnapshot(context.TODO(), repo, snapshotID)
++			rtest.OK(t, err)
++			if stored.Summary != nil && stored.Summary.Errors > 0 {
++				items, found := readErrorItemsFile(t, repo, *stored.Tree)
++				rtest.Assert(t, found, "no %v for %d errors", ErrorItemsFileName, stored.Summary.Errors)
++				withFile := TestDir{ErrorItemsFileName: TestFile{Content: string(errorItemsText(items))}}
++				for name, item := range want {
++					withFile[name] = item
++				}
++				want = withFile
++			}
+ 			TestEnsureSnapshot(t, repo, snapshotID, want)
+ 
+ 			checker.TestCheckRepo(t, repo)
+@@ -2193,6 +2217,18 @@ func TestArchiverErrorReporting(t *testing.T) {
+ 			if want == nil {
+ 				want = test.src
+ 			}
++			// An error the handler let pass is named in a file at the top.
++			stored, err := data.LoadSnapshot(context.TODO(), repo, snapshotID)
++			rtest.OK(t, err)
++			if stored.Summary != nil && stored.Summary.Errors > 0 {
++				items, found := readErrorItemsFile(t, repo, *stored.Tree)
++				rtest.Assert(t, found, "no %v for %d errors", ErrorItemsFileName, stored.Summary.Errors)
++				withFile := TestDir{ErrorItemsFileName: TestFile{Content: string(errorItemsText(items))}}
++				for name, item := range want {
++					withFile[name] = item
++				}
++				want = withFile
++			}
+ 			TestEnsureSnapshot(t, repo, snapshotID, want)
+ 
+ 			checker.TestCheckRepo(t, repo)
+diff --git a/internal/archiver/error_items.go b/internal/archiver/error_items.go
+new file mode 100644
+index 0000000..6645743
+--- /dev/null
++++ b/internal/archiver/error_items.go
+@@ -0,0 +1,121 @@
++package archiver
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"strings"
++	"time"
++
++	"github.com/restic/restic/internal/data"
++	"github.com/restic/restic/internal/restic"
++)
++
++// ErrorItemsFileName is the file at the top of a snapshot that names the
++// items its backup could not read, one per line. Only a snapshot whose backup
++// could not read something has it. The snapshot's summary keeps only their
++// number ("errors"): it is read whenever snapshots are listed, the list only
++// when someone looks for what a snapshot lacks.
++const ErrorItemsFileName = ".backspace-not-read.txt"
++
++// errorItemsHeader opens the file: it is not one of the backed up files.
++const errorItemsHeader = "# Written by Backspace: the files and folders this backup could not read.\n" +
++	"# This is not one of your files. You can ignore it, or delete it after a restore.\n" +
++	"# One per line; a name with a line break, or starting with \" or #, is written as a JSON string.\n"
++
++// errorItemsChunk is the size of the blobs the file is saved in.
++const errorItemsChunk = 1 << 20
++
++// errorItemsText is the file's contents.
++func errorItemsText(items []string) []byte {
++	var buf bytes.Buffer
++	buf.WriteString(errorItemsHeader)
++	for _, item := range items {
++		if strings.ContainsAny(item, "\r\n") || strings.HasPrefix(item, "\"") || strings.HasPrefix(item, "#") {
++			quoted, _ := json.Marshal(item)
++			buf.Write(quoted)
++		} else {
++			buf.WriteString(item)
++		}
++		buf.WriteByte('\n')
++	}
++	return buf.Bytes()
++}
++
++// ParseErrorItems reads the items back from the file's contents.
++func ParseErrorItems(text []byte) []string {
++	var items []string
++	for _, line := range strings.Split(string(text), "\n") {
++		line = strings.TrimSuffix(line, "\r")
++		if line == "" || strings.HasPrefix(line, "#") {
++			continue
++		}
++		if strings.HasPrefix(line, "\"") {
++			var item string
++			if json.Unmarshal([]byte(line), &item) == nil {
++				items = append(items, item)
++				continue
++			}
++		}
++		items = append(items, line)
++	}
++	return items
++}
++
++// errorItemsNode saves the file naming items and returns its node, for the
++// snapshot's root tree. On Windows a restore marks it hidden.
++func errorItemsNode(ctx context.Context, uploader restic.BlobSaverAsync, items []string, when time.Time) (*data.Node, ItemStats, error) {
++	var stats ItemStats
++	text := errorItemsText(items)
++	node := &data.Node{
++		Name:    ErrorItemsFileName,
++		Type:    data.NodeTypeFile,
++		Mode:    0o644,
++		ModTime: when, AccessTime: when, ChangeTime: when,
++		Size:    uint64(len(text)),
++		Content: restic.IDs{},
++		GenericAttributes: map[data.GenericAttributeType]json.RawMessage{
++			// FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_ARCHIVE; ignored elsewhere.
++			data.TypeFileAttributes: json.RawMessage("34"),
++		},
++	}
++	for start := 0; start < len(text); start += errorItemsChunk {
++		end := min(start+errorItemsChunk, len(text))
++		done := make(chan error, 1)
++		uploader.SaveBlobAsync(ctx, restic.DataBlob, text[start:end], restic.ID{}, false, func(id restic.ID, known bool, sizeInRepo int, err error) {
++			if err == nil {
++				node.Content = append(node.Content, id)
++				if !known {
++					stats.DataBlobs++
++					stats.DataSize += uint64(end - start)
++					stats.DataSizeInRepo += uint64(sizeInRepo)
++				}
++			}
++			done <- err
++		})
++		select {
++		case err := <-done:
++			if err != nil {
++				return nil, stats, err
++			}
++		case <-ctx.Done():
++			return nil, stats, ctx.Err()
++		}
++	}
++	return node, stats, nil
++}
++
++// notReadFile gives the file naming what the backup could not read, or nil
++// when it read everything. The root tree's saver calls it once every other
++// item has been saved or given up, so the list is complete.
++func (arch *Archiver) notReadFile(when time.Time) rootExtraFunc {
++	return func(ctx context.Context, uploader restic.BlobSaverAsync) (*data.Node, ItemStats, error) {
++		arch.mu.Lock()
++		items := append([]string(nil), arch.summary.ErrorItems...)
++		arch.mu.Unlock()
++		if len(items) == 0 {
++			return nil, ItemStats{}, nil
++		}
++		return errorItemsNode(ctx, uploader, items, when)
++	}
++}
+diff --git a/internal/archiver/tree_saver.go b/internal/archiver/tree_saver.go
+index 8b38b5e..3e41999 100644
+--- a/internal/archiver/tree_saver.go
++++ b/internal/archiver/tree_saver.go
+@@ -42,8 +42,18 @@ func (s *treeSaver) TriggerShutdown() {
+ 	close(s.ch)
+ }
+ 
++// rootExtraFunc gives a node to add to the snapshot's root tree once all its
++// other nodes are known, or nil for none.
++type rootExtraFunc func(ctx context.Context, uploader restic.BlobSaverAsync) (*data.Node, ItemStats, error)
++
+ // Save stores the dir d and returns the data once it has been completed.
+ func (s *treeSaver) Save(ctx context.Context, snPath string, target string, node *data.Node, nodes []futureNode, complete fileCompleteFunc) futureNode {
++	return s.saveWithExtra(ctx, snPath, target, node, nodes, complete, nil)
++}
++
++// saveWithExtra is Save, adding extra's node in name order once the other
++// nodes are known; a node of the same name already there is kept instead.
++func (s *treeSaver) saveWithExtra(ctx context.Context, snPath string, target string, node *data.Node, nodes []futureNode, complete fileCompleteFunc, extra rootExtraFunc) futureNode {
+ 	fn, ch := newFutureNode()
+ 	job := saveTreeJob{
+ 		snPath:   snPath,
+@@ -52,6 +62,7 @@ func (s *treeSaver) Save(ctx context.Context, snPath string, target string, node
+ 		nodes:    nodes,
+ 		ch:       ch,
+ 		complete: complete,
++		extra:    extra,
+ 	}
+ 	select {
+ 	case s.ch <- job:
+@@ -70,6 +81,7 @@ type saveTreeJob struct {
+ 	nodes    []futureNode
+ 	ch       chan<- futureNodeResult
+ 	complete fileCompleteFunc
++	extra    rootExtraFunc
+ }
+ 
+ // save stores the nodes as a tree in the repo.
+@@ -82,6 +94,27 @@ func (s *treeSaver) save(ctx context.Context, job *saveTreeJob) (*data.Node, Ite
+ 
+ 	builder := data.NewTreeJSONBuilder()
+ 	var lastNode *data.Node
++	add := func(n *data.Node, target string) error {
++		err := builder.AddNode(n)
++		if err != nil && errors.Is(err, data.ErrTreeNotOrdered) && lastNode != nil && n.Equals(*lastNode) {
++			debug.Log("insert %v failed: %v", n.Name, err)
++			// ignore error if an _identical_ node already exists, but nevertheless issue a warning
++			_ = s.errFn(target, err)
++			err = nil
++		}
++		if err != nil {
++			debug.Log("insert %v failed: %v", n.Name, err)
++			return err
++		}
++		lastNode = n
++		return nil
++	}
++	// With extra, the nodes are held until extra's node is known.
++	type heldNode struct {
++		node   *data.Node
++		target string
++	}
++	var held []heldNode
+ 
+ 	for i, fn := range nodes {
+ 		// fn is a copy, so clear the original value explicitly
+@@ -110,18 +143,43 @@ func (s *treeSaver) save(ctx context.Context, job *saveTreeJob) (*data.Node, Ite
+ 			continue
+ 		}
+ 
+-		err := builder.AddNode(fnr.node)
+-		if err != nil && errors.Is(err, data.ErrTreeNotOrdered) && lastNode != nil && fnr.node.Equals(*lastNode) {
+-			debug.Log("insert %v failed: %v", fnr.node.Name, err)
+-			// ignore error if an _identical_ node already exists, but nevertheless issue a warning
+-			_ = s.errFn(fnr.target, err)
+-			err = nil
++		if job.extra != nil {
++			held = append(held, heldNode{fnr.node, fnr.target})
++			continue
++		}
++		if err := add(fnr.node, fnr.target); err != nil {
++			return nil, stats, err
+ 		}
++	}
++
++	if job.extra != nil {
++		extra, extraStats, err := job.extra(ctx, s.uploader)
+ 		if err != nil {
+-			debug.Log("insert %v failed: %v", fnr.node.Name, err)
+ 			return nil, stats, err
+ 		}
+-		lastNode = fnr.node
++		stats.Add(extraStats)
++		for _, h := range held {
++			if extra != nil && h.node.Name == extra.Name {
++				// A backed up item of that name is kept.
++				extra = nil
++			}
++		}
++		for _, h := range held {
++			if extra != nil && h.node.Name > extra.Name {
++				if err := add(extra, ""); err != nil {
++					return nil, stats, err
++				}
++				extra = nil
++			}
++			if err := add(h.node, h.target); err != nil {
++				return nil, stats, err
++			}
++		}
++		if extra != nil {
++			if err := add(extra, ""); err != nil {
++				return nil, stats, err
++			}
++		}
+ 	}
+ 
+ 	buf, err := builder.Finalize()
 diff --git a/internal/data/snapshot.go b/internal/data/snapshot.go
-index c47d52f8e..af2fdbec0 100644
+index c47d52f..8a00aa8 100644
 --- a/internal/data/snapshot.go
 +++ b/internal/data/snapshot.go
-@@ -49,6 +49,14 @@ type SnapshotSummary struct {
+@@ -49,6 +49,16 @@ type SnapshotSummary struct {
  	DataAddedPacked     uint64 `json:"data_added_packed"`
  	TotalFilesProcessed uint   `json:"total_files_processed"`
  	TotalBytesProcessed uint64 `json:"total_bytes_processed"`
@@ -342,8 +823,10 @@ index c47d52f8e..af2fdbec0 100644
 +	// read completely: missing from the snapshot, or saved without some of
 +	// their data or metadata. Zero when the backup read everything.
 +	Errors uint `json:"errors,omitempty"`
-+	// ErrorItems names those files and folders, each once, as the backup
-+	// read them: the first 1000.
++	// ErrorItems named those files and folders in snapshots made by
++	// earlier Backspace builds (up to 0.19.1-backspace.19). It is kept so that rewriting or copying
++	// such a snapshot keeps it; a new snapshot names them in the file
++	// archiver.ErrorItemsFileName at its top instead.
 +	ErrorItems []string `json:"error_items,omitempty"`
  }
  
