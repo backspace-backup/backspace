@@ -1,4 +1,8 @@
-## What's new in 1.21.3
+## What's new in 1.21.4
+
+- **A restore check, and Restore files, work again on a backup that could not read thousands of files.** Since 1.14.0 each revision names the items its backup could not read. On a computer where several thousand were not read (Windows' container images, for example), the restore check failed with "The restore process returned an unexpectedly large output line", and Restore files and the mounted drive could not show that revision's files. They now read it whatever the number.
+
+### From 1.21.3
 
 - **Two backups to the same destination can no longer wait for each other for good.** When one had finished backing up and was about to clean up, the other could wait for it as "earlier in Backups" while it waited for the other to go first. Seen in the tests on macOS; it could happen on any system with backups at once.
 

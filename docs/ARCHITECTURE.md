@@ -81,7 +81,8 @@ listings, the mounted drive's reads and every restore
   without some files restic could not read (a warning); 10 no repository;
   11 locked: one `restic unlock` (stale locks only, never `--remove-all`) and
   one retry; 12 wrong password (final, in restic's words); 130 stopped.
-- A line over 128 KiB is cut, and the error text a summary keeps is bounded
+- A line over 128 KiB is cut (64 MiB for `restic snapshots`, whose snapshots
+  name every item their backup could not read), and the error text a summary keeps is bounded
   (1,000 characters). The transcript gets `[restic] <time>\t<level>\t<message>`
   lines: each command line (the password is never on it), restic's messages,
   how it ended.
@@ -1420,7 +1421,9 @@ only those files has no vault, and the first save asks for a password.
   backups produce GB of output over multi-day runs, and a buffered read would
   blow the heap before the first checkpoint. `ResticRunner` and
   `StreamingRestoreProcess` read it a line at a time, cutting lines over
-  128 KiB, and keep only a bounded summary.
+  128 KiB, and keep only a bounded summary. A snapshot listing (`restic ls`)
+  accepts 64 MiB: its first line is the snapshot, which names every item its
+  backup could not read, thousands of paths for a whole drive (U421, E87).
 - No daemon (U175): the window, `--run` and the service's worker run restic
   themselves (`ResticRunner`, `StreamingRestoreProcess`), and nothing of the
   engine runs between operations. `DirectBackupTests.Backups_with_their_cleanup_run_restic_alone_and_remember_their_snapshot`

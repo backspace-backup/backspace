@@ -403,7 +403,7 @@ public sealed partial class ResticEngine : IBackupEngine
         var listing = new SnapshotTreeListing(folder, snapshot.SnapshotId);
         var result = await StreamingRestoreProcess.RunAsync(ResticRunner.StartInfo(new ResticCommand(snapshot.Restic, snapshot.Repository,
                 ["ls", "--json", "--no-lock"], ["--", snapshot.SnapshotId, folder])), listing.Accept, ct,
-            operationName: "folder listing", includeStandardOutput: false).ConfigureAwait(false);
+            operationName: "folder listing", includeStandardOutput: false, maximumLine: StreamingRestoreProcess.SnapshotListingLineCharacters).ConfigureAwait(false);
         if (result.Cancelled) throw new OperationCanceledException(ct);
         // Not there, not a folder, or not read completely: the mounted drive
         // says "no such folder" rather than showing part of one.
@@ -508,7 +508,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 // the snapshot summary (struct_type=snapshot); every
                 // subsequent line is a node (struct_type=node).
                 var result = await StreamingRestoreProcess.RunAsync(StartInfo(paths, recursive), listing.Accept, token,
-                    operationName: "snapshot listing", includeStandardOutput: false).ConfigureAwait(false);
+                    operationName: "snapshot listing", includeStandardOutput: false, maximumLine: StreamingRestoreProcess.SnapshotListingLineCharacters).ConfigureAwait(false);
                 listing.Flush();
                 if (result.Cancelled) throw new OperationCanceledException(token);
                 if (result.ExitCode != 0 || result.HadErrors || !listing.IsComplete)

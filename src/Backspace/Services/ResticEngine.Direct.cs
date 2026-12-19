@@ -508,7 +508,7 @@ public sealed partial class ResticEngine
         var start = ResticRunner.StartInfo(new ResticCommand(restic, repository, ["ls", "--json", "--no-lock", "--recursive"], ["--", snapshotId, rootBound]));
         try
         {
-            var result = await StreamingRestoreProcess.RunAsync(start, listing.Accept, ct, operationName: "snapshot listing", includeStandardOutput: false).ConfigureAwait(false);
+            var result = await StreamingRestoreProcess.RunAsync(start, listing.Accept, ct, operationName: "snapshot listing", includeStandardOutput: false, maximumLine: StreamingRestoreProcess.SnapshotListingLineCharacters).ConfigureAwait(false);
             if (result.Cancelled || !listing.IsComplete) return [];
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -891,7 +891,7 @@ public sealed partial class ResticEngine
         (string Id, DateTime When)? found = null;
         string? problem = null;
         var answered = false;
-        var command = new ResticCommand(restic, repository, ["snapshots", "--json", "--no-lock"], [remembered]) { MaximumLine = 4 << 20 };
+        var command = new ResticCommand(restic, repository, ["snapshots", "--json", "--no-lock"], [remembered]) { MaximumLine = 64 << 20 };
         var result = await RunResticAsync(repoId, command, lineSink, ct, onLine: line =>
         {
             if (line.StandardError || line.Json.ValueKind != JsonValueKind.Array) return;

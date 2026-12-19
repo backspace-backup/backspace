@@ -666,7 +666,10 @@ A headless pointer click on Cancel cancels a second run and preserves an
 existing file. A third run uses deliberately damaged content packs in its own
 disposable repository: no staged output may replace either existing target file.
 `StreamingRestoreProcessTests` separately checks bounded memory with 100,000
-synthetic progress messages and rejects oversized output lines. These checks
+synthetic progress messages and rejects oversized output lines, while a
+snapshot listing reads a snapshot naming thousands of unread items (U421).
+`E87_ManyUnreadItems` (Windows) backs up while 1,200 long-named files are held
+open, then lists the revision and runs its restore check. These checks
 do not establish live cloud behavior, a multi-day run or an OS refusing to kill
 a process.
 
