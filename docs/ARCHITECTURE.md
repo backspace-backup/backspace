@@ -1019,7 +1019,11 @@ only those files has no vault, and the first save asks for a password.
    start of a run, `IntendDestinations` holds one `#intent#N` gate per
    destination, with the rank, until the part there takes its slot
    (`Arrived`) or the run ends; a later-ranked backup also lets those go first,
-   for `IntentPatience` (90 s) from its own arrival. `SchedulePlan.From` lists
+   for `IntentPatience` (90 s) from its own arrival. A backup that holds the
+   destination's `#exclusive` gate (at its cleanup, letting waiting backups
+   go first) is never waited for as an earlier one, and a part that took its
+   slot at the first try gives its `#waiting#N` mark back at once (E64 on
+   GitHub's Mac: both backups waited for each other). `SchedulePlan.From` lists
    backups in the same order, so plans due together also start in it. Never
    forever (U283): a cleanup or check takes the
    destination's `#check-first` gate as soon as it holds the destination's

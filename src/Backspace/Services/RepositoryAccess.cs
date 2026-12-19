@@ -269,7 +269,12 @@ internal sealed class RepositoryAccess : IDisposable
             }
             return false;
         }
-        if (TryShared()) return;
+        // Arrived behind a check that had just finished: TryShared marked this
+        // backup waiting, and the mark must not outlive the wait (E64 on
+        // GitHub's Mac: a backup at its cleanup still marked waiting, earlier
+        // in Backups, so the next backup waited for it while it waited for that
+        // one to go first).
+        if (TryShared()) { UnmarkWaiting(); return; }
         // Backups first (U267): while this one waits, no cleanup or check
         // starts here, and a running check gives way.
         if (!behindCheck) MarkWaiting();
@@ -351,10 +356,33 @@ internal sealed class RepositoryAccess : IDisposable
                 if (TryTake(probe)) { probe.Dispose(); continue; }
                 var who = CrossProcessGate.Holders.Read(name);
                 if (who == _holder) continue;
-                if (CrossProcessGate.Holders.ReadRank(name) is { } rank && rank < _rank) return who ?? "another backup";
+                if (CrossProcessGate.Holders.ReadRank(name) is { } rank && rank < _rank)
+                {
+                    // That backup already holds the destination for its cleanup
+                    // and checks, and lets waiting backups go first: it is not on
+                    // its way here, and waiting for it would leave both waiting
+                    // for each other (E64 on GitHub's Mac, 12 and 19 December 2026).
+                    if (who is not null && HoldsExclusive(who))
+                    {
+                        AppLogger.For<RepositoryAccess>().Warning("{Holder} does not wait for {Earlier}: its mark {Gate} is still taken while it holds «{Destination}» for cleanup and checks",
+                            _holder, who, name[(name.IndexOf('#') is var at and >= 0 ? at : 0)..], _destination);
+                        continue;
+                    }
+                    return who ?? "another backup";
+                }
             }
         }
         return null;
+    }
+
+    /// <summary>Whether <paramref name="backup"/> holds this destination's
+    /// cleanup-and-checks gate (taken before it waits for the destination alone).</summary>
+    private bool HoldsExclusive(string backup)
+    {
+        var name = ExclusiveName(_gate);
+        var probe = new CrossProcessGate(name);
+        if (TryTake(probe)) { probe.Dispose(); return false; }
+        return CrossProcessGate.Holders.Read(name) == backup;
     }
 
     private async Task TakeExclusiveAsync(bool cleanup, CancellationToken ct)

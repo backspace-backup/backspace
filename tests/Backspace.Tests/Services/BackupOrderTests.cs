@@ -140,4 +140,32 @@ public sealed class BackupOrderTests
         using (c.Enter()) RepositoryAccess.SetupDone();
         using var dToo = await d.WaitAsync(Patience);
     }
+
+    /// <summary>E64 on GitHub's Mac (12 and 19 December 2026): local_c had
+    /// backed up and waited to clean up, letting waiting backups go first,
+    /// while still marked waiting (a mark left from arriving just as another
+    /// probe looked at the check-first gate). local_d, later in Backups, then
+    /// waited for local_c: both waited for each other for good. A backup that
+    /// holds the destination for its cleanup is never waited for as an earlier
+    /// one, so local_d backs up first and local_c's cleanup follows.</summary>
+    [Fact]
+    public async Task A_backup_at_its_cleanup_is_never_waited_for_as_an_earlier_one()
+    {
+        var gate = Gate();
+        using var c = await Take(gate, "local_c", 0);
+        // The mark local_c was left holding, as on the Mac.
+        typeof(RepositoryAccess).GetMethod("MarkWaiting", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(c, null);
+        var reasons = new ConcurrentQueue<string>();
+        var d = Take(gate, "local_d", 1, reasons);
+        await Settle();
+        Assert.False(d.IsCompleted); // local_c is backing up: one per destination
+        Task cleanup;
+        using (c.Enter()) cleanup = RepositoryAccess.ExclusiveAsync(CancellationToken.None);
+        var dHas = await d.WaitAsync(Patience);
+        await Settle();
+        Assert.False(cleanup.IsCompleted); // local_d backs up first
+        dHas.Dispose();
+        await cleanup.WaitAsync(Patience);
+        Assert.Contains(reasons, r => r.Contains("waiting for local_c, earlier in Backups", StringComparison.Ordinal));
+    }
 }
