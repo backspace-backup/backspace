@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
+using Backspace.Localization;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.Tests.TestHelpers;
@@ -157,6 +158,22 @@ public sealed class E77_EarlierComputerKept : BackupE2EBase
         var offered = await EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow, p => Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, p));
         Assert.DoesNotContain(offered, f => f.Path == oldDocs);
         ctx.Report.RecordNote("Restore files after the date", "OLD-PC's Docs is offered while one of its backups is left, and no longer offered once the keep settings have removed them all, though the take-over record still names it.");
+        // U367 (owner, 19 December 2026, "How?"): a destination out of reach
+        // (here its drive disconnected) cannot say whether anything is left,
+        // so the folder stays offered; picking it then shows why it cannot be read.
+        var repository = destination.PathOrSubpath;
+        var unplugged = repository + "-unplugged";
+        Directory.Move(repository, unplugged);
+        try
+        {
+            Assert.Null(await Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, oldDocs));
+            Assert.Contains(await EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow, p => Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, p)), f => f.Path == oldDocs);
+            var unreadable = await Assert.ThrowsAnyAsync<Exception>(() => Revisions(oldDocs));
+            ctx.Report.RecordNote("Destination out of reach", "With the destination's drive disconnected, OLD-PC's Docs is still offered (whether a backup is left cannot be known). Picking it, the next step says: "
+                + Tr.Format("Code_Restore_SomethingWentWrongWhileReading", Tr.Shown(unreadable.Message)));
+        }
+        finally { Directory.Move(unplugged, repository); }
+        Assert.DoesNotContain(await EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow, p => Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, p)), f => f.Path == oldDocs);
         Assert.Single(await Revisions(newDocs));
         Assert.Empty(await Revisions(music));
         Assert.Contains(lines, l => l.Contains("is no longer in this backup: removing its 1 backups here.", StringComparison.Ordinal) && l.Contains("Music", StringComparison.Ordinal));
