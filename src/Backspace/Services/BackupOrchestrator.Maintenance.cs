@@ -30,7 +30,9 @@ public sealed partial class BackupOrchestrator
     public async Task<RunRecord> RunPruneAsync(Backup backup, CancellationToken ct)
     {
         LineOwner.Value = backup.Id;
-        return await RunStandaloneMaintenanceAsync(backup, RunKind.Prune, check: null, ct).ConfigureAwait(false);
+        var record = await RunStandaloneMaintenanceAsync(backup, RunKind.Prune, check: null, ct).ConfigureAwait(false);
+        await SendMaintenanceAlertAsync(backup, record, "Cleanup").ConfigureAwait(false);
+        return record;
     }
 
     /// <summary>Every check of the backup, one after another, in run order
@@ -125,7 +127,9 @@ public sealed partial class BackupOrchestrator
         try
         {
             var record = await RunStandaloneMaintenanceAsync(backup, RunKind.Check, check, ct, onlyTargets).ConfigureAwait(false);
-            await PingChecksAsync(backup, record).ConfigureAwait(false);
+            var ping = PingChecksAsync(backup, record);
+            try { await SendMaintenanceAlertAsync(backup, record, check.Title).ConfigureAwait(false); }
+            finally { await ping.ConfigureAwait(false); }
             return record;
         }
         finally
@@ -601,6 +605,9 @@ public sealed partial class BackupOrchestrator
                 aggregate.NotRecorded = true;
                 return aggregate;
             }
+            // Whether it tells you is kept with it: a check that keeps
+            // failing then tells again only after a quiet while (U422).
+            DecideMaintenanceAlert(aggregate);
             try { _logs.AppendRun(aggregate); }
             catch (Exception ex) { _log.Warning(ex, "Failed to persist {Action} run for {Backup}", action, backup.Name); }
             return aggregate;

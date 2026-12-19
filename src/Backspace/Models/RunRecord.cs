@@ -212,6 +212,13 @@ public sealed class RunRecord
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Backspace.Services.TestRestoreOptions? RestoreOptions { get; set; }
 
+    /// <summary>A check or cleanup whose result was told to you, as chosen
+    /// under Failures and warnings in Settings (U422): one that keeps failing
+    /// tells again only after a quiet while, and one that passes again after
+    /// it says so. Older records have none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Notified { get; set; }
+
     /// <summary>The engine's record of one part: its cleanup could not reach
     /// the destination and waits since then (U414). Not kept.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

@@ -122,30 +122,7 @@ public sealed partial class BackupOrchestrator
         // Click-to-logs: clicking the toast body navigates to the
         // Backups → Activity & logs tab and pre-selects this backup's
         // exact run, even when a newer run finished before the click.
-        var backupIdForToast = backup.Id;
-        Action onClick = () =>
-        {
-            AppNavigator.OpenRun(backupIdForToast, record.Id);
-            try
-            {
-                if (Avalonia.Application.Current is App app)
-                    app.RestoreMainWindow();
-                else if (Avalonia.Application.Current?.ApplicationLifetime
-                    is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime l
-                    && l.MainWindow is { } mw)
-                {
-                    // Bring the main window to the foreground so the
-                    // user actually sees the tab swap. WindowState =
-                    // Normal handles a minimized window; Activate
-                    // pulls it forward.
-                    if (mw.WindowState == Avalonia.Controls.WindowState.Minimized)
-                        mw.WindowState = Avalonia.Controls.WindowState.Normal;
-                    mw.Show();
-                    mw.Activate();
-                }
-            }
-            catch (Exception ex) { _log.Warning(ex, "Click-to-logs handler threw"); }
-        };
+        var onClick = OpenRunOnClick(backup.Id, record.Id);
         // Pick the per-event channel matrix the user configured for
         // this verdict. Warning runs ride the Failure row (they share
         // the "something needs your attention" semantics) — keeps the
@@ -160,6 +137,33 @@ public sealed partial class BackupOrchestrator
             _ => notifications.OnSuccess,
         };
 
+        await TellAsync(backup, record, title, detail, severity, channels, onClick, "backup").ConfigureAwait(false);
+
+        // Stamp the daily-cap clock NOW that we've actually fired the
+        // notifications above. Stash BOTH the timestamp and the status
+        // — the cap is per-(backup, status) so a status TRANSITION
+        // always breaks through, but two failures within 24h of each
+        // other get capped. Bump even when the matrix had every
+        // channel off — the user's intent is "I've been told about
+        // this status today," not "a transport-layer succeeded today."
+        // Suppressed-by-cap branches earlier return without reaching
+        // here, so the timestamp only moves on a real fire attempt.
+        _config.UpdateQuiet(cfg =>
+        {
+            var b = cfg.Backups.FirstOrDefault(x => x.Id == backup.Id);
+            if (b is null) return;
+            b.LastNotificationFiredUtc = now;
+            b.LastNotifiedStatus = record.Status;
+        });
+    }
+
+    /// <summary>The notification, sound and email of one result, through the
+    /// channels chosen for it in Settings.</summary>
+    /// <param name="what">"backup", "check" or "cleanup", for the email
+    /// problem notice: that result is unchanged.</param>
+    private async Task TellAsync(Backup backup, RunRecord record, string title, string detail, NotificationSeverity severity,
+        NotificationChannels channels, Action onClick, string what)
+    {
         // Fire-and-forget the toast: NotifyAsync's "Failure" path
         // shows a topmost alert whose Task completes only when the
         // user dismisses it. Awaiting that pinned RunBackupAsync's
@@ -190,30 +194,127 @@ public sealed partial class BackupOrchestrator
             if (!sent.Succeeded && !sent.Disabled)
             {
                 var delivery = _notify.NotifyAsync("Backspace: email alerts need attention",
-                    sent.Detail + "\nYour backup result is unchanged. Open Settings → Email to fix delivery.",
+                    sent.Detail + $"\nYour {what} result is unchanged. Open Settings → Email to fix delivery.",
                     NotificationSeverity.Warning, () => AppNavigator.Go(NavItem.Settings), null,
                     new NotificationChannels { Toast = true, Sound = false, Email = false });
                 if (_notify.DurableDelivery is not null) await delivery;
             }
         }
-
-        // Stamp the daily-cap clock NOW that we've actually fired the
-        // notifications above. Stash BOTH the timestamp and the status
-        // — the cap is per-(backup, status) so a status TRANSITION
-        // always breaks through, but two failures within 24h of each
-        // other get capped. Bump even when the matrix had every
-        // channel off — the user's intent is "I've been told about
-        // this status today," not "a transport-layer succeeded today."
-        // Suppressed-by-cap branches earlier return without reaching
-        // here, so the timestamp only moves on a real fire attempt.
-        _config.UpdateQuiet(cfg =>
-        {
-            var b = cfg.Backups.FirstOrDefault(x => x.Id == backup.Id);
-            if (b is null) return;
-            b.LastNotificationFiredUtc = now;
-            b.LastNotifiedStatus = record.Status;
-        });
     }
+
+    /// <summary>How long a check or cleanup that keeps failing stays quiet
+    /// after telling you (U422): one after each hourly backup tells about
+    /// once a day; a daily one tells each time.</summary>
+    internal static readonly TimeSpan MaintenanceRepeatQuiet = TimeSpan.FromHours(20);
+
+    /// <summary>A check or cleanup result that needs you: it failed, or it
+    /// warned about something. Not one that merely waited for a destination
+    /// while it passed on the others.</summary>
+    internal static bool MaintenanceNeedsYou(RunRecord run) => run.Status == BackupRunStatus.Failed
+        || run.Status == BackupRunStatus.Warning && (run.Cells.Count == 0 || run.Cells.Any(c => c.Status is BackupRunStatus.Warning or BackupRunStatus.Failed));
+
+    /// <summary>A check or cleanup that ended with a result: not one that
+    /// waited, was stopped by you or Backspace, or had nothing to do.</summary>
+    private static bool MaintenanceHasResult(RunRecord run) => run.EndedUtc is not null && !run.NotRecorded
+        && RunLifecycle.StateOf(run) is RunState.Succeeded or RunState.Warned or RunState.Failed;
+
+    /// <summary>The same check entry, or both cleanups.</summary>
+    private static bool SameMaintenance(RunRecord a, RunRecord b) => a.Kind == b.Kind
+        && (a.Kind != RunKind.Check || string.Equals(a.CheckId, b.CheckId, StringComparison.Ordinal));
+
+    /// <summary>Whether this check or cleanup tells you (U422, owner 19
+    /// December 2026: "Does backspace send notifications about failed checks
+    /// or cleanups like for backups? Seems it should."), from the earlier
+    /// results of the same check: one that needs you tells, then again only
+    /// after <see cref="MaintenanceRepeatQuiet"/> while it keeps failing; the
+    /// first that passes after a failure it told says so.</summary>
+    internal static bool ShouldTellMaintenance(RunRecord run, IEnumerable<RunRecord> history, DateTime nowUtc)
+    {
+        if (run.Kind is not (RunKind.Check or RunKind.Prune) || !MaintenanceHasResult(run)) return false;
+        var earlier = history
+            .Where(r => r.Id != run.Id && SameMaintenance(r, run) && MaintenanceHasResult(r) && r.EndedUtc <= run.EndedUtc)
+            .OrderByDescending(r => r.EndedUtc).ToList();
+        var failing = earlier.TakeWhile(MaintenanceNeedsYou).ToList();
+        if (!MaintenanceNeedsYou(run)) return failing.Any(r => r.Notified);
+        if (failing.Count == 0) return true;
+        return !failing.Any(r => r.Notified && r.EndedUtc > nowUtc - MaintenanceRepeatQuiet);
+    }
+
+    /// <summary>Marks a check or cleanup that is to tell you, before it is
+    /// saved; <see cref="SendMaintenanceAlertAsync"/> tells once it is.</summary>
+    private void DecideMaintenanceAlert(RunRecord run)
+    {
+        try { run.Notified = ShouldTellMaintenance(run, _logs.LoadHistoryByBackupId(run.BackupId), DateTime.UtcNow); }
+        catch (Exception ex)
+        {
+            // Without the history, a failure still tells: better twice than never.
+            _log.Warning(ex, "Could not read the history to decide whether {Backup}'s check or cleanup tells you", run.BackupName);
+            run.Notified = MaintenanceNeedsYou(run) && MaintenanceHasResult(run);
+        }
+    }
+
+    /// <summary>Tells you a check or cleanup failed or needs attention, or
+    /// passes again, through the channels chosen under Failures and warnings
+    /// in Settings (U422). Only a run <see cref="DecideMaintenanceAlert"/> marked.</summary>
+    internal async Task SendMaintenanceAlertAsync(Backup backup, RunRecord run, string action)
+    {
+        if (!run.Notified) return;
+        try
+        {
+            backup = _config.Current.Backups.FirstOrDefault(b => b.Id == backup.Id) ?? backup;
+            var cleanup = run.Kind == RunKind.Prune;
+            var name = cleanup ? "cleanup" : action;
+            string verdict, detail;
+            NotificationSeverity severity;
+            if (!MaintenanceNeedsYou(run))
+            {
+                verdict = cleanup ? "works again" : "passes again";
+                severity = NotificationSeverity.Success;
+                detail = run.Summary;
+            }
+            else
+            {
+                var failed = run.Status == BackupRunStatus.Failed;
+                verdict = failed ? "FAILED" : "needs attention";
+                severity = failed ? NotificationSeverity.Failure : NotificationSeverity.Warning;
+                var first = run.Errors.FirstOrDefault() ?? run.Warnings.FirstOrDefault();
+                detail = first is null
+                    ? $"{run.Summary}\nOpen Backspace → Activity & logs for details."
+                    : $"{first}\nOpen Backspace → Activity & logs for details.";
+                if (detail.Length > 350) detail = detail[..347] + "...";
+            }
+            var title = $"Backspace: «{backup.Name}» {name} {verdict}";
+            await TellAsync(backup, run, title, detail, severity, _config.Current.Notifications.OnFailure,
+                OpenRunOnClick(backup.Id, run.Id), cleanup ? "cleanup" : "check").ConfigureAwait(false);
+        }
+        catch (Exception ex) { _log.Warning(ex, "Could not tell about {Action} of {Backup}", action, backup.Name); }
+    }
+
+    /// <summary>Clicking the notification opens Backups → Activity &amp; logs
+    /// on that exact run, even when a newer run finished before the click,
+    /// and brings the window forward.</summary>
+    private Action OpenRunOnClick(string backupId, string runId) => () =>
+    {
+        AppNavigator.OpenRun(backupId, runId);
+        try
+        {
+            if (Avalonia.Application.Current is App app)
+                app.RestoreMainWindow();
+            else if (Avalonia.Application.Current?.ApplicationLifetime
+                is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime l
+                && l.MainWindow is { } mw)
+            {
+                // Bring the main window to the foreground so the user
+                // actually sees the tab swap. WindowState = Normal handles
+                // a minimized window; Activate pulls it forward.
+                if (mw.WindowState == Avalonia.Controls.WindowState.Minimized)
+                    mw.WindowState = Avalonia.Controls.WindowState.Normal;
+                mw.Show();
+                mw.Activate();
+            }
+        }
+        catch (Exception ex) { _log.Warning(ex, "Click-to-logs handler threw"); }
+    };
 
     private void UpdateBackupLastRun(Backup backup, RunRecord record)
     {
@@ -513,6 +614,10 @@ public sealed partial class BackupOrchestrator
     {
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"Backup:   {b.Name}");
+        // A check or cleanup says which (U422).
+        if (r.Kind == RunKind.Prune) sb.AppendLine("Task:     Cleanup");
+        else if (r.Kind == RunKind.Check)
+            sb.AppendLine($"Task:     {b.Checks.FirstOrDefault(c => c.Id == r.CheckId)?.Title ?? (r.CheckKind is { } kind ? BackupCheck.Name(kind) : "Check")}");
         if (b.SourcePaths.Count == 1)
         {
             sb.AppendLine($"Source:   {b.SourcePaths[0]}");

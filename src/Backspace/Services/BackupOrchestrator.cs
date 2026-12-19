@@ -858,6 +858,7 @@ public sealed partial class BackupOrchestrator
         result.Status = BackupRunStatus.Failed;
         result.Errors.Add(error.Message);
         _log.Warning(error, "Refusing {Kind} for {Backup}: {Reason}", kind, backup.Name, summary);
+        if (kind is RunKind.Check or RunKind.Prune) DecideMaintenanceAlert(result);
         try { _logs.AppendRun(result); }
         catch (Exception ex) { _log.Warning(ex, "Could not save the admission failure for {Backup}", backup.Name); }
         if (kind == RunKind.Backup)
@@ -868,6 +869,7 @@ public sealed partial class BackupOrchestrator
             try { await SendAlertsAsync(backup, result); }
             catch (Exception ex) { _log.Warning(ex, "Could not notify about the admission failure"); }
         }
+        // A check or cleanup tells you once its caller has it (U422).
         return result;
     }
 
