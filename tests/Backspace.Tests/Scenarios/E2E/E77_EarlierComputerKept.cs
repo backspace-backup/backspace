@@ -143,12 +143,20 @@ public sealed class E77_EarlierComputerKept : BackupE2EBase
         // ---- After the date ----
         backup.EarlierComputers[0].KeepUntilUtc = DateTime.UtcNow.AddMinutes(-1);
         Save();
+        // Past the date, before any cleanup: OLD-PC's last Docs backup is still there, so Restore files offers it.
+        Assert.Contains(await EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow, p => Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, p)), f => f.Path == oldDocs);
         lines.Clear();
         File.WriteAllText(Path.Combine(newDocs, "notes.txt"), "this computer's notes, later");
         Assert.Equal(BackupRunStatus.Success, (await BackUp(photos)).Status);
         Assert.Equal(BackupRunStatus.Success, (await BackUp(newDocs)).Status);
         Assert.NotEqual(oldPhotos[0].SnapshotId, Assert.Single(await Revisions(photos)).SnapshotId);
         Assert.Empty(await Revisions(oldDocs));
+        // U367 (owner, 19 December 2026): the record still names OLD-PC's Docs,
+        // but none of its backups is left, so Restore files no longer offers it.
+        Assert.Contains(EarlierComputers.OldFolders(backup, DateTime.UtcNow), f => f.Path == oldDocs);
+        var offered = await EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow, p => Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, p));
+        Assert.DoesNotContain(offered, f => f.Path == oldDocs);
+        ctx.Report.RecordNote("Restore files after the date", "OLD-PC's Docs is offered while one of its backups is left, and no longer offered once the keep settings have removed them all, though the take-over record still names it.");
         Assert.Single(await Revisions(newDocs));
         Assert.Empty(await Revisions(music));
         Assert.Contains(lines, l => l.Contains("is no longer in this backup: removing its 1 backups here.", StringComparison.Ordinal) && l.Contains("Music", StringComparison.Ordinal));
