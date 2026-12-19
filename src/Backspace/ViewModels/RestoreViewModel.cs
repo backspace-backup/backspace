@@ -940,13 +940,15 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         // every row defaults to checked (the common case is "restore
         // everything from this backup at the latest revision"). Single-
         // source skips straight through to destination selection.
+        // A folder whose backups the keep settings have all removed is not offered.
+        var oldFolders = await EarlierComputers.RestorableOldFolders(selected, DateTime.UtcNow, path => AnyBackupLeftAsync(selected, path));
+        if (!ReferenceEquals(SelectedBackup, selected)) return;
         SourcesForBackup.Clear();
         foreach (var s in SelectedBackup.SourcePaths)
             SourcesForBackup.Add(new SourcePickRow(s, this, isSelected: true));
         // A computer this one took over: its folders not on this computer whose
         // backups stay (U367). Not ticked: they are another computer's.
-        foreach (var folder in EarlierComputers.OldFolders(SelectedBackup, DateTime.UtcNow)
-            .Where(f => !SourcesForBackup.Any(r => r.Path == f.Path)))
+        foreach (var folder in oldFolders.Where(f => !SourcesForBackup.Any(r => r.Path == f.Path)))
             SourcesForBackup.Add(new SourcePickRow(folder.Path, this, isSelected: false)
             {
                 Note = Tr.Format("Code_Restore_SFolderNotOnThis", folder.From.Computer, (folder.Into is { } to
@@ -969,6 +971,28 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         SelectedSourcePath = SourcesForBackup.FirstOrDefault()?.Path;
         MultiSourceMode = false;
         await EnterDestinationPickerAsync();
+    }
+
+    /// <summary>Whether a destination of the backup still holds a backup of
+    /// an earlier computer's folder (U367); null when none could be asked.</summary>
+    internal static async Task<bool?> AnyBackupLeftAsync(Backup backup, string path)
+    {
+        bool? answer = false;
+        foreach (var target in backup.Targets)
+        {
+            var destination = ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == target.DestinationId);
+            if (destination is null) continue;
+            try
+            {
+                if ((await ServiceLocator.Revisions.ListRevisionsAsync(backup, path, destination, target.StorageName, CancellationToken.None)).Count > 0) return true;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.For<RestoreViewModel>().Information(ex, "Could not tell whether {Destination} still holds backups of {Path}; Restore files keeps listing it", destination.Name, path);
+                answer = null;
+            }
+        }
+        return answer;
     }
 
     /// <summary>Called by <see cref="SourcePickRow"/> whenever a

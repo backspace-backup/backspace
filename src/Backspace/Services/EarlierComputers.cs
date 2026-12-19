@@ -3,6 +3,7 @@ using Backspace.Localization;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using Backspace.Models;
 
 namespace Backspace.Services;
@@ -107,6 +108,24 @@ internal static class EarlierComputers
                 var into = ContinuesAs(backup, folder);
                 if (into is not null || entry.KeepUntilUtc > nowUtc) found.Add(new(folder.Path, entry, into));
             }
+        return found;
+    }
+
+    /// <summary>The folders Restore files offers: <see cref="OldFolders"/>
+    /// without a folder said to be one here whose backups the keep settings
+    /// have all removed (U367, owner, 19 December 2026: "Why would restore
+    /// files still list the old folder?"). While its computer is kept its
+    /// last backup stays, so only a folder past that date is looked up.
+    /// <paramref name="anyBackupLeft"/> says whether a destination still
+    /// holds one of its backups; null when it can't tell (a destination out
+    /// of reach): the folder stays listed rather than hidden on a guess.</summary>
+    internal static async Task<IReadOnlyList<OldFolder>> RestorableOldFolders(Backup backup, DateTime nowUtc,
+        Func<string, Task<bool?>> anyBackupLeft)
+    {
+        var found = new List<OldFolder>();
+        foreach (var folder in OldFolders(backup, nowUtc))
+            if (folder.Into is null || folder.From.KeepUntilUtc > nowUtc || await anyBackupLeft(folder.Path).ConfigureAwait(false) != false)
+                found.Add(folder);
         return found;
     }
 

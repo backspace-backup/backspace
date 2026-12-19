@@ -1,4 +1,8 @@
-## What's new in 1.21.1
+## What's new in 1.21.2
+
+- **Restore files no longer lists an old computer's folder with nothing left in it.** After Make this my computer, a folder you said is the same one here was still listed once the keep settings had removed all of its backups. It now shows only while one of them is left.
+
+### From 1.21.1
 
 - **A one-source backup's running line says as much as one with several sources.** Under the progress bar: the files checked, the size read (or the changes backed up, once counted), the upload's speed while new data is sent, and the time left, for example "122,087 of ~428,634 files checked · 1.2 of ~25 GB of changes backed up · 2.0 MB/s · 9m left". It used to show the files and the time left only, with the rest on hover.
 - **Times left are shown without "about"**, as Dropbox does: "9m left", "1d 4h left", in backups, restores and restore checks.

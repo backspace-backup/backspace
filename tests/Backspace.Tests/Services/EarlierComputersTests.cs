@@ -92,6 +92,39 @@ public class EarlierComputersTests
         Assert.Empty(EarlierComputers.HistoryOf(ran, P("new", "Documents"), DateTime.UtcNow));
     }
 
+    /// <summary>U367 (owner, 19 December 2026: "Why would restore files still
+    /// list the old folder?"): once the keep settings have removed every
+    /// backup of a folder said to be one here, Restore files no longer offers
+    /// it. While its computer is kept nothing is looked up (its last backup
+    /// stays); a destination that can't be asked keeps it listed.</summary>
+    [Fact]
+    public async System.Threading.Tasks.Task Restore_files_drops_a_mapped_folder_once_none_of_its_backups_is_left()
+    {
+        var (config, ran, _) = Setup();
+        var decisions = new[]
+        {
+            D(ran, P("old", "Documents"), P("new", "Documents"), SourceRemap.Choice.UseFound),
+            D(ran, P("old", "Pictures"), null, SourceRemap.Choice.Stop),
+        };
+        EarlierComputers.RecordTakeOver(config, "STUDY-PC", decisions, Now);
+        SourceRemap.Apply(config, decisions);
+        var asked = new System.Collections.Generic.List<string>();
+        System.Func<string, System.Threading.Tasks.Task<bool?>> Answer(bool? left) => path => { asked.Add(path); return System.Threading.Tasks.Task.FromResult(left); };
+
+        // Kept: both listed, nothing asked.
+        var kept = await EarlierComputers.RestorableOldFolders(ran, Now, Answer(false));
+        Assert.Equal(new[] { P("old", "Documents"), P("old", "Pictures") }, kept.Select(f => f.Path).Order());
+        Assert.Empty(asked);
+
+        // After the date: Pictures (not mapped) is gone in any case; Documents
+        // stays while a backup of it is left, or when no destination could tell.
+        var after = Now.AddMonths(7);
+        Assert.Equal(new[] { P("old", "Documents") }, (await EarlierComputers.RestorableOldFolders(ran, after, Answer(true))).Select(f => f.Path));
+        Assert.Equal(new[] { P("old", "Documents") }, asked);
+        Assert.Equal(new[] { P("old", "Documents") }, (await EarlierComputers.RestorableOldFolders(ran, after, Answer(null))).Select(f => f.Path));
+        Assert.Empty(await EarlierComputers.RestorableOldFolders(ran, after, Answer(false)));
+    }
+
     [Fact]
     public void A_history_follows_a_folder_through_two_take_overs_and_never_loops()
     {

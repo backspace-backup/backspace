@@ -1599,7 +1599,8 @@ computer's backups for 6 months, whatever the backup's keep settings say:
   last backup from the other computer stays the 6 months whatever they say.
   Restore files lists the old folder under the backup, not ticked, as
   "STUDY-PC's folder, not on this computer · its history continues as …";
-  "the original folder" for it is this account's.
+  "the original folder" for it is this account's. Once the keep settings
+  have removed all of its backups, Restore files no longer lists it.
 - **A folder you stopped backing up** keeps all its backups as they are.
   Restore files lists it as "STUDY-PC's folder, not on this computer · kept
   until …". Afterwards its backups are removed at the next cleanup, like any

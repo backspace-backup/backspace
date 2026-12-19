@@ -269,6 +269,8 @@ to one here (`EarlierFolder.MovedTo`, followed through later takeovers) is
 that source's history for good: `EarlierComputers.HistoryOf` gives its paths
 and the retention forget names their plans as extra `--tag` options in one
 group (`--group-by=`), so old and new snapshots are thinned as one series.
+Past the keep date, Restore lists such a folder only while a destination
+still holds a snapshot of it, or can't be asked (`RestorableOldFolders`).
 Erasing a backup from a destination erases every folder it has snapshots of
 there (`FoldersWithBackupsAsync`, from the snapshots' source labels whose
 path reproduces the plan ID). The card says
