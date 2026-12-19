@@ -41,11 +41,19 @@ public sealed class SlowStopTests
             Targets = { new BackupTarget { DestinationId = destination.Id, StorageName = "default" } } };
         ServiceLocator.Config.Update(cfg => { cfg.Destinations.Add(destination); cfg.Backups.Add(backup); });
         var lines = engine.ScriptedBackupLines;
-        engine.ScriptedBackupLines = Enumerable.Range(0, 200).Select(i => $"[fake] chunk {i}").ToArray();
+        engine.ScriptedBackupLines = ["[fake] chunk"];
+        // The backup has not confirmed it stopped until the test says so: the
+        // case the watchdog records. Without this, your Stop could end the run
+        // before the watchdog's record on a fast machine (Ubuntu on GitHub,
+        // 19 December 2026), leaving nothing to assert for an instant.
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.HoldBackup = (_, _) => { entered.TrySetResult(); return release.Task; };
         try
         {
             var run = Task.Run(() => ServiceLocator.Orchestrator.RunBackupAsync(backup, CancellationToken.None));
-            Assert.True(SpinWait.SpinUntil(() => ServiceLocator.Orchestrator.IsRunning(backup.Id), 5000));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.True(ServiceLocator.Orchestrator.IsRunning(backup.Id));
 
             // Your Stop, then the watchdog's record before the run has ended.
             ServiceLocator.Orchestrator.CancelRun(backup.Id, RunRecord.StoppedByYouReason);
@@ -55,12 +63,15 @@ public sealed class SlowStopTests
             Assert.True(saved.StoppedByYou);
             Assert.Equal(BackupRunStatus.Skipped, saved.Status);
             Assert.Equal(BackupRunStatus.Success, ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).LastRunStatus);
+            release.TrySetResult();
             await run;
             // The run ending later doesn't record it twice.
             Assert.Single(ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id));
         }
         finally
         {
+            release.TrySetResult();
+            engine.HoldBackup = null;
             engine.ScriptedBackupLines = lines;
             ServiceLocator.Config.Update(cfg => { cfg.Backups.RemoveAll(b => b.Id == backup.Id); cfg.Destinations.RemoveAll(d => d.Id == destination.Id); });
         }
@@ -80,18 +91,24 @@ public sealed class SlowStopTests
             Targets = { new BackupTarget { DestinationId = destination.Id, StorageName = "default" } } };
         ServiceLocator.Config.Update(cfg => { cfg.Destinations.Add(destination); cfg.Backups.Add(backup); });
         var lines = engine.ScriptedBackupLines;
-        engine.ScriptedBackupLines = Enumerable.Range(0, 200).Select(i => $"[fake] chunk {i}").ToArray();
+        engine.ScriptedBackupLines = ["[fake] chunk"];
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.HoldBackup = (_, _) => { entered.TrySetResult(); return release.Task; };
         try
         {
             var run = Task.Run(() => ServiceLocator.Orchestrator.RunBackupAsync(backup, CancellationToken.None));
-            Assert.True(SpinWait.SpinUntil(() => ServiceLocator.Orchestrator.IsRunning(backup.Id), 5000));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
             ServiceLocator.Orchestrator.CancelRun(backup.Id, "Network became metered");
             ServiceLocator.Orchestrator.ForceFinaliseRun(backup.Id, "stuck");
             Assert.False(Assert.Single(ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id)).StoppedByYou);
+            release.TrySetResult();
             await run;
         }
         finally
         {
+            release.TrySetResult();
+            engine.HoldBackup = null;
             engine.ScriptedBackupLines = lines;
             ServiceLocator.Config.Update(cfg => { cfg.Backups.RemoveAll(b => b.Id == backup.Id); cfg.Destinations.RemoveAll(d => d.Id == destination.Id); });
         }
