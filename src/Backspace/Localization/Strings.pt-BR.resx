@@ -1711,7 +1711,7 @@
     <value>Incluir detalhes de avisos e falhas</value>
   </data>
   <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
-    <value>Lista os arquivos que não puderam ser salvos, agrupados por pasta com alguns exemplos, e as linhas de erro do registro, para que o e-mail diga se você precisa agir. Ele cita seus arquivos e pastas: deixe desativado se outras pessoas leem estes e-mails.</value>
+    <value>Lista os arquivos que não puderam ser salvos, agrupados por pasta com alguns exemplos, e as linhas de erro do registro, para que o e-mail diga se você precisa agir. Os detalhes podem incluir nomes de arquivos e pastas.</value>
   </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Confira os dados acima e tente de novo.</value>
@@ -6013,10 +6013,10 @@
     <value>menos de um minuto restante</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutMLeft" xml:space="preserve">
-    <value>cerca de {0:0} min restantes</value>
+    <value>{0:0} min restantes</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutLeft" xml:space="preserve">
-    <value>cerca de {0} restantes</value>
+    <value>{0} restantes</value>
   </data>
   <data name="Shown_BackupLiveProgress_BackupCompleteFilesChecked" xml:space="preserve">
     <value>Backup concluído: {0} arquivos ({1}) verificados</value>

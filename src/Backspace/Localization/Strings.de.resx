@@ -1711,7 +1711,7 @@
     <value>Details zu Warnungen und Fehlern einfügen</value>
   </data>
   <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
-    <value>Listet die Dateien, die nicht gesichert werden konnten, nach Ordnern gruppiert mit einigen Beispielen, und die Fehlerzeilen des Protokolls, damit Sie schon an der E-Mail sehen, ob Sie etwas tun müssen. Sie nennt Ihre Dateien und Ordner: Lassen Sie dies aus, wenn andere diese E-Mails lesen.</value>
+    <value>Listet die Dateien, die nicht gesichert werden konnten, nach Ordnern gruppiert mit einigen Beispielen, und die Fehlerzeilen des Protokolls, damit Sie schon an der E-Mail sehen, ob Sie etwas tun müssen. Die Details können Datei- und Ordnernamen enthalten.</value>
   </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Prüfen Sie die Angaben oben und versuchen Sie es erneut.</value>
@@ -6013,10 +6013,10 @@
     <value>weniger als eine Minute übrig</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutMLeft" xml:space="preserve">
-    <value>etwa {0:0} Min. übrig</value>
+    <value>{0:0} Min. übrig</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutLeft" xml:space="preserve">
-    <value>etwa {0} übrig</value>
+    <value>{0} übrig</value>
   </data>
   <data name="Shown_BackupLiveProgress_BackupCompleteFilesChecked" xml:space="preserve">
     <value>Backup abgeschlossen: {0} Dateien ({1}) geprüft</value>

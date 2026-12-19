@@ -296,9 +296,12 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
 
     /// <summary>The card's short form of <see cref="ProgressDetail"/> (U193,
     /// 11 November 2026): the line had grown to two lines with the hover
-    /// saying the same. The card keeps the files checked, the changes backed
-    /// up and the time left; the hover keeps everything, the source's size,
-    /// the data uploaded and its speed included.</summary>
+    /// saying the same. A one-source backup says what one with several sources
+    /// says (U324, owner, 5 December 2026: "files processed vs total files, and
+    /// size processed vs total size, speed if meaningful ..., time left"; U417,
+    /// 19 December 2026): the files checked, the size read of the source's
+    /// (or, once known, the changes backed up), the upload's speed while data
+    /// is sent, and the time left. The amount uploaded stays on hover.</summary>
     public string ProgressCardLine => Tr.Shown(WholeDetail.Length > 0 ? WholeDetail : CardLine(ProgressDetail));
 
     internal static string CardLine(string detail)
@@ -309,21 +312,37 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             // The percentage is beside the bar, the action above it.
             // What a resumed first backup is doing stays on hover (U396, owner,
             // 14 December 2026: the line settled in U315 has no room for it).
-            if (part is "Backing up" or Services.BackupLiveProgress.RereadingText || part.Contains("new data uploaded", StringComparison.Ordinal)
+            if (part is "Backing up" or Services.BackupLiveProgress.RereadingText
                 || (part.EndsWith('%') && double.TryParse(part[..^1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)))
                 continue;
             // A bare time ("Preparing the backup · 45s"): the time the run has
             // taken is already beside "Running" above, counted from the same
             // start; two clocks a few seconds apart said the same thing (U259).
             if (System.Text.RegularExpressions.Regex.IsMatch(part, @"^\d+[smhd]( \d+[smh])?$")) continue;
+            // "181 MB of new data uploaded, 2.0 MB/s": the speed (U417).
+            if (part.Contains("of new data uploaded", StringComparison.Ordinal))
+            {
+                if (Services.BackupLiveProgress.SpeedOf(part) is { } speed) parts.Add(speed);
+                continue;
+            }
             var text = part;
-            // "122,087 of ~428,634 files checked (~164 GB)": the size is in the hover.
+            // "453,437 of 600,000+ files checked (120 of ~224 GB)": the size
+            // read of the source's, on its own (U417). A size alone ("~164 GB",
+            // the source's once the changes are counted, or what was read so
+            // far) stays on hover: the changes backed up follow.
+            string? size = null;
             if ((text.Contains("files checked (", StringComparison.Ordinal) || text.Contains("files backed up (", StringComparison.Ordinal)) && text.EndsWith(')'))
-                text = text[..text.LastIndexOf(" (", StringComparison.Ordinal)];
+            {
+                var open = text.LastIndexOf(" (", StringComparison.Ordinal);
+                var inner = text[(open + 2)..^1];
+                if (inner.Contains(" of ", StringComparison.Ordinal)) size = inner;
+                text = text[..open];
+            }
             // "1.2 of ~25 GB changed files backed up" → "1.2 of ~25 GB of changes backed up".
             if (text.EndsWith(" changed files backed up", StringComparison.Ordinal))
                 text = text[..^" changed files backed up".Length] + " of changes backed up";
             if (text.Length > 0) parts.Add(text);
+            if (size is not null) parts.Add(size);
         }
         return string.Join(" · ", parts);
     }

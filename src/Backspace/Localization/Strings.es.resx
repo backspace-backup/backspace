@@ -1711,7 +1711,7 @@
     <value>Incluir detalles de advertencias y errores</value>
   </data>
   <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
-    <value>Enumera los archivos que no se pudieron guardar, agrupados por carpeta con algunos ejemplos, y las líneas de error del registro, para que el correo le diga si tiene que hacer algo. Nombra sus archivos y carpetas: déjelo desactivado si otras personas leen estos correos.</value>
+    <value>Enumera los archivos que no se pudieron guardar, agrupados por carpeta con algunos ejemplos, y las líneas de error del registro, para que el correo le diga si tiene que hacer algo. Los detalles pueden incluir nombres de archivos y carpetas.</value>
   </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Revise los datos de arriba y vuelva a intentarlo.</value>
@@ -6013,10 +6013,10 @@
     <value>queda menos de un minuto</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutMLeft" xml:space="preserve">
-    <value>quedan unos {0:0} min</value>
+    <value>quedan {0:0} min</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutLeft" xml:space="preserve">
-    <value>quedan unos {0}</value>
+    <value>quedan {0}</value>
   </data>
   <data name="Shown_BackupLiveProgress_BackupCompleteFilesChecked" xml:space="preserve">
     <value>Copia completada: {0} archivos ({1}) comprobados</value>

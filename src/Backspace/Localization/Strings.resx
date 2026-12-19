@@ -1711,7 +1711,7 @@
     <value>Include details of warnings and failures</value>
   </data>
   <data name="SettingsView_IncludeDetailsInEmailsHelp" xml:space="preserve">
-    <value>Lists the files that couldn't be saved, grouped by folder with a few examples, and the log's error lines, so the email tells you whether you need to act. It names your files and folders: leave it off if others read these emails.</value>
+    <value>Lists the files that couldn't be saved, grouped by folder with a few examples, and the log's error lines, so the email tells you whether you need to act. The details can include file and folder names.</value>
   </data>
   <data name="SettingsView_CheckTheDetailsAboveThen" xml:space="preserve">
     <value>Check the details above, then try again.</value>
@@ -6013,10 +6013,10 @@
     <value>under a minute left</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutMLeft" xml:space="preserve">
-    <value>about {0:0}m left</value>
+    <value>{0:0}m left</value>
   </data>
   <data name="Shown_BackupLiveProgress_AboutLeft" xml:space="preserve">
-    <value>about {0} left</value>
+    <value>{0} left</value>
   </data>
   <data name="Shown_BackupLiveProgress_BackupCompleteFilesChecked" xml:space="preserve">
     <value>Backup complete: {0} files ({1}) checked</value>
