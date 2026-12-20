@@ -1782,6 +1782,12 @@
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
     <value>Ältere Protokolle, auch die jeder Sicherung, werden automatisch gelöscht. Der letzte Lauf jeder Art behält sein Protokoll.</value>
   </data>
+  <data name="SettingsView_KeepRunHistoryFor" xml:space="preserve">
+    <value>LAUFVERLAUF BEHALTEN</value>
+  </data>
+  <data name="SettingsView_RunHistoryKeptHelper" xml:space="preserve">
+    <value>Die kurze Liste der Läufe in „Aktivität und Protokolle“ und im Verlauf einer Sicherung: wann jeder lief, sein Ergebnis, was er hinzufügte und freigab. Nicht die Protokolle, für die „Protokolle behalten“ gilt. Der letzte Lauf jeder Art, die letzte vollständige Sicherung und die letzte bestandene Prüfung jeder Art bleiben immer erhalten.</value>
+  </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>DETAILGRAD</value>
   </data>

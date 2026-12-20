@@ -95,8 +95,9 @@ internal sealed class ScheduleState
     internal static bool MarkCutShort(string path, string backupId, bool stopped = false)
     {
         var state = Load(path);
-        if (state.Entries.GetValueOrDefault(BackupKey(backupId)) is not { } entry || entry.Resuming && !stopped) return false;
-        state.Set(BackupKey(backupId), entry with { RunningSlotUtc = entry.RunningSlotUtc ?? entry.NextUtc, Resuming = false });
+        if (state.Entries.GetValueOrDefault(BackupKey(backupId)) is not { } entry
+            || ScheduleSlots.CutShort(entry, stopped) is not { } cut) return false;
+        state.Set(BackupKey(backupId), cut);
         state.Save();
         return true;
     }
@@ -599,7 +600,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         foreach (var plan in due.Where(p => p is { Kind: ScheduledTaskKind.Backup, Check: null }).ToList())
         {
             // A backup cut short is resumed whatever ran before it (U131).
-            if (state.Entries.GetValueOrDefault(plan.Key) is not { ResumeDue: false } entry) continue;
+            if (state.Entries.GetValueOrDefault(plan.Key) is not { } entry || ScheduleSlots.Of(entry) == ScheduleSlot.ResumeDue) continue;
             if (HistoryOf(plan.Backup) is not { } runs || BackupTiming.RanRecently(plan.Backup, plan.Schedule, runs, entry.NextUtc) is not { } ran) continue;
             Log.Information("The scheduled backup of {Name} at {Due:u} is passed over: a complete backup started at {Ran:u}, less than half its period before",
                 plan.Backup.Name, entry.NextUtc, ran);
@@ -717,7 +718,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             {
                 SchedulePlanner.Advance(state, plan, now);
                 if (plan.Kind == ScheduledTaskKind.Backup && state.Entries.GetValueOrDefault(plan.Key) is { } advanced)
-                    state.Set(plan.Key, previous.ResumeDue ? advanced with { Resuming = true } : advanced with { RunningSlotUtc = previous.NextUtc });
+                    state.Set(plan.Key, ScheduleSlots.Started(advanced, previous));
                 state.Save();
             }
         }
@@ -801,21 +802,21 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
                 return ran;
             }
             if (!ran) after.Set(plan.Key, previous);
-            else if (cutByCondition) after.Set(plan.Key, previous with { ResumeDue = true, RunningSlotUtc = null, Resuming = false });
+            else if (cutByCondition) after.Set(plan.Key, ScheduleSlots.StoppedByConditions(previous));
             // Backspace itself stopping (Quit, Windows shutting down or
             // restarting) cut the run short: it stays marked, and is resumed
             // when the schedule starts again, a resume included.
             else if ((stop.IsCancellationRequested || outcome.Interrupted) && after.Entries.GetValueOrDefault(plan.Key) is { } cut
-                && (cut.RunningSlotUtc is not null || cut.Resuming))
-                after.Set(plan.Key, cut with { RunningSlotUtc = cut.RunningSlotUtc ?? cut.NextUtc, Resuming = false });
+                && ScheduleSlots.Of(cut) is ScheduleSlot.Running or ScheduleSlot.Resuming)
+                after.Set(plan.Key, ScheduleSlots.CutShort(cut, stopped: true)!);
             else
             {
                 // Slots that passed during a long run are skipped, not queued.
                 if (after.Entries.GetValueOrDefault(plan.Key) is { } entry && entry.NextUtc <= Now())
                     SchedulePlanner.Advance(after, plan, Now());
                 // The run ended, whatever its outcome: it is no longer running.
-                if (after.Entries.GetValueOrDefault(plan.Key) is { } finished && (finished.RunningSlotUtc is not null || finished.Resuming))
-                    after.Set(plan.Key, finished with { RunningSlotUtc = null, Resuming = false });
+                if (after.Entries.GetValueOrDefault(plan.Key) is { } finished)
+                    after.Set(plan.Key, ScheduleSlots.Ended(finished));
             }
             // The destinations this run left waiting for the network (U226).
             if (ran && !cutByCondition && plan.Kind == ScheduledTaskKind.Backup && outcome.Reported
@@ -859,16 +860,10 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         var now = Now();
         foreach (var (key, entry) in state.Entries.ToList())
         {
-            if (entry.RunningSlotUtc is not null)
-            {
-                state.Set(key, entry with { NextUtc = now, RunningSlotUtc = null, ResumeDue = true, Resuming = false });
-                Log.Information("A backup ({Key}) was cut short; it is resumed now", key);
-            }
-            else if (entry.Resuming)
-            {
-                state.Set(key, entry with { Resuming = false });
-                Log.Information("A resumed backup ({Key}) was cut short again; it waits for its next scheduled time", key);
-            }
+            if (ScheduleSlots.AtStart(entry, now) is not { } moved) continue;
+            state.Set(key, moved);
+            if (ScheduleSlots.Of(entry) == ScheduleSlot.Running) Log.Information("A backup ({Key}) was cut short; it is resumed now", key);
+            else Log.Information("A resumed backup ({Key}) was cut short again; it waits for its next scheduled time", key);
         }
         state.Save();
     }
@@ -891,8 +886,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             // run you queued (U316); the schedule would pass over it.
             if (plans.FirstOrDefault(p => p.Key == key) is not { } plan || !ResumesOnSchedule(plan.Backup, now)
                 || state.Entries.GetValueOrDefault(key) is not { } entry) continue;
-            if (!entry.ResumeDue)
-                state.Set(key, entry with { NextUtc = now, RunningSlotUtc = null, ResumeDue = true, Resuming = false });
+            if (ScheduleSlots.ResumeNow(entry, now) is { } resumed) state.Set(key, resumed);
             Log.Information("A backup you started ({Key}) was cut short; it is resumed now", key);
             try { options.Claimed?.Invoke(backupId); }
             catch (Exception ex) { Log.Warning(ex, "Could not forget the backup started from the window that was cut short ({Key})", key); }

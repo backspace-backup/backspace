@@ -1525,7 +1525,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             _logs.RefreshBackgroundHistory(Id);
         }
         if (activity?.BackupId != Id) return;
-        if (activity.State is "starting" or "running" or "stopping" or "unknown")
+        if (ServiceRunPhases.MayBeGoing(activity.State))
         {
             BackgroundRunId = activity.RunId;
             // A backup's checks run once its own work is over, in the same
@@ -1538,7 +1538,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             RunningActivityPercent = activity.Progress?.ActivityPercent ?? -1;
             _reportedQueued = TimeSpan.FromSeconds(activity.Progress?.QueuedSeconds ?? 0);
             SetQueuedReason(activity.Progress?.Queued ?? "");
-            if (activity.State == "stopping")
+            if (ServiceRunPhases.Parse(activity.State) == ServiceRunPhase.Stopping)
             {
                 if (IsChecking) RunningActivityStep = Tr.Get("Code_BackupCard_StoppingTheCheck");
                 else LastRunLabel = Tr.Get("Code_BackupCard_StoppingBackgroundBackup");
@@ -1568,7 +1568,11 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         BackgroundRunId = null;
         var result = activity.Progress?.Result;
         if (result is not null) Apply(result);
-        else if (activity.State is "failed" or "failed-to-start" or "interrupted" or "completed")
+        // A worker that ended well without a record of its own had nothing
+        // to do (a check or cleanup of a backup with nothing stored yet,
+        // U257): only one that failed, never started or was cut short
+        // without its record is shown as ending without a result (U431).
+        else if (ServiceRunPhases.EndedWithoutResult(activity.State))
             Apply(new RunRecord { Id = activity.RunId!, BackupId = Id, BackupName = Snapshot.Name,
                 Kind = activity.Operation == "check" ? RunKind.Check : activity.Operation == "prune" ? RunKind.Prune : RunKind.Backup,
                 StartedUtc = activity.StartedUtc!.Value, EndedUtc = DateTime.UtcNow, Status = BackupRunStatus.Failed,

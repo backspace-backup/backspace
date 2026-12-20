@@ -112,7 +112,7 @@ public sealed class OrchestratorNetworkDestinationsTests
         // The run says why it used the metered connection, in its record and
         // in each part's log; a run without it says nothing (U226).
         // The orchestrator's own log of each part (the engine keeps its own too).
-        var partLogs = Directory.GetFiles(AppPaths.LogDirForBackup(backup.Name), "*.log").Select(File.ReadAllText)
+        var partLogs = Directory.GetFiles(AppPaths.LogDirForBackup(backup), "*.log").Select(File.ReadAllText)
             .Where(l => l.StartsWith(ConsoleLogParser.HeaderMarker, StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(partLogs);
         if (waived)

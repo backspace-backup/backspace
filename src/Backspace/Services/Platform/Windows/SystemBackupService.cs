@@ -68,7 +68,23 @@ internal sealed class SystemBackupService : ServiceBase
     {
         internal string RunId { get; } = runId;
         internal string? BackupId, Operation, SavedHistoryId;
-        internal string State = "idle";
+        /// <summary>Where the run is (U431): moved only by <see cref="Move"/>, under <see cref="_gate"/>.</summary>
+        internal ServiceRunPhase Phase { get; private set; } = ServiceRunPhase.Idle;
+        internal string State => ServiceRunPhases.Name(Phase);
+
+        /// <summary>Moves the run to <paramref name="next"/>, unless its
+        /// lifecycle forbids it (an ended run ending again, or starting
+        /// again): that move is refused and logged, and the run keeps its phase.</summary>
+        internal bool Move(ServiceRunPhase next)
+        {
+            if (ServiceRunPhases.Refusal(Phase, next) is { } refused)
+            {
+                AppLogger.For<SystemBackupService>().Warning("Run {RunId} of {BackupId} was not moved: {Refusal}", RunId, BackupId, refused);
+                return false;
+            }
+            Phase = next;
+            return true;
+        }
         internal int? Result;
         internal DateTime? StartedUtc;
         internal ServiceActivity.Progress? Progress;
@@ -258,9 +274,9 @@ internal sealed class SystemBackupService : ServiceBase
                 };
                 var resumes = !retained.StopRequested && ResumeLater(retained.BackupId, retained.Kind, stopped: false);
                 var outcome = _recovery.Recover(retained.HostRunId, InterruptionReason(retained.StartedUtc, WindowsStartedUtc(), resumes), resumes);
-                run.State = outcome?.Status == BackupRunStatus.Success ? "completed" : "interrupted";
+                run.Move(outcome?.Status == BackupRunStatus.Success ? ServiceRunPhase.Completed : ServiceRunPhase.Interrupted);
                 Touched();
-                run.Result = run.State == "completed" ? 0 : 4;
+                run.Result = run.Phase == ServiceRunPhase.Completed ? 0 : 4;
                 if (outcome is not null) run.Progress = new(retained.BackupId, 0, "", [], [], ServiceActivity.Metadata(outcome), LogRunId: outcome.Id);
                 Remember(run);
                 SaveStatus(run);
@@ -588,7 +604,7 @@ internal sealed class SystemBackupService : ServiceBase
                 if (cancelled is null) return Reply("not-running");
                 // Only someone pressing Stop sends this request (U242).
                 cancelled.Worker!.StandardInput.WriteLine("stop-by-you"); cancelled.Worker.StandardInput.Flush();
-                cancelled.State = "stopping";
+                cancelled.Move(ServiceRunPhase.Stopping);
                 Touched();
                 reply = Reply(null, cancelled);
             }
@@ -696,7 +712,7 @@ internal sealed class SystemBackupService : ServiceBase
     private ServiceActivity.Snapshot Activity()
     {
         var runs = _runs.Values.OrderBy(r => r.StartedUtc).Select(r => Snapshot(r, withTail: r.Active)).ToArray();
-        var top = _latest is null ? new ServiceActivity.Snapshot(1, null, "idle", null, null, null, null) : Snapshot(_latest, withTail: true);
+        var top = _latest is null ? new ServiceActivity.Snapshot(1, null, ServiceRunPhases.Name(ServiceRunPhase.Idle), null, null, null, null) : Snapshot(_latest, withTail: true);
         return top with { Runs = runs, Sequence = Interlocked.Read(ref _activitySequence), StateSequence = Interlocked.Read(ref _stateSequence) };
     }
 
@@ -730,8 +746,9 @@ internal sealed class SystemBackupService : ServiceBase
     {
         var run = new WorkerRun(Guid.NewGuid().ToString("N"))
         {
-            State = "starting", Starting = true, BackupId = request.BackupId, Operation = request.Operation, Approved = approved, StartedUtc = DateTime.UtcNow,
+            Starting = true, BackupId = request.BackupId, Operation = request.Operation, Approved = approved, StartedUtc = DateTime.UtcNow,
         };
+        run.Move(ServiceRunPhase.Starting);
         Remember(run);
         return run;
     }
@@ -775,7 +792,7 @@ internal sealed class SystemBackupService : ServiceBase
             {
                 // The service began stopping meanwhile: it no longer waits for this worker.
                 if (_stop.IsCancellationRequested) throw new IOException("The background service is stopping.");
-                run.State = "running";
+                run.Move(ServiceRunPhase.Running);
                 run.Worker = process;
                 run.Starting = false;
                 run.Exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -798,12 +815,12 @@ internal sealed class SystemBackupService : ServiceBase
                 run.Starting = false;
                 if (stopped)
                 {
-                    run.Worker = null; run.State = "failed-to-start";
+                    run.Worker = null; run.Move(ServiceRunPhase.FailedToStart);
                     run.Exited?.TrySetResult(); run.Exited = null;
                 }
                 else
                 {
-                    run.Worker = process; run.State = "unknown";
+                    run.Worker = process; run.Move(ServiceRunPhase.Unknown);
                     run.Exited ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
                 }
                 Touched();
@@ -865,7 +882,7 @@ internal sealed class SystemBackupService : ServiceBase
         try { await progress.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false); }
         catch (System.TimeoutException) { }
         var exitCode = process.ExitCode;
-        var state = exitCode == 0 ? "completed" : "failed";
+        var state = ServiceRunPhases.EndOf(exitCode);
         ServiceActivity.Progress? live, outcome = null;
         lock (_gate) live = run.Progress;
         // The records are written outside the lock: Dropbox holding one for
@@ -897,12 +914,12 @@ internal sealed class SystemBackupService : ServiceBase
             catch (Exception ex) { AppLogger.For<SystemBackupService>().Error(ex, "The interrupted worker outcome remains pending for recovery"); }
             // Its receipt is saved before the run stops being active, so a
             // status request always finds one or the other.
-            try { new ServiceRunJournal(_binding.DataDirectory).Save(ReplyOf(run.RunId, state, exitCode, null)); }
+            try { new ServiceRunJournal(_binding.DataDirectory).Save(ReplyOf(run.RunId, ServiceRunPhases.Name(state), exitCode, null)); }
             catch (Exception ex) { AppLogger.For<SystemBackupService>().Error(ex, "Could not save service worker exit"); }
         }
         lock (_gate)
         {
-            run.Result = exitCode; run.State = state;
+            run.Result = exitCode; run.Move(state);
             if (outcome is not null) run.Progress = outcome;
             run.Worker = null;
             Touched();
@@ -1030,7 +1047,7 @@ internal sealed class SystemBackupService : ServiceBase
     private byte[] Reply(string? error, WorkerRun? run = null)
     {
         run ??= _latest;
-        return ReplyOf(run?.RunId, run?.State ?? "idle", run?.Result, error);
+        return ReplyOf(run?.RunId, run?.State ?? ServiceRunPhases.Name(ServiceRunPhase.Idle), run?.Result, error);
     }
 
     private static byte[] ReplyOf(string? runId, string state, int? exitCode, string? error)

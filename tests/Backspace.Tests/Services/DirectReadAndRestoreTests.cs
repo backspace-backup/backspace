@@ -64,10 +64,10 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         Assert.Equal(new[] { second, first }, snapshots.Select(s => s.SnapshotId));
         Assert.Equal(new[] { 2, 1 }, snapshots.Select(s => s.Number));
         Assert.Equal(new[] { 5, 4 }, snapshots.Select(s => s.FileCount));
-        // A plan's snapshots, without a lock.
+        // Backspace's snapshots, every plan's (U426), without a lock.
         var listing = Assert.Single(rig.Commands);
         Assert.True(IsList(listing));
-        Assert.Equal(new[] { "--tag", $"plan:{rig.PlanId},created-by:backspace" }, listing.Command.Trailing!);
+        Assert.Equal(new[] { "--tag", "created-by:backspace" }, listing.Command.Trailing!);
 
         // The older snapshot's files: relative to the source, sorted, no
         // folders, not the later file.
@@ -100,7 +100,7 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task A_snapshot_listed_once_is_read_without_listing_again_but_a_position_or_unknown_id_lists()
+    public async Task A_snapshot_listed_once_is_read_without_listing_again_but_an_unknown_id_lists_again()
     {
         await using var rig = new ResticRig("known", source => Files(source));
         var id = await rig.BackUpAsync();
@@ -109,11 +109,60 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         Assert.Equal(id, (await Resolve(rig, id)).SnapshotId);
         Assert.Equal(id, (await Resolve(rig, id)).SnapshotId);
         Assert.Single(rig.Commands, IsList);
+        // A position: the listing just made (U426).
         Assert.Equal(id, (await Resolve(rig, null)).SnapshotId);
-        Assert.Equal(2, rig.Commands.Count(IsList));
+        Assert.Single(rig.Commands, IsList);
+        // An id not in it: only a new listing can say it is gone.
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Resolve(rig, new string('b', 64)));
         Assert.Contains("no other version was substituted", error.Message);
+        Assert.Equal(2, rig.Commands.Count(IsList));
+    }
+
+    /// <summary>U426: Restore with several sources, a restore check of each
+    /// source and the storage cleanup listed the same repository again for
+    /// each, a new restic each time. One listing now serves every plan in the
+    /// repository for a few seconds, and never once Backspace or anyone else
+    /// has changed it since.</summary>
+    [Fact]
+    public async Task One_listing_serves_every_plan_until_the_repository_changes()
+    {
+        await using var rig = new ResticRig("shared-listing", source => Files(source));
+        var first = await rig.BackUpAsync();
+        rig.Commands.Clear();
+        // Asked at once, as Restore does for each source: one restic.
+        var lists = await Task.WhenAll(List(rig), List(rig), List(rig));
+        Assert.All(lists, l => Assert.Equal(first, Assert.Single(l).SnapshotId));
+        Assert.Single(rig.Commands, IsList);
+        // Another plan in the same repository: the same listing, its own snapshots.
+        var plan = rig.Backup.Id;
+        rig.Backup.Id = "another-backup";
+        Assert.Empty(await List(rig));
+        rig.Backup.Id = plan;
+        Assert.Single(rig.Commands, IsList);
+
+        // Backspace backs up: listed again, the new revision shown.
+        var second = await rig.BackUpAsync();
+        rig.Commands.Clear(); // (the backup's own reads)
+        Assert.Equal(new[] { second, first }, (await List(rig)).Select(s => s.SnapshotId));
+        Assert.Single(rig.Commands, IsList);
+        // Another program (here restic itself) forgets one: the snapshots
+        // folder changed, listed again.
+        await rig.ResticAsync("forget", second);
+        Assert.Equal(first, Assert.Single(await List(rig)).SnapshotId);
+        Assert.Equal(2, rig.Commands.Count(IsList));
+        Assert.Single(await List(rig));
+        Assert.Equal(2, rig.Commands.Count(IsList));
+        // Once it is older than that, listed again whatever happened.
+        rig.Engine.ListingKept = TimeSpan.Zero;
+        Assert.Single(await List(rig));
         Assert.Equal(3, rig.Commands.Count(IsList));
+        // The erase tools ask for a new one before removing what it names.
+        rig.Engine.ListingKept = TimeSpan.FromMinutes(5);
+        Assert.Single(await List(rig));
+        Assert.Equal(3, rig.Commands.Count(IsList));
+        rig.Engine.ForgetListings();
+        Assert.Single(await List(rig));
+        Assert.Equal(4, rig.Commands.Count(IsList));
     }
 
     [Theory]

@@ -666,6 +666,15 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     // ---- logging ----
     [ObservableProperty] private int _logRetentionDays;
     [ObservableProperty] private bool _logsVerbose;
+    /// <summary>"Keep run history for", in days (U423).</summary>
+    [ObservableProperty] private int _historyRetentionDays;
+
+    partial void OnHistoryRetentionDaysChanged(int value)
+    {
+        if (_suspendAutoSave || _disposed) return;
+        var clamped = Math.Clamp(value, LoggingSettings.MinimumHistoryRetentionDays, LoggingSettings.MaximumHistoryRetentionDays);
+        Persist(cfg => cfg.Logging.HistoryRetentionDays = clamped);
+    }
 
     partial void OnLogRetentionDaysChanged(int value)
     {
@@ -896,6 +905,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         RightClickRestore = ShellIntegrationService.IsInstalled(); // What the system has (U349).
         RefreshStartAtSignInDetail();
         LogRetentionDays = Math.Max(1, cfg.Logging.RetentionDays);
+        HistoryRetentionDays = Math.Clamp(cfg.Logging.HistoryRetentionDays, LoggingSettings.MinimumHistoryRetentionDays, LoggingSettings.MaximumHistoryRetentionDays);
         BackupsPerDestination = (cfg.Limits ?? new BackupLimits()).PerDestinationClamped;
         BackupsInTotal = (cfg.Limits ?? new BackupLimits()).TotalClamped;
         LongestRunDays = (cfg.Limits ?? new BackupLimits()).LongestRunDaysClamped;

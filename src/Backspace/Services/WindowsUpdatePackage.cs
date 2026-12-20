@@ -50,7 +50,21 @@ internal static class WindowsUpdatePackage
         public string Version { get; set; } = "";
         public List<FileEntry> Files { get; set; } = new();
         public List<string> PreviouslyPresent { get; set; } = new();
-        public string State { get; set; } = "Prepared";
+        /// <summary>Its <see cref="UpdatePlanState"/>, by the name every
+        /// version saves; changed only through <see cref="Move"/> (U431).</summary>
+        public string State { get; set; } = UpdatePlanStates.Name(UpdatePlanState.Prepared);
+
+        /// <summary>The state it was saved in, or null for a name no version writes.</summary>
+        internal UpdatePlanState? Is => UpdatePlanStates.Parse(State);
+
+        /// <summary>Moves the update to <paramref name="next"/>. A move its
+        /// lifecycle does not allow (an update installed again, or put back
+        /// after it was already put back) throws: no file is moved for it.</summary>
+        internal void Move(UpdatePlanState next)
+        {
+            if (UpdatePlanStates.Refusal(State, next) is { } refused) throw new InvalidOperationException(refused);
+            State = UpdatePlanStates.Name(next);
+        }
         public bool ServiceUpdate { get; set; }
         /// <summary>Installed automatically while the window was closed: the
         /// new version opens in the tray, as at sign-in (U317).</summary>
@@ -403,7 +417,7 @@ internal static class WindowsUpdatePackage
         }
         var previous = Path.Combine(plan.Work, "previous"); Directory.CreateDirectory(previous);
         plan.PreviouslyPresent = plan.Files.Where(f => ItemExists(Path.Combine(plan.Root, f.Name))).Select(f => f.Name).ToList();
-        plan.State = "Installing"; SavePlan(plan);
+        plan.Move(UpdatePlanState.Installing); SavePlan(plan);
         try
         {
             int moved = 0;
@@ -430,7 +444,7 @@ internal static class WindowsUpdatePackage
         // Every new file is in place: the update worked. Failing to note it
         // must not undo it (U329: the owner's 1.1.91 had installed, and its
         // unfinished record had it undone); the next start notes it instead.
-        plan.State = "Installed";
+        plan.Move(UpdatePlanState.Installed);
         try { SavePlan(plan); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { AppLogger.For("WindowsUpdatePackage").Warning(ex, "Backspace {Version} is installed; its record is completed at the next start", plan.Version); }
@@ -468,7 +482,7 @@ internal static class WindowsUpdatePackage
             else if (!plan.PreviouslyPresent.Contains(f.Name, StringComparer.OrdinalIgnoreCase)
                      && !ItemExists(incoming) && ItemExists(target)) FileAccessRetry.Run(() => MoveItem(target, incoming), target);
         }
-        plan.State = "RolledBack"; SavePlan(plan);
+        plan.Move(UpdatePlanState.RolledBack); SavePlan(plan);
     }
 
     internal static string Hash(string file) { using var s = File.OpenRead(file); return Convert.ToHexString(SHA256.HashData(s)); }
@@ -590,5 +604,67 @@ internal static class WindowsUpdatePackage
             { Thread.Sleep(50 << attempt); }
             catch (Exception ex) { onFailure?.Invoke(ex); return; /* Retain work if safe cleanup fails. */ }
         }
+    }
+}
+
+/// <summary>Where an update of Backspace's own files is (U431, updates;
+/// follows U413). Saved in its record, plan.json, by the names every
+/// version writes, so an update started by an older version is still
+/// finished or put back by a newer one.</summary>
+internal enum UpdatePlanState
+{
+    /// <summary>Downloaded and checked; no file replaced yet.</summary>
+    Prepared,
+    /// <summary>Its files are being replaced. Found so at a start, the update
+    /// is finished (every new file in place) or put back.</summary>
+    Installing,
+    /// <summary>Every new file is in place.</summary>
+    Installed,
+    /// <summary>The previous files were put back.</summary>
+    RolledBack,
+}
+
+/// <summary>The moves of an <see cref="UpdatePlanState"/> (U431): prepared,
+/// then installing, then installed or put back; an installed update may
+/// still be put back by "Recover Backspace", and one put back (its new files
+/// kept aside) installed again. An installed update is never installed again.</summary>
+internal static class UpdatePlanStates
+{
+    internal static string Name(UpdatePlanState state) => state switch
+    {
+        UpdatePlanState.Prepared => "Prepared",
+        UpdatePlanState.Installing => "Installing",
+        UpdatePlanState.Installed => "Installed",
+        UpdatePlanState.RolledBack => "RolledBack",
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, null),
+    };
+
+    internal static UpdatePlanState? Parse(string? name) => name switch
+    {
+        "Prepared" => UpdatePlanState.Prepared,
+        "Installing" => UpdatePlanState.Installing,
+        "Installed" => UpdatePlanState.Installed,
+        "RolledBack" => UpdatePlanState.RolledBack,
+        _ => null,
+    };
+
+    /// <summary>Installed or put back: its folder may be tidied away.</summary>
+    internal static bool HasEnded(string? name) => Parse(name) is UpdatePlanState.Installed or UpdatePlanState.RolledBack;
+
+    /// <summary>Why an update saved as <paramref name="from"/> may not become
+    /// <paramref name="to"/>, or null when it may. Saving the same state again
+    /// is allowed.</summary>
+    internal static string? Refusal(string? from, UpdatePlanState to)
+    {
+        var saved = Parse(from);
+        if (saved == to) return null;
+        var allowed = (saved, to) switch
+        {
+            (UpdatePlanState.Prepared or UpdatePlanState.RolledBack, UpdatePlanState.Installing) => true,
+            (UpdatePlanState.Installing, UpdatePlanState.Installed or UpdatePlanState.RolledBack) => true,
+            (UpdatePlanState.Installed, UpdatePlanState.RolledBack) => true,
+            _ => false,
+        };
+        return allowed ? null : $"An update saved as {from ?? "nothing"} cannot become {Name(to)}.";
     }
 }

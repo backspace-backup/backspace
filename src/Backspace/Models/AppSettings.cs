@@ -127,6 +127,17 @@ public sealed class LoggingSettings
     /// <summary>How many days of rolling log files to retain. Default 30.</summary>
     public int RetentionDays { get; set; } = 30;
 
+    /// <summary>"Keep run history for" (U423): how many days a backup's
+    /// History keeps its short list of runs (when each ran, its result, what it
+    /// added and freed) after their logs have gone. The newest run of each
+    /// kind, the newest complete backup and each check's newest pass are
+    /// always kept. A new setting with a default: no settings step.</summary>
+    public int HistoryRetentionDays { get; set; } = DefaultHistoryRetentionDays;
+
+    public const int DefaultHistoryRetentionDays = 365;
+    public const int MinimumHistoryRetentionDays = 30;
+    public const int MaximumHistoryRetentionDays = 3650;
+
     /// <summary>
     /// Minimum level written to the file sink. One of:
     /// Verbose, Debug, Information, Warning, Error, Fatal.

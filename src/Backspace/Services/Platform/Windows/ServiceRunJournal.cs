@@ -73,7 +73,7 @@ internal sealed class ServiceRunJournal(string dataDirectory)
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
     }
-    private static bool IsTerminal(string state) => state is "completed" or "failed" or "failed-to-start" or "interrupted";
+    private static bool IsTerminal(string state) => Backspace.Models.ServiceRunPhases.HasEnded(state);
     private static ServiceScheduledRun.Response Parse(byte[] bytes)
     {
         var result = JsonSerializer.Deserialize<ServiceScheduledRun.Response>(bytes, ServiceRunAuthorization.Tolerant)

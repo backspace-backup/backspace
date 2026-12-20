@@ -206,7 +206,7 @@ internal static class WindowsUpdateRuntime
             // start replaced, so why the owner's update stuck was lost (U329).
             AppLogger.For(nameof(WindowsUpdateRuntime)).Warning(ex, "The update to Backspace {Version} did not install ({State})", plan.Version, plan.State);
         }
-        if (plan.State == "Installing")
+        if (plan.Is == UpdatePlanState.Installing)
         {
             WriteResult(plan.Root, "The update could not finish or restore every file. Open \"Recover Backspace\" in " + plan.Work + ". " + message, false);
             return; // Never start a partially replaced bundle.
@@ -269,7 +269,7 @@ internal static class WindowsUpdateRuntime
         try
         {
             WindowsUpdatePackage.ValidateLocation(current);
-            if (current.State != "Installed") return;
+            if (current.Is != UpdatePlanState.Installed) return;
             foreach (var download in new[] { "download.zip", "download.exe" })
             {
                 var archive = Path.Combine(current.Work, download);
@@ -285,7 +285,7 @@ internal static class WindowsUpdateRuntime
                     if (old.ServiceUpdate != current.ServiceUpdate
                         || !old.Root.Equals(current.Root, StringComparison.OrdinalIgnoreCase)
                         || !old.Work.Equals(work, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (old.State is not ("Installed" or "RolledBack")) continue;
+                    if (!UpdatePlanStates.HasEnded(old.State)) continue;
                     WindowsUpdatePackage.SafeRemoveWork(current.Root, work, serviceUpdate: current.ServiceUpdate, onFailure: onFailure);
                 }
                 catch (Exception ex) { onFailure?.Invoke(ex); /* Retain unverified work. */ }
@@ -341,14 +341,14 @@ internal static class WindowsUpdateRuntime
                         continue;
                     }
                     var (state, version) = ReadState(record);
-                    if (state == "Prepared" && version is not null && version <= running)
+                    if (UpdatePlanStates.Parse(state) == UpdatePlanState.Prepared && version is not null && version <= running)
                         WindowsUpdatePackage.SafeRemoveWork(root, work, onFailure: onFailure);
-                    else if (state is "Installed" or "RolledBack")
-                        finished.Add((work, state, version, File.GetLastWriteTimeUtc(record)));
+                    else if (UpdatePlanStates.HasEnded(state))
+                        finished.Add((work, state!, version, File.GetLastWriteTimeUtc(record)));
                 }
                 catch (Exception ex) { onFailure?.Invoke(ex); /* Kept as it is. */ }
             }
-            var keep = finished.Where(f => f.State == "Installed" && f.Version == running).OrderByDescending(f => f.Written).Select(f => f.Work).FirstOrDefault()
+            var keep = finished.Where(f => UpdatePlanStates.Parse(f.State) == UpdatePlanState.Installed && f.Version == running).OrderByDescending(f => f.Written).Select(f => f.Work).FirstOrDefault()
                 ?? finished.OrderByDescending(f => f.Written).Select(f => f.Work).FirstOrDefault();
             foreach (var f in finished)
                 if (!string.Equals(f.Work, keep, StringComparison.OrdinalIgnoreCase))
@@ -384,7 +384,7 @@ internal static class WindowsUpdateRuntime
             }
             if (!OperatingSystem.IsWindows()) return;
             var plan = ReadPlan(Path.Combine(work, "plan.json"));
-            if (plan.State != "Installed" || plan.ServiceUpdate) return;
+            if (plan.Is != UpdatePlanState.Installed || plan.ServiceUpdate) return;
             var runner = Path.Combine(plan.Work, RecoveryRunnerName);
             var previous = Path.Combine(plan.Work, "previous", plan.ExeName);
             if (!File.Exists(runner) || !File.Exists(previous)) return;
@@ -482,7 +482,7 @@ internal static class WindowsUpdateRuntime
             if (plan.ServiceUpdate) throw new IOException("This update needs background-service recovery so its registration and file permissions stay consistent.");
             using var gate = TryExclusive(plan.Root) ?? throw new IOException("Close other Backspace processes before recovery.");
             string? system = null;
-            if (plan.State is "Installing" or "Installed")
+            if (plan.Is is UpdatePlanState.Installing or UpdatePlanState.Installed)
             {
                 system = StopServiceForRecovery(plan.Root); // U327
                 WindowsUpdatePackage.RollBack(plan);
@@ -530,22 +530,22 @@ internal static class WindowsUpdateRuntime
             using (var record = JsonDocument.Parse(FileAccessRetry.Get(() => File.ReadAllText(path), path)))
             {
                 if (record.RootElement.TryGetProperty("State", out var state)
-                    && state.GetString() is "Prepared" or "Installed" or "RolledBack") continue;
+                    && UpdatePlanStates.Parse(state.GetString()) is UpdatePlanState.Prepared or UpdatePlanState.Installed or UpdatePlanState.RolledBack) continue;
             }
             var plan = ReadPlan(path);
-            if (plan.State != "Installing") continue;
+            if (plan.Is != UpdatePlanState.Installing) continue;
             using var gate = TryExclusive(root);
             if (gate is null) return false; // The installer still owns the gate.
             // Read again after acquiring the gate: it may just have committed.
             plan = ReadPlan(path);
-            if (plan.State != "Installing") continue;
+            if (plan.Is != UpdatePlanState.Installing) continue;
             // Every new file already in place: the update worked and only its
             // record was left unfinished. It is finished, not undone (U329, the
             // owner's copy, 5 December 2026: 1.1.91 was installed and ran the
             // backups, and the next start put 1.1.89 back).
             if (NewFilesInPlace(plan))
             {
-                plan.State = "Installed"; WindowsUpdatePackage.SavePlan(plan);
+                plan.Move(UpdatePlanState.Installed); WindowsUpdatePackage.SavePlan(plan);
                 WriteResult(root, "Updated to Backspace " + plan.Version + ". Your settings and backups were preserved.", true);
                 continue;
             }

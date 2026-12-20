@@ -216,7 +216,7 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
             // Read the file itself, off the window's thread: there a read
             // slower than a quarter second gets the window's last copy of
             // "Documents", which can be the previous scenario's (U296).
-            Assert.Contains(await Task.Run(() => ServiceLocator.Logs.LoadHistory(backup.Name)), r => r.Id == record.Id);
+            Assert.Contains(await Task.Run(() => ServiceLocator.Logs.LoadHistory(backup.Id)), r => r.Id == record.Id);
             picker.SelectedItem = vm.History.Single(r => r.Id == record.Id);
             await ctx.Driver.PumpAsync(180);
             Assert.False(badge.IsEffectivelyVisible);

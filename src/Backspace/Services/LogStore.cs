@@ -22,6 +22,8 @@ public sealed class LogStore
     /// <summary>The test suite's default: its records carry fixed dates, some
     /// long past, and only the retention tests mean them to expire.</summary>
     internal static int? RetentionDaysForTests;
+    /// <summary>"Keep run history for" in days (U423); Settings' value when not set.</summary>
+    public int? HistoryDays { get; init; }
     /// <summary>The clock, for tests.</summary>
     internal Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
     public event Action<RunRecord>? RunAppended;
@@ -139,12 +141,144 @@ public sealed class LogStore
 
     /// <summary>Every transcript has its own identity even when operations
     /// start in the same second or source folders share their final name.</summary>
-    internal static string NewTranscriptPath(string backupName, string label, DateTime startedUtc)
-        => Path.Combine(AppPaths.LogDirForBackup(backupName),
-            $"{startedUtc:yyyyMMdd-HHmmss}-{AppPaths.Sanitize(label)}-{Guid.NewGuid():N}.log");
+    internal static string NewTranscriptPath(string folder, string label, DateTime startedUtc)
+        => Path.Combine(folder, $"{startedUtc:yyyyMMdd-HHmmss}-{AppPaths.Sanitize(label)}-{Guid.NewGuid():N}.log");
 
-    public string GetHistoryFile(string backupName)
-        => Path.Combine(EngineLogsRoot, AppPaths.Sanitize(backupName), "history.json");
+    /// <summary>The history of a backup by its ID, or of the runs of no
+    /// backup (<c>[Destinations]</c>) by that folder's name.</summary>
+    public string GetHistoryFile(string folder)
+        => Path.Combine(EngineLogsRoot, AppPaths.Sanitize(folder), "history.json");
+
+    /// <summary>Where a run is recorded: its backup's folder, named after the
+    /// backup's ID (U423), or, for a run of no backup, the folder of its name.</summary>
+    internal static string FolderOf(RunRecord record) => string.IsNullOrEmpty(record.BackupId) ? record.BackupName : record.BackupId;
+
+    // ---- Folders named after a backup's ID (U423) ----
+    // Up to 1.23, a backup's runs and logs were in a folder named after the
+    // backup, so a renamed backup had its runs in several folders, and every
+    // read of one backup read every folder. Each folder's runs are moved once
+    // into the folder of their backup's ID, their logs with them; the folder
+    // goes when nothing is left in it. A folder that can't be sorted yet (a
+    // file held) is read as before until it can.
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<string>> s_unsorted = new(PathComparer);
+
+    /// <summary>The folders holding a backup's runs: its own, and any not
+    /// sorted yet.</summary>
+    private List<string> FoldersOf(string backupId)
+    {
+        var unsorted = SortIntoBackupFolders();
+        var own = Path.Combine(EngineLogsRoot, AppPaths.Sanitize(backupId));
+        return unsorted.Prepend(own).Distinct(PathComparer).ToList();
+    }
+
+    // Windows' names ignore case; on macOS and Linux a name is compared as
+    // written (a folder named after an ID differs from another only by case
+    // nowhere: IDs are lower-case hex).
+    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private List<string> SortIntoBackupFolders()
+    {
+        string root;
+        try { root = Path.GetFullPath(EngineLogsRoot); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return new(); }
+        if (s_unsorted.TryGetValue(root, out var known)) return known;
+        lock (_gate)
+        {
+            if (s_unsorted.TryGetValue(root, out known)) return known;
+            var left = new List<string>();
+            if (Directory.Exists(root))
+                foreach (var directory in Directory.GetDirectories(root))
+                {
+                    try { SortFolder(root, directory); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or TimeoutException)
+                    {
+                        AppLogger.For<LogStore>().Warning(ex, "The runs in {Directory} were left where they are for now", directory);
+                        left.Add(directory);
+                    }
+                }
+            s_unsorted[root] = left;
+            return left;
+        }
+    }
+
+    /// <summary>Moves the runs of every backup but the one the folder is named
+    /// after into that backup's folder.</summary>
+    internal static void SortFolder(string root, string directory)
+    {
+        if (new DirectoryInfo(directory).Attributes.HasFlag(FileAttributes.ReparsePoint)) return;
+        var name = Path.GetFileName(directory);
+        var history = Path.Combine(directory, "history.json");
+        var timelinePath = Path.Combine(directory, "timeline.json");
+        if (!RunHistoryFile.Exists(history) && !RunHistoryFile.Exists(timelinePath)) return;
+        bool emptied;
+        using (StateFileLock.Acquire(history))
+        {
+            var records = ReadHistory(history);
+            var timeline = ReadHistory(timelinePath);
+            var moving = records.Concat(timeline).Select(r => r.BackupId)
+                .Where(id => !string.IsNullOrEmpty(id) && !PathComparer.Equals(AppPaths.Sanitize(id), name))
+                .Distinct(StringComparer.Ordinal).ToList();
+            if (moving.Count == 0) return;
+            foreach (var id in moving)
+            {
+                var target = Path.Combine(root, AppPaths.Sanitize(id));
+                Directory.CreateDirectory(target);
+                var targetHistory = Path.Combine(target, "history.json");
+                var targetTimeline = Path.Combine(target, "timeline.json");
+                using (StateFileLock.Acquire(targetHistory))
+                {
+                    var runs = records.Concat(timeline).Where(r => r.BackupId == id).ToList();
+                    // The logs first: a record never names a log that isn't there.
+                    foreach (var log in runs.SelectMany(LogPaths).Where(l => !string.IsNullOrWhiteSpace(l)).Distinct(PathComparer))
+                    {
+                        var from = Path.Combine(directory, Path.GetFileName(log));
+                        var to = Path.Combine(target, Path.GetFileName(log));
+                        if (string.Equals(Path.GetExtension(from), ".log", StringComparison.OrdinalIgnoreCase) && File.Exists(from) && !File.Exists(to))
+                            FileAccessRetry.Run(() => File.Move(from, to), from);
+                    }
+                    foreach (var run in runs) Relocate(run, name, target);
+                    RunHistoryFile.Write(targetHistory, Merged(ReadHistory(targetHistory), records.Where(r => r.BackupId == id)), JsonOpts);
+                    WriteTimeline(targetTimeline, Merged(ReadHistory(targetTimeline), timeline.Where(r => r.BackupId == id)));
+                }
+            }
+            records = records.Where(r => !moving.Contains(r.BackupId)).ToList();
+            timeline = timeline.Where(r => !moving.Contains(r.BackupId)).ToList();
+            RunHistoryFile.Write(history, records, JsonOpts);
+            WriteTimeline(timelinePath, timeline);
+            emptied = records.Count == 0 && timeline.Count == 0;
+        }
+        // Nothing else in it (no log of its own, no other file): it goes.
+        if (emptied && Directory.EnumerateFiles(directory).All(f => Path.GetFileName(f).StartsWith("history.json", StringComparison.OrdinalIgnoreCase)
+                || Path.GetFileName(f).StartsWith("timeline.json", StringComparison.OrdinalIgnoreCase))
+            && !Directory.EnumerateDirectories(directory).Any())
+            FileAccessRetry.Run(() => { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }, directory, directoryCleanup: true);
+    }
+
+    /// <summary>A run's logs as they are after the move: those in the old
+    /// folder (by its name: the portable folder may have moved since) now in
+    /// <paramref name="target"/>.</summary>
+    private static void Relocate(RunRecord run, string oldFolder, string target)
+    {
+        string Moved(string? log)
+        {
+            if (string.IsNullOrWhiteSpace(log)) return log ?? "";
+            try
+            {
+                return PathComparer.Equals(Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(log))), oldFolder)
+                    ? Path.Combine(target, Path.GetFileName(log)) : log;
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return log; }
+        }
+        run.LogPath = Moved(run.LogPath);
+        foreach (var cell in run.Cells) cell.LogPath = Moved(cell.LogPath);
+    }
+
+    private static List<RunRecord> Merged(IEnumerable<RunRecord> existing, IEnumerable<RunRecord> added) =>
+        existing.Concat(added).GroupBy(r => r.Id)
+            // The one that ended, if one did.
+            .Select(g => g.FirstOrDefault(r => r.EndedUtc is not null) ?? g.First())
+            .OrderByDescending(r => r.StartedUtc).ToList();
 
     // ---- The window's copies (U296) ----
     // The window's thread never waits on a history file while a copy is
@@ -248,6 +382,7 @@ public sealed class LogStore
 
     private List<RunRecord> ReadHistoryByName(string backupName)
     {
+        SortIntoBackupFolders();
         var file = GetHistoryFile(backupName);
         lock (_gate)
         {
@@ -264,8 +399,7 @@ public sealed class LogStore
         }
     }
 
-    /// <summary>History is stored by backup name. Union by the immutable ID
-    /// stitches together folders from before and after a rename.</summary>
+    /// <summary>A backup's runs, from the folder named after its ID (U423).</summary>
     public List<RunRecord> LoadHistoryByBackupId(string backupId)
     {
         if (string.IsNullOrEmpty(backupId)) return new();
@@ -286,9 +420,10 @@ public sealed class LogStore
     {
         if (!Directory.Exists(EngineLogsRoot)) return WithServiceHistory(backupId, new());
         var merged = new List<RunRecord>();
+        var folders = FoldersOf(backupId);
         lock (_gate)
         {
-            foreach (var directory in Directory.EnumerateDirectories(EngineLogsRoot))
+            foreach (var directory in folders)
             {
                 var file = Path.Combine(directory, "history.json");
                 if (!RunHistoryFile.Exists(file)) continue;
@@ -318,9 +453,10 @@ public sealed class LogStore
         if (RunLifecycle.Seal(record) is { } sealedAs)
             AppLogger.For<LogStore>().Warning("The record of run {Id} ({Kind} of {Backup}) was made consistent: {Change}",
                 record.Id, record.Kind, record.BackupName, sealedAs);
+        SortIntoBackupFolders();
         lock (_gate)
         {
-            var file = GetHistoryFile(record.BackupName);
+            var file = GetHistoryFile(FolderOf(record));
             using var transaction = StateFileLock.Acquire(file);
             List<RunRecord> previous;
             try { previous = ReadHistory(file); }
@@ -360,8 +496,12 @@ public sealed class LogStore
                     AppLogger.For<LogStore>().Error(ex, "Corrupt timeline preserved at {Preserved}", string.Join(", ", preserved));
                     earlier = new();
                 }
-                var timeline = earlier.Concat(all).GroupBy(r => r.Id)
-                    .Select(g => g.Last()).OrderByDescending(r => r.StartedUtc)
+                var merged = earlier.Concat(all).GroupBy(r => r.Id)
+                    .Select(g => g.Last()).OrderByDescending(r => r.StartedUtc).ToList();
+                // "Keep run history for" (U423): older runs go, but never the
+                // few the schedule and the cards still need.
+                var timeline = HistoryRetained(merged, HistoryDays ?? ServiceLocator.Config?.Current.Logging.HistoryRetentionDays
+                        ?? LoggingSettings.DefaultHistoryRetentionDays, UtcNow())
                     .Select(r => new RunRecord
                     {
                         Id = r.Id, BackupId = r.BackupId, BackupName = r.BackupName, Kind = r.Kind,
@@ -425,9 +565,44 @@ public sealed class LogStore
     internal static List<RunRecord> Retained(IReadOnlyList<RunRecord> newestFirst, int days, int maximum, DateTime nowUtc)
     {
         var since = nowUtc - TimeSpan.FromDays(Math.Max(1, days));
-        var newestOfKind = new HashSet<RunKind>();
-        return newestFirst.Where(r => newestOfKind.Add(r.Kind) | (r.EndedUtc ?? r.StartedUtc) >= since)
-            .Take(Math.Max(0, maximum)).ToList();
+        var always = AlwaysKept(newestFirst);
+        var recent = newestFirst.Where(r => (r.EndedUtc ?? r.StartedUtc) >= since).Take(Math.Max(0, maximum))
+            .Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        return newestFirst.Where(r => always.Contains(r.Id) || recent.Contains(r.Id)).ToList();
+    }
+
+    /// <summary>The runs of a backup's History (timeline.json) kept: those
+    /// that ended within Settings' "Keep run history for" days (U423), and
+    /// always <see cref="AlwaysKept"/>.</summary>
+    internal static List<RunRecord> HistoryRetained(IReadOnlyList<RunRecord> newestFirst, int days, DateTime nowUtc)
+    {
+        var since = nowUtc - TimeSpan.FromDays(Math.Clamp(days, LoggingSettings.MinimumHistoryRetentionDays, LoggingSettings.MaximumHistoryRetentionDays));
+        var always = AlwaysKept(newestFirst);
+        return newestFirst.Where(r => always.Contains(r.Id) || (r.EndedUtc ?? r.StartedUtc) >= since).ToList();
+    }
+
+    /// <summary>What both settings always keep, however long ago (owner, 19
+    /// December 2026, U423): the newest run of each kind (each check on its
+    /// own) and the newest that ended, whatever its result; the newest
+    /// complete backup; and each check's newest pass. The schedule, the cards
+    /// and the notifications read these.</summary>
+    internal static HashSet<string> AlwaysKept(IReadOnlyList<RunRecord> newestFirst)
+    {
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+        var newest = new HashSet<string>(StringComparer.Ordinal);
+        var ended = new HashSet<string>(StringComparer.Ordinal);
+        var passed = new HashSet<string>(StringComparer.Ordinal);
+        var complete = false;
+        foreach (var run in newestFirst)
+        {
+            var kind = run.Kind + "|" + (run.CheckId ?? run.CheckKind?.ToString() ?? "");
+            if (newest.Add(kind)) kept.Add(run.Id);
+            if (run.EndedUtc is not null && ended.Add(kind)) kept.Add(run.Id);
+            if (!complete && run.Complete) { complete = true; kept.Add(run.Id); }
+            if (run.Kind is RunKind.Check or RunKind.TestRestore && run.EndedUtc is not null
+                && run.Status == BackupRunStatus.Success && passed.Add(kind)) kept.Add(run.Id);
+        }
+        return kept;
     }
 
     /// <summary>A transcript no kept run names, untouched for longer than "Keep
@@ -473,9 +648,10 @@ public sealed class LogStore
     {
         if (string.IsNullOrEmpty(backupId) || !Directory.Exists(EngineLogsRoot)) return;
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var folders = FoldersOf(backupId);
         lock (_gate)
         {
-            foreach (var directory in Directory.EnumerateDirectories(EngineLogsRoot))
+            foreach (var directory in folders.Where(Directory.Exists))
             {
                 if (new DirectoryInfo(directory).Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
                 var history = Path.Combine(directory, "history.json");
@@ -529,9 +705,10 @@ public sealed class LogStore
     {
         if (!Directory.Exists(EngineLogsRoot)) return WithServiceHistory(backupId, new());
         var merged = new List<RunRecord>();
+        var folders = FoldersOf(backupId);
         lock (_gate)
         {
-            foreach (var directory in Directory.EnumerateDirectories(EngineLogsRoot))
+            foreach (var directory in folders.Where(Directory.Exists))
             {
                 var history = Path.Combine(directory, "history.json");
                 // One folder's unreadable file must not hide every other

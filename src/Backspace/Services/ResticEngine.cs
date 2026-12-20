@@ -1605,9 +1605,87 @@ public sealed partial class ResticEngine : IBackupEngine
     private async Task<List<PlanSnapshot>> ListSnapshotsSortedAsync(string restic, string repoId, ResticRepository repository,
         string planId, Destination destination, CancellationToken ct)
     {
+        var everyPlan = await RepositoryListingAsync(restic, repoId, repository, destination, ct).ConfigureAwait(false);
+        var tag = "plan:" + planId;
+        // restic's ids are 64 hex characters; the window shows a revision
+        // number instead. The immutable id carries a selection across
+        // retention changes; positions are not stable ids.
+        var sorted = everyPlan.Where(s => s.Tags.Contains(tag)).OrderByDescending(s => s.UnixTimeMs).ToList();
+        // Every revision listed is remembered (U426: only the newest 128 were,
+        // so with hourly backups an older revision was listed again before
+        // each folder opened). A few hundred bytes each; the bound only stops
+        // a pathological repository from growing it without end.
+        if (_snapshotIdentities.Count >= MaximumRememberedSnapshots) _snapshotIdentities.Clear();
+        foreach (var key in _snapshotIdentities.Keys.Where(k => k.RepoId == repoId && k.PlanId == planId))
+            _snapshotIdentities.TryRemove(key, out _);
+        foreach (var snapshot in sorted)
+            _snapshotIdentities.TryAdd(new(repoId, planId, repository.Uri, snapshot.Id), 0);
+        lock (_snapshotTreeGate)
+            foreach (var key in _snapshotTrees.Keys.Where(k => k.RepoId == repoId && k.PlanId == planId &&
+                !_snapshotIdentities.ContainsKey(k)).ToArray())
+            { _cachedTreeNodeCount -= _snapshotTrees[key].Count; _snapshotTrees.Remove(key); }
+        return sorted;
+    }
+
+    internal const int MaximumRememberedSnapshots = 1 << 16;
+
+    /// <summary>How long a listing of a repository serves the next ones
+    /// (U426): Restore with several sources, a restore check of each source and
+    /// each folder of the storage cleanup listed the same repository again, a
+    /// new restic each time (on a cloud, 2-4 s). Within this, one listing
+    /// serves every plan; one under way serves those asked meanwhile. Never
+    /// for the listing a cleanup forgets from (<c>PlanSnapshotsAsync</c>).</summary>
+    internal TimeSpan ListingKept { get; set; } = TimeSpan.FromSeconds(15);
+
+    private sealed record RepositoryListing(Lazy<Task<List<PlanSnapshot>>> Listing, DateTime StartedUtc, string? Folder);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string RepoId, string Uri), RepositoryListing> _listings = new();
+
+    public void ForgetListings() => _listings.Clear();
+
+    /// <summary>Forgets a repository's listing: Backspace is changing it.</summary>
+    private void ForgetListing(string repoId)
+    {
+        foreach (var key in _listings.Keys.Where(k => k.RepoId == repoId).ToArray()) _listings.TryRemove(key, out _);
+    }
+
+    /// <summary>Every snapshot Backspace made in a repository, every plan's:
+    /// one <c>restic snapshots --json --no-lock --tag created-by:...</c>,
+    /// reused while it is up to date. It is not when Backspace has changed
+    /// the repository since (a backup, a forget or a prune started or ended in
+    /// this process), when <see cref="ListingKept"/> has passed (another
+    /// process, the background service or another computer, may have) or, for
+    /// a folder on this computer, as soon as its <c>snapshots</c> folder
+    /// differs, whoever changed it. A failed or stopped listing is not kept.</summary>
+    private async Task<List<PlanSnapshot>> RepositoryListingAsync(string restic, string repoId, ResticRepository repository,
+        Destination destination, CancellationToken ct)
+    {
+        var key = (repoId, repository.Uri);
+        while (true)
+        {
+            var folder = destination.IsLocalLike ? SnapshotsFolderState(repository.Uri) : null;
+            var created = new RepositoryListing(new(() => ListRepositoryAsync(restic, repository, destination, ct)), DateTime.UtcNow, folder);
+            var listing = _listings.AddOrUpdate(key, created, (_, kept) =>
+                kept.Listing.IsValueCreated && (kept.Listing.Value.IsFaulted || kept.Listing.Value.IsCanceled)
+                || DateTime.UtcNow - kept.StartedUtc > ListingKept || kept.Folder != folder ? created : kept);
+            try { return await listing.Listing.Value.WaitAsync(ct).ConfigureAwait(false); }
+            catch (Exception ex)
+            {
+                if (listing.Listing.Value.IsFaulted || listing.Listing.Value.IsCanceled)
+                    _listings.TryRemove(KeyValuePair.Create(key, listing));
+                // Another caller's listing, stopped with that caller: list
+                // again for this one.
+                if (ex is OperationCanceledException && !ct.IsCancellationRequested && !ReferenceEquals(listing, created)) continue;
+                throw;
+            }
+        }
+    }
+
+    private async Task<List<PlanSnapshot>> ListRepositoryAsync(string restic, ResticRepository repository, Destination destination, CancellationToken ct)
+    {
+        await Task.Yield();
         List<PlanSnapshot>? listed = null;
         var command = new ResticCommand(restic, repository, ["snapshots", "--json", "--no-lock"],
-            ["--tag", $"plan:{planId},created-by:{InstanceTag}"]) { MaximumLine = 64 << 20 };
+            ["--tag", $"created-by:{InstanceTag}"]) { MaximumLine = 64 << 20 };
         var result = await RunReadAsync(command, line =>
         {
             if (!line.StandardError && line.Json.ValueKind == JsonValueKind.Array) listed = ParsePlanSnapshots(line.Json);
@@ -1618,25 +1696,27 @@ public sealed partial class ResticEngine : IBackupEngine
         // destination whose folder is missing (a drive not connected) says so
         // instead of showing an empty history.
         if (result.ExitCode == 10 && !(destination.IsLocalLike && !Directory.Exists(repository.Uri)))
-            listed = new();
-        else if (!result.Succeeded || listed is null)
+            return new();
+        if (!result.Succeeded || listed is null)
             throw ResticFailure("The backup engine could not list this backup's snapshots.", result);
-        // restic's ids are 64 hex characters; the window shows a revision
-        // number instead. The immutable id carries a selection across
-        // retention changes; positions are not stable ids.
-        var sorted = listed.OrderByDescending(s => s.UnixTimeMs).ToList();
-        // Bound memory independently of the number of snapshots in a
-        // repository. Eviction only causes a fresh membership lookup.
-        if (_snapshotIdentities.Count >= 4096) _snapshotIdentities.Clear();
-        foreach (var key in _snapshotIdentities.Keys.Where(k => k.RepoId == repoId && k.PlanId == planId))
-            _snapshotIdentities.TryRemove(key, out _);
-        foreach (var snapshot in sorted.Take(128))
-            _snapshotIdentities.TryAdd(new(repoId, planId, repository.Uri, snapshot.Id), 0);
-        lock (_snapshotTreeGate)
-            foreach (var key in _snapshotTrees.Keys.Where(k => k.RepoId == repoId && k.PlanId == planId &&
-                !_snapshotIdentities.ContainsKey(k)).ToArray())
-            { _cachedTreeNodeCount -= _snapshotTrees[key].Count; _snapshotTrees.Remove(key); }
-        return sorted;
+        return listed;
+    }
+
+    /// <summary>The names and times of a local repository's snapshot files:
+    /// one per snapshot, written when it is made and deleted when it is
+    /// forgotten, by any process or computer.</summary>
+    internal static string SnapshotsFolderState(string repository)
+    {
+        try
+        {
+            var folder = new DirectoryInfo(Path.Combine(repository, "snapshots"));
+            if (!folder.Exists) return "none";
+            var state = new System.Text.StringBuilder();
+            foreach (var file in folder.EnumerateFiles().OrderBy(f => f.Name, StringComparer.Ordinal))
+                state.Append(file.Name).Append(' ').Append(file.LastWriteTimeUtc.Ticks).Append(' ').Append(file.Length).Append('\n');
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(state.ToString())));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "unreadable " + Guid.NewGuid(); }
     }
 
     /// <summary>A read for the window (a list of snapshots): restic run
@@ -1668,7 +1748,16 @@ public sealed partial class ResticEngine : IBackupEngine
             _snapshotIdentities.ContainsKey(new(repoId, planId, repository.Uri, expectedSnapshotId)))
             return new(expectedSnapshotId, restic, repoId, repository);
         await new CloudDestinationPreflight(_secrets).CheckAsync(destination, ct).ConfigureAwait(false);
+        var asked = DateTime.UtcNow;
         var sorted = await ListSnapshotsSortedAsync(restic, repoId, repository, planId, destination, ct).ConfigureAwait(false);
+        // Not in a listing kept from a few seconds ago: made since, perhaps by
+        // the background service. Only a listing made now can say it is gone.
+        if (expectedSnapshotId is not null && !sorted.Any(s => s.Id == expectedSnapshotId)
+            && _listings.TryGetValue((repoId, repository.Uri), out var kept) && kept.StartedUtc < asked)
+        {
+            ForgetListing(repoId);
+            sorted = await ListSnapshotsSortedAsync(restic, repoId, repository, planId, destination, ct).ConfigureAwait(false);
+        }
         var pickedId = expectedSnapshotId is null ? PickSnapshotIdForRevision(sorted, revision) :
             sorted.Any(s => s.Id == expectedSnapshotId) ? expectedSnapshotId :
             throw new InvalidOperationException("The selected snapshot is no longer available. Reopen Restore and choose a snapshot; no other version was substituted.");

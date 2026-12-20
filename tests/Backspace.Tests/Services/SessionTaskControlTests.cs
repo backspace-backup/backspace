@@ -285,7 +285,7 @@ public sealed class SessionTaskControlTests
                 await Task.Delay(50, TestContext.Current.CancellationToken);
             }
             Assert.False(process.HasExited, process.HasExited ? await output + await error
-                + string.Join("\n", new LogStore().LoadHistory(backup.Name).SelectMany(r => r.Errors)) : "");
+                + string.Join("\n", new LogStore().LoadHistory(backup.Id).SelectMany(r => r.Errors)) : "");
             Assert.NotNull(engine);
             Assert.True(Directory.Exists(locks) && Directory.GetFiles(locks).Length > 0, "A real restic repository operation must have started before Quit.");
             Assert.Equal(OwnedProcessRegistry.Presence.Matching, OwnedProcessRegistry.Inspect(engine.Child));

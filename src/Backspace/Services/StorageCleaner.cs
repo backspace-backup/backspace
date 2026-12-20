@@ -146,11 +146,12 @@ public sealed class StorageCleaner
         public string Path { get; }
         public DateTime StartedUtc { get; }
 
-        public RunLogSession(IBackupEngine? engine, string bucketName, string headline)
+        /// <param name="folder">The backup's ID, or the folder of runs of no backup.</param>
+        public RunLogSession(IBackupEngine? engine, string folder, string headline)
         {
             _engine = engine;
             StartedUtc = DateTime.UtcNow;
-            var dir = AppPaths.LogDirForBackup(bucketName);
+            var dir = AppPaths.LogDirNamed(folder);
             System.IO.Directory.CreateDirectory(dir);
             // Filename schema: UTC + milliseconds + 6-char random —
             // so concurrent operations and DST fall-back can't collide.
@@ -253,7 +254,7 @@ public sealed class StorageCleaner
         IProgress<int?>? chunkPercent = null)
     {
         var report = new CleanupReport(destination.Name);
-        using var session = new RunLogSession(_engine, backup.Name,
+        using var session = new RunLogSession(_engine, backup.Id,
             $"Erase backup «{backup.Name}» from destination «{destination.Name}»");
         // Bridge progress text to the activity log so the persisted
         // transcript has the same human narrative the modal showed.
@@ -416,6 +417,8 @@ public sealed class StorageCleaner
             progress?.Report($"Checking stored snapshots for «{backup.Name}»…");
             await _engine.EnsureInitializedAsync(backup, source, destination, storageName, ct);
             // A listing failure must remain a failure, never 'already empty'.
+            // Read now, not one kept for Restore a few seconds ago (U426).
+            _engine.ForgetListings();
             var snapshots = await _engine.ListSnapshotsAsync(backup, source, destination, storageName, ct);
             if (snapshots.Any(s => string.IsNullOrWhiteSpace(s.SnapshotId)))
                 throw new InvalidOperationException("The engine did not identify the stored snapshots. Nothing was removed for this source.");

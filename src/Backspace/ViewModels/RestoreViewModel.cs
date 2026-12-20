@@ -2505,15 +2505,15 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             var summary = BuildPersistedSummaryLine();
 
             // Per-run log file. Mirrors the per-backup-cell layout:
-            // <EngineLogsRoot>/<sanitized-backup-name>/<timestamp>-<kind>.log
+            // <EngineLogsRoot>/<backup id>/<timestamp>-<kind>.log
             // The LogsView's "Selected run" pane reads this path.
             string? logPath = null;
             try
             {
-                var dir = AppPaths.LogDirForBackup(SelectedBackup.Name);
+                var dir = AppPaths.LogDirForBackup(SelectedBackup);
                 System.IO.Directory.CreateDirectory(dir);
                 var kindTag = kind == RunKind.TestRestore ? "test-restore" : "restore";
-                logPath = LogStore.NewTranscriptPath(SelectedBackup.Name, kindTag, _restoreRunStartedUtc);
+                logPath = LogStore.NewTranscriptPath(dir, kindTag, _restoreRunStartedUtc);
                 // Write from the live StringBuilder, not the bound
                 // ProgressLog property — the latter is updated via a
                 // 150 ms debounced flush, so a fast restore could

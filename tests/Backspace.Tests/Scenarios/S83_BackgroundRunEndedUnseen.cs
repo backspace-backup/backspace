@@ -76,5 +76,33 @@ public sealed class S83_BackgroundRunEndedUnseen : ScenarioBase
         lateCard.ApplyBackgroundActivity(third, null);
         lateCard.ApplyBackgroundActivity(next, "Cannot reach the background service.");
         Assert.True(lateCard.IsRunning);
+
+        // U431: a check whose worker ended well without a record of its own
+        // had nothing to do (nothing stored yet, U257). The card used to show
+        // it as "ended without a confirmed result", a failure; only a worker
+        // that failed, never started or was cut short without its record is.
+        var check = new ServiceActivity.Snapshot(1, Guid.NewGuid().ToString("N"), ServiceRunPhases.Name(ServiceRunPhase.Running),
+            localDropbox.Id, "check", DateTime.UtcNow, new(localDropbox.Id, 0, "", [], []));
+        otherCard.ApplyBackgroundActivity(check, null);
+        Assert.True(otherCard.IsRunning);
+        otherCard.ApplyBackgroundActivity(check with { State = ServiceRunPhases.Name(ServiceRunPhase.Completed) }, null);
+        await ctx.Driver.PumpAsync(100);
+        Assert.False(otherCard.IsRunning);
+        Assert.NotEqual("fail", otherCard.StatusClass);
+        Assert.DoesNotContain(RunsShown(otherCard), r => r.Summary == NoResult);
+
+        var unstarted = check with { RunId = Guid.NewGuid().ToString("N"), State = ServiceRunPhases.Name(ServiceRunPhase.Running) };
+        otherCard.ApplyBackgroundActivity(unstarted, null);
+        otherCard.ApplyBackgroundActivity(unstarted with { State = ServiceRunPhases.Name(ServiceRunPhase.FailedToStart) }, null);
+        await ctx.Driver.PumpAsync(100);
+        Assert.False(otherCard.IsRunning);
+        var shown = Assert.Single(RunsShown(otherCard), r => r.Summary == NoResult);
+        Assert.Equal((RunKind.Check, BackupRunStatus.Failed), (shown.Kind, shown.Status));
     }
+
+    private static string NoResult => Backspace.Localization.Tr.Get("Code_BackupCard_TheBackgroundOperationEndedWithout");
+
+    private static System.Collections.Generic.IReadOnlyList<RunRecord> RunsShown(BackupCardViewModel card) =>
+        (System.Collections.Generic.IReadOnlyList<RunRecord>)typeof(BackupCardViewModel)
+            .GetField("_checkRuns", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(card)!;
 }

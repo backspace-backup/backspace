@@ -1782,6 +1782,12 @@
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
     <value>Older logs, each backup run's log included, are deleted automatically. The latest run of each kind keeps its log.</value>
   </data>
+  <data name="SettingsView_KeepRunHistoryFor" xml:space="preserve">
+    <value>KEEP RUN HISTORY FOR</value>
+  </data>
+  <data name="SettingsView_RunHistoryKeptHelper" xml:space="preserve">
+    <value>The short list of runs shown in Activity &amp; logs and in a backup's History: when each ran, its result, what it added and freed. Not the logs, which follow Keep logs for. The latest run of each kind, the latest complete backup and each check's latest pass are always kept.</value>
+  </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>DETAIL LEVEL</value>
   </data>

@@ -817,7 +817,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
 
         // Both runs are in the history, with their cleanup, and the
         // repository holds both backups; the second one's parent is the first.
-        var history = new LogStore().LoadHistory(backup.Name);
+        var history = new LogStore().LoadHistory(backup.Id);
         Assert.Equal(2, history.Count(r => r.Status == BackupRunStatus.Success));
         var planId = ResticEngine.MakePlanId(backup, source, destination, "default");
         var remembered = MaintenanceRecords.RememberedSnapshot(planId);

@@ -448,9 +448,9 @@ public sealed class BackupVerifier
         string? logPath = null;
         try
         {
-            var dir = AppPaths.LogDirForBackup(backup.Name);
+            var dir = AppPaths.LogDirForBackup(backup);
             System.IO.Directory.CreateDirectory(dir);
-            logPath = LogStore.NewTranscriptPath(backup.Name, "test-restore", outcome.StartedUtc);
+            logPath = LogStore.NewTranscriptPath(dir, "test-restore", outcome.StartedUtc);
             // Persist the actual streamed restic output, then a
             // human-readable summary footer. Earlier the code wrote
             // ONLY the summary, so the LogsView's terminal pane

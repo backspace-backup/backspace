@@ -171,4 +171,35 @@ public class ActiveRestoreRegistryTests
         Assert.Equal(RestoreTerminalStatus.Cancelled, second.Status);
         Assert.Equal(0, first.RestoredCount); Assert.Equal(0, first.BytesRestored);
     }
+
+    /// <summary>U431: a restore ends once. Its transfer finishing and its
+    /// control completing can both end it; the second end used to replace the
+    /// first's result.</summary>
+    [AvaloniaFact]
+    public void A_restore_ends_once_and_a_second_end_keeps_the_first_result()
+    {
+        var registry = new ActiveRestoreRegistry();
+        var control = new RestoreControl();
+        var session = registry.Begin(BuildRequest(2).Backup, BuildRequest(2), null, control);
+        Assert.Equal(RestoreSessionPhase.Running, session.Phase);
+        registry.FinishTransfer(session, RestoreTerminalStatus.Success, null);
+        Assert.Equal(RestoreSessionPhase.Finishing, session.Phase);
+        control.Complete(cancelled: false);
+        Assert.Equal(RestoreSessionPhase.Ended, session.Phase);
+        Assert.Equal(RestoreTerminalStatus.Success, session.Status);
+
+        // Late ends, from either path, change nothing.
+        registry.End(session, RestoreTerminalStatus.Error, "a late failure");
+        registry.FinishTransfer(session, RestoreTerminalStatus.Cancelled, "a late cancel");
+        Assert.Equal(RestoreTerminalStatus.Success, session.Status);
+        Assert.Null(session.ErrorMessage);
+        Assert.True(session.Completion.IsCompletedSuccessfully);
+
+        // Without a control, the same.
+        var plain = registry.Begin(BuildRequest(1).Backup, BuildRequest(1));
+        registry.End(plain, RestoreTerminalStatus.Warning, "1 file warn");
+        registry.End(plain, RestoreTerminalStatus.Success, null);
+        Assert.Equal((RestoreTerminalStatus.Warning, "1 file warn"), (plain.Status, plain.ErrorMessage));
+        Assert.False(registry.HasRunning);
+    }
 }

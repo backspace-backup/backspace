@@ -131,7 +131,6 @@ public class BackupRemovalTests
     {
         using var tmp = new TempWorkspace("forget-history");
         var root = tmp.Sub("engine");
-        var logs = new LogStore(root);
         RunRecord Run(string id, string name)
         {
             var dir = Path.Combine(root, AppPaths.Sanitize(name));
@@ -140,21 +139,29 @@ public class BackupRemovalTests
             File.WriteAllText(log, "transcript");
             return new RunRecord { BackupId = id, BackupName = name, StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow, Status = BackupRunStatus.Success, LogPath = log };
         }
-        // "a" ran as Docs, then was renamed; "b" reused the old name later.
+        // As an earlier version kept them, in folders named after the backup
+        // (U423): "a" ran as Docs, then was renamed; "b" reused the old name later.
         var before = Run("a", "Docs"); var after = Run("a", "Docs renamed");
         var reused = Run("b", "Docs"); var other = Run("b", "Photos");
-        foreach (var r in new[] { before, after, reused, other }) logs.AppendRun(r);
+        var json = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+        foreach (var folder in new[] { before, after, reused, other }.GroupBy(r => r.BackupName))
+            File.WriteAllText(Path.Combine(root, AppPaths.Sanitize(folder.Key), "history.json"), System.Text.Json.JsonSerializer.Serialize(folder.ToList(), json));
+        var logs = new LogStore(root);
 
         logs.ForgetBackup("a");
 
         Assert.Empty(logs.LoadTimelineByBackupId("a"));
         Assert.False(File.Exists(before.LogPath));
         Assert.False(File.Exists(after.LogPath));
+        Assert.False(Directory.Exists(Path.Combine(root, "a")));
+        // The folders named after the backup are gone, their runs sorted out.
         Assert.False(Directory.Exists(Path.Combine(root, AppPaths.Sanitize("Docs renamed"))));
-        // The other backup keeps its records and transcripts, even in the shared folder.
+        Assert.False(Directory.Exists(Path.Combine(root, "Docs")));
+        // The other backup keeps its records and transcripts, now in its own folder.
         Assert.Equal(2, logs.LoadTimelineByBackupId("b").Count);
-        Assert.True(File.Exists(reused.LogPath));
-        Assert.True(File.Exists(other.LogPath));
+        Assert.All(new[] { reused, other }, r => Assert.True(File.Exists(Path.Combine(root, "b", Path.GetFileName(r.LogPath)))));
+        Assert.All(logs.LoadTimelineByBackupId("b"), r => Assert.True(File.Exists(r.LogPath)));
     }
 
     [Fact]

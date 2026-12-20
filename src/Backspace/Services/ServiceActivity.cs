@@ -37,18 +37,18 @@ internal static partial class ServiceActivity
     {
         if (activity?.Runs is not { Length: > 0 } runs) return activity;
         return runs.Where(r => r.BackupId == backupId)
-            .OrderByDescending(r => r.State is "starting" or "running" or "stopping" or "unknown")
+            .OrderByDescending(r => ServiceRunPhases.MayBeGoing(r.State))
             .ThenByDescending(r => r.StartedUtc).FirstOrDefault() ?? activity;
     }
 
     /// <summary>The backups with a run going or waiting its turn in the report.</summary>
     internal static IEnumerable<string> RunningBackups(Snapshot? activity)
         => activity is null ? [] : (activity.Runs ?? [activity])
-            .Where(r => r.BackupId is not null && r.State is "starting" or "running" or "stopping").Select(r => r.BackupId!);
+            .Where(r => r.BackupId is not null && ServiceRunPhases.IsGoing(r.State)).Select(r => r.BackupId!);
 
     /// <summary>True while any run of the report is going.</summary>
     internal static bool AnyRunning(Snapshot? activity) => activity is not null
-        && (activity.State is "starting" or "running" or "stopping" || activity.Runs?.Any(r => r.State is "starting" or "running" or "stopping") == true);
+        && (ServiceRunPhases.IsGoing(activity.State) || activity.Runs?.Any(r => ServiceRunPhases.IsGoing(r.State)) == true);
 
     internal static Progress Capture(string backupId, BackupProgressService progress, string queued, RunRecord? result = null)
     {
@@ -130,7 +130,7 @@ internal static partial class ServiceActivity
     private static void Check(Snapshot value)
     {
         if (value.Version != 1 || value.Error is not null
-            || value.State is not ("idle" or "starting" or "running" or "stopping" or "completed" or "failed" or "failed-to-start" or "interrupted" or "unknown")
+            || ServiceRunPhases.Parse(value.State) is null
             || (value.RunId is not null && !Guid.TryParseExact(value.RunId, "N", out _))
             || (value.BackupId is not null && (value.RunId is null || value.StartedUtc is null || string.IsNullOrWhiteSpace(value.BackupId)
                 || value.Operation is not ("backup" or "check" or "prune"))))

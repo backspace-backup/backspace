@@ -39,8 +39,16 @@ public sealed class S151_LogsPageNeverWaitsForHistory : ScenarioBase
         ServiceLocator.Logs.AppendRun(older); ServiceLocator.Logs.AppendRun(newest);
 
         // Another program holds local_c's history file: reading it waits.
-        var lockPath = Path.GetFullPath(ServiceLocator.Logs.GetHistoryFile(backup.Name)) + ".lock";
-        var held = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var lockPath = Path.GetFullPath(ServiceLocator.Logs.GetHistoryFile(backup.Id)) + ".lock";
+        // Views of earlier scenarios still open may be reading it as the runs
+        // above are added: taken once they let go.
+        FileStream? taken = null;
+        for (var tries = 0; taken is null; tries++)
+        {
+            try { taken = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (tries < 200) { await Task.Delay(50); }
+        }
+        var held = taken;
         // Should the window still wait, it fails here rather than hanging.
         _ = Task.Delay(TimeSpan.FromSeconds(20)).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
         try

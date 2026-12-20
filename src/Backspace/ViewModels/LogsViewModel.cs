@@ -476,14 +476,14 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
             if (cut > 0) cutHead = false;
             tail = tail[cut..];
         }
-        if (current?.State is not ("starting" or "running" or "stopping" or "unknown")) tail = "";
+        if (!ServiceRunPhases.MayBeGoing(current?.State)) tail = "";
         SetServiceTranscript(tail, cutHead);
         var error = _backgroundActivity?.Error is { } e ? "[" + e + "]" : null;
         if (error != _serviceErrorLine?.Text)
             _serviceErrorLine = error is null ? null : new ConsoleLine(error, ConsoleLineKind.Error);
         if (current?.Progress?.Result is { } result) _serviceRun = result;
         else if (current is { BackupId: not null, RunId: not null, StartedUtc: not null }
-            && current.State is "starting" or "running" or "stopping" or "unknown")
+            && ServiceRunPhases.MayBeGoing(current.State))
         {
             var id = current.Progress?.LogRunId ?? current.RunId;
             if (_serviceRun?.Id != id)
@@ -495,7 +495,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
             if (current.Operation == "check") _serviceRun.Summary = current.Progress?.Activity is { Length: > 0 } now ? "Running: " + now : "";
         }
         else if (current is { BackupId: not null, RunId: not null, StartedUtc: not null }
-            && current.State is "failed" or "failed-to-start" or "interrupted")
+            && ServiceRunPhases.EndedWithoutResult(current.State))
         {
             // Keep a failed host attempt visible even when its worker never
             // saved a normal result. Falling back to an older successful run
@@ -1014,8 +1014,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
             // the list fills once it is in (OnHistoryRefreshed).
             var byId = ServiceLocator.Logs.HistoryByBackupIdIfReady(b.Id);
             LoadingHistory = byId is null;
-            persisted = byId is null ? Array.Empty<RunRecord>()
-                : byId.Count > 0 ? byId : ServiceLocator.Logs.LoadHistory(SelectedBackup);
+            persisted = byId ?? (IReadOnlyList<RunRecord>)Array.Empty<RunRecord>();
         }
 
         // In-flight run synthesis. We surface the tracker's OWN
@@ -1215,7 +1214,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         // real backup names. Detection is filesystem-level — we
         // don't track the bucket in config, so it survives across
         // app sessions naturally.
-        var destBucketDir = AppPaths.LogDirForBackup(StorageCleaner.DestinationsBucketName);
+        var destBucketDir = AppPaths.LogDirNamed(StorageCleaner.DestinationsBucketName);
         if (System.IO.Directory.Exists(destBucketDir)
             && System.IO.File.Exists(System.IO.Path.Combine(destBucketDir, "history.json")))
         {

@@ -278,7 +278,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             var exe = WindowsUpdateRuntime.ProgramPath!;
             if (_prepared is null || _prepared.Version != release.Version.ToString())
             {
-                if (_prepared is { State: "Prepared" } prior) WindowsUpdatePackage.SafeRemoveWork(prior.Root, prior.Work);
+                if (_prepared is { Is: UpdatePlanState.Prepared } prior) WindowsUpdatePackage.SafeRemoveWork(prior.Root, prior.Work);
                 Status = Tr.Get("Code_Update_DownloadingAndCheckingTheUpdate");
                 _prepared = await WindowsUpdatePackage.DownloadAsync(_http, release, exe,
                     new Progress<double>(p => Progress = p * 100), _operation.Token);
@@ -312,7 +312,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         {
             if (_prepared is null || _prepared.Version != release.Version.ToString())
             {
-                if (_prepared is { State: "Prepared" } prior) WindowsUpdatePackage.SafeRemoveWork(prior.Root, prior.Work);
+                if (_prepared is { Is: UpdatePlanState.Prepared } prior) WindowsUpdatePackage.SafeRemoveWork(prior.Root, prior.Work);
                 Status = Tr.Format("Code_Update_DownloadingBackspaceToInstallIt", release.Version);
                 _prepared = await WindowsUpdatePackage.DownloadAsync(_http, release, WindowsUpdateRuntime.ProgramPath!,
                     new Progress<double>(p => Progress = p * 100), _operation.Token);

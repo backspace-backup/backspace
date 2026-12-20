@@ -751,13 +751,22 @@ public sealed partial class ResticEngine
             try { await gate.WaitAsync(ct).ConfigureAwait(false); }
             finally { RepositoryAccess.NotWaiting(); }
         }
+        // A command that may change the repository (it takes a lock: a backup,
+        // a forget, a prune) makes the listing kept of it out of date, from
+        // its start to its end (U426).
+        var changes = !command.Arguments.Contains("--no-lock");
+        if (changes) ForgetListing(repoId);
         try
         {
             var result = await ResticRunner.RunAsync(command, onLine, line => Announce(line, lineSink), ct, onStarted).ConfigureAwait(false);
             try { ResticCommandFinished?.Invoke(command, result); } catch (Exception ex) { _log.Debug(ex, "restic command observer failed"); }
             return result;
         }
-        finally { gate?.Release(); }
+        finally
+        {
+            if (changes) ForgetListing(repoId);
+            gate?.Release();
+        }
     }
 
     /// <summary>The error a restic failure before the backup becomes: a wrong

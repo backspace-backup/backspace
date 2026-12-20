@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using Backspace.Models;
@@ -102,6 +103,15 @@ public sealed class ActiveRestoreRegistry
 
     public void End(ActiveRestoreSession session, RestoreTerminalStatus status, string? errorMessage)
     {
+        // A restore ends once (U431): its transfer finishing and its control
+        // completing can both get here, on different threads, and the second
+        // replaced the first's result.
+        if (!session.TryEnd())
+        {
+            AppLogger.For<ActiveRestoreRegistry>().Warning("The restore {Id} of {Backup} already ended ({Status}); a second end ({Next}) is not applied",
+                session.Id, session.BackupName, session.Status, status);
+            return;
+        }
         if (session.Control is not null && session.ControlChanged is not null)
             session.Control.Changed -= session.ControlChanged;
         _running.TryRemove(session.Id, out _);
@@ -124,6 +134,7 @@ public sealed class ActiveRestoreRegistry
     internal void FinishTransfer(ActiveRestoreSession session, RestoreTerminalStatus status, string? errorMessage)
     {
         if (session.Control is null) { End(session, status, errorMessage); return; }
+        if (session.Phase == RestoreSessionPhase.Ended) return;
         session.TransferStatus = status;
         session.TransferError = errorMessage;
         session.TransferFinished = true;
@@ -218,6 +229,15 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
     internal RestoreControl? Control { get; set; }
     internal Action? ControlChanged { get; set; }
     internal bool TransferFinished { get; set; }
+    private int _ended;
+
+    /// <summary>Where the restore is (U431): running, its files written while
+    /// its output is completed or removed, or ended. It ends once.</summary>
+    public RestoreSessionPhase Phase => Volatile.Read(ref _ended) == 1 ? RestoreSessionPhase.Ended
+        : TransferFinished ? RestoreSessionPhase.Finishing : RestoreSessionPhase.Running;
+
+    /// <summary>Ends it, once: false when it had already ended.</summary>
+    internal bool TryEnd() => Interlocked.CompareExchange(ref _ended, 1, 0) == 0;
     internal RestoreTerminalStatus TransferStatus { get; set; }
     internal string? TransferError { get; set; }
     public bool IsPaused => Control?.State == RestoreControlState.Paused && IsRunning;
@@ -371,4 +391,17 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
         catch (Exception ex) { ErrorMessage = "Could not change pause state: " + ex.Message; RaiseChanged(); }
         finally { _changingPause = false; RaiseChanged(); }
     }
+}
+
+/// <summary>Where a restore (of files, or a restore check's) is (U431,
+/// restores in progress): see <see cref="ActiveRestoreSession.Phase"/>.</summary>
+public enum RestoreSessionPhase
+{
+    /// <summary>Its files are being restored (it may be paused).</summary>
+    Running,
+    /// <summary>Its files are written; its output is being moved into place,
+    /// or removed after a cancellation.</summary>
+    Finishing,
+    /// <summary>Ended with its result, once.</summary>
+    Ended,
 }

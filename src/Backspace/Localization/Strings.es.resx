@@ -1782,6 +1782,12 @@
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
     <value>Los registros más antiguos, incluido el de cada copia, se eliminan automáticamente. La última ejecución de cada tipo conserva su registro.</value>
   </data>
+  <data name="SettingsView_KeepRunHistoryFor" xml:space="preserve">
+    <value>CONSERVAR EL HISTORIAL DE EJECUCIONES</value>
+  </data>
+  <data name="SettingsView_RunHistoryKeptHelper" xml:space="preserve">
+    <value>La lista breve de ejecuciones que aparece en Actividad y registros y en el historial de una copia: cuándo se ejecutó cada una, su resultado, lo que añadió y liberó. No los registros, que siguen «Conservar registros». La última ejecución de cada tipo, la última copia completa y la última comprobación superada de cada tipo se conservan siempre.</value>
+  </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>NIVEL DE DETALLE</value>
   </data>

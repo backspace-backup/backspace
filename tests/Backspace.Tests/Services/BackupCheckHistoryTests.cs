@@ -99,7 +99,8 @@ public sealed class BackupCheckHistoryTests
         var logs = new LogStore { RetainLastNRuns = 1 }; var b = Backup(); b.Name = "Before rename";
         var failed = Check(b, CheckDepth.RestoreAllFiles, BackupRunStatus.Failed, 10); logs.AppendRun(failed);
         var recent = Check(b, CheckDepth.RepositoryStructure, BackupRunStatus.Success); logs.AppendRun(recent);
-        Assert.Single(logs.LoadHistory(b.Name));
+        // Each kind's newest keeps its log, whatever the limit (U423).
+        Assert.Equal(2, logs.LoadHistory(b.Id).Count);
         b.Name = "After rename"; logs.AppendRun(Check(b, CheckDepth.RepositoryStructure, BackupRunStatus.Success, 0));
         logs.AppendRun(new() { BackupId = "unrelated", BackupName = b.Name, EndedUtc = Now, Status = BackupRunStatus.Success });
         var timeline = new LogStore().LoadTimelineByBackupId(b.Id);
@@ -153,7 +154,7 @@ public sealed class BackupCheckHistoryTests
         run.Status = BackupRunStatus.Success; Assert.False(logs.AppendRun(run));
         Assert.Equal(BackupRunStatus.Skipped, Assert.Single(logs.LoadHistoryByBackupId(b.Id)).Status);
         Assert.Single(logs.LoadTimelineByBackupId(b.Id));
-        var timeline = Path.Combine(Path.GetDirectoryName(logs.GetHistoryFile(b.Name))!, "timeline.json");
+        var timeline = Path.Combine(Path.GetDirectoryName(logs.GetHistoryFile(b.Id))!, "timeline.json");
         File.WriteAllText(timeline, "broken history");
         // Review, 30 November 2026: a damaged timeline used to fail every
         // later append, so no run was recorded any more. It is kept as a
@@ -181,7 +182,7 @@ public sealed class BackupCheckHistoryTests
         PlatformTest.WindowsOnly("a file another program holds open (Linux and macOS have no such sharing locks)");
         using var ws = new TempWorkspace(); var logs = new LogStore { RetainLastNRuns = 1 }; var b = Backup();
         var first = Check(b, CheckDepth.RestoreAllFiles, BackupRunStatus.Failed, 20); logs.AppendRun(first);
-        var timeline = Path.Combine(Path.GetDirectoryName(logs.GetHistoryFile(b.Name))!, "timeline.json");
+        var timeline = Path.Combine(Path.GetDirectoryName(logs.GetHistoryFile(b.Id))!, "timeline.json");
         var held = new FileStream(timeline, FileMode.Open, FileAccess.Read, FileShare.None);
         var appending = System.Threading.Tasks.Task.Run(() => logs.AppendRun(Check(b, CheckDepth.RepositoryStructure, BackupRunStatus.Success, 10)));
         System.Threading.Thread.Sleep(1500);
@@ -189,7 +190,8 @@ public sealed class BackupCheckHistoryTests
         held.Dispose();
         appending.GetAwaiter().GetResult();
         logs.AppendRun(Check(b, CheckDepth.RepositoryStructure, BackupRunStatus.Success, 1));
-        Assert.Single(logs.LoadHistoryByBackupId(b.Id));
+        // The restore check's and the structure check's newest (U423).
+        Assert.Equal(2, logs.LoadHistoryByBackupId(b.Id).Count);
         Assert.Equal(3, logs.LoadTimelineByBackupId(b.Id).Count);
         Assert.Equal("fail", BackupCheckHistory.State(b, BackupCheckHistory.Entries(b, logs.LoadTimelineByBackupId(b.Id)), Now).Tone);
     }

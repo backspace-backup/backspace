@@ -142,6 +142,10 @@ public interface IBackupEngine
         string storageName,
         CancellationToken ct);
 
+    /// <summary>The next lists read the storage again rather than use one
+    /// kept from a few seconds ago (U426): before removing what a list names.</summary>
+    void ForgetListings() { }
+
     /// <summary>Walk the file tree captured in a specific revision.
     /// Used by the restore picker to populate its tree view and by
     /// integration tests to assert what's been backed up.</summary>

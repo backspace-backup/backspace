@@ -1004,12 +1004,12 @@ public sealed partial class BackupOrchestrator
     /// </summary>
     private static string BuildCellLogPath(Backup backup, string sourcePath, Destination dest, BackupTarget target)
     {
-        var dir = AppPaths.LogDirForBackup(backup.Name);
+        var dir = AppPaths.LogDirForBackup(backup);
         try { Directory.CreateDirectory(dir); } catch { /* if this fails the StreamWriter will too */ }
         var srcSlug = AppPaths.Sanitize(Path.GetFileName(sourcePath.TrimEnd('\\', '/')));
         if (string.IsNullOrEmpty(srcSlug)) srcSlug = "root";
         var destSlug = AppPaths.Sanitize(dest.Name);
-        return LogStore.NewTranscriptPath(backup.Name, $"{srcSlug}-{destSlug}-{target.StorageName}", DateTime.UtcNow);
+        return LogStore.NewTranscriptPath(dir, $"{srcSlug}-{destSlug}-{target.StorageName}", DateTime.UtcNow);
     }
 
     /// <summary>

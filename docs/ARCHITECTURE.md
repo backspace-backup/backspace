@@ -126,8 +126,18 @@ listings, the mounted drive's reads and every restore
   (a gate per repository, which checks, cleanups and the erase tools take
   too); backups to different destinations run at once. Reads (lists,
   folders, a file's bytes) take no gate and no lock.
-- Snapshot lists are `snapshots --json --no-lock` with the plan's two labels;
-  no repository at the address yet is no snapshot (looking creates nothing),
+- Snapshot lists for the window, Restore and the restore check are one `snapshots --json --no-lock --tag created-by:backspace` per
+  repository, every plan's snapshots, split by their `plan:<id>` label (U426).
+  It serves the next lists of that repository, from any plan, for 15 seconds
+  (`ResticEngine.ListingKept`) and those asked while it runs, and never after
+  this process started or ended a command that takes a lock there (a backup, a
+  forget, a prune), nor, for a folder on this computer, once its `snapshots`
+  folder differs, whoever changed it. A failed or stopped listing is not
+  kept; a snapshot id asked for that a kept listing lacks is looked up in a
+  new one, and the erase tools (`StorageCleaner`) list afresh before
+  removing (`ForgetListings`). Every snapshot id listed is remembered for reads (the newest 128
+  were before). The cleanup's own list before a forget is never shared. No
+  repository at the address yet is no snapshot (looking creates nothing),
   but a local destination whose folder is missing is an error. File lists and
   the mounted drive's tree are `ls --json --no-lock --recursive`, one folder
   `ls --json --no-lock` of that folder, one file `dump --no-lock`; a restore
@@ -535,6 +545,39 @@ ended run neither runs again nor ends differently, so two paths ending one run
 recovery) can't both write it; the first end is kept. The same end saved again
 with more details is allowed. `RunLifecycleTests` walks every state and move.
 
+The other things that last beyond one call have the same shape (U431): one
+state, its saved names unchanged so every older version's files read the same,
+and one place that moves it, refusing moves the lifecycle does not allow.
+- The background service's runs (`ServiceRunPhase`): idle, starting, running,
+  stopping, unknown (a worker that could not be confirmed keeps its slot), then
+  completed, failed, failed to start or interrupted, once. The Windows service
+  and the macOS and Linux host move them with `Move`; the window, the command
+  line and the schedule read `ServiceRunPhases` (`IsGoing`, `MayBeGoing`,
+  `HasEnded`, `EndedWithoutResult`). A worker that ended well without a record
+  of its own had nothing to do; only one that failed, never started or was cut
+  short without its record shows as ending without a result.
+- A scheduled backup's slot (`ScheduleSlot`, saved as the three fields of
+  `ScheduleState.Entry`): waiting, running, a resume due, a resume running.
+  `ScheduleSlots` holds every move: started, ended, cut short (a resume that
+  crashed is not resumed again unless Backspace stopped it cleanly), stopped by
+  its conditions, the schedule starting, a run from the window cut short.
+- A restore check's record (`RestoreCheckState`): running (or paused, by an
+  older version), then completed, failed or cancelled; a cancellation whose
+  clean-up failed may become a failure, nothing else moves an ended record.
+- An update of Backspace's files (`UpdatePlanState`): prepared, installing,
+  then installed or put back; an installed update may be put back by Recover
+  Backspace, and one put back installed again.
+- A restore in progress (`ActiveRestoreSession.Phase`): running, finishing
+  (its files written, its output moved into place or removed), ended, once:
+  its transfer finishing and its control completing can both end it, and the
+  first result is kept.
+A cleanup or a destination waiting for the network is not a state of its own:
+`ScheduleState.Entry` keeps the destinations that wait, changed only by
+`WithPending` and `WithCleanup`, and `MaintenanceRecords.CleanupWaits` and
+`CleanupDone` keep when a cleanup began to wait. `ServiceRunPhaseTests`,
+`ScheduleSlotTests` and the restore-check, update and restore tests walk every
+state and move.
+
 A check is one record. A restore check run by a check run
 (`TestRestoreService.RunScheduledAsync` with `checkRun`, saved in its journal
 as `CheckRun`) saves no record of its own and is not listed apart while it
@@ -562,13 +605,23 @@ backup's own cleanup and checks run inside its run and are told with it.
 `timeline.json`, alongside the limited detailed history and transcripts.
 The detailed history and its transcripts follow Settings' "Keep logs for"
 (`LoggingSettings.RetentionDays`, as the app's own logs do; U390): a run that
-ended longer ago goes, except the newest run of each kind, and at most
-`RetainLastNRuns` (500) runs stay (`LogStore.Retained`). A transcript no
+ended longer ago goes, and at most `RetainLastNRuns` (500) runs stay
+(`LogStore.Retained`). The timeline follows "Keep run history for"
+(`LoggingSettings.HistoryRetentionDays`, 1 year by default, 30 days to 10
+years; U423, `LogStore.HistoryRetained`). Both always keep what the schedule,
+the cards and the notifications read (`LogStore.AlwaysKept`): the newest run
+of each kind, each check entry on its own, and the newest that ended; the
+newest complete backup; and each check's newest pass. A transcript no
 kept run names (left by older versions) goes once it is older than that
 setting and at least a week, so a run still writing in another process keeps
 its log (`LogStore.PruneUnnamedTranscripts`). Both files use the existing history transaction lock. The timeline is written
 first and deduplicated by run ID; expiration of a log does not erase a check
-failure or its date. History lookup uses immutable backup IDs across renames.
+failure or its date. A backup's history, timeline and transcripts are in the folder named after its
+ID (U423), so a rename moves nothing and reading one backup reads one folder.
+Folders an earlier version named after the backup are sorted once per process
+and logs folder (`LogStore.SortFolder`): each backup's runs, and the logs they
+name, move into its ID's folder, and the old folder goes once empty. A folder
+that can't be sorted yet (a file held, a damaged history) is read as before.
 If the timeline file is temporarily unavailable, detailed history keeps all
 pending results and transcripts. The next append retries the archive before
 allowing retention to remove anything.
@@ -866,7 +919,7 @@ service (administrator access), the sign-in start entry, and the WinFsp driver.
 - `%LOCALAPPDATA%/Backspace/engine/<16 hex>/test-restores/` — saved test-restore plans, their file lists and batch results, and each backup's sample history (`history-<hash>.json`), in this computer's engine folder since U425 (earlier versions kept them in `Backspace.config/test-restores/`, moved here when first needed; lost, a check in progress starts again and the sample rotation starts over). A finished check's record and its lists are removed a week after it ended (`TestRestoreService.PruneFinishedJournals`, U390), lists left without their record likewise: its result stays in Activity. The sample history forgets a file no longer in the latest revision at each check that listed every destination of the backup.
 - `<exe-dir>/Backspace.config/updates/` — updates being prepared or installed (`WindowsUpdateRuntime`): a downloaded update keeps only its staged program, and after an update only the one that installed this version stays, with the previous program for "Recover Backspace" (once: the copy recovery runs from is made again from it when needed). Downloads for this version or an older one, older finished updates and empty folders a day old are removed as the window opens and after each update (`TidyUpdates`, U389).
 - `<exe-dir>/Backspace.config/logs/app/` — Serilog daily-rolling Backspace logs
-- `<exe-dir>/Backspace.config/logs/engine/<backup-name>/` — per-run engine transcripts (restic's output, written by `ResticRunner`). Each engine line starts with the UTC time it was written (`LogLineStamp`, `2026-11-10T06:00:00.569Z [setup] ...`), and `[section] <backup> · backup|check|cleanup` lines mark where each part starts (`LogSection`, U176). Activity & logs parses them with `ConsoleLogParser` and `ConsoleLineClassifier` into coloured rows of a virtualizing list; lines without a stamp (older logs, restore logs) show no time.
+- `<exe-dir>/Backspace.config/logs/engine/<backup id>/` (`[Destinations]/` for runs of no backup) — per-run engine transcripts (restic's output, written by `ResticRunner`). Each engine line starts with the UTC time it was written (`LogLineStamp`, `2026-11-10T06:00:00.569Z [setup] ...`), and `[section] <backup> · backup|check|cleanup` lines mark where each part starts (`LogSection`, U176). Activity & logs parses them with `ConsoleLogParser` and `ConsoleLineClassifier` into coloured rows of a virtualizing list; lines without a stamp (older logs, restore logs) show no time.
 - `%LOCALAPPDATA%/Backspace/change-lists/` — outside the portable folder, a reproducible cache: per backup cell, the source's file list (path hash, size, last write) at its last successful backup and the pace it measured, compressed. `ChangePlan` compares the source with it at the next start to know what restic will read (U144); when missing or made for another snapshot, progress falls back to restic's own totals. A configuration outside the copy's folder (tests) keeps it under its own `change-lists/`.
 - The actual restic repositories live wherever the user pointed each
   destination (a local folder, an external drive, a cloud bucket via

@@ -17,12 +17,12 @@ public sealed class LogStoreConcurrencyTests
         using var workspace = new TempWorkspace();
         var reader = new LogStore();
         new LogStore().AppendRun(Run(0));
-        Assert.Single(reader.LoadHistory("shared"));
+        Assert.Single(reader.LoadHistory("backup-id"));
         Assert.Single(reader.LoadHistoryByBackupId("backup-id"));
         await Task.WhenAll(Enumerable.Range(1, 15).Select(i => Task.Run(() => new LogStore().AppendRun(Run(i)))));
-        Assert.Equal(16, reader.LoadHistory("shared").Count);
+        Assert.Equal(16, reader.LoadHistory("backup-id").Count);
         Assert.Equal(16, reader.LoadHistoryByBackupId("backup-id").Count);
-        Assert.Equal(16, reader.LoadHistory("shared").Select(r => r.StartedUtc).Distinct().Count());
+        Assert.Equal(16, reader.LoadHistory("backup-id").Select(r => r.StartedUtc).Distinct().Count());
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public sealed class LogStoreConcurrencyTests
     {
         using var workspace = new TempWorkspace();
         var store = new LogStore { RetainLastNRuns = 1 };
-        var directory = AppPaths.LogDirForBackup("shared");
+        var directory = AppPaths.LogDirNamed("backup-id");
         Directory.CreateDirectory(directory);
         var expired = Path.Combine(directory, "old.log");
         var recent = Path.Combine(directory, "recent.log");
@@ -50,7 +50,7 @@ public sealed class LogStoreConcurrencyTests
         Assert.True(File.Exists(cellLog));
         Assert.True(File.Exists(inFlight));
         Assert.True(File.Exists(unrelated));
-        Assert.Single(store.LoadHistory("shared"));
+        Assert.Single(store.LoadHistory("backup-id"));
     }
 
     private static RunRecord Run(int sequence) => new()

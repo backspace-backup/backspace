@@ -134,7 +134,7 @@ internal static class UnixServiceActivity
                         if (fresh > 0) await output.WriteAsync(tail[^fresh..]).ConfigureAwait(false);
                         printed = progress.TranscriptEnd;
                     }
-                    var going = mine?.RunId == runId && mine?.State is "starting" or "running" or "stopping";
+                    var going = mine?.RunId == runId && ServiceRunPhases.IsGoing(mine?.State);
                     if (runId is not null && !going)
                     {
                         var result = mine?.Progress?.Result;
@@ -260,7 +260,23 @@ internal static class UnixServiceActivity
             public required string BackupId;
             public required string Operation;
             public required DateTime StartedUtc;
-            public string State = "running";
+            /// <summary>Where the run is (U431): the host learns of a run once
+            /// it runs; moved only by <see cref="Move"/>, under the server's lock.</summary>
+            public ServiceRunPhase Phase { get; private set; } = ServiceRunPhase.Running;
+            public string State => ServiceRunPhases.Name(Phase);
+
+            /// <summary>Moves the run, unless its lifecycle forbids it (an
+            /// ended run ending again): that move is refused and logged.</summary>
+            public bool Move(ServiceRunPhase next)
+            {
+                if (ServiceRunPhases.Refusal(Phase, next) is { } refused)
+                {
+                    AppLogger.For<Server>().Warning("Run {RunId} of {BackupId} was not moved: {Refusal}", RunId, BackupId, refused);
+                    return false;
+                }
+                Phase = next;
+                return true;
+            }
             public string Queued = "";
             public RunRecord? Result;
             public readonly StringBuilder Tail = new();
@@ -330,7 +346,7 @@ internal static class UnixServiceActivity
             lock (_gate)
             {
                 if (!_running.TryGetValue(backupId, out var run) || run.Operation == "backup") return;
-                run.State = run.Result is { Status: BackupRunStatus.Failed } ? "failed" : run.Result is null ? "interrupted" : "completed";
+                run.Move(run.Result is { } result ? ServiceRunPhases.EndOf(result) : ServiceRunPhase.Interrupted);
                 _running.Remove(backupId);
                 _finished[backupId] = run;
             }
@@ -347,7 +363,7 @@ internal static class UnixServiceActivity
                 // A check's record is one of several: its run goes on while the
                 // checks it is part of still run.
                 if (kind != RunKind.Backup && !final && !string.IsNullOrEmpty(_progress.Snapshot(backupId)?.Activity)) { run.Result = record; return true; }
-                run.State = record.Status is BackupRunStatus.Failed ? "failed" : "completed";
+                run.Move(ServiceRunPhases.EndOf(record));
                 run.Result = record;
                 _running.Remove(backupId);
                 _finished[backupId] = run;
@@ -379,7 +395,7 @@ internal static class UnixServiceActivity
                 else if (run.Operation == "check" && activity.Length == 0 && run.Result is { } result)
                 {
                     // Its checks ended: the last one's record is its result.
-                    run.State = result.Status is BackupRunStatus.Failed ? "failed" : "completed";
+                    run.Move(ServiceRunPhases.EndOf(result));
                     _running.Remove(backupId);
                     _finished[backupId] = run;
                     state = true;
@@ -416,7 +432,7 @@ internal static class UnixServiceActivity
             {
                 var runs = _running.Values.Concat(_finished.Values.Where(f => !_running.ContainsKey(f.BackupId)))
                     .Select(Describe).ToArray();
-                var top = _last is null ? new ServiceActivity.Snapshot(1, null, "idle", null, null, null, null) : Describe(_last);
+                var top = _last is null ? new ServiceActivity.Snapshot(1, null, ServiceRunPhases.Name(ServiceRunPhase.Idle), null, null, null, null) : Describe(_last);
                 return top with { Runs = runs.Length > 0 ? runs : null, Sequence = Interlocked.Read(ref _sequence), StateSequence = Interlocked.Read(ref _stateSequence) };
             }
         }
@@ -424,7 +440,7 @@ internal static class UnixServiceActivity
         private ServiceActivity.Snapshot Describe(Run run)
         {
             var progress = ServiceActivity.Capture(run.BackupId, _progress, run.Queued, run.Result is null ? null : ServiceActivity.Metadata(run.Result));
-            if (run.State is "completed" or "failed") progress = progress with { Sources = [], Destinations = [] };
+            if (ServiceRunPhases.HasEnded(run.Phase)) progress = progress with { Sources = [], Destinations = [] };
             _orchestrator.TryGetRunningRecord(run.BackupId, out var record);
             progress = progress with
             {
@@ -577,7 +593,7 @@ internal static class UnixServiceActivity
             if (backupId is null) return JsonSerializer.SerializeToUtf8Bytes(new Reply("not-running"), ServiceJson.Strict);
             // Only someone pressing Stop sends this (U242).
             _orchestrator.CancelRun(backupId, RunRecord.StoppedByYouReason);
-            lock (_gate) if (_running.TryGetValue(backupId, out var run)) run.State = "stopping";
+            lock (_gate) if (_running.TryGetValue(backupId, out var run)) run.Move(ServiceRunPhase.Stopping);
             Touched();
             return JsonSerializer.SerializeToUtf8Bytes(new Reply(null, runId), ServiceJson.Strict);
         }

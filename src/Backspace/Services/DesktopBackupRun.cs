@@ -117,7 +117,7 @@ internal static class DesktopBackupRun
         while (true)
         {
             var mine = ServiceActivity.ForBackup(activity, backup.Id);
-            var going = mine is { BackupId: not null } && mine.BackupId == backup.Id && mine.State is "starting" or "running" or "stopping";
+            var going = mine is { BackupId: not null } && mine.BackupId == backup.Id && ServiceRunPhases.IsGoing(mine.State);
             if (going) runId ??= mine!.RunId;
             // Ended (or ended before it was seen): its result is in the activity.
             if (!going) break;

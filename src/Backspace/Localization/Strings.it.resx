@@ -1782,6 +1782,12 @@
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
     <value>I log più vecchi, compreso quello di ogni backup, vengono eliminati automaticamente. L'ultima esecuzione di ogni tipo conserva il suo log.</value>
   </data>
+  <data name="SettingsView_KeepRunHistoryFor" xml:space="preserve">
+    <value>CONSERVA LA CRONOLOGIA DELLE ESECUZIONI PER</value>
+  </data>
+  <data name="SettingsView_RunHistoryKeptHelper" xml:space="preserve">
+    <value>Il breve elenco delle esecuzioni mostrato in Attività e log e nella cronologia di un backup: quando è stata eseguita ciascuna, il suo esito, cosa ha aggiunto e liberato. Non i log, che seguono «Conserva i log per». L'ultima esecuzione di ogni tipo, l'ultimo backup completo e l'ultima verifica superata di ogni tipo sono sempre conservati.</value>
+  </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>LIVELLO DI DETTAGLIO</value>
   </data>

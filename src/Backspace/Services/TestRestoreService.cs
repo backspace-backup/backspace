@@ -113,7 +113,7 @@ public sealed class TestRestoreService
                 return existing;
             }
             var cts = CancellationTokenSource.CreateLinkedTokenSource(externalCancellation);
-            var control = new RestoreControl(paused: journal.State == "paused");
+            var control = new RestoreControl(paused: RestoreCheckStates.Parse(journal.State) == RestoreCheckState.Paused);
             var session = ServiceLocator.ActiveRestores.BeginTest(backup, journal.Options.Label, journal.StartedUtc, cts.Cancel, control);
             _running[backup.Id] = session;
             _loaded[journal.Id] = 0;
@@ -141,12 +141,13 @@ public sealed class TestRestoreService
             if (resumed)
             {
                 journal = TestRestoreJournal.Load(journalPath, cts.Token);
-                if (journal.State is not ("running" or "paused"))
+                if (!journal.IsUnderway)
                     throw new IOException("This restore check has already ended; it can't be resumed.");
                 // Saved as paused by an earlier version, resumed running: it
                 // said "Paused" while it ran (review, 30 November 2026).
-                if (journal.State == "paused" && control.State is not (RestoreControlState.Pausing or RestoreControlState.Paused))
-                    journal.State = "running";
+                if (RestoreCheckStates.Parse(journal.State) == RestoreCheckState.Paused
+                    && control.State is not (RestoreControlState.Pausing or RestoreControlState.Paused))
+                    journal.Move(RestoreCheckState.Running);
                 // The check run that started it ended with Backspace: resumed,
                 // it records its own result (U413).
                 journal.CheckRun = false;
@@ -156,7 +157,7 @@ public sealed class TestRestoreService
                 { MaintenanceLeaseHeld = maintenanceLeaseHeld };
             control.Changed += context.SavePauseState;
             session.DismissAction = context.Dismiss;
-            context.Phase(journal.State == "paused" ? "Paused. Resume continues the saved snapshots; completed batches are kept."
+            context.Phase(RestoreCheckStates.Parse(journal.State) == RestoreCheckState.Paused ? "Paused. Resume continues the saved snapshots; completed batches are kept."
                 : resumed ? "Resuming the saved snapshots · completed batches are kept" : "Preparing snapshot file lists…");
             context.PublishProgress();
             handedOff = true;
@@ -194,7 +195,7 @@ public sealed class TestRestoreService
             var outcome = await _verifier.VerifyAsync(backup, cts.Token, context);
             cts.Token.ThrowIfCancellationRequested();
             context.Control!.Complete(cancelled: false);
-            if (!context.Finish(outcome.OverallPass ? "completed" : "failed", outcome.Summary))
+            if (!context.Finish(outcome.OverallPass ? RestoreCheckState.Completed : RestoreCheckState.Failed, outcome.Summary))
                 throw new OperationCanceledException(cts.Token);
             // One that reached no destination says nothing about the backup (U416).
             try { if (!outcome.Unreachable) _verifier.PersistOutcome(outcome); }
@@ -215,7 +216,7 @@ public sealed class TestRestoreService
             try
             {
                 context.Control!.Complete(cancelled: true);
-                context.Finish("cancelled", "Cancelled. Temporary copies were removed. Completed checks remain in the history; this test will not resume.");
+                context.Finish(RestoreCheckState.Cancelled, "Cancelled. Temporary copies were removed. Completed checks remain in the history; this test will not resume.");
             }
             catch (Exception ex)
             {
@@ -234,7 +235,7 @@ public sealed class TestRestoreService
         catch (Exception ex)
         {
             try { context.Control!.Complete(cancelled: true); } catch (Exception cleanup) { AppLogger.For<TestRestoreService>().Error(cleanup, "Test restore cleanup needs attention"); }
-            try { context.Finish("failed", ex.Message, allowCancelledFailure: true); } catch (Exception saveError) { AppLogger.For<TestRestoreService>().Error(saveError, "Could not save test restore failure"); }
+            try { context.Finish(RestoreCheckState.Failed, ex.Message, allowCancelledFailure: true); } catch (Exception saveError) { AppLogger.For<TestRestoreService>().Error(saveError, "Could not save test restore failure"); }
             terminal = RestoreTerminalStatus.Error; terminalError = ex.Message;
             PersistInterruptedAttempt(context, BackupRunStatus.Failed, "Restore check could not finish: " + ex.Message);
         }
@@ -261,8 +262,7 @@ public sealed class TestRestoreService
             using var owner = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             var journalPath = Path.Combine(root, journalId + ".json");
             var journal = JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(journalPath));
-            if (journal is null || journal.State is not ("running" or "paused")) return;
-            journal.State = "cancelled";
+            if (journal is null || !journal.Move(RestoreCheckState.Cancelled)) return;
             journal.Summary = "Cancelled before it continued. Completed checks remain in the history; this test will not resume.";
             journal.EndedUtc = DateTime.UtcNow;
             TestRestoreContext.WriteSides(journalPath, journal);
@@ -329,7 +329,7 @@ public sealed class TestRestoreService
     internal static readonly TimeSpan FinishedJournalKept = TimeSpan.FromDays(7);
 
     private static bool IsOldFinished(TestRestoreJournal journal)
-        => journal.State is not ("running" or "paused") && (journal.EndedUtc ?? journal.StartedUtc) < DateTime.UtcNow - FinishedJournalKept;
+        => !journal.IsUnderway && (journal.EndedUtc ?? journal.StartedUtc) < DateTime.UtcNow - FinishedJournalKept;
 
     private static void TryDelete(string path)
     {
@@ -404,7 +404,7 @@ public sealed class TestRestoreService
                 // Finished: its result is in Activity (U205). Its record, with
                 // the list of files checked (up to a few MB), stays a week,
                 // then goes: they piled up for ever (U390).
-                if (journal.State is not ("running" or "paused"))
+                if (!journal.IsUnderway)
                 {
                     _loaded[journal.Id] = 0;
                     if (IsOldFinished(journal)) TryDelete(path);
@@ -412,11 +412,11 @@ public sealed class TestRestoreService
                 }
                 // Pause is gone with the Restores entry (U205): a test restore
                 // paused by an earlier version simply continues.
-                if (journal.State == "paused") journal.State = "running";
+                if (RestoreCheckStates.Parse(journal.State) == RestoreCheckState.Paused) journal.Move(RestoreCheckState.Running);
                 if (_running.ContainsKey(journal.BackupId)) continue;
                 if (backup is null || TestRestoreContext.Fingerprint(backup, _config) != journal.RouteFingerprint)
                 {
-                    journal.State = "failed"; journal.Summary = "Can't continue: the backup's sources or destination settings changed. Run a new restore check.";
+                    journal.Move(RestoreCheckState.Failed); journal.Summary = "Can't continue: the backup's sources or destination settings changed. Run a new restore check.";
                     journal.EndedUtc = DateTime.UtcNow;
                     await Task.Run(() => TestRestoreContext.WriteAtomic(path, journal, reason: FileWaitReason.Result));
                     // Said in the backup's Activity, now that test restores

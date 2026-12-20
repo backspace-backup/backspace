@@ -22,7 +22,7 @@ public sealed class RunHistoryFileTests
     public async Task RealTemporaryLockIsRetriedAndBothRunsSurvive()
     {
         using var ws=new TempWorkspace();var store=new LogStore();
-        store.AppendRun(Record("first"));var path=store.GetHistoryFile("history");
+        store.AppendRun(Record("first"));var path=store.GetHistoryFile("backup");
         var held=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         var append=Task.Run(()=>store.AppendRun(Record("second")));
         // NTFS refuses to replace a file another handle is reading, so the
@@ -32,7 +32,7 @@ public sealed class RunHistoryFileTests
         try { await Task.Delay(150, TestContext.Current.CancellationToken); }
         finally { held.Dispose(); }
         await append.WaitAsync(TimeSpan.FromSeconds(5),TestContext.Current.CancellationToken);
-        Assert.Equal(new[]{"first","second"},store.LoadHistory("history").Select(r=>r.Id).OrderBy(x=>x));
+        Assert.Equal(new[]{"first","second"},store.LoadHistory("backup").Select(r=>r.Id).OrderBy(x=>x));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!,"*.pending-*.json"));
     }
 

@@ -102,12 +102,12 @@ public sealed class FinalPersistenceRegressionTests
     {
         using var workspace = new TempWorkspace("transcript-name");
         var instant = new DateTime(2026, 10, 3, 10, 20, 30, DateTimeKind.Utc);
-        Directory.CreateDirectory(AppPaths.LogDirForBackup("same-backup"));
+        Directory.CreateDirectory(AppPaths.LogDirNamed("same-backup"));
         foreach (var label in new[] { "Docs-target-default", "restore", "test-restore" })
         {
             var writes = Enumerable.Range(0, 100).AsParallel().Select(index =>
             {
-                var path = LogStore.NewTranscriptPath("same-backup", label, instant);
+                var path = LogStore.NewTranscriptPath(AppPaths.LogDirNamed("same-backup"), label, instant);
                 var content = $"BEGIN {index}\nEND {index}\n";
                 File.WriteAllText(path, content);
                 return (path, content);

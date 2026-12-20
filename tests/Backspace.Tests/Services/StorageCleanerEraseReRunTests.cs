@@ -53,6 +53,7 @@ public class StorageCleanerEraseReRunTests
         {
             if (method!.Name.StartsWith("add_") || method.Name.StartsWith("remove_")) return null;
             if (method.Name == "EnsureInitializedAsync") return Task.CompletedTask;
+            if (method.Name == "ForgetListings") return null;
             if (method.Name == "FoldersWithBackupsAsync")
             {
                 if (FoldersFail) throw new IOException("Listing failed: folders unavailable");

@@ -1782,6 +1782,12 @@
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
     <value>Logs mais antigos, incluindo o de cada backup, são excluídos automaticamente. A última execução de cada tipo mantém seu log.</value>
   </data>
+  <data name="SettingsView_KeepRunHistoryFor" xml:space="preserve">
+    <value>MANTER HISTÓRICO DE EXECUÇÕES POR</value>
+  </data>
+  <data name="SettingsView_RunHistoryKeptHelper" xml:space="preserve">
+    <value>A lista curta de execuções mostrada em Atividade e logs e no histórico de um backup: quando cada uma rodou, seu resultado, o que adicionou e liberou. Não os logs, que seguem “Manter logs por”. A última execução de cada tipo, o último backup completo e a última verificação aprovada de cada tipo são sempre mantidos.</value>
+  </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>NÍVEL DE DETALHE</value>
   </data>

@@ -665,7 +665,7 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
     {
         try
         {
-            var dir = AppPaths.LogDirForBackup(backup.Name);
+            var dir = AppPaths.LogDirForBackup(backup);
             Directory.CreateDirectory(dir);
             var stamp = startedUtc.ToString("yyyyMMddHHmmssfff");
             var rand = Guid.NewGuid().ToString("N").Substring(0, 6);

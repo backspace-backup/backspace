@@ -479,6 +479,42 @@ public sealed class WindowsUpdateTests
         Assert.Equal(original, File.ReadAllBytes(runner));
     }
 
+    /// <summary>U431: an update moves prepared, installing, then installed or
+    /// put back, by the names every version saves; nothing else.</summary>
+    [Fact]
+    public void An_update_moves_only_as_its_lifecycle_allows_and_keeps_its_saved_names()
+    {
+        var all = Enum.GetValues<UpdatePlanState>();
+        Assert.Equal(["Prepared", "Installing", "Installed", "RolledBack"], all.Select(UpdatePlanStates.Name));
+        foreach (var state in all) Assert.Equal(state, UpdatePlanStates.Parse(UpdatePlanStates.Name(state)));
+        Assert.Null(UpdatePlanStates.Parse("installed"));
+        var allowed = new HashSet<(UpdatePlanState, UpdatePlanState)>
+        {
+            (UpdatePlanState.Prepared, UpdatePlanState.Installing), (UpdatePlanState.Installing, UpdatePlanState.Installed),
+            (UpdatePlanState.Installing, UpdatePlanState.RolledBack), (UpdatePlanState.Installed, UpdatePlanState.RolledBack),
+            (UpdatePlanState.RolledBack, UpdatePlanState.Installing),
+        };
+        foreach (var from in all)
+            foreach (var to in all)
+                Assert.Equal(from == to || allowed.Contains((from, to)), UpdatePlanStates.Refusal(UpdatePlanStates.Name(from), to) is null);
+        // A record no version wrote moves nowhere.
+        Assert.NotNull(UpdatePlanStates.Refusal("Unknown", UpdatePlanState.Installing));
+        Assert.True(UpdatePlanStates.HasEnded("Installed") && UpdatePlanStates.HasEnded("RolledBack"));
+        Assert.False(UpdatePlanStates.HasEnded("Installing") || UpdatePlanStates.HasEnded("Prepared") || UpdatePlanStates.HasEnded(null));
+    }
+
+    [Fact]
+    public void An_installed_update_is_never_installed_again_and_no_file_moves_for_it()
+    {
+        using var ws = new TempWorkspace(); var root = ws.Sub("app"); var plan = Prepare(root);
+        WindowsUpdatePackage.Install(plan, _ => { });
+        Assert.Equal(UpdatePlanState.Installed, plan.Is);
+        var installed = File.ReadAllBytes(Path.Combine(root, plan.ExeName));
+        Assert.ThrowsAny<Exception>(() => WindowsUpdatePackage.Install(plan, _ => throw new InvalidOperationException("must not launch")));
+        Assert.Equal(installed, File.ReadAllBytes(Path.Combine(root, plan.ExeName)));
+        Assert.Equal(UpdatePlanState.Installed, WindowsUpdateRuntime.ReadPlan(Path.Combine(plan.Work, "plan.json")).Is);
+    }
+
     [Fact]
     public void Preparing_recovery_again_preserves_a_matching_runner_and_rejects_a_changed_one()
     {

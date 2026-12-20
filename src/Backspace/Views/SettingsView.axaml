@@ -780,6 +780,20 @@
             </StackPanel>
           </Grid>
 
+          <!-- U423: the short list of runs, kept longer than the logs. -->
+          <Grid ColumnDefinitions="*,22,*">
+          <StackPanel Grid.Column="0" Spacing="6" Name="RunHistoryRetention">
+            <TextBlock Classes="label-caps" Text="{l:Tr SettingsView_KeepRunHistoryFor}"/>
+            <Grid ColumnDefinitions="120,Auto">
+              <NumericUpDown Grid.Column="0" Value="{Binding HistoryRetentionDays}" Minimum="30" Maximum="3650" Increment="30"/>
+              <TextBlock Grid.Column="1" Text="{l:Tr SettingsView_Days2}" VerticalAlignment="Center" Margin="10,0,0,0"
+                         Classes="body" Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
+            </Grid>
+            <TextBlock Classes="helper" TextWrapping="Wrap"
+                       Text="{l:Tr SettingsView_RunHistoryKeptHelper}"/>
+          </StackPanel>
+          </Grid>
+
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Button Classes="ghost" Command="{Binding OpenAppLogFolderCommand}">
               <StackPanel Orientation="Horizontal" Spacing="8">

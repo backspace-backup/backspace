@@ -331,6 +331,9 @@ public sealed partial class ResticEngine
         /// restic since 0.19.1-backspace.14 (patch 0010, U403). 0 when
         /// everything was read, or for a snapshot made before.</summary>
         public long Errors { get; init; }
+        /// <summary>Its labels: which plan made it (U426: one listing of a
+        /// repository serves every plan in it).</summary>
+        public IReadOnlyList<string> Tags { get; init; } = [];
         /// <summary>Those files and folders, each once, as the backup read
         /// them (the path on disk, or in the snapshot for an error about the
         /// repository): the summary's <c>error_items</c>, written from
@@ -414,7 +417,7 @@ public sealed partial class ResticEngine
                     errorItems = items.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.String)
                         .Select(i => i.GetString()!).Where(i => i.Length > 0).ToArray();
             }
-            snapshots.Add(new PlanSnapshot(id, time.ToUnixTimeMilliseconds(), files, bytes, Strings(snapshot, "paths"), Text(snapshot, "hostname")) { Errors = errors, ErrorItems = errorItems });
+            snapshots.Add(new PlanSnapshot(id, time.ToUnixTimeMilliseconds(), files, bytes, Strings(snapshot, "paths"), Text(snapshot, "hostname")) { Errors = errors, ErrorItems = errorItems, Tags = Strings(snapshot, "tags") });
         }
         return snapshots;
     }

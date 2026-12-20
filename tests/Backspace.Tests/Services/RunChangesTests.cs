@@ -133,8 +133,12 @@ public sealed class ServiceHistoryFilesTests
             var runs = Backspace.Services.Platform.Windows.ServiceHistoryFiles.SystemServiceRuns(root, "b1");
             Assert.Equal(4, runs.Count); // the other backup's run in the same folder is not taken
             var latest = runs.Single(r => r.Id == runId);
-            Assert.Equal(log, latest.LogPath);
-            Assert.Equal(log, latest.Cells.Single().LogPath);
+            // Its runs and their logs are now in the folder of its ID (U423).
+            var moved = Path.Combine(Path.GetDirectoryName(folder)!, "b1", Path.GetFileName(log));
+            Assert.True(File.Exists(moved));
+            Assert.Equal(moved, latest.LogPath);
+            Assert.Equal(moved, latest.Cells.Single().LogPath);
+            log = moved;
             Assert.Equal("0123abcd", RunChanges.SnapshotOf(latest, latest.Cells.Single()));
             // A log that is gone keeps its path, so the log view says so; a
             // path that is not a .log is never handed on.

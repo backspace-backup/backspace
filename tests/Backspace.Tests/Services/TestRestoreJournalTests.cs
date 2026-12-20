@@ -366,9 +366,12 @@ public sealed class TestRestoreJournalTests
     public void Invalid_sample_percentages_cannot_start(double percent) => Assert.Throws<ArgumentException>(() => new TestRestoreOptions(SamplePercent: percent).Validate());
 
     [Theory]
-    [InlineData("cancelled", "completed")]
-    [InlineData("completed", "cancelled")]
-    public void The_first_durable_terminal_result_wins(string first, string later)
+    [InlineData(RestoreCheckState.Cancelled, RestoreCheckState.Completed)]
+    [InlineData(RestoreCheckState.Completed, RestoreCheckState.Cancelled)]
+    [InlineData(RestoreCheckState.Completed, RestoreCheckState.Failed)]
+    [InlineData(RestoreCheckState.Failed, RestoreCheckState.Completed)]
+    [InlineData(RestoreCheckState.Cancelled, RestoreCheckState.Failed)]
+    public void The_first_durable_terminal_result_wins(RestoreCheckState first, RestoreCheckState later)
     {
         using var scratch = new TempWorkspace();
         var path = Path.Combine(scratch.Root, "record.json");
@@ -378,7 +381,7 @@ public sealed class TestRestoreJournalTests
         Assert.True(context.Finish(first, "First result"));
         Assert.False(context.Finish(later, "Must not replace the first result"));
         var saved = JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(path))!;
-        Assert.Equal(first, saved.State);
+        Assert.Equal(RestoreCheckStates.Name(first), saved.State);
         Assert.Equal("First result", saved.Summary);
     }
 
@@ -389,7 +392,7 @@ public sealed class TestRestoreJournalTests
         var path = scratch.Sub("directory-instead-of-journal");
         var journal = new TestRestoreJournal();
         var context = new TestRestoreContext(journal, path, Session(), Path.Combine(scratch.Root, "history.json"));
-        Assert.True(Record.Exception(() => context.Finish("cancelled", "Stopped")) is IOException or UnauthorizedAccessException);
+        Assert.True(Record.Exception(() => context.Finish(RestoreCheckState.Cancelled, "Stopped")) is IOException or UnauthorizedAccessException);
         Assert.Equal("running", journal.State);
         Assert.Null(journal.EndedUtc);
         Assert.True(Record.Exception(() => context.Dismiss()) is IOException or UnauthorizedAccessException);

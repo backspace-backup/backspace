@@ -80,7 +80,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/Fuse/FuseLibrary.cs` | 3 | Linux: libfuse 3 (`struct stat` for x64 and ARM64); macOS: FUSE-T's libfuse 3; Windows mounts through WinFsp instead (U333) |
 | `Services/Fuse/FuseMount.cs` | 1 | A folder still in use: Linux ends its FUSE connection, macOS force-unmounts it. FUSE-T serves one folder per program at a time (it keeps a mount's server in shared variables), so a second backup mounted at once on a Mac goes through WebDAV (U333) |
 | `Services/KillOnExitJobObject.cs` | 2 | No job object; `OwnedProcessRegistry` ends what an earlier run left |
-| `Services/LogStore.cs` | 8 | The service writes the same history folder: read again when it changes (U332); paths and the names of old logs to keep (U390) compared with case |
+| `Services/LogStore.cs` | 9 | The service writes the same history folder: read again when it changes (U332); paths and the names of old logs to keep (U390), and the folders sorted by backup ID (U423), compared with case |
 | `Services/MaintenanceCoordinator.cs` | 1 | The service shares this settings folder, so this lock (U332) |
 | `Services/MeteredNetworkWatchdog.cs` | 4 | Linux: NetworkManager; macOS: the Network framework (expensive or Low Data Mode, `MacNetworkPath`); looked at every minute |
 | `Services/NotificationService.cs` | 5 | System alert sounds: afplay on macOS, the freedesktop theme on Linux (`UnixSounds`); the window shows as on Windows |

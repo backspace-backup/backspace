@@ -87,6 +87,16 @@ public sealed class RealEngineFixture : IAsyncDisposable
         // collection runs against the real engine too.
         var previousOverride = ServiceLocator.EngineOverride;
         var previousActiveEngine = ServiceLocator.Engine;
+        // Another fixture's real engine still in place (one not disposed, or
+        // two at once): say so, and put the suite's own engine back at the
+        // end rather than that one (S91 and a parallel test then found a real
+        // engine where they expect the in-memory one, macOS on GitHub,
+        // 20 December 2026).
+        if (previousActiveEngine is ResticEngine)
+        {
+            log.WriteLine("RealEngineFixture: a real engine was already in place; the in-memory one is put back afterwards.");
+            if (previousOverride is { } make) previousActiveEngine = make(ServiceLocator.Secrets);
+        }
 
         // The engine runs the bundled restic directly (U175).
         var engine = new ResticEngine(ServiceLocator.Secrets);

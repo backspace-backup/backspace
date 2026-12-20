@@ -528,7 +528,7 @@ public partial class MainWindow : Window
         if (ServiceLocator.Maintenance.IsActive || ServiceLocator.Maintenance.HasReaders) items.Add(Tr.Get("Code_MainWindow_StorageMaintenance"));
         var activity = ServiceLocator.BackgroundActivity?.Current;
         var runs = activity?.Runs is { Length: > 0 } list ? list : activity is null ? [] : [activity];
-        foreach (var run in runs.Where(r => r.State is "starting" or "running" or "stopping" && r.BackupId is not null))
+        foreach (var run in runs.Where(r => ServiceRunPhases.IsGoing(r.State) && r.BackupId is not null))
             items.Add(Name(run.BackupId!) + (run.Operation switch { "check" => Tr.Get("Code_MainWindow_Check"), "prune" => Tr.Get("Code_MainWindow_Cleanup"), _ => Tr.Get("Code_MainWindow_Backup2") }) + Tr.Get("Code_MainWindow_InTheBackground"));
         if (items.Count == 0 && ServiceHasRunningTasks()) items.Add(Tr.Get("Code_MainWindow_WorkInTheBackground"));
         return items.Distinct().ToList();
@@ -564,7 +564,7 @@ public partial class MainWindow : Window
                 if (ServiceLocator.BackgroundActivity is { } monitor && monitor.Current is { } activity)
                 {
                     var runs = activity.Runs is { Length: > 0 } list ? list : [activity];
-                    foreach (var run in runs.Where(r => r.State is "starting" or "running" && r.RunId is not null))
+                    foreach (var run in runs.Where(r => ServiceRunPhases.Parse(r.State) is ServiceRunPhase.Starting or ServiceRunPhase.Running && r.RunId is not null))
                     {
                         using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
                         try { await monitor.CancelAsync(run.RunId!, timeout.Token); }

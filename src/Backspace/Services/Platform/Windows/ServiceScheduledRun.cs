@@ -134,16 +134,17 @@ internal static class ServiceScheduledRun
             {
                 if (response.Version != 1 || response.RunId != runId)
                     throw new IOException("The scheduled backup's result could not be confirmed.");
-                if (response.State is "completed" or "failed")
+                var phase = Backspace.Models.ServiceRunPhases.Parse(response.State);
+                if (phase is Backspace.Models.ServiceRunPhase.Completed or Backspace.Models.ServiceRunPhase.Failed)
                 {
-                    if (response.ExitCode is null || (response.State == "completed") != (response.ExitCode == 0)
+                    if (response.ExitCode is null || Backspace.Models.ServiceRunPhases.EndOf(response.ExitCode.Value) != phase
                         || response.Error is not (null or "not-running"))
                         throw new IOException("The backup service returned an inconsistent result.");
                     finished = true;
                     finishedResponse?.Invoke(response);
                     return response.ExitCode.Value;
                 }
-                if (response.Error is not null || response.State is not ("running" or "stopping"))
+                if (response.Error is not null || phase is not (Backspace.Models.ServiceRunPhase.Running or Backspace.Models.ServiceRunPhase.Stopping))
                     throw new IOException("The scheduled backup could not continue.");
                 await delay(cancellation).ConfigureAwait(false);
                 // A status reply lost once (the service busy for a moment, its

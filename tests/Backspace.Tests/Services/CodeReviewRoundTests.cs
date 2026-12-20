@@ -48,27 +48,31 @@ public sealed class CodeReviewRoundTests
         var store = new LogStore();
         var now = DateTime.UtcNow;
         store.AppendRun(Run("b", "shared", now.AddHours(-2)));
-        var timeline = Path.Combine(Path.GetDirectoryName(store.GetHistoryFile("shared"))!, "timeline.json");
+        var timeline = Path.Combine(Path.GetDirectoryName(store.GetHistoryFile("b"))!, "timeline.json");
         Assert.True(File.Exists(timeline));
         File.WriteAllText(timeline, "[ { broken");
         store.AppendRun(Run("b", "shared", now.AddHours(-1)));
-        Assert.Equal(2, store.LoadHistory("shared").Count);
+        Assert.Equal(2, store.LoadHistory("b").Count);
         Assert.Equal(2, store.LoadTimelineByBackupId("b").Count);
         Assert.Single(Directory.GetFiles(Path.GetDirectoryName(timeline)!, "timeline.json.broken.*"));
     }
 
-    /// <summary>One folder's damaged history hid every other folder's runs.</summary>
+    /// <summary>One folder's damaged history hid every other folder's runs.
+    /// Since U423 a backup's runs are in one folder; a damaged folder of an
+    /// earlier version's layout, which can't be sorted, still hides nothing.</summary>
     [Fact]
     public void One_damaged_history_folder_does_not_hide_the_others()
     {
         using var workspace = new TempWorkspace();
+        var old = AppPaths.LogDirNamed("first-name");
+        Directory.CreateDirectory(old);
+        File.WriteAllText(Path.Combine(old, "history.json"), "{ broken");
         var store = new LogStore();
         var now = DateTime.UtcNow;
-        store.AppendRun(Run("b", "first-name", now.AddHours(-2)));
         store.AppendRun(Run("b", "second-name", now.AddHours(-1)));
-        File.WriteAllText(store.GetHistoryFile("first-name"), "{ broken");
         var runs = store.LoadTimelineByBackupId("b");
         Assert.Contains(runs, r => r.BackupName == "second-name");
+        Assert.Equal("{ broken", File.ReadAllText(Path.Combine(old, "history.json")));
     }
 
     /// <summary>After erasing a backup's storage ("like when it was never

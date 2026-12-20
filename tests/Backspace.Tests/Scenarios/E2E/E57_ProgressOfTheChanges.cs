@@ -86,7 +86,7 @@ public sealed class E57_ProgressOfTheChanges : BackupE2EBase
         finally { BackupLiveProgress.Interval = interval; }
 
         // U143: what the second backup added, from its snapshot and the one before.
-        var runs = ServiceLocator.Logs.LoadHistory(backup.Name);
+        var runs = ServiceLocator.Logs.LoadHistory(backup.Id);
         var latestRun = runs.OrderByDescending(r => r.StartedUtc).First();
         var cell = latestRun.Cells.Single();
         var snapshot = RunChanges.SnapshotOf(latestRun, cell);

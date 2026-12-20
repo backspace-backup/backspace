@@ -994,7 +994,11 @@ view only; a saved run's log can't be cleared.
 A backup's **History** lists its runs, each backup with what it added
 ("14,145 new · 239 changed · 12 GB added · 1.3 GB freed", the last part
 only when its cleanup freed space); a cleanup on its own schedule lists what
-it removed and freed. **Files added** shows those files
+it removed and freed. It keeps a year of runs: **Settings → Logs & diagnostics
+→ Keep run history for** sets how many days (30 days to 10 years). A run's full
+log goes sooner, after **Keep logs for**. However old they are, the latest run
+of each kind, the latest complete backup and each check's latest pass stay.
+**Files added** shows those files
 without Verbose: a map of the folders they are in, each box sized by the bytes
 of its new and changed files, like WinDirStat, and the largest files. Click a
 folder to open it; **Up** goes back. It compares the backup's snapshot with

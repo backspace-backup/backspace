@@ -479,8 +479,10 @@ against a real repository: snapshot
 lists (newest first, restic's file counts, the plan's labels, no lock),
 source-relative file lists, one folder at a time ("no such folder" for a
 missing path or a file), one file's bytes, which snapshot ids are read without
-listing again (and which are not: a position, an unknown id, another address,
-plan or source, a removed snapshot), no repository yet as no snapshot but a
+listing again (and which are not: an unknown id, another address,
+plan or source, a removed snapshot), one listing shared by every plan and
+by lists asked at once until Backspace, restic itself or time changes it
+(U426), no repository yet as no snapshot but a
 missing folder as an error, a selected restore that promotes only the asked
 files beside a bracket overmatch, a whole-source restore with its empty folder,
 nothing restored as an error and part of it as a warning, and a damaged

@@ -131,8 +131,14 @@ public static class AppPaths
     /// backup, one file per run.</summary>
     public static string EngineLogsRoot => Path.Combine(LogsRoot, "engine");
 
-    public static string LogDirForBackup(string backupName) =>
-        Path.Combine(EngineLogsRoot, Sanitize(backupName));
+    /// <summary>A backup's runs and logs: a folder named after its ID, never
+    /// its name (U423), so renaming it moves nothing.</summary>
+    public static string LogDirForBackup(Backspace.Models.Backup backup) => LogDirNamed(backup.Id);
+
+    /// <summary>The folder of runs belonging to no backup
+    /// (<c>[Destinations]</c>), or of a backup by its ID.</summary>
+    public static string LogDirNamed(string folder) =>
+        Path.Combine(EngineLogsRoot, Sanitize(folder));
 
     /// <summary>
     /// Per-backup repo root. Each source path of the backup gets its own
@@ -201,7 +207,10 @@ public static class AppPaths
     {
         Directory.CreateDirectory(ConfigRoot);
         Directory.CreateDirectory(LogsRoot);
-        Directory.CreateDirectory(ReposRoot);
+        // An early version's working folders, one per backup name: no longer
+        // made (U423), and removed when nothing is left in it.
+        try { if (Directory.Exists(ReposRoot) && !Directory.EnumerateFileSystemEntries(ReposRoot).Any()) Directory.Delete(ReposRoot); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         Directory.CreateDirectory(AppLogsDir);
         Directory.CreateDirectory(EngineLogsRoot);
         // Owner-only on Unix. ConfigRoot wraps vault.bin and the

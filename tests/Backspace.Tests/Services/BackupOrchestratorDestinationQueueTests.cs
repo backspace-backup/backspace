@@ -384,7 +384,7 @@ public class BackupOrchestratorDestinationQueueTests
         Assert.Equal(TimeSpan.Zero, manual.QueuedFor);
 
         // As saved in the backup's history.
-        var saved = new LogStore().LoadHistory(backup.Name);
+        var saved = new LogStore().LoadHistory(backup.Id);
         Assert.True(saved.Single(r => r.Id == scheduled.Id).TriggeredAutomatically);
         Assert.True(saved.Single(r => r.Id == scheduled.Id).QueuedFor >= TimeSpan.FromSeconds(2));
         Assert.False(saved.Single(r => r.Id == manual.Id).TriggeredAutomatically);

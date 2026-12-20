@@ -1782,6 +1782,12 @@
   <data name="SettingsView_OlderDailyLogFilesAre" xml:space="preserve">
     <value>Les journaux plus anciens, y compris celui de chaque sauvegarde, sont supprimés automatiquement. La dernière exécution de chaque type garde son journal.</value>
   </data>
+  <data name="SettingsView_KeepRunHistoryFor" xml:space="preserve">
+    <value>CONSERVER L'HISTORIQUE DES EXÉCUTIONS</value>
+  </data>
+  <data name="SettingsView_RunHistoryKeptHelper" xml:space="preserve">
+    <value>La courte liste des exécutions affichée dans Activité et journaux et dans l'historique d'une sauvegarde : quand chacune a eu lieu, son résultat, ce qu'elle a ajouté et libéré. Pas les journaux, qui suivent « Conserver les journaux ». La dernière exécution de chaque type, la dernière sauvegarde complète et la dernière vérification réussie de chaque type sont toujours conservées.</value>
+  </data>
   <data name="SettingsView_DetailLevel" xml:space="preserve">
     <value>NIVEAU DE DÉTAIL</value>
   </data>

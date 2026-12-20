@@ -35,7 +35,26 @@ internal sealed class TestRestoreJournal
     public TestRestoreOptions Options { get; set; } = new();
     public DateTime StartedUtc { get; set; } = DateTime.UtcNow;
     public DateTime? EndedUtc { get; set; }
-    public string State { get; set; } = "running";
+    /// <summary>Its <see cref="RestoreCheckState"/>, by the name every version
+    /// saves; changed only through <see cref="Move"/> (U431).</summary>
+    public string State { get; set; } = RestoreCheckStates.Name(RestoreCheckState.Running);
+
+    /// <summary>Not ended: it runs, or resumes at the next start.</summary>
+    internal bool IsUnderway => RestoreCheckStates.IsUnderway(State);
+
+    /// <summary>Moves the record to <paramref name="next"/>, unless its
+    /// lifecycle forbids it (an ended check resuming, or ending again
+    /// differently): that move is refused and logged (U431).</summary>
+    internal bool Move(RestoreCheckState next)
+    {
+        if (RestoreCheckStates.Refusal(State, next) is { } refused)
+        {
+            AppLogger.For<TestRestoreJournal>().Warning("Restore check {Id} of {BackupName} was not moved: {Refusal}", Id, BackupName, refused);
+            return false;
+        }
+        State = RestoreCheckStates.Name(next);
+        return true;
+    }
     public string Summary { get; set; } = "Preparing the restore check…";
     public bool Dismissed { get; set; }
     public bool Scheduled { get; set; }
@@ -237,15 +256,17 @@ internal sealed class TestRestoreContext
             catch { Journal.Dismissed = previous; throw; }
         }
     }
-    internal bool Finish(string state, string summary, bool allowCancelledFailure = false)
+    internal bool Finish(RestoreCheckState state, string summary, bool allowCancelledFailure = false)
     {
         lock (_sync)
         {
-            if (state is "completed" or "failed" && !allowCancelledFailure && _cancellation.IsCancellationRequested) return false;
-            if (Journal.State is not ("running" or "paused") && Journal.State != state
-                && !(allowCancelledFailure && state == "failed" && Journal.State == "cancelled")) return false;
+            if (state is RestoreCheckState.Completed or RestoreCheckState.Failed && !allowCancelledFailure && _cancellation.IsCancellationRequested) return false;
+            // A cancelled check becomes a failure only when its cancellation itself failed.
+            if (!allowCancelledFailure && state == RestoreCheckState.Failed
+                && RestoreCheckStates.Parse(Journal.State) == RestoreCheckState.Cancelled) return false;
             var previous = (Journal.State, Journal.Summary, Journal.EndedUtc);
-            Journal.State = state; Journal.Summary = summary; Journal.EndedUtc = DateTime.UtcNow;
+            if (!Journal.Move(state)) return false;
+            Journal.Summary = summary; Journal.EndedUtc = DateTime.UtcNow;
             // Cancellation of the work must not prevent saving its stopped result.
             try { WriteJournal(reason: FileWaitReason.Result); }
             catch { (Journal.State, Journal.Summary, Journal.EndedUtc) = previous; throw; }
@@ -257,9 +278,9 @@ internal sealed class TestRestoreContext
         if (Control is null || Control.State is not (RestoreControlState.Running or RestoreControlState.Pausing or RestoreControlState.Paused)) return;
         lock (_sync)
         {
-            if (Journal.State is not ("running" or "paused")) return;
+            if (!Journal.IsUnderway) return;
             var previous = Journal.State;
-            Journal.State = Control.State == RestoreControlState.Running ? "running" : "paused";
+            Journal.Move(Control.State == RestoreControlState.Running ? RestoreCheckState.Running : RestoreCheckState.Paused);
             try { WriteJournal(_cancellation, FileWaitReason.Pause); }
             catch { Journal.State = previous; throw; }
         }

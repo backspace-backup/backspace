@@ -33,7 +33,7 @@ public sealed class LogStoreWindowCopyTests
         // Another run is saved, then the history is held (as Windows holds
         // file openings while it makes a shadow copy).
         await Task.Run(() => new LogStore().AppendRun(Run(1)));
-        var file = store.GetHistoryFile("shared");
+        var file = store.GetHistoryFile("backup-id");
         using var held = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var holder = Task.Factory.StartNew(() =>
@@ -74,7 +74,7 @@ public sealed class LogStoreWindowCopyTests
         using var workspace = new TempWorkspace();
         new LogStore().AppendRun(Run(0));
         var store = new LogStore();
-        var file = store.GetHistoryFile("shared");
+        var file = store.GetHistoryFile("backup-id");
         using var held = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var holder = Task.Factory.StartNew(() =>
@@ -106,8 +106,8 @@ public sealed class LogStoreWindowCopyTests
         using var workspace = new TempWorkspace();
         var store = new LogStore();
         store.AppendRun(Run(0));
-        Assert.Single(store.LoadHistory("shared"));
-        Assert.Single(store.LoadHistory("shared"));
+        Assert.Single(store.LoadHistory("backup-id"));
+        Assert.Single(store.LoadHistory("backup-id"));
         // Written on the window's thread, as Run now's result is: the copy is
         // stale at once, so the next read goes to the file (given the time to,
         // on a busy test machine) instead of showing the copy.
@@ -116,7 +116,7 @@ public sealed class LogStoreWindowCopyTests
         try
         {
             new LogStore().AppendRun(Run(1));
-            Assert.Equal(2, store.LoadHistory("shared").Count);
+            Assert.Equal(2, store.LoadHistory("backup-id").Count);
         }
         finally { LogStore.WindowWait = wait; }
     }

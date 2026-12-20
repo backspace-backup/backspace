@@ -28,7 +28,7 @@ internal sealed class MaintenanceRunLog : IDisposable
     /// opened is skipped and the run goes on.</summary>
     internal static MaintenanceRunLog Open(Backup backup, string operation, IEnumerable<string> destinations, DateTime startedUtc)
     {
-        var log = new MaintenanceRunLog(LogStore.NewTranscriptPath(backup.Name, operation, startedUtc));
+        var log = new MaintenanceRunLog(LogStore.NewTranscriptPath(AppPaths.LogDirForBackup(backup), operation, startedUtc));
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(log.Path)!);
