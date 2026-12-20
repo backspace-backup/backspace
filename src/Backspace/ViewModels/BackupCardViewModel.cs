@@ -1577,6 +1577,14 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 Kind = activity.Operation == "check" ? RunKind.Check : activity.Operation == "prune" ? RunKind.Prune : RunKind.Backup,
                 StartedUtc = activity.StartedUtc!.Value, EndedUtc = DateTime.UtcNow, Status = BackupRunStatus.Failed,
                 Summary = Tr.Get("Code_BackupCard_TheBackgroundOperationEndedWithout") });
+        // Nothing to show of its own: the card stops saying Running at once
+        // and shows the latest result it has (the Windows run on GitHub
+        // caught the card still Running, U431).
+        else
+        {
+            _awaitingBackgroundResult = true;
+            ShowLatestBackgroundResult();
+        }
         _lastBackgroundResult = activity.RunId;
         _logs.RefreshBackgroundHistory(Id);
         ApplyVerifyState(Snapshot, result);

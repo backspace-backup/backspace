@@ -1,4 +1,8 @@
-## What's new in 1.23.0
+## What's new in 1.23.1
+
+- **A card no longer says Running… after a check the background service ran with nothing to check.** In 1.23.0 such a check no longer showed as "ended without a confirmed result", but its backup's card could go on saying Running… after the check had ended. It now shows the backup's latest result as soon as the check ends.
+
+### From 1.23.0
 
 - **A backup no longer rewrites your settings file, or uploads your settings copy again each time.** Each backup's last run, success, sizes and last check were saved in config.json, so the file changed after every backup: Dropbox synced it again, and the copy of your settings kept with your backups was uploaded again to each destination. On Windows that copy went up after every backup whatever had changed. They are now kept in run-state.json beside it, and config.json changes only when you change a setting. The copy is uploaded when a setting changes, and otherwise at most once a day so it still says when this computer last backed up. Settings from earlier versions keep their last runs.
 
