@@ -64,12 +64,21 @@ permissions of the folder they are restored into, like new files (U219,
 12 November 2026). Backspace sets it only for test restores, whose copies
 are read and then deleted. restic restores each file's saved descriptor
 (only its DACL without administrator rights), and a test restore of a whole
-drive brought back copies of folders such as `ProgramDataMicrosoftWindowsWindowsApps`
-and `CryptoRSAMachineKeys` granting only SYSTEM, administrators or
+drive brought back copies of folders such as `ProgramData\Microsoft\Windows\WindowsApps`
+and `Crypto\RSA\MachineKeys` granting only SYSTEM, administrators or
 TrustedInstaller: the owner's account, Dropbox and Backspace's cleanup could
-neither read nor delete them. A restore of your files keeps the saved
-permissions. Its test restores a file and a folder with each test descriptor
-and checks they get the descriptor of a new item in the same folder.
+neither read nor delete them. Since backspace.21 (U432, 19 December 2026),
+`RESTIC_RESTORE_SKIP_SECURITY_DESCRIPTORS=folders` leaves out only folders'
+descriptors. Backspace sets it when a restore keeps the saved permissions: it
+restores into a temporary folder and moves the files into place, making the
+folders there itself, so a folder's saved descriptor never reached the
+restored files. The copy of `C:\Users` above them kept `C:\Users`'
+descriptor, which lets its users read it but not change it: restic could not
+set its date, the restore failed, and the empty copy could be removed only by
+an administrator. Its tests restore a file and a folder with each test
+descriptor and check they get the descriptor of a new item in the same folder;
+with `folders`, a folder gets the new one and a file keeps its saved one
+(checked as an administrator, as restic's own test of saved descriptors).
 Upstream restic has no option to skip them; not proposed upstream yet.
 
 `0005-backup-read-mapped-folders-from-a-filesystem-snapshot.patch` adds

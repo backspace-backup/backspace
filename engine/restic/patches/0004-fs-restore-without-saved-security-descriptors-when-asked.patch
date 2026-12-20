@@ -1,4 +1,4 @@
-From 0e2ae64f60c85f09cee6f1018931e97f156c366c Mon Sep 17 00:00:00 2001
+From a87593635588fc7a099f4541151f2b05a870f231 Mon Sep 17 00:00:00 2001
 From: Backspace <noreply@backspace.invalid>
 Date: Thu, 12 Nov 2026 01:21:36 -1000
 Subject: [PATCH] fs: restore without saved security descriptors when asked on
@@ -10,13 +10,21 @@ are restored into. Backspace sets it for its test restores, which rebuild
 files into a temporary folder only to read and delete them. A saved
 descriptor granting only SYSTEM or administrators left copies the user could
 neither read nor delete (U219).
+
+RESTIC_RESTORE_SKIP_SECURITY_DESCRIPTORS=folders leaves out only folders'
+descriptors; files keep theirs. Backspace sets it when it keeps the saved
+permissions: it restores into a temporary folder and moves the files into
+place, making the folders there itself. A copy of C:\Users above the files
+kept C:\Users' descriptor, which lets its users read it but not change it:
+restore could not set its date and failed, and the user could not remove it
+(U432).
 ---
- internal/fs/node_windows.go      | 13 ++++++++++-
- internal/fs/node_windows_test.go | 37 ++++++++++++++++++++++++++++++++
- 2 files changed, 49 insertions(+), 1 deletion(-)
+ internal/fs/node_windows.go      | 22 +++++++++++-
+ internal/fs/node_windows_test.go | 59 ++++++++++++++++++++++++++++++++
+ 2 files changed, 80 insertions(+), 1 deletion(-)
 
 diff --git a/internal/fs/node_windows.go b/internal/fs/node_windows.go
-index e60043c..30c5300 100644
+index e60043c..50acf9a 100644
 --- a/internal/fs/node_windows.go
 +++ b/internal/fs/node_windows.go
 @@ -3,6 +3,7 @@ package fs
@@ -27,37 +35,46 @@ index e60043c..30c5300 100644
  	"path/filepath"
  	"reflect"
  	"strings"
-@@ -187,6 +188,16 @@ func restoreExtendedAttributes(nodeType data.NodeType, path string, eas []extend
+@@ -187,6 +188,25 @@ func restoreExtendedAttributes(nodeType data.NodeType, path string, eas []extend
  	return nil
  }
  
-+// skipSecurityDescriptors reports whether RESTIC_RESTORE_SKIP_SECURITY_DESCRIPTORS=1
-+// asks restore to leave out the saved security descriptors. Restored files then
-+// take the permissions of the folder they are restored into, like new files.
-+// For a restore into a temporary folder that is only read and deleted: a saved
-+// descriptor that grants only SYSTEM or administrators would otherwise leave
-+// copies the restoring user can neither read nor delete.
-+func skipSecurityDescriptors() bool {
-+	return os.Getenv("RESTIC_RESTORE_SKIP_SECURITY_DESCRIPTORS") == "1"
++// skipSecurityDescriptor reports whether RESTIC_RESTORE_SKIP_SECURITY_DESCRIPTORS
++// asks restore to leave out the saved security descriptor of an item of this
++// type. With 1, every one: restored files take the permissions of the folder
++// they are restored into, like new files. For a restore into a temporary folder
++// that is only read and deleted: a saved descriptor that grants only SYSTEM or
++// administrators would otherwise leave copies the restoring user can neither
++// read nor delete. With folders, only folders': files keep theirs, and a copy
++// of a folder such as C:\Users, which lets its users read but not change it,
++// does not stop restore setting its date and the user removing it.
++func skipSecurityDescriptor(nodeType data.NodeType) bool {
++	switch os.Getenv("RESTIC_RESTORE_SKIP_SECURITY_DESCRIPTORS") {
++	case "1":
++		return true
++	case "folders":
++		return nodeType == data.NodeTypeDir
++	}
++	return false
 +}
 +
  // restoreGenericAttributes restores generic attributes for Windows
  func nodeRestoreGenericAttributes(node *data.Node, path string, warn func(msg string)) (err error) {
  	if len(node.GenericAttributes) == 0 {
-@@ -207,7 +218,7 @@ func nodeRestoreGenericAttributes(node *data.Node, path string, warn func(msg st
+@@ -207,7 +227,7 @@ func nodeRestoreGenericAttributes(node *data.Node, path string, warn func(msg st
  			errs = append(errs, fmt.Errorf("error restoring file attributes for: %s : %v", path, err))
  		}
  	}
 -	if windowsAttributes.SecurityDescriptor != nil {
-+	if windowsAttributes.SecurityDescriptor != nil && !skipSecurityDescriptors() {
++	if windowsAttributes.SecurityDescriptor != nil && !skipSecurityDescriptor(node.Type) {
  		if err := setSecurityDescriptor(path, windowsAttributes.SecurityDescriptor); err != nil {
  			errs = append(errs, fmt.Errorf("error restoring security descriptor for: %s : %v", path, err))
  		}
 diff --git a/internal/fs/node_windows_test.go b/internal/fs/node_windows_test.go
-index 06c7bd4..b5fc92c 100644
+index 06c7bd4..9078576 100644
 --- a/internal/fs/node_windows_test.go
 +++ b/internal/fs/node_windows_test.go
-@@ -55,6 +55,43 @@ func testRestoreSecurityDescriptor(t *testing.T, sd string, tempDir string, file
+@@ -55,6 +55,65 @@ func testRestoreSecurityDescriptor(t *testing.T, sd string, tempDir string, file
  	compareSecurityDescriptors(t, testPath, *sdByteFromRestoredNode, *sdBytesFromRestoredPath)
  }
  
@@ -72,6 +89,28 @@ index 06c7bd4..b5fc92c 100644
 +	}
 +	for i, sd := range testDirSDs {
 +		testRestoreWithoutSecurityDescriptor(t, sd, tempDir, data.NodeTypeDir, fmt.Sprintf("testdir%d", i))
++	}
++}
++
++// TestRestoreSkipsFolderSecurityDescriptorsWhenAsked checks that with
++// RESTIC_RESTORE_SKIP_SECURITY_DESCRIPTORS=folders a restored folder gets the
++// security descriptor of a new folder, and a restored file keeps its saved one.
++func TestRestoreSkipsFolderSecurityDescriptorsWhenAsked(t *testing.T) {
++	t.Setenv("RESTIC_RESTORE_SKIP_SECURITY_DESCRIPTORS", "folders")
++	tempDir := t.TempDir()
++	for i, sd := range testDirSDs {
++		testRestoreWithoutSecurityDescriptor(t, sd, tempDir, data.NodeTypeDir, fmt.Sprintf("testdir%d", i))
++	}
++	// Setting a file's saved descriptor needs an administrator, as in
++	// TestRestoreSecurityDescriptors.
++	isAdmin, err := isAdmin()
++	test.OK(t, err)
++	if !isAdmin {
++		t.Log("Files' saved descriptors are checked only as an administrator")
++		return
++	}
++	for i, sd := range testFileSDs {
++		testRestoreSecurityDescriptor(t, sd, tempDir, data.NodeTypeFile, fmt.Sprintf("testfile%d", i))
 +	}
 +}
 +
