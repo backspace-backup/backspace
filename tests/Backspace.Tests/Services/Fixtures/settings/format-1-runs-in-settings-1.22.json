@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "destinations": [
+    { "id": "d1", "name": "USB drive", "kind": "ExternalDrive", "pathOrSubpath": "E:\\Backups" }
+  ],
+  "backups": [
+    {
+      "id": "b1",
+      "name": "Documents",
+      "sourcePaths": [ "C:\\Users\\chris\\Documents" ],
+      "targets": [ { "destinationId": "d1", "storageName": "default" } ],
+      "filtersText": "*.tmp",
+      "createdUtc": "2026-11-01T08:00:00Z",
+      "lastRunStartUtc": "2026-12-18T22:00:00Z",
+      "lastRunEndUtc": "2026-12-18T22:05:00Z",
+      "lastRunStatus": "Warning",
+      "lastRunSummary": "1,204 files, 3 could not be read",
+      "lastSuccessUtc": "2026-12-17T22:04:00Z",
+      "lastNotificationFiredUtc": "2026-12-18T22:05:01Z",
+      "lastNotifiedStatus": "Warning",
+      "skipNotificationGraceDays": 7,
+      "sourceLastSizeBytes": { "C:\\Users\\chris\\Documents": 123456789 },
+      "lastVerifyUtc": "2026-12-15T03:00:00Z",
+      "lastVerifyPass": true,
+      "lastVerifySummary": "1% of the data read, all intact",
+      "lastVerifyWasSample": true
+    },
+    {
+      "id": "b2",
+      "name": "Photos",
+      "sourcePaths": [ "C:\\Users\\chris\\Pictures" ],
+      "targets": [ { "destinationId": "d1", "storageName": "photos" } ],
+      "lastRunStatus": "NeverRun",
+      "sourceLastSizeBytes": {},
+      "lastVerifyWasSample": false
+    }
+  ]
+}

@@ -65,15 +65,32 @@ public sealed class E75_SettingsCopyWithTheBackups : BackupE2EBase
             Assert.Null(SettingsRecoveryCopy.Open(File.ReadAllBytes(copyPath), "correct horse battery"));
             Assert.Null(SettingsRecoveryCopy.Open(File.ReadAllBytes(copyPath), "wrong"));
             Assert.True(SettingsRecovery.OpensSavedPasswords(opened, "correct horse battery"));
+            var copyAfterFirst = File.ReadAllBytes(copyPath);
+            var settingsAfterFirst = File.ReadAllBytes(AppPaths.ConfigFile);
 
             // Restic doesn't mind the file at its root: another backup, then a restore.
             File.WriteAllText(Path.Combine(source, "added after the copy.txt"), "new");
             var second = await ServiceLocator.Orchestrator.RunBackupAsync(ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id), CancellationToken.None);
             Assert.True(second.Status is BackupRunStatus.Success or BackupRunStatus.Warning, second.Summary);
+            // U424: the run's result went beside the settings, which did not
+            // change, so the copy was not uploaded again. Remembered on disk:
+            // on Windows each backup runs in a new worker.
+            Assert.Equal(settingsAfterFirst, File.ReadAllBytes(AppPaths.ConfigFile));
+            Assert.Equal(copyAfterFirst, File.ReadAllBytes(copyPath));
+            Assert.NotNull(SettingsRecoveryCopyWriter.WrittenTo(dest.Id));
             var restored = ctx.MakeRestoreTarget("restored");
             var outcome = await RestoreEverythingAsync(ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id), source, dest, "default", restored, CancellationToken.None);
             Assert.Equal(0, outcome.FailedCount);
             AssertBytesEqual(source, restored, ctx);
+            // A setting changed: written. Unchanged: not. Changed there since
+            // (here, the first copy put back): written again.
+            ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).KeepPolicy = "0:30");
+            Assert.Equal(SettingsRecoveryCopyWriter.Outcome.Written, await SettingsRecoveryCopyWriter.UpdateAsync(dest, ServiceLocator.Config.Current, ServiceLocator.Secrets, CancellationToken.None));
+            Assert.Contains("0:30", SettingsRecoveryCopy.Open(File.ReadAllBytes(copyPath), storagePassword)!.Contents.ConfigJson);
+            Assert.Equal(SettingsRecoveryCopyWriter.Outcome.Unchanged, await SettingsRecoveryCopyWriter.UpdateAsync(dest, ServiceLocator.Config.Current, ServiceLocator.Secrets, CancellationToken.None));
+            File.WriteAllBytes(copyPath, copyAfterFirst);
+            Assert.Equal(SettingsRecoveryCopyWriter.Outcome.Written, await SettingsRecoveryCopyWriter.UpdateAsync(dest, ServiceLocator.Config.Current, ServiceLocator.Secrets, CancellationToken.None));
+            Assert.Contains("0:30", SettingsRecoveryCopy.Open(File.ReadAllBytes(copyPath), storagePassword)!.Contents.ConfigJson);
             ctx.Report.RecordNote("Folder", $"Two real backups and a full restore with {Path.GetFileName(copyPath)} beside the storage's config; the copy opened with the backups' password, not with the saved-passwords one or a wrong one; the saved passwords inside opened with theirs.");
 
             // Through rclone, as for cloud storage: a local remote stands in for it.

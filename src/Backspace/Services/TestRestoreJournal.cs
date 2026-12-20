@@ -48,14 +48,77 @@ internal sealed class TestRestoreJournal
     /// own and saves its own record again.</summary>
     public bool CheckRun { get; set; }
     public List<TestRestoreCell> Cells { get; set; } = new();
+
+    /// <summary>The cells' file lists and results, kept beside the record
+    /// (U425): <c>&lt;id&gt;.&lt;cell&gt;.files.json</c>, written once, and
+    /// <c>&lt;id&gt;.&lt;cell&gt;.results.jsonl</c>, to which each batch adds its
+    /// results. The record itself stays small: it was rewritten whole, file list
+    /// and results included, after every batch (100-300 MB for a million files).</summary>
+    internal static string FilesFileName(string id, int cell) => $"{id}.{cell}.files.json";
+    internal static string ResultsFileName(string id, int cell) => $"{id}.{cell}.results.jsonl";
+
+    /// <summary>Reads a record and the lists kept beside it. A record saved by
+    /// an earlier version holds them itself.</summary>
+    internal static TestRestoreJournal Load(string path, CancellationToken ct = default)
+    {
+        var journal = JsonSerializer.Deserialize<TestRestoreJournal>(FileAccessRetry.Get(() => File.ReadAllText(path), path, ct: ct))
+            ?? throw new IOException("Empty test restore journal.");
+        var root = Path.GetDirectoryName(path)!;
+        foreach (var cell in journal.Cells)
+        {
+            if (cell.FilesFile is { } files && Path.GetFileName(files) == files)
+            {
+                var filesPath = Path.Combine(root, files);
+                cell.Files = JsonSerializer.Deserialize<List<RevisionFile>>(FileAccessRetry.Get(() => File.ReadAllText(filesPath), filesPath, ct: ct)) ?? new();
+            }
+            if (cell.ResultsFile is { } results && Path.GetFileName(results) == results && File.Exists(Path.Combine(root, results)))
+            {
+                var resultsPath = Path.Combine(root, results);
+                // A later line for the same file replaces the earlier one; the
+                // order is the first one's. A last line cut short is left out.
+                var byPath = new Dictionary<string, int>(StringComparer.Ordinal);
+                var read = new List<FileVerifyResult>();
+                foreach (var line in FileAccessRetry.Get(() => File.ReadAllLines(resultsPath), resultsPath, ct: ct))
+                {
+                    FileVerifyResult? result;
+                    try { result = JsonSerializer.Deserialize<FileVerifyResult>(line); }
+                    catch (JsonException) { continue; }
+                    if (result is null) continue;
+                    if (byPath.TryGetValue(result.Path, out var at)) read[at] = result;
+                    else { byPath[result.Path] = read.Count; read.Add(result); }
+                }
+                cell.Results = read;
+            }
+        }
+        return journal;
+    }
+
+    /// <summary>Removes a record and the lists kept beside it.</summary>
+    internal static void Delete(string path)
+    {
+        var root = Path.GetDirectoryName(path)!;
+        var id = Path.GetFileNameWithoutExtension(path);
+        foreach (var side in Directory.EnumerateFiles(root, id + ".*.files.json").Concat(Directory.EnumerateFiles(root, id + ".*.results.jsonl")).ToList())
+            File.Delete(side);
+        File.Delete(path);
+    }
 }
 
 internal sealed class TestRestoreCell
 {
     public string Key { get; set; } = "";
     public RevisionSummary Snapshot { get; set; }
-    public List<RevisionFile> Files { get; set; } = new();
-    public List<FileVerifyResult> Results { get; set; } = new();
+    /// <summary>Kept beside the record (<see cref="FilesFile"/>, U425).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public List<RevisionFile> Files { get; set; } = new();
+    /// <summary>Kept beside the record (<see cref="ResultsFile"/>, U425).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public List<FileVerifyResult> Results { get; set; } = new();
+    public string? FilesFile { get; set; }
+    public string? ResultsFile { get; set; }
+    /// <summary>A record saved by an earlier version holds the lists itself.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("Files"), System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<RevisionFile>? SavedFiles { get => null; set { if (value is not null) Files = value; } }
+    [System.Text.Json.Serialization.JsonPropertyName("Results"), System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<FileVerifyResult>? SavedResults { get => null; set { if (value is not null) Results = value; } }
     public List<FileVerifyResult> Missing { get; set; } = new();
     public string? Error { get; set; }
     public bool Complete { get; set; }
@@ -121,14 +184,56 @@ internal sealed class TestRestoreContext
         }
     }
 
-    internal void Save() { lock (_sync) WriteAtomic(_path, Journal, _cancellation); }
+    internal void Save() { lock (_sync) WriteJournal(_cancellation); }
+
+    /// <summary>Writes the record; a cell's lists not yet beside it (a cell
+    /// read from an earlier version's record) are written first (U425).</summary>
+    private void WriteJournal(CancellationToken ct = default, FileWaitReason? reason = null)
+    {
+        WriteSides(_path, Journal, ct);
+        WriteAtomic(_path, Journal, ct, reason);
+    }
+
+    internal static void WriteSides(string path, TestRestoreJournal journal, CancellationToken ct = default)
+    {
+        var root = Path.GetDirectoryName(path)!;
+        for (var i = 0; i < journal.Cells.Count; i++)
+        {
+            var cell = journal.Cells[i];
+            if (cell.FilesFile is null)
+            {
+                var name = TestRestoreJournal.FilesFileName(journal.Id, i);
+                WriteAtomic(Path.Combine(root, name), cell.Files, ct);
+                cell.FilesFile = name;
+            }
+            if (cell.ResultsFile is null && cell.Results.Count > 0)
+            {
+                var name = TestRestoreJournal.ResultsFileName(journal.Id, i);
+                AppendResults(Path.Combine(root, name), cell.Results, ct, replace: true);
+                cell.ResultsFile = name;
+            }
+        }
+    }
+
+    /// <summary>Adds results to a cell's results file, one per line.</summary>
+    private static void AppendResults(string path, IEnumerable<FileVerifyResult> results, CancellationToken ct, bool replace = false)
+    {
+        var text = new StringBuilder();
+        foreach (var result in results) text.Append(JsonSerializer.Serialize(result)).Append('\n');
+        FileAccessRetry.Run(() =>
+        {
+            using var stream = new FileStream(path, replace ? FileMode.Create : FileMode.Append, FileAccess.Write, FileShare.Read);
+            stream.Write(Encoding.UTF8.GetBytes(text.ToString()));
+            stream.Flush(flushToDisk: true);
+        }, path, FileWaitReason.Progress, ct);
+    }
     internal void Dismiss()
     {
         lock (_sync)
         {
             var previous = Journal.Dismissed;
             Journal.Dismissed = true;
-            try { WriteAtomic(_path, Journal, reason: FileWaitReason.Dismiss); }
+            try { WriteJournal(reason: FileWaitReason.Dismiss); }
             catch { Journal.Dismissed = previous; throw; }
         }
     }
@@ -142,7 +247,7 @@ internal sealed class TestRestoreContext
             var previous = (Journal.State, Journal.Summary, Journal.EndedUtc);
             Journal.State = state; Journal.Summary = summary; Journal.EndedUtc = DateTime.UtcNow;
             // Cancellation of the work must not prevent saving its stopped result.
-            try { WriteAtomic(_path, Journal, reason: FileWaitReason.Result); }
+            try { WriteJournal(reason: FileWaitReason.Result); }
             catch { (Journal.State, Journal.Summary, Journal.EndedUtc) = previous; throw; }
             return true;
         }
@@ -155,7 +260,7 @@ internal sealed class TestRestoreContext
             if (Journal.State is not ("running" or "paused")) return;
             var previous = Journal.State;
             Journal.State = Control.State == RestoreControlState.Running ? "running" : "paused";
-            try { WriteAtomic(_path, Journal, _cancellation, FileWaitReason.Pause); }
+            try { WriteJournal(_cancellation, FileWaitReason.Pause); }
             catch { Journal.State = previous; throw; }
         }
     }
@@ -169,13 +274,17 @@ internal sealed class TestRestoreContext
         var targets = destinations.ToList();
         var count = Math.Max(1, targets.Count * backup.SourcePaths.Count);
         var cap = Journal.Options.MaximumSampleBytes == 0 ? long.MaxValue : Math.Max(1, Journal.Options.MaximumSampleBytes / count);
+        // The files of every source at every destination, as their latest
+        // revisions hold them: what the history may still need (U425).
+        var current = new HashSet<string>(StringComparer.Ordinal);
+        var everyFileListed = targets.Count == backup.Targets.Count && targets.Count > 0;
         foreach (var (dest, target, unavailable) in targets)
         foreach (var source in backup.SourcePaths.Where(s => !string.IsNullOrWhiteSpace(s)))
         {
             ct.ThrowIfCancellationRequested();
             if (Control is not null) await Control.WaitWhilePausedAsync(ct);
             var key = CellKey(source, dest, target.StorageName);
-            if (Journal.Cells.Any(c => c.Key == key)) continue; // Keep the exact saved snapshot and sample.
+            if (Journal.Cells.Any(c => c.Key == key)) { everyFileListed = false; continue; } // Keep the exact saved snapshot and sample.
             Phase($"Reading snapshot file lists · {dest.Name}");
             var cell = new TestRestoreCell { Key = key };
             try
@@ -203,6 +312,7 @@ internal sealed class TestRestoreContext
                     throw new IOException("The engine did not provide a stable snapshot identity; this check cannot safely resume.");
                 var files = await revisions.ListFilesAsync(backup, source, dest, target.StorageName,
                     cell.Snapshot.Number, ct, cell.Snapshot.SnapshotId);
+                foreach (var file in files) current.Add(FileKey(key, file));
                 cell.Files = Journal.Options.Full ? files.ToList()
                     : SelectSample(files, Journal.Options.SamplePercent, cap,
                         f => _history.GetValueOrDefault(FileKey(key, f), DateTime.MinValue));
@@ -212,9 +322,22 @@ internal sealed class TestRestoreContext
                     throw new IOException(files.Count > 0 && !Journal.Options.Full ? NothingFits(cap) : "This snapshot has no files to restore.");
             }
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { cell.Error = ex.Message; }
-            lock (_sync) { Journal.Cells.Add(cell); WriteAtomic(_path, Journal, _cancellation); }
+            catch (Exception ex) { cell.Error = ex.Message; everyFileListed = false; }
+            lock (_sync) { Journal.Cells.Add(cell); WriteJournal(_cancellation); }
         }
+        // A file no longer in any latest revision (deleted, or changed since:
+        // its size or date is part of the key) needs no turn any more. Only
+        // when every destination was listed: one out of reach keeps its own.
+        if (everyFileListed)
+            lock (_sync)
+            {
+                var gone = _history.Keys.Where(k => !current.Contains(k)).ToList();
+                if (gone.Count > 0)
+                {
+                    foreach (var key in gone) _history.Remove(key);
+                    WriteAtomic(_historyPath, _history, _cancellation);
+                }
+            }
         PublishProgress();
     }
 
@@ -256,13 +379,31 @@ internal sealed class TestRestoreContext
         lock (_sync)
         {
             var alreadyRecorded = cell.Results.Select(r => r.Path).ToHashSet(StringComparer.Ordinal);
+            // Only what changed is added to the results file (U425); the
+            // record is written when the cell's state changes.
+            var before = cell.Results.ToDictionary(r => r.Path, StringComparer.Ordinal);
+            var added = results.Where(r => !before.TryGetValue(r.Path, out var was) || !Equals(was, r)).ToList();
+            var completed = complete && !cell.Complete;
             cell.Results = results.ToList(); cell.Complete = complete;
-            WriteAtomic(_path, Journal, _cancellation); // Keep confirmed results before updating sampling history.
+            // Keep confirmed results before updating sampling history.
+            var index = Journal.Cells.IndexOf(cell);
+            if (cell.ResultsFile is null)
+            {
+                cell.ResultsFile = TestRestoreJournal.ResultsFileName(Journal.Id, index);
+                AppendResults(Path.Combine(Path.GetDirectoryName(_path)!, cell.ResultsFile), cell.Results, _cancellation, replace: true);
+                WriteJournal(_cancellation);
+            }
+            else
+            {
+                if (added.Count > 0) AppendResults(Path.Combine(Path.GetDirectoryName(_path)!, cell.ResultsFile), added, _cancellation);
+                if (completed) WriteJournal(_cancellation);
+            }
             var success = results.Where(r => r.Status is FileVerifyStatus.OK or FileVerifyStatus.OkNoCompare or FileVerifyStatus.Recovered)
                 .Select(r => r.Path).ToHashSet(StringComparer.Ordinal);
-            foreach (var file in cell.Files.Where(f => success.Contains(f.Path) && !alreadyRecorded.Contains(f.Path)))
+            var checkedNow = cell.Files.Where(f => success.Contains(f.Path) && !alreadyRecorded.Contains(f.Path)).ToList();
+            foreach (var file in checkedNow)
                 _history[FileKey(cell.Key, file)] = DateTime.UtcNow;
-            WriteAtomic(_historyPath, _history, _cancellation);
+            if (checkedNow.Count > 0) WriteAtomic(_historyPath, _history, _cancellation);
         }
         PublishProgress();
     }

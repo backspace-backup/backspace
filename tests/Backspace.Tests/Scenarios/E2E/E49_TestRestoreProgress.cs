@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -163,8 +164,8 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
             }
             else Assert.InRange(session.PercentComplete, 0.00001, 0.99999);
         }
-        TestRestoreJournal Latest() => Directory.GetFiles(Path.Combine(AppPaths.ConfigRoot, "test-restores"), "*.json")
-            .Where(p => !Path.GetFileName(p).StartsWith("history-")).Select(p => JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(p))!)
+        TestRestoreJournal Latest() => Directory.GetFiles(TestRestoreService.RootFolder, "*.json")
+            .Where(p => Guid.TryParseExact(Path.GetFileNameWithoutExtension(p), "N", out _)).Select(p => TestRestoreJournal.Load(p))
             .Where(j => j.BackupId == backup.Id).OrderByDescending(j => j.StartedUtc).First();
 
         var first = await Start(false);
@@ -195,10 +196,22 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
         Assert.True(ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).LastVerifyWasSample);
         ctx.Snapshot(main, "sample-result-with-scope", "75 of 300 files were recovered and validated by restic; comparison with today's originals was not requested. The result explicitly says this was a sample.");
 
+        // U425: the history lives in this computer's working folder, and a file
+        // no longer in the latest revision is forgotten at the next check.
+        var historyPath = Path.Combine(TestRestoreService.RootFolder, "history-" + TestRestoreContext.Hash(backup.Id) + ".json");
+        var history = JsonSerializer.Deserialize<Dictionary<string, DateTime>>(File.ReadAllText(historyPath))!;
+        Assert.Equal(75, history.Count);
+        history["no-longer-backed-up"] = DateTime.UtcNow.AddDays(-3);
+        File.WriteAllText(historyPath, JsonSerializer.Serialize(history));
+        Assert.DoesNotContain("\"Files\"", File.ReadAllText(Directory.GetFiles(TestRestoreService.RootFolder, firstJournal.Id + ".json").Single()));
+
         var second = await Start(false);
         await second.Completion.WaitAsync(deadline.Token); await Settled(); await ctx.Driver.PumpAsync(150);
         Assert.True(second.Status == RestoreTerminalStatus.Success, $"{second.Status}: {second.ErrorMessage ?? second.Detail}");
         var secondJournal = Latest();
+        history = JsonSerializer.Deserialize<Dictionary<string, DateTime>>(File.ReadAllText(historyPath))!;
+        Assert.DoesNotContain("no-longer-backed-up", history.Keys);
+        Assert.Equal(150, history.Count);
         Assert.Empty(firstJournal.Cells.Single().Files.Select(f => f.Path).Intersect(secondJournal.Cells.Single().Files.Select(f => f.Path)));
         Assert.All(secondJournal.Cells.Single().Results, r => Assert.Equal(FileVerifyStatus.Recovered, r.Status));
         ctx.Report.RecordNote("Rotating samples", "Two real 25% checks recovered 75 files each. The second sample contained none of the files checked by the first. Restic validated the recovered data; neither check compared it with today's originals.");

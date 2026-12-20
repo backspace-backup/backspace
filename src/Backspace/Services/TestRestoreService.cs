@@ -18,7 +18,55 @@ public sealed class TestRestoreService
     private readonly ConcurrentDictionary<string, ActiveRestoreSession> _running = new();
     private readonly ConcurrentDictionary<string, byte> _loaded = new();
     private readonly object _launchGate = new();
-    private string Root => Path.Combine(AppPaths.ConfigRoot, "test-restores");
+    private string Root => RootFolder;
+
+    private static readonly object s_moveGate = new();
+    private static string? s_movedFrom;
+
+    /// <summary>The restore checks' records, and which files each backup's
+    /// checks already restored, in this computer's working folder (U425), not
+    /// in Backspace.config, which Dropbox syncs: they are rewritten as a check
+    /// goes. Lost, a check in progress starts again and the turn of which
+    /// files are checked starts over. Those kept in Backspace.config by an
+    /// earlier version are moved here when first needed.</summary>
+    internal static string RootFolder
+    {
+        get
+        {
+            var root = Path.Combine(EngineWorkPaths.Root, "test-restores");
+            var old = Path.Combine(AppPaths.ConfigRoot, "test-restores");
+            lock (s_moveGate)
+                if (s_movedFrom != old)
+                {
+                    MoveFrom(old, root);
+                    s_movedFrom = old;
+                }
+            return root;
+        }
+    }
+
+    private static void MoveFrom(string old, string root)
+    {
+        try
+        {
+            if (!Directory.Exists(old) || string.Equals(Path.GetFullPath(old), Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase)) return;
+            Directory.CreateDirectory(root);
+            foreach (var file in Directory.GetFiles(old))
+            {
+                try
+                {
+                    var target = Path.Combine(root, Path.GetFileName(file));
+                    // A check's owner lock is made again when needed.
+                    if (file.EndsWith(".lock", StringComparison.Ordinal) || File.Exists(target)) File.Delete(file);
+                    else File.Move(file, target);
+                }
+                // Held (a check running in another process): left for next time.
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            if (!Directory.EnumerateFileSystemEntries(old).Any()) Directory.Delete(old);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
     internal TestRestoreService(ConfigStore config, BackupVerifier verifier) { _config = config; _verifier = verifier; }
     public bool IsRunning(string backupId) => _running.ContainsKey(backupId);
     public ActiveRestoreSession? FindRunning(string backupId) => _running.TryGetValue(backupId, out var session) ? session : null;
@@ -92,8 +140,7 @@ public sealed class TestRestoreService
             // waited. Never overwrite its terminal record with a stale resume.
             if (resumed)
             {
-                journal = JsonSerializer.Deserialize<TestRestoreJournal>(FileAccessRetry.Get(() => File.ReadAllText(journalPath), journalPath, ct: cts.Token))
-                    ?? throw new IOException("Empty test restore journal.");
+                journal = TestRestoreJournal.Load(journalPath, cts.Token);
                 if (journal.State is not ("running" or "paused"))
                     throw new IOException("This restore check has already ended; it can't be resumed.");
                 // Saved as paused by an earlier version, resumed running: it
@@ -218,6 +265,7 @@ public sealed class TestRestoreService
             journal.State = "cancelled";
             journal.Summary = "Cancelled before it continued. Completed checks remain in the history; this test will not resume.";
             journal.EndedUtc = DateTime.UtcNow;
+            TestRestoreContext.WriteSides(journalPath, journal);
             TestRestoreContext.WriteAtomic(journalPath, journal, reason: FileWaitReason.Result);
             PersistInterruptedAttempt(journal, BackupRunStatus.Skipped,
                 "Restore check stopped before it finished. Earlier results were kept.",
@@ -285,15 +333,14 @@ public sealed class TestRestoreService
 
     private static void TryDelete(string path)
     {
-        try { File.Delete(path); }
+        try { TestRestoreJournal.Delete(path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* At a later check. */ }
     }
 
     /// <summary>At start, in the window and the background service alike.</summary>
     internal static Task PruneFinishedInBackground()
     {
-        var root = Path.Combine(AppPaths.ConfigRoot, "test-restores");
-        return Task.Run(() => PruneFinishedJournals(root));
+        return Task.Run(() => PruneFinishedJournals(RootFolder));
     }
 
     /// <summary>Removes the finished checks' records older than
@@ -319,6 +366,16 @@ public sealed class TestRestoreService
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
             }
+            // Lists left without their record (removed by an earlier version,
+            // or by hand), once untouched for as long.
+            foreach (var path in Directory.EnumerateFiles(root, "*.files.json").Concat(Directory.EnumerateFiles(root, "*.results.jsonl")).ToList())
+            {
+                var id = Path.GetFileName(path).Split('.')[0];
+                if (!Guid.TryParseExact(id, "N", out _) || File.Exists(Path.Combine(root, id + ".json"))
+                    || DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < FinishedJournalKept) continue;
+                try { File.Delete(path); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
@@ -331,11 +388,12 @@ public sealed class TestRestoreService
         catch (Exception ex) { RecoveryError(Root, ex); return; }
         foreach (var path in paths)
         {
-            if (Path.GetFileName(path).StartsWith("history-", StringComparison.Ordinal)) continue;
+            // The history, and the lists kept beside each record (U425).
+            if (Path.GetFileName(path).StartsWith("history-", StringComparison.Ordinal)
+                || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _)) continue;
             try
             {
-                var journal = JsonSerializer.Deserialize<TestRestoreJournal>(FileAccessRetry.Get(() => File.ReadAllText(path), path))
-                    ?? throw new IOException("Empty test restore journal.");
+                var journal = TestRestoreJournal.Load(path);
                 if (_loaded.ContainsKey(journal.Id)) continue;
                 if (!Guid.TryParseExact(journal.Id, "N", out _) || Path.GetFileName(path) != journal.Id + ".json")
                     throw new IOException("Invalid test restore journal identity.");

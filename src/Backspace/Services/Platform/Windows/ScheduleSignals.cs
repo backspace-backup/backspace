@@ -105,6 +105,8 @@ internal static class ScheduleSignals
             IncludeSubdirectories = false,
         };
         watch.Filters.Add("config.json");
+        // The runs' results, kept beside the settings since U424.
+        watch.Filters.Add(RunStateFile.FileName);
         watch.Filters.Add("task-pause-*.json");
         watch.Changed += (_, _) => changed();
         watch.Created += (_, _) => changed();

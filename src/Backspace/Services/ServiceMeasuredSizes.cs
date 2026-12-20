@@ -48,8 +48,13 @@ internal static class ServiceMeasuredSizes
         if (Platform.Windows.SystemService.ForCurrentUser() is not { } system) return result;
         var path = Path.Combine(system.DataDirectory, "config.json");
         if (!File.Exists(path)) return result;
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var document = JsonDocument.Parse(stream);
+        string text;
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var reader = new StreamReader(stream))
+            text = reader.ReadToEnd();
+        // The sizes are kept beside the settings since U424; an older
+        // service's are still in them.
+        using var document = JsonDocument.Parse(RunStateFile.Merge(text, RunStateFile.Read(path), out _));
         if (!document.RootElement.TryGetProperty("backups", out var backups) || backups.ValueKind != JsonValueKind.Array) return result;
         foreach (var backup in backups.EnumerateArray())
         {

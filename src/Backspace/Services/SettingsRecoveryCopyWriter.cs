@@ -23,9 +23,15 @@ namespace Backspace.Services;
 internal static class SettingsRecoveryCopyWriter
 {
     private static Serilog.ILogger Log => AppLogger.For(nameof(SettingsRecoveryCopyWriter));
-    /// <summary>What was last written to each destination by this process,
-    /// so an unchanged copy isn't uploaded again after every backup.</summary>
-    private static readonly ConcurrentDictionary<string, string> s_written = new(StringComparer.Ordinal);
+    /// <summary>What was last written to each destination, kept on disk beside
+    /// the settings so an unchanged copy isn't uploaded again after every
+    /// backup (U424): on Windows each backup runs in a new worker, so a memory
+    /// of it in the process was always empty and the copy went up every time.
+    /// Per destination: the fingerprint of what the copy holds, and the hash of
+    /// the bytes written, so a copy changed there since is written again.</summary>
+    internal static string WrittenFile => Path.Combine(ComputerClaim.PortableRoot(AppPaths.ConfigRoot), "settings-copies.json");
+
+    internal sealed record Written(string Fingerprint, string Bytes);
     /// <summary>Each destination's lock, kept so the backups' password isn't
     /// stretched again after every backup.</summary>
     private static readonly ConcurrentDictionary<string, (string Password, SettingsRecoveryCopy.Lock Lock)> s_locks = new(StringComparer.Ordinal);
@@ -99,12 +105,20 @@ internal static class SettingsRecoveryCopyWriter
         byte[]? vault = null;
         try { vault = secrets.ExportForRecoveryCopy(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or VaultLockedException) { Log.Debug(ex, "Saved passwords left out of the settings copy"); }
-        var fingerprint = Fingerprint(vault, configJson, claim, seal);
-        if (existing is not null && s_written.TryGetValue(destination.Id, out var last) && last == fingerprint) return Outcome.Unchanged;
-        var bytes = SettingsRecoveryCopy.Seal(new SettingsRecoveryCopy.Source(settingsId, destination.Id, configJson, claim,
+        // The copy carries the runs too, so a computer that gets these
+        // settings back can say when this one last backed up. They are kept
+        // beside the settings (U424): the copy is written again when a setting
+        // changes, and otherwise at most once a day, with the newest success.
+        var runs = RunStateFile.Split(System.Text.Json.JsonSerializer.SerializeToNode(config, ConfigStore.Json)!.AsObject()).ToJsonString();
+        var copyJson = RunStateFile.Merge(configJson, runs, out _);
+        var newest = config.Backups.Select(b => b.LastSuccessUtc).Max();
+        var fingerprint = Fingerprint(vault, configJson + "|" + newest?.ToString("yyyy-MM-dd"), claim, seal);
+        if (existing is not null && WrittenTo(destination.Id) is { } last && last.Fingerprint == fingerprint
+            && last.Bytes == Convert.ToHexString(SHA256.HashData(existing))) return Outcome.Unchanged;
+        var bytes = SettingsRecoveryCopy.Seal(new SettingsRecoveryCopy.Source(settingsId, destination.Id, copyJson, claim,
             ComputerClaim.ThisName(), DateTime.UtcNow, SettingsRecoveryCopy.CurrentAppVersion(), config.Backups.Count), seal, vault);
         await SettingsRecoveryStorage.WriteAsync(place, name, bytes, ct).ConfigureAwait(false);
-        s_written[destination.Id] = fingerprint;
+        Remember(destination.Id, new Written(fingerprint, Convert.ToHexString(SHA256.HashData(bytes))));
         Log.Information("Settings copy updated at {Destination} ({Lock})", destination.Name,
             password is null ? "no password, like its backups" : "locked with its backups' password");
         return Outcome.Written;
@@ -155,5 +169,43 @@ internal static class SettingsRecoveryCopyWriter
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    internal static void ForgetForTests() { s_written.Clear(); s_locks.Clear(); }
+    private static Dictionary<string, Written> ReadWritten(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return new(StringComparer.Ordinal);
+            var text = FileAccessRetry.Get(() => File.ReadAllText(path, Encoding.UTF8), path);
+            return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, Written>>(text) is { } read
+                ? new(read, StringComparer.Ordinal) : new(StringComparer.Ordinal);
+        }
+        // Unreadable: the copies are written again, once.
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException) { return new(StringComparer.Ordinal); }
+    }
+
+    internal static Written? WrittenTo(string destinationId)
+    {
+        var path = WrittenFile;
+        using var transaction = StateFileLock.Acquire(path);
+        return ReadWritten(path).GetValueOrDefault(destinationId);
+    }
+
+    private static void Remember(string destinationId, Written written)
+    {
+        var path = WrittenFile;
+        try
+        {
+            using var transaction = StateFileLock.Acquire(path);
+            var all = ReadWritten(path);
+            all[destinationId] = written;
+            TestRestoreContext.WriteAtomic(path, all);
+        }
+        // Not remembered: the copy is only written again next time.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Debug(ex, "What was written to {Destination} is not remembered", destinationId); }
+    }
+
+    internal static void ForgetForTests()
+    {
+        s_locks.Clear();
+        try { File.Delete(WrittenFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
 }

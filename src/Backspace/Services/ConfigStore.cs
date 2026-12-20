@@ -127,7 +127,10 @@ public sealed class ConfigStore
                     // version can't update or understand, is refused and left as
                     // it is; an older one is copied, then brought up to date.
                     AppConfig loaded; int format;
-                    try { (loaded, format) = SettingsMigrations.Read(Encoding.UTF8.GetString(bytes), Json); }
+                    // The runs' results are kept beside the settings (U424).
+                    var runState = RunStateFile.Read(_path);
+                    bool heldRuns;
+                    try { (loaded, format) = SettingsMigrations.Read(RunStateFile.Merge(Encoding.UTF8.GetString(bytes), runState, out heldRuns), Json); }
                     catch (SettingsMigrations.RefusedException refused)
                     {
                         Refusal = refused.Message;
@@ -142,7 +145,7 @@ public sealed class ConfigStore
                         _log.Information("Settings updated from format {From} to {To}; the copy from before is {Copy}", format, SettingsMigrations.Current, copy);
                     }
                     _current = loaded;
-                    _lastKnownFileHash = SHA256.HashData(bytes);
+                    _lastKnownFileHash = RunStateFile.Hash(bytes, runState);
                     _log.Information(
                         "Loaded config: {BackupCount} backup(s), {DestCount} destination(s)",
                         _current.Backups.Count, _current.Destinations.Count);
@@ -160,7 +163,9 @@ public sealed class ConfigStore
                     var updated = RecommendedFilters.UpdateStored(_current);
                     if (updated.Count > 0)
                         _log.Information("Updated the recommended exclusions of {Backups}", string.Join(", ", updated));
-                    if (newFormat || migrated || updated.Count > 0)
+                    // Runs saved in the settings, by an older version: moved
+                    // beside them (U424).
+                    if (newFormat || migrated || updated.Count > 0 || heldRuns)
                     {
                         try { Save_NoLock(); }
                         catch (Exception ex) { _log.Warning(ex, "Persisting a settings conversion failed (will retry next save)"); }
@@ -246,7 +251,7 @@ public sealed class ConfigStore
             }, bak);
             // Brought up to date like the settings themselves; one this version
             // can't use is not restored (U378 audit).
-            return SettingsMigrations.Read(text, Json).Config;
+            return SettingsMigrations.Read(RunStateFile.Merge(text, RunStateFile.Read(_path), out _), Json).Config;
         }
         catch (SettingsMigrations.RefusedException) { throw; }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidDataException)
@@ -269,20 +274,24 @@ public sealed class ConfigStore
         byte[]? known;
         lock (_gate) known = _lastKnownFileHash;
         byte[] bytes;
+        string? runState;
         using (StateFileLock.Acquire(_path))
+        {
             bytes = FileAccessRetry.Get(() => File.ReadAllBytes(_path), _path, ct: ct);
+            runState = RunStateFile.Read(_path);
+        }
         lock (_gate)
         {
             ct.ThrowIfCancellationRequested();
             if (!ReferenceEquals(known, _lastKnownFileHash)) return false;
-            var hash = SHA256.HashData(bytes);
+            var hash = RunStateFile.Hash(bytes, runState);
             if (_loaded && _lastKnownFileHash is not null && hash.AsSpan().SequenceEqual(_lastKnownFileHash))
                 return false;
             // Saved meanwhile by another version (U378): a format this one can't
             // use is left alone, and said (Refusal); saves are refused meanwhile
             // (ReadCurrentFile). An older one is read as brought up to date.
             AppConfig latest;
-            try { latest = SettingsMigrations.Read(Encoding.UTF8.GetString(bytes), Json).Config; }
+            try { latest = SettingsMigrations.Read(RunStateFile.Merge(Encoding.UTF8.GetString(bytes), runState, out _), Json).Config; }
             catch (SettingsMigrations.RefusedException refused)
             {
                 if (Refusal != refused.Message) _log.Error("Settings changed on disk were not reread: {Why}", refused.Message);
@@ -503,7 +512,7 @@ public sealed class ConfigStore
         // Saved meanwhile by a version this one can't follow (U378): refuse the
         // change (RefusedException) rather than write the settings back in an
         // older format. An older one saved meanwhile is copied first.
-        var (config, format) = SettingsMigrations.Read(text, Json);
+        var (config, format) = SettingsMigrations.Read(RunStateFile.Merge(text, RunStateFile.Read(_path), out _), Json);
         if (format < SettingsMigrations.Current) SettingsMigrations.KeepCopy(_path, format);
         return config;
     }
@@ -545,7 +554,21 @@ public sealed class ConfigStore
             throw new InvalidOperationException("Settings have not been loaded successfully.");
         }
         AppPaths.EnsureAll();
-        var text = JsonSerializer.Serialize(config, Json);
+        // The runs' results go beside the settings (U424), first: settings
+        // saved without them and runs not yet saved would read as never run.
+        var root = JsonSerializer.SerializeToNode(config, Json)!.AsObject();
+        var runState = RunStateFile.Split(root).ToJsonString(Json);
+        RunStateFile.Write(_path, runState);
+        var text = root.ToJsonString(Json);
+        // Unchanged settings are not written again: Dropbox and the settings
+        // copy kept with the backups see a change only when a setting changed.
+        var written = Encoding.UTF8.GetBytes(text);
+        try
+        {
+            if (File.Exists(_path) && FileAccessRetry.Get(() => File.ReadAllBytes(_path), _path).AsSpan().SequenceEqual(written))
+                return RunStateFile.Hash(written, runState);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
         var tmp = _path + $".{Guid.NewGuid():N}.tmp";
         var replacing = false;
         try
@@ -560,7 +583,7 @@ public sealed class ConfigStore
 
             using (var output = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                output.Write(Encoding.UTF8.GetBytes(text));
+                output.Write(written);
                 output.Flush(flushToDisk: true);
             }
             // A security scanner or sync client can briefly hold either
@@ -582,7 +605,7 @@ public sealed class ConfigStore
             }, _path);
             _log.Debug("Saved config: {BackupCount} backup(s), {DestCount} destination(s)",
                 config.Backups.Count, config.Destinations.Count);
-            return SHA256.HashData(Encoding.UTF8.GetBytes(text));
+            return RunStateFile.Hash(written, runState);
         }
         catch (Exception ex)
         {

@@ -596,7 +596,12 @@ Only previously available history can be migrated; already-expired records
 cannot be recovered from this data.
 
 `TestRestoreJournal` saves immutable snapshot IDs, the selected file list
-and completed batch results under `test-restores/`. GUI startup resumes
+and completed batch results under `test-restores/` in this computer's engine
+folder (U425): each cell's file list is written once beside the record
+(`<id>.<cell>.files.json`) and each batch appends its results to
+`<id>.<cell>.results.jsonl` (the last line for a file wins), so the record
+itself stays small. Records an earlier version kept in the settings folder,
+with both lists inside, are moved there and still read. GUI startup resumes
 unfinished checks against those exact snapshots. It refuses changed source
 or destination routes instead of silently selecting a new backup. A file
 lease prevents two application instances from owning the same backup's
@@ -858,7 +863,7 @@ service (administrator access), the sign-in start entry, and the WinFsp driver.
 - `<exe-dir>/Backspace.config/pending-removals.json` — removed backups whose stored copies are still to be erased; absent when nothing is waiting
 - `<exe-dir>/Backspace.config/maintenance.json` (and the service's `Backspace.config/service/maintenance.json`) — Backspace's own maintenance records (`MaintenanceRecords`, U175): each repository's last full prune, each plan's last backup start and finish and the snapshot it made (the next backup's parent once restic confirms it). See "Backups run restic directly".
 - `%LOCALAPPDATA%/Backspace/engine/<16 hex of SHA-256 of the upper-case configuration folder>/` — this computer's engine working files (`EngineWorkPaths`): `rclone-remotes/` (one generated remote per cloud destination, with its token), `rclone.conf`, `filters/<plan id>.txt` (each plan's exclude file: the backup's Filters text, written unchanged before every use of the plan, U151), repositories.json (the repositories this computer has opened or created for a backup, so the next backup skips `restic cat config`, U175), `mount-cache/<backup id>/` (the mounted drive's copies of files read so far), `verify/` (a test restore's temporary recovered files, U217: never in the synced folder, where Dropbox locked them) and, for the background service, `scratch/`. Never in the synced folder; rebuilt from the settings and the vault when missing. The service's folder is named after `Backspace.config\service`. `BACKSPACE_MACHINE_ROOT` overrides `%LOCALAPPDATA%\Backspace` (tests; the service sets it to the owner's folder); a test configuration outside an executable's folder without it uses `<config>\engine`.
-- `<exe-dir>/Backspace.config/test-restores/` — saved test-restore plans, completed batch results and sample history. Temporary recovered files live in this computer's engine folder (`verify/`, below), not here. A finished check's record (its file list, up to a few MB) is removed a week after it ended, when the next check ends (`TestRestoreService.PruneFinishedJournals`, U390; never before a check, where a Stop during the reading would leave no record of it): its result stays in Activity, and the sample history keeps which files were checked when.
+- `%LOCALAPPDATA%/Backspace/engine/<16 hex>/test-restores/` — saved test-restore plans, their file lists and batch results, and each backup's sample history (`history-<hash>.json`), in this computer's engine folder since U425 (earlier versions kept them in `Backspace.config/test-restores/`, moved here when first needed; lost, a check in progress starts again and the sample rotation starts over). A finished check's record and its lists are removed a week after it ended (`TestRestoreService.PruneFinishedJournals`, U390), lists left without their record likewise: its result stays in Activity. The sample history forgets a file no longer in the latest revision at each check that listed every destination of the backup.
 - `<exe-dir>/Backspace.config/updates/` — updates being prepared or installed (`WindowsUpdateRuntime`): a downloaded update keeps only its staged program, and after an update only the one that installed this version stays, with the previous program for "Recover Backspace" (once: the copy recovery runs from is made again from it when needed). Downloads for this version or an older one, older finished updates and empty folders a day old are removed as the window opens and after each update (`TidyUpdates`, U389).
 - `<exe-dir>/Backspace.config/logs/app/` — Serilog daily-rolling Backspace logs
 - `<exe-dir>/Backspace.config/logs/engine/<backup-name>/` — per-run engine transcripts (restic's output, written by `ResticRunner`). Each engine line starts with the UTC time it was written (`LogLineStamp`, `2026-11-10T06:00:00.569Z [setup] ...`), and `[section] <backup> · backup|check|cleanup` lines mark where each part starts (`LogSection`, U176). Activity & logs parses them with `ConsoleLogParser` and `ConsoleLineClassifier` into coloured rows of a virtualizing list; lines without a stamp (older logs, restore logs) show no time.
@@ -1744,6 +1749,23 @@ people should never need to install a version in between. Remove one only when
 keeping it costs too much; then raise `Oldest` and name the last release that
 still reads the older format in `LastReleaseReading`, and keep that release
 published (docs/RELEASING.md). A new setting with a default needs no step.
+
+**What runs leave is kept beside the settings (U424).** A backup's last run,
+last success, sizes, notification stamps and last restore check
+(`RunStateFile.Keys`) are saved in `run-state.json` next to `config.json` (the
+service's in its own folder), and `config.json` is written only when a setting
+changed. Before, every backup rewrote `config.json`: Dropbox synced it again,
+and the settings copy kept with the backups counted as changed and was uploaded
+again. This needs no format step: an older release reads the settings and only
+finds no last run. Settings that hold these fields were saved by an older
+release, which ran after this one: on load they are read as the newest, and
+the next save moves them (the `.bak` keeps the file as it was). An unreadable
+`run-state.json` loses only the runs. The settings copy kept with the backups
+carries the runs too; it is written again when a setting changes, the saved
+passwords or the computer's claim change, the copy there was changed, or once
+a day with the newest success. What was written to each destination is
+remembered in `settings-copies.json` beside the settings, since on Windows each
+backup runs in a new worker.
 
 ## Repository operation and persistence coordination
 

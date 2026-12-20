@@ -92,16 +92,17 @@ public sealed class E55_OnDemandLockRecovery(ITestOutputHelper output) : BackupE
                 "tried once more and was refused again: the live process and its lock remained, and the run ended with a warning.");
 
             // The stand-alone cleanup removes stale locks once, then waits for
-            // the live one (U215), here for 3 seconds, and fails when it stays.
+            // the live one (U215), here for 6 seconds (each refused try takes
+            // over a second on a slow computer), and fails when it stays.
             commands.Clear();
             var (limit, interval) = (ResticEngine.LockWaitLimit, ResticEngine.LockWaitInterval);
-            ResticEngine.LockWaitLimit = TimeSpan.FromSeconds(3); ResticEngine.LockWaitInterval = TimeSpan.FromSeconds(1);
+            ResticEngine.LockWaitLimit = TimeSpan.FromSeconds(6); ResticEngine.LockWaitInterval = TimeSpan.FromSeconds(1);
             var waitLines = new System.Collections.Concurrent.ConcurrentQueue<string>();
             RunRecord standalone;
             try { standalone = await fixture.Engine.RunPruneOnlyAsync(backup, source, destination, "default", ct, l => { waitLines.Enqueue(l); Output.WriteLine(l); }); }
             finally { (ResticEngine.LockWaitLimit, ResticEngine.LockWaitInterval) = (limit, interval); }
             Assert.Equal(BackupRunStatus.Failed, standalone.Status);
-            Assert.True(Ran("forget").Count() >= 3);
+            Assert.True(Ran("forget").Count() >= 3, string.Join(" | ", commands.Select(c => c.Command.Name + " " + string.Join(" ", c.Command.Arguments) + " -> " + c.Result.ExitCode + " in " + c.Result.Elapsed.TotalSeconds.ToString("0.0") + " s")));
             Assert.All(Ran("forget"), f => Assert.Equal(11, f.Result.ExitCode));
             Assert.Contains(waitLines, l => l.Contains("The repository is in use by another operation", StringComparison.Ordinal));
             Assert.Single(Ran("unlock"));
@@ -188,11 +189,12 @@ public sealed class E55_OnDemandLockRecovery(ITestOutputHelper output) : BackupE
         var cat = Assert.Single(Ran("cat"));
         Assert.Equal(new[] { "cat", "--no-lock", "config" }, cat.Command.Arguments);
         Assert.Equal(0, cat.Result.ExitCode);
-        // The first command that locks (the snapshot list, or the backup) is
-        // refused once; the ordinary unlock clears the dead process's lock.
+        // The first command that locks, the backup (listing the snapshots
+        // takes no lock since U429), is refused once; the ordinary unlock
+        // clears the dead process's lock and the backup is run again.
         Assert.Single(commands, c => c.Result.ExitCode == 11);
         Assert.Equal(0, Assert.Single(Ran("unlock")).Result.ExitCode);
-        Assert.Equal(0, Assert.Single(Ran("backup")).Result.ExitCode);
+        Assert.Equal(new[] { 11, 0 }, Ran("backup").Select(b => b.Result.ExitCode));
         Assert.DoesNotContain(commands, c => ResticRunner.Arguments(c.Command).Contains("--remove-all"));
         Assert.Empty(Directory.EnumerateFiles(locks));
         ctx.Report.RecordNote("A stopped run's exclusive lock no longer fails the next backup (U188)",

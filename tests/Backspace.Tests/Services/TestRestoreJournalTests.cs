@@ -57,7 +57,7 @@ public sealed class TestRestoreJournalTests
     public async Task Old_finished_check_records_go_at_start_dismissed_ones_too()
     {
         using var scratch = new TempWorkspace();
-        var root = Path.Combine(AppPaths.ConfigRoot, "test-restores");
+        var root = TestRestoreService.RootFolder;
         Directory.CreateDirectory(root);
         string Write(TestRestoreJournal journal)
         {
@@ -88,7 +88,7 @@ public sealed class TestRestoreJournalTests
         if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
         var config = new ConfigStore(); config.Load();
         var backup = new Backup { Name = "Ownership wait" };
-        var root = Path.Combine(scratch.ConfigRoot, "test-restores");
+        var root = TestRestoreService.RootFolder;
         Directory.CreateDirectory(root);
         var lockPath = Path.Combine(root, TestRestoreContext.Hash(backup.Id) + ".lock");
         using var held = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -248,16 +248,117 @@ public sealed class TestRestoreJournalTests
     {
         using var scratch = new TempWorkspace("verify-journal");
         var path = Path.Combine(scratch.Sub("records"), "saved.json");
-        var journal = new TestRestoreJournal { BackupId = "backup", Cells = { new TestRestoreCell { Key = "source-and-destination", Snapshot = new RevisionSummary(4, DateTime.UnixEpoch, 2, 12) { SnapshotId = "immutable-old-snapshot" },
+        var journal = new TestRestoreJournal { BackupId = "backup", Cells = { new TestRestoreCell { Key = "source-and-destination", Snapshot = new RevisionSummary(4, DateTime.UnixEpoch, 2, 12) { SnapshotId = "immutable-old-snapshot",
+                NotReadSource = new NotReadItemsSource(_ => Task.FromResult<System.Collections.Generic.IReadOnlyList<string>>(["locked.db"])) },
             Files = { new RevisionFile("one", 6, DateTime.UnixEpoch), new RevisionFile("two", 6, DateTime.UnixEpoch) },
             Results = { new FileVerifyResult("one", 6, 6, FileVerifyStatus.OK, null) } } } };
+        TestRestoreContext.WriteSides(path, journal);
         TestRestoreContext.WriteAtomic(path, journal);
-        var saved = JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(path))!;
+        var saved = TestRestoreJournal.Load(path);
         Assert.Equal("running", saved.State);
         Assert.Equal("immutable-old-snapshot", saved.Cells.Single().Snapshot.SnapshotId);
         Assert.Equal(2, saved.Cells.Single().Files.Count);
         Assert.Equal("one", Assert.Single(saved.Cells.Single().Results).Path);
         Assert.False(saved.Cells.Single().Complete);
+        // A revision whose unread items are read from a file when asked (U421):
+        // the way to read them is not saved, and the record still reads (it
+        // could not without this: E49 on GitHub's Windows).
+        Assert.Null(saved.Cells.Single().Snapshot.NotReadSource);
+        // U425: the record holds neither list; they are beside it.
+        var text = File.ReadAllText(path);
+        Assert.DoesNotContain("\"Files\"", text); Assert.DoesNotContain("\"Results\"", text);
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(path)!, TestRestoreJournal.FilesFileName(journal.Id, 0))));
+    }
+
+    /// <summary>U425: a check's record was rewritten whole, its file list and
+    /// results included, after every batch, and kept in Backspace.config, which
+    /// Dropbox syncs. The list is now written once beside it and each batch
+    /// only adds its results; a record saved by an earlier version still reads.</summary>
+    [Fact]
+    public void A_record_saved_by_an_earlier_version_reads_and_moves_its_lists_beside_it()
+    {
+        using var scratch = new TempWorkspace("verify-journal");
+        var root = scratch.Sub("records");
+        var id = Guid.NewGuid().ToString("N");
+        var path = Path.Combine(root, id + ".json");
+        // As 1.23.0 saved it: the lists inside the record.
+        File.WriteAllText(path, "{\"Id\":\"" + id + "\",\"BackupId\":\"b\",\"State\":\"running\",\"Cells\":[{\"Key\":\"k\"," +
+            "\"Snapshot\":{\"Number\":4,\"CreatedUtc\":\"2026-12-01T00:00:00Z\",\"FileCount\":2,\"TotalBytes\":12,\"SnapshotId\":\"s\"}," +
+            "\"Files\":[{\"Path\":\"one\",\"SizeBytes\":6,\"ModifiedUtc\":\"2026-12-01T00:00:00Z\"},{\"Path\":\"two\",\"SizeBytes\":6,\"ModifiedUtc\":\"2026-12-01T00:00:00Z\"}]," +
+            "\"Results\":[{\"Path\":\"one\",\"ExpectedBytes\":6,\"ActualBytes\":6,\"Status\":0,\"Detail\":null}],\"Complete\":false}]}");
+        var old = TestRestoreJournal.Load(path);
+        var cell = old.Cells.Single();
+        Assert.Equal(new[] { "one", "two" }, cell.Files.Select(f => f.Path));
+        Assert.Equal("one", Assert.Single(cell.Results).Path);
+        Assert.Null(cell.FilesFile);
+
+        TestRestoreContext.WriteSides(path, old);
+        TestRestoreContext.WriteAtomic(path, old);
+        Assert.DoesNotContain("\"Files\"", File.ReadAllText(path));
+        var again = TestRestoreJournal.Load(path).Cells.Single();
+        Assert.Equal(new[] { "one", "two" }, again.Files.Select(f => f.Path));
+        Assert.Equal("one", Assert.Single(again.Results).Path);
+
+        // Results added a batch at a time: a later line for a file wins, and
+        // a last line cut short (the computer went off mid-write) is left out.
+        var results = Path.Combine(root, again.ResultsFile!);
+        File.AppendAllText(results, JsonSerializer.Serialize(new FileVerifyResult("one", 6, 0, FileVerifyStatus.BytesMismatch, "changed")) + "\n"
+            + JsonSerializer.Serialize(new FileVerifyResult("two", 6, 6, FileVerifyStatus.OK, null)) + "\n{\"Path\":\"thr");
+        var read = TestRestoreJournal.Load(path).Cells.Single().Results;
+        Assert.Equal(new[] { "one", "two" }, read.Select(r => r.Path));
+        Assert.Equal(FileVerifyStatus.BytesMismatch, read[0].Status);
+
+        TestRestoreJournal.Delete(path);
+        Assert.Empty(Directory.GetFiles(root));
+    }
+
+    /// <summary>U425: the records and the sampling history move out of
+    /// Backspace.config into this computer's working folder, once.</summary>
+    [Fact]
+    public void Records_kept_in_the_settings_folder_by_an_earlier_version_move_to_the_working_folder()
+    {
+        using var scratch = new TempWorkspace();
+        var old = Path.Combine(scratch.ConfigRoot, "test-restores");
+        Directory.CreateDirectory(old);
+        var journal = new TestRestoreJournal { BackupId = "b" };
+        File.WriteAllText(Path.Combine(old, journal.Id + ".json"), JsonSerializer.Serialize(journal));
+        var history = "history-" + new string('b', 64) + ".json";
+        File.WriteAllText(Path.Combine(old, history), "{}");
+        File.WriteAllText(Path.Combine(old, new string('b', 64) + ".lock"), "");
+
+        var root = TestRestoreService.RootFolder;
+
+        Assert.StartsWith(EngineWorkPaths.Root, root);
+        Assert.False(Directory.Exists(old));
+        Assert.True(File.Exists(Path.Combine(root, journal.Id + ".json")));
+        Assert.Equal("{}", File.ReadAllText(Path.Combine(root, history)));
+        Assert.False(File.Exists(Path.Combine(root, new string('b', 64) + ".lock")));
+    }
+
+    [Fact]
+    public void Lists_left_without_their_record_go_after_a_week()
+    {
+        using var scratch = new TempWorkspace();
+        var root = scratch.Sub("test-restores");
+        var kept = new TestRestoreJournal { State = "running" };
+        File.WriteAllText(Path.Combine(root, kept.Id + ".json"), JsonSerializer.Serialize(kept));
+        string Side(string name, int daysAgo)
+        {
+            var path = Path.Combine(root, name);
+            File.WriteAllText(path, "[]");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-daysAgo));
+            return path;
+        }
+        var orphan = Guid.NewGuid().ToString("N");
+        var oldOrphanFiles = Side(TestRestoreJournal.FilesFileName(orphan, 0), 30);
+        var oldOrphanResults = Side(TestRestoreJournal.ResultsFileName(orphan, 0), 30);
+        var recentOrphan = Side(TestRestoreJournal.FilesFileName(Guid.NewGuid().ToString("N"), 0), 1);
+        var ownedOld = Side(TestRestoreJournal.FilesFileName(kept.Id, 0), 30);
+
+        TestRestoreService.PruneFinishedJournals(root);
+
+        Assert.False(File.Exists(oldOrphanFiles)); Assert.False(File.Exists(oldOrphanResults));
+        Assert.True(File.Exists(recentOrphan)); Assert.True(File.Exists(ownedOld));
     }
 
     [Theory]
@@ -308,7 +409,7 @@ public sealed class TestRestoreJournalTests
         config.Update(c => { c.Destinations.Add(destination); c.Backups.Add(backup); });
         var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name,
             RouteFingerprint = TestRestoreContext.Fingerprint(backup, config) };
-        var root = Path.Combine(scratch.ConfigRoot, "test-restores");
+        var root = TestRestoreService.RootFolder;
         var path = Path.Combine(root, journal.Id + ".json");
         TestRestoreContext.WriteAtomic(path, journal);
         var broken = Path.Combine(root, Guid.NewGuid().ToString("N") + ".json");

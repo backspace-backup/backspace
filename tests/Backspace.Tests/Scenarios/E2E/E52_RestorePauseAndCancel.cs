@@ -144,8 +144,8 @@ public sealed class E52_RestorePauseAndCancel(ITestOutputHelper output) : Backup
         step = "restore check running";
         await Until(() => test.IsRunning && test.TotalFiles > 0);
         Assert.DoesNotContain(model.ActiveRestores.Sessions, s => s.IsTestRestore);
-        var journalDir = Path.Combine(AppPaths.ConfigRoot, "test-restores");
-        var journalPath = Directory.GetFiles(journalDir, "*.json").Single(p => !Path.GetFileName(p).StartsWith("history-") &&
+        var journalDir = TestRestoreService.RootFolder;
+        var journalPath = Directory.GetFiles(journalDir, "*.json").Single(p => Guid.TryParseExact(Path.GetFileNameWithoutExtension(p), "N", out _) &&
             JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(p))!.BackupId == backup.Id);
         var pausedJournal = JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(journalPath))!;
         Assert.Equal("running", pausedJournal.State);

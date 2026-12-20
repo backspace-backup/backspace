@@ -101,7 +101,9 @@ public readonly record struct RevisionSummary(int Number, DateTime CreatedUtc, i
     private readonly IReadOnlyList<string>? _notReadItems;
     /// <summary>Where they are read from when the revision keeps them in a
     /// file of its own rather than in its record (U421); null otherwise.</summary>
-    public NotReadItemsSource? NotReadSource { get; init; }
+    // A way to read them, not data: a restore check's saved record keeps the
+    // revision without it (it could not be read back).
+    [System.Text.Json.Serialization.JsonIgnore] public NotReadItemsSource? NotReadSource { get; init; }
     /// <summary><see cref="NotReadItems"/>, read first when the revision keeps
     /// them in a file. A list that can't be read is empty: the revision is
     /// still shown as incomplete, with its count.</summary>
