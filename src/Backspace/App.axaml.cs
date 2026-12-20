@@ -635,6 +635,7 @@ public partial class App : Application
 
         });
         if (!Program.StartedInBackground) _windowHost.GetOrCreate();
+        StartMemoryRelief(_windowHost);
         if (Program.Coordinator is { } coordinator)
             coordinator.SecondInstanceForwarded += args => Dispatcher.UIThread.Post(() =>
             {
@@ -644,6 +645,37 @@ public partial class App : Application
                 Program.OpenFromBackground(); _windowHost.Show(w => w.HandleForwardedArgs(args));
             });
         return _windowHost;
+    }
+
+    private DispatcherTimer? _memoryRelief;
+
+    /// <summary>U435: a minute after the window stops being shown, with
+    /// nothing running in this process, the closed window's state is dropped
+    /// and the memory no longer used goes back to the system; again after
+    /// each piece of work ends while the window stays hidden.</summary>
+    private void StartMemoryRelief(TrayWindowHost host)
+    {
+        var due = true;
+        DateTime? hiddenSince = null;
+        _memoryRelief = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) =>
+        {
+            if (QuitRequested || host.IsCreating) return;
+            var window = host.Window;
+            if (window is { IsVisible: true } && window.WindowState != WindowState.Minimized)
+            {
+                hiddenSince = null; due = true;
+                return;
+            }
+            if (Views.MainWindow.HasWindowRunningOperation()) { due = true; return; }
+            hiddenSince ??= DateTime.UtcNow;
+            if (DateTime.UtcNow - hiddenSince < TimeSpan.FromMinutes(1)) return;
+            var released = host.ReleaseWhenIdle();
+            if (!released && !due) return;
+            due = false;
+            try { Services.MemoryRelief.Release(released ? "the window was closed" : "nothing runs and the window is not shown"); }
+            catch (Exception ex) { AppLogger.For<App>().Debug(ex, "Could not give memory back"); }
+        });
+        _memoryRelief.Start();
     }
 
     private int _healthchecksPending;

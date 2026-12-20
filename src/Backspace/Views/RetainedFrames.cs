@@ -100,6 +100,9 @@ internal static class RetainedFrames
             if (_disabled || IsActive(top) || ++tries >= 20) timer.Stop();
         };
         timer.Start();
+        // A window closed before it drew lets go at once: the timer held it,
+        // and everything it showed, for up to 6 s more (U435).
+        if (top is Window closing) closing.Closed += (_, _) => timer.Stop();
         // Measurements (U239): frames, full frames and pixels sent, every 2 s.
         if (Environment.GetEnvironmentVariable("BACKSPACE_FRAME_STATS") == "1")
         {
@@ -112,6 +115,7 @@ internal static class RetainedFrames
                     frames, full, pixels, IsActive(top), moves, every, mean, max, late);
             };
             stats.Start();
+            if (top is Window measured) measured.Closed += (_, _) => stats.Stop();
         }
     }
 

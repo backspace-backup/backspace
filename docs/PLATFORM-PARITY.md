@@ -82,6 +82,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/KillOnExitJobObject.cs` | 2 | No job object; `OwnedProcessRegistry` ends what an earlier run left |
 | `Services/LogStore.cs` | 9 | The service writes the same history folder: read again when it changes (U332); paths and the names of old logs to keep (U390), and the folders sorted by backup ID (U423), compared with case |
 | `Services/MaintenanceCoordinator.cs` | 1 | The service shares this settings folder, so this lock (U332) |
+| `Services/MemoryRelief.cs` | 2 | Unused memory given back once nothing runs (U435): the .NET heap returns its free memory on all three; Windows also gives back the pages the process kept, Linux the C library's free memory (glibc `malloc_trim`); macOS has nothing more to give back |
 | `Services/MeteredNetworkWatchdog.cs` | 4 | Linux: NetworkManager; macOS: the Network framework (expensive or Low Data Mode, `MacNetworkPath`); looked at every minute |
 | `Services/NotificationService.cs` | 5 | System alert sounds: afplay on macOS, the freedesktop theme on Linux (`UnixSounds`); the window shows as on Windows |
 | `Services/OwnedProcessRegistry.cs` | 2 | The program path from the process itself |

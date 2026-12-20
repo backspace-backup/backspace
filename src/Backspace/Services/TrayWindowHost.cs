@@ -13,12 +13,32 @@ namespace Backspace.Services;
 /// first native window lets Windows deliver messages, the second click among
 /// them, before the window exists, so the second click made a window too. A
 /// request that arrives while the window is being made now waits for it and
-/// then shows that same window.</para></summary>
-internal sealed class TrayWindowHost(Action<MainWindow?> changed, Func<MainWindowViewModel, MainWindow>? create = null) : IDisposable
+/// then shows that same window.</para>
+/// <para>Once nothing runs in the window, its state goes too (U435, owner,
+/// 20 December 2026: "if window is not showing up, it should also free up
+/// all related RAM"): <see cref="ReleaseWhenIdle"/> drops it, and the next
+/// window starts afresh on Backups, as after a start at sign-in.</para></summary>
+internal sealed class TrayWindowHost(Action<MainWindow?> changed, Func<MainWindowViewModel, MainWindow>? create = null, Func<bool>? busy = null) : IDisposable
 {
     private MainWindowViewModel? _model;
     private bool _creating;
     public MainWindow? Window { get; private set; }
+
+    /// <summary>Whether the window's state is kept while it is closed.</summary>
+    public bool HoldsState => _model is not null;
+
+    /// <summary>Drops the closed window's state when nothing runs in it: a
+    /// restore, a backup, a check or a mount the window runs keeps it, since
+    /// disposing it would stop them. True when it was dropped.</summary>
+    public bool ReleaseWhenIdle()
+    {
+        if (Window is not null || _creating || _model is null) return false;
+        if ((busy ?? MainWindow.HasWindowRunningOperation)()) return false;
+        var model = _model;
+        _model = null;
+        model.Dispose();
+        return true;
+    }
 
     /// <summary>True while the window is being made: a request now would
     /// make a second one.</summary>

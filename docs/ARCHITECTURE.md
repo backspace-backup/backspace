@@ -1298,6 +1298,14 @@ only those files has no vault, and the first save asks for a password.
    failed check shows in the menu as on the tab.
    Quit saves a pause for this Windows sign-in session (`SessionTaskControl`,
    with the session ID and logon time). Closing to the tray does not pause.
+   Closing to the tray releases the native window (`TrayWindowHost`); a
+   minute later, with nothing running in the window
+   (`MainWindow.HasWindowRunningOperation`), its `MainWindowViewModel` goes
+   too and `MemoryRelief` compacts the heap and gives the unused memory back
+   (U435), again after each piece of work that ends while the window is not
+   shown. The next window starts afresh, as after a start at sign-in. On macOS
+   and Linux the service runs work in its own process and gives memory back a
+   minute after it ends; Windows' service starts a process for each run.
    The tray app's scheduled runs, like `--run`, are admitted through the same
    record and cancelled when Quit changes its generation. A start at sign-in
    exits when the current session is paused. A failed pause write keeps the GUI

@@ -1,4 +1,8 @@
-## What's new in 1.23.1
+## What's new in 1.24.0
+
+- **Backspace gives memory back while it waits.** Closing the window to the tray let go of the window itself but kept everything it had shown, its pages, lists and logs, until Backspace quit. A minute after the window closes, with nothing running in it, that goes too, and the memory Backspace no longer uses goes back to the system; again after each backup or check that ends while the window is closed. Opened again, the window starts on Backups. On macOS and Linux the background service, which runs backups and checks itself, also gives back their memory a minute after they end; on Windows each runs in a program of its own that ends with it.
+
+### From 1.23.1
 
 - **A card no longer says Running… after a check the background service ran with nothing to check.** In 1.23.0 such a check no longer showed as "ended without a confirmed result", but its backup's card could go on saying Running… after the check had ended. It now shows the backup's latest result as soon as the check ends.
 

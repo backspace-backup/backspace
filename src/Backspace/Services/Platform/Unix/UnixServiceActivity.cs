@@ -298,6 +298,8 @@ internal static class UnixServiceActivity
         private readonly CancellationTokenSource _stop = new();
         private Socket? _listener;
         private readonly Task _serving;
+        private readonly Timer _relief;
+        private int _reliefDue = 1;
 
         internal Server(string executable, BackupOrchestrator orchestrator, BackupProgressService progress, IBackupEngine engine, LogStore logs, ConfigStore config)
         {
@@ -309,6 +311,20 @@ internal static class UnixServiceActivity
             engine.LineWritten += Written;
             logs.RunAppended += Appended;
             _serving = Task.Run(ServeAsync);
+            _relief = new Timer(_ => GiveMemoryBack(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+        }
+
+        /// <summary>U435: the service runs backups and checks itself on macOS
+        /// and Linux (Windows' service starts a program for each, which ends
+        /// with it). Once a minute passes with nothing running after some
+        /// work, the memory that work used goes back to the system.</summary>
+        private void GiveMemoryBack()
+        {
+            lock (_gate) if (_running.Count > 0) { Volatile.Write(ref _reliefDue, 1); return; }
+            if (_orchestrator.SnapshotRunningBackupIds().Count > 0) { Volatile.Write(ref _reliefDue, 1); return; }
+            if (Interlocked.Exchange(ref _reliefDue, 0) == 0) return;
+            try { MemoryRelief.Release("the background service is idle"); }
+            catch (Exception ex) { AppLogger.For<Server>().Debug(ex, "Could not give memory back"); }
         }
 
         private void Touched(bool progress = false)
@@ -332,6 +348,7 @@ internal static class UnixServiceActivity
 
         private void Ended(string backupId, RunRecord record)
         {
+            Volatile.Write(ref _reliefDue, 1);
             if (Finish(backupId, record, backupOnly: true)) Touched();
         }
 
@@ -684,6 +701,7 @@ internal static class UnixServiceActivity
         public void Dispose()
         {
             _stop.Cancel();
+            _relief.Dispose();
             _orchestrator.RunStarted -= Started;
             _orchestrator.RunEnded -= Ended;
             _orchestrator.RunQueuedReasonChanged -= Queued;
