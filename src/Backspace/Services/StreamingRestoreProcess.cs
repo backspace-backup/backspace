@@ -16,7 +16,7 @@ namespace Backspace.Services;
 /// </summary>
 internal static class StreamingRestoreProcess
 {
-    internal sealed record Result(int ExitCode, bool Cancelled, string Output, bool HadErrors);
+    internal sealed record Result(int ExitCode, bool Cancelled, string Output, bool HadErrors, int ErrorCount = 0);
     internal const int MaximumLineCharacters = 128 * 1024;
     /// <summary>For restic ls: its first line is the snapshot, which names every
     /// item its backup could not read (patch 0010, U403), so thousands of
@@ -86,7 +86,7 @@ internal static class StreamingRestoreProcess
             AppLogger.For("EngineTiming").Debug(
                 "{Operation} finished in {ElapsedMs} ms; first output after {FirstOutputMs} ms; exit={ExitCode}",
                 operationName, elapsed.ElapsedMilliseconds, firstOutputMs, process.ExitCode);
-            return new Result(process.ExitCode, ct.IsCancellationRequested, output.Text, output.HadErrors);
+            return new Result(process.ExitCode, ct.IsCancellationRequested, output.Text, output.HadErrors, output.ErrorCount);
         }
         finally
         {
@@ -161,7 +161,7 @@ internal static class StreamingRestoreProcess
             AppLogger.For("EngineTiming").Debug(
                 "{Operation} finished in {ElapsedMs} ms; first bytes after {FirstOutputMs} ms; exit={ExitCode}",
                 operationName, elapsed.ElapsedMilliseconds, firstOutputMs, process.ExitCode);
-            return new Result(process.ExitCode, ct.IsCancellationRequested, diagnostics.Text, diagnostics.HadErrors);
+            return new Result(process.ExitCode, ct.IsCancellationRequested, diagnostics.Text, diagnostics.HadErrors, diagnostics.ErrorCount);
         }
         finally
         {
@@ -229,7 +229,10 @@ internal static class StreamingRestoreProcess
         private readonly StringBuilder _diagnostics = new();
         private string _summary = "";
         private bool _hadErrors;
+        private int _errorCount;
         internal bool HadErrors { get { lock (_gate) return _hadErrors; } }
+        /// <summary>Every error line, also those the bounded tail no longer holds.</summary>
+        internal int ErrorCount { get { lock (_gate) return _errorCount; } }
         internal string Text { get { lock (_gate) return _diagnostics + "\n" + _summary; } }
 
         internal void Accept(string line)
@@ -247,7 +250,7 @@ internal static class StreamingRestoreProcess
             {
                 if (type == "summary") { _summary = line; return; }
                 if (type is "status" or "verbose_status") return;
-                if (type == "error") _hadErrors = true;
+                if (type == "error") { _hadErrors = true; _errorCount++; }
                 if (line.Length > DiagnosticLimit) line = line[^DiagnosticLimit..];
                 _diagnostics.AppendLine(line);
                 if (_diagnostics.Length > DiagnosticLimit)

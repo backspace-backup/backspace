@@ -304,8 +304,10 @@ internal static class AgentCommands
         var to = Path.GetFullPath(options.To!);
         // Never into what is backed up: restored files would mix with the
         // originals (the window asks first; a command doesn't).
+        // A whole drive's backup may restore to a folder on that drive, as
+        // in the window: everything there is inside it.
         foreach (var s in backup.SourcePaths)
-            if (IsSameOrInside(to, s) || IsSameOrInside(s, to))
+            if (IsSameOrInside(s, to) || (Path.GetPathRoot(Path.GetFullPath(s)) != Path.GetFullPath(s) && IsSameOrInside(to, s)))
                 throw new Refused(Exit.Usage, $"--to must be a folder outside the backup's sources ({s}).");
         if (Directory.Exists(to) && Directory.EnumerateFileSystemEntries(to).Any() && !options.Overwrite)
             throw new Refused(Exit.Usage, $"{to} is not empty. Choose an empty folder, or add --overwrite to replace files there with the backup's.");
@@ -323,20 +325,8 @@ internal static class AgentCommands
                 : revisions.Cast<RevisionSummary?>().FirstOrDefault(r => r!.Value.SnapshotId is { } id
                     && id.StartsWith(options.Snapshot, StringComparison.OrdinalIgnoreCase) && options.Snapshot.Length >= 8);
             if (chosen is not { } revision) continue;
-            var patterns = options.Paths.Count == 0 ? new[] { "" } : options.Paths.Select(p => p.Replace('\\', '/').Trim('/')).ToArray();
-            var outcome = await ServiceLocator.Restore.RunAsync(new RestoreRequest
-            {
-                Backup = backup,
-                SourcePath = source,
-                Destination = destination,
-                StorageName = target.StorageName,
-                Revision = revision.Number,
-                SnapshotId = revision.SnapshotId,
-                IncludePatterns = patterns,
-                TargetPath = to,
-                Overwrite = options.Overwrite,
-                PreserveStructure = true,
-            }, ct).ConfigureAwait(false);
+            var outcome = await ServiceLocator.Restore.RunAsync(
+                RestoreRequestFor(backup, source, destination, target.StorageName, revision, options.Paths, to, options.Overwrite), ct).ConfigureAwait(false);
             var ok = outcome.TerminalStatus == RestoreTerminalStatus.Success;
             return new JsonObject
             {
@@ -359,14 +349,52 @@ internal static class AgentCommands
             : $"No snapshot starting with '{options.Snapshot}' (give at least 8 characters of its id; Backspace --snapshots lists them).");
     }
 
+    /// <summary>A command restores only somewhere else than the backup's
+    /// sources, so its files take the permissions of the folder they go to, as
+    /// the window does there (U432: with the saved ones, the copy of C:\Users
+    /// above the files kept C:\Users' permissions, the restore failed and an
+    /// empty folder only an administrator can remove was left). A path in
+    /// <c>--path</c> is inside the source: as the source names it
+    /// (C:\Users\me\notes) or relative to it (Users/me/notes).</summary>
+    internal static RestoreRequest RestoreRequestFor(Backup backup, string source, Destination destination, string storageName,
+        RevisionSummary revision, IReadOnlyList<string> paths, string to, bool overwrite) => new()
+    {
+        Backup = backup,
+        SourcePath = source,
+        Destination = destination,
+        StorageName = storageName,
+        Revision = revision.Number,
+        SnapshotId = revision.SnapshotId,
+        IncludePatterns = paths.Count == 0 ? [""] : paths.Select(p => PathInSource(p, source)).ToArray(),
+        TargetPath = to,
+        Overwrite = overwrite,
+        PreserveStructure = true,
+        FolderPermissions = true,
+    };
+
+    internal static string PathInSource(string path, string source)
+    {
+        if (Path.IsPathFullyQualified(path) && IsSameOrInside(path, source))
+            path = Path.GetRelativePath(Path.GetFullPath(source), Path.GetFullPath(path));
+        // A drive's path can't be one inside the source (elsewhere, /letters
+        // is still letters inside it).
+        else if (OperatingSystem.IsWindows() && Path.IsPathFullyQualified(path))
+            throw new Refused(Exit.Usage, $"--path {path} is not inside the source {source}.");
+        if (path == ".") path = "";
+        return path.Replace('\\', '/').Trim('/');
+    }
+
     private static bool PathsEqual(string a, string b)
         => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
             DownloadsRelocation.PathComparison);
 
+    /// <summary>A whole drive (C:\\ or /) already ends in its separator: with a
+    /// second one nothing was inside it, and a full --path was refused (U432).</summary>
     private static bool IsSameOrInside(string path, string folder)
     {
-        var p = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) + Path.DirectorySeparatorChar;
-        var f = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+        static string WithSeparator(string full) => Path.EndsInDirectorySeparator(full) ? full : full + Path.DirectorySeparatorChar;
+        var p = WithSeparator(Path.GetFullPath(path));
+        var f = WithSeparator(Path.GetFullPath(folder));
         return p.StartsWith(f, DownloadsRelocation.PathComparison);
     }
 

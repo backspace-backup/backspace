@@ -68,7 +68,9 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
         var revisions = await fixture.Engine.ListSnapshotsAsync(backup, source, dest, "default", ct);
         Assert.Equal(2, revisions.Count);
         Assert.Empty(revisions[1].NotReadItems);                        // #1 read everything
-        Assert.Equal(new[] { "/accounts.xlsx" }, revisions[0].NotReadItems); // #2 names what it lacks
+        // #2 names what it lacks in a file of its own (U421), read when the
+        // revision's files are shown below.
+        Assert.Empty(revisions[0].NotReadItems);
         Assert.Equal(1, revisions[0].NotRead);
 
         // 1. Into an empty folder: in the tree, accounts.xlsx comes first in
@@ -83,6 +85,7 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
             Assert.Equal("When revision #2 was made, 1 file or folder couldn't be saved: another program had it open, or Backspace wasn't allowed to read it. This revision lacks it; it is shown in its folder, marked Not saved. Ticked, it comes from the newest earlier revision that has it, and never replaces a file already there.",
                 note.GetVisualDescendants().OfType<TextBlock>().First().Text);
             var tree = vm.FileTree!;
+            Assert.Equal(new[] { "/accounts.xlsx" }, revisions[0].NotReadItems); // read from its file
             var missing = Assert.Single(tree.Rows, r => r.IsMissing);
             Assert.Equal("accounts.xlsx", missing.Path);
             Assert.False(missing.IsChecked);             // never by default

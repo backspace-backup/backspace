@@ -265,15 +265,18 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         return at < 0 ? null : arguments[at + 1];
     }
 
+    // The plan's listing, without a lock since U429.
     private static bool IsListing((ResticCommand Command, ResticResult Result) c) =>
-        c.Command.Arguments.SequenceEqual(["snapshots", "--json"]) && c.Command.Trailing?.FirstOrDefault() == "--tag";
+        c.Command.Arguments.SequenceEqual(["snapshots", "--json", "--no-lock"]) && c.Command.Trailing is ["--tag", var tags, ..]
+            && tags.StartsWith("plan:", StringComparison.Ordinal);
 
     private static bool IsReadingOne((ResticCommand Command, ResticResult Result) c) =>
         c.Command.Arguments.SequenceEqual(["snapshots", "--json", "--no-lock"]) && c.Command.Trailing?.FirstOrDefault() != "--tag";
 
     /// <summary>The list that matches the backup's snapshots to its folders (U292).</summary>
     private static bool IsMatchingSources((ResticCommand Command, ResticResult Result) c) =>
-        c.Command.Arguments.SequenceEqual(["snapshots", "--json", "--no-lock"]) && c.Command.Trailing?.FirstOrDefault() == "--tag";
+        c.Command.Arguments.SequenceEqual(["snapshots", "--json", "--no-lock"]) && c.Command.Trailing is ["--tag", var tags, ..]
+            && tags.StartsWith("created-by:", StringComparison.Ordinal);
 
     private static async Task<List<(string Id, string[] Paths, string[] Tags)>> SnapshotsAsync(Rig rig)
     {

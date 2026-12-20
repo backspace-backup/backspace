@@ -65,6 +65,37 @@ public sealed class DataCheckLimitTests(ITestOutputHelper output)
         Assert.True(new ResticEngine(new SecretsStore()).HonoursDataCheckLimit);
     }
 
+    /// <summary>U427: the share a sampled data check reads was computed from
+    /// <c>restic stats --mode raw-data</c> before each check, which walks
+    /// every revision as the check does. A local repository's size is read
+    /// from its data folder; elsewhere a measure is used for 30 days, and a
+    /// full cleanup makes it old.</summary>
+    [Fact]
+    public void The_stored_size_is_read_from_the_disk_or_remembered()
+    {
+        using var workspace = new TempWorkspace("stored-data");
+        var repository = workspace.Sub("repo");
+        Directory.CreateDirectory(Path.Combine(repository, "data", "0a"));
+        Directory.CreateDirectory(Path.Combine(repository, "data", "ff"));
+        File.WriteAllBytes(Path.Combine(repository, "data", "0a", "pack1"), new byte[3000]);
+        File.WriteAllBytes(Path.Combine(repository, "data", "ff", "pack2"), new byte[5000]);
+        File.WriteAllBytes(Path.Combine(repository, "config"), new byte[999]);  // not data
+        Assert.Equal(8000, ResticEngine.StoredDataOnDisk(repository));
+        Assert.Null(ResticEngine.StoredDataOnDisk(workspace.Sub("empty")));        // no data folder yet
+        Assert.Null(ResticEngine.StoredDataOnDisk("s3:https://s3.example.com/bucket/backspace"));
+        Assert.Null(ResticEngine.StoredDataOnDisk("rclone:gdrive:backspace/default"));
+        Assert.Null(ResticEngine.StoredDataOnDisk("sftp:me@server:/backups"));
+
+        var repoId = "u427-" + Guid.NewGuid().ToString("N");
+        var now = new DateTime(2026, 12, 19, 12, 0, 0, DateTimeKind.Utc);
+        Assert.Null(MaintenanceRecords.StoredData(repoId, TimeSpan.FromDays(30), now));
+        MaintenanceRecords.StoredDataMeasured(repoId, 123_456_789, now.AddDays(-29));
+        Assert.Equal(123_456_789, MaintenanceRecords.StoredData(repoId, TimeSpan.FromDays(30), now));
+        Assert.Null(MaintenanceRecords.StoredData(repoId, TimeSpan.FromDays(30), now.AddDays(2)));   // too old
+        MaintenanceRecords.FullPruneDone(repoId, now);
+        Assert.Null(MaintenanceRecords.StoredData(repoId, TimeSpan.FromDays(30), now));               // a cleanup freed data
+    }
+
     /// <summary>The real engine, through the stand-alone check (restic run
     /// directly, U175 step 2): a full data read runs
     /// <c>check --read-data</c> and is recorded as reading all data; a data
@@ -106,5 +137,9 @@ public sealed class DataCheckLimitTests(ITestOutputHelper output)
         var target = sampleLines.Select(l => Regex.Match(l, @"^\[backspace\] Data check targets (.+?) bytes")).Single(m => m.Success);
         Assert.Equal("4096", new string(target.Groups[1].Value.Where(char.IsDigit).ToArray()));
         Assert.Contains(sampleLines, l => l.Contains("check --read-data-subset=4096B", StringComparison.Ordinal));
+        // A local repository's size comes from its folder: restic doesn't
+        // walk every revision to measure it first (U427).
+        Assert.DoesNotContain(sampleLines, l => l.Contains("stats --mode raw-data", StringComparison.Ordinal));
+        Assert.DoesNotContain(sampleLines, l => l.Contains("Measuring the stored data", StringComparison.Ordinal));
     }
 }

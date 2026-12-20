@@ -1066,9 +1066,13 @@ Restores run as you, so you own the files you restore. **Keep the files' permiss
 were backed up; unticked, they get the permissions of the folder they land in,
 like files you copy there. It is ticked by default only when restoring to their
 original place on the computer that backed them up: elsewhere, saved
-permissions may name accounts that don't exist there. A folder your account
+permissions may name accounts that don't exist there. It is the files' own
+permissions that are kept: the folders a restore makes take those of the folder
+they are made in. A folder your account
 can't write to (Program Files, Windows, another account's folders) is said
-before anything starts; restore elsewhere instead.
+before anything starts; restore elsewhere instead. If only a folder's date or
+permissions could not be set, the files are still restored and the restore
+says which folder.
 
 A link (a symbolic link, or on Windows a junction such as Documents\My Music)
 is backed up as a link, never as the files it leads to, like other backup
@@ -1893,9 +1897,11 @@ Backspace --add-backup <file.json>      # a backup, and what runs it on schedule
   aren't supported yet.
 - **Restoring.** Without `--snapshot`, the latest is restored; give at least 8
   characters of a snapshot's id to choose another. `--path` restores one file
-  or folder (a path inside the source, such as `letters/to-the-bank.txt`) and
+  or folder (a path inside the source, such as `letters/to-the-bank.txt`, or
+  the same path in full, such as `C:\Users\me\letters\to-the-bank.txt`) and
   can be repeated. The target must be outside the backup's sources and empty,
-  unless you add `--overwrite`.
+  unless you add `--overwrite`. On Windows, restored files take the permissions of the
+  folder they go to, not the ones saved with them.
 - **Running** a backup or a check uses `--run` and `--check` above. They
   return once it has ended.
 - **Waiting for the answer.** Every command returns once its work has ended.

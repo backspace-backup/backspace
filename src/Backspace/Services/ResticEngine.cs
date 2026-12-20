@@ -314,7 +314,12 @@ public sealed partial class ResticEngine : IBackupEngine
                 // Known from restic 0.17's snapshot summary; 0 when unknown.
                 FileCount: (int)Math.Min(int.MaxValue, s.TotalFiles),
                 TotalBytes: s.TotalBytes) { SnapshotId = s.Id, Hostname = s.Hostname, NotRead = (int)Math.Min(int.MaxValue, s.Errors),
-                    NotReadItems = NotReadInSource(sourcePath, s.ErrorItems) });
+                    NotReadItems = NotReadInSource(sourcePath, s.ErrorItems),
+                    // Since 0.19.1-backspace.20 the list is a file in the
+                    // revision, read only when that revision is picked (U421).
+                    NotReadSource = s.Errors > 0 && s.ErrorItems.Count == 0
+                        ? new NotReadItemsSource(token => ReadNotReadItemsAsync(backup, sourcePath, destination, storageName, s.Id, token))
+                        : null });
         }
         return revisions;
     }
@@ -703,6 +708,9 @@ public sealed partial class ResticEngine : IBackupEngine
                 // Windows. Never include a similarly named sibling tree.
                 string relative;
                 if (path == rootBound) relative = "";
+                // The list of what the backup could not read, at the top of
+                // the snapshot (U421): not one of the source's files.
+                else if (path == NotReadFilePath) return;
                 else if (rootBound == "/") relative = path[1..];
                 else if (path.StartsWith(rootBound + "/", StringComparison.Ordinal)) relative = path[(rootBound.Length + 1)..];
                 else return;
@@ -817,6 +825,33 @@ public sealed partial class ResticEngine : IBackupEngine
             throw new IOException("The backup engine could not read this file from the destination. Open Activity & logs for details.");
         }
         return true;
+    }
+
+    /// <summary>Raised as a revision's list of what its backup could not
+    /// read is read (U421), so tests can count the reads.</summary>
+    internal event Action<string>? NotReadListRead;
+
+    /// <summary>What a revision's backup could not read, from
+    /// <see cref="NotReadFileName"/> at the top of the revision (U421), as
+    /// paths in the source (<see cref="NotReadInSource"/>). Read without a
+    /// lock, like any file of the revision.</summary>
+    internal async Task<IReadOnlyList<string>> ReadNotReadItemsAsync(Backup backup, string sourcePath, Destination destination,
+        string storageName, string snapshotId, CancellationToken ct)
+    {
+        var (restic, _, repository) = await PrepareDirectAsync(backup, destination, storageName,
+            checkConnection: true, create: false, ct, null).ConfigureAwait(false);
+        using var reading = await SnapshotReaders.HoldAsync(destination, storageName, SnapshotReaders.Kind.Restore, null, ct).ConfigureAwait(false);
+        NotReadListRead?.Invoke(snapshotId);
+        using var output = new MemoryStream();
+        var result = await StreamingRestoreProcess.RunToStreamAsync(ResticRunner.StartInfo(new ResticCommand(restic, repository,
+            ["dump", "--no-lock"], ["--", snapshotId, NotReadFilePath])), output, ct, "list of what a backup could not read").ConfigureAwait(false);
+        if (result.Cancelled) throw new OperationCanceledException(ct);
+        if (result.ExitCode != 0)
+        {
+            _log.Warning("restic dump {Snap} {File} exited {Code}: {Err}", snapshotId[..Math.Min(8, snapshotId.Length)], NotReadFilePath, result.ExitCode, result.Output);
+            throw new IOException("The backup engine could not read which files this revision lacks. Open Activity & logs for details.");
+        }
+        return NotReadInSource(sourcePath, ParseNotReadFile(System.Text.Encoding.UTF8.GetString(output.GetBuffer(), 0, (int)output.Length)));
     }
 
     public async Task<RestoreOpResult> RestoreFilesAsync(
@@ -972,6 +1007,20 @@ public sealed partial class ResticEngine : IBackupEngine
             // junctions My Music, My Pictures and My Videos in Documents).
             if (status == RestoreTerminalStatus.Warning && LinksNotMade(captured) is { Count: > 0 } links)
                 error = LinksNotMadeMessage(links);
+            // Every byte came down and the only errors are about folders that
+            // are there (their date, attributes or permissions): the files are
+            // whole, and are put in place (U432: a restore of 632 files, 2.4 GB,
+            // was thrown away because the copy of C:\Users above them kept
+            // C:\Users' permissions and restic could not set its date).
+            var foldersOnly = false;
+            if (status == RestoreTerminalStatus.Error && !result.Cancelled && reportedTotal >= 0
+                && completedBytes >= 0 && completedBytes == totalBytes
+                && FolderDetailErrors(captured, staging, result.ErrorCount) is { Count: > 0 } folders)
+            {
+                status = RestoreTerminalStatus.Warning;
+                error = FolderDetailsMessage(folders);
+                foldersOnly = true;
+            }
             if (status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning)
             {
                 if (control is not null)
@@ -990,7 +1039,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 // Restic counts directories in its summary. The browser counts
                 // files, so a confirmed whole-tree success must compare the
                 // published leaves with the requested leaves, not directories.
-                if (exact is null && (total == 0 || status == RestoreTerminalStatus.Success))
+                if (exact is null && (total == 0 || status == RestoreTerminalStatus.Success || foldersOnly))
                     total = output.Length;
                 var destinations = output.Select(path => SafeRestorePath(targetPath,
                     preserveStructure ? OutputRelative(path) : Path.GetFileName(path))).ToArray();
@@ -1000,7 +1049,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 // A whole-folder restore must also preserve ordinary empty
                 // directories. Exact leaf selections must not create extra
                 // unselected folders. Only confirmed success publishes them.
-                var directoryDestinations = exact is null && preserveStructure && status == RestoreTerminalStatus.Success
+                var directoryDestinations = exact is null && preserveStructure && (status == RestoreTerminalStatus.Success || foldersOnly)
                     ? EnumerateRestoreDirectories(staging).Where(path =>
                     {
                         var relative = OutputRelative(path);
@@ -1089,8 +1138,19 @@ public sealed partial class ResticEngine : IBackupEngine
             catch (Exception ex)
             {
                 _log.Warning(ex, "Restore staging cleanup failed");
-                status = RestoreTerminalStatus.Error;
-                error = $"The transfer has stopped, but temporary files could not be removed at {staging}. {ex.Message}";
+                // The files are already in place: they stay restored, and the
+                // folder left behind is named (U432).
+                if (status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning && restored > 0)
+                {
+                    status = RestoreTerminalStatus.Warning;
+                    error = (error is null ? $"Restored {restored} file(s). " : error + " ")
+                        + $"A temporary folder could not be removed: {staging}. {ex.Message}";
+                }
+                else
+                {
+                    status = RestoreTerminalStatus.Error;
+                    error = $"The transfer has stopped, but temporary files could not be removed at {staging}. {ex.Message}";
+                }
             }
             ReportStaging(null);
         }
@@ -1113,13 +1173,21 @@ public sealed partial class ResticEngine : IBackupEngine
     {
         var arguments = new List<string> { "restore", "--json", "--target", target };
         if (includeFile is not null) arguments.AddRange(["--include-file", includeFile]);
+        // A whole revision of a source that is the whole disk ("/"): not the
+        // list of what its backup could not read, at the top (U421).
+        else if (snapshot.EndsWith(":/", StringComparison.Ordinal)) arguments.AddRange(["--exclude", NotReadFilePath]);
         var start = ResticRunner.StartInfo(new ResticCommand(binary, repository, arguments, ["--", snapshot]) { ProgressFps = 2 });
         // Copies only read and deleted (a test restore) take the folder's
         // permissions, not the saved ones (U219): a saved descriptor granting
         // only SYSTEM or administrators left copies the user, Dropbox and
-        // Backspace's cleanup could neither read nor delete. Patch 0004 of
-        // Backspace's Windows restic reads this; elsewhere it has no effect.
-        if (folderPermissions) start.Environment[SkipSecurityDescriptorsVariable] = "1";
+        // Backspace's cleanup could neither read nor delete. Keeping the saved
+        // permissions keeps files' only: Backspace makes the folders in place
+        // itself, and the temporary copy of C:\Users above the files, with
+        // C:\Users' own, made restic fail and could not be removed (U432).
+        // Always set, so a value in Backspace's own environment is not used.
+        // Patch 0004 of Backspace's Windows restic reads this ("folders" since
+        // backspace.21); elsewhere it has no effect.
+        start.Environment[SkipSecurityDescriptorsVariable] = folderPermissions ? "1" : "folders";
         return start;
     }
 
@@ -1176,6 +1244,41 @@ public sealed partial class ResticEngine : IBackupEngine
             catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { }
         }
         return links;
+    }
+
+    /// <summary>The folders named by restic's errors, when every error (all
+    /// <paramref name="errorCount"/> of them still in <paramref name="output"/>)
+    /// names a folder that is in the staging folder: only a folder's details
+    /// (date, attributes, permissions) could not be set. Empty otherwise.</summary>
+    internal static List<string> FolderDetailErrors(string output, string staging, int errorCount)
+    {
+        var folders = new List<string>();
+        foreach (var line in output.Split('\n'))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                if (root.ValueKind != System.Text.Json.JsonValueKind.Object || !root.TryGetProperty("message_type", out var type)
+                    || type.GetString() != "error") continue;
+                if (!root.TryGetProperty("item", out var item) || item.GetString() is not { Length: > 0 } path) return [];
+                var relative = NormalizeRestoreRelativePath(path);
+                if (relative.Length == 0 || relative.Split('/').Any(part => part is "." or "..")) return [];
+                var full = Path.Combine(staging, relative.Replace('/', Path.DirectorySeparatorChar));
+                if (!Directory.Exists(full) || (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0) return [];
+                folders.Add(relative);
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+        }
+        return folders.Count == errorCount ? folders : [];
+    }
+
+    internal static string FolderDetailsMessage(IReadOnlyList<string> folders)
+    {
+        var names = string.Join(", ", folders.Take(5).Select(folder => folder.Replace('/', Path.DirectorySeparatorChar)))
+            + (folders.Count > 5 ? $" and {folders.Count - 5} more" : "");
+        return $"Every file was restored. The date or permissions of {(folders.Count == 1 ? "a folder" : "some folders")} above them could not be set: {names}.";
     }
 
     internal static string LinksNotMadeMessage(IReadOnlyList<string> links)

@@ -95,9 +95,27 @@ public readonly record struct RevisionSummary(int Number, DateTime CreatedUtc, i
     /// <summary>Which they are, as paths in the source ("/Documents/report.docx",
     /// "/" for the source itself), each once, every one since restic
     /// 0.19.1-backspace.16, the first 1000 before (U403). Empty for
-    /// a revision made before 1.14.0.</summary>
-    public IReadOnlyList<string> NotReadItems { get => _notReadItems ?? []; init => _notReadItems = value; }
+    /// a revision made before 1.14.0, and for one made since 1.23.0 until
+    /// <see cref="NotReadItemsAsync"/> has read them (U421).</summary>
+    public IReadOnlyList<string> NotReadItems { get => _notReadItems is { Count: > 0 } listed ? listed : NotReadSource?.Items ?? []; init => _notReadItems = value; }
     private readonly IReadOnlyList<string>? _notReadItems;
+    /// <summary>Where they are read from when the revision keeps them in a
+    /// file of its own rather than in its record (U421); null otherwise.</summary>
+    public NotReadItemsSource? NotReadSource { get; init; }
+    /// <summary><see cref="NotReadItems"/>, read first when the revision keeps
+    /// them in a file. A list that can't be read is empty: the revision is
+    /// still shown as incomplete, with its count.</summary>
+    public async Task<IReadOnlyList<string>> NotReadItemsAsync(CancellationToken ct)
+    {
+        if (_notReadItems is { Count: > 0 } || NotReadSource is null) return NotReadItems;
+        try { return await NotReadSource.ReadAsync(ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            AppLogger.For<RevisionSummary>().Warning(ex, "Could not read which files revision {Number} lacks", Number);
+            return [];
+        }
+    }
     /// <summary>The first of them, one per line, below the list of revisions;
     /// "and 12 more" after the eighth.</summary>
     public string NotReadList
@@ -132,4 +150,31 @@ public readonly record struct RevisionFile(string Path, long SizeBytes, DateTime
     /// other than a file or a folder ("chardev", "fifo"…): no contents were
     /// saved for it (U368). Null for a file.</summary>
     public string? Special { get; init; }
+}
+
+/// <summary>Reads, once, which items a revision's backup could not read,
+/// when the revision keeps them in a file of its own (U421). A read that
+/// failed or was cancelled is tried again at the next ask.</summary>
+public sealed class NotReadItemsSource(Func<CancellationToken, Task<IReadOnlyList<string>>> read)
+{
+    private readonly object _gate = new();
+    private Task<IReadOnlyList<string>>? _reading;
+    /// <summary>The items once read; null before.</summary>
+    public IReadOnlyList<string>? Items { get; private set; }
+
+    public Task<IReadOnlyList<string>> ReadAsync(CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            if (_reading is null || _reading.IsFaulted || _reading.IsCanceled) _reading = ReadOnceAsync(ct);
+            return _reading;
+        }
+    }
+
+    private async Task<IReadOnlyList<string>> ReadOnceAsync(CancellationToken ct)
+    {
+        var items = await read(ct).ConfigureAwait(false);
+        Items = items;
+        return items;
+    }
 }

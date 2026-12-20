@@ -669,7 +669,13 @@ disposable repository: no staged output may replace either existing target file.
 synthetic progress messages and rejects oversized output lines, while a
 snapshot listing reads a snapshot naming thousands of unread items (U421).
 `E87_ManyUnreadItems` (Windows) backs up while 1,200 long-named files are held
-open, then lists the revision and runs its restore check. These checks
+open, then lists the revision and runs its restore check.
+`E88_RestoreBelowAProtectedFolder` (Windows) backs up a folder of the account's
+profile as part of the whole drive, then restores it with `Backspace --restore`
+(the path written in full) and keeping the saved permissions: the copy of
+C:\Users above the files must not stop the restore or be left behind (U432).
+`RestorePermissionsTests` checks that only errors about folders that are there
+keep a restore whose every byte came down. These checks
 do not establish live cloud behavior, a multi-day run or an OS refusing to kill
 a process.
 

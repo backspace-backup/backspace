@@ -146,6 +146,27 @@ public sealed class ResticRunnerTests(ITestOutputHelper output)
 
     /// <summary>U387: restic's exit error gives the system's error code
     /// (patch 0008), read as a number whatever the language of its message.</summary>
+    /// <summary>U428: a listing whose one line is longer than Backspace
+    /// reads failed with restic's (empty) error text, as if restic had
+    /// failed. It now says the answer was too large to read.</summary>
+    [Fact]
+    public void A_cut_line_says_the_answer_was_too_large()
+    {
+        var reader = new ResticRunner.ResticOutput(new ResticCommand("restic.exe", Repository(), ["snapshots", "--json", "--no-lock"]));
+        Assert.False(reader.OutputCut);
+        reader.Accept("using a cache", cut: true, standardError: true, null, _ => { });
+        Assert.False(reader.OutputCut);   // only what restic answers counts
+        reader.Accept("[{\"id\":\"0123", cut: true, standardError: false, null, _ => { });
+        Assert.True(reader.OutputCut);
+
+        var cut = new ResticResult(0, false, default, TimeSpan.Zero, null, "", "", 0) { CutLineLimit = 64 << 20 };
+        var failure = Assert.IsType<EngineRunFailedException>(ResticEngine.ResticFailure("The backup engine could not list this backup's snapshots.", cut));
+        Assert.Equal("The backup engine could not list this backup's snapshots. restic's answer was larger than the 64 MiB Backspace reads in one line.", failure.Message);
+        // restic itself failing still gives its own words.
+        var failed = new ResticResult(1, false, default, TimeSpan.Zero, null, "Fatal: unable to open repository", "", 0) { CutLineLimit = 64 << 20 };
+        Assert.EndsWith("Fatal: unable to open repository", ResticEngine.ResticFailure("Could not list.", failed).Message);
+    }
+
     [Fact]
     public void Restics_exit_error_gives_the_system_error_code()
     {

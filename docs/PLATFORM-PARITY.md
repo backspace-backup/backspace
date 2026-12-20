@@ -54,6 +54,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 |---|---|---|
 | `App.axaml.cs` | 13 | The background service's alerts shown by the window (`UnixServiceNotifications`) and the settings its runs save read again as each ends (U332); no WinFsp: the Mac asks before installing FUSE-T, Linux before installing fuse3 (U333) |
 | `Program.cs` | 12 | macOS: moved out of App Translocation; update recovery is Windows only; the command line's runs go through the background service on all three (U332), which hosts the snapshot helper beside it (U338) |
+| `Services/AgentCommands.cs` | 1 | `Backspace --restore --path` written in full outside the source is refused on Windows, where a drive's path cannot be one inside the source; on macOS and Linux a leading / still means inside the source, as before (U432) |
 | `Services/AppLogger.cs` | 1 | The terminal is inherited; Windows allocates a console |
 | `Services/AppPaths.cs` | 1 | The settings folder is made private to the account (Unix file mode) |
 | `Services/AvastTip.cs` | 2 | Avast's CyberCapture holds up unknown programs on Windows only: no tip on macOS and Linux (U347) |

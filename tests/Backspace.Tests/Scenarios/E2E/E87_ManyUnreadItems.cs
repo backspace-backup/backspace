@@ -69,11 +69,28 @@ public sealed class E87_ManyUnreadItems(ITestOutputHelper output) : BackupE2EBas
 
         var revision = Assert.Single(await fixture.Engine.ListSnapshotsAsync(backup, source, dest, "default", ct));
         Assert.Equal(Held, revision.NotRead);
+        // Since 0.19.1-backspace.20 the snapshot's record keeps only the count
+        // (U421, owner, 19 December 2026): the list is a file at the top of the
+        // revision, read when the revision is picked.
+        Assert.Empty(revision.NotReadItems);
+        var reads = 0;
+        void Counted(string _) => Interlocked.Increment(ref reads);
+        fixture.Engine.NotReadListRead += Counted;
+        IReadOnlyList<string> items;
+        try
+        {
+            items = await revision.NotReadItemsAsync(ct);
+            Assert.Same(items, await revision.NotReadItemsAsync(ct));
+        }
+        finally { fixture.Engine.NotReadListRead -= Counted; }
+        Assert.Equal(1, reads);
+        Assert.Equal(Held, items.Count);
         Assert.Equal(Held, revision.NotReadItems.Count);
-        // What restic ls prints first: the snapshot, naming each item, doubled
-        // backslashes and quotes included. Past the 128 KiB a line could hold.
-        var named = revision.NotReadItems.Sum(item => (source + item).Replace("\\", "\\\\").Length + 3);
-        Assert.True(named > StreamingRestoreProcess.MaximumLineCharacters, $"the snapshot's line names {named:N0} characters of paths");
+        Assert.All(items, item => Assert.StartsWith("/held-open-by-another-program/a-file-with-a-long-name", item));
+        // Named in the record, as before, they made restic ls's first line
+        // longer than the 128 KiB a line could hold.
+        var named = items.Sum(item => (source + item).Replace("\\", "\\\\").Length + 3);
+        Assert.True(named > StreamingRestoreProcess.MaximumLineCharacters, $"the list names {named:N0} characters of paths");
 
         // The restore check, as the schedule runs it after a backup.
         var saved = ServiceLocator.Config.Current.Backups.Single();
@@ -88,8 +105,8 @@ public sealed class E87_ManyUnreadItems(ITestOutputHelper output) : BackupE2EBas
         Assert.Equal(20, files.Count);
         Assert.DoesNotContain(files, f => f.Path.Contains("held-open", StringComparison.Ordinal));
 
-        ctx.Report.RecordNote("Many items not read", $"A backup while another program held {Held:N0} long-named files open ended with a warning; its revision names all {Held:N0} "
-            + $"(about {named:N0} characters on the first line restic ls prints, over the {StreamingRestoreProcess.MaximumLineCharacters:N0} a line could hold before). "
+        ctx.Report.RecordNote("Many items not read", $"A backup while another program held {Held:N0} long-named files open ended with a warning; its revision's record keeps only the count, "
+            + $"and its file at the top names all {Held:N0} (about {named:N0} characters, which in the record made the first line restic ls prints longer than the {StreamingRestoreProcess.MaximumLineCharacters:N0} a line could hold). "
             + $"Restore files lists its {files.Count} files, and its restore check (1% of files, at most 1 GiB) ends {run.Status}: \"{run.Summary}\".");
     }
 }

@@ -20,7 +20,8 @@ namespace Backspace.Services;
 /// both, like the run history. Times are UTC:</para>
 /// <code>
 /// { "version": 1,
-///   "repositories": { "&lt;repository id&gt;": { "lastFullPruneUtc": "2026-11-10T06:13:11Z" } },
+///   "repositories": { "&lt;repository id&gt;": { "lastFullPruneUtc": "2026-11-10T06:13:11Z",
+///     "storedDataBytes": 123456789, "storedDataMeasuredUtc": "2026-11-12T03:00:00Z" } },
 ///   "plans": { "&lt;plan id&gt;": { "lastBackupStartedUtc": "…", "lastBackupFinishedUtc": "…", "lastSnapshotId": "…" } } }
 /// </code>
 /// The repository id is <see cref="ResticEngine.MakeRepoId"/> (the
@@ -225,11 +226,29 @@ internal static class MaintenanceRecords
         return pass;
     }
 
+    /// <summary>The stored data a sampled data check last measured in this
+    /// repository (U427), when measured within <paramref name="within"/>.</summary>
+    internal static long? StoredData(string repoId, TimeSpan within, DateTime nowUtc, CancellationToken ct = default)
+        => ReadAll(ct).Select(f => f.Repositories.TryGetValue(repoId, out var r) ? r : null)
+            .Where(r => r is { StoredDataBytes: not null, StoredDataMeasuredUtc: { } at } && at <= nowUtc && nowUtc - at < within)
+            .OrderByDescending(r => r!.StoredDataMeasuredUtc).Select(r => r!.StoredDataBytes).FirstOrDefault();
+
+    internal static void StoredDataMeasured(string repoId, long bytes, DateTime utc, CancellationToken ct = default)
+        => Update(file =>
+        {
+            if (!file.Repositories.TryGetValue(repoId, out var repository)) file.Repositories[repoId] = repository = new();
+            repository.StoredDataBytes = bytes;
+            repository.StoredDataMeasuredUtc = utc;
+        }, ct);
+
     internal static void FullPruneDone(string repoId, DateTime utc, CancellationToken ct = default)
         => Update(file =>
         {
             if (!file.Repositories.TryGetValue(repoId, out var repository)) file.Repositories[repoId] = repository = new();
             repository.LastFullPruneUtc = utc;
+            // What it freed makes the measure of the stored data old (U427).
+            repository.StoredDataBytes = null;
+            repository.StoredDataMeasuredUtc = null;
         }, ct);
 
     private static PlanRecord Plan(Record file, string planId)
@@ -325,6 +344,9 @@ internal static class MaintenanceRecords
     internal sealed class RepositoryRecord
     {
         [JsonPropertyName("lastFullPruneUtc")] public DateTime? LastFullPruneUtc { get; set; }
+        /// <summary>The stored data a sampled data check measured, and when (U427).</summary>
+        [JsonPropertyName("storedDataBytes")] public long? StoredDataBytes { get; set; }
+        [JsonPropertyName("storedDataMeasuredUtc")] public DateTime? StoredDataMeasuredUtc { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement>? Other { get; set; }
     }
 

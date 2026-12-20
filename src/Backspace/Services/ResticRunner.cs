@@ -68,6 +68,10 @@ internal sealed record ResticResult(int ExitCode, bool Cancelled, ResticStop Sto
 {
     /// <summary>restic said everything worked.</summary>
     public bool Succeeded => ExitCode == 0 && !Cancelled;
+    /// <summary>A line restic printed was longer than the command reads
+    /// (<see cref="ResticCommand.MaximumLine"/>), so it was cut and its JSON
+    /// not read (U428).</summary>
+    public int? CutLineLimit { get; init; }
 }
 
 /// <summary>
@@ -340,9 +344,11 @@ internal static class ResticRunner
                     + (exitCode == 0 ? "" : output.Reason() is { Length: > 0 } reason ? ": " + reason : "")));
             AppLogger.For("EngineTiming").Debug("restic {Command} finished in {ElapsedMs} ms; exit={ExitCode}; stop={Stop}",
                 command.Name, elapsed.ElapsedMilliseconds, exitCode, stop);
+            if (output.OutputCut)
+                Write(TranscriptLine("warn", $"restic printed a line longer than the {command.MaximumLine / 1024:N0} KiB Backspace reads: it was cut, and not read."));
             return new ResticResult(exitCode, cancelled, stop, elapsed.Elapsed, output.ExitMessage,
                 Redact(output.ErrorText(exitCode, meaning), password), output.Output, output.FileErrors, Redact(output.StandardError, password),
-                exitCode == LockLostExitCode, output.SystemError);
+                exitCode == LockLostExitCode, output.SystemError) { CutLineLimit = output.OutputCut ? command.MaximumLine : null };
         }
         finally
         {
@@ -489,6 +495,9 @@ internal static class ResticRunner
         /// <summary>restic's plain error output, bounded (see <see cref="ErrorTextLimit"/>).</summary>
         internal string StandardError { get { lock (_gate) return _errors.ToString(); } }
         internal int FileErrors { get { lock (_gate) return _fileErrors; } }
+        private bool _outputCut;
+        /// <summary>A line of restic's output was cut (U428).</summary>
+        internal bool OutputCut { get { lock (_gate) return _outputCut; } }
         /// <summary>The system's error code restic's exit error carries
         /// (<c>errno</c>, patch 0008): the Windows error code, errno elsewhere.</summary>
         internal int? SystemError { get { lock (_gate) return _systemError; } }
@@ -524,6 +533,7 @@ internal static class ResticRunner
                 var shown = document is null ? Shown(text) : text;
                 lock (_gate)
                 {
+                    if (cut && !standardError) _outputCut = true;
                     if (!standardError)
                     {
                         if (command.CaptureOutput > 0 && _output.Length < command.CaptureOutput)

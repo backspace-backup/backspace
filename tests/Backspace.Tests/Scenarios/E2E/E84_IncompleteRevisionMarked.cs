@@ -69,8 +69,9 @@ public sealed class E84_IncompleteRevisionMarked : BackupE2EBase
         Assert.False(revisions[0].IsIncomplete);
         Assert.Equal(1, revisions[1].NotRead);           // the file held open
         Assert.Equal("Incomplete: 1 not saved", revisions[1].IncompleteLabel);
-        // The revision names it, as a path in the source (U403 follow-up).
-        Assert.Equal(new[] { "/accounts.xlsx" }, revisions[1].NotReadItems);
+        // The revision names it in a file of its own, read once the revision
+        // is picked (U421); its record keeps only the count.
+        Assert.Empty(revisions[1].NotReadItems);
         Assert.Empty(revisions[0].NotReadItems);
         // The file is missing from that revision, not saved half-read.
         var older = await fixture.Engine.ListSnapshotFilesAsync(backup, source, dest, "default", revisions[1].Number, ct, revisions[1].SnapshotId);
@@ -103,7 +104,13 @@ public sealed class E84_IncompleteRevisionMarked : BackupE2EBase
             await ctx.Driver.PumpAsync(100);
             Assert.Equal(revisions[1].SnapshotId, vm.SelectedRevision!.Value.SnapshotId);
             Assert.True(note.IsEffectivelyVisible);
-            var help = note.GetVisualDescendants().OfType<TextBlock>().Single().Text!;
+            // Picked, the revision's list is read and shown below the list.
+            string NoteText() => note.GetVisualDescendants().OfType<TextBlock>().Single().Text ?? "";
+            for (var waited = 0; waited < 300 && !NoteText().EndsWith("accounts.xlsx", StringComparison.Ordinal); waited++)
+                await ctx.Driver.PumpAsync(50);
+            // The revision names it, as a path in the source (U403 follow-up).
+            Assert.Equal(new[] { "/accounts.xlsx" }, revisions[1].NotReadItems);
+            var help = NoteText();
             Assert.StartsWith("Revision #1 (", help);
             Assert.Contains("is incomplete. While it was being made, 1 file or folder couldn't be saved: another program had it open", help);
             Assert.EndsWith("an earlier revision may have it whole:\n• accounts.xlsx", help);

@@ -764,9 +764,12 @@ public sealed partial class ResticEngine
     /// password is final (no retry with the same password); restic's own words
     /// stay in the message, so a missing repository or an offline network is
     /// classified as before.</summary>
-    private static Exception ResticFailure(string what, ResticResult result) => result.ExitCode == 12
+    internal static Exception ResticFailure(string what, ResticResult result) => result.ExitCode == 12
         ? new EngineAuthFailedException(what + " " + result.ErrorText)
-        : new EngineRunFailedException(what + " " + result.ErrorText, result.ExitCode, result.SystemError, result.LockLost);
+        : new EngineRunFailedException(what + " " + (result is { ExitCode: 0, CutLineLimit: { } limit }
+            // Its answer was too large to read, not a failure of restic (U428).
+            ? $"restic's answer was larger than the {limit / (1024 * 1024.0):0.#} MiB Backspace reads in one line."
+            : result.ErrorText), result.ExitCode, result.SystemError, result.LockLost);
 
     // ---- the repository ----
 
@@ -992,12 +995,15 @@ public sealed partial class ResticEngine
     /// <summary>The plan's latest snapshot, the backup's parent: <c>restic snapshots --json --tag plan:&lt;id&gt;,created-by:backspace</c>,
     /// sorted by time, the last one of these folders (every snapshot Backspace
     /// made with this plan's label is; a hand-made one may not be). Null for a
-    /// first backup. A list that cannot be read stops the backup.</summary>
+    /// first backup. A list that cannot be read stops the backup. Read
+    /// without a lock, as every other listing (U429): a lock is a file written
+    /// and deleted at the destination, a round trip each on a cloud, and it
+    /// waited for any other lock there.</summary>
     private async Task<(string Id, DateTime When)?> LatestPlanSnapshotAsync(string restic, string repoId, ResticRepository repository,
         string planId, string sourcePath, CancellationToken ct, Action<string>? lineSink)
     {
         List<(string Id, long UnixMs)>? listed = null;
-        var command = new ResticCommand(restic, repository, ["snapshots", "--json"], ["--tag", $"plan:{planId},created-by:{InstanceTag}"])
+        var command = new ResticCommand(restic, repository, ["snapshots", "--json", "--no-lock"], ["--tag", $"plan:{planId},created-by:{InstanceTag}"])
             { MaximumLine = 64 << 20 };
         var result = await RunResticAsync(repoId, command, lineSink, ct, onLine: line =>
         {

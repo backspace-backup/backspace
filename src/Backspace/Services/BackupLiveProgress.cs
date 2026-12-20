@@ -758,6 +758,8 @@ internal sealed class BackupLiveProgress
         if (change.Length == 0 || change.Any(c => c is not ('+' or '-' or 'M' or 'T' or 'U' or '?'))) return null;
         var path = diffLine[5..].TrimEnd();
         if (path.EndsWith('/')) return null; // folders: the files in them are listed
+        // The list of what the backup could not read (U421): not a file of the source.
+        if (path == ResticEngine.NotReadFilePath) return null;
         // restic writes paths as /C/Users/…; show them as Windows paths.
         if (OperatingSystem.IsWindows() && path.Length >= 3 && path[0] == '/' && char.IsAsciiLetter(path[1]) && path[2] == '/')
             path = path[1] + ":" + path[2..].Replace('/', '\\');

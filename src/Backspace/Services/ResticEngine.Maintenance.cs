@@ -139,8 +139,9 @@ public sealed partial class ResticEngine
         };
     }
 
-    /// <summary>A check: <c>restic check</c>; with a data sample, <c>stats</c>
-    /// for the stored size then <c>check --read-data-subset=&lt;bytes&gt;B</c>
+    /// <summary>A check: <c>restic check</c>; with a data sample, the stored
+    /// size (from the disk for a local repository, otherwise <c>stats</c> once
+    /// in <see cref="StoredDataRemembered"/>, U427) then <c>check --read-data-subset=&lt;bytes&gt;B</c>
     /// for 1% of it up to the entry's limit; a full data read
     /// <c>check --read-data</c> (U179). With <paramref name="progress"/>,
     /// restic writes its counts once a second and the check reports its
@@ -167,19 +168,55 @@ public sealed partial class ResticEngine
             Announce("[backspace] Data check reads all stored data; this downloads the whole repository.", lineSink);
             return Outcome(await RunResticAsync(repoId, Check(DataCheckArguments(backup, null)), lineSink, ct, onLine, waitWhileLocked: LockWaitLimit, waiting: Waiting).ConfigureAwait(false));
         }
-        const int sizeLimit = 64 * 1024;
-        progress?.Invoke(new CheckStep("Measuring the stored data"), 0);
-        var stats = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["stats", "--mode", "raw-data", "--json"]) { CaptureOutput = sizeLimit + 1 },
-            lineSink, ct, waitWhileLocked: LockWaitLimit, waiting: Waiting).ConfigureAwait(false);
-        ct.ThrowIfCancellationRequested();
-        if (!stats.Succeeded)
-            throw new IOException("Could not determine the data-check sample size. No data check was started. " + stats.ErrorText);
-        if (stats.Output.Length > sizeLimit)
-            throw new IOException("The engine's size result was unexpectedly large. No data check was started.");
+        var stored = StoredDataOnDisk(repository.Uri) ?? MaintenanceRecords.StoredData(repoId, StoredDataRemembered, DateTime.UtcNow, ct);
+        if (stored is null)
+        {
+            const int sizeLimit = 64 * 1024;
+            progress?.Invoke(new CheckStep("Measuring the stored data"), 0);
+            var stats = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["stats", "--mode", "raw-data", "--json"]) { CaptureOutput = sizeLimit + 1 },
+                lineSink, ct, waitWhileLocked: LockWaitLimit, waiting: Waiting).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (!stats.Succeeded)
+                throw new IOException("Could not determine the data-check sample size. No data check was started. " + stats.ErrorText);
+            if (stats.Output.Length > sizeLimit)
+                throw new IOException("The engine's size result was unexpectedly large. No data check was started.");
+            stored = ParseStoredDataSize(stats.Output);
+            MaintenanceRecords.StoredDataMeasured(repoId, stored.Value, DateTime.UtcNow, ct);
+        }
         // The entry's own limit (U179), 1 GiB when it has none.
-        var sampleBytes = DataCheckSampleBytes(ParseStoredDataSize(stats.Output), backup.DataCheckLimitBytes);
+        var sampleBytes = DataCheckSampleBytes(stored.Value, backup.DataCheckLimitBytes);
         Announce($"[backspace] Data check targets {sampleBytes:N0} bytes per repository; whole-pack sampling, metadata and retries can change actual traffic.", lineSink);
         return Outcome(await RunResticAsync(repoId, Check(DataCheckArguments(backup, sampleBytes)), lineSink, ct, onLine, waitWhileLocked: LockWaitLimit, waiting: Waiting).ConfigureAwait(false));
+    }
+
+    /// <summary>How long a measure of the stored data is used for the share a
+    /// sampled data check reads (U427). Measuring it (restic stats --mode
+    /// raw-data) walks every revision, as the check itself does: done at
+    /// each check, it doubled the check's reading of the backup's structure,
+    /// on a cloud too. The data grows slowly, and the share is 1% of it.</summary>
+    internal static TimeSpan StoredDataRemembered { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>The size of a local repository's data folder, read from the
+    /// disk without restic (U427); null for a repository elsewhere (a
+    /// cloud), or when the folder can't be read.</summary>
+    internal static long? StoredDataOnDisk(string repositoryUri)
+    {
+        try
+        {
+            if (!Path.IsPathFullyQualified(repositoryUri)) return null;
+            var data = Path.Combine(repositoryUri, "data");
+            if (!Directory.Exists(data)) return null;
+            var info = new DirectoryInfo(data);
+            if (info.Attributes.HasFlag(FileAttributes.ReparsePoint)) return null;
+            long total = 0;
+            foreach (var file in info.EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+                total += file.Length;
+            return total;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
     }
 
     /// <summary>restic's check for a data read: all of it, or the sample's
@@ -296,19 +333,55 @@ public sealed partial class ResticEngine
         public long Errors { get; init; }
         /// <summary>Those files and folders, each once, as the backup read
         /// them (the path on disk, or in the snapshot for an error about the
-        /// repository): the summary's <c>error_items</c>, written since
-        /// 0.19.1-backspace.15 (the first 1000; every one since .16). Empty for a snapshot made before.</summary>
+        /// repository): the summary's <c>error_items</c>, written from
+        /// 0.19.1-backspace.15 to .19 (the first 1000; every one from .16).
+        /// Empty for a snapshot made before, and for one made since .20, which
+        /// names them in <see cref="NotReadFileName"/> instead (U421).</summary>
         public IReadOnlyList<string> ErrorItems { get; init; } = [];
+    }
+
+    /// <summary>The file at the top of a snapshot that names what its backup
+    /// could not read, one item per line, written by Backspace's restic since
+    /// 0.19.1-backspace.20 (patch 0010, U421, owner 19 December 2026: the
+    /// list stays out of the snapshot's record, which every listing reads).
+    /// Only a snapshot whose backup missed something has it; on Windows a
+    /// restore marks it hidden.</summary>
+    internal const string NotReadFileName = ".backspace-not-read.txt";
+    internal const string NotReadFilePath = "/" + NotReadFileName;
+
+    /// <summary>The items of <see cref="NotReadFileName"/>: lines starting
+    /// with # are its header; an item with a line break, or starting with " or
+    /// #, is written as a JSON string. The same rules as restic's
+    /// <c>archiver.ParseErrorItems</c>.</summary>
+    internal static IReadOnlyList<string> ParseNotReadFile(string text)
+    {
+        var items = new List<string>();
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            if (line.StartsWith('"'))
+            {
+                try
+                {
+                    if (JsonSerializer.Deserialize<string>(line) is { } item) { items.Add(item); continue; }
+                }
+                catch (JsonException) { }
+            }
+            items.Add(line);
+        }
+        return items;
     }
 
     /// <summary>Every snapshot of a backup's plan:
     /// <c>restic snapshots --json --tag plan:&lt;id&gt;,created-by:backspace</c>,
-    /// with a repository lock. A list that cannot be read is an error.</summary>
+    /// read without a lock, as every other listing (U429): the forget that
+    /// follows takes its own. A list that cannot be read is an error.</summary>
     internal async Task<List<PlanSnapshot>> PlanSnapshotsAsync(string restic, string repoId, ResticRepository repository,
         string planId, CancellationToken ct, Action<string>? lineSink)
     {
         List<PlanSnapshot>? listed = null;
-        var command = new ResticCommand(restic, repository, ["snapshots", "--json"], ["--tag", $"plan:{planId},created-by:{InstanceTag}"])
+        var command = new ResticCommand(restic, repository, ["snapshots", "--json", "--no-lock"], ["--tag", $"plan:{planId},created-by:{InstanceTag}"])
             { MaximumLine = 64 << 20 };
         var result = await RunResticAsync(repoId, command, lineSink, ct, onLine: line =>
         {

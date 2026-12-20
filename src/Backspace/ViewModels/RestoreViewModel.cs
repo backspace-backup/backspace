@@ -188,6 +188,22 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(SelectedRevisionIncomplete));
         OnPropertyChanged(nameof(SelectedRevisionIncompleteHelp));
         ReadFilesSoon(value);
+        _ = ReadNotReadItemsAsync(value);
+    }
+
+    /// <summary>A revision made since 1.23.0 keeps the list of what its
+    /// backup could not read in a file of its own (U421): read when the
+    /// revision is picked, then shown below the list.</summary>
+    private async Task ReadNotReadItemsAsync(RevisionSummary? revision)
+    {
+        if (revision is not { NotRead: > 0, NotReadSource: { Items: null } } picked) return;
+        try { await picked.NotReadItemsAsync(CancellationToken.None); }
+        catch (OperationCanceledException) { return; }
+        if (SelectedRevision != revision) return;
+        OnUiThread(() =>
+        {
+            OnPropertyChanged(nameof(SelectedRevisionIncompleteHelp));
+        });
     }
 
     // ---- reading a revision's files ahead (U405) ----
@@ -1714,7 +1730,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 TotalFiles += files.Count;
                 // What this revision lacks, to look for in earlier ones (U403).
                 var bringBack = bringBackSources.Contains(src)
-                    ? RestoreEngine.MissingFrom(files.Select(f => f.Path), latest.NotReadItems) : Array.Empty<string>();
+                    ? RestoreEngine.MissingFrom(files.Select(f => f.Path), await latest.NotReadItemsAsync(_cts.Token)) : Array.Empty<string>();
                 (_revisionsSearched, _revisionsToSearch) = (0, 0);
 
                 // Per-source target. Original-source mode → write back
@@ -2267,6 +2283,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         try
         {
             var reading = ReadFiles(revision, use: true);
+            // What it lacks, read first when the revision keeps it in a file (U421).
+            if (revision.NotRead > 0) await revision.NotReadItemsAsync(CancellationToken.None);
             var tree = reading.Tree ??= new RestoreTree(revision.Number, reading,
                 CanBringBack(revision) ? revision.NotReadItems : Array.Empty<string>(),
                 (folder, ct) => ServiceLocator.Revisions.ListFolderAsync(backup, source, destination, storage,
@@ -2899,19 +2917,42 @@ public sealed partial class MultiSourceRevisionRow : ObservableObject
         OnPropertyChanged(nameof(CanBringBack));
         OnPropertyChanged(nameof(BringBackLabel));
         if (!CanBringBack) BringBackMissing = false;
+        _ = ReadNotReadItemsAsync(value);
     }
+
+    /// <summary>The list of what the revision lacks, when it keeps it in a
+    /// file of its own (U421): read when the revision is picked.</summary>
+    private async System.Threading.Tasks.Task ReadNotReadItemsAsync(Backspace.Services.RevisionSummary? revision)
+    {
+        if (revision is not { NotRead: > 0, NotReadSource: { Items: null } } picked) return;
+        try { await picked.NotReadItemsAsync(System.Threading.CancellationToken.None); }
+        catch (OperationCanceledException) { return; }
+        if (SelectedRevision != revision) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            OnPropertyChanged(nameof(CanBringBack));
+            OnPropertyChanged(nameof(BringBackLabel));
+            if (!CanBringBack) BringBackMissing = false;
+        });
+    }
+
+    /// <summary>How many items the revision lacks: its list once read, and
+    /// until then the count its record keeps, so the offer shows at once
+    /// (U421); the list itself is read before the restore uses it.</summary>
+    private static int NotReadCount(Backspace.Services.RevisionSummary r) =>
+        r.NotReadItems.Count > 0 ? r.NotReadItems.Count : r.NotReadSource is { Items: null } ? r.NotRead : 0;
 
     /// <summary>The picked revision names what its backup couldn't read and
     /// has earlier revisions to look in (U403, owner 16 December 2026: "what
     /// is the flow if user does want to choose to restore missing files from
     /// earlier revisions? It should be made simple").</summary>
-    public bool CanBringBack => SelectedRevision is { } r && r.NotReadItems.Count > 0
+    public bool CanBringBack => SelectedRevision is { } r && NotReadCount(r) > 0
         && AvailableRevisions.Any(x => x.Number < r.Number);
     /// <summary>Ticked: what the revision lacks is restored too, each from
     /// the newest earlier revision that has it. Never by default.</summary>
     [ObservableProperty] private bool _bringBackMissing;
-    public string BringBackLabel => SelectedRevision is { } r && r.NotReadItems.Count > 0
-        ? Tr.Plural("Code_Restore_SourceBringBack", r.NotReadItems.Count) : "";
+    public string BringBackLabel => SelectedRevision is { } r && NotReadCount(r) is > 0 and var count
+        ? Tr.Plural("Code_Restore_SourceBringBack", count) : "";
 
     public MultiSourceRevisionRow(string sourcePath,
         IReadOnlyList<Backspace.Services.RevisionSummary> availableRevisions, bool loadFailed = false)

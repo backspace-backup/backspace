@@ -630,7 +630,7 @@ are `TreeTicks`: only the choices made (a path ticked or unticked against its
 folder), never a list of files; `Paths` turns them into the fewest paths to
 restore. Search runs over the nodes read so far in slices on the UI thread,
 reporting how many it has searched; what it finds is placed in a tree of its own (`RestoreTree.Found`: each result under the folders it is in), and each slice inserts only the rows that arrived, so the rows shown stay put. What the revision lacks (`NotReadItems`
-absent from the tree) shows in its nearest folder, ticked it goes to
+absent from the tree; read from the revision's own file first, U421) shows in its nearest folder, ticked it goes to
 `RestoreRequest.BringBack`. The reading and its tree are kept while the
 revision stays chosen, so Back and Next keep the ticks.
 
@@ -1435,8 +1435,14 @@ only those files has no vault, and the first save asks for a password.
   blow the heap before the first checkpoint. `ResticRunner` and
   `StreamingRestoreProcess` read it a line at a time, cutting lines over
   128 KiB, and keep only a bounded summary. A snapshot listing (`restic ls`)
-  accepts 64 MiB: its first line is the snapshot, which names every item its
-  backup could not read, thousands of paths for a whole drive (U421, E87).
+  accepts 64 MiB: its first line is the snapshot, which in revisions made by
+  restic 0.19.1-backspace.15 to .19 names every item its backup could not
+  read, thousands of paths for a whole drive (U421, E87). Since .20 the
+  snapshot's summary keeps only their count (`errors`), and the list is the
+  file `.backspace-not-read.txt` at the top of the revision
+  (`ResticEngine.NotReadFilePath`), read with `restic dump` when the revision
+  is picked (`RevisionSummary.NotReadItemsAsync`). Listings, change lists and
+  whole-disk restores leave that file out.
 - No daemon (U175): the window, `--run` and the service's worker run restic
   themselves (`ResticRunner`, `StreamingRestoreProcess`), and nothing of the
   engine runs between operations. `DirectBackupTests.Backups_with_their_cleanup_run_restic_alone_and_remember_their_snapshot`

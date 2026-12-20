@@ -96,7 +96,7 @@ restic (every system since 1.3.0) carries thirteen patches (engine/restic/README
 restic PR #22165 (faster exclusion matching, U137), 0002 is restic
 PR #22134 (two `**` in one rule, restic issue #22131, U151), 0003 is restic
 PR #22231 (Dropbox placeholders as cloud files, U168, U279); 0004 (restore
-without saved security descriptors, U219), 0005 (`--snapshot-map`, reading
+without saved security descriptors, U219, or without folders' only, U432), 0005 (`--snapshot-map`, reading
 macOS and Linux snapshots under the source's paths, U338), 0006 (restore
 progress reporting downloaded bytes, U357) are not proposed upstream; 0007
 (Windows names such as `nul` or ending in a dot kept as written, U369) is
@@ -105,7 +105,8 @@ restic PR #22262 (restic issue #2745); 0008 (exit codes 13 for a lost lock and
 that `exit_error` as JSON for every command when `RESTIC_EXIT_ERROR_JSON` is
 set, U387, one patch since 14 December 2026) is not proposed upstream; 0009
 (on Windows, a lock whose process has ended is stale, U392) is restic PR #22271; 0010
-(a snapshot records how many items its backup could not read, and which, U403) is not
+(a snapshot records how many items its backup could not read, U403, and names them in a
+file at its top, U421) is not
 proposed upstream; 0011 (include patterns naming one path looked up, not matched one by
 one, U405) is restic PR #22287; 0012 (a snapshot's trees loaded ahead while ls, find, dump
 and stats walk it, U405) and 0013 (the same while restore walks it) are restic PR #22288,
