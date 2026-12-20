@@ -601,6 +601,10 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// card shows a run actually going.</summary>
     private void UpdateElapsedTimer()
     {
+        // Nothing to start or stop: no trip to the window's thread (a card
+        // disposed off it posted one each time, even in a process without a
+        // window, where it failed on GitHub's Windows run).
+        if (_elapsedTimer is null && (_disposed || !IsActuallyRunning || RunStartedUtc is null)) return;
         if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(UpdateElapsedTimer);
