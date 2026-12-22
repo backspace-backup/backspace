@@ -39,7 +39,7 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
 {
     private static ILogger _log => AppLogger.For<UnixSnapshotMountRegistry>();
 
-    private sealed class Mounted(string folder, LoopbackWebDavServer? server, FuseMount? fuse, BackupMountTreeProvider provider, IDisposable readers, Process? rclone, string description) : IAsyncDisposable
+    private sealed class Mounted(string folder, LoopbackWebDavServer? server, FuseMount? fuse, BackupMountTreeProvider provider, IDisposable readers, Process? rclone, string description, MountCache cache) : IAsyncDisposable
     {
         public string Folder { get; } = folder;
         public string Description { get; } = description;
@@ -60,6 +60,7 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
             if (server is not null) await server.DisposeAsync().ConfigureAwait(false);
             provider.Dispose();
             readers.Dispose();
+            cache.Dispose();
             try { Directory.Delete(Folder); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
@@ -262,6 +263,7 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
         var readers = await SnapshotReaders.HoldAsync(destination, target.StorageName, SnapshotReaders.Kind.Mount,
             waiting => { if (waiting.Length > 0) Report(backup.Id, waiting); }, ct).ConfigureAwait(false);
         BackupMountTreeProvider? provider = null;
+        MountCache? cache = null;
         LoopbackWebDavServer? server = null;
         try
         {
@@ -272,8 +274,8 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
             }
             selection = new MountSelection(selection.Sources
                 .Where(s => backup.SourcePaths.Contains(s.Path, StringComparer.Ordinal) && s.Revisions.Count > 0).ToList());
-            var cacheDir = Path.Combine(EngineWorkPaths.MountCacheDir, backup.Id);
-            provider = new BackupMountTreeProvider(ServiceLocator.Engine, backup, destination, target.StorageName, cacheDir, selection);
+            cache = MountCache.Open();
+            provider = new BackupMountTreeProvider(ServiceLocator.Engine, backup, destination, target.StorageName, cache.Folder, selection);
             var reading = new Progress(r => Report(backup.Id, ReadingText(r), r.Percent));
             if (await provider.PrepareAsync(reading, ct).ConfigureAwait(false) == 0)
             {
@@ -305,7 +307,7 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
                 Report(backup.Id, "Opening the folder");
                 rclone = await MountAsync(server, folder, backup.Name, ct).ConfigureAwait(false);
             }
-            var mount = new Mounted(folder, server, fuse, provider, readers, rclone, selection.Describe());
+            var mount = new Mounted(folder, server, fuse, provider, readers, rclone, selection.Describe(), cache);
             _byBackupId[backup.Id] = mount;
             _log.Information("Mounted {Backup} at {Folder} through {Route}", backup.Name, folder, fuse is not null ? "FUSE (" + fuse.LibraryPath + ")" : "WebDAV");
             if (OpenFileManager) OpenFolder(folder);
@@ -324,6 +326,7 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
             if (server is not null) server.DisposeAsync().AsTask().GetAwaiter().GetResult();
             provider?.Dispose();
             readers.Dispose();
+            cache?.Dispose();
         }
     }
 
@@ -463,12 +466,16 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
     /// <summary>macOS: where every file system is mounted, from getfsstat
     /// with MNT_NOWAIT (struct statfs with 64-bit inodes: 2168 bytes,
     /// f_mntonname at 88), which never waits on a mount.</summary>
-    internal static System.Collections.Generic.List<string> MacMountPoints()
+    internal static System.Collections.Generic.List<string> MacMountPoints() => MacMounts().ConvertAll(m => m.Folder);
+
+    /// <summary>As <see cref="MacMountPoints"/>, with each file system's type
+    /// (f_fstypename at 72: "apfs", "smbfs", "nfs").</summary>
+    internal static System.Collections.Generic.List<(string Folder, string Type)> MacMounts()
     {
-        const int Size = 2168, OnName = 88, NoWait = 2;
+        const int Size = 2168, TypeName = 72, OnName = 88, NoWait = 2;
         var arm = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
         int Call(IntPtr b, int n) => arm ? getfsstat_arm64(b, n, NoWait) : getfsstat_x64(b, n, NoWait);
-        var result = new System.Collections.Generic.List<string>();
+        var result = new System.Collections.Generic.List<(string, string)>();
         var count = Call(IntPtr.Zero, 0);
         if (count <= 0) return result;
         count += 8;
@@ -477,7 +484,8 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
         {
             var got = Call(buffer, count * Size);
             for (var i = 0; i < got; i++)
-                result.Add(System.Runtime.InteropServices.Marshal.PtrToStringUTF8(buffer + i * Size + OnName) ?? "");
+                result.Add((System.Runtime.InteropServices.Marshal.PtrToStringUTF8(buffer + i * Size + OnName) ?? "",
+                    System.Runtime.InteropServices.Marshal.PtrToStringUTF8(buffer + i * Size + TypeName) ?? ""));
         }
         finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer); }
         return result;

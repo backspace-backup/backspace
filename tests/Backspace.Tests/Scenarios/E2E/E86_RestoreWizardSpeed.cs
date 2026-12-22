@@ -39,7 +39,7 @@ public sealed class E86_RestoreWizardSpeed : BackupE2EBase
             ctx.Skip("Opt-in benchmark: set BACKSPACE_RESTORE_BENCHMARK=1");
         var fileCount = int.TryParse(Environment.GetEnvironmentVariable("BACKSPACE_RESTORE_BENCHMARK_FILES"), out var f) ? f : 20_000;
         var revisionCount = int.TryParse(Environment.GetEnvironmentVariable("BACKSPACE_RESTORE_BENCHMARK_REVISIONS"), out var r) ? r : 40;
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(40));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(40));
         var ct = deadline.Token;
         var timings = new List<string>();
         void Note(string step, TimeSpan took)

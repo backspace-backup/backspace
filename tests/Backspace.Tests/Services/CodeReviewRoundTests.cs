@@ -100,6 +100,19 @@ public sealed class CodeReviewRoundTests
         backup.Targets.Add(new BackupTarget { DestinationId = "d2" });
         Assert.True(RestorableRuns.Any(backup, new[] { before, erase }));
         Assert.False(RestorableRuns.Any(backup, new[] { before, erase, Erase("d2") }));
+        // The erased destination removed and another added (U438): the runs
+        // stored on the first stand for no copy any more; one that also
+        // reached the second does.
+        CellOutcome Cell(string destination, BackupRunStatus status = BackupRunStatus.Success) => new() { DestinationId = destination, Status = status };
+        backup.Targets.Clear();
+        backup.Targets.Add(new BackupTarget { DestinationId = "d3" });
+        before.Cells.Add(Cell("d1"));
+        Assert.True(RestorableRuns.Any(backup, new[] { before }));
+        Assert.False(RestorableRuns.Any(backup, new[] { before, erase }));
+        before.Cells.Add(Cell("d3", BackupRunStatus.Failed));
+        Assert.False(RestorableRuns.Any(backup, new[] { before, erase }));
+        before.Cells.Add(Cell("d3"));
+        Assert.True(RestorableRuns.Any(backup, new[] { before, erase }));
         // Another backup's runs are untouched by this one's erase.
         var other = new Backup { Name = "other" };
         Assert.True(RestorableRuns.Any(other, new[] { Run(other.Id, other.Name, now.AddDays(-2)), erase }));

@@ -29,7 +29,7 @@ public sealed class E73_UnfinishedPasswordChange : BackupE2EBase
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(6));
         var ct = deadline.Token;
         var source = ctx.MakeSource("docs", seed: 73, targetBytes: 100_000);
         var oldPassword = "old-" + Guid.NewGuid().ToString("N");

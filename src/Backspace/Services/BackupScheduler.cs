@@ -251,9 +251,6 @@ internal static class BackupTiming
 
 internal static class SchedulePlanner
 {
-    /// <summary>With catch-up off, a run this late counts as missed.</summary>
-    internal static readonly TimeSpan MissedGrace = TimeSpan.FromMinutes(10);
-
     internal static DateTime? NextAfter(BackupSchedule schedule, DateTime utc)
         => schedule.ComputeNextFire(utc.ToLocalTime())?.ToUniversalTime();
 

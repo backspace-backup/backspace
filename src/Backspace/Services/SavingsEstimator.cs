@@ -103,7 +103,7 @@ public sealed class SavingsEstimator
             if (string.IsNullOrWhiteSpace(src) || !Directory.Exists(src)) continue;
             var root = TreeWalk.Root(src);
             // Per folder: excluded by today's rules, then by each variant.
-            var states = new System.Collections.Concurrent.ConcurrentDictionary<string, bool[]>(StringComparer.OrdinalIgnoreCase);
+            var states = new System.Collections.Concurrent.ConcurrentDictionary<string, bool[]>(DownloadsRelocation.PathComparer);
             var none = new bool[changes.Count + 1];
             var finished = await Task.Run(() => TreeWalk.Walk(root, (entry, _) =>
             {

@@ -220,7 +220,6 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(DisplayText));
     }
 
-    internal void RefreshDisplay() => SyncDisplay();
     private ConsoleLine? _firstShown;
 
     /// <summary>Makes <paramref name="target"/> equal <paramref name="next"/>
@@ -1545,17 +1544,6 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     {
         if (header is not null) await CopyLinesAsync(SectionLines(header));
     }
-
-    /// <summary>Copy the live tail to the clipboard. No-op if the tail
-    /// is empty or the clipboard is unavailable (headless test runs).</summary>
-    [RelayCommand]
-    private async System.Threading.Tasks.Task CopyLive() =>
-        await CopyToClipboardAsync(LiveTail);
-
-    /// <summary>Copy the selected run's full log text to the clipboard.</summary>
-    [RelayCommand]
-    private async System.Threading.Tasks.Task CopySelectedRun() =>
-        await CopyToClipboardAsync(LogText);
 
     /// <summary>Test seam: receives copied text instead of the clipboard.</summary>
     internal static Action<string>? ClipboardOverride { get; set; }

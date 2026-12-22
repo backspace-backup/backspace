@@ -50,6 +50,7 @@ internal static class DownloadsRelocation
     /// <summary>Paths compare as the system does: Linux tells upper and lower
     /// case apart, Windows and macOS (by default) do not.</summary>
     internal static StringComparison PathComparison => OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+    internal static StringComparer PathComparer { get; } = StringComparer.FromComparison(PathComparison);
 
     /// <summary>The account's Downloads folder, or null when the system names none.</summary>
     internal static string? Downloads()

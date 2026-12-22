@@ -45,6 +45,45 @@ public class BackupEditorHealthcheckTests
         Assert.True(vm.HasAnyError);
     }
 
+    /// <summary>U438: midnight was taken for "no time set": a backup or cleanup
+    /// at 00:00 showed 20:00 or 03:00 when its settings were opened, and saving
+    /// anything there moved it.</summary>
+    [Fact]
+    public void A_backup_and_a_cleanup_at_midnight_stay_at_midnight()
+    {
+        ResetConfig();
+        var destination = new Destination { Kind = DestinationKind.LocalFolder, PathOrSubpath = @"C:\dest", Name = "L" };
+        ServiceLocator.Config.Update(c => c.Destinations.Add(destination));
+        var backup = new Backup
+        {
+            Name = "At midnight", SourcePaths = { @"C:\src" }, UseVss = false, VssDisabledAcknowledged = true,
+            Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = System.TimeSpan.Zero },
+            PruneSchedule = new BackupSchedule { Frequency = ScheduleFrequency.Weekly, TimeOfDay = System.TimeSpan.Zero },
+            Targets = { new BackupTarget { DestinationId = destination.Id, StorageName = "default" } },
+        };
+        using var vm = new BackupEditorViewModel(backup, isNew: false);
+        Assert.Equal(System.TimeSpan.Zero, vm.TimeOfDay);
+        Assert.Equal(System.TimeSpan.Zero, vm.PruneTimeOfDay);
+        var saved = vm.Save();
+        Assert.NotNull(saved);
+        Assert.Equal(System.TimeSpan.Zero, saved.Schedule.TimeOfDay);
+        Assert.Equal(System.TimeSpan.Zero, saved.PruneSchedule!.TimeOfDay);
+    }
+
+    /// <summary>U438: on Linux, Photos and photos are two folders. Saving a
+    /// backup of both kept only the first.</summary>
+    [Fact]
+    public void Two_sources_differing_only_by_case_are_two_on_Linux_and_one_elsewhere()
+    {
+        ResetConfig();
+        using var vm = NewVmWithRequiredsFilled();
+        vm.Name = "Case";
+        vm.SourcePaths.Clear();
+        vm.SourcePaths.Add("/home/bob/Photos");
+        vm.SourcePaths.Add("/home/bob/photos");
+        Assert.Equal(System.OperatingSystem.IsLinux() ? 2 : 1, vm.Save()!.SourcePaths.Count);
+    }
+
     private static BackupEditorViewModel NewVmWithRequiredsFilled()
     {
         var vm = new BackupEditorViewModel(new Backup(), isNew: true);

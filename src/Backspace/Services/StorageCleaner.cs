@@ -277,11 +277,12 @@ public sealed class StorageCleaner
         try
         {
             var report = new CleanupReport(destination.Name);
+            (Backup Backup, string Storage)[] owners = [];
             try
             {
                 // Capture the configured ownership before the UI detaches this
                 // destination. Never guess ownership from folder names or labels.
-                var owners = _config.Current.Backups
+                owners = _config.Current.Backups
                     .SelectMany(b => b.Targets.Where(t => t.DestinationId == destination.Id)
                         .Select(t => (Backup: b, Storage: t.StorageName)))
                     .Concat((PendingRemovalsFor?.Invoke(destination.Id) ?? []).Select(p => (p.Backup, Storage: p.StorageName)))
@@ -314,6 +315,13 @@ public sealed class StorageCleaner
                 summary: $"Deleted destination «{destination.Name}»: "
                         + $"{report.DeletedSnapshotIds.Count} snapshot id(s) removed"
                         + (report.Errors.Count > 0 ? $", {report.Errors.Count} error(s)" : ""));
+            // In each backup's own history too: its runs stored here no longer
+            // stand for a copy anywhere (RestorableRuns.SinceErase, U438).
+            if (report.Errors.Count == 0)
+                foreach (var (owner, storage) in owners.Where(o => _config.Current.Backups.Any(b => b.Id == o.Backup.Id)))
+                    PublishRunRecord(owner.Name, owner.Id, session, report,
+                        summary: $"Erased «{owner.Name}» from «{destination.Name}», which was removed",
+                        erasedDestinationId: destination.Id, erasedStorageName: storage);
             return report;
         }
         finally
@@ -387,11 +395,7 @@ public sealed class StorageCleaner
         // taken out of it and an earlier computer's (U367).
         progress?.Report($"Checking stored snapshots for «{backup.Name}»…");
         IReadOnlyList<string> folders = backup.SourcePaths.Distinct().ToList();
-        if (folders.Count > 0)
-        {
-            await _engine.EnsureInitializedAsync(backup, folders[0], destination, storageName, ct);
-            folders = await _engine.FoldersWithBackupsAsync(backup, destination, storageName, ct);
-        }
+        if (folders.Count > 0) folders = await _engine.FoldersWithBackupsAsync(backup, destination, storageName, ct);
         // Read now, not a listing kept for Restore a few seconds ago (U426);
         // one serves every source of the backup.
         _engine.ForgetListings();

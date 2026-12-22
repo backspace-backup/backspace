@@ -34,12 +34,12 @@ public sealed class E78_NamesWindowsRewrites(ITestOutputHelper output) : BackupE
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(8));
         var ct = deadline.Token;
         var windows = OperatingSystem.IsWindows();
         var source = Path.Combine(ctx.SourcesDir, "Documents");
-        var files = new (string Relative, string Text)[]
-        {
+        (string Relative, string Text)[] files =
+        [
             ("scripts/nul", "written by a script's > nul"),
             ("scripts/run.cmd", "@echo off"),
             ("letters/invoice.txt", "Total: 1200 EUR"),
@@ -51,7 +51,15 @@ public sealed class E78_NamesWindowsRewrites(ITestOutputHelper output) : BackupE
             ("aux.txt", "a file named aux.txt"),
             (".../inside.txt", "in a folder named ..."),
             ("folder./a.txt", "in a folder whose name ends with a dot"),
-        };
+            // On macOS and Linux a backslash is part of a name too: systemd
+            // writes such names (U438).
+            .. windows ? Array.Empty<(string, string)>() :
+            [
+                ("units/dev-disk-by\\x2duuid.swap", "a unit systemd named"),
+                ("odd\\folder/inside.txt", "in a folder with a backslash in its name"),
+                ("notes\\a.txt", "not in the folder notes"),
+            ],
+        ];
         var stamp = DateTime.UtcNow.AddDays(-2);
         foreach (var (relative, text) in files)
         {

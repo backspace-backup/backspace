@@ -50,6 +50,10 @@ internal static class TestSetup
         // after 30 s, 2 and 10 minutes (U414, U416); in tests, at once.
         ResticEngine.BriefErrorRetryDelays = [TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)];
 
+        // The folder list waits a quarter of a second for a folder, then fills
+        // it later (U438); tests read it at once, on slow machines too.
+        Backspace.ViewModels.FileSystemNode.AnswerTime = TimeSpan.FromSeconds(60);
+
         // Make window.Close() actually CLOSE in tests. The defaults
         // (ShowTrayIcon + MinimizeToTrayOnClose both true) route
         // MainWindow.Close() into the hide-to-tray branch, which

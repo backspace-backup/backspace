@@ -52,7 +52,6 @@ public class StorageCleanerEraseReRunTests
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             if (method!.Name.StartsWith("add_") || method.Name.StartsWith("remove_")) return null;
-            if (method.Name == "EnsureInitializedAsync") return Task.CompletedTask;
             if (method.Name == "ForgetListings") return null;
             if (method.Name == "FoldersWithBackupsAsync")
             {

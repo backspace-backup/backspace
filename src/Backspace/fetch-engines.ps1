@@ -40,6 +40,20 @@ function Ensure-Dir([string] $path) {
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
 }
 
+# The reviewed SHA-256 of every archive a build may use is in
+# fetch-manifest.json. An archive with another one, or without an entry,
+# stops the build: what a release embeds, and checks its engines against
+# afterwards, comes from here (U438).
+function Assert-PinnedArchive([string] $Key, [string] $ArchivePath) {
+    $hash = (Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    Write-Host "[fetch-engines]   sha256 = $hash"
+    $manifest = Get-Content (Join-Path $PSScriptRoot 'fetch-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $expected = $manifest.PSObject.Properties[$Key]
+    if (-not $expected) { throw "fetch-manifest.json has no SHA-256 for $Key. Compare the one above with the publisher's own list, then add it." }
+    if ($expected.Value -ne $hash) { throw "The SHA-256 of $Key is $hash, not the reviewed $($expected.Value) in fetch-manifest.json. Refusing to use it." }
+    Write-Host "[fetch-engines]   matches fetch-manifest.json"
+}
+
 function Fetch-FromGitHubRelease {
     param(
         [string] $RepoSlug,         # e.g. 'restic/restic'
@@ -72,44 +86,14 @@ function Fetch-FromGitHubRelease {
             # github.com answered 504 to anonymous downloads of this
             # repository's release files on 8 November 2026 while the API
             # served them: fetch the same asset through the API (U163).
-            # The hash checks below still apply.
+            # The check below applies to it too.
             Write-Host "[fetch-engines] Download from github.com failed ($($_.Exception.Message)); trying the GitHub API"
             $assetHeaders = $apiHeaders.Clone()
             $assetHeaders['Accept'] = 'application/octet-stream'
             Invoke-WebRequest -Uri $asset.url -OutFile $archivePath -Headers $assetHeaders -TimeoutSec 600 -UseBasicParsing
         }
 
-        # Supply-chain check: stamp the downloaded archive's SHA-256
-        # to the build log AND compare it against a pinned manifest
-        # if one is present at fetch-manifest.json next to the
-        # script. The manifest binds <repoSlug>+<assetName> to an
-        # expected SHA-256; mismatch throws so a tampered or
-        # unexpectedly-replaced upstream asset doesn't ship silently.
-        # A missing manifest (or a missing entry inside it) logs a
-        # warning but doesn't block — the bootstrap path for a brand
-        # new dev is "no manifest yet; record the hash you got".
-        $hash = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash
-        Write-Host ("[fetch-engines]   sha256 = {0}" -f $hash)
-        $manifestPath = Join-Path $PSScriptRoot 'fetch-manifest.json'
-        if (Test-Path $manifestPath) {
-            try {
-                $manifest = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-                $expected = $manifest.PSObject.Properties[$RepoSlug + '/' + $asset.name]
-                if ($expected) {
-                    if ($expected.Value -ne $hash) {
-                        throw ("Supply-chain integrity failure: $RepoSlug/$($asset.name) hash $hash does not match the pinned value $($expected.Value) in fetch-manifest.json. Refusing to use.")
-                    }
-                    Write-Host "[fetch-engines]   sha256 matches pinned manifest entry"
-                } else {
-                    Write-Host "[fetch-engines]   WARN: no manifest entry for $RepoSlug/$($asset.name); add the hash above to fetch-manifest.json to pin"
-                }
-            } catch {
-                # A mismatch or malformed manifest must not become a warning.
-                throw
-            }
-        } else {
-            Write-Host "[fetch-engines]   note: no fetch-manifest.json present; copy the sha256 above into one to enable pinning"
-        }
+        Assert-PinnedArchive -Key "$RepoSlug/$($asset.name)" -ArchivePath $archivePath
 
         # Extract — handle .zip natively; .tar.gz / .bz2 not expected on Windows hosts.
         if ($asset.name -like '*.zip') {
@@ -143,6 +127,7 @@ function Fetch-Rclone {
     try {
         $archivePath = Join-Path $tmpDir 'rclone.zip'
         Invoke-WebRequest -Uri $url -OutFile $archivePath -Headers $headers -TimeoutSec 600 -UseBasicParsing
+        Assert-PinnedArchive -Key "rclone/rclone/rclone-$version-windows-$rcloneArch.zip" -ArchivePath $archivePath
         Expand-Archive -Path $archivePath -DestinationPath $tmpDir -Force
 
         $inner = Get-ChildItem -Path $tmpDir -Recurse -Filter 'rclone.exe' | Select-Object -First 1

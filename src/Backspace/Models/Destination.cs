@@ -153,14 +153,15 @@ public sealed class Destination
     /// Passport)" when any letter will do, "M:\Backup\… (My Passport)" with a
     /// letter set. The saved path keeps the letter the drive had when it was
     /// picked; it is not shown unless the destination asks for that letter.
-    /// Other destinations: their path.</summary>
+    /// Other destinations, and drives on macOS and Linux, whose path names
+    /// the drive: their path.</summary>
     [JsonIgnore]
     public string ShownLocation
     {
         get
         {
             var path = PathOrSubpath ?? "";
-            if (Kind != DestinationKind.ExternalDrive) return path;
+            if (Kind != DestinationKind.ExternalDrive || path.StartsWith('/')) return path;
             var letter = (ExpectedDriveLetter ?? "").Trim().TrimEnd('\\', '/').TrimEnd(':');
             var root = letter.Length == 1 && char.IsAsciiLetter(letter[0]) ? char.ToUpperInvariant(letter[0]) + ":\\" : "\\";
             var folder = path.Length >= 2 && path[1] == ':' ? path[2..] : path;

@@ -229,9 +229,6 @@ internal sealed class BackgroundServiceActivity : IDisposable
     /// <summary>Tests: start the loop.</summary>
     internal void StartPolling() => _ = PollAsync();
 
-    /// <summary>Pokes counted so far (tests).</summary>
-    internal static long Pokes => Interlocked.Read(ref _pokes);
-
     private FileSystemWatcher? _signal;
 
     /// <summary>Wakes the monitor when the service writes <paramref name="fileName"/>

@@ -14,8 +14,6 @@ namespace Backspace.Services;
 /// </summary>
 public static class KeepPolicyHumanizer
 {
-    public static readonly string Example = "e.g. 0:365 30:90 7:30 1:7";
-
     public static KeepPolicyDescription Describe(string? policy)
     {
         var parsed = KeepPolicyRules.Parse(policy);

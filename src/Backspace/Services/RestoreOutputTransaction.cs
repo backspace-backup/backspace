@@ -27,7 +27,6 @@ internal sealed class RestoreOutputTransaction
     /// and one check of all those above it is enough for them (U438).</summary>
     private string? _folder;
     private bool _finished;
-    internal bool HasOutput => _entries.Any(e => e.Published);
 
     internal void CreateDirectory(string path)
     {

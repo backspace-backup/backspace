@@ -31,6 +31,8 @@
           <ItemsControl.Styles>
             <Style Selector="Border.history-row:pointerover"><Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.BorderEmphasized}"/></Style>
           </ItemsControl.Styles>
+          <!-- Only the rows in sight are built: an hourly backup has thousands (U438). -->
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:BackupHistoryRow">
               <Border Classes="surface history-row" Padding="18" Margin="0,0,8,12">

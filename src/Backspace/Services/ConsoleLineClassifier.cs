@@ -149,10 +149,16 @@ internal static class ConsoleLineClassifier
         @"(?<![\w\\])(?:[A-Za-z]:\\|\\\\[^\\\s:""]+\\)[^""«»\t·|<>*?:\r\n]*",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    // One on macOS or Linux: from the root, not the slash of "files/folders",
+    // "12 / 40" or an address.
+    private static readonly Regex UnixPath = new(
+        @"(?<![\w/.:~%-])/(?=[^\s/])[^""«»\t·|<>*?:\r\n]*",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     /// <summary>The parts of a line drawn apart: its <c>[tag]</c> (quieter),
     /// a progress line's percentage and file paths (brighter). Warnings and
     /// errors keep one colour, so their paths are not set apart.</summary>
-    internal static IReadOnlyList<Span> Spans(string text, ConsoleLineKind kind)
+    internal static IReadOnlyList<Span> Spans(string text, ConsoleLineKind kind, bool? unix = null)
     {
         var spans = new List<Span>(3);
         if (kind is ConsoleLineKind.Section or ConsoleLineKind.Blank or ConsoleLineKind.Notice) return spans;
@@ -166,7 +172,7 @@ internal static class ConsoleLineClassifier
             or ConsoleLineKind.Detail or ConsoleLineKind.Progress)
         {
             var from = tag.Success ? tag.Length : 0;
-            foreach (Match m in WindowsPath.Matches(text, from))
+            foreach (Match m in (unix ?? System.IO.Path.DirectorySeparatorChar == '/' ? UnixPath : WindowsPath).Matches(text, from))
             {
                 var length = m.Value.TrimEnd(' ', '.', ',', ';', ')').Length;
                 if (length > 3) spans.Add(new Span(m.Index, length, SpanKind.Path));

@@ -38,7 +38,7 @@ internal static class RunChanges
     /// ("[file] New · C:a.mp4 · 12 MB uploaded", Verbose, U298), by path with "/".</summary>
     internal static Dictionary<string, string> UploadedByFile(string? logPath)
     {
-        var uploaded = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var uploaded = new Dictionary<string, string>(DownloadsRelocation.PathComparer);
         if (string.IsNullOrWhiteSpace(logPath) || !File.Exists(logPath)) return uploaded;
         try
         {
@@ -51,7 +51,7 @@ internal static class RunChanges
                 var first = line.IndexOf(" · ", StringComparison.Ordinal);
                 var last = line.LastIndexOf(" · ", StringComparison.Ordinal);
                 if (first < 0 || last <= first) continue;
-                uploaded[line[(first + 3)..last].Replace('\\', '/')] = line[(last + 3)..^" uploaded".Length];
+                uploaded[SnapshotPaths.FullWithSlashes(line[(first + 3)..last])] = line[(last + 3)..^" uploaded".Length];
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -224,28 +224,34 @@ internal static class Treemap
         var scale = area.W * area.H / total;
         var queue = sorted.Select(i => (i.Item, Area: i.Weight * scale)).ToList();
         var rect = area;
+        // From the largest to the smallest, so a row's largest is its first and
+        // its smallest its last: a folder of 100,000 new files is laid out
+        // without adding up a row again for each of them (U438).
         var row = new List<(T Item, double Area)>();
+        var rowSum = 0.0;
         var at = 0;
         while (at < queue.Count)
         {
             var side = Math.Min(rect.W, rect.H);
             var next = queue[at];
-            if (row.Count == 0 || Worst(row.Append(next), side) <= Worst(row, side)) { row.Add(next); at++; continue; }
+            if (row.Count == 0 || Worst(rowSum + next.Area, row[0].Area, next.Area, side) <= Worst(rowSum, row[0].Area, row[^1].Area, side))
+            {
+                row.Add(next);
+                rowSum += next.Area;
+                at++;
+                continue;
+            }
             rect = Place(row, rect, result);
             row.Clear();
+            rowSum = 0;
         }
         if (row.Count > 0) Place(row, rect, result);
         return result;
     }
 
-    private static double Worst<T>(IEnumerable<(T Item, double Area)> row, double side) => WorstOf(row.Select(r => r.Area).ToList(), side);
-
-    private static double WorstOf(List<double> areas, double side)
+    private static double Worst(double sum, double max, double min, double side)
     {
-        var sum = areas.Sum();
         if (sum <= 0 || side <= 0) return double.MaxValue;
-        var max = areas.Max();
-        var min = areas.Min();
         var s2 = side * side;
         return Math.Max(s2 * max / (sum * sum), sum * sum / (s2 * min));
     }

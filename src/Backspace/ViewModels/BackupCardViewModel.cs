@@ -841,7 +841,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             && SourcesMatch(Sources, b.SourcePaths);
         if (!sourcesUnchanged)
         {
-            var existing = Sources.ToDictionary(s => s.Path, StringComparer.OrdinalIgnoreCase);
+            // Two sources can differ only by case on Linux: two rows.
+            var existing = new Dictionary<string, SourceLine>(DownloadsRelocation.PathComparer);
+            foreach (var s in Sources) existing.TryAdd(s.Path, s);
             Sources.Clear();
             foreach (var p in b.SourcePaths)
             {
@@ -1637,7 +1639,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             WholeDetail = Sources.Count < 2 ? "" : progress?.Whole ?? "";
             foreach (var source in Sources)
             {
-                var match = progress?.Sources.FirstOrDefault(s => string.Equals(s.Path, source.Path, StringComparison.OrdinalIgnoreCase));
+                var match = progress?.Sources.FirstOrDefault(s => string.Equals(s.Path, source.Path, DownloadsRelocation.PathComparison));
                 source.PercentComplete = match?.Percent ?? 0; source.IsRunning = match?.Running ?? false; source.Detail = match?.Detail ?? "";
                 source.ShowCounted(source.Detail);
             }
@@ -1990,7 +1992,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         IReadOnlyList<string> desired)
     {
         for (int i = 0; i < existing.Count; i++)
-            if (!string.Equals(existing[i].Path, desired[i], StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(existing[i].Path, desired[i], DownloadsRelocation.PathComparison))
                 return false;
         return true;
     }

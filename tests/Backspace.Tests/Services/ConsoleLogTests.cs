@@ -352,14 +352,20 @@ public sealed class ConsoleLogTests
         Assert.Contains(spans, s => s.Kind == ConsoleLineClassifier.SpanKind.Percent && progress.Substring(s.Start, s.Length) == "12.3%");
 
         var file = "[file] added: C:\\Users\\sam\\My Documents\\Tax return 2025.pdf";
-        var path = Assert.Single(ConsoleLineClassifier.Spans(file, ConsoleLineKind.File), s => s.Kind == ConsoleLineClassifier.SpanKind.Path);
+        var path = Assert.Single(ConsoleLineClassifier.Spans(file, ConsoleLineKind.File, unix: false), s => s.Kind == ConsoleLineClassifier.SpanKind.Path);
         Assert.Equal("C:\\Users\\sam\\My Documents\\Tax return 2025.pdf", file.Substring(path.Start, path.Length));
 
         // A path ends where no Windows name can continue (":" after the drive).
         var setup = "[setup] Reading C:\\Users\\sam\\calls.xml: unsupported, then \\\\nas\\share\\photos.";
-        var paths = ConsoleLineClassifier.Spans(setup, ConsoleLineKind.Setup).Where(s => s.Kind == ConsoleLineClassifier.SpanKind.Path)
+        var paths = ConsoleLineClassifier.Spans(setup, ConsoleLineKind.Setup, unix: false).Where(s => s.Kind == ConsoleLineClassifier.SpanKind.Path)
             .Select(s => setup.Substring(s.Start, s.Length)).ToList();
         Assert.Equal(new[] { "C:\\Users\\sam\\calls.xml", "\\\\nas\\share\\photos" }, paths);
+
+        // On macOS and Linux a path starts at the root (U438).
+        var unix = "[setup] Reading /home/sam/My Documents/calls.xml: 12/40 files or folders, 3 / 5 done, see https://example.org/a (/Volumes/NAS/photos).";
+        paths = ConsoleLineClassifier.Spans(unix, ConsoleLineKind.Setup, unix: true).Where(s => s.Kind == ConsoleLineClassifier.SpanKind.Path)
+            .Select(s => unix.Substring(s.Start, s.Length)).ToList();
+        Assert.Equal(new[] { "/home/sam/My Documents/calls.xml", "/Volumes/NAS/photos" }, paths);
 
         // A record's time and level are quiet with the tag.
         var record = "[tasklog] 20:05:02.000Z\terror\tbackup for plan \"p\"\ttask failed";

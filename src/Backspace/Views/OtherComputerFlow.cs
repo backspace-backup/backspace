@@ -20,9 +20,14 @@ internal static class OtherComputerFlow
 
     internal static async Task<Outcome> AskAsync(Window owner, bool atStart)
     {
-        var other = atStart ? ComputerClaim.ClaimIfUnclaimed() : ComputerClaim.OtherComputer();
+        // Away from the window's thread: it looks whether each source is on this
+        // computer, and one on a share that is away takes a while to answer (U438).
+        var (other, moves) = await Task.Run(() =>
+        {
+            var found = atStart ? ComputerClaim.ClaimIfUnclaimed() : ComputerClaim.OtherComputer();
+            return (found, found is null ? [] : SourceRemap.Suggest(ServiceLocator.Config.Current, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        });
         if (other is null) return Outcome.NotAsked;
-        var moves = SourceRemap.Suggest(ServiceLocator.Config.Current, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var window = new OtherComputerWindow(other, moves, ServiceLocator.Config.Current);
         if (await window.AskAsync(owner) != OtherComputerWindow.Choice.TakeOver)
         {

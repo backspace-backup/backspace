@@ -16,6 +16,22 @@ namespace Backspace.Tests.Services;
 /// (C:\Users\sam\...), was refused as an "Unsafe snapshot path".</summary>
 public sealed class RestorePermissionsTests
 {
+    /// <summary>U438: --restore without --snapshot took the first destination's
+    /// latest, days old when that drive had been away, though another had
+    /// yesterday's.</summary>
+    [Fact]
+    public void The_command_line_restores_the_newest_snapshot_of_all_destinations()
+    {
+        var at = new DateTime(2026, 12, 20, 20, 0, 0, DateTimeKind.Utc);
+        var (drive, cloud) = (new Destination { Name = "Drive" }, new Destination { Name = "Cloud" });
+        Assert.Same(cloud, AgentCommands.NewestOf([(drive, "a", new RevisionSummary(3, at.AddDays(-9), 0, 0)), (cloud, "b", new RevisionSummary(12, at, 0, 0))]).Destination);
+        // One run's snapshots, minutes apart: the destination listed first.
+        var same = AgentCommands.NewestOf([(drive, "a", new RevisionSummary(13, at.AddMinutes(-20), 0, 0)), (cloud, "b", new RevisionSummary(12, at, 0, 0))]);
+        Assert.Same(drive, same.Destination);
+        Assert.Equal(13, same.Revision.Number);
+        Assert.Null(AgentCommands.NewestOf([]).Destination);
+    }
+
     private static readonly string Source = OperatingSystem.IsWindows() ? @"C:\" : "/";
 
     private static RestoreRequest Request(params string[] paths) => AgentCommands.RestoreRequestFor(
@@ -62,7 +78,9 @@ public sealed class RestorePermissionsTests
         }
         // Relative to the source, as before, with either slash.
         Assert.Equal("letters/to-the-bank.txt", AgentCommands.PathInSource("letters/to-the-bank.txt", Source));
-        Assert.Equal("letters/to-the-bank.txt", AgentCommands.PathInSource("/letters\\to-the-bank.txt/", Source));
+        // Elsewhere a backslash is part of a name.
+        Assert.Equal(OperatingSystem.IsWindows() ? "letters/to-the-bank.txt" : "letters\\to-the-bank.txt",
+            AgentCommands.PathInSource("/letters\\to-the-bank.txt/", Source));
     }
 
     [Fact]

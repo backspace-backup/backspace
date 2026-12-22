@@ -358,9 +358,12 @@ saved yet, no folders, a missing destination) or settings it can't read fail
 the run with the reason (`ServiceCommandLineRun.Refusal`), never a run in
 the window. Network shares run in the service: before the run the worker
 connects to the share's network path with the destination's saved user name
-and password (`ServiceNetworkShares`, WNetAddConnection2) and disconnects
-after. A share saved as a drive letter or without them fails the run saying
-what to enter; with the service set up, the destination editor requires
+and password (`ServiceNetworkShares`, WNetAddConnection2). Windows keeps one
+connection per share for all of the service's workers, so each run says it uses
+a share (a named event) and only the last one disconnects it. A share that is
+off waits like an unplugged drive; one saved as a drive letter, without a
+password or with a refused one fails only its own destination
+(`BackupOrchestrator.ShareProblem`), saying what to enter. With the service set up, the destination editor requires
 them, Run now opens the destination when they are missing
 (`DestinationReadiness` with `serviceRuns`), and Settings → Administrator
 access names such shares (`NetworkSharePath.ServiceSignInNotice`).
@@ -931,7 +934,7 @@ service (administrator access), the sign-in start entry, and the WinFsp driver.
 - `<exe-dir>/Backspace.config/vault.bin` — the saved credentials (storage passwords, cloud sign-ins, API keys), one file for the app and the background service. See "Saved passwords (the vault)" below.
 - `<exe-dir>/Backspace.config/pending-removals.json` — removed backups whose stored copies are still to be erased; absent when nothing is waiting
 - `<exe-dir>/Backspace.config/maintenance.json` (and the service's `Backspace.config/service/maintenance.json`) — Backspace's own maintenance records (`MaintenanceRecords`, U175): each repository's last full prune, each plan's last backup start and finish and the snapshot it made (the next backup's parent once restic confirms it). See "Backups run restic directly".
-- `%LOCALAPPDATA%/Backspace/engine/<16 hex of SHA-256 of the upper-case configuration folder>/` — this computer's engine working files (`EngineWorkPaths`): `rclone-remotes/` (one generated remote per cloud destination, with its token), `rclone.conf`, `filters/<plan id>.txt` (each plan's exclude file: the backup's Filters text, written unchanged before every use of the plan, U151), repositories.json (the repositories this computer has opened or created for a backup, so the next backup skips `restic cat config`, U175), `mount-cache/<backup id>/` (the mounted drive's copies of files read so far), `verify/` (a test restore's temporary recovered files, U217: never in the synced folder, where Dropbox locked them) and, for the background service, `scratch/`. Never in the synced folder; rebuilt from the settings and the vault when missing. The service's folder is named after `Backspace.config\service`. `BACKSPACE_MACHINE_ROOT` overrides `%LOCALAPPDATA%\Backspace` (tests; the service sets it to the owner's folder); a test configuration outside an executable's folder without it uses `<config>\engine`.
+- `%LOCALAPPDATA%/Backspace/engine/<16 hex of SHA-256 of the upper-case configuration folder>/` — this computer's engine working files (`EngineWorkPaths`): `rclone-remotes/` (one generated remote per cloud destination, with its token), `rclone.conf`, `filters/<plan id>.txt` (each plan's exclude file: the backup's Filters text, written unchanged before every use of the plan, U151), repositories.json (the repositories this computer has opened or created for a backup, so the next backup skips `restic cat config`, U175), `mount-cache/<mount>/` (a mounted backup's copies of the files opened in it, no longer encrypted: removed when the mount ends, or at the next start, `MountCache`, U438), `verify/` (a test restore's temporary recovered files, U217: never in the synced folder, where Dropbox locked them) and, for the background service, `scratch/`. Never in the synced folder; rebuilt from the settings and the vault when missing. The service's folder is named after `Backspace.config\service`. `BACKSPACE_MACHINE_ROOT` overrides `%LOCALAPPDATA%\Backspace` (tests; the service sets it to the owner's folder); a test configuration outside an executable's folder without it uses `<config>\engine`.
 - `%LOCALAPPDATA%/Backspace/engine/<16 hex>/test-restores/` — saved test-restore plans, their file lists and batch results, and each backup's sample history (`history-<hash>.json`), in this computer's engine folder since U425 (earlier versions kept them in `Backspace.config/test-restores/`, moved here when first needed; lost, a check in progress starts again and the sample rotation starts over). A finished check's record and its lists are removed a week after it ended (`TestRestoreService.PruneFinishedJournals`, U390), lists left without their record likewise: its result stays in Activity. The sample history forgets a file no longer in the latest revision at each check that listed every destination of the backup.
 - `<exe-dir>/Backspace.config/updates/` — updates being prepared or installed (`WindowsUpdateRuntime`): a downloaded update keeps only its staged program, and after an update only the one that installed this version stays, with the previous program for "Recover Backspace" (once: the copy recovery runs from is made again from it when needed). Downloads for this version or an older one, older finished updates and empty folders a day old are removed as the window opens and after each update (`TidyUpdates`, U389).
 - `<exe-dir>/Backspace.config/logs/app/` — Serilog daily-rolling Backspace logs
@@ -1513,7 +1516,9 @@ only those files has no vault, and the first save asks for a password.
    the drive's or share's root, or beside the repository folder when that
    root is read-only (`.backspace.<backup id>.accepted` / `.declined`),
    lets a run proceed without a repository. For shares it runs after the
-   reachability gate, so an offline share is reported as offline. The orchestrator fails the cell otherwise, so alerts fire ("Waiting for
+   reachability gate, so an offline share is reported as offline; on macOS and
+   Linux that includes a share that isn't mounted, whose folder is on the
+   computer's own disk (`UnixDrives.ShareNotMounted`, U438). The orchestrator fails the cell otherwise, so alerts fire ("Waiting for
    you"); `DriveConfirmation` asks in the app before Run now. The
    accepted marker is removed after the first successful backup by
    `ExactPathDelete`, through a handle opened without following a link and
@@ -1668,6 +1673,11 @@ only those files has no vault, and the first save asks for a password.
   can bring an unticked folder back. Reopened, the list reads the block back
   (`PickerPresets`: sources ticked, partly when something inside is left out;
   unshown left-out folders are kept unless a box above them was clicked).
+  The window never waits for a disk (U438): drives and folders are read on
+  other threads; one that takes longer than `FileSystemNode.AnswerTime` shows
+  Loading and is filled when it answers, and saving meanwhile keeps what the
+  list was opened with. On macOS and Linux, mounts of the system itself are
+  left out (`HoldsFiles`).
   Removing a source, and saving, drop rules outside every source
   (`Prune`). The boxes are two-state on click (`IsThreeState=False`); the
   dash is display only.
@@ -1712,7 +1722,8 @@ snapshot's size.
 - **Windows caching.** File, folder, volume and security information never
   expire (`uint.MaxValue`), and the file contents Windows cached stay valid.
   Directory listings resume after a marker by binary search.
-- **Files.** The first read downloads that file alone into the mount's cache;
+- **Files.** The first read downloads that file alone into the mount's cache
+  (`MountCache`), which goes with the mount;
   files nobody opened are never fetched (the owner, 7 November 2026), and a
   whole snapshot is never restored because files were opened. The download
   is progressive (U167): `restic dump` streams the file

@@ -34,7 +34,7 @@ public sealed class E76_RestoreCheckProblemList(ITestOutputHelper output) : Back
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(6));
         var source = ctx.MakeSource("documents", 7601, 200_000);
         string Put(string name, string text)
         {

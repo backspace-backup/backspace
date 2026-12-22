@@ -116,6 +116,7 @@ public sealed class EmailDetailsTests
     [InlineData(@"C:\c.txt", 3, @"C:\")]
     [InlineData("/home/me/a/b/c.txt", 2, "/home")]
     [InlineData("/c.txt", 4, "/")]
+    [InlineData(@"/home/me/a\b.txt", 3, "/home/me")] // a backslash is part of a name there (U438)
     [InlineData(@"\\nas\share\photos\2026\x.jpg", 2, @"\\nas\share\photos")]
     public void Files_are_counted_in_their_folder_on_every_system(string path, int depth, string folder)
         => Assert.Equal(folder, ProblemDigest.Folder(path, depth));

@@ -80,6 +80,55 @@ public sealed class OrchestratorNetworkDestinationsTests
         Assert.True(BackupOrchestrator.OnlyNetworkWaits(record));
     }
 
+    /// <summary>U438: in the background service a NAS that was off, or that
+    /// refused the saved password, failed the whole run, leaving the disk or
+    /// cloud beside it without a backup, a check or a cleanup. Off, its part
+    /// waits; refused, its part alone fails, saying what to enter.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_share_the_service_cannot_use_never_keeps_the_other_destinations_from_their_copy(bool off)
+    {
+        PlatformTest.WindowsOnly("the Windows service signs in to shares itself");
+        using var workspace = new TempWorkspace();
+        var drive = new Destination { Name = "Drive", Kind = DestinationKind.LocalFolder, PathOrSubpath = workspace.Sub("drive") };
+        var nas = new Destination { Name = "NAS", Kind = DestinationKind.NetworkShare, PathOrSubpath = @"\\u438.invalid\backups\pc" };
+        var backup = new Backup { Name = "Mixed", UseVss = false, VssDisabledAcknowledged = true, SourcePaths = { workspace.Sub("source") },
+            // The NAS first: it used to be all that mattered.
+            Targets = { new() { DestinationId = nas.Id }, new() { DestinationId = drive.Id } } };
+        var (orchestrator, _, engine, _) = Setup(workspace, backup, drive, nas);
+        orchestrator.MeteredOverride = () => false;
+        orchestrator.NetworkAvailableOverride = () => true;
+        const string message = "The network share «NAS» can't be used now.";
+        BackupOrchestrator.ShareProblem = d => d.Id == nas.Id ? (message, off) : null;
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60) * TestTime.Slowness);
+            var record = await orchestrator.RunBackupAsync(backup, deadline.Token);
+            Assert.Equal(BackupRunStatus.Success, Assert.Single(record.Cells, c => c.DestinationName == "Drive").Status);
+            var share = Assert.Single(record.Cells, c => c.DestinationName == "NAS");
+            Assert.Equal(off ? BackupRunStatus.Skipped : BackupRunStatus.Failed, share.Status);
+            Assert.Equal(off ? "reachable" : null, share.WaitingFor);
+            Assert.Equal(message, share.LastError);
+            Assert.Equal(!off, record.Errors.Any(e => e.Contains(message, StringComparison.Ordinal)));
+
+            // Asked for by the owner: they don't wait for a first run without a failure.
+            BackupOrchestrator.ChecksStartedByOwner.Value = true;
+            foreach (var maintenance in new[] { false, true })
+            {
+                record = maintenance ? await orchestrator.RunPruneAsync(backup, deadline.Token) : await orchestrator.RunCheckAsync(backup, deadline.Token);
+                Assert.Equal(BackupRunStatus.Success, Assert.Single(record.Cells, c => c.DestinationName == "Drive").Status);
+                share = Assert.Single(record.Cells, c => c.DestinationName == "NAS");
+                Assert.Equal(off ? BackupRunStatus.Skipped : BackupRunStatus.Failed, share.Status);
+                Assert.Equal(off, share.DestinationUnavailable);
+                if (!off || maintenance) Assert.Contains(message, share.Summary);
+            }
+            // The engine was never sent to the share.
+            Assert.DoesNotContain(engine.Calls, c => c.ToString()!.Contains("u438.invalid", StringComparison.Ordinal));
+        }
+        finally { BackupOrchestrator.ShareProblem = null; BackupOrchestrator.ChecksStartedByOwner.Value = false; }
+    }
+
     /// <summary>U226 (owner: "manual runs should never be stopped if user has
     /// specifically confirmed at the start he wanted to bypass the conditions"):
     /// "Run now anyway" backs up the cloud on a metered connection, with no

@@ -477,6 +477,8 @@
             </StackPanel>
             <ScrollViewer MaxHeight="118" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <ItemsControl x:Name="ErrorItems" ItemsSource="{Binding ErrorLines}">
+                <!-- Only those in sight: a run can name every file of a disk (U438). -->
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="svc:ConsoleLine">
                     <Button Classes="ghost console-action error-jump"

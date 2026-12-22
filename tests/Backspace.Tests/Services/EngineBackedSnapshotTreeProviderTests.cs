@@ -187,7 +187,8 @@ public class EngineBackedSnapshotTreeProviderTests : IDisposable
         await using (var a = await provider.OpenAsync("photos/2026/a.jpg", CancellationToken.None))
             Assert.Equal("beta", await new StreamReader(a).ReadToEndAsync());
         await Task.Delay(300);
-        Assert.False(File.Exists(Path.Combine(_cacheDir, "files", "photos", "2026", "b.jpg")));
+        Assert.True(File.Exists(provider.CachePath("photos/2026/a.jpg")));
+        Assert.False(File.Exists(provider.CachePath("photos/2026/b.jpg")));
         Assert.Single(_engine.Calls, c => c.StartsWith("RestoreFiles"));
         // Opening the sibling fetches it then, by itself; reopening is cached.
         await using (var b = await provider.OpenAsync("photos/2026/b.jpg", CancellationToken.None))
@@ -196,7 +197,7 @@ public class EngineBackedSnapshotTreeProviderTests : IDisposable
             Assert.Equal("beta", await new StreamReader(again).ReadToEndAsync());
         Assert.Equal(2, _engine.Calls.Count(c => c.StartsWith("RestoreFiles")));
         Assert.DoesNotContain(_engine.Calls, c => c.StartsWith("RestoreSnapshotSubtree"));
-        Assert.False(File.Exists(Path.Combine(_cacheDir, "files", "readme.txt")));
+        Assert.False(File.Exists(provider.CachePath("readme.txt")));
     }
 
     [Fact]
@@ -245,10 +246,11 @@ public class EngineBackedSnapshotTreeProviderTests : IDisposable
         using var provider = new EngineBackedSnapshotTreeProvider(_engine, _backup, _backup.SourcePaths[0],
             _destination, "default", 1, _cacheDir);
         var outside = Path.Combine(_tmpRoot, "outside");
-        Directory.CreateDirectory(Path.Combine(outside, "2026"));
-        var sentinel = Path.Combine(outside, "2026", "a.jpg");
+        Directory.CreateDirectory(outside);
+        var cached = provider.CachePath("photos/2026/a.jpg");
+        var sentinel = Path.Combine(outside, Path.GetFileName(cached));
         File.WriteAllText(sentinel, "LIVE LOCAL FILE, NOT BACKUP DATA");
-        var junction = Path.Combine(_cacheDir, "files", "photos");
+        var junction = Path.GetDirectoryName(cached)!;
         PlatformTest.LinkFolder(junction, outside);
         try
         {

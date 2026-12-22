@@ -96,7 +96,7 @@ public static class PickerExclusions
         var own = BlockLines(text).Where(l => PathOf(l) is null && l.Trim().Length > 0).ToList();
         var rules = new List<string>();
         foreach (var path in excluded)
-            if (Rule(path) is { } rule && !rules.Contains(rule, StringComparer.OrdinalIgnoreCase)) rules.Add(rule);
+            if (Rule(path) is { } rule && !rules.Contains(rule, DownloadsRelocation.PathComparer)) rules.Add(rule);
         var rest = WithoutBlock(text).TrimEnd('\n', ' ', '\t', '\r');
         if (rules.Count == 0 && own.Count == 0) return rest.Length == 0 ? "" : rest + "\n";
         var block = string.Join("\n", new[] { Header }.Concat(own).Concat(rules).Append(Footer));
@@ -136,7 +136,7 @@ public static class PickerExclusions
     {
         var p = parent.Replace('/', '\\').TrimEnd('\\') + "\\";
         var c = path.Replace('/', '\\').TrimEnd('\\');
-        return c.Length > p.Length && c.StartsWith(p, StringComparison.OrdinalIgnoreCase);
+        return c.Length > p.Length && c.StartsWith(p, DownloadsRelocation.PathComparison);
     }
 
     private static bool HasBlock(string? text) => Find((text ?? "").Replace("\r\n", "\n").Split('\n')).Start >= 0;

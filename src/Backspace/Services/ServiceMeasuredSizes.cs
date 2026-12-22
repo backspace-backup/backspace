@@ -60,7 +60,7 @@ internal static class ServiceMeasuredSizes
         {
             if (!backup.TryGetProperty("id", out var id) || id.GetString() is not { } backupId) continue;
             if (!backup.TryGetProperty("sourceLastSizeBytes", out var sizes) || sizes.ValueKind != JsonValueKind.Object) continue;
-            var bySource = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var bySource = new Dictionary<string, long>(DownloadsRelocation.PathComparer);
             foreach (var size in sizes.EnumerateObject())
                 if (size.Value.TryGetInt64(out var bytes) && bytes > 0) bySource[size.Name] = bytes;
             result[backupId] = bySource;

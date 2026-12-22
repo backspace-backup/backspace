@@ -113,7 +113,7 @@ public static class ResticUriResolver
         if (!string.IsNullOrEmpty(d.S3SecretKeyRef))
             env.Add($"AWS_SECRET_ACCESS_KEY={secrets.Get(d.S3SecretKeyRef)}");
         if (!string.IsNullOrEmpty(d.S3Region))
-            env.Add($"AWS_DEFAULT_REGION={d.S3Region}");
+            env.Add($"AWS_DEFAULT_REGION={d.S3Region.Trim()}");
 
         return new ResticEnvironment(Uri: uri, Env: env);
     }

@@ -21,7 +21,7 @@ public sealed class E47_MaintenanceOutcomeSafety : BackupE2EBase
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(4));
         var destination = new Destination
         {
             Name = "Maintenance review repository", Kind = DestinationKind.LocalFolder,

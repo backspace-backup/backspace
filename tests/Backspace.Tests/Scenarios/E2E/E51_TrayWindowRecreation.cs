@@ -22,7 +22,7 @@ public sealed class E51_TrayWindowRecreation(ITestOutputHelper output) : BackupE
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(4));
         var previousQuit = App.QuitRequested; App.QuitRequested = false;
         var source = Path.Combine(ctx.SourcesDir, "documents"); Directory.CreateDirectory(source);
         var original = RandomNumberGenerator.GetBytes(1024 * 1024);

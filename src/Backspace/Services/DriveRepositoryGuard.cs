@@ -49,7 +49,6 @@ internal static class DriveRepositoryGuard
     /// null when the guard does not apply.</summary>
     internal static string? RepositoryPath(Destination destination)
     {
-        if (!OperatingSystem.IsWindows()) return null;
         if (destination.Kind == DestinationKind.NetworkShare)
             return string.IsNullOrWhiteSpace(destination.PathOrSubpath) ? null
                 : Path.TrimEndingDirectorySeparator(destination.PathOrSubpath.Trim());
@@ -57,6 +56,11 @@ internal static class DriveRepositoryGuard
         var check = VolumeDetector.Check(destination.ExpectedDriveLetter, destination.ExpectedVolumeLabel);
         if (check.Verdict != VolumeDetector.Verdict.Mounted) return null;
         var path = destination.PathOrSubpath ?? "";
+        // macOS and Linux: the drive's folder, wherever it is mounted this
+        // time, as the engine uses it (ResticUriResolver, U341).
+        if (!OperatingSystem.IsWindows())
+            return check.MountedRoot is { } mounted
+                ? Path.TrimEndingDirectorySeparator(mounted + Platform.Unix.UnixDrives.Split(path).Folder) : null;
         if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':') return null;
         if (string.IsNullOrWhiteSpace(destination.ExpectedDriveLetter) && check.MountedRoot is { } root)
             path = ResticUriResolver.RebaseDrivePath(path, root);
@@ -73,10 +77,10 @@ internal static class DriveRepositoryGuard
     internal static IEnumerable<string> MarkerFolders(string repositoryPath)
     {
         if (MarkerRootOverride is { } overridden) { yield return overridden; yield break; }
-        var root = Path.GetPathRoot(repositoryPath)!;
+        var root = OperatingSystem.IsWindows() ? Path.GetPathRoot(repositoryPath)! : Platform.Unix.UnixDrives.MountOf(repositoryPath).Folder;
         yield return root;
         if (Path.GetDirectoryName(repositoryPath) is { Length: > 0 } parent
-            && !string.Equals(Path.TrimEndingDirectorySeparator(parent), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(Path.TrimEndingDirectorySeparator(parent), Path.TrimEndingDirectorySeparator(root), DownloadsRelocation.PathComparison))
             yield return parent;
     }
 
@@ -92,11 +96,22 @@ internal static class DriveRepositoryGuard
         if (RepositoryPath(destination) is not { } repo) return State.NotApplicable;
         if (HasRepository(repo)) return State.Present;
         // An unreachable share is reported by the reachability check, not as a missing backup.
-        if (destination.Kind == DestinationKind.NetworkShare && !Directory.Exists(Path.GetPathRoot(repo))) return State.NotApplicable;
+        if (destination.Kind == DestinationKind.NetworkShare && !ShareAnswers(repo)) return State.NotApplicable;
         if (HasMarker(repo, backup.Id, DeclinedSuffix)) return State.Declined;
         if (HasMarker(repo, backup.Id, AcceptedSuffix)) return State.Accepted;
         return State.Missing;
     }
+
+    /// <summary>On macOS and Linux a share that isn't mounted is an ordinary
+    /// folder on the computer's own disk.</summary>
+    private static bool ShareAnswers(string repositoryPath) => OperatingSystem.IsWindows()
+        ? Directory.Exists(Path.GetPathRoot(repositoryPath))
+        : !Platform.Unix.UnixDrives.ShareNotMounted(repositoryPath);
+
+    /// <summary>macOS and Linux: nothing is mounted there and it holds no
+    /// backup, so the folder is one on this computer's own disk (U438).</summary>
+    internal static bool NotMounted(string path) => !OperatingSystem.IsWindows()
+        && !HasRepository(path) && Platform.Unix.UnixDrives.ShareNotMounted(path);
 
     /// <summary>Allows the next run to start a new backup on this drive.</summary>
     internal static void Accept(Backup backup, Destination destination)
@@ -182,6 +197,8 @@ internal static class DriveRepositoryGuard
                 File.WriteAllText(path, $"Backup: {backup.Name}\nBackup ID: {backup.Id}\nWritten: {DateTime.Now:yyyy-MM-dd HH:mm}\n\n{note}\n");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failure = ex; continue; }
+            // Hidden by the dot its name starts with on macOS and Linux.
+            if (!OperatingSystem.IsWindows()) return;
             try { File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.Hidden); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             return;

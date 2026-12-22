@@ -174,6 +174,32 @@ public class BringBackMissingTests
         Assert.Equal((39, 39), progress[^1]);
     }
 
+    /// <summary>U438: 27,000 files not read, in hundreds of folders, took one
+    /// restic run per folder and revision, and comparing every file with every
+    /// other.</summary>
+    [Fact]
+    public async Task Many_folders_are_looked_for_in_the_revision_s_list_read_once()
+    {
+        var engine = DispatchProxy.Create<IBackupEngine, Earlier>();
+        var fake = (Earlier)(object)engine;
+        var files = Enumerable.Range(0, 60_000).Select(i => "folder" + i % 300 + "/file" + i + ".txt").ToArray();
+        fake.Trees[2] = files.Where((_, i) => i % 2 == 0).Append("folder1").Append("other/x.txt")
+            .Select(p => new RevisionTreeNode(p, !p.Contains('.'), 1, DateTime.UtcNow)).ToArray();
+        fake.Trees[1] = files.Select(p => new RevisionTreeNode(p, false, 1, DateTime.UtcNow)).ToArray();
+        var request = Request(3, files.Select(f => "/" + f).Append("/folder1").ToArray(),
+            Enumerable.Range(1, 3).Select(n => new RevisionSummary(n, DateTime.UtcNow.AddDays(n - 3), 1, 1) { SnapshotId = "s" + n }).ToArray());
+        var outcome = new RestoreOutcome();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await new RestoreEngine(null!, engine, null!).BringBackMissingAsync(request, outcome, CancellationToken.None);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), clock.Elapsed.ToString());
+        Assert.Empty(fake.Listed); // no folder on its own
+        Assert.Equal(60_001, outcome.BroughtBack);
+        Assert.Equal((2, 30_001), (fake.Restores[0].Revision, fake.Restores[0].Patterns.Length));
+        Assert.Null(fake.Restores[0].Leaves); // folder1, a folder
+        Assert.Equal((1, 30_000), (fake.Restores[1].Revision, fake.Restores[1].Patterns.Length));
+        Assert.DoesNotContain("/other/x.txt", fake.Restores[0].Patterns);
+    }
+
     [Fact]
     public async Task Pause_holds_the_search_between_revisions()
     {
@@ -228,6 +254,7 @@ public class BringBackMissingTests
     public class Earlier : DispatchProxy
     {
         public Dictionary<(int, string), RevisionDirEntry[]> Folders = new();
+        public Dictionary<int, RevisionTreeNode[]> Trees = new();
         public HashSet<string> AlreadyThere = new();
         public List<(int Revision, string Folder)> Listed = new();
         public List<(int Revision, string? SnapshotId, string[] Patterns, string[]? Leaves, bool Overwrite, string Target)> Restores = new();
@@ -241,6 +268,8 @@ public class BringBackMissingTests
                 Listed.Add((revision, folder));
                 return Task.FromResult<IReadOnlyList<RevisionDirEntry>?>(Folders.TryGetValue((revision, folder), out var entries) ? entries : null);
             }
+            if (method.Name == nameof(IBackupEngine.ListSnapshotTreeAsync))
+                return Task.FromResult<IReadOnlyList<RevisionTreeNode>?>(Trees.GetValueOrDefault((int)args![4]!));
             if (method.Name == nameof(IBackupEngine.RestoreFilesAsync))
             {
                 var patterns = ((IReadOnlyList<string>)args![5]!).ToArray();

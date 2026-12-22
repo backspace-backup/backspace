@@ -32,7 +32,7 @@ public sealed class E82_DestinationPruneEveryBackup : BackupE2EBase
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(6));
         var ct = deadline.Token;
         Destination Disk(string name, string folder) => new()
         {

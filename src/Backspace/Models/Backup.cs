@@ -503,16 +503,6 @@ public sealed class Backup : IJsonOnDeserialized
         return elapsed.TotalDays < SkipNotificationGraceDays;
     }
 
-    /// <summary>The last run stored everything it could reach and only its
-    /// network destinations waited (RunRecord.OnlyNetworkWaits). Read from
-    /// the run history for the tray; never saved.</summary>
-    [JsonIgnore]
-    public bool LastRunOnlyNetworkWaits { get; set; }
-
-    /// <summary>When the quiet period for skipped runs ends; null without one.</summary>
-    [JsonIgnore]
-    public DateTime? SkipGraceEndsUtc => SkipNotificationGraceDays <= 0 ? null : SkipGraceReferenceUtc.AddDays(SkipNotificationGraceDays);
-
     /// <summary>
     /// A run skipped for a cause the quiet period tolerates (a drive not
     /// plugged in, no network, on battery), or one whose network

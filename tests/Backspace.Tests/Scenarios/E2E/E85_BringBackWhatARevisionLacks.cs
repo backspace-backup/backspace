@@ -43,7 +43,7 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
         // changing its permissions; RevisionIncompleteTests covers the list and
         // the choice of what to bring back on every system.
         if (!OperatingSystem.IsWindows()) ctx.Skip("Windows only: a file held open without sharing");
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(5));
         var ct = deadline.Token;
         var source = Path.Combine(ctx.SourcesDir, "documents");
         Directory.CreateDirectory(source);
@@ -229,7 +229,28 @@ public sealed class E85_BringBackWhatARevisionLacks : BackupE2EBase
             var msDetails = msView.FindControl<TextBlock>("RestoreSummaryDetails")!;
             await Until(() => msDetails.Text?.Contains("brought back from earlier ones: 1 of 1") == true);
             await ctx.Driver.PumpAsync(180);
+            Assert.Equal(3, msVm.RestoredCount);
             ctx.Snapshot(msWindow, "4-several-sources-brought-back", "The restore of both sources finished: the summary adds «Not saved in the revisions and brought back from earlier ones: 1 of 1». The documents folder holds accounts.xlsx as revision #1 has it.");
+
+            // The same window then restores one source (U438): it counts its
+            // own file, not those of the restore before it.
+            msVm.MultiSourceMode = false;
+            msVm.SelectedSourcePath = photos;
+            msVm.Revisions.Clear();
+            foreach (var revision in await fixture.Engine.ListSnapshotsAsync(both, photos, dest, "both", ct)) msVm.Revisions.Add(revision);
+            msVm.SelectedRevision = msVm.Revisions[0];
+            msVm.CurrentStep = RestoreViewModel.Step.PickRevision;
+            await ctx.Driver.PumpAsync(150);
+            await Press(msWindow, msVm.NextFromRevisionCommand);
+            await Until(() => msVm.CurrentStep == RestoreViewModel.Step.PickFiles && msVm.FileTree is { IsComplete: true });
+            msVm.SelectAllCommand.Execute(null);
+            var one = ctx.MakeRestoreTarget("then-one-source");
+            await ToTarget(msWindow, msVm, one);
+            await Press(msWindow, msVm.NextFromTargetCommand);
+            await Until(() => msVm.CurrentStep == RestoreViewModel.Step.Summary);
+            Assert.Single(Directory.GetFiles(one, "beach.jpg", SearchOption.AllDirectories));
+            Assert.Equal(1, msVm.RestoredCount);
+            Assert.Equal(1, msVm.TotalFiles);
         }
         finally { msWindow.Close(); msVm.Dispose(); }
         ctx.Report.RecordNote("Real engine", "Revision #2 (accounts.xlsx held open without sharing) names /accounts.xlsx in its summary; revision #1 names nothing. In the tree of #2, accounts.xlsx comes first in its folder, marked Not saved and unticked; Select all ticks it too, and the note's box unticks or ticks every missing item at once. Ticked: the restore of #2 brought it back as revision #1 holds it. Unticked (the default): it stays missing. Ticked into a folder that already had accounts.xlsx: that file kept its contents, and the summary says 0 of 1. Ticked alone: only accounts.xlsx is restored.");

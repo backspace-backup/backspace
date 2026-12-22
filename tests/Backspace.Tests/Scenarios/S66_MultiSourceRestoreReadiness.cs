@@ -144,7 +144,6 @@ public sealed class S66_MultiSourceRestoreReadiness : ScenarioBase
         public TaskCompletionSource<IReadOnlyList<RevisionSummary>> Pending = new();
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
-            if (method!.Name == nameof(IBackupEngine.EnsureInitializedAsync)) return Task.CompletedTask;
             if (method.Name == nameof(IBackupEngine.ListSnapshotsAsync))
             {
                 if ((string)args![1]! == DelayedSource && !Succeed) { DelayedCalls++; return Pending.Task; }

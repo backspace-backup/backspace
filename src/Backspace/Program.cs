@@ -416,6 +416,7 @@ internal static class Program
                 catch (Exception ex) { AppLogger.For("Program").Debug(ex, "Leaving {File} in place", leftover); }
             }
             RemovePrePortableLeftovers();
+            NativeLibraryCopies.RemoveUnused();
 #if WINDOWS
             // What an earlier version unpacked for mounting snapshots.
             Backspace.Services.WinFsp.WinFspNativeLoader.RemoveOtherCopies();

@@ -280,7 +280,7 @@ public sealed class BackupMountTreeProvider : ISnapshotTreeProvider, IDisposable
     private static string LeafOf(string path)
     {
         if (string.IsNullOrEmpty(path)) return "";
-        var s = path.Replace('\\', '/').TrimEnd('/');
+        var s = SnapshotPaths.FullWithSlashes(path).TrimEnd('/');
         var idx = s.LastIndexOf('/');
         return idx < 0 ? s : s.Substring(idx + 1);
     }
@@ -291,7 +291,7 @@ public sealed class BackupMountTreeProvider : ISnapshotTreeProvider, IDisposable
         // Drive letter case: "C:\foo\bar" → "C"
         if (path.Length >= 2 && path[1] == ':') return path[0].ToString();
         // UNC / POSIX: take the parent dir's leaf.
-        var s = path.Replace('\\', '/').TrimEnd('/');
+        var s = SnapshotPaths.FullWithSlashes(path).TrimEnd('/');
         var lastSlash = s.LastIndexOf('/');
         if (lastSlash <= 0) return "";
         var parent = s.Substring(0, lastSlash);
@@ -312,7 +312,7 @@ public sealed class BackupMountTreeProvider : ISnapshotTreeProvider, IDisposable
     }
 
     private static string Normalize(string path)
-        => string.IsNullOrEmpty(path) ? "" : path.Replace('\\', '/').Trim('/');
+        => string.IsNullOrEmpty(path) ? "" : SnapshotPaths.Slashes(path).Trim('/');
 
     private static string CacheKey(params string[] parts) => Convert.ToHexString(
         System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\0", parts))));

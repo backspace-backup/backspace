@@ -43,7 +43,7 @@ public sealed class E65_MountSpeedAndSafety : BackupE2EBase
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
         if (!WinFspRuntimeDetector.IsInstalled()) { ctx.Skip("WinFsp is not installed on this machine."); return; }
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(12));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(12));
         var ct = deadline.Token;
 
         // 6,000 files in 330 folders, three levels deep.
@@ -164,6 +164,8 @@ public sealed class E65_MountSpeedAndSafety : BackupE2EBase
             ctx.Report.RecordNote("While mounted",
                 $"A backup into the same destination succeeded and said: \"{during.Summary}\". The mounted drive still read \"version one\" from the snapshot it opened. " +
                 $"Stand-alone cleanup: {prune.Status}, \"{prune.Summary}\". Removing a snapshot was refused: \"{refused.Message}\". Both snapshots remain.");
+            // The files opened above were copied to this computer (U438)…
+            Assert.NotEmpty(Directory.GetDirectories(EngineWorkPaths.MountCacheDir));
         }
         finally
         {
@@ -172,6 +174,9 @@ public sealed class E65_MountSpeedAndSafety : BackupE2EBase
         }
         Assert.False(Directory.Exists(drive + @"\"));
         Assert.Null(registry.GetMountedDrive(backup.Id));
+        // …and went with the drive.
+        for (var i = 0; i < 100 && Directory.GetDirectories(EngineWorkPaths.MountCacheDir).Length > 0; i++) await Task.Delay(100, ct);
+        Assert.Empty(Directory.GetDirectories(EngineWorkPaths.MountCacheDir));
 
         var after = await fixture.Engine.RunPruneOnlyAsync(backup, source, destination, "default", ct);
         Assert.Equal(BackupRunStatus.Success, after.Status);

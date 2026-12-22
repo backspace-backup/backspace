@@ -687,7 +687,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         string Full(string p) { try { return System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(p)); } catch { return p; } }
         var f = Full(folder);
         return sources.Any(s => !string.IsNullOrWhiteSpace(s)
-            && f.StartsWith(Full(s).TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+            && f.StartsWith(Full(s).TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar, DownloadsRelocation.PathComparison));
     }
 
     private void ShowCloudFoldersInSources()
@@ -823,7 +823,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         _enabled = working.Enabled;
 
         _frequency = working.Schedule.Frequency;
-        _timeOfDay = working.Schedule.TimeOfDay == TimeSpan.Zero ? TimeSpan.FromHours(20) : working.Schedule.TimeOfDay;
+        _timeOfDay = working.Schedule.TimeOfDay; // Midnight is a time like any other (U438).
         _hourlyInterval = working.Schedule.HourlyInterval == 0 ? 4 : working.Schedule.HourlyInterval;
         _customEvery = Math.Max(1, working.Schedule.CustomEvery);
         _customUnit = working.Schedule.CustomUnit;
@@ -852,7 +852,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         if (working.PruneSchedule is { } prune)
         {
             _pruneCadence = ToMaintenanceCadence(prune.Frequency);
-            _pruneTimeOfDay = prune.TimeOfDay == TimeSpan.Zero ? TimeSpan.FromHours(3) : prune.TimeOfDay;
+            _pruneTimeOfDay = prune.TimeOfDay;
         }
         else
         {
@@ -981,7 +981,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         {
             var p = f.TryGetLocalPath();
             if (string.IsNullOrEmpty(p)) continue;
-            if (!SourcePaths.Contains(p, System.StringComparer.OrdinalIgnoreCase))
+            if (!SourcePaths.Contains(p, DownloadsRelocation.PathComparer))
             {
                 SourcePaths.Add(p);
                 added++;
@@ -1024,7 +1024,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // Mirror the SourcePaths collection. We do an additive/diff
         // sync rather than wholesale rebuild so existing chips keep
         // their in-flight size-probe results across UI re-renders.
-        var current = new HashSet<string>(SourcePaths, StringComparer.OrdinalIgnoreCase);
+        var current = new HashSet<string>(SourcePaths, DownloadsRelocation.PathComparer);
 
         // Remove chips whose path is no longer in SourcePaths.
         for (int i = SourceChips.Count - 1; i >= 0; i--)
@@ -1033,7 +1033,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         }
 
         // Add chips for paths that don't yet have one.
-        var existing = new HashSet<string>(SourceChips.Select(c => c.Path), StringComparer.OrdinalIgnoreCase);
+        var existing = new HashSet<string>(SourceChips.Select(c => c.Path), DownloadsRelocation.PathComparer);
         foreach (var p in SourcePaths)
         {
             if (!existing.Contains(p)) AddChipFor(p);
@@ -1787,7 +1787,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         Working.SourcePaths = SourcePaths
             .Select(s => s?.Trim() ?? "")
             .Where(s => !string.IsNullOrEmpty(s))
-            .Distinct(System.StringComparer.OrdinalIgnoreCase)
+            .Distinct(DownloadsRelocation.PathComparer)
             .ToList();
         // 0 is a valid stored value meaning "auto" — don't floor to 1.
         Working.Threads = Math.Max(0, Threads);

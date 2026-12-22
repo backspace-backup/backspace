@@ -143,8 +143,9 @@ internal sealed class ProblemDigest
     /// <paramref name="depth"/> levels deep (the root is level 1).</summary>
     internal static string Folder(string path, int depth)
     {
-        var trimmed = path.TrimEnd('\\', '/');
-        var cut = trimmed.LastIndexOfAny(['\\', '/']);
+        var separators = Separators(path);
+        var trimmed = path.TrimEnd(separators);
+        var cut = trimmed.LastIndexOfAny(separators);
         var parent = cut <= 0 ? Root(trimmed) : trimmed[..cut];
         if (parent.Length == 2 && parent[1] == ':') parent += "\\";
         return Ancestor(parent, depth);
@@ -157,13 +158,16 @@ internal sealed class ProblemDigest
     {
         var parts = Parts(folder);
         if (parts.Count <= depth) return folder;
-        var windows = folder.Contains('\\') || folder.Length >= 2 && folder[1] == ':';
+        var windows = !folder.StartsWith('/') && (folder.Contains('\\') || folder.Length >= 2 && folder[1] == ':');
         var sep = windows ? "\\" : "/";
         var head = parts[0];
         var rest = string.Join(sep, parts.Skip(1).Take(depth - 1));
         if (windows) return head.EndsWith('\\') ? head + rest : head + "\\" + rest;
         return head == "/" ? "/" + rest : head + "/" + rest;
     }
+
+    /// <summary>A backslash is part of a name on macOS and Linux.</summary>
+    private static char[] Separators(string path) => path.StartsWith('/') ? ['/'] : ['\\', '/'];
 
     private static string Root(string path) =>
         path.Length >= 2 && path[1] == ':' ? path[..2] + "\\" : path.StartsWith('/') ? "/" : path;
@@ -182,7 +186,7 @@ internal sealed class ProblemDigest
         else if (folder.Length >= 2 && folder[1] == ':') { parts.Add(folder[..2] + "\\"); rest = folder[2..]; }
         else if (folder.StartsWith('/')) { parts.Add("/"); rest = folder[1..]; }
         else { rest = folder; }
-        parts.AddRange(rest.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries));
+        parts.AddRange(rest.Split(Separators(folder), StringSplitOptions.RemoveEmptyEntries));
         return parts;
     }
 

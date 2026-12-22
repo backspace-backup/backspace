@@ -25,7 +25,7 @@ public sealed class E53_CheckHistoryAndAutomaticRestore(ITestOutputHelper output
     [AvaloniaFact] public Task Run_E53() => Run();
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(6));
         var source = ctx.MakeSource("documents", 5316, 2_000_000);
         var changed = Path.Combine(source, "compare-me.txt"); File.WriteAllText(changed, "original bytes");
         var stamp = File.GetLastWriteTimeUtc(changed);

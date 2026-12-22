@@ -28,7 +28,7 @@ public sealed class E81_RunWarningsKept : BackupE2EBase
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(4));
         var destination = new Destination
         {
             Name = "Warning repository", Kind = DestinationKind.LocalFolder,

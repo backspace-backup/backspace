@@ -19,8 +19,7 @@ public sealed class WindowsShadowCopyLossTests
         Assert.NotNull(loss);
         Assert.Equal("C:", loss!.Volume);
         Assert.Equal(new DateTime(2026, 12, 2, 6, 21, 57, DateTimeKind.Utc), loss.AtUtc, TimeSpan.FromSeconds(1));
-        Assert.Equal("Windows deleted the shadow copy of C: during the backup (its storage could not grow in time while the disk was busy), so 1,239 files or folders could not be read.",
-            ResticEngine.ShadowCopyLostText(loss, 1239));
+        Assert.Equal("its storage could not grow in time while the disk was busy", loss.Reason);
     }
 
     /// <summary>U402 (owner, 14 December 2026): a busy disk is passing, tried

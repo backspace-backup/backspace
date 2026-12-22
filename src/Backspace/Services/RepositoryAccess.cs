@@ -180,7 +180,6 @@ internal sealed class RepositoryAccess : IDisposable
     /// <summary>The engine holds this part back for another task (one task
     /// per repository in a Backspace process).</summary>
     internal const string EngineRepositoryReason = "waiting for the backup engine to finish another task on this destination";
-    internal const string EngineQueueReason = "waiting for the backup engine to finish another backup";
     internal const string SnapshotReason = "waiting for another backup's Windows snapshot";
 
     /// <summary>The engine says the part waits, though it has its gates: the

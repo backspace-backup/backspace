@@ -96,13 +96,6 @@ public static class AppPaths
     /// read-only (<see cref="StoreEdition"/>, U354).</summary>
     public static string OwnConfigRoot => StoreEdition.IsPackaged ? StoreEdition.ConfigRoot : Path.Combine(ExeDirectory, AppFolderName);
 
-    /// <summary>
-    /// Everything lives under ConfigRoot now (portable). Kept as a distinct
-    /// property name so the logs/repos callers don't need to care that we
-    /// collapsed the old %APPDATA% / %LOCALAPPDATA% split.
-    /// </summary>
-    public static string LocalRoot => ConfigRoot;
-
     public static string ConfigFile  => Path.Combine(ConfigRoot, "config.json");
     /// <summary>The saved credentials, encrypted with the person's password (U153).</summary>
     public static string VaultFile => Path.Combine(ConfigRoot, Services.VaultFile.FileName);
@@ -223,6 +216,14 @@ public static class AppPaths
         {
             try { File.SetUnixFileMode(ConfigRoot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
             catch { /* best-effort */ }
+            // This computer's working files (cloud sign-ins, what is opened in
+            // a mounted backup) are for this account alone.
+            try
+            {
+                if (!Directory.Exists(EngineWorkPaths.MachineRoot))
+                    Directory.CreateDirectory(EngineWorkPaths.MachineRoot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
 
             // MSBuild's Content CopyToOutputDirectory doesn't preserve
             // the executable bit on Linux/macOS — a Backspace shipped

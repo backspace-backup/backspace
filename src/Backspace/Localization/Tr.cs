@@ -83,6 +83,11 @@ public static class Tr
     /// language, and the invariant (English) names in English as before.</summary>
     public static CultureInfo NamesCulture => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? CultureInfo.InvariantCulture : CultureInfo.CurrentUICulture;
 
+    /// <summary>The culture for a date shown as a text: the computer's in
+    /// English, as before, otherwise the window's language, so French never
+    /// reads "Tue 22 Dec".</summary>
+    public static CultureInfo DatesCulture => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? CultureInfo.CurrentCulture : CultureInfo.CurrentUICulture;
+
     /// <summary>The text for <paramref name="key"/>.</summary>
     public static string Get(string key)
     {
@@ -161,14 +166,22 @@ public static class Tr
         // Sentences put together from several texts: each on its own.
         var sentences = Sentence.Split(text);
         if (sentences.Length > 1) return string.Join(" ", sentences.Select(part => ShownCore(part, depth + 1)));
-        // A list of known words inside a text ("Weekly (Mon, Fri)"): each word.
-        if (depth > 0 && text.Contains(", ", StringComparison.Ordinal))
+        // A list of known words inside a text ("Weekly (Mon, Fri)", "a folder
+        // and a password"): each word.
+        if (depth > 0 && (text.Contains(", ", StringComparison.Ordinal) || text.Contains(" and ", StringComparison.Ordinal)))
         {
             var items = text.Split(", ");
+            var last = items[^1].Split(" and ");
+            if (last.Length == 2 && items[..^1].Concat(last).All(exact.ContainsKey))
+                return List(items[..^1].Concat(last).Select(item => Entry(exact[item])).ToArray());
             if (items.All(exact.ContainsKey)) return string.Join(", ", items.Select(item => Entry(exact[item])));
         }
         return text;
     }
+
+    /// <summary>"a, b and c" in the person's language.</summary>
+    public static string List(IReadOnlyList<string> items)
+        => items.Count < 2 ? string.Concat(items) : string.Join(", ", items.Take(items.Count - 1)) + Get("Code_BackupEditor_And") + items[^1];
 
     private static readonly Regex Sentence = new(@"(?<=[.!?…])\s+(?=[A-Z“""«(])", RegexOptions.CultureInvariant);
 

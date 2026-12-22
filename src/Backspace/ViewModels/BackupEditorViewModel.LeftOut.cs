@@ -228,10 +228,12 @@ public sealed partial class BackupEditorViewModel
     /// its full path with its drive, glob characters escaped, <c>$</c> doubled.</summary>
     internal static string KeepRule(string fullPath)
     {
-        var p = fullPath.Replace('\\', '/').TrimEnd('/');
+        var p = FilterTranslator.ResticPath(fullPath).TrimEnd('/');
+        // A backslash in a name (macOS, Linux) can't be written in a rule,
+        // where it is a separator: "?" matches it.
         var rule = p.Length >= 2 && p[1] == ':'
             ? p[..2] + FilterTranslator.EscapeNames(p[2..])
-            : FilterTranslator.EscapeNames(p);
+            : FilterTranslator.EscapeNames(p).Replace('\\', '?');
         return "!" + rule.Replace("$", "$$");
     }
 
@@ -242,7 +244,7 @@ public sealed partial class BackupEditorViewModel
         var q = LeftOutSearch?.Trim() ?? "";
         bool Hit(string? text) => q.Length == 0 || text?.Contains(q, StringComparison.OrdinalIgnoreCase) == true;
         // A path is searched below its backed-up folder: the folders above it are in every row.
-        bool HitPath(string path) => Hit(_leftOutRoots.FirstOrDefault(top => path.StartsWith(top, StringComparison.OrdinalIgnoreCase)) is { } root
+        bool HitPath(string path) => Hit(_leftOutRoots.FirstOrDefault(top => path.StartsWith(top, DownloadsRelocation.PathComparison)) is { } root
             ? path[root.Length..] : path);
 
         if (LeftOutByRule)
@@ -270,11 +272,12 @@ public sealed partial class BackupEditorViewModel
                 if (items.Count == 0 && !HitPath(group.Parent)) return;
                 LeftOutRows.Add(group);
                 var searching = q.Length > 0 && items.Count > 0;
+                var found = searching ? items.ToHashSet() : null;
                 if (!group.Expanded && !searching) return;
                 foreach (var child in group.Children)
                 {
                     if (child is LeftOutGroupRow sub) AddGroup(sub);
-                    else if (child is LeftOutRow row && (!searching || items.Contains(row))) LeftOutRows.Add(row);
+                    else if (child is LeftOutRow row && (found is null || found.Contains(row))) LeftOutRows.Add(row);
                 }
             }
         }
@@ -397,7 +400,7 @@ public sealed partial class BackupEditorViewModel
     {
         foreach (var root in _leftOutRoots)
         {
-            if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!path.StartsWith(root, DownloadsRelocation.PathComparison)) continue;
             var name = System.IO.Path.GetFileName(root.TrimEnd('\\', '/'));
             if (name.Length == 0) return path; // a whole drive: the full path is short already
             var below = path[root.Length..].TrimStart('\\', '/');
@@ -436,7 +439,6 @@ public sealed partial class LeftOutRow : ObservableObject
     public string Shown { get; }
     /// <summary>How deep under group rows it is shown (0 for a row of its own).</summary>
     public int Depth { get; set; }
-    public bool InGroup => Depth > 0;
     public Avalonia.Thickness Indent => new(24 * Depth, 0, 0, 0);
     public string Size => Item.IsLink ? "" : BackupEditorViewModel.Size(Item.Bytes);
     public bool IsNew => Item.IsNew;

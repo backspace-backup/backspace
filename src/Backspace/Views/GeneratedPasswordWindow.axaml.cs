@@ -88,7 +88,7 @@ public partial class GeneratedPasswordWindow : Window
 
     private async Task CopyAsync()
     {
-        try { if (Clipboard is { } clip) await clip.SetTextAsync(_password); }
+        try { if (Clipboard is { } clip) await SecretClipboard.SetAsync(clip, _password); }
         catch { /* clipboard unavailable: it can still be copied by hand */ }
     }
 

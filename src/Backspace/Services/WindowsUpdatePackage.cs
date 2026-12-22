@@ -149,7 +149,7 @@ internal static class WindowsUpdatePackage
     {
         var root = Path.GetDirectoryName(Path.GetFullPath(exe))!;
         // Space for the download, extracted bundle, previous files and a margin.
-        var available = new DriveInfo(Path.GetPathRoot(root)!).AvailableFreeSpace;
+        var available = FreeSpace(root);
         if (available < checked(release.Size * 5 + 256L * 1024 * 1024))
             throw new IOException("There is not enough free space to download and safely replace this update. Free some space and try again.");
         var work = CreateWorkDirectory(root);
@@ -165,7 +165,7 @@ internal static class WindowsUpdatePackage
                 {
                     count += read;
                     if (count > release.Size) throw new InvalidDataException("The download is larger than the release says it should be.");
-                    if (new DriveInfo(Path.GetPathRoot(root)!).AvailableFreeSpace < read + 64L * 1024 * 1024)
+                    if (FreeSpace(root) < read + 64L * 1024 * 1024)
                         throw new IOException("Free space ran low during the update. Your installed version has not changed.");
                     await target.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                     progress?.Report((double)count / release.Size * 0.85);
@@ -222,6 +222,16 @@ internal static class WindowsUpdatePackage
         if (!second.IsSuccessStatusCode) second.Dispose();
         second.EnsureSuccessStatusCode();
         return second;
+    }
+
+    /// <summary>Free space where Backspace is. Its own disk: on macOS and
+    /// Linux the folder's root is always "/", often another partition, so an
+    /// update was refused for a full system disk, or ran out of room (U438).
+    /// A place that can't tell (a network folder) doesn't refuse the update.</summary>
+    internal static long FreeSpace(string folder)
+    {
+        try { return new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace; }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { return long.MaxValue; }
     }
 
     internal static void ValidateApplicationVersion(Plan plan, Version expected)
@@ -384,7 +394,7 @@ internal static class WindowsUpdatePackage
                 {
                     ct.ThrowIfCancellationRequested(); count += read;
                     if (count > entry.Length) throw new InvalidDataException("An update file exceeded its declared size.");
-                    if (new DriveInfo(Path.GetPathRoot(root)!).AvailableFreeSpace < read + 64L * 1024 * 1024)
+                    if (FreeSpace(root) < read + 64L * 1024 * 1024)
                         throw new IOException("Free space ran low while unpacking the update.");
                     target.Write(buffer, 0, read);
                 }

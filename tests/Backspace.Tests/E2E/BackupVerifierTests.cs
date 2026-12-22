@@ -17,9 +17,7 @@ namespace Backspace.Tests.E2E;
 /// the Dashboard "Test restore" button — the goal is end-to-end
 /// confidence that a "backup succeeded" claim is actually restorable.
 ///
-/// We force a small source so the verify drill picks all available
-/// files when the pool is &lt; <see cref="BackupVerifier.FilesToSample"/>;
-/// the assertion is on per-file outcomes rather than counts.
+/// The assertion is on per-file outcomes rather than counts.
 /// </summary>
 public class BackupVerifierTests
 {
@@ -111,24 +109,11 @@ public class BackupVerifierTests
     }
 
     [Fact]
-    public async Task VerifyAsync_midFlightSourceEdit_replacementLoopRetriesDirtyFile()
+    public async Task VerifyAsync_a_file_edited_since_the_backup_is_not_a_failure()
     {
-        // D-6: the "mid-flight dirty" replacement loop. When the
-        // verifier picks a file that the user is actively writing to,
-        // the picked sample's size / mtime can differ from the
-        // restored snapshot. The verifier marks that result
-        // IsMidFlightDirty and asks the picker for a REPLACEMENT
-        // pick from the un-picked pool — so the final result list
-        // reflects the user's whole repo, not just the files that
-        // happen not to be open in an editor right now.
-        //
-        // This is the unique-feature pin that complements restic's
-        // own `check`: restic's check verifies the on-disk repo
-        // structure, but doesn't restore-and-compare against the
-        // ORIGINAL files on the user's machine. Backspace's verifier
-        // does, and the replacement loop is what keeps it from
-        // surfacing spurious "FAILED" results when the user happens
-        // to be editing a file during the drill.
+        // D-6: a file changed since the backup can't be compared with
+        // today's original. It is reported as not compared, never as
+        // damaged.
         //
         // Shape:
         //  1. Back up a small synthetic tree.
@@ -137,9 +122,7 @@ public class BackupVerifierTests
         //     size-match → OkNoCompare path fires (which is what
         //     production sees when the user is still editing).
         //  3. Verify; assert that the per-file outcome for the
-        //     touched file falls into the "still passes overall"
-        //     bucket — either OkNoCompare with the mid-flight
-        //     detail, OR replaced from the list entirely.
+        //     touched file is OkNoCompare.
         //  4. Overall pass must remain true: a user touching a
         //     file during the drill is NOT a failure condition.
         ResetConfig();

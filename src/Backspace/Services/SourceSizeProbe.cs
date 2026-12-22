@@ -45,11 +45,11 @@ public sealed class SourceSizeProbe
     public TimeSpan ProgressInterval { get; init; } = TimeSpan.FromMilliseconds(200);
 
     private readonly ConcurrentDictionary<string, SourceSizeResult> _cache =
-        new(StringComparer.OrdinalIgnoreCase);
+        new(DownloadsRelocation.PathComparer);
 
     // Sizes a backup measured (restic's own totals), whatever rules counted them.
     private readonly ConcurrentDictionary<string, SourceSizeResult> _measured =
-        new(StringComparer.OrdinalIgnoreCase);
+        new(DownloadsRelocation.PathComparer);
 
     /// <summary>Cached result for the path, counted with a backup's
     /// <paramref name="rules"/>, if a probe has already run (or a backup
@@ -100,14 +100,14 @@ public sealed class SourceSizeProbe
         return await task.WaitAsync(ct);
     }
     private readonly ConcurrentDictionary<string, Task<SourceSizeResult>> _inflight =
-        new(StringComparer.OrdinalIgnoreCase);
+        new(DownloadsRelocation.PathComparer);
 
     /// <summary>Drops the cache entries for <paramref name="path"/>. Call
     /// after a backup runs so the next size probe reflects fresh state.</summary>
     public void Invalidate(string path)
     {
         var prefix = NormalizeKey(path) + "|";
-        foreach (var key in _cache.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+        foreach (var key in _cache.Keys.Where(k => k.StartsWith(prefix, DownloadsRelocation.PathComparison)))
             _cache.TryRemove(key, out SourceSizeResult _);
         _measured.TryRemove(NormalizeKey(path), out SourceSizeResult _);
     }

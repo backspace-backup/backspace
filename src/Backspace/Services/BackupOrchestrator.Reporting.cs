@@ -347,7 +347,7 @@ public sealed partial class BackupOrchestrator
                 var snap = _progress.Snapshot(backup.Id);
                 if (snap is not null && snap.SourceWeightBytes.Count > 0)
                 {
-                    freshSizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                    freshSizes = new Dictionary<string, long>(DownloadsRelocation.PathComparer);
                     foreach (var (path, bytes) in snap.SourceWeightBytes)
                         if (bytes > 0) freshSizes[path] = bytes;
                 }
@@ -399,7 +399,7 @@ public sealed partial class BackupOrchestrator
                 // Drop entries for paths the user has since removed
                 // from the backup so the card never shows phantom
                 // sizes for paths that aren't in the source list.
-                var live = new HashSet<string>(b.SourcePaths, StringComparer.OrdinalIgnoreCase);
+                var live = new HashSet<string>(b.SourcePaths, DownloadsRelocation.PathComparer);
                 var stale = b.SourceLastSizeBytes.Keys.Where(k => !live.Contains(k)).ToList();
                 foreach (var k in stale) b.SourceLastSizeBytes.Remove(k);
             }

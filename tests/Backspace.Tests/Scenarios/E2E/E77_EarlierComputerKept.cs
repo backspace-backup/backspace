@@ -39,7 +39,7 @@ public sealed class E77_EarlierComputerKept : BackupE2EBase
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(10));
         var ct = deadline.Token;
         var photos = Path.Combine(ctx.SourcesDir, "Photos");
         var oldDocs = Path.Combine(ctx.SourcesDir, "old-account", "Docs");

@@ -59,7 +59,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         var revision = (await ServiceLocator.Revisions.ListRevisionsAsync(backup, source, dest, "default", default))[0].Number;
         backup.BandwidthLimitKBps = 1024; // The production per-backup limit, not a synthetic progress source.
         var main = ctx.Driver.Show(new MainWindow { DataContext = new MainWindowViewModel { SelectedNav = NavItem.ActiveRestores } });
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(4));
 
         // What restic reported, per restore, as Backspace parsed it: a failure
         // says whether restic was silent or Backspace did not show its report.

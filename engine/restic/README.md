@@ -314,7 +314,9 @@ for each (plus their SHA-256 and the patches) as the GitHub release
 `engine-restic-<resticBackspace>` of this repository.
 
 - Builds: `src/Backspace/fetch-engines.ps1` (Windows) and
-  `src/Backspace/fetch-engines.sh` (Linux, macOS) download that asset.
+  `src/Backspace/fetch-engines.sh` (Linux, macOS) download that asset and
+  compare it with `src/Backspace/fetch-manifest.json`: put the new release's
+  SHA-256 there, for all five archives.
 - Installed copies: `EngineInstallation` downloads it into
   `%LOCALAPPDATA%\Backspace\bin` (on Linux and macOS, the
   local application data folder .NET names there) when missing, checked against the SHA-256 built into

@@ -150,8 +150,8 @@ public sealed class SecretsStore
         {
             var existed = map.ContainsKey(key);
             map[key] = value;
-            // Never log the value: keys are public refs, values are secrets.
-            _log.Debug("Secret {Action}: ref={Key} valueLength={Len}", existed ? "updated" : "stored", key, value.Length);
+            // Never log the value, nor its length: keys are public refs, values are secrets.
+            _log.Debug("Secret {Action}: ref={Key}", existed ? "updated" : "stored", key);
             return true;
         });
     }

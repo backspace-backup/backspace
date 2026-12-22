@@ -24,6 +24,9 @@ public sealed class DestinationShownLocationTests
         // A drive without a name: its letter only.
         var unnamed = new Destination { Kind = DestinationKind.ExternalDrive, PathOrSubpath = @"F:\Backups", ExpectedDriveLetter = "F:" };
         Assert.Equal(@"F:\Backups", unnamed.ShownLocation);
+        // On macOS and Linux the path names the drive (U438: it read "\Volumes/My Passport/Backups (My Passport)").
+        var mac = new Destination { Kind = DestinationKind.ExternalDrive, PathOrSubpath = "/Volumes/My Passport/Backups", ExpectedVolumeLabel = "My Passport" };
+        Assert.Equal("/Volumes/My Passport/Backups", mac.ShownLocation);
         // The negative case: a local folder keeps its own path.
         var local = new Destination { Kind = DestinationKind.LocalFolder, PathOrSubpath = @"D:\à supprimer\Backspace" };
         Assert.Equal(@"D:\à supprimer\Backspace", local.ShownLocation);

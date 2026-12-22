@@ -270,17 +270,6 @@ public interface IBackupEngine
         CancellationToken ct, string? expectedSnapshotId = null)
         => Task.FromResult(false);
 
-    /// <summary>Prepares what the engine keeps for this (backup, source,
-    /// destination) before it is read. The restic engine keeps nothing
-    /// (each command carries the repository) and never creates a repository
-    /// by looking; the in-memory test engine creates its state here.</summary>
-    Task EnsureInitializedAsync(
-        Backup backup,
-        string sourcePath,
-        Destination destination,
-        string storageName,
-        CancellationToken ct);
-
     /// <summary>Rotate the master-key encryption password used to protect
     /// the storage's metadata. Touches only a small config file; chunks
     /// stay encrypted with the unchanged master key. Returns the exit

@@ -27,7 +27,7 @@ public sealed class E50_ScheduledDataCheck(ITestOutputHelper output) : BackupE2E
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(5));
         var source = Path.Combine(ctx.SourcesDir, "documents"); Directory.CreateDirectory(source);
         File.WriteAllBytes(Path.Combine(source, "photo.bin"), RandomNumberGenerator.GetBytes(256 * 1024));
         var destination = new Destination { Name = "Disposable encrypted archive", Kind = DestinationKind.LocalFolder,

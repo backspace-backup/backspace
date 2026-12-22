@@ -124,7 +124,7 @@ public sealed class E16_TestRestoreVerifyDrill : BackupE2EBase
             // U203, U205: it runs as a check on the card; done once its result
             // is saved and the card is idle again.
             var running = vm.Cards.Single(c => c.Id == backup.Id);
-            using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(2));
             while (ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).LastVerifyUtc == before || running.IsRunning || running.IsVerifying)
             { await Task.Delay(50, deadline.Token); ctx.Driver.Pump(); }
             Assert.DoesNotContain(ServiceLocator.ActiveRestores.Sessions, s => s.IsTestRestore);

@@ -154,7 +154,8 @@ public sealed class EngineBackedSnapshotTreeProvider : ISnapshotTreeProvider, ID
         var parent = lastSlash < 0 ? "" : key[..lastSlash];
         var leaf = lastSlash < 0 ? key : key[(lastSlash + 1)..];
         var siblings = await ListDirAsync(parent, ct).ConfigureAwait(false);
-        return siblings?.FirstOrDefault(s => string.Equals(LeafOf(s.RelativePath), leaf, StringComparison.OrdinalIgnoreCase));
+        return siblings?.FirstOrDefault(s => LeafOf(s.RelativePath) == leaf)
+            ?? siblings?.FirstOrDefault(s => string.Equals(LeafOf(s.RelativePath), leaf, StringComparison.OrdinalIgnoreCase));
     }
 
     public async Task<Stream> OpenAsync(string relativePath, CancellationToken ct)
@@ -305,7 +306,14 @@ public sealed class EngineBackedSnapshotTreeProvider : ISnapshotTreeProvider, ID
         return await operation(linked.Token).ConfigureAwait(false);
     }
 
-    private string CachePath(string key) => Path.Combine(_cacheDir, key.Replace('/', Path.DirectorySeparatorChar));
+    /// <summary>Named after the path rather than by it: two files whose names
+    /// differ only by case never share a copy where the disk ignores case, and
+    /// no name in a snapshot means something else to this system.</summary>
+    internal string CachePath(string key)
+    {
+        var name = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..40];
+        return Path.Combine(_cacheDir, name[..2], name);
+    }
 
     private string? TryGetCachedPath(string key)
     {
@@ -320,7 +328,7 @@ public sealed class EngineBackedSnapshotTreeProvider : ISnapshotTreeProvider, ID
     }
 
     private static string Normalize(string path)
-        => string.IsNullOrEmpty(path) ? "" : path.Replace('\\', '/').Trim('/');
+        => string.IsNullOrEmpty(path) ? "" : SnapshotPaths.Slashes(path).Trim('/');
 
     private static FileStream OpenCached(string path)
     {

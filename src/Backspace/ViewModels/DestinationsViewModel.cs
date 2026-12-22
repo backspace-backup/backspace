@@ -197,7 +197,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         else if (orphaned.Count > 0)
         {
             usedBySuffix =
-                Tr.Format("Code_Destinations_IsCurrentlyUsedByRemoving", dest.Name, string.Join(", ", orphaned), (orphaned.Count == 1 ? "that backup" : "those backups"));
+                Tr.Format("Code_Destinations_IsCurrentlyUsedByRemoving", dest.Name, string.Join(", ", orphaned), string.Join(", ", orphaned));
         }
         else if (diminished.Count > 0)
         {
@@ -556,7 +556,7 @@ public sealed partial class DestinationRow : ObservableObject
         Id = d.Id;
         _name = d.Name;
         _kind = Humanize(d.Kind);
-        _url = d.BuildStorageUrl();
+        _url = UrlOf(d);
         _kindGlyph = GlyphFor(d.Kind);
     }
 
@@ -568,10 +568,14 @@ public sealed partial class DestinationRow : ObservableObject
     /// UI state) or must be replaced by a new one. Compares the same
     /// projections the constructor sets.
     /// </summary>
+    // An external drive by its name, as on the cards (U276, U284): the letter
+    // saved with it is the one it had when it was picked.
+    private static string UrlOf(Destination d) => d.Kind == DestinationKind.ExternalDrive ? d.ShownLocation : d.BuildStorageUrl();
+
     public static bool HasSameFields(DestinationRow row, Destination d) =>
         string.Equals(row.Name, d.Name, StringComparison.Ordinal)
         && string.Equals(row.Kind, Humanize(d.Kind), StringComparison.Ordinal)
-        && string.Equals(row.Url, d.BuildStorageUrl(), StringComparison.Ordinal)
+        && string.Equals(row.Url, UrlOf(d), StringComparison.Ordinal)
         && string.Equals(row.KindGlyph, GlyphFor(d.Kind), StringComparison.Ordinal);
 
     /// <summary>

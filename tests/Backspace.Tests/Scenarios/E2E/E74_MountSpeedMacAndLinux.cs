@@ -161,7 +161,7 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
         // GitHub's Mac gets FUSE-T with Backspace's own installer (U333).
         await Services.FuseSnapshotFsTests.InstallFuseTOnGitHubAsync();
         if (UnixSnapshotMountRegistry.Missing() is { } missing) { ctx.Skip(missing); return; }
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(15));
         var ct = deadline.Token;
 
         // E65's data: 6,000 files in 330 folders, three levels deep.
@@ -263,9 +263,13 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             Assert.Contains("Cleanup waits: a snapshot of this backup is mounted as a drive.", during.Summary);
             Assert.Equal("version one", ReadMountedText(Path.Combine(root, "area 07", "topic 3", "note 05.txt")));
             ctx.Report.RecordNote("While mounted", $"A backup into the same destination succeeded and said: \"{during.Summary}\". The folder still read \"version one\".");
+            Assert.NotEmpty(Directory.GetDirectories(EngineWorkPaths.MountCacheDir));
         }
         finally { Stage("unmounting"); await registry.DisposeAllAsync(); Stage("unmounted"); }
         Assert.Null(registry.GetMountedDrive(backup.Id));
+        // The copies of the files opened there went with the folder (U438).
+        for (var i = 0; i < 100 && Directory.GetDirectories(EngineWorkPaths.MountCacheDir).Length > 0; i++) await Task.Delay(100, ct);
+        Assert.Empty(Directory.GetDirectories(EngineWorkPaths.MountCacheDir));
         Assert.False(UnixSnapshotMountRegistry.IsMountPoint(root));
         var after = await fixture.Engine.RunPruneOnlyAsync(backup, source, destination, "default", ct);
         Assert.Equal(BackupRunStatus.Success, after.Status);

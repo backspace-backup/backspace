@@ -105,7 +105,7 @@ public sealed class E70_DollarNamesRestoreCheck : BackupE2EBase
         var before = ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).LastVerifyUtc;
         Click(options.FindControl<Button>("RunButton")!);
         await task!.WaitAsync(TimeSpan.FromMinutes(2));
-        using (var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2)))
+        using (var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(2)))
             while (ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).LastVerifyUtc == before || card.IsRunning || card.IsVerifying)
             { await Task.Delay(50, deadline.Token); ctx.Driver.Pump(); }
         await ctx.Driver.PumpAsync(200);

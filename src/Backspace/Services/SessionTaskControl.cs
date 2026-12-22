@@ -18,7 +18,6 @@ public sealed class SessionTaskControl
     private readonly string _statePath;
     private readonly string _runsPath;
     private readonly bool _resolveService;
-    private readonly bool _externallyCheckedSession;
 #if WINDOWS
     /// <summary>The version-3 background service of this copy (U100). Quit
     /// stops it; opening Backspace or signing in starts it again.</summary>
@@ -34,10 +33,9 @@ public sealed class SessionTaskControl
         : "Backspace was quit for this sign-in session. Open Backspace to resume tasks, or log out.";
 
     public SessionTaskControl() : this(AppPaths.ConfigRoot, CreateSessionReader()) { _resolveService = true; }
-    internal SessionTaskControl(string root, IInteractiveSessionReader sessions, bool externallyCheckedSession = false)
+    internal SessionTaskControl(string root, IInteractiveSessionReader sessions)
     {
         _sessions = sessions;
-        _externallyCheckedSession = externallyCheckedSession;
         var account = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sessions.AccountId)))[..24];
         _statePath = Path.Combine(root, $"task-pause-{account}.json");
         _runsPath = Path.Combine(root, $"scheduled-runs-{account}.lock");
@@ -82,14 +80,7 @@ public sealed class SessionTaskControl
         finally { try { if (File.Exists(staging)) File.Delete(staging); } catch { /* Preserve the original error. */ } }
     }
 
-    private bool IsPaused(PauseState state) => state.Session is { } saved
-        && (_externallyCheckedSession || _sessions.Read(saved.SessionId) == saved);
-
-    internal PauseState ReadSavedPause()
-    {
-        using var transaction = StateFileLock.Acquire(_statePath);
-        return Read(wait: true);
-    }
+    private bool IsPaused(PauseState state) => state.Session is { } saved && _sessions.Read(saved.SessionId) == saved;
 
     public string? PauseForCurrentSession(bool force = false, CancellationToken ct = default)
     {
@@ -158,17 +149,6 @@ public sealed class SessionTaskControl
             if (state.Generation == generation && state.Session is not null)
                 Write(state with { Session = null });
         }, _statePath, FileWaitReason.UndoQuit, ct);
-    }
-
-    /// <summary>The background service ends a Quit pause once its sign-in
-    /// session has ended. The generation is kept, as for a resume.</summary>
-    internal bool EndPauseIf(Func<PauseState, bool> ended)
-    {
-        using var transaction = StateFileLock.Acquire(_statePath);
-        var state = Read(wait: true);
-        if (state.Session is null || !ended(state)) return false;
-        Write(state with { Session = null }, wait: true);
-        return true;
     }
 
     /// <summary>True while Quit paused tasks for the current sign-in session.
@@ -248,9 +228,17 @@ public sealed class SessionTaskControl
             {
                 try
                 {
+                    // The file is replaced as a whole on each change, so its
+                    // time tells: a long run otherwise took the lock file and
+                    // read it four times a second (U438).
+                    static DateTime Stamp(string path) { try { return File.GetLastWriteTimeUtc(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return DateTime.MinValue; } }
+                    DateTime? seen = null;
                     while (true)
                     {
                         await Task.Delay(250, _stop.Token).ConfigureAwait(false);
+                        var stamp = Stamp(owner._statePath);
+                        if (stamp == seen && stamp != DateTime.MinValue) continue;
+                        seen = stamp;
                         PauseState current;
                         using (StateFileLock.Acquire(owner._statePath)) current = owner.Read(wait: true, _stop.Token);
                         if (current.Generation == generation) continue;

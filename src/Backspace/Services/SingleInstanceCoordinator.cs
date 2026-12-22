@@ -87,13 +87,7 @@ public sealed class SingleInstanceCoordinator : IDisposable
     public SingleInstanceCoordinator()
     {
         var hash = HashConfigRoot();
-        // Windows uses the `Local\` namespace prefix to keep mutexes
-        // per-session; Unix Mutex names are flat. The `Local\` prefix
-        // would cause a name-too-long / invalid-name failure on Linux
-        // and macOS, so we only include it on Windows.
-        MutexName = PlatformInfo.IsWindows
-            ? $@"Local\Backspace-Single-{hash}"
-            : $"Backspace-Single-{hash}";
+        MutexName = MutexNameFor(hash);
         // .NET maps named pipes to /tmp/CoreFxPipe_<PipeName> on Unix
         // automatically — no platform-specific path needed here.
         PipeName  = $"Backspace-Pipe-{hash}";
@@ -247,7 +241,14 @@ public sealed class SingleInstanceCoordinator : IDisposable
     /// <summary>Sent by another copy that is updating or moving this one.</summary>
     internal const string QuitArgument = "--quit-for-another-copy";
 
-    private static string MutexNameFor(string hash) => PlatformInfo.IsWindows ? $@"Local\Backspace-Single-{hash}" : $"Backspace-Single-{hash}";
+    private static string MutexNameFor(string hash) => NameInAllSessions("Backspace-Single-" + hash);
+
+    /// <summary>A mutex every process of the signed-in person sees. On macOS
+    /// and Linux a name without a prefix belongs to one session (setsid), and
+    /// each terminal, the start at sign-in and a file manager's menu have one
+    /// of their own: a second Backspace opened beside the first instead of
+    /// handing over to it (U438). On Windows a session is a whole sign-in.</summary>
+    internal static string NameInAllSessions(string name) => (PlatformInfo.IsWindows ? @"Local\" : @"Global\") + name;
 
     /// <summary>True while a window of the copy using <paramref name="configRoot"/> runs.</summary>
     internal static bool IsRunning(string configRoot)

@@ -289,6 +289,7 @@ internal sealed class SystemBackupService : ServiceBase
 
     private async Task ServeAsync()
     {
+        NativeLibraryCopies.RemoveUnused();
         // New pipe names for this start, before any pipe exists (U152).
         // Waited out here, not in OnStart, if another program holds the file.
         try { BackupServicePipe.RenamePipes(); }

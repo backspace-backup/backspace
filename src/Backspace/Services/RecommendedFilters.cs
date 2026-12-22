@@ -491,8 +491,11 @@ public static class RecommendedFilters
     /// data is already replicated in the provider's cloud.
     ///
     /// We probe each provider's official location:
-    ///   - Dropbox: <c>%APPDATA%\Dropbox\info.json</c> (documented JSON
+    ///   - Dropbox: <c>%APPDATA%\Dropbox\info.json</c>, or
+    ///     <c>~/.dropbox/info.json</c> on macOS and Linux (documented JSON
     ///     containing personal/business root paths).
+    ///   - macOS: the folders of <c>~/Library/CloudStorage</c>, where the
+    ///     system keeps those of OneDrive, Google Drive and Dropbox.
     ///   - OneDrive: <c>%OneDrive%</c>, <c>%OneDriveCommercial%</c>,
     ///     <c>%OneDriveConsumer%</c> environment variables that the
     ///     OneDrive client maintains.
@@ -560,14 +563,39 @@ public static class RecommendedFilters
         try { found.AddRange(DetectDropbox()); } catch { /* best-effort */ }
         try { found.AddRange(DetectOneDrive()); } catch { /* best-effort */ }
         try { found.AddRange(DetectGoogleDrive()); } catch { /* best-effort */ }
+        try
+        {
+            // Only named, never opened: opening one asks the person on macOS.
+            var storage = Path.Combine(Home, "Library", "CloudStorage");
+            if (!Platform.PlatformInfo.IsWindows && Directory.Exists(storage))
+                found.AddRange(Directory.EnumerateDirectories(storage).Select(FromCloudStorage).OfType<CloudSyncFolder>()
+                    .Where(f => !found.Any(known => string.Equals(known.Path, f.Path, StringComparison.OrdinalIgnoreCase))).ToList());
+        }
+        catch { /* best-effort */ }
         return found;
     }
 
+    /// <summary>Tests only: a folder standing in for the person's own.</summary>
+    internal static string? HomeOverride;
+    private static string Home => HomeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    /// <summary>A folder macOS keeps for a cloud provider: OneDrive-Personal,
+    /// OneDrive-Contoso, GoogleDrive-me@example.com, Dropbox.</summary>
+    internal static CloudSyncFolder? FromCloudStorage(string path) => Path.GetFileName(path) switch
+    {
+        "OneDrive-Personal" => new(CloudSyncProvider.OneDrive, "OneDrive", path),
+        var n when n.StartsWith("OneDrive-", StringComparison.Ordinal) => new(CloudSyncProvider.OneDrive, "OneDrive for Business", path),
+        var n when n.StartsWith("GoogleDrive-", StringComparison.Ordinal) => new(CloudSyncProvider.GoogleDrive, "Google Drive", path),
+        "Dropbox" => new(CloudSyncProvider.Dropbox, "Dropbox", path),
+        var n when n.StartsWith("Dropbox-", StringComparison.Ordinal) => new(CloudSyncProvider.Dropbox, "Dropbox (Business)", path),
+        _ => null,
+    };
+
     private static IEnumerable<CloudSyncFolder> DetectDropbox()
     {
-        var infoPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "Dropbox", "info.json");
+        var infoPath = Platform.PlatformInfo.IsWindows
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dropbox", "info.json")
+            : Path.Combine(Home, ".dropbox", "info.json");
         if (!File.Exists(infoPath)) yield break;
 
         Dictionary<string, JsonElement>? root;
@@ -798,7 +826,7 @@ public static class RecommendedFilters
         var ruleParts = p.Split('/', StringSplitOptions.RemoveEmptyEntries);
         foreach (var source in real)
         {
-            var path = source.Trim().Replace('\\', '/');
+            var path = FilterTranslator.ResticPath(source.Trim());
             var isDrive = path.Length >= 2 && path[1] == ':';
             if (isDrive != drive) continue;
             var sourceParts = (isDrive ? path[2..] : path).Split('/', StringSplitOptions.RemoveEmptyEntries);

@@ -87,7 +87,7 @@ internal sealed class RunConditionsWindow : Window
             go.Content = blocking.Count == 0 ? Tr.Get("Code_RunConditions_RunNow") : Tr.Get("Code_RunConditions_RunWhenReady");
             note.Text = (blocking.Count == 0
                     ? Tr.Get("Code_RunConditions_ItStartsNow")
-                    : Tr.Format("Code_RunConditions_ItWaitsOnItsCard", string.Join(" and ", blocking.Select(ManualRunConditions.Awaited))))
+                    : Tr.Format("Code_RunConditions_ItWaitsOnItsCard", Tr.List(blocking.Select(ManualRunConditions.Awaited).ToArray())))
                 + (decision.WaiveBattery || decision.WaiveMetered
                     ? Tr.Get("Code_RunConditions_WhatYouIgnoreStaysIgnored")
                     : "")

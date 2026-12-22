@@ -697,7 +697,7 @@ public sealed class BackupProgressService
     public sealed class BackupProgress
     {
         public string BackupId { get; }
-        public Dictionary<string, SourceProgress> Sources { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, SourceProgress> Sources { get; } = new(DownloadsRelocation.PathComparer);
         /// <summary>
         /// Per-destination aggregate progress, keyed by destination
         /// name. Each entry is the average of completed-cell percent
@@ -741,12 +741,12 @@ public sealed class BackupProgressService
         /// at <see cref="RegisterRunCells"/> time; sources without a
         /// cached size fall back to equal weight.
         /// </summary>
-        public Dictionary<string, long> SourceWeightBytes { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, long> SourceWeightBytes { get; } = new(DownloadsRelocation.PathComparer);
 
         /// <summary>Each source's file count, for the whole backup's line
         /// (U324): counted by the backup (a progress line's total), else
         /// Backspace's own count of the source.</summary>
-        public Dictionary<string, long> SourceFiles { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, long> SourceFiles { get; } = new(DownloadsRelocation.PathComparer);
 
         /// <summary>Private mutator gate. Locking on the
         /// <see cref="BackupProgress"/> instance itself (the prior

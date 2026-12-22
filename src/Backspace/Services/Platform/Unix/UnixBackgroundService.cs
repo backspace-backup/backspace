@@ -278,6 +278,7 @@ internal static class UnixBackgroundService
         var log = AppLogger.For(nameof(UnixBackgroundService));
         var executable = Environment.ProcessPath ?? "";
         log.Information("Background service started for {Executable}", executable);
+        NativeLibraryCopies.RemoveUnused();
         using var stop = new ManualResetEventSlim();
         using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Set(); });
         using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, c => { c.Cancel = true; stop.Set(); });

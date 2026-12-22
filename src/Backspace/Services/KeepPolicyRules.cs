@@ -45,7 +45,6 @@ public static class KeepPolicyRules
 
     public sealed record Parsed(bool Valid, string? Error, int? KeepLast, IReadOnlyList<Rule> Rules)
     {
-        public bool KeepsEverything => Valid && KeepLast is null && Rules.Count == 0;
     }
 
     /// <summary>The period restic uses for "one every <paramref name="every"/>

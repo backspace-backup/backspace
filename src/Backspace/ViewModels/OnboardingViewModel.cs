@@ -542,7 +542,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     private void AddSource(string p)
     {
         if (string.IsNullOrEmpty(p)) return;
-        if (SourceChips.Any(c => string.Equals(c.Path, p, StringComparison.OrdinalIgnoreCase))) return;
+        if (SourceChips.Any(c => string.Equals(c.Path, p, DownloadsRelocation.PathComparison))) return;
         var chip = new SourceChipVm(p) { Except = SourceChipVm.ExceptLabel(p, PickerExclusions.Inside(Working.FiltersText, p)) };
         SourceChips.Add(chip);
         // Measured without the folders it leaves out (U302).

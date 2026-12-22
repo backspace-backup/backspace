@@ -650,11 +650,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private string? _shellLaunchPath;
 
     /// <summary>
-    /// Sticky shell-launch filter. Set only by <see cref="HandleShellLaunchPath"/>;
-    /// cleared only by <see cref="ClearShellLaunchFilterCommand"/>. The
-    /// user-editable <see cref="FileFilter"/> is a separate, additive
-    /// narrow on top of this one — so accidentally clearing the search
-    /// box no longer loses the right-clicked file.
+    /// The right-clicked item, below its source: the file tree opens on it.
+    /// Set by <see cref="HandleShellLaunchPath"/>, cleared by Start over.
     /// </summary>
     [ObservableProperty] private string? _shellLaunchFilterPath;
 
@@ -663,23 +660,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     /// restoring an older version of {file}".</summary>
     public bool IsShellLaunchMode => !string.IsNullOrEmpty(ShellLaunchPath);
 
-    /// <summary>True while a shell-launch filter is active — drives the
-    /// chip above the file list ("Filtered to: …  Clear").</summary>
-    public bool HasShellLaunchFilter => !string.IsNullOrEmpty(ShellLaunchFilterPath);
-
     partial void OnShellLaunchPathChanged(string? value) => OnPropertyChanged(nameof(IsShellLaunchMode));
-    partial void OnShellLaunchFilterPathChanged(string? value)
-    {
-        OnPropertyChanged(nameof(HasShellLaunchFilter));
-    }
-
-    /// <summary>
-    /// Drops the sticky shell-launch filter so the user can browse the
-    /// whole revision (e.g. they want a sibling file in the same folder).
-    /// Leaves the user-typed <see cref="FileFilter"/> alone.
-    /// </summary>
-    [RelayCommand]
-    private void ClearShellLaunchFilter() => ShellLaunchFilterPath = null;
 
     /// <summary>
     /// Entry point for the right-click "Restore an older version" verb.
@@ -722,6 +703,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
     /// <summary>The right-click entry's view of one file or folder (U351).</summary>
     [ObservableProperty] private ItemVersionsViewModel? _itemVersions;
+    partial void OnItemVersionsChanged(ItemVersionsViewModel? oldValue, ItemVersionsViewModel? newValue) => oldValue?.StopReading();
 
     public bool IsStepItemVersions => CurrentStep == Step.ItemVersions;
 
@@ -873,9 +855,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
     private static bool IsPathUnder(string candidate, string root)
     {
-        if (string.Equals(candidate, root, StringComparison.OrdinalIgnoreCase)) return true;
-        return candidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-            || candidate.StartsWith(root + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        if (string.Equals(candidate, root, DownloadsRelocation.PathComparison)) return true;
+        return candidate.StartsWith(root + Path.DirectorySeparatorChar, DownloadsRelocation.PathComparison)
+            || candidate.StartsWith(root + Path.AltDirectorySeparatorChar, DownloadsRelocation.PathComparison);
     }
 
     private static string MakeRelativeUnderSource(string sourcePath, string filePath)
@@ -1454,6 +1436,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         RestoredCount = 0;
         FailedCount = 0;
         InFlightCount = 0;
+        // What a restore of several sources counted before this one.
+        (_msBaselineTotal, _msBaselineRestored, _msBaselineFailed) = (0, 0, 0);
         ResetProgressLog();
         SummaryDetails = "";
         CurrentStep = Step.Progress;
@@ -1542,12 +1526,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 }
             }
             IsRunning = false;
-            EndInFlightRestoreRun();
         }
 
-        BuildSummary();
-        PersistRestoreRunRecord(RunKind.Restore);
-        CurrentStep = Step.Summary;
+        await ShowResultAsync();
     }
 
     /// <summary>
@@ -1603,6 +1584,14 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (!capturedTargetOriginalSource && string.IsNullOrWhiteSpace(targetRoot))
         {
             ResetProgressLog(Tr.Get("Code_Restore_PickATargetFolderFirst"));
+            return;
+        }
+        // As for one source: said before anything is restored.
+        if ((capturedTargetOriginalSource ? pickedSources.Select(s => EarlierComputers.OriginalPlace(capturedBackup, s, DateTime.UtcNow)) : [targetRoot!])
+            .FirstOrDefault(place => !CanWriteInto(place)) is { } closed)
+        {
+            if (OwnerWindow() is { } blocked) await DestructiveConfirmWindow.ShowInfoAsync(blocked, Tr.Get("Code_Restore_BackspaceCantWriteThere"), CannotWriteMessage(closed));
+            else ResetProgressLog(CannotWriteMessage(closed) + "\n");
             return;
         }
         if (capturedTargetOriginalSource && capturedOverwrite)
@@ -1852,12 +1841,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             await FinishRestoreControlAsync();
             restoreLease?.Dispose();
             IsRunning = false;
-            EndInFlightRestoreRun();
         }
 
-        BuildSummary();
-        PersistRestoreRunRecord(RunKind.Restore);
-        CurrentStep = Step.Summary;
+        await ShowResultAsync();
     }
 
     /// <summary>
@@ -2036,60 +2022,6 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         _currentOutcome = null;
         _currentRequest = null;
         CurrentStep = Step.PickBackup;
-    }
-
-    [RelayCommand]
-    private async Task RetryAllFailedAsync()
-    {
-        // Phase-2 per-failed-file retry dropped in the 2026-06-12
-        // restore-stack refactor (overall results only).
-        // The Summary screen's "Retry all failed" button now re-runs
-        // the WHOLE restore against the original request — same
-        // semantics restic users get from the CLI when a restore
-        // returns Warning. If the failure was transient, the second
-        // run succeeds; if it's persistent (wrong password, missing
-        // chunks), the same error surfaces and the user has the
-        // information they need.
-        if (_currentRequest is null) return;
-        _currentRequest.Control = StartRestoreControl();
-        CurrentStep = Step.Progress;
-        IsRunning = true;
-        try { _cts?.Dispose(); } catch { }
-        _cts = new CancellationTokenSource();
-        _restoreRunStartedUtc = DateTime.UtcNow;
-        BeginInFlightRestoreRun();
-        AppNavigator.SignalLiveActivity(SelectedBackup?.Name);
-        var engine = new RestoreEngine(ServiceLocator.Config, ServiceLocator.Engine, ServiceLocator.Secrets);
-        engine.Log += OnEngineLog;
-        engine.Progress += OnEngineProgress;
-        engine.StagingChanged += OnEngineStaging;
-        IDisposable? restoreLease = null;
-        try
-        {
-            restoreLease = await ServiceLocator.Maintenance.AcquireReadAsync(_cts.Token, _cts.Cancel);
-            _currentRequest.MaintenanceLeaseHeld = true;
-            _currentOutcome = await engine.RunAsync(_currentRequest, _cts.Token);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
-        {
-            AppLogger.For<RestoreViewModel>().Warning(ex,
-                "Restore retry-all threw: {Message}", ex.Message);
-        }
-        finally
-        {
-            engine.Log -= OnEngineLog;
-            engine.Progress -= OnEngineProgress;
-            engine.StagingChanged -= OnEngineStaging;
-            OnEngineStaging(null);
-            await FinishRestoreControlAsync();
-            restoreLease?.Dispose();
-            IsRunning = false;
-            EndInFlightRestoreRun();
-        }
-        BuildSummary();
-        PersistRestoreRunRecord(RunKind.Restore);
-        CurrentStep = Step.Summary;
     }
 
     [RelayCommand]
@@ -2467,12 +2399,19 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (StagingFolder is { } folder) FolderLauncher.Open(folder);
     }
 
-    private void OnEngineProgress(RestoreProgressSnapshot s) =>
+    private void OnEngineProgress(RestoreProgressSnapshot s)
+    {
+        // Read now, not when the window handles it: a source's last progress,
+        // handled after the source ended, was added to a baseline that already
+        // held that source, and the result said one file too many (E85). Once
+        // the restore has ended, only its result counts.
+        var (total, restored, failed) = (_msBaselineTotal, _msBaselineRestored, _msBaselineFailed);
         Dispatcher.UIThread.Post(() =>
         {
-            TotalFiles    = _msBaselineTotal    + s.Total;
-            RestoredCount = _msBaselineRestored + s.Restored;
-            FailedCount   = _msBaselineFailed   + s.Failed;
+            if (!IsRunning) return;
+            TotalFiles    = total    + s.Total;
+            RestoredCount = restored + s.Restored;
+            FailedCount   = failed   + s.Failed;
             InFlightCount = s.InFlight;
             if ((_revisionsSearched, _revisionsToSearch) != (s.RevisionsSearched, s.RevisionsToSearch))
             {
@@ -2480,6 +2419,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 OnPropertyChanged(nameof(RestorePhaseLabel));
             }
         });
+    }
 
     // restic's restore reports overall results rather than a reliable
     // per-file failure list. Show that result directly; never fabricate file rows.
@@ -2495,38 +2435,42 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     /// real file under the per-backup logs dir so the
     /// "Selected run" pane has something to load.
     /// </summary>
-    private void PersistRestoreRunRecord(RunKind kind)
+    private Task PersistRestoreRunRecordAsync(RunKind kind)
     {
-        if (SelectedBackup is null) return;
+        if (SelectedBackup is not { } backup) return Task.CompletedTask;
+        var endedUtc = DateTime.UtcNow;
+        var startedUtc = _restoreRunStartedUtc;
+        var status = ClassifyRestoreStatus();
+        var summary = BuildPersistedSummaryLine();
+        var id = _inFlightRunRecord?.Id ?? Guid.NewGuid().ToString("N");
+        // From the live StringBuilder, not the bound ProgressLog property:
+        // the latter is updated by a 150 ms debounced flush, so a fast restore
+        // could finish before its last lines were there.
+        var log = _progressLogBuffer.ToString();
+        return Task.Run(() => PersistRestoreRunRecord(kind, backup, id, startedUtc, endedUtc, status, summary, log));
+    }
+
+    private static void PersistRestoreRunRecord(RunKind kind, Backup backup, string id, DateTime startedUtc, DateTime endedUtc,
+        BackupRunStatus status, string summary, string log)
+    {
         try
         {
-            var endedUtc = DateTime.UtcNow;
-            var status = ClassifyRestoreStatus();
-            var summary = BuildPersistedSummaryLine();
-
             // Per-run log file. Mirrors the per-backup-cell layout:
             // <EngineLogsRoot>/<backup id>/<timestamp>-<kind>.log
             // The LogsView's "Selected run" pane reads this path.
             string? logPath = null;
             try
             {
-                var dir = AppPaths.LogDirForBackup(SelectedBackup);
+                var dir = AppPaths.LogDirForBackup(backup);
                 System.IO.Directory.CreateDirectory(dir);
                 var kindTag = kind == RunKind.TestRestore ? "test-restore" : "restore";
-                logPath = LogStore.NewTranscriptPath(dir, kindTag, _restoreRunStartedUtc);
-                // Write from the live StringBuilder, not the bound
-                // ProgressLog property — the latter is updated via a
-                // 150 ms debounced flush, so a fast restore could
-                // finish (and we'd persist) before the final flush
-                // had committed the last lines into the bound
-                // string. The user reported one persisted log was
-                // blank for exactly this reason.
-                System.IO.File.WriteAllText(logPath, _progressLogBuffer.ToString());
+                logPath = LogStore.NewTranscriptPath(dir, kindTag, startedUtc);
+                System.IO.File.WriteAllText(logPath, log);
             }
             catch (Exception ex)
             {
                 AppLogger.For<RestoreViewModel>().Warning(ex,
-                    "Failed to persist {Kind} log file for {Backup}", kind, SelectedBackup.Name);
+                    "Failed to persist {Kind} log file for {Backup}", kind, backup.Name);
             }
 
             var rec = new RunRecord
@@ -2537,11 +2481,11 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 // flight — clicking it during the run and after the
                 // run lands on the same item. See BackupVerifier for
                 // the symmetrical pattern.
-                Id         = _inFlightRunRecord?.Id ?? Guid.NewGuid().ToString("N"),
-                BackupId   = SelectedBackup.Id,
-                BackupName = SelectedBackup.Name,
+                Id         = id,
+                BackupId   = backup.Id,
+                BackupName = backup.Name,
                 Kind       = kind,
-                StartedUtc = _restoreRunStartedUtc,
+                StartedUtc = startedUtc,
                 EndedUtc   = endedUtc,
                 Status     = status,
                 Summary    = summary,
@@ -2552,7 +2496,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             AppLogger.For<RestoreViewModel>().Warning(ex,
-                "Failed to persist {Kind} RunRecord for {Backup}", kind, SelectedBackup?.Name);
+                "Failed to persist {Kind} RunRecord for {Backup}", kind, backup.Name);
         }
     }
 
@@ -2601,12 +2545,12 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>Unregister the in-flight record from the tracker. The
-    /// field stays non-null so <see cref="PersistRestoreRunRecord"/>
+    /// field stays non-null so <see cref="PersistRestoreRunRecordAsync"/>
     /// can re-use its Id for ID continuity in the dropdown.</summary>
-    private void EndInFlightRestoreRun()
+    private static void EndInFlightRestoreRun(RunRecord? running)
     {
-        if (_inFlightRunRecord is null) return;
-        try { ServiceLocator.Activity.Unregister(_inFlightRunRecord.Id); }
+        if (running is null) return;
+        try { ServiceLocator.Activity.Unregister(running.Id); }
         catch { /* tracker mutations should never break the wizard */ }
     }
 
@@ -2637,6 +2581,22 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         return fail == 0
             ? $"{ok:N0} restored · {durText}"
             : $"{ok:N0} restored · {fail:N0} not restored · {durText}";
+    }
+
+    /// <summary>The result is shown at once; its log and record are saved
+    /// behind it, as saving can wait for another program or a busy disk, and
+    /// the run stays listed as running until its record is there.</summary>
+    private async Task ShowResultAsync()
+    {
+        var running = _inFlightRunRecord;
+        try
+        {
+            BuildSummary();
+            var saved = PersistRestoreRunRecordAsync(RunKind.Restore);
+            CurrentStep = Step.Summary;
+            await saved;
+        }
+        finally { EndInFlightRestoreRun(running); }
     }
 
     private void BuildSummary()

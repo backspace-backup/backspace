@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -383,6 +384,52 @@ public sealed class TestRestoreJournalTests
         var saved = JsonSerializer.Deserialize<TestRestoreJournal>(File.ReadAllText(path))!;
         Assert.Equal(RestoreCheckStates.Name(first), saved.State);
         Assert.Equal("First result", saved.Summary);
+    }
+
+    /// <summary>U438: the history of what was checked when (60 MB for 600,000
+    /// files) was written again with every batch. It is saved at intervals, at
+    /// the end of a destination and when the check stops, never lost.</summary>
+    [Fact]
+    public void What_was_checked_when_is_saved_at_the_end_and_when_the_check_stops()
+    {
+        using var scratch = new TempWorkspace();
+        var history = Path.Combine(scratch.Root, "history.json");
+        RevisionFile File1(string name) => new(name, 5, new DateTime(2026, 12, 22, 8, 0, 0, DateTimeKind.Utc));
+        FileVerifyResult Ok(string name) => new(name, 5, 5, FileVerifyStatus.OK, null);
+        int Saved() => File.Exists(history) ? JsonSerializer.Deserialize<Dictionary<string, DateTime>>(File.ReadAllText(history))!.Count : 0;
+
+        TestRestoreCell Cell() => new() { Key = "k", Files = new() { File1("a"), File1("b"), File1("c") } };
+        var stopped = new TestRestoreJournal { Cells = { Cell() } };
+        var context = new TestRestoreContext(stopped, Path.Combine(scratch.Root, stopped.Id + ".json"), Session(), history);
+        context.Checkpoint(stopped.Cells[0], new() { Ok("a") });
+        Assert.Equal(0, Saved());
+        Assert.True(context.Finish(RestoreCheckState.Cancelled, "Stopped"));
+        Assert.Equal(1, Saved());
+
+        // Continued after a restart: what its first part confirmed counts too.
+        File.Delete(history);
+        var resumed = new TestRestoreJournal { Cells = { Cell() } };
+        resumed.Cells[0].Results = new() { Ok("a") };
+        context = new TestRestoreContext(resumed, Path.Combine(scratch.Root, resumed.Id + ".json"), Session(), history);
+        context.Checkpoint(resumed.Cells[0], new() { Ok("a"), Ok("b") });
+        Assert.Equal(0, Saved());
+        context.Checkpoint(resumed.Cells[0], new() { Ok("a"), Ok("b"), new("c", 5, 4, FileVerifyStatus.SizeMismatch, null) }, complete: true);
+        Assert.Equal(2, Saved()); // not c, which failed
+    }
+
+    /// <summary>U438: on macOS and Linux the free space asked for was that of /,
+    /// whatever partition the folder is on.</summary>
+    [Fact]
+    public void Free_space_is_that_of_the_folder_s_own_partition()
+    {
+        using var scratch = new TempWorkspace();
+        Assert.InRange(BackupVerifier.FreeBytes(scratch.Root), 1, new DriveInfo(Path.GetPathRoot(scratch.Root)!).TotalSize);
+        if (OperatingSystem.IsLinux() && Directory.Exists("/dev/shm"))
+        {
+            var shared = new DriveInfo("/dev/shm");
+            Assert.InRange(BackupVerifier.FreeBytes("/dev/shm"), 0, shared.TotalSize);
+            Assert.NotEqual(new DriveInfo("/").TotalSize, shared.TotalSize); // another file system
+        }
     }
 
     [Fact]

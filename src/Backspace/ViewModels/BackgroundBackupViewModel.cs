@@ -16,8 +16,6 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     /// must declare the service, and Microsoft grant it.</summary>
     public bool Supported => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && !StoreEdition.IsPackaged;
 
-    /// <summary>The Microsoft Store edition says where it differs from the .exe.</summary>
-    public bool StoreEditionNote => StoreEdition.IsPackaged;
     /// <summary>Who asks for approval: Windows, or a password prompt on macOS
     /// and Linux (U332).</summary>
     private static string Approve => OperatingSystem.IsWindows() ? Tr.Get("Code_BackgroundBackup_WindowsAsksForApproval") : OperatingSystem.IsMacOS() ? Tr.Get("Code_BackgroundBackup_MacOSAsksForYourPassword") : Tr.Get("Code_BackgroundBackup_TheSystemAsksForYour");

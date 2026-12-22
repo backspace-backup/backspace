@@ -4797,23 +4797,11 @@
   <data name="Code_MainWindow_BackingUp" xml:space="preserve">
     <value>backup</value>
   </data>
-  <data name="Code_Converters_Verifying" xml:space="preserve">
-    <value>Verifica…</value>
-  </data>
-  <data name="Code_Converters_Verify" xml:space="preserve">
-    <value>Verifica</value>
-  </data>
   <data name="Code_Converters_Disabled" xml:space="preserve">
     <value>Disattivato</value>
   </data>
   <data name="Code_Converters_ResendRecommended" xml:space="preserve">
     <value>Invia di nuovo (consigliato)</value>
-  </data>
-  <data name="Code_Converters_Restore" xml:space="preserve">
-    <value>↺ Ripristino  ·  </value>
-  </data>
-  <data name="Code_Converters_RestoreCheck" xml:space="preserve">
-    <value>✓ Prova di ripristino  ·  </value>
   </data>
   <data name="Code_Kind_LocalFolder" xml:space="preserve">
     <value>Cartella locale</value>
@@ -7961,6 +7949,9 @@
   </data>
   <data name="Shown_ServiceNetworkShares_TheNetworkShareCannotBe" xml:space="preserve">
     <value>La cartella condivisa «{0}» ({1}) non è raggiungibile. Controlla che il dispositivo che la condivide sia acceso e collegato a questa rete.</value>
+  </data>
+  <data name="Shown_ServiceNetworkShares_AnotherUserNameInUse" xml:space="preserve">
+    <value>La cartella condivisa «{0}» ({1}) si trova su un dispositivo che un altro backup sta usando con un altro nome utente, e Windows ne consente uno alla volta. Imposta lo stesso nome utente per entrambe le destinazioni.</value>
   </data>
   <data name="Shown_ServiceNetworkShares_WindowsCouldNotConnectTo" xml:space="preserve">
     <value>Windows non è riuscito a collegarsi alla cartella condivisa «{0}» ({1}): errore {2}.</value>

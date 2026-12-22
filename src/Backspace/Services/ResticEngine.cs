@@ -378,7 +378,7 @@ public sealed partial class ResticEngine : IBackupEngine
     /// </summary>
     internal static string SourcePathToSnapshotPrefix(string sourcePath)
     {
-        var s = (sourcePath ?? "").Replace('\\', '/').TrimEnd('/');
+        var s = SnapshotPaths.FullWithSlashes(sourcePath ?? "").TrimEnd('/');
         if (string.IsNullOrEmpty(s)) return "";
         if (s.StartsWith("//", StringComparison.Ordinal))
             return s.Substring(2);
@@ -401,7 +401,7 @@ public sealed partial class ResticEngine : IBackupEngine
         // The folder as the snapshot stores it: "/" + the source's prefix +
         // the source-relative folder ("/C/Users/me/Documents/notes").
         var srcPrefix = SourcePathToSnapshotPrefix(sourcePath);
-        var rel = (dirRelativePath ?? "").Replace('\\', '/').Trim('/');
+        var rel = SnapshotPaths.Slashes(dirRelativePath ?? "").Trim('/');
         var folder = "/" + (srcPrefix.Length == 0 ? rel : rel.Length == 0 ? srcPrefix : srcPrefix + "/" + rel);
         // Reads without a repository lock: keep cleanup out meanwhile (U159).
         using var reading = await SnapshotReaders.HoldAsync(destination, storageName, SnapshotReaders.Kind.Restore, null, ct).ConfigureAwait(false);
@@ -1004,7 +1004,7 @@ public sealed partial class ResticEngine : IBackupEngine
             var allOutputConfirmed = completedFiles == leaves.Length + stagedDirectories &&
                 completedBytes >= 0 && completedBytes == totalBytes;
             if (status == RestoreTerminalStatus.Error && reportedTotal >= 0 && leaves.Length > 0 &&
-                (allOutputConfirmed || leaves.All(path => completedLeaves.Contains(Path.GetRelativePath(staging, path).Replace('\\', '/')))))
+                (allOutputConfirmed || leaves.All(path => completedLeaves.Contains(SnapshotPaths.Slashes(Path.GetRelativePath(staging, path))))))
                 status = RestoreTerminalStatus.Warning;
             // Only links that could not be made: say which, and why, instead
             // of "could not finish" (owner's server, 16 December 2026: the
@@ -1363,7 +1363,7 @@ public sealed partial class ResticEngine : IBackupEngine
 
     internal static string NormalizeRestoreRelativePath(string path)
     {
-        var relative = path.Replace('\\', '/').TrimStart('/');
+        var relative = SnapshotPaths.Slashes(path).TrimStart('/');
         if (relative.Split('/').Any(p => p is ".." or ".") || (OperatingSystem.IsWindows() && relative.Contains(':')) || relative.Contains('\n') || relative.Contains('\r'))
             throw new InvalidOperationException($"Unsafe snapshot path: {path}");
         return relative;
@@ -1444,7 +1444,7 @@ public sealed partial class ResticEngine : IBackupEngine
         if (string.Equals(barePath, bareRoot, comparison)) return ".";
         if (!barePath.StartsWith(bareRoot + Path.DirectorySeparatorChar, comparison))
             throw new InvalidOperationException($"{barePath} is not inside {bareRoot}.");
-        return barePath[(bareRoot.Length + 1)..].Replace('\\', '/');
+        return SnapshotPaths.Slashes(barePath[(bareRoot.Length + 1)..]);
     }
 
     /// <summary>A path without its \\?\ prefix, to show or to compare with
@@ -1612,6 +1612,8 @@ public sealed partial class ResticEngine : IBackupEngine
                 '[' => "[[]",
                 '*' => "[*]",
                 '?' => "[?]",
+                // Go's filepath.Match escapes with a backslash, except on Windows.
+                '\\' when Path.DirectorySeparatorChar != '\\' => "\\\\",
                 ' ' or '\t' when rel.AsSpan(i).Trim(" \t").IsEmpty => "[" + c + "]",
                 _ => c.ToString(),
             });
@@ -1819,46 +1821,6 @@ public sealed partial class ResticEngine : IBackupEngine
                 $"Revision {revision} doesn't exist; this snapshot chain has {newestFirstSorted.Count} revision(s).");
         return newestFirstSorted[newestFirstSorted.Count - revision].Id;
     }
-
-    internal static string? FindRestoredFile(string targetPath, string sourcePath, string relativePath)
-    {
-        var rel = relativePath.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
-        var bare = Path.Combine(targetPath, rel);
-        if (File.Exists(bare)) return bare;
-
-        // Restic preserves the absolute source path layout under the
-        // target. We strip the source's anchor so the result re-anchors
-        // at <target>. Three anchor shapes to handle:
-        //   * UNC path: "\\server\share\foo" -> "server\share\foo".
-        //     Detected BEFORE the leading-separator trim because that
-        //     trim would otherwise eat the two backslashes that
-        //     distinguish UNC from drive-letter paths.
-        //   * Drive-letter Windows path: "C:\Users\me" -> "Users\me".
-        //   * POSIX absolute / forward-slash: "/data/photos" -> "data/photos".
-        var normalised = sourcePath.Replace('/', Path.DirectorySeparatorChar);
-        string sourceNoRoot;
-        if (normalised.StartsWith(@"\\", StringComparison.Ordinal))
-        {
-            sourceNoRoot = normalised.Substring(2);
-        }
-        else
-        {
-            sourceNoRoot = normalised.TrimStart(Path.DirectorySeparatorChar);
-            if (sourceNoRoot.Length >= 2 && sourceNoRoot[1] == ':')
-                sourceNoRoot = sourceNoRoot.Substring(2).TrimStart(Path.DirectorySeparatorChar);
-        }
-        var withSourcePrefix = Path.Combine(targetPath, sourceNoRoot, rel);
-        if (File.Exists(withSourcePrefix)) return withSourcePrefix;
-
-        return null;
-    }
-
-    /// <summary>Nothing to prepare: every restic command carries the
-    /// destination's repository, built for it (U175), and looking at a
-    /// destination never creates a repository there.</summary>
-    public Task EnsureInitializedAsync(
-        Backup backup, string sourcePath, Destination destination, string storageName,
-        CancellationToken ct) => Task.CompletedTask;
 
     /// <summary>
     /// Rotates the master-key encryption password on the repo by
@@ -2175,22 +2137,6 @@ public sealed partial class ResticEngine : IBackupEngine
         return flags;
     }
 
-    /// <summary>The rules as written, each once. restic applies them in order
-    /// and the last rule that matches a path decides (a "!" rule includes it
-    /// again), so a repeated rule only counts at its last place and its earlier
-    /// copies are left out. Distinct() kept the first copy instead, which could
-    /// move a rule before a "!" rule and change what is backed up (U133).</summary>
-    internal static List<string> WithoutRepeats(IEnumerable<string> rules)
-    {
-        var all = rules.ToList();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var kept = new List<string>(all.Count);
-        for (var i = all.Count - 1; i >= 0; i--)
-            if (seen.Add(all[i])) kept.Add(all[i]);
-        kept.Reverse();
-        return kept;
-    }
-
     /// <summary>Where a plan's exclude file lives: the engine's per-computer
     /// work folder (<see cref="EngineWorkPaths"/>), beside its other files.</summary>
     internal static string ExcludeFilePath(string planId) => Path.Combine(EngineWorkPaths.Root, "filters", planId + ".txt");
@@ -2263,15 +2209,6 @@ public sealed partial class ResticEngine : IBackupEngine
         }
         return flags;
     }
-
-    /// <summary>Translates a Backspace <see cref="Destination"/> into a
-    /// restic-style repo URI. Thin wrapper over
-    /// <see cref="ResticUriResolver.Resolve"/> kept for backwards
-    /// compatibility with the existing tests; new call sites should
-    /// reach for the resolver directly so they also get the env-var
-    /// list.</summary>
-    internal static string ResticUriFor(Destination destination)
-        => ResticUriResolver.Resolve(destination, secrets: new SecretsStore(), rcloneConfigPath: RcloneConfigBuilder.DefaultPath).Uri;
 
     private static string Slug(string input)
     {

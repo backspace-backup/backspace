@@ -1089,10 +1089,6 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     internal static TimeSpan StopWatchdog = TimeSpan.FromSeconds(30);
 
     [RelayCommand]
-    private Task ShowCheckHistory(BackupCardViewModel card) => ShowHistoryAsync(card, true);
-    [RelayCommand]
-    private Task ShowBackupHistory(BackupCardViewModel card) => ShowHistoryAsync(card, false);
-    [RelayCommand]
     private Task ShowActivityHistory(BackupCardViewModel card) => ShowHistoryAsync(card, false, true);
     private async Task ShowHistoryAsync(BackupCardViewModel card, bool checks, bool all = false)
     {
@@ -1100,16 +1096,22 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         if (owner is null || card is null) return;
         try
         {
-            var runs = await Task.Run(() => _logs.LoadTimelineByBackupId(card.Id));
-            var history = new BackupHistoryViewModel(card.Snapshot, runs, checks);
+            var snapshot = card.Snapshot;
+            var history = await Task.Run(() => new BackupHistoryViewModel(snapshot, _logs.LoadTimelineByBackupId(snapshot.Id), checks));
             // The filter's own value: the list shows it in the chosen language.
             if (all) history.SelectedFilter = "All activity";
+            IReadOnlyList<RunRecord> Latest()
+            {
+                var latest = _logs.LoadTimelineByBackupId(snapshot.Id);
+                history.Prepare(latest);
+                return latest;
+            }
             void Updated(string id)
             {
                 // Read off the window's thread; what the list shows stays when it can't be read.
                 if (id == card.Id) _ = Task.Run(() =>
                 {
-                    try { var latest = _logs.LoadTimelineByBackupId(id); OnUiThread(() => history.UpdateRuns(latest)); }
+                    try { var latest = Latest(); OnUiThread(() => history.UpdateRuns(latest)); }
                     catch (Exception ex) { _log.Warning(ex, "Could not read the history of {Name} again", card.Name); }
                 });
             }
@@ -1135,7 +1137,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             try
             {
                 // Close the race between the first disk read and subscription.
-                history.UpdateRuns(await Task.Run(() => _logs.LoadTimelineByBackupId(card.Id)));
+                history.UpdateRuns(await Task.Run(Latest));
                 Live();
                 await new BackupHistoryWindow { DataContext = history }.ShowDialog(owner);
             }
@@ -1283,7 +1285,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 if (ended) return;
                 var waiting = blocking();
                 if (waiting.Count == 0) return;
-                card.SetQueuedReason(Tr.Format("Code_Backups_WaitingForSinceItStarts", string.Join(" and ", waiting.Select(ManualRunConditions.Awaited)), since));
+                card.SetQueuedReason(Tr.Format("Code_Backups_WaitingForSinceItStarts", Tr.List(waiting.Select(ManualRunConditions.Awaited).ToArray()), since));
                 // Battery and a metered connection can be ignored; no network can't.
                 card.RunAnywayTip = ManualRunConditions.RunAnywayTip(waiting);
             }

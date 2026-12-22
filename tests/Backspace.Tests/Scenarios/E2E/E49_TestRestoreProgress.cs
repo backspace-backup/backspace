@@ -66,7 +66,7 @@ public sealed class E49_TestRestoreProgress : BackupE2EBase
         // The backup's own limit slows the test restores' reads (restic's
         // --limit-download), so their progress can be seen.
         ServiceLocator.Config.Update(c => c.Backups.Single(b => b.Id == backup.Id).BandwidthLimitKBps = 1024);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(4));
 
         async Task<ActiveRestoreSession> Start(bool full)
         {

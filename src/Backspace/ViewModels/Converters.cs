@@ -12,22 +12,6 @@ using Backspace.Localization;
 
 namespace Backspace.ViewModels;
 
-/// <summary>Bool → opacity. <c>true</c> emits <c>0.5</c> (so a tint
-/// layer is visible behind running progress) and <c>false</c> emits
-/// <c>0</c> (fully transparent). Used by the BackupCard's per-source
-/// row background tint to fade in/out with the running flag.</summary>
-public static class BoolToOpacity
-{
-    public static readonly IValueConverter HalfOrZero = new Conv();
-    private sealed class Conv : IValueConverter
-    {
-        public object? Convert(object? v, Type t, object? p, CultureInfo c) =>
-            v is bool b && b ? 0.5 : 0.0;
-        public object? ConvertBack(object? v, Type t, object? p, CultureInfo c) =>
-            Avalonia.Data.BindingOperations.DoNothing;
-    }
-}
-
 /// <summary>Logical AND of any number of bool inputs, for MultiBinding.
 /// Used by BackupCard's destination pill IsEnabled — needs to be
 /// `pill.IsClickable AND parentCard.CanEditWhileIdle`. Anything
@@ -44,22 +28,6 @@ public static class BoolAnd
                 if (v is not bool b || !b) return false;
             return true;
         }
-    }
-}
-
-/// <summary>"Verifying…" while a verify is in flight, "Test restore"
-/// otherwise. Driving the BackupCard's verify button label off a single
-/// converter avoids duplicating two TextBlocks behind an IsVisible
-/// toggle (used to flicker on rapid state changes).</summary>
-public static class VerifyButtonLabel
-{
-    public static readonly IValueConverter To = new Conv();
-    private sealed class Conv : IValueConverter
-    {
-        public object? Convert(object? v, Type t, object? p, CultureInfo c) =>
-            v is bool b && b ? Tr.Get("Code_Converters_Verifying") : Tr.Get("Code_Converters_Verify");
-        public object? ConvertBack(object? v, Type t, object? p, CultureInfo c) =>
-            Avalonia.Data.BindingOperations.DoNothing;
     }
 }
 
@@ -95,34 +63,6 @@ public static class DestinationKindIcon
         }
 
         public object? ConvertBack(object? v, Type t, object? p, CultureInfo c) => throw new NotSupportedException();
-    }
-}
-
-/// <summary>
-/// Renders a <see cref="IEnumerable{String}"/> of source paths as a
-/// single-line summary for list rows: the whole path when there's one
-/// source, "N sources" otherwise. Callers still see the full list in
-/// the editor chip view / tooltips.
-/// </summary>
-public static class SourcePathsDisplay
-{
-    public static readonly IValueConverter To = new SourcePathsConverter();
-
-    private sealed class SourcePathsConverter : IValueConverter
-    {
-        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            if (value is not IEnumerable seq) return "—";
-            var list = seq.Cast<object>().Select(o => o?.ToString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
-            return list.Count switch
-            {
-                0 => "—",
-                1 => list[0],
-                _ => $"{list.Count} sources",
-            };
-        }
-        public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-            => throw new NotSupportedException();
     }
 }
 
@@ -332,31 +272,6 @@ public static class HumanSize
 }
 
 /// <summary>
-/// "Does the HashSet&lt;string&gt; passed as ConverterParameter contain the bound value?"
-/// Used to reflect selection state from a shared set into per-row checkbox visuals.
-/// </summary>
-public static class SetContains
-{
-    public static readonly IValueConverter To = new SetContainsConverter();
-
-    private sealed class SetContainsConverter : IValueConverter
-    {
-        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            if (value is string s && parameter is IEnumerable<string> set)
-            {
-                if (set is HashSet<string> hs) return hs.Contains(s);
-                foreach (var item in set) if (item == s) return true;
-                return false;
-            }
-            return false;
-        }
-        public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-            => Avalonia.Data.BindingOperations.DoNothing;
-    }
-}
-
-/// <summary>
 /// Renders a <see cref="MailProvider"/> enum value as the dropdown
 /// label users actually see in Settings. Resend gets a "(recommended)"
 /// suffix because it's the simplest path (single API key, no
@@ -425,66 +340,6 @@ public static class BoolToAccent
         {
             if (value is bool b && b) return Brushes.White;
             return GetThemedBrush("BS.Brush.FgDim");
-        }
-        public object? ConvertBack(object? v, Type t, object? p, CultureInfo c)
-            => Avalonia.Data.BindingOperations.DoNothing;
-    }
-}
-
-/// <summary>
-/// Renders a <see cref="RunRecord"/> as a single dropdown row. The shape
-/// is "{started, yyyy-MM-dd HH:mm}  ·  {Status}  ·  {Summary}" — except
-/// the in-flight synthetic record sets Summary="Running…" AND
-/// Status=Running, which under the previous chained-Run template
-/// rendered as "12:34 · Running · Running…" with the same word twice.
-/// This converter folds the duplicate by suppressing the Summary cell
-/// when it's a case-insensitive substring of (or equals) the Status
-/// label, and also drops the Summary cell entirely when it's blank.
-/// </summary>
-public static class RunRecordRowText
-{
-    public static readonly IValueConverter To = new Conv();
-    private sealed class Conv : IValueConverter
-    {
-        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            if (value is not RunRecord r) return "";
-            var when = r.StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture);
-            var status = r.Status.ToString();
-            var summary = Backspace.Services.RunSummaryWording.ForDisplay(r.Summary, r.Status);
-            // Kind prefix: backup runs render flat (the most common
-            // case, no extra noise); restore + test-restore get a
-            // tagged prefix so the user can scan the dropdown and
-            // tell what each entry represents — the user explicitly
-            // asked for "a dedicated entry in RUN" for restore /
-            // test-restore activity.
-            var kindPrefix = r.Kind switch
-            {
-                RunKind.Restore     => Tr.Get("Code_Converters_Restore"),
-                RunKind.TestRestore => Tr.Get("Code_Converters_RestoreCheck"),
-                _                   => "",
-            };
-            // De-dupe: if the summary is empty, OR is just the status
-            // word again (e.g. "Running" vs "Running…"), don't repeat
-            // it. Special-case Skipped: the cell-level reason builder
-            // produces phrases like "Manually skipped after 5s" that
-            // already describe the status — without this fold the row
-            // reads "Skipped · Manually skipped after 5s", which the
-            // user reported as redundant ("combine everything in one
-            // clean sentence when words would otherwise be redundant").
-            var summaryEchoesStatus = summary.Length > 0
-                && (string.Equals(summary, status, StringComparison.OrdinalIgnoreCase)
-                    || summary.StartsWith(status, StringComparison.OrdinalIgnoreCase)
-                    || status.StartsWith(summary.TrimEnd('…', '.', ' '), StringComparison.OrdinalIgnoreCase)
-                    || (string.Equals(status, "Skipped", StringComparison.OrdinalIgnoreCase)
-                        && (summary.Contains("skipped", StringComparison.OrdinalIgnoreCase) || summary.StartsWith("Stopped", StringComparison.OrdinalIgnoreCase))));
-            if (summary.Length == 0)
-                return $"{kindPrefix}{when}  ·  {Tr.Shown(status)}";
-            // When the summary already implies the status, prefer the
-            // summary alone (it's the more descriptive of the two).
-            if (summaryEchoesStatus)
-                return $"{kindPrefix}{when}  ·  {Tr.Shown(summary)}";
-            return $"{kindPrefix}{when}  ·  {Tr.Shown(status)}  ·  {Tr.Shown(summary)}";
         }
         public object? ConvertBack(object? v, Type t, object? p, CultureInfo c)
             => Avalonia.Data.BindingOperations.DoNothing;

@@ -76,7 +76,9 @@ small hidden file named `.backspace.<backup ID>.declined` at the drive's or
 share's root (beside the backup's folder when the share's root is read-only),
 so it is skipped for that backup only, on any computer, without asking again;
 other backups still use it. Choose **Run now** again, or delete the file, to
-use it after all.
+use it after all. On macOS and Linux, a network share that isn't mounted is an
+ordinary folder on the computer's own disk: its backups wait and say that
+nothing is mounted there, instead of filling the disk.
 
 For cloud storage, choose **Connect** and approve your own account. Backspace
 ships its application registrations, so you don't need to create one. Dropbox
@@ -146,7 +148,11 @@ this backup** opens the full restore instead. An item no backup holds says so.
   name and password saved with the destination. With access on, the
   destination editor requires them, **Run now** opens the destination to enter
   them when they are missing, and Settings → Administrator access names any
-  share still without them; a run without them fails saying what to enter.
+  share still without them. A share that can't be used keeps only its own part
+  from running: while it is off or out of reach its backup, checks and cleanup
+  wait for it, and without a user name and password (or with a refused one)
+  that destination fails, saying what to enter. The backup's other
+  destinations get their copy either way.
 
 A backup runs daily, weekly or every few hours at the time you set, or on a
 **Custom** schedule: **Every 3 days**, **every 2 weeks** or **every 5 hours**,
@@ -1900,7 +1906,8 @@ Backspace --add-backup <file.json>      # a backup, and what runs it on schedule
   standard output comes once the sign-in is done and the account checked, as
   in the window. Whole-Dropbox and OneDrive for work or school destinations
   aren't supported yet.
-- **Restoring.** Without `--snapshot`, the latest is restored; give at least 8
+- **Restoring.** Without `--snapshot`, the latest at any of the backup's
+  destinations is restored; give at least 8
   characters of a snapshot's id to choose another. `--path` restores one file
   or folder (a path inside the source, such as `letters/to-the-bank.txt`, or
   the same path in full, such as `C:\Users\me\letters\to-the-bank.txt`) and

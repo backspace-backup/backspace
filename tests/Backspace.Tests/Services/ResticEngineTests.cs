@@ -110,25 +110,15 @@ public class ResticEngineTests
         Assert.Equal(new[] { FilterTranslator.ExcludeFileFlag, ResticEngine.ExcludeFilePath("p") }, trailing.TakeLast(2));
     }
 
-    /// <summary>U133: restic gets the rules as written. A repeated rule is
-    /// sent once, at its last place: restic's last matching rule decides, so
-    /// keeping the first copy would put "a" before "!b" and back up a path
-    /// both match.</summary>
-    [Fact]
-    public void Repeated_rules_are_sent_once_at_their_last_place()
-    {
-        Assert.Equal(["!b", "a"], ResticEngine.WithoutRepeats(["a", "!b", "a"]));
-        Assert.Equal(["a", "!b"], ResticEngine.WithoutRepeats(["a", "a", "!b"]));
-        Assert.Equal(["C:/**/*.tmp", "c:/**/*.TMP"], ResticEngine.WithoutRepeats(["C:/**/*.tmp", "c:/**/*.TMP"]));
-        Assert.NotEqual(["a", "!b"], ResticEngine.WithoutRepeats(["a", "!b", "a"]));
-    }
+    private static string UriOf(Destination destination) =>
+        ResticUriResolver.Resolve(destination, new SecretsStore(), RcloneConfigBuilder.DefaultPath).Uri;
 
     [Fact]
     public void ResticUriFor_LocalFolderReturnsRawPath()
     {
         // Restic's local-filesystem repo URI IS the path; no scheme.
         var dest = new Destination { Id = "d", Kind = DestinationKind.LocalFolder, PathOrSubpath = "C:/Backups/me" };
-        Assert.Equal("C:/Backups/me", ResticEngine.ResticUriFor(dest));
+        Assert.Equal("C:/Backups/me", UriOf(dest));
     }
 
     [Fact]
@@ -138,7 +128,7 @@ public class ResticEngineTests
         // URIs via ResticUriResolver. Pin the shape here; the
         // resolver's own tests cover the wire-format details.
         var dest = new Destination { Id = "abcdef01", Kind = DestinationKind.DropboxAppScoped, PathOrSubpath = "Apps/backspace" };
-        var uri = ResticEngine.ResticUriFor(dest);
+        var uri = UriOf(dest);
         Assert.StartsWith("rclone:dropbox-app-", uri);
         Assert.EndsWith(":Apps/backspace", uri);
     }
@@ -250,84 +240,6 @@ public class ResticEngineTests
         var unlimited = ResticEngine.BuildBackupFlags(
             new Backspace.Models.Backup { BandwidthLimitKBps = 0 });
         Assert.DoesNotContain("--limit-upload", unlimited);
-    }
-
-    [Fact]
-    public void FindRestoredFile_LocatesByBareCombine()
-    {
-        // The straightforward layout: caller-relative path placed
-        // directly under the target. ResticUriResolver-backed restores
-        // sometimes land files this way (when the snapshot has no
-        // absolute-path prefix).
-        var tmpRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "restic-find-bare-" + System.Guid.NewGuid().ToString("N"));
-        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(tmpRoot, "sub"));
-        var f = System.IO.Path.Combine(tmpRoot, "sub", "hello.txt");
-        System.IO.File.WriteAllText(f, "hi");
-        try
-        {
-            var found = ResticEngine.FindRestoredFile(
-                targetPath: tmpRoot, sourcePath: "/data/originals", relativePath: "sub/hello.txt");
-            Assert.Equal(f, found);
-        }
-        finally { try { System.IO.Directory.Delete(tmpRoot, recursive: true); } catch { } }
-    }
-
-    [Fact]
-    public void FindRestoredFile_LocatesUnderPreservedSourceTree()
-    {
-        // Restic preserves absolute source paths under the target —
-        // `/data/originals/sub/hello.txt` lands at
-        // `<target>/data/originals/sub/hello.txt`. Resolver must
-        // unwrap that layout so the caller's relative-path bookkeeping
-        // matches up.
-        var tmpRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "restic-find-prefixed-" + System.Guid.NewGuid().ToString("N"));
-        var prefixed = System.IO.Path.Combine(tmpRoot, "data", "originals", "sub");
-        System.IO.Directory.CreateDirectory(prefixed);
-        var f = System.IO.Path.Combine(prefixed, "hello.txt");
-        System.IO.File.WriteAllText(f, "hi");
-        try
-        {
-            var found = ResticEngine.FindRestoredFile(
-                targetPath: tmpRoot, sourcePath: "/data/originals", relativePath: "sub/hello.txt");
-            Assert.Equal(f, found);
-        }
-        finally { try { System.IO.Directory.Delete(tmpRoot, recursive: true); } catch { } }
-    }
-
-    [Fact]
-    public void FindRestoredFile_LocatesUnderPreservedUncSourceTree()
-    {
-        PlatformTest.WindowsOnly("Windows paths (drive letters, \\\\server shares)");
-        // UNC source paths like \\server\share\foo need their double-
-        // backslash anchor stripped (not eaten by a generic leading-
-        // separator trim that would leave us reading "share\foo" and
-        // re-anchoring at the wrong point). After the strip, the
-        // restic-restored layout under target is server\share\sub\hello.
-        var tmpRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "restic-find-unc-" + System.Guid.NewGuid().ToString("N"));
-        var prefixed = System.IO.Path.Combine(tmpRoot, "server", "share", "sub");
-        System.IO.Directory.CreateDirectory(prefixed);
-        var f = System.IO.Path.Combine(prefixed, "hello.txt");
-        System.IO.File.WriteAllText(f, "hi");
-        try
-        {
-            var found = ResticEngine.FindRestoredFile(
-                targetPath: tmpRoot, sourcePath: @"\\server\share", relativePath: "sub/hello.txt");
-            Assert.Equal(f, found);
-        }
-        finally { try { System.IO.Directory.Delete(tmpRoot, recursive: true); } catch { } }
-    }
-
-    [Fact]
-    public void FindRestoredFile_ReturnsNullWhenAbsent()
-    {
-        var tmpRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "restic-find-absent-" + System.Guid.NewGuid().ToString("N"));
-        System.IO.Directory.CreateDirectory(tmpRoot);
-        try
-        {
-            Assert.Null(ResticEngine.FindRestoredFile(
-                targetPath: tmpRoot, sourcePath: "/x", relativePath: "no/such/file.txt"));
-        }
-        finally { try { System.IO.Directory.Delete(tmpRoot, recursive: true); } catch { } }
     }
 
     [Fact]

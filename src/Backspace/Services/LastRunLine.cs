@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Backspace.Localization;
 using Backspace.Models;
 
 namespace Backspace.Services;
@@ -49,7 +50,7 @@ public static partial class LastRunLine
             var reason = string.Join(" · ", parts.Where(p => !timed.Contains(p)));
             if (reason.Length == 0) reason = summary;
             var reasonLine = $"{reason} · {ago}";
-            var details = new System.Collections.Generic.List<string> { reason, "ended " + endedUtc.ToLocalTime().ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture) };
+            var details = new System.Collections.Generic.List<string> { reason, "ended " + endedUtc.ToLocalTime().ToString("ddd d MMM, HH:mm", Tr.DatesCulture) };
             if (Took().Match(summary) is { Success: true } tookFailed) details.Add("took " + tookFailed.Groups["dur"].Value.Trim());
             if (Waited().Match(summary) is { Success: true } waitedFailed) details.Add("waited " + waitedFailed.Groups["dur"].Value.Trim() + " for its turn before that");
             return (reasonLine, string.Join(" · ", details));
@@ -62,14 +63,14 @@ public static partial class LastRunLine
         // A summary in another shape (an older version's, a fixture's) is
         // shown as it is rather than guessed at.
         if (size is null && !counts.Success && took is null)
-            return ($"{ago} · {summary}", $"{summary} · finished " + endedUtc.ToLocalTime().ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture));
+            return ($"{ago} · {summary}", $"{summary} · finished " + endedUtc.ToLocalTime().ToString("ddd d MMM, HH:mm", Tr.DatesCulture));
 
         var label = ago + " · " + Change(size, counts);
         if (problems is not null) label += " · " + problems;
 
         var hover = new System.Collections.Generic.List<string>
         {
-            "Finished " + endedUtc.ToLocalTime().ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture),
+            "Finished " + endedUtc.ToLocalTime().ToString("ddd d MMM, HH:mm", Tr.DatesCulture),
         };
         if (took is not null) hover.Add("took " + took);
         if (Waited().Match(summary) is { Success: true } w) hover.Add("waited " + w.Groups["dur"].Value.Trim() + " for its turn before that");

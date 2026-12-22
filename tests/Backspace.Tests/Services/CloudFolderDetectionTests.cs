@@ -18,6 +18,37 @@ namespace Backspace.Tests.Services;
 [Collection(ScenarioCollection.Name)]
 public sealed class CloudFolderDetectionTests
 {
+    /// <summary>U438: OneDrive, Google Drive and Dropbox folders were only
+    /// found on Windows, so their exclusions were never recommended on macOS
+    /// and Linux.</summary>
+    [Fact]
+    public void Cloud_folders_are_found_on_macOS_and_Linux()
+    {
+        Assert.Equal(new RecommendedFilters.CloudSyncFolder(RecommendedFilters.CloudSyncProvider.OneDrive, "OneDrive", "/L/OneDrive-Personal"), RecommendedFilters.FromCloudStorage("/L/OneDrive-Personal"));
+        Assert.Equal("OneDrive for Business", RecommendedFilters.FromCloudStorage("/L/OneDrive-Contoso")!.Label);
+        Assert.Equal(RecommendedFilters.CloudSyncProvider.GoogleDrive, RecommendedFilters.FromCloudStorage("/L/GoogleDrive-me@example.com")!.Provider);
+        Assert.Equal(RecommendedFilters.CloudSyncProvider.Dropbox, RecommendedFilters.FromCloudStorage("/L/Dropbox")!.Provider);
+        Assert.Null(RecommendedFilters.FromCloudStorage("/L/Box-Box"));
+        if (OperatingSystem.IsWindows()) return;
+
+        using var workspace = new Backspace.Tests.TestHelpers.TempWorkspace("cloud-home");
+        var home = workspace.Sub("home");
+        var dropbox = workspace.Sub("home/Dropbox");
+        var oneDrive = workspace.Sub("home/Library/CloudStorage/OneDrive-Personal");
+        workspace.Sub("home/.dropbox");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(home, ".dropbox", "info.json"),
+            System.Text.Json.JsonSerializer.Serialize(new { personal = new { path = dropbox, host = 1, is_team = false, subscription_type = "Basic" } }));
+        try
+        {
+            RecommendedFilters.HomeOverride = home;
+            RecommendedFilters.ForgetCloudSyncFolders();
+            var found = RecommendedFilters.DetectCloudSyncFolders();
+            Assert.Contains(found, f => f.Path == dropbox && f.Provider == RecommendedFilters.CloudSyncProvider.Dropbox);
+            Assert.Contains(found, f => f.Path == oneDrive && f.Provider == RecommendedFilters.CloudSyncProvider.OneDrive);
+        }
+        finally { RecommendedFilters.HomeOverride = null; RecommendedFilters.ForgetCloudSyncFolders(); }
+    }
+
     [Fact]
     public void A_drive_that_does_not_answer_is_left_out_without_waiting_for_it()
     {

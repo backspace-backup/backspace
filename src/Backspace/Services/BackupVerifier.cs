@@ -39,9 +39,6 @@ namespace Backspace.Services;
 /// </summary>
 public sealed class BackupVerifier
 {
-    /// <summary>Legacy sample size retained for compatibility with older scenario helpers.</summary>
-    public const int FilesToSample = 10;
-
     /// <summary>
     /// One-shot startup sweep of <c>ConfigRoot/verify/*</c>. Each
     /// verify drill creates a subdirectory and tries to delete it in
@@ -580,7 +577,7 @@ public sealed class BackupVerifier
         if (!Directory.Exists(sourceRoot)) return result;
         if ((File.GetAttributes(sourceRoot) & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Verification does not follow a linked source folder: " + sourceRoot);
-        var known = snapshot.Select(f => f.Path.Replace('\\', '/')).ToHashSet(
+        var known = snapshot.Select(f => SnapshotPaths.Slashes(f.Path)).ToHashSet(
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var rules = SavingsEstimator.ParseRules(backup.FiltersText);
         // The folders the snapshot has: those above a file it holds.
@@ -914,13 +911,15 @@ public sealed class BackupVerifier
             // Several files at once: a batch of small files waited on one
             // file's reads at a time (U373). Results keep the batch's order.
             var checkedFiles = new FileVerifyResult[batch.Length];
+            // Each folder is looked at once for links, not once per file in it (U438).
+            var folders = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
             await Parallel.ForEachAsync(Enumerable.Range(0, batch.Length),
                 new ParallelOptions { MaxDegreeOfParallelism = CompareParallelism, CancellationToken = ct }, async (i, token) =>
                 {
                     if (context?.Control is not null) await context.Control.WaitWhilePausedAsync(token);
                     var file = batch[i];
-                    checkedFiles[i] = VerifyOneFile(file, sourcePath, verifyRoot, outcome, token, compareOriginals);
-                    try { File.Delete(SafeVerificationPath(verifyRoot, file.Path)); }
+                    checkedFiles[i] = VerifyOneFile(file, sourcePath, verifyRoot, outcome, token, compareOriginals, folders);
+                    try { File.Delete(SafeVerificationPath(verifyRoot, file.Path, folders)); }
                     catch (Exception ex) { _log.Debug(ex, "Could not remove verified scratch file"); }
                 }).ConfigureAwait(false);
             results.AddRange(checkedFiles);
@@ -943,9 +942,11 @@ public sealed class BackupVerifier
     /// <summary>Files compared at once within a batch (U373).</summary>
     internal static int CompareParallelism => Math.Clamp(Environment.ProcessorCount, 1, 4);
 
-    private static long FreeBytes(string folder)
+    internal static long FreeBytes(string folder)
     {
-        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace; }
+        // Of the folder itself: on macOS and Linux the home folder is often on
+        // another partition than / (U438; Windows reads its drive from it).
+        try { return new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace; }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return MaxBatchBytes * 8; }
     }
 
@@ -1082,62 +1083,6 @@ public sealed class BackupVerifier
         }
         if (batch.Count > 0) yield return batch.ToArray();
     }
-    /// <summary>
-    /// Walk-and-pick helper: advance <paramref name="state"/>'s
-    /// Idx through the pre-shuffled pool, dedup against Seen, and
-    /// keep entries that pass the pre-restore freshness check, until
-    /// <paramref name="needed"/> are collected OR the per-call attempt
-    /// budget is exhausted OR the pool is fully walked. State mutates
-    /// in place so successive calls (initial pick + replacement
-    /// rounds) consume the same shuffled pool without re-shuffling.
-    /// </summary>
-    private static List<RevisionFile> PickFreshCandidates(
-        PickerState state, int needed, string sourcePath, CancellationToken ct)
-    {
-        var local = new List<RevisionFile>();
-        int attemptsThisCall = 0;
-        while (local.Count < needed
-               && attemptsThisCall < state.MaxAttempts
-               && state.Idx < state.PoolShuffled.Count)
-        {
-            if (ct.IsCancellationRequested) break;
-            attemptsThisCall++;
-            var candidate = state.PoolShuffled[state.Idx++];
-            if (!state.Seen.Add(candidate.Path)) continue;
-            if (IsSourceUnchangedSinceSnapshot(candidate, sourcePath))
-                local.Add(candidate);
-        }
-        return local;
-    }
-
-    /// <summary>
-    /// Trim up to <paramref name="count"/> of the oldest IsMidFlightDirty
-    /// entries from <paramref name="results"/> in place. Called by the
-    /// replacement loop right before appending fresh results so the
-    /// final list size stays bounded by FilesToSample (plus pool
-    /// sparseness slack). Modifies the list in place; visits results
-    /// in stored order, so the "oldest" dirty entries are removed first
-    /// — matches the user's mental model that the earlier rounds were
-    /// the wasted ones being retried.
-    /// </summary>
-    private static void RemoveOldestDirty(List<FileVerifyResult> results, int count)
-    {
-        if (count <= 0) return;
-        int removed = 0;
-        for (int i = 0; i < results.Count && removed < count;)
-        {
-            if (results[i].IsMidFlightDirty)
-            {
-                results.RemoveAt(i);
-                removed++;
-            }
-            else
-            {
-                i++;
-            }
-        }
-    }
-
     /// <summary>Recreate the heartbeat sentinel file (used by both
     /// the file-missing and dir-missing recovery paths). Best-effort;
     /// failure is logged at Debug and the next refresh tick will
@@ -1146,54 +1091,6 @@ public sealed class BackupVerifier
     {
         try { File.WriteAllText(path, DateTime.UtcNow.ToString("o")); }
         catch (Exception ex) { _log.Debug(ex, "Heartbeat re-create threw for {Path} — will retry next interval", path); }
-    }
-
-    /// <summary>Mutable picker state shared between the initial pick
-    /// and the replacement loop. Held in a class so the helper can
-    /// advance Idx across calls without ref parameters (which can't
-    /// cross lambda capture).</summary>
-    private sealed class PickerState
-    {
-        public required HashSet<string> Seen { get; init; }
-        public required List<RevisionFile> PoolShuffled { get; init; }
-        public int Idx { get; set; }
-        public int MaxAttempts { get; init; }
-    }
-
-    /// <summary>
-    /// True iff the current source file's mtime is unchanged from
-    /// what the snapshot recorded. Used to skip files that have been
-    /// edited since the backup ran — they'd produce
-    /// <see cref="FileVerifyStatus.OkNoCompare"/> at verify time,
-    /// which doesn't actually exercise the byte-compare path.
-    ///
-    /// Strict equality is correct: both reads come from the same
-    /// source filesystem (NTFS / ReFS, 100 ns precision), so an
-    /// unmodified file reports identical mtimes on both reads.
-    /// Any later mtime means the file was touched between snapshot
-    /// capture and now.
-    ///
-    /// Returns false when the source file is missing, unreadable, or
-    /// edited after the snapshot.
-    /// </summary>
-    private static bool IsSourceUnchangedSinceSnapshot(RevisionFile snapshot, string sourceRoot)
-    {
-        try
-        {
-            var rel = snapshot.Path.Replace('/', Path.DirectorySeparatorChar);
-            var src = Path.Combine(sourceRoot, rel);
-            if (!File.Exists(src)) return false;
-            var fi = new FileInfo(src);
-            var snapMtimeUtc = AsUtc(snapshot.ModifiedUtc);
-            return fi.LastWriteTimeUtc == snapMtimeUtc && fi.Length == snapshot.SizeBytes;
-        }
-        catch
-        {
-            // Path-too-long, permission denied, race-window deletion, etc.
-            // Treat as "not safely verifiable" so we move on to another
-            // candidate instead of hard-failing the drill.
-            return false;
-        }
     }
 
     private static string ShortId(string? id) =>
@@ -1262,10 +1159,11 @@ public sealed class BackupVerifier
 
     internal static FileVerifyResult VerifyOneFile(
         RevisionFile snapshot, string sourceRoot, string restoreRoot,
-        RestoreOutcome restoreOutcome, CancellationToken ct = default, bool compareOriginals = true)
+        RestoreOutcome restoreOutcome, CancellationToken ct = default, bool compareOriginals = true,
+        System.Collections.Concurrent.ConcurrentDictionary<string, byte>? folders = null)
     {
         FileVerifyResult result;
-        try { result = VerifyOneFileCore(snapshot, sourceRoot, restoreRoot, restoreOutcome, ct, compareOriginals); }
+        try { result = VerifyOneFileCore(snapshot, sourceRoot, restoreRoot, restoreOutcome, ct, compareOriginals, folders); }
         catch (Exception ex) when (compareOriginals && ex is IOException or UnauthorizedAccessException
             && RecoveredWithExpectedSize(snapshot, restoreRoot))
         {
@@ -1279,7 +1177,7 @@ public sealed class BackupVerifier
         DateTime? currentDate = null; long? currentBytes = null;
         try
         {
-            var original = SafeVerificationPath(sourceRoot, snapshot.Path);
+            var original = SafeVerificationPath(sourceRoot, snapshot.Path, folders);
             if (File.Exists(original)) { var fi = new FileInfo(original); currentDate = fi.LastWriteTimeUtc; currentBytes = fi.Length; }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
@@ -1294,11 +1192,12 @@ public sealed class BackupVerifier
 
     private static FileVerifyResult VerifyOneFileCore(
         RevisionFile snapshot, string sourceRoot, string restoreRoot,
-        RestoreOutcome restoreOutcome, CancellationToken ct = default, bool compareOriginals = true)
+        RestoreOutcome restoreOutcome, CancellationToken ct = default, bool compareOriginals = true,
+        System.Collections.Concurrent.ConcurrentDictionary<string, byte>? folders = null)
     {
         ct.ThrowIfCancellationRequested();
         var rel = snapshot.Path;
-        var restoredPath = SafeVerificationPath(restoreRoot, rel);
+        var restoredPath = SafeVerificationPath(restoreRoot, rel, folders);
         if (File.Exists(restoredPath) && (File.GetAttributes(restoredPath) & FileAttributes.ReparsePoint) != 0)
             return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, 0, FileVerifyStatus.OkNoCompare,
                 "This is a symbolic link. Its target was not followed or byte-compared.");
@@ -1333,7 +1232,7 @@ public sealed class BackupVerifier
                 "File recovered with the expected size. Comparison with today's original was not requested.");
 
         // Byte-compare against current source only when explicitly requested.
-        var sourcePath = SafeVerificationPath(sourceRoot, rel);
+        var sourcePath = SafeVerificationPath(sourceRoot, rel, folders);
         if (File.Exists(sourcePath) && (File.GetAttributes(sourcePath) & FileAttributes.ReparsePoint) != 0)
             return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
                 "The current source is a symbolic link; its target was not followed or byte-compared.");
@@ -1358,7 +1257,7 @@ public sealed class BackupVerifier
                 snapshot.Path, snapshot.SizeBytes, restoredFi.Length,
                 FileVerifyStatus.OkNoCompare,
                 "Today's original has a different date from the backup's (it changed since), so it was not compared.")
-            { IsMidFlightDirty = true, NotCompared = true };
+            { NotCompared = true };
         }
 
         if (srcFi.Length != restoredFi.Length)
@@ -1389,7 +1288,7 @@ public sealed class BackupVerifier
         srcFi.Refresh();
         if (srcFi.LastWriteTimeUtc != previousWrite || srcFi.Length != previousLength)
             return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
-                "Today's original changed while it was being compared, so the comparison tells nothing.") { IsMidFlightDirty = true, NotCompared = true };
+                "Today's original changed while it was being compared, so the comparison tells nothing.") { NotCompared = true };
         if (!matches && IsSqliteSharedMemory(sourcePath))
             return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
                 "SQLite's shared-memory index (-shm), which SQLite changes in memory without changing the file's date, and rebuilds from its database: it changed since the backup, so it was not compared.") { NotCompared = true };
@@ -1473,7 +1372,8 @@ public sealed class BackupVerifier
                 $"Saved as {kind}, which has no contents to restore.") { NotCompared = true };
     }
 
-    internal static string SafeVerificationPath(string root, string relative)
+    internal static string SafeVerificationPath(string root, string relative,
+        System.Collections.Concurrent.ConcurrentDictionary<string, byte>? folders = null)
     {
         if (Path.IsPathRooted(relative)) throw new InvalidOperationException("Snapshot paths must be relative to the source.");
         relative = ResticEngine.NormalizeRestoreRelativePath(relative);
@@ -1486,9 +1386,16 @@ public sealed class BackupVerifier
         if (!ResticEngine.WithoutLiteralPrefix(full).StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison)
             || !ResticEngine.WithoutLiteralPrefix(Path.GetFullPath(full)).StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison))
             throw new InvalidOperationException("Snapshot path escapes the verification folder: " + relative);
+        List<string>? passed = folders is null ? null : new();
         for (var parent = Path.GetDirectoryName(full); parent is not null && ResticEngine.WithoutLiteralPrefix(parent).Length >= fullRoot.Length; parent = Path.GetDirectoryName(parent))
+        {
+            // Known to be no link, and none above it is one.
+            if (folders?.ContainsKey(parent) == true) break;
             if (Directory.Exists(parent) && (File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Verification does not follow linked folders: " + parent);
+            passed?.Add(parent);
+        }
+        if (passed is not null) foreach (var folder in passed) folders!.TryAdd(folder, 0);
         return full;
     }
 
@@ -1652,21 +1559,6 @@ public sealed record FileVerifyResult(
 {
     public string SourcePath { get; init; } = "";
     public string DestinationName { get; init; } = "";
-
-    /// <summary>
-    /// True iff this <see cref="FileVerifyStatus.OkNoCompare"/> verdict
-    /// was specifically caused by the source file being edited DURING
-    /// the verify run — i.e. it passed
-    /// <see cref="BackupVerifier.IsSourceUnchangedSinceSnapshot"/> at
-    /// pre-restore but failed the same check post-restore. The
-    /// replacement loop in <see cref="BackupVerifier"/> uses this to
-    /// distinguish "user touched the file mid-test, try a different
-    /// file" from other OkNoCompare causes (source no longer exists,
-    /// snapshot size differs) — those aren't productively replaceable
-    /// with a fresh pick. Default false; set to true at the single
-    /// call site where mid-flight dirtying is detected.
-    /// </summary>
-    public bool IsMidFlightDirty { get; init; }
 
     /// <summary>The file's date as the backup recorded it (U364).</summary>
     public DateTime? BackupModifiedUtc { get; init; }

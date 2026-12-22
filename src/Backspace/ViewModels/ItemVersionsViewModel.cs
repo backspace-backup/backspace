@@ -150,13 +150,20 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
         finally { Running = false; }
     }
 
+    /// <summary>The page was left: the versions not read yet are no longer
+    /// asked for, each being a command to the destination (U438).</summary>
+    internal void StopReading()
+    {
+        try { _load?.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
     /// <summary>Reads the backups that hold the item, newest first: the dates
     /// at once, then each version's size and modified time (four backups read
     /// at a time), then versions that didn't change are folded into the
     /// first backup that held them.</summary>
     public async Task LoadAsync()
     {
-        try { _load?.Cancel(); } catch (ObjectDisposedException) { }
+        StopReading();
         var cts = _load = new CancellationTokenSource();
         var ct = cts.Token;
         var destination = SelectedDestination;
@@ -190,8 +197,8 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
                     if (RelativePath.Length == 0) { await Dispatcher.UIThread.InvokeAsync(row.SetWhole); return; }
                     var listing = await engine.ListSnapshotDirectoryAsync(Backup, SourcePath, destination, storage,
                         row.Revision.Number, parent, ct, row.Revision.SnapshotId);
-                    var entry = listing?.FirstOrDefault(e => string.Equals(e.Name, name,
-                        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+                    var entry = listing?.FirstOrDefault(e => e.Name == name)
+                        ?? listing?.FirstOrDefault(e => string.Equals(e.Name, name, DownloadsRelocation.PathComparison));
                     await Dispatcher.UIThread.InvokeAsync(() => row.Set(entry, Current));
                 }
                 catch (OperationCanceledException) { throw; }
@@ -294,7 +301,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
         // A drive or "/" keeps its separator ("D:\"): a file on it starts
         // right after, not one character later (U409).
         var start = Path.EndsInDirectorySeparator(source) ? source.Length : source.Length + 1;
-        return item.Length <= source.Length ? "" : item[start..].Replace('\\', '/');
+        return item.Length <= source.Length ? "" : SnapshotPaths.Slashes(item[start..]);
     }
 
     /// <summary>"report (2026-12-05 14.02).docx", "Projects (2026-12-05 20.00)":

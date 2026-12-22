@@ -87,15 +87,9 @@ internal static class ServiceApprovedWorker
         try { File.Delete(reasonPath); } catch (IOException) { }
         var vault = OpenVault(binding, installation, reasonPath);
         ServiceWorkerPrivileges.EnableExistingBackupRights();
-        IDisposable shares;
-        try { shares = ServiceNetworkShares.Connect(run.Backup, run.Configuration, vault); }
-        catch (ShareConnectionException ex)
-        {
-            // The host explains the failed run with this (FailureReason).
-            File.WriteAllText(reasonPath, ex.Message);
-            throw;
-        }
-        using var _shares = shares;
+        using var shares = ServiceNetworkShares.Connect(run.Backup, run.Configuration, vault);
+        // A share it can't use concerns that destination only (U438).
+        BackupOrchestrator.ShareProblem = d => shares.ProblemOf(d) is { } p ? (p.Message, p.Offline) : null;
         // The service trusts the owner's folders as the owner does: no guard
         // files are placed in them, and a missing source is reported by the run
         // itself instead of stopping the worker (lab VM, 2 November 2026).
@@ -161,6 +155,7 @@ internal static class ServiceApprovedWorker
         {
             if (ServiceLocator.Initialized) ServiceLocator.Updates.Dispose();
             HasVerifiedVssIdentity = false;
+            BackupOrchestrator.ShareProblem = null;
             AppLogger.Shutdown();
         }
     }
@@ -196,7 +191,9 @@ internal static class ServiceApprovedWorker
             if (vault.Refresh() is VaultState.Locked or VaultState.Unreadable)
                 throw new VaultLockedException(vault.State, VaultLockedException.LockedMessage);
             ServiceWorkerPrivileges.EnableExistingBackupRights();
-            using var shares = ServiceNetworkShares.Connect(run.Backup, run.Configuration, vault);
+            // Only the share it lists: another one that is off neither delays nor fails it.
+            using var shares = ServiceNetworkShares.Connect(run.Backup, run.Configuration, vault, destinationId: destinationId);
+            shares.Require();
             UseServiceFolders(binding);
             ServiceLocator.InitializeCore(vault, new WorkerScheduler());
             if (!ServiceLocator.Config.IsLoaded) throw new IOException("The service settings could not be read.");

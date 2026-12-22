@@ -80,12 +80,10 @@ establish that the CLI entry point or engine ran.
 Windows update cleanup tests hold real temporary and persistent sharing locks:
 the temporary lock permits a bounded retry, while a persistent lock must retain
 the file and report failure. Unknown and unfinished update folders remain intact.
-Settings saves and update recovery plans retry only recognized Windows file-access
-conflicts for up to 1.55 seconds. If access remains blocked, the previous record
-stays intact and a complete staged record remains available for recovery.
+Settings and other files in `Backspace.config` held by another program are waited
+for as long as it takes (`FileAccessRetry`), and the window asks after a while.
 
-`ServiceTranscriptTests` checks bounded UTF-8 reads, wrong-run/backup rejection,
-missing logs, outside paths and strict request parsing. `S71_BackgroundRunLogs`
+`S71_BackgroundRunLogs`
 uses the actual bound run picker with controlled replies to check delayed
 selection responses, live service output, Clear view across repeated polls and
 failed reads. Actual transport acceptance belongs in the VM: receive output
@@ -988,7 +986,7 @@ older scenario comments that describe broader coverage.
 | Check after each backup (an entry of its own, U179) | `E15_CheckAfterBackupRealEngine`: the backup runs restic and no check, then the structure check runs as its own run (`restic check`, run directly) | ✅ |
 | Standalone check (cadence) | Actual unregistered monthly trigger/action and real orchestration cancellation/opt-out; `S39` covers fake-engine invocation. OS due-time firing unexercised | ⛔ OS acceptance |
 | Test-restore drill | `E16_TestRestoreVerifyDrill`: actual button pointer clicks in headless Avalonia; the real restic, two sources, an empty file, all file counts, persisted runs, and a second-source same-size mismatch that must fail. Screenshots show the result beside the button. | ✅ |
-| Drill skips mid-flight-edited files | E16 deliberately retains the source modification time to test byte mismatch detection; it does not simulate a concurrent edit. `BackupVerifierMidFlightDirtyTests` covers record state and retry replacement only. | 🟡 |
+| Drill skips mid-flight-edited files | E16 deliberately retains the source modification time to test byte mismatch detection; it does not simulate a concurrent edit. | 🟡 |
 | Maintenance policy cards rendered | `S26_MaintenancePolicyCards` | ✅ |
 | Checks as a list (U179): Add a check, edit, Remove; Easy mode sentence; conversion of the old single check; checks due together run one after another; the test restore limit never exceeded | `S99_ChecksList` (pointer clicks on + Structure check and Remove, invalid share refused, light and dark, Easy step 3). `BackupChecksTests` (the owner's saved shapes in the app and the service's strict reader, defaults, sentence, yearly, one plan per check, plain summaries, card lines), `MaintenanceOutcomeTests.Checks_started_together_run_one_after_another`, `CheckOverdueTests` (each entry waits on its own), `TestRestoreJournalTests` (limit) | ✅ |
 

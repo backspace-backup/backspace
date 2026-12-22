@@ -1,5 +1,6 @@
 using System.Linq;
 using Backspace.Services;
+using Backspace.Tests.TestHelpers;
 using Xunit;
 
 namespace Backspace.Tests.Services;
@@ -90,6 +91,7 @@ public class RestoreSelectionMinimizerTests
     [Fact]
     public void Backslash_paths_normalize_to_forward_slash()
     {
+        PlatformTest.WindowsOnly("elsewhere a backslash is part of a name");
         var all = new[] { @"\docs\a.txt", @"\docs\b.txt" };
         var selected = all;
         var min = RestoreSelectionMinimizer.Compute(all, selected);

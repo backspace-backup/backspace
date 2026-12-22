@@ -506,10 +506,6 @@ internal static class UnixServiceActivity
             }
         }
 
-        /// <summary>The socket is there (the helper's folder can be made anew
-        /// when it restarts): checked by the host now and then.</summary>
-        internal bool Listening => _listener is not null && File.Exists(SocketPath(_executable));
-
         private async Task AnswerAsync(Socket client)
         {
             using (client)

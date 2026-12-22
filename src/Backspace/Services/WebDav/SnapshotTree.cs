@@ -41,13 +41,15 @@ public sealed class SnapshotTree
             }
         }
 
-        public Node? Child(string name)
+        public Node? Child(string name) => Search(name, Compare) ?? Search(name, IgnoringCase);
+
+        private Node? Search(string name, Comparison<string> compare)
         {
             int lo = 0, hi = _children.Length - 1;
             while (lo <= hi)
             {
                 var mid = (lo + hi) >>> 1;
-                var c = Compare(_children[mid].Name, name);
+                var c = compare(_children[mid].Name, name);
                 if (c == 0) return _children[mid];
                 if (c < 0) lo = mid + 1; else hi = mid - 1;
             }
@@ -62,7 +64,7 @@ public sealed class SnapshotTree
             while (lo < hi)
             {
                 var mid = (lo + hi) >>> 1;
-                if (Compare(_children[mid].Name, marker) <= 0) lo = mid + 1; else hi = mid;
+                if (IgnoringCase(_children[mid].Name, marker) <= 0) lo = mid + 1; else hi = mid;
             }
             return lo;
         }
@@ -78,7 +80,8 @@ public sealed class SnapshotTree
     }
 
     /// <summary>Windows' enumeration and look-up order for this read-only volume.</summary>
-    public static int Compare(string a, string b) => string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+    public static int Compare(string a, string b) => IgnoringCase(a, b) is not 0 and var order ? order : string.CompareOrdinal(a, b);
+    private static int IgnoringCase(string a, string b) => string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
 
     private SnapshotTree(Node root, int files, int directories, long bytes)
     {
@@ -90,12 +93,12 @@ public sealed class SnapshotTree
     public int DirectoryCount { get; }
     public long TotalBytes { get; }
 
-    /// <summary>The node at a source-relative path (either slash), or null.</summary>
+    /// <summary>The node at a source-relative path (on Windows with either slash), or null.</summary>
     public Node? Find(string relativePath)
     {
         var node = Root;
         if (string.IsNullOrEmpty(relativePath)) return node;
-        foreach (var segment in relativePath.Split('/', '\\'))
+        foreach (var segment in SnapshotPaths.Slashes(relativePath).Split('/'))
         {
             if (segment.Length == 0) continue;
             if (!node.IsDirectory) return null;

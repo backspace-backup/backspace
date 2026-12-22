@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -308,7 +309,7 @@ public class IconAndBadgeAlignmentTests
     [InlineData(600, 2)]
     [InlineData(540, 2)]
     [InlineData(500, 2)]
-    public void Notice_keeps_last_activity_whole(double width, int expectedLines)
+    public async Task Notice_keeps_last_activity_whole(double width, int expectedLines)
     {
         PlatformTest.WindowsOnly("measured with Windows' Segoe UI font");
         ServiceLocator.Config.Update(cfg =>
@@ -326,6 +327,10 @@ public class IconAndBadgeAlignmentTests
         window.UpdateLayout(); window.UpdateLayout();
         try
         {
+            // The histories are read first (U433).
+            for (var clock = System.Diagnostics.Stopwatch.StartNew(); vm.HealthHeadline == "Reading backup health…" && clock.Elapsed < TimeSpan.FromSeconds(10) * TestTime.Slowness;)
+                await Task.Delay(50);
+            window.UpdateLayout();
             Assert.Equal("1 backup was skipped on its last run", vm.HealthHeadline);
             Assert.StartsWith("Last activity: 21h ago", vm.HealthDetail);
             var notice = view.FindControl<Border>("HealthNotice")!;

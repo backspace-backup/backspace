@@ -20,6 +20,31 @@ Program Files location. It does not accept DOTNET_ROOT or the current
 directory as a runtime source. In particular, a privileged service must not
 load a runtime selected by an unprivileged client's environment.
 
+### Libraries beside the program (U438)
+
+A portable program often runs from Downloads, where a web page can leave a
+file. Windows looks for a program's libraries in its own folder first, and so
+does .NET for every one it calls, `kernel32.dll` included. A DLL left there
+would run inside Backspace, and as the system inside its background service.
+Three protections in `host.c`, all before .NET is loaded:
+
+- The host's own libraries come from System32 only
+  (`DependentLoadFlags` in its load configuration).
+- Backspace doesn't start, and says which file, when its folder holds a DLL
+  without a trusted signature named like one in System32, like a Windows API
+  set, or like a library a release carries inside its file. Other files, and
+  signed ones, change nothing. The program's window and the sign-in start say it
+  in a message; the service and commands say it on standard error.
+- The libraries inside the file are unpacked by .NET to
+  `%TEMP%\.net\Backspace\<id>`. For the service that is
+  `C:\Windows\SystemTemp`, which only the system can write to. A Windows
+  without that folder (no `GetTempPath2W`) would use `C:\Windows\TEMP`, open to
+  every account: the host names the system account's own folder instead.
+
+What each user's own temporary folder holds is trusted like the rest of that
+user's profile. `NativeLibraryCopies` removes the copies versions no longer in
+use left there.
+
 When a normal interactive launch needs the runtime, Backspace offers setup.
 It downloads the pinned official Microsoft installer, checks its SHA-512
 against Microsoft's release metadata and verifies its Windows signature.

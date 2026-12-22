@@ -55,11 +55,17 @@ internal static class FrameLoop
     /// something to move in that window, <paramref name="step"/> moves it.</summary>
     public static void Register(Func<TopLevel, bool> wanted, Action<TopLevel> step) => Movers.Add((wanted, step));
 
+    private static void Forget(object? sender, EventArgs e) { if (sender is TopLevel top) Chains.Remove(top); }
+
     /// <summary>Makes sure the window's frames move its movers.</summary>
     public static void Ensure(TopLevel top)
     {
         if (Chains.ContainsKey(top)) return;
         Chains[top] = new Chain();
+        // A closed window draws no more frames, so its chain would never end
+        // and would keep the whole window in memory (U438).
+        top.Closed -= Forget;
+        top.Closed += Forget;
         top.RequestAnimationFrame(now => Frame(top, now));
     }
 

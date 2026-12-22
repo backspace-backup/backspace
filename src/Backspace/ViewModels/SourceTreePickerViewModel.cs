@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Backspace.Localization;
@@ -62,16 +63,16 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
             (initiallyChecked ?? Array.Empty<string>())
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Select(FileSystemNode.NormalizeForCompare),
-            StringComparer.OrdinalIgnoreCase);
+            Services.DownloadsRelocation.PathComparer);
         _presets = new PickerPresets(_initiallyChecked, initiallyExcluded);
         PopulateRoots();
     }
 
     /// <summary>A top-level node for <paramref name="root"/>, its box as the
     /// list opens. Also the seam tests use for a folder they control.</summary>
-    internal FileSystemNode CreateRoot(string root, string label, bool mounted = true)
+    internal FileSystemNode CreateRoot(string root, string label, bool mounted = true, bool? hasFolders = null)
     {
-        var node = new FileSystemNode(root, label, isDirectory: true, mounted)
+        var node = new FileSystemNode(root, label, isDirectory: true, mounted, hasFolders)
         {
             // Carry the presets into the tree so deep matches get re-ticked
             // (and left-out folders unticked) on lazy expansion.
@@ -83,28 +84,55 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         return node;
     }
 
+    private sealed record DriveLook(string Root, string Label, bool Mounted, long? Free, bool HasFolders);
+
+    /// <summary>Asked of each drive away from the window's thread. Replaced by
+    /// tests, for a drive that doesn't answer.</summary>
+    internal static Func<DriveInfo, bool> IsReady = drive => drive.IsReady;
+
+    /// <summary>On macOS and Linux every mounted file system is listed, those of
+    /// the system itself too: only the ones holding a person's files are shown.
+    /// All are still inside "/".</summary>
+    internal static bool HoldsFiles(string root, DriveType type)
+    {
+        if (Services.Platform.PlatformInfo.IsWindows || root == "/") return true;
+        string[] system = ["/System/", "/proc", "/sys", "/dev", "/snap/", "/boot", "/private/var/", "/var/lib/"];
+        return type != DriveType.Ram && !system.Any(s => root.StartsWith(s, StringComparison.Ordinal))
+            && (!root.StartsWith("/run/", StringComparison.Ordinal) || root.StartsWith("/run/media/", StringComparison.Ordinal));
+    }
+
+    private static DriveLook? LookAt(DriveInfo drive)
+    {
+        // DriveInfo throws on some NetworkInformation-backed drives
+        // when you read Name/IsReady/TotalSize. Guard each.
+        try
+        {
+            var root = drive.RootDirectory.FullName;
+            if (!HoldsFiles(root, drive.DriveType)) return null;
+            var mounted = IsReady(drive);
+            return new(root, BuildDriveLabel(drive, mounted), mounted, mounted ? drive.AvailableFreeSpace : null,
+                mounted && FileSystemNode.HasAnySubdirectory(root));
+        }
+        catch { return null; }
+    }
+
     private void PopulateRoots()
     {
-        foreach (var drive in DriveInfo.GetDrives())
+        // Every drive at once; one that doesn't answer (a mount of a phone out
+        // of reach: 40 s, U247) is listed as loading, and completed when it does.
+        var looks = DriveInfo.GetDrives().Select(d => (Drive: d, Look: Task.Run(() => LookAt(d)))).ToList();
+        try { Task.WaitAll(looks.Select(l => (Task)l.Look).ToArray(), FileSystemNode.AnswerTime); }
+        catch (AggregateException) { }
+        foreach (var (drive, look) in looks)
         {
-            // DriveInfo throws on some NetworkInformation-backed drives
-            // when you read Name/IsReady/TotalSize. Guard each.
-            string? root;
-            string label;
-            bool mounted;
-            long? free;
-            try
+            if (look.IsCompleted)
             {
-                root = drive.RootDirectory.FullName;
-                mounted = drive.IsReady;
-                label = BuildDriveLabel(drive);
-                free = mounted ? drive.AvailableFreeSpace : null;
+                if (look.IsCompletedSuccessfully && look.Result is { } seen) Roots.Add(RootOf(seen));
+                continue;
             }
-            catch { continue; }
-
-            var node = CreateRoot(root, label, mounted);
-            node.FreeBytes = free;
-            Roots.Add(node);
+            var waiting = CreateRoot(drive.Name, $"{DriveName(drive)} ({Tr.Get("Code_FileSystemNode_Loading")})", mounted: false);
+            Roots.Add(waiting);
+            _ = CompleteLaterAsync(waiting, look);
         }
 
         // Pre-expand the path leading to each preset so the user can
@@ -115,65 +143,91 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         EagerExpandToPresets();
     }
 
+    private FileSystemNode RootOf(DriveLook seen)
+    {
+        var node = CreateRoot(seen.Root, seen.Label, seen.Mounted, seen.HasFolders);
+        node.FreeBytes = seen.Free;
+        return node;
+    }
+
+    private async Task CompleteLaterAsync(FileSystemNode waiting, Task<DriveLook?> look)
+    {
+        var seen = await look.ConfigureAwait(false);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            var index = Roots.IndexOf(waiting);
+            if (index < 0) return;
+            if (seen is null) { Roots.RemoveAt(index); return; }
+            var node = RootOf(seen);
+            if (waiting.UserSet) node.IsChecked = waiting.IsChecked;
+            Roots[index] = node;
+            EagerExpandToPresets(node);
+        });
+    }
+
     /// <summary>
     /// For each preset path, walk down from the matching root and
     /// set IsExpanded=true on each ancestor node. PopulateChildren
     /// fires off OnIsExpandedChanged when IsExpanded flips, which
     /// materialises children + propagates the pre-tick state.
     /// </summary>
-    private void EagerExpandToPresets()
+    private void EagerExpandToPresets(FileSystemNode? only = null)
     {
         // The folders left out are shown too: the list opens on what the
         // backup really holds.
         foreach (var preset in _initiallyChecked.Concat(_presets.Excluded))
         {
             var presetKey = FileSystemNode.NormalizeForCompare(preset);
-            // Find the matching root.
-            FileSystemNode? cursor = null;
-            foreach (var r in Roots)
-            {
-                if (r.Path is not null
-                    && IsUnderOrEqual(presetKey, FileSystemNode.NormalizeForCompare(r.Path)))
-                {
-                    cursor = r;
-                    break;
-                }
-            }
-            if (cursor is null) continue;
-
-            // Walk down. At each step, expand the node (which
-            // populates its children synchronously), then find the
-            // child whose path is an ancestor-or-equal of the preset.
-            while (cursor is not null)
-            {
-                var cursorKey = FileSystemNode.NormalizeForCompare(cursor.Path ?? "");
-                if (PathEquals(cursorKey, presetKey)) break; // we're at the preset
-                cursor.IsExpanded = true;
-                FileSystemNode? next = null;
-                foreach (var c in cursor.Children)
-                {
-                    if (c.IsPlaceholder || c.Path is null) continue;
-                    var ck = FileSystemNode.NormalizeForCompare(c.Path);
-                    if (IsUnderOrEqual(presetKey, ck))
-                    {
-                        next = c;
-                        break;
-                    }
-                }
-                cursor = next;
-            }
+            // The drive it is on: the longest match, as every mounted drive is
+            // also inside "/" on macOS and Linux.
+            var root = Roots.Where(r => IsUnderOrEqual(presetKey, FileSystemNode.NormalizeForCompare(r.Path)))
+                .MaxBy(r => FileSystemNode.NormalizeForCompare(r.Path).Length);
+            if (root is null || (only is not null && root != only)) continue;
+            ExpandTo(root, presetKey);
         }
     }
 
-    private static string BuildDriveLabel(DriveInfo d)
+    private static void ExpandTo(FileSystemNode from, string presetKey)
+    {
+        FileSystemNode? cursor = from;
+
+        // Walk down. At each step, expand the node (which lists its
+        // folders), then find the child whose path is an
+        // ancestor-or-equal of the preset.
+        while (cursor is not null)
+        {
+            var cursorKey = FileSystemNode.NormalizeForCompare(cursor.Path);
+            if (PathEquals(cursorKey, presetKey)) break; // we're at the preset
+            cursor.IsExpanded = true;
+            // Its folders are still coming: the walk goes on once they are there.
+            if (cursor.IsLoadingChildren) { cursor.FilledLater += node => ExpandTo(node, presetKey); break; }
+            FileSystemNode? next = null;
+            foreach (var c in cursor.Children)
+            {
+                if (c.IsPlaceholder) continue;
+                var ck = FileSystemNode.NormalizeForCompare(c.Path);
+                if (IsUnderOrEqual(presetKey, ck))
+                {
+                    next = c;
+                    break;
+                }
+            }
+            cursor = next;
+        }
+    }
+
+    private static string DriveName(DriveInfo d) => d.Name.TrimEnd('\\', '/') is { Length: > 0 } name ? name : d.Name;
+
+    private static string BuildDriveLabel(DriveInfo d, bool ready)
     {
         try
         {
-            if (!d.IsReady) return $"{d.Name.TrimEnd('\\', '/')} (offline)";
-            var volLabel = string.IsNullOrWhiteSpace(d.VolumeLabel)
+            if (!ready) return $"{DriveName(d)} (offline)";
+            // macOS and Linux give the mount's path as its label.
+            var volLabel = string.IsNullOrWhiteSpace(d.VolumeLabel) || d.VolumeLabel == d.Name
                 ? DescribeDriveType(d.DriveType)
                 : d.VolumeLabel;
-            return $"{d.Name.TrimEnd('\\', '/')} ({volLabel})";
+            return $"{DriveName(d)} ({volLabel})";
         }
         catch { return d.Name; }
     }
@@ -188,7 +242,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
     };
 
     private static bool PathEquals(string a, string b) =>
-        string.Equals(NormalizePath(a), NormalizePath(b), StringComparison.OrdinalIgnoreCase);
+        string.Equals(NormalizePath(a), NormalizePath(b), Services.DownloadsRelocation.PathComparison);
 
     private static bool IsUnderOrEqual(string maybeChild, string maybeParent)
     {
@@ -196,7 +250,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         var p = NormalizePath(maybeParent);
         if (p.Length == 0) return true;
         if (c.Length < p.Length) return false;
-        if (!c.StartsWith(p, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!c.StartsWith(p, Services.DownloadsRelocation.PathComparison)) return false;
         return c.Length == p.Length || c[p.Length] == Path.DirectorySeparatorChar;
     }
 
@@ -303,7 +357,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         {
             var n = NormalizePath(c);
             if (n.Length <= p.Length) continue;
-            if (n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+            if (n.StartsWith(prefix, Services.DownloadsRelocation.PathComparison)) return true;
         }
         return false;
     }
@@ -343,7 +397,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         if (node.IsPlaceholder) return null;
         if (node.Path is not null
             && string.Equals(FileSystemNode.NormalizeForCompare(node.Path), target,
-                             StringComparison.OrdinalIgnoreCase))
+                             Services.DownloadsRelocation.PathComparison))
             return node;
         foreach (var c in node.Children)
         {

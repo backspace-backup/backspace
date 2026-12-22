@@ -285,7 +285,7 @@ public sealed class ProgressiveFileTests : IDisposable
         await second.DisposeAsync();
 
         // Afterwards it is read from the cache.
-        var cached = Path.Combine(_root, "cache", "files", "film.bin");
+        var cached = provider.CachePath("film.bin");
         for (var i = 0; i < 100 && !File.Exists(cached); i++) await Task.Delay(20);
         Assert.Equal(content, File.ReadAllBytes(cached));
         await using (var again = await provider.OpenAsync("film.bin", CancellationToken.None))

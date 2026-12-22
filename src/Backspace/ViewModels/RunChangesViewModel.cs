@@ -68,7 +68,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
         _backup = backup;
         _run = run;
         _history = history ?? Array.Empty<RunRecord>();
-        Subtitle = $"{backup.Name} · {run.StartedUtc.ToLocalTime():ddd d MMM yyyy · HH:mm}";
+        Subtitle = backup.Name + " · " + run.StartedUtc.ToLocalTime().ToString("ddd d MMM yyyy · HH:mm", Tr.DatesCulture);
     }
 
     [RelayCommand]
@@ -102,7 +102,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
             var config = ServiceLocator.Config.Current;
             // One destination per source is enough: every destination got the same files.
             var cells = _run.Cells.Where(c => c.Status is BackupRunStatus.Success or BackupRunStatus.Warning)
-                .GroupBy(c => c.SourcePath, StringComparer.OrdinalIgnoreCase).Select(g => g.ToList()).ToList();
+                .GroupBy(c => c.SourcePath, DownloadsRelocation.PathComparer).Select(g => g.ToList()).ToList();
             if (cells.Count == 0)
             {
                 Finish(Tr.Get("Code_RunChanges_ThisRunMadeNoSnapshot"));
@@ -126,7 +126,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
                 }
                 var source = group[0].SourcePath;
                 if (result is null) { missing.Add(source); continue; }
-                var prefix = source.Replace('\\', '/').TrimEnd('/');
+                var prefix = SnapshotPaths.FullWithSlashes(source).TrimEnd('/');
                 all.AddRange(result.Files.Select(f => f with { Path = prefix + "/" + f.Path.TrimStart('/') }));
                 if (result.PreviousId is null) missing.Add(source + FirstBackupNote);
             }
@@ -137,13 +137,13 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(TopFolder));
             // What each file added to the storage, when its log names it (U298).
             var uploaded = await Task.Run(() => _run.Cells.Select(c => c.LogPath).Append(_run.LogPath).Distinct()
-                .SelectMany(p => RunChanges.UploadedByFile(p)).GroupBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.OrdinalIgnoreCase), ct);
+                .SelectMany(p => RunChanges.UploadedByFile(p)).GroupBy(p => p.Key, DownloadsRelocation.PathComparer)
+                .ToDictionary(g => g.Key, g => g.First().Value, DownloadsRelocation.PathComparer), ct);
             var largest = all.OrderByDescending(f => f.Size).Take(200).Select(f =>
             {
                 var slash = f.Path.LastIndexOf('/');
                 var size = BackupLiveProgress.Bytes(f.Size)
-                    + (uploaded.TryGetValue(f.Path.Replace("//", "/"), out var sent) ? Tr.Format("Code_RunChanges_Uploaded", sent) : "");
+                    + (uploaded.TryGetValue(f.Path, out var sent) ? Tr.Format("Code_RunChanges_Uploaded", sent) : "");
                 return new ChangedFileRow(f.Path[(slash + 1)..], Relative(f.Path[..Math.Max(0, slash)]), size, f.IsNew ? Tr.Get("Code_RunChanges_New2") : Tr.Get("Code_RunChanges_Changed2"));
             });
             foreach (var row in largest) LargestFiles.Add(row);
@@ -204,7 +204,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
 
     /// <summary>What this window added, by folder: the rule and the filters
     /// before and after, so Undo can put back exactly what was there.</summary>
-    private readonly Dictionary<string, (string Rule, string Before, string After)> _excluded = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Rule, string Before, string After)> _excluded = new(DownloadsRelocation.PathComparer);
     private CancellationTokenSource? _measureCts;
 
     partial void OnCurrentChanged(ChangeNode? value) => RefreshExclusion();
@@ -219,9 +219,9 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
         string? best = null, rest = null;
         foreach (var source in _sources)
         {
-            var key = source.Replace('\\', '/').Trim('/');
+            var key = SnapshotPaths.FullWithSlashes(source).Trim('/');
             string? tail = key.Length == 0 ? node.Path
-                : node.Path.StartsWith(key + "/", StringComparison.OrdinalIgnoreCase) ? node.Path[(key.Length + 1)..] : null;
+                : node.Path.StartsWith(key + "/", DownloadsRelocation.PathComparison) ? node.Path[(key.Length + 1)..] : null;
             if (tail is null || tail.Length == 0 || (best is not null && best.Length >= source.Length)) continue;
             (best, rest) = (source, tail);
         }

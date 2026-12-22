@@ -28,7 +28,7 @@ public sealed class E52_RestorePauseAndCancel(ITestOutputHelper output) : Backup
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(5));
         // U207 (owner go-ahead, 13 November 2026): it hung once for 30 minutes,
         // past this deadline. Past 2 minutes a watchdog thread, independent of
         // the test's own waits, records what was running and in which state,

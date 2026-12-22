@@ -33,6 +33,13 @@ static volatile unsigned char bundle_marker[40] = {
     0x72,0x7b,0x93,0x02,0x14,0xd7,0xa0,0x32,0x13,0xf5,0xb9,0xe6,
     0xef,0xae,0x33,0x18,0xee,0x3b,0x2d,0xce,0x24,0xb3,0x6a,0xae
 };
+// The libraries this program itself is linked to (winhttp, bcrypt, wintrust…)
+// come from Windows' own folder. Without this Windows looks for them beside
+// the program first, and a portable program is often run from Downloads,
+// where a web page can leave a file (U438).
+__attribute__((used)) const IMAGE_LOAD_CONFIG_DIRECTORY64 _load_config_used = {
+    .Size=sizeof(IMAGE_LOAD_CONFIG_DIRECTORY64),.DependentLoadFlags=LOAD_LIBRARY_SEARCH_SYSTEM32
+};
 typedef int (__cdecl *bundle_main_fn)(int,const wchar_t**,const wchar_t*,const wchar_t*,const wchar_t*,int64_t);
 typedef int (__cdecl *plain_main_fn)(int,const wchar_t**,const wchar_t*,const wchar_t*,const wchar_t*);
 typedef void (__cdecl *error_fn)(const wchar_t*);
@@ -75,6 +82,69 @@ static int setup_message(const wchar_t* text,const wchar_t* title,UINT type) {
     return MessageBoxW(NULL,text,title,type|MB_SETFOREGROUND|MB_TOPMOST);
 }
 
+// Whether Windows trusts the publisher who signed this file.
+static BOOL signed_file(const wchar_t* path) {
+    WINTRUST_FILE_INFO info={sizeof(info)};info.pcwszFilePath=path;
+    WINTRUST_DATA trust={sizeof(trust)};trust.dwUIChoice=WTD_UI_NONE;trust.fdwRevocationChecks=WTD_REVOKE_NONE;
+    trust.dwUnionChoice=WTD_CHOICE_FILE;trust.pFile=&info;trust.dwStateAction=WTD_STATEACTION_VERIFY;
+    trust.dwProvFlags=WTD_CACHE_ONLY_URL_RETRIEVAL;
+    GUID policy=WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    LONG verified=WinVerifyTrust(NULL,&policy,&trust);trust.dwStateAction=WTD_STATEACTION_CLOSE;WinVerifyTrust(NULL,&policy,&trust);
+    return verified==ERROR_SUCCESS;
+}
+
+static int64_t bundle_offset(void) {
+    int64_t offset=0;for(int n=0;n<8;n++)offset|=((int64_t)bundle_marker[n])<<(8*n);
+    return offset;
+}
+
+// Libraries .NET and Backspace look up by name that Windows doesn't have.
+// A release carries them inside its one file, or .NET does in its own folder.
+static BOOL carried_library(const wchar_t* name) {
+    static const wchar_t* const names[]={L"libSkiaSharp.dll",L"libHarfBuzzSharp.dll",L"av_libglesv2.dll",L"libEGL.dll",
+        L"Windows.UI.Composition.dll",L"hostpolicy.dll",L"msquic.dll",L"System.IO.Compression.Native.dll",L"System.Globalization.Native.dll"};
+    for(size_t i=0;i<COUNT(names);i++)if(!_wcsicmp(name,names[i]))return TRUE;
+    return FALSE;
+}
+
+// .NET looks for every library it needs beside the program before Windows'
+// own folder, kernel32.dll included. A file there with the name of one of
+// those libraries and no trusted signature would run inside Backspace, and
+// inside its background service: Backspace doesn't start then (U438).
+static BOOL planted_library(wchar_t* name) {
+    wchar_t folder[32768],path[32768],windows[MAX_PATH],own[MAX_PATH*2];
+    if(!module_path(folder))return FALSE;
+    wchar_t* slash=wcsrchr(folder,L'\\');if(!slash)return FALSE;*(slash+1)=0;
+    UINT length=GetSystemDirectoryW(windows,COUNT(windows));if(!length||length>=COUNT(windows))return FALSE;
+    if(swprintf(path,COUNT(path),L"%ls*.dll",folder)<0)return FALSE;
+    WIN32_FIND_DATAW item;HANDLE find=FindFirstFileW(path,&item);if(find==INVALID_HANDLE_VALUE)return FALSE;
+    BOOL planted=FALSE;
+    do{
+        if(item.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)continue;
+        BOOL looked=!_wcsnicmp(item.cFileName,L"api-ms-",7)||!_wcsnicmp(item.cFileName,L"ext-ms-",7)||(bundle_offset()&&carried_library(item.cFileName));
+        if(!looked)looked=swprintf(own,COUNT(own),L"%ls\\%ls",windows,item.cFileName)>0&&GetFileAttributesW(own)!=INVALID_FILE_ATTRIBUTES;
+        if(!looked||swprintf(path,COUNT(path),L"%ls%ls",folder,item.cFileName)<0||signed_file(path))continue;
+        wcscpy(name,item.cFileName);planted=TRUE;
+    }while(!planted&&FindNextFileW(find,&item));
+    FindClose(find);return planted;
+}
+
+// Where .NET unpacks the libraries inside this file. For the background
+// service that is Windows' temporary folder: since Windows 11 one only the
+// system can write to. Before, every account of the computer could, and
+// could leave a library there for the service to run: it gets its own (U438).
+static void protect_unpacking(void) {
+    if(GetProcAddress(GetModuleHandleW(L"kernel32.dll"),"GetTempPath2W"))return;
+    HANDLE token;if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token))return;
+    BYTE user[256];DWORD size;
+    BOOL service=GetTokenInformation(token,TokenUser,user,sizeof(user),&size)&&IsWellKnownSid(((TOKEN_USER*)user)->User.Sid,WinLocalSystemSid);
+    CloseHandle(token);if(!service)return;
+    PWSTR data=NULL;if(FAILED(SHGetKnownFolderPath(&FOLDERID_LocalAppData,0,NULL,&data)))return;
+    wchar_t folder[32768];
+    if(swprintf(folder,COUNT(folder),L"%ls\\Temp\\.net",data)>0)SetEnvironmentVariableW(L"DOTNET_BUNDLE_EXTRACT_BASE_DIR",folder);
+    CoTaskMemFree(data);
+}
+
 static BOOL runtime_location(wchar_t* root,wchar_t* fxr) {
     DWORD size=32768*sizeof(wchar_t);
     if(RegGetValueW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\dotnet\\Setup\\InstalledVersions\\x64",
@@ -114,7 +184,7 @@ static int run_managed(int argc,const wchar_t** argv) {
     if(!library)return MISSING_RUNTIME;
     set_error_fn errors=(set_error_fn)GetProcAddress(library,"hostfxr_set_error_writer");
     if(errors)errors(write_error);
-    int64_t offset=0;for(int n=0;n<8;n++)offset|=((int64_t)bundle_marker[n])<<(8*n);
+    int64_t offset=bundle_offset();
     int code=4;
     if(offset){
         bundle_main_fn main=(bundle_main_fn)GetProcAddress(library,"hostfxr_main_bundle_startupinfo");
@@ -278,12 +348,20 @@ int wmain(int argc,wchar_t** argv) {
     BOOL retry=argc>1 && wcscmp(argv[argc-1],L"--runtime-setup-complete")==0;
     if(retry)argc--;
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS);
+    DWORD session=0;ProcessIdToSessionId(GetCurrentProcessId(),&session);
+    BOOL interactive=session!=0&&(argc==1||(argc==3&&wcscmp(argv[1],L"--restore-prompt")==0));
+    wchar_t planted[MAX_PATH];
+    if(planted_library(planted)){
+        wchar_t text[1200];swprintf(text,COUNT(text),L"Backspace did not start, for your safety: its folder holds a file named %ls. That is the name of a file Windows or Backspace itself uses, and it would run inside Backspace in place of the real one.\n\nIf you don't know that file, delete it. If another program needs it, move Backspace.exe and its Backspace.config folder to a folder of their own.",planted);
+        write_error(text);if(session!=0)setup_log(L"Not started: %ls beside the program has the name of a library Backspace uses and no trusted signature",planted);
+        if(session!=0&&(interactive||(argc==2&&wcscmp(argv[1],L"--background")==0)))setup_message(text,L"Backspace",MB_OK|MB_ICONWARNING);
+        return 4;
+    }
+    protect_unpacking();
     int result=run_managed(argc,(const wchar_t**)argv);
     if(result!=MISSING_RUNTIME)return result;
     // Service, scheduled, command-line, update and elevated helper invocations
     // fail promptly. They must never hang waiting for invisible UI or consent.
-    DWORD session=0;ProcessIdToSessionId(GetCurrentProcessId(),&session);
-    BOOL interactive=session!=0&&(argc==1||(argc==3&&wcscmp(argv[1],L"--restore")==0));
     write_error(L"Backspace needs Microsoft .NET 10 (x64). Open Backspace normally to install it; this unattended operation did not run.");
     if(!interactive)return 4;
     if(retry){setup_log(L"Reopened after installation, and .NET 10 still cannot load");setup_message(L"Microsoft’s installer finished, but Backspace still cannot load .NET 10 (x64). Restart Windows if the installer requested it, then try again. Your Backspace files and data were preserved.",L"Backspace could not start",MB_OK|MB_ICONWARNING);return 4;}

@@ -475,12 +475,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         await StartWaitingAsync(release.Version.ToString());
     }
 
-    internal static string Join(System.Collections.Generic.IReadOnlyList<string> items) => items.Count switch
-    {
-        0 => "",
-        1 => items[0],
-        _ => string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1],
-    };
+    internal static string Join(System.Collections.Generic.IReadOnlyList<string> items) => Tr.List(items);
 
     private static string Capitalize(string text) => text.Length == 0 || char.IsUpper(text[0]) || text[0] == '«' ? text : char.ToUpperInvariant(text[0]) + text[1..];
 

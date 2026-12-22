@@ -34,6 +34,8 @@
                 <TextBlock Classes="label-caps" Margin="10,8,10,4" Text="{Binding Folder}"
                            IsVisible="{Binding ShowHeading}"/>
                 <ItemsControl ItemsSource="{Binding Rows}">
+                  <!-- Only those in sight: hourly revisions kept for months are thousands (U438). -->
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:MountRevisionRow">
                       <CheckBox IsChecked="{Binding IsSelected}" Margin="6,1" Padding="8,6,6,6"

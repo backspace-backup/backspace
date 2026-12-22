@@ -49,7 +49,7 @@ public sealed class E43_CloudSourceChangeDetection : BackupE2EBase
             PruneSchedule = new BackupSchedule(), CheckSchedule = new BackupSchedule(),
             Targets = { new BackupTarget { DestinationId = dest.Id, StorageName = "default" } } };
         ServiceLocator.Config.Update(c => { c.Destinations.Add(dest); c.Backups.Add(backup); });
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(4));
         string? stableRoot = null;
 
         await Round("First backup", oldBytes, originalDate, expectedChangedReads: true, expectedUnchangedReads: true, expectedRecovered: oldBytes);

@@ -37,7 +37,6 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// kind. Easy-mode users get the auto-fill path silently.</summary>
     public bool ShowCloudSubfolderField => !SimplifiedMode && Working.NeedsOAuth;
     public bool IsNew { get; }
-    public bool Dropbox11OnRoadmap => true;  // v1.1 gate for full-access variant
 
     [ObservableProperty] private string _name;
 
@@ -780,24 +779,6 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     }
 
     /// <summary>
-    /// URL on restic.com that starts the OAuth helper flow. Kept isolated
-    /// here so scope enforcement has a single source of truth: we can only
-    /// guarantee the *requested* scope by controlling which URL the user
-    /// is sent to.
-    ///
-    /// Replaced by the in-app OAuth coordinator (see
-    /// <see cref="Services.OAuth.OAuthFlowCoordinator"/> +
-    /// <see cref="Services.OAuth.OAuthProviderFactory"/>):
-    /// Backspace now drives the OAuth dance directly against the
-    /// provider with its own registered app, eliminating the
-    /// restic.com dependency and the token-format mismatch
-    /// (restic.com hands back its own opaque token; rclone
-    /// wants its own JSON shape).
-    /// </summary>
-    internal static bool HasOAuthFlowFor(DestinationKind kind) =>
-        Services.OAuth.OAuthProviderFactory.For(kind, ServiceLocator.Config.Current) is not null;
-
-    /// <summary>
     /// Folder picker for local / external destinations. Network share
     /// (UNC) paths don't go through this — Windows' folder picker doesn't
     /// offer a good way to type one in anyway, and the UI there has its
@@ -931,7 +912,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
 
         // No-op fast path: user picked the path that's already
         // configured. Save them a confirmation round-trip.
-        if (string.Equals(newPath, PathOrSubpath?.Trim(), System.StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(newPath, PathOrSubpath?.Trim(), DownloadsRelocation.PathComparison))
             return;
 
         // Ask Restic to verify access. A matching password alone cannot
@@ -1793,7 +1774,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         else if (Encrypted && string.IsNullOrEmpty(Working.StoragePasswordRef))
         {
             Working.StoragePasswordRef = $"dest:{Working.Id}:storagepw";
-            var generated = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+            var generated = NewStoragePassword();
             secrets.Set(Working.StoragePasswordRef, generated);
             GeneratedStoragePassword = generated;
         }
@@ -1820,22 +1801,27 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         // S3
         if (Kind == DestinationKind.S3Compatible)
         {
-            Working.S3Endpoint = S3Endpoint;
-            Working.S3Region = S3Region;
-            Working.S3Bucket = S3Bucket;
+            Working.S3Endpoint = S3Endpoint?.Trim();
+            Working.S3Region = S3Region?.Trim();
+            Working.S3Bucket = S3Bucket?.Trim();
             if (!string.IsNullOrEmpty(S3AccessKeyInput))
             {
                 Working.S3AccessKeyRef ??= $"dest:{Working.Id}:s3ak";
-                secrets.Set(Working.S3AccessKeyRef, S3AccessKeyInput);
+                secrets.Set(Working.S3AccessKeyRef, S3AccessKeyInput.Trim()); // Keys hold no space; one often comes along when pasted.
             }
             if (!string.IsNullOrEmpty(S3SecretKeyInput))
             {
                 Working.S3SecretKeyRef ??= $"dest:{Working.Id}:s3sk";
-                secrets.Set(Working.S3SecretKeyRef, S3SecretKeyInput);
+                secrets.Set(Working.S3SecretKeyRef, S3SecretKeyInput.Trim());
             }
         }
 
         CompleteResult = Working.Id;
         return Working;
     }
+
+    /// <summary>A password for a new storage: 256 bits from the system's
+    /// generator for keys, as 64 characters easy to copy.</summary>
+    internal static string NewStoragePassword() =>
+        System.Security.Cryptography.RandomNumberGenerator.GetHexString(64, lowercase: true);
 }

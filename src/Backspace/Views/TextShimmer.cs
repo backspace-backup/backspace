@@ -60,10 +60,21 @@ public static class TextShimmer
                 // began (U308, owner 5 December 2026: "always use blue ocean").
                 text.ResourcesChanged += (_, _) => Restart(text);
                 // Its own colour comes from the item around it (selected or not).
+                Avalonia.Controls.Primitives.TemplatedControl? owner = null;
+                void OwnerChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+                {
+                    if (e.Property == Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty) Restart(text);
+                }
                 text.AttachedToVisualTree += (_, _) =>
                 {
-                    if (text.FindAncestorOfType<Avalonia.Controls.Primitives.TemplatedControl>() is { } owner)
-                        owner.PropertyChanged += (_, e) => { if (e.Property == Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty) Restart(text); };
+                    if (owner is not null) owner.PropertyChanged -= OwnerChanged;
+                    owner = text.FindAncestorOfType<Avalonia.Controls.Primitives.TemplatedControl>();
+                    if (owner is not null) owner.PropertyChanged += OwnerChanged;
+                };
+                text.DetachedFromVisualTree += (_, _) =>
+                {
+                    if (owner is not null) owner.PropertyChanged -= OwnerChanged;
+                    owner = null;
                 };
             }
             Refresh(text);

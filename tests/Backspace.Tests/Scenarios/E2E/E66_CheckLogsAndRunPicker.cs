@@ -35,7 +35,7 @@ public sealed class E66_CheckLogsAndRunPicker(ITestOutputHelper output) : Backup
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(8));
         var source = ctx.MakeSource("d", 6601, 3_000_000);
         var password = Guid.NewGuid().ToString("N");
         var dest = new Destination { Name = "Google Drive - backspace-5e1f2a3b", Kind = DestinationKind.LocalFolder,

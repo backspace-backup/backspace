@@ -37,7 +37,7 @@ public sealed class E87_ManyUnreadItems(ITestOutputHelper output) : BackupE2EBas
         // As in E84: only Windows lets a program keep others from reading a
         // file without changing its permissions.
         if (!OperatingSystem.IsWindows()) ctx.Skip("Windows only: files held open without sharing");
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(8));
         var ct = deadline.Token;
         var source = Path.Combine(ctx.SourcesDir, "documents");
         var busy = Path.Combine(source, "held-open-by-another-program");

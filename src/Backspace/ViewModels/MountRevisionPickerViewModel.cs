@@ -116,9 +116,16 @@ public sealed partial class MountRevisionPickerViewModel : ObservableObject
     private void ToggleAll()
     {
         var all = !AllSelected;
-        foreach (var group in Groups)
-            for (var i = 0; i < group.Rows.Count; i++)
-                group.Rows[i].IsSelected = all || i == 0;
+        // Counted once at the end, not again for each of a thousand revisions.
+        _togglingAll = true;
+        try
+        {
+            foreach (var group in Groups)
+                for (var i = 0; i < group.Rows.Count; i++)
+                    group.Rows[i].IsSelected = all || i == 0;
+        }
+        finally { _togglingAll = false; }
+        Changed();
     }
 
     /// <summary>The ticked revisions, or null when none are.</summary>
@@ -130,8 +137,11 @@ public sealed partial class MountRevisionPickerViewModel : ObservableObject
             .Where(s => s.Revisions.Count > 0).ToList());
     }
 
+    private bool _togglingAll;
+
     private void Changed()
     {
+        if (_togglingAll) return;
         OnPropertyChanged(nameof(SelectedCount));
         OnPropertyChanged(nameof(RevisionCount));
         OnPropertyChanged(nameof(CanMount));
@@ -166,7 +176,7 @@ public sealed partial class MountRevisionRow : ObservableObject
             + ", " + local.ToString("HH:mm", en);
         Details = string.Join(" · ", new[]
             {
-                revision.FileCount > 0 ? $"{revision.FileCount.ToString("N0", en)} files" : null,
+                revision.FileCount > 0 ? Tr.Plural("Code_BackupEditor_NFiles", revision.FileCount) : null,
                 revision.TotalBytes > 0 ? BackupLiveProgress.Bytes(revision.TotalBytes) : null,
                 // Files or folders its backup couldn't read (U403).
                 revision.IsIncomplete ? revision.IncompleteLabel : null,

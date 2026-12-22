@@ -163,10 +163,9 @@ public sealed class E64_BackupsAtOnceRealEngine : BackupE2EBase
         string[] Of(Backup b) => events.Where(e => e.Id == b.Id).Select(e => e.Reason).ToArray();
         Assert.Contains("waiting for local_c (E64) (same destination)", Of(d));
         Assert.Equal("", Of(d).Last());
-        // photos took its slots at once (no destination or total wait). One
-        // engine runs one backup at a time, so it may say the engine holds it back.
-        Assert.All(Of(photos), r => Assert.True(r is "" or RepositoryAccess.EngineQueueReason, r));
-        Assert.All(Of(c), r => Assert.True(r is "" or RepositoryAccess.EngineQueueReason, r));
+        // photos and local_c took their slots at once (no destination or total wait).
+        Assert.All(Of(photos), r => Assert.Equal("", r));
+        Assert.All(Of(c), r => Assert.Equal("", r));
         Assert.Contains("2 backups already running", Of(music));
         Assert.Equal("", Of(music).Last());
         // local_d starts only once local_c has ended.
@@ -209,7 +208,7 @@ public sealed class E64_BackupsAtOnceRealEngine : BackupE2EBase
             + string.Join("\n", windowEvents.Select(e => $"{(e.Id == x.Id ? x.Name : y.Name)}: {(e.Reason.Length == 0 ? "runs" : "Queued: " + e.Reason)}")) + "\n");
         Output.WriteLine(File.ReadAllText(report3));
         Assert.True(windowOverlap > 0, $"The two backups did not run at the same time ({windowOverlap:F1} s).");
-        Assert.DoesNotContain(windowEvents, e => e.Reason is RepositoryAccess.EngineQueueReason or RepositoryAccess.EngineRepositoryReason);
+        Assert.DoesNotContain(windowEvents, e => e.Reason == RepositoryAccess.EngineRepositoryReason);
     }
 
     private static DateTime Min(DateTime x, DateTime y) => x < y ? x : y;

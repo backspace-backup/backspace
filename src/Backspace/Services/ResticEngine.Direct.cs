@@ -574,10 +574,6 @@ public sealed partial class ResticEngine
     internal static string ShadowCopyGaveUpText(string volume, int tries)
         => $"Windows kept deleting the shadow copy of {volume} while the disk was busy, so this backup was skipped after {tries:N0} tries a minute apart: Backspace never reads the files without one. The next scheduled backup tries again.";
 
-    /// <summary>Why a backup missed files: Windows removed its shadow copy.</summary>
-    internal static string ShadowCopyLostText(WindowsShadowCopyLoss.Loss loss, int errors)
-        => $"Windows deleted the shadow copy of {loss.Volume} during the backup ({loss.Reason}), so {errors:N0} files or folders could not be read.";
-
     /// <summary>restic's record of a file it couldn't read, on its error
     /// output: counted, and a shadow copy's file counted apart (U374). False
     /// for any other line.</summary>

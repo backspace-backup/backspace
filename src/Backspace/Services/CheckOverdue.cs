@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Backspace.Localization;
 using Backspace.Models;
 
 namespace Backspace.Services;
@@ -93,7 +94,7 @@ public static class CheckOverdue
         var what = kinds.Count == 1 ? kinds[0] : "Checks";
         var names = string.Join(", ", waiting.Select(w => "«" + w.Destination.Name + "»").Distinct());
         var drive = waiting.All(w => w.Destination.IsLocalLike && w.Destination.Kind != DestinationKind.NetworkShare) ? "the drive" : "the destination";
-        var since = waiting.Min(w => w.MissedUtc).ToLocalTime().ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture);
+        var since = waiting.Min(w => w.MissedUtc).ToLocalTime().ToString("d MMM", Tr.DatesCulture);
         var list = kinds.Count == 1 ? what.ToLowerInvariant() : string.Join(", ", kinds.Select(k => k.ToLowerInvariant()));
         return new($"{what} overdue: waits for {drive}", "stale", "",
             $"The scheduled {list} of {since} could not reach {names}: {waiting[0].Reason}\n"

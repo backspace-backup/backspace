@@ -76,21 +76,83 @@ public sealed class ServiceNetworkSharesTests
         var (config, backup, _, vault, ws) = Setup();
         using var _ = ws;
         var fake = new FakeConnector(); fake.Results.Enqueue(1326);
-        var ex = Assert.Throws<ShareConnectionException>(() => ServiceNetworkShares.Connect(backup, config, vault, fake));
-        Assert.Contains("«Home NAS»", ex.Message);
-        Assert.Contains("refused the user name or password", ex.Message);
-        Assert.DoesNotContain("s3cret", ex.Message);
+        using (var shares = ServiceNetworkShares.Connect(backup, config, vault, fake))
+        {
+            var ex = Assert.Throws<ShareConnectionException>(shares.Require);
+            Assert.Contains("«Home NAS»", ex.Message);
+            Assert.Contains("refused the user name or password", ex.Message);
+            Assert.DoesNotContain("s3cret", ex.Message);
+        }
         Assert.Equal(new[] { @"connect \\nas\backups backup s3cret" }, fake.Calls);
     }
 
     [Fact]
-    public void An_unreachable_share_says_to_check_the_device()
+    public void An_unreachable_share_says_to_check_the_device_and_is_used_once_it_is_back()
     {
-        var (config, backup, _, vault, ws) = Setup();
+        var (config, backup, share, vault, ws) = Setup();
         using var _ = ws;
-        var fake = new FakeConnector(); fake.Results.Enqueue(53);
-        var ex = Assert.Throws<ShareConnectionException>(() => ServiceNetworkShares.Connect(backup, config, vault, fake));
-        Assert.Contains("cannot be reached", ex.Message);
+        var fake = new FakeConnector(); fake.Results.Enqueue(53); fake.Results.Enqueue(53);
+        using (var shares = ServiceNetworkShares.Connect(backup, config, vault, fake))
+        {
+            // Asked when its turn comes: still off, then back.
+            var problem = shares.ProblemOf(share);
+            Assert.True(problem!.Offline);
+            Assert.Contains("cannot be reached", problem.Message);
+            Assert.Null(shares.ProblemOf(share));
+            Assert.Null(shares.ProblemOf(share)); // connected: not asked again
+            Assert.Equal(3, fake.Calls.Count);
+        }
+        Assert.Equal(@"disconnect \\nas\backups", fake.Calls[^1]);
+    }
+
+    /// <summary>A share that doesn't exist, or a refused password, never
+    /// comes back by itself: a failure, not a wait.</summary>
+    [Theory]
+    [InlineData(67, false)]
+    [InlineData(1326, false)]
+    [InlineData(9999, false)]
+    [InlineData(64, true)]
+    [InlineData(1231, true)]
+    public void Only_a_device_that_does_not_answer_is_waited_for(int code, bool waits)
+    {
+        var (config, backup, share, vault, ws) = Setup();
+        using var _ = ws;
+        var fake = new FakeConnector(); fake.Results.Enqueue(code); fake.Results.Enqueue(code);
+        using var shares = ServiceNetworkShares.Connect(backup, config, vault, fake);
+        Assert.Equal(waits, shares.ProblemOf(share)!.Offline);
+    }
+
+    /// <summary>U438: the service's runs share one connection per share in
+    /// Windows, and the run that ended first closed it under the others.</summary>
+    [Fact]
+    public void A_share_another_run_still_uses_stays_connected()
+    {
+        var (config, backup, _, vault, ws) = Setup(@"\\u438-" + System.Guid.NewGuid().ToString("N")[..8] + @"\backups\pc");
+        using var _ = ws;
+        var first = new FakeConnector();
+        var second = new FakeConnector();
+        // The second run finds it connected with another user name: it is not taken from the first.
+        second.Results.Enqueue(ServiceNetworkShares.ErrorSessionCredentialConflict);
+        var one = ServiceNetworkShares.Connect(backup, config, vault, first);
+        var two = ServiceNetworkShares.Connect(backup, config, vault, second);
+        two.Require();
+        Assert.DoesNotContain(second.Calls, c => c.StartsWith("disconnect"));
+        one.Dispose();
+        Assert.DoesNotContain(first.Calls, c => c.StartsWith("disconnect"));
+        two.Dispose();
+        Assert.StartsWith("disconnect", second.Calls[^1]);
+    }
+
+    [Fact]
+    public void Listing_one_destination_leaves_the_other_shares_alone()
+    {
+        var (config, backup, share, vault, ws) = Setup();
+        using var _ = ws;
+        var fake = new FakeConnector();
+        using (ServiceNetworkShares.Connect(backup, config, vault, fake, destinationId: backup.Targets[1].DestinationId)) { }
+        Assert.Empty(fake.Calls);
+        using (ServiceNetworkShares.Connect(backup, config, vault, fake, destinationId: share.Id)) { }
+        Assert.Equal(2, fake.Calls.Count);
     }
 
     [Fact]
@@ -105,7 +167,7 @@ public sealed class ServiceNetworkSharesTests
     }
 
     [Fact]
-    public void A_failure_on_the_second_share_disconnects_the_first()
+    public void A_failure_on_the_second_share_leaves_the_first_usable()
     {
         var (config, backup, _, vault, ws) = Setup();
         using var _ = ws;
@@ -113,7 +175,11 @@ public sealed class ServiceNetworkSharesTests
             NetworkUsername = "backup", NetworkPasswordRef = "dest:nas:netpw" };
         config.Destinations.Add(other); backup.Targets.Add(new BackupTarget { DestinationId = other.Id });
         var fake = new FakeConnector(); fake.Results.Enqueue(0); fake.Results.Enqueue(1326);
-        Assert.Throws<ShareConnectionException>(() => ServiceNetworkShares.Connect(backup, config, vault, fake));
+        using (var shares = ServiceNetworkShares.Connect(backup, config, vault, fake))
+        {
+            Assert.Null(shares.ProblemOf(config.Destinations[0]));
+            Assert.DoesNotContain(fake.Calls, c => c.StartsWith("disconnect"));
+        }
         Assert.Equal(@"disconnect \\nas\backups", fake.Calls[^1]);
     }
 
@@ -124,7 +190,7 @@ public sealed class ServiceNetworkSharesTests
         using var _ = ws;
         vault.Remove(share.NetworkPasswordRef!);
         var fake = new FakeConnector();
-        var ex = Assert.Throws<ShareConnectionException>(() => ServiceNetworkShares.Connect(backup, config, vault, fake));
+        var ex = Assert.Throws<ShareConnectionException>(ServiceNetworkShares.Connect(backup, config, vault, fake).Require);
         Assert.Equal("The background service signs in to the network share «Home NAS» with its own user name and password, and none are saved. Edit the destination and enter them.", ex.Message);
         Assert.Empty(fake.Calls);
     }
@@ -139,7 +205,7 @@ public sealed class ServiceNetworkSharesTests
         using var _ = ws;
         share.NetworkUsername = null;
         var fake = new FakeConnector();
-        var ex = Assert.Throws<ShareConnectionException>(() => ServiceNetworkShares.Connect(backup, config, vault, fake));
+        var ex = Assert.Throws<ShareConnectionException>(ServiceNetworkShares.Connect(backup, config, vault, fake).Require);
         Assert.Contains("«Home NAS»", ex.Message);
         Assert.Contains("enter them", ex.Message);
         Assert.Empty(fake.Calls);
@@ -153,7 +219,7 @@ public sealed class ServiceNetworkSharesTests
         var (config, backup, _, vault, ws) = Setup(@"Z:\backups\pc");
         using var _ = ws;
         var fake = new FakeConnector();
-        var ex = Assert.Throws<ShareConnectionException>(() => ServiceNetworkShares.Connect(backup, config, vault, fake));
+        var ex = Assert.Throws<ShareConnectionException>(ServiceNetworkShares.Connect(backup, config, vault, fake).Require);
         Assert.Contains(@"Z:\backups\pc", ex.Message);
         Assert.Contains(@"enter its network path, like \\server\share\folder", ex.Message);
         Assert.Empty(fake.Calls);

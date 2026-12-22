@@ -270,6 +270,11 @@ internal sealed class TestRestoreContext
             // Cancellation of the work must not prevent saving its stopped result.
             try { WriteJournal(reason: FileWaitReason.Result); }
             catch { (Journal.State, Journal.Summary, Journal.EndedUtc) = previous; throw; }
+            // A check stopped between two saves: what it confirmed counts too.
+            if (_historyChanged)
+                try { SaveHistory(CancellationToken.None); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { AppLogger.For<TestRestoreContext>().Warning(ex, "Could not save which files were checked; the next sample may take some of them again"); }
             return true;
         }
     }
@@ -395,6 +400,21 @@ internal sealed class TestRestoreContext
         $"Every file in this backup is larger than the restore check's limit ({BackupCheck.Size(cap)} here), so no file was restored. "
         + "Raise the limit in the backup's Checks to test this backup.";
 
+    /// <summary>The history of which files were checked when (it only decides
+    /// which the next sample takes) is one file: 60 MB for 600,000 files. It
+    /// is saved every few minutes and at the end of a destination, not with
+    /// every batch (U438); the results themselves are, in their own file.</summary>
+    internal static TimeSpan HistorySaveInterval = TimeSpan.FromMinutes(3);
+    private bool _historyChanged;
+    private long _historySaved = Environment.TickCount64;
+
+    private void SaveHistory(CancellationToken ct)
+    {
+        WriteAtomic(_historyPath, _history, ct);
+        _historyChanged = false;
+        _historySaved = Environment.TickCount64;
+    }
+
     internal void Checkpoint(TestRestoreCell cell, List<FileVerifyResult> results, bool complete = false)
     {
         lock (_sync)
@@ -421,10 +441,13 @@ internal sealed class TestRestoreContext
             }
             var success = results.Where(r => r.Status is FileVerifyStatus.OK or FileVerifyStatus.OkNoCompare or FileVerifyStatus.Recovered)
                 .Select(r => r.Path).ToHashSet(StringComparer.Ordinal);
-            var checkedNow = cell.Files.Where(f => success.Contains(f.Path) && !alreadyRecorded.Contains(f.Path)).ToList();
+            // Once complete, also what an earlier, interrupted part of this check confirmed.
+            var checkedNow = cell.Files.Where(f => success.Contains(f.Path) && (completed || !alreadyRecorded.Contains(f.Path))).ToList();
             foreach (var file in checkedNow)
                 _history[FileKey(cell.Key, file)] = DateTime.UtcNow;
-            if (checkedNow.Count > 0) WriteAtomic(_historyPath, _history, _cancellation);
+            _historyChanged |= checkedNow.Count > 0;
+            if (_historyChanged && (completed || Environment.TickCount64 - _historySaved >= HistorySaveInterval.TotalMilliseconds))
+                SaveHistory(_cancellation);
         }
         PublishProgress();
     }

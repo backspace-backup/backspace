@@ -68,7 +68,7 @@ public sealed class E79_RestoreCheckPace : BackupE2EBase
         BackupVerifier.MaxFilesPerBatch = 4096;
         try
         {
-            using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(10));
             var started = DateTime.UtcNow;
             var session = ServiceLocator.TestRestores.Start(backup, new TestRestoreOptions(Full: true, CompareOriginals: true));
             running = session;

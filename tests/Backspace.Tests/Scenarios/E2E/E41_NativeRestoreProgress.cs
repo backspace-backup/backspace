@@ -63,7 +63,7 @@ public sealed class E41_NativeRestoreProgress : BackupE2EBase
 
         var target = ctx.MakeRestoreTarget("complete-source");
         File.WriteAllText(Path.Combine(target, "existing.txt"), "Keep original");
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(4));
         var run = ServiceLocator.Restore.RunAsync(new RestoreRequest {
             Backup = backup, SourcePath = source, Destination = dest, StorageName = "default", Revision = revision,
             Files = selectedFiles.Append("small.txt").ToArray(), IncludePatterns = new[] { "/" }, TargetPath = target }, deadline.Token);

@@ -226,20 +226,12 @@ public sealed class RestoreEngine
                 if (remaining.Count == 0) break;
                 if (control is not null) await control.WaitWhilePausedAsync(ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
-                var found = new List<(string Path, bool IsDirectory)>();
-                foreach (var folder in remaining.GroupBy(ParentOf, StringComparer.Ordinal))
-                {
-                    var entries = await _engine.ListSnapshotDirectoryAsync(request.Backup, request.SourcePath, request.Destination,
-                        request.StorageName, revision.Number, folder.Key, ct, revision.SnapshotId);
-                    if (entries is null) continue;
-                    foreach (var path in folder)
-                        if (entries.FirstOrDefault(e => string.Equals(e.Name, NameOf(path), StringComparison.Ordinal)) is { } entry)
-                            found.Add((path, entry.IsDirectory));
-                }
+                var found = await FindInAsync(request, revision, remaining, ct).ConfigureAwait(false);
                 outcome.RevisionsSearched++;
                 Progress?.Invoke(outcome.Snapshot());
                 if (found.Count == 0) continue;
-                remaining.RemoveAll(p => found.Any(f => f.Path == p));
+                var foundPaths = found.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+                remaining.RemoveAll(foundPaths.Contains);
                 var when = revision.CreatedUtc.ToLocalTime();
                 var result = await _engine.RestoreFilesAsync(request.Backup, request.SourcePath, request.Destination, request.StorageName,
                     revision.Number, found.Select(f => "/" + f.Path).ToList(), request.TargetPath, onProgress: null, ct,
@@ -296,6 +288,43 @@ public sealed class RestoreEngine
             for (var path = file; path.Length > 0 && held.Add(path); path = ParentOf(path)) { }
         return notRead.Select(Norm).Distinct(StringComparer.Ordinal)
             .Where(item => item.Length > 0 && !held.Contains(item)).Select(item => "/" + item).ToList();
+    }
+
+    /// <summary>Above this many folders, a revision's whole list of files is
+    /// read once instead of one restic run per folder (U438: a backup that
+    /// could not read 27,000 files in hundreds of folders took a restic run,
+    /// each reading the repository's index, for each of them).</summary>
+    internal const int FoldersListedOneByOne = 8;
+
+    /// <summary>Which of <paramref name="wanted"/> <paramref name="revision"/> has.</summary>
+    private async Task<List<(string Path, bool IsDirectory)>> FindInAsync(RestoreRequest request, RevisionSummary revision,
+        List<string> wanted, CancellationToken ct)
+    {
+        var found = new List<(string Path, bool IsDirectory)>();
+        var folders = wanted.GroupBy(ParentOf, StringComparer.Ordinal).ToList();
+        if (folders.Count > FoldersListedOneByOne
+            && await _engine.ListSnapshotTreeAsync(request.Backup, request.SourcePath, request.Destination, request.StorageName,
+                revision.Number, ct, revision.SnapshotId).ConfigureAwait(false) is { } tree)
+        {
+            var asked = wanted.ToHashSet(StringComparer.Ordinal);
+            var directories = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (var node in tree)
+                if (asked.Contains(node.Path)) directories[node.Path] = node.IsDirectory;
+            foreach (var path in wanted)
+                if (directories.TryGetValue(path, out var isDirectory)) found.Add((path, isDirectory));
+            return found;
+        }
+        foreach (var folder in folders)
+        {
+            var entries = await _engine.ListSnapshotDirectoryAsync(request.Backup, request.SourcePath, request.Destination,
+                request.StorageName, revision.Number, folder.Key, ct, revision.SnapshotId).ConfigureAwait(false);
+            if (entries is null) continue;
+            var names = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (var entry in entries) names[entry.Name] = entry.IsDirectory;
+            foreach (var path in folder)
+                if (names.TryGetValue(NameOf(path), out var isDirectory)) found.Add((path, isDirectory));
+        }
+        return found;
     }
 
     private static string ParentOf(string path)

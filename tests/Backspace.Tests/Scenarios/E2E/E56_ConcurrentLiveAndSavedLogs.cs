@@ -26,7 +26,7 @@ public sealed class E56_ConcurrentLiveAndSavedLogs(ITestOutputHelper output) : B
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(3));
         var backups = new Backup[2];
         for (var n = 0; n < 2; n++)
         {
@@ -41,7 +41,6 @@ public sealed class E56_ConcurrentLiveAndSavedLogs(ITestOutputHelper output) : B
                 BandwidthLimitKBps = 256, PruneSchedule = new(), CheckSchedule = new() };
             backups[n] = backup;
             ServiceLocator.Config.Update(c => { c.Backups.Add(backup); c.Destinations.Add(dest); });
-            await fixture.Engine.EnsureInitializedAsync(backup, source, dest, "default", deadline.Token);
         }
         // restic's command lines, which carry each run's label, show with
         // Verbose (U196).

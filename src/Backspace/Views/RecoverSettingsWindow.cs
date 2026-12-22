@@ -263,7 +263,7 @@ internal sealed class RecoverSettingsWindow : Window
     // ---- Step 3: which settings, and the backups' password if they have one ----
 
     internal static string SavedLabel(DateTime savedUtc)
-        => savedUtc.ToLocalTime().ToString("d MMMM yyyy, HH:mm", CultureInfo.CurrentCulture);
+        => savedUtc.ToLocalTime().ToString("d MMMM yyyy, HH:mm", Tr.DatesCulture);
 
     private void ShowFound(Where where, IReadOnlyList<SettingsRecovery.Found> found, SettingsRecovery.SignIn? kept, string? folder = null)
     {

@@ -41,7 +41,7 @@ public sealed class E84_IncompleteRevisionMarked : BackupE2EBase
         // changing its permissions; restic's own test counts an unreadable
         // file on every system, and RevisionIncompleteTests shows the marks.
         if (!OperatingSystem.IsWindows()) ctx.Skip("Windows only: a file held open without sharing");
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(4));
         var ct = deadline.Token;
         var source = Path.Combine(ctx.SourcesDir, "documents");
         Directory.CreateDirectory(source);

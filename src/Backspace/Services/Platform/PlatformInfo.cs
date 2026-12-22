@@ -18,7 +18,6 @@ public static class PlatformInfo
     public static bool IsWindows { get; } = OperatingSystem.IsWindows();
     public static bool IsMacOS   { get; } = OperatingSystem.IsMacOS();
     public static bool IsLinux   { get; } = OperatingSystem.IsLinux();
-    public static bool IsUnix    { get; } = !IsWindows;
 
     /// <summary>
     /// Stable, human-readable RID label for logs / config / install

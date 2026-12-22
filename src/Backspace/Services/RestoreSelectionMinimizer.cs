@@ -151,7 +151,7 @@ public static class RestoreSelectionMinimizer
     /// </summary>
     private static string Normalize(string path)
     {
-        var p = path.Replace('\\', '/');
+        var p = SnapshotPaths.Slashes(path);
         if (p.Length > 1 && p.EndsWith('/')) p = p.TrimEnd('/');
         if (!p.StartsWith('/')) p = "/" + p;
         return p;

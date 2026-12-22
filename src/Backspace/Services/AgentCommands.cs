@@ -312,21 +312,29 @@ internal static class AgentCommands
         if (Directory.Exists(to) && Directory.EnumerateFileSystemEntries(to).Any() && !options.Overwrite)
             throw new Refused(Exit.Usage, $"{to} is not empty. Choose an empty folder, or add --overwrite to replace files there with the backup's.");
 
-        // The first destination holding the snapshot asked for (or any snapshot).
+        // The first destination holding the snapshot asked for, or the one with
+        // the newest: a destination that has missed its last backups may be
+        // listed first.
         Exception? last = null;
+        var found = new List<(Destination Destination, string StorageName, RevisionSummary Revision)>();
         foreach (var target in backup.Targets)
         {
-            var destination = DestinationOf(target);
+            var from = DestinationOf(target);
             IReadOnlyList<RevisionSummary> revisions;
-            try { revisions = await ServiceLocator.Revisions.ListRevisionsAsync(backup, source, destination, target.StorageName, ct).ConfigureAwait(false); }
+            try { revisions = await ServiceLocator.Revisions.ListRevisionsAsync(backup, source, from, target.StorageName, ct).ConfigureAwait(false); }
             catch (Exception ex) when (ex is not OperationCanceledException) { last = ex; continue; }
             var chosen = options.Snapshot is null or "latest"
                 ? revisions.OrderByDescending(r => r.CreatedUtc).Cast<RevisionSummary?>().FirstOrDefault()
                 : revisions.Cast<RevisionSummary?>().FirstOrDefault(r => r!.Value.SnapshotId is { } id
                     && id.StartsWith(options.Snapshot, StringComparison.OrdinalIgnoreCase) && options.Snapshot.Length >= 8);
-            if (chosen is not { } revision) continue;
+            if (chosen is not { } one) continue;
+            found.Add((from, target.StorageName, one));
+            if (options.Snapshot is not (null or "latest")) break;
+        }
+        if (NewestOf(found) is { Destination: { } destination, StorageName: var storageName, Revision: var revision })
+        {
             var outcome = await ServiceLocator.Restore.RunAsync(
-                RestoreRequestFor(backup, source, destination, target.StorageName, revision, options.Paths, to, options.Overwrite), ct).ConfigureAwait(false);
+                RestoreRequestFor(backup, source, destination, storageName, revision, options.Paths, to, options.Overwrite), ct).ConfigureAwait(false);
             var ok = outcome.TerminalStatus == RestoreTerminalStatus.Success;
             return new JsonObject
             {
@@ -347,6 +355,16 @@ internal static class AgentCommands
         throw new Refused(Exit.Failed, options.Snapshot is null or "latest"
             ? $"No snapshot of {source} was found at any destination of {backup.Name}." + (last is null ? "" : " " + last.Message)
             : $"No snapshot starting with '{options.Snapshot}' (give at least 8 characters of its id; Backspace --snapshots lists them).");
+    }
+
+    /// <summary>The newest snapshot; of those made within an hour of it, as
+    /// one run makes them at each destination, the one listed first.</summary>
+    internal static (Destination? Destination, string StorageName, RevisionSummary Revision) NewestOf(
+        IReadOnlyList<(Destination Destination, string StorageName, RevisionSummary Revision)> found)
+    {
+        if (found.Count == 0) return default;
+        var newest = found.Max(f => f.Revision.CreatedUtc);
+        return found.First(f => newest - f.Revision.CreatedUtc < TimeSpan.FromHours(1));
     }
 
     /// <summary>A command restores only somewhere else than the backup's
@@ -381,7 +399,7 @@ internal static class AgentCommands
         else if (OperatingSystem.IsWindows() && Path.IsPathFullyQualified(path))
             throw new Refused(Exit.Usage, $"--path {path} is not inside the source {source}.");
         if (path == ".") path = "";
-        return path.Replace('\\', '/').Trim('/');
+        return SnapshotPaths.Slashes(path).Trim('/');
     }
 
     private static bool PathsEqual(string a, string b)
@@ -485,16 +503,16 @@ internal static class AgentCommands
         if (d.Encrypted)
         {
             var password = secrets["storagePassword"]?.GetValue<string>();
-            if (string.IsNullOrEmpty(password)) password = generated = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+            if (string.IsNullOrEmpty(password)) password = generated = ViewModels.DestinationEditorViewModel.NewStoragePassword();
             d.StoragePasswordRef = $"dest:{d.Id}:storagepw";
             store.Set(d.StoragePasswordRef, password);
         }
         if (secrets["networkPassword"]?.GetValue<string>() is { Length: > 0 } network)
         { d.NetworkPasswordRef = $"dest:{d.Id}:netpw"; store.Set(d.NetworkPasswordRef, network); }
         if (secrets["s3AccessKey"]?.GetValue<string>() is { Length: > 0 } access)
-        { d.S3AccessKeyRef = $"dest:{d.Id}:s3ak"; store.Set(d.S3AccessKeyRef, access); }
+        { d.S3AccessKeyRef = $"dest:{d.Id}:s3ak"; store.Set(d.S3AccessKeyRef, access.Trim()); }
         if (secrets["s3SecretKey"]?.GetValue<string>() is { Length: > 0 } secret)
-        { d.S3SecretKeyRef = $"dest:{d.Id}:s3sk"; store.Set(d.S3SecretKeyRef, secret); }
+        { d.S3SecretKeyRef = $"dest:{d.Id}:s3sk"; store.Set(d.S3SecretKeyRef, secret.Trim()); }
         if (token is not null)
         { d.OAuthTokenRef = $"dest:{d.Id}:oauth"; store.Set(d.OAuthTokenRef, token); }
         ServiceLocator.Config.Update(c => c.Destinations.Add(d));

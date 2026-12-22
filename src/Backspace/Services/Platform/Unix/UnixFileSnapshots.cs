@@ -333,6 +333,7 @@ internal static class UnixFileSnapshots
     {
         if (!executable.StartsWith('/')) throw new ArgumentException("The program's path must be absolute.");
         Environment.SetEnvironmentVariable("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+        NativeLibraryCopies.RemoveUnused();
         var helper = new Helper(executable, owner, Console.Error.WriteLine);
         using var stop = new CancellationTokenSource();
         using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Cancel(); });
@@ -371,6 +372,10 @@ internal static class UnixFileSnapshots
             internal readonly Stack<(string, Func<(int, string)>)> Saved = saved;
             internal readonly Made? Outer = outer;
         }
+        /// <summary>A snapshot is only read: a removable disk's programs that
+        /// run as root, and its device files, must not start working because
+        /// its snapshot is mounted here without the disk's own limits.</summary>
+        internal const string Unprivileged = "nosuid,nodev";
         private readonly string _prefix = "bs" + UnixBackgroundService.Name(executable, mac: false)["backspace-".Length..];
 
         internal async Task RunAsync(CancellationToken ct)
@@ -381,7 +386,12 @@ internal static class UnixFileSnapshots
             Directory.CreateDirectory(run);
             File.SetUnixFileMode(run, (UnixFileMode)0b111_101_101);
             Directory.CreateDirectory(mnt);
-            File.SetUnixFileMode(mnt, (UnixFileMode)0b111_101_101);
+            // The owner reads the snapshots, other accounts don't: what keeps
+            // them out of a disk (the folder it is mounted under) isn't above
+            // its snapshot here.
+            var (known, group) = Cmd("id", "-g", owner);
+            if (known == 0 && Cmd("chgrp", group.Trim(), mnt).Code == 0) File.SetUnixFileMode(mnt, (UnixFileMode)0b111_101_000);
+            else File.SetUnixFileMode(mnt, (UnixFileMode)0b111_101_101);
             UnmountLeftovers(mnt);
             if (OperatingSystem.IsLinux()) RemoveBlockSnapshotsLeft();
             // Kept when there: the background service's own socket is beside
@@ -391,12 +401,14 @@ internal static class UnixFileSnapshots
             Directory.CreateDirectory(socketDir);
             Check(Cmd("chown", owner, socketDir), "chown");
             File.SetUnixFileMode(socketDir, (UnixFileMode)0b111_000_000);
-            foreach (var stale in new[] { SocketPath(executable), SocketPath(executable) + ".new" })
+            // Made under another name, in this folder only root changes, and
+            // given to the owner before it appears under its own: a client
+            // never finds it still root's, and nothing can be put in its place
+            // while it is given away.
+            var making = Path.Combine(run, "snapshots.sock.new");
+            foreach (var stale in new[] { SocketPath(executable), SocketPath(executable) + ".new", making })
                 if (File.Exists(stale)) File.Delete(stale);
             using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            // Made under another name and given to the owner before it appears
-            // under its own: a client never finds it still root's.
-            var making = SocketPath(executable) + ".new";
             listener.Bind(new UnixDomainSocketEndPoint(making));
             Check(Cmd("chown", owner, making), "chown");
             File.SetUnixFileMode(making, (UnixFileMode)0b110_000_000);
@@ -627,6 +639,7 @@ internal static class UnixFileSnapshots
             {
                 var top = TopLevel(mount, c);
                 var folder = Path.Combine(top, BtrfsFolder);
+                if (Directory.Exists(folder) && new DirectoryInfo(folder).LinkTarget is not null) throw new IOException(folder + " is a link");
                 Directory.CreateDirectory(folder);
                 RemoveBtrfsLeftovers(folder);
                 var nested = new List<(string, string)>();
@@ -692,7 +705,7 @@ internal static class UnixFileSnapshots
                 var dir = Path.Combine(MountRoot(executable), "top-" + c.Next());
                 Directory.CreateDirectory(dir);
                 c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
-                Check(Cmd("mount", "-t", "btrfs", "-o", "subvolid=5", mount.Source, dir), "mount");
+                Check(Cmd("mount", "-t", "btrfs", "-o", "subvolid=5," + Unprivileged, mount.Source, dir), "mount");
                 c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
                 c.Made[key] = dir;
                 Done(entry, c, dir, dir);
@@ -741,7 +754,7 @@ internal static class UnixFileSnapshots
                 var dir = Path.Combine(MountRoot(executable), "lvm-" + c.Next());
                 Directory.CreateDirectory(dir);
                 c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
-                var options = mount.Type == "xfs" ? "ro,nouuid,norecovery" : "ro";
+                var options = "ro," + Unprivileged + (mount.Type == "xfs" ? ",nouuid,norecovery" : "");
                 Check(Cmd("mount", "-t", mount.Type, "-o", options, "/dev/" + vg + "/" + name, dir), "mount");
                 c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
                 c.Made[key] = dir;
@@ -790,7 +803,7 @@ internal static class UnixFileSnapshots
                 var dir = Path.Combine(MountRoot(executable), "blk-" + c.Next());
                 Directory.CreateDirectory(dir);
                 c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
-                var options = mount.Type == "xfs" ? "ro,nouuid,norecovery" : "ro";
+                var options = "ro," + Unprivileged + (mount.Type == "xfs" ? ",nouuid,norecovery" : "");
                 Check(Cmd("mount", "-t", mount.Type, "-o", options, snapshot.Image, dir), "mount");
                 c.Undo.Push(("mount " + dir, () => Cmd("umount", dir)));
                 c.Made[key] = dir;
@@ -999,7 +1012,7 @@ internal static class UnixFileSnapshots
                 var dir = Path.Combine(MountRoot(executable), "apfs-" + c.Next());
                 Directory.CreateDirectory(dir);
                 c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
-                Check(Cmd("mount_apfs", "-o", "rdonly,nobrowse", "-s", name, volume.Device, dir), "mount_apfs");
+                Check(Cmd("mount_apfs", "-o", "rdonly,nobrowse," + Unprivileged, "-s", name, volume.Device, dir), "mount_apfs");
                 c.Undo.Push(("mount " + dir, () => Cmd("umount", "-f", dir)));
                 c.Made[key] = dir;
                 Done(entry, c, dir, dir);

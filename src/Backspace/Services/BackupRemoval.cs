@@ -102,8 +102,17 @@ public sealed class BackupRemoval
             {
                 ct.ThrowIfCancellationRequested();
                 var destination = _config.Current.Destinations.FirstOrDefault(d => d.Id == item.DestinationId);
-                if (destination is null) { Forget(item); continue; }
-                if (item.LastAttemptUtc is { } last && item.LastError is not null && !destination.IsLocalLike
+                if (destination is null)
+                {
+                    // Removed since: nothing left to erase there, so the last
+                    // one waiting no longer keeps the backup's own records.
+                    Forget(item);
+                    if (!ReadPending().Any(p => p.Backup.Id == item.Backup.Id)) DeleteLocalRecords(item.Backup);
+                    continue;
+                }
+                // A drive or share is asked for again as soon as it is back; what
+                // fails while it answers is tried again later, like a cloud's.
+                if (item.LastAttemptUtc is { } last && item.LastError is { } error && error != NotConnected(destination)
                     && DateTime.UtcNow - last < RetryAfterFailure) continue;
                 if (!LooksReachable(destination)) continue;
                 if (_maintenance.IsActive || ServiceLocator.Orchestrator.SnapshotRunningBackupIds().Count > 0) return;
@@ -133,16 +142,6 @@ public sealed class BackupRemoval
     public IReadOnlyList<(Backup Backup, string StorageName)> PendingFor(string destinationId)
         => ReadPending().Where(p => p.DestinationId == destinationId).Select(p => (p.Backup, p.StorageName)).ToList();
 
-    /// <summary>Drop queued erases for a destination Backspace no longer uses.</summary>
-    public void ForgetDestination(string destinationId)
-    {
-        lock (_sync)
-        {
-            var pending = Load();
-            if (pending.RemoveAll(p => p.DestinationId == destinationId) > 0) Save(pending);
-        }
-    }
-
     private async Task<string?> TryEraseAsync(Backup backup, Destination destination, string storage,
         IProgress<string>? progress, IProgress<int?>? percent, CancellationToken ct)
     {
@@ -153,7 +152,7 @@ public sealed class BackupRemoval
         // forever (U096).
         if (NothingStored(backup, destination))
             _log.Information("Nothing to erase for {Backup} at {Destination}: it never ran there", backup.Name, destination.Name);
-        else if (!LooksReachable(destination)) error = $"«{destination.Name}» is not connected.";
+        else if (!LooksReachable(destination)) error = NotConnected(destination);
         else
         {
             try
@@ -184,6 +183,8 @@ public sealed class BackupRemoval
         => backup.LastSuccessUtc is null && backup.LastRunStatus == BackupRunStatus.NeverRun
            && DestinationReadiness.Problem(destination, ServiceLocator.Secrets) is not null;
 
+    private static string NotConnected(Destination destination) => $"«{destination.Name}» is not connected.";
+
     /// <summary>A cheap check before trying: the drive or share must exist.
     /// Cloud destinations are simply tried.</summary>
     internal static bool LooksReachable(Destination destination)
@@ -191,6 +192,8 @@ public sealed class BackupRemoval
         if (!destination.IsLocalLike) return true;
         if (VolumeDetector.Check(destination.ExpectedDriveLetter, destination.ExpectedVolumeLabel).Verdict != VolumeDetector.Verdict.Mounted)
             return false;
+        if (destination.Kind == DestinationKind.NetworkShare && destination.PathOrSubpath is { Length: > 0 } share
+            && DriveRepositoryGuard.NotMounted(share)) return false;
         try
         {
             var root = Path.GetPathRoot(destination.PathOrSubpath);

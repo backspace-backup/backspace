@@ -248,6 +248,9 @@ internal sealed class ChangePlanStore(string directory)
             // Listings of backups removed long ago.
             foreach (var old in Directory.EnumerateFiles(directory, "*.bin"))
                 if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-90)) File.Delete(old);
+            // Writes cut short when the run or the computer stopped.
+            foreach (var old in Directory.EnumerateFiles(directory, "*.tmp"))
+                if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-1)) File.Delete(old);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
@@ -312,14 +315,9 @@ internal sealed class ChangePlanner
 
     /// <summary>The files and bytes of this run's listing of the source, once
     /// listed: restic counts nothing with --no-scan (U145).</summary>
-    internal (long Files, long Bytes)? Listed => _work.IsCompletedSuccessfully && _work.Result.Files is { } f
+    internal (long Files, long Bytes)? Listed => _listed ??= _work.IsCompletedSuccessfully && _work.Result.Files is { } f
         ? (f.LongLength, f.Sum(e => e.Size)) : null;
-
-    /// <summary>The online-only files this backup skips (U168), counted by
-    /// this run's listing: restic does not report them. Waits up to
-    /// <paramref name="wait"/> for the listing; null when it isn't finished.</summary>
-    internal async Task<long?> CloudOnlySkippedAsync(TimeSpan wait)
-        => (await CloudOnlySkippedListAsync(wait).ConfigureAwait(false))?.Count;
+    private (long Files, long Bytes)? _listed;   // asked with every progress line
 
     /// <summary>The count and, up to <see cref="ChangePlan.MaxNamedCloudOnly"/>,
     /// the paths of the online-only files skipped; null when the listing isn't finished.</summary>

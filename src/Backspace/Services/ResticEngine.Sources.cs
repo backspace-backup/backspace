@@ -54,17 +54,6 @@ public sealed partial class ResticEngine
         return all;
     }
 
-    /// <summary>The snapshots <c>restic forget --dry-run --json</c> would remove.</summary>
-    internal static List<string> ForgetRemoves(JsonElement groups)
-    {
-        var ids = new List<string>();
-        foreach (var group in groups.EnumerateArray())
-            if (group.ValueKind == JsonValueKind.Object && group.TryGetProperty("remove", out var remove) && remove.ValueKind == JsonValueKind.Array)
-                foreach (var snapshot in remove.EnumerateArray())
-                    if (snapshot.ValueKind == JsonValueKind.Object && Text(snapshot, "id") is { } id && IsValidSnapshotId(id)) ids.Add(id);
-        return ids;
-    }
-
     /// <summary>The fingerprint of a backup's source list, as compared.</summary>
     internal static string SourcesFingerprint(Backup backup)
         // As written: another spelling of a folder is a change to act on.

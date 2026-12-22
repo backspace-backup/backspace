@@ -54,6 +54,39 @@ public sealed class UnixDrivesTests
         finally { (UnixDrives.User, UnixDrives.IsMounted) = (savedUser, savedMounted); }
     }
 
+    /// <summary>U438: a share that isn't mounted looks like an ordinary folder.</summary>
+    [Fact]
+    public void A_share_is_mounted_when_its_folder_is_not_on_the_computers_own_disk()
+    {
+        var saved = UnixDrives.MountOf;
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        try
+        {
+            string folder = "/mnt/nas", type = "cifs", homeFolder = "/home";
+            UnixDrives.MountOf = path => path == home ? (homeFolder, type) : (folder, type);
+            Assert.False(UnixDrives.ShareNotMounted("/mnt/nas/backups"));
+            (folder, type) = ("/", "ext4");
+            Assert.True(UnixDrives.ShareNotMounted("/mnt/nas/backups"));
+            (folder, type) = ("/mnt/nas", "autofs");      // the automatic mount's stand-in
+            Assert.True(UnixDrives.ShareNotMounted("/mnt/nas/backups"));
+            (folder, type) = ("/home", "ext4");           // ~/nas, with home on a disk of its own
+            Assert.True(UnixDrives.ShareNotMounted("/home/bob/nas"));
+            (folder, type) = ("/home", "nfs4");           // home folders on a server
+            Assert.False(UnixDrives.ShareNotMounted("/home/bob/backups"));
+            (folder, type) = ("/mnt/data", "ext4");       // a second disk
+            Assert.False(UnixDrives.ShareNotMounted("/mnt/data/backups"));
+        }
+        finally { UnixDrives.MountOf = saved; }
+        if (OperatingSystem.IsWindows()) return;
+        // This system's own list of mounts.
+        Assert.Equal("/", UnixDrives.MountOf("/").Folder);
+        Assert.True(UnixDrives.ShareNotMounted("/no-such-folder-" + Guid.NewGuid().ToString("N") + "/backups"));
+        var other = OperatingSystem.IsMacOS() ? "/dev" : "/proc";
+        Assert.Equal(other, UnixDrives.MountOf(other + "/nothing-here").Folder);
+        Assert.NotEqual("", UnixDrives.MountOf(other).Type);
+        Assert.False(UnixDrives.ShareNotMounted(other + "/backups"));
+    }
+
     /// <summary>On this system: the drive is looked for by its name, and a
     /// backup to it waits while it isn't mounted.</summary>
     [Fact]

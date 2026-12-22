@@ -27,7 +27,7 @@ public sealed class E46_RestoreOptionsThroughUi : BackupE2EBase
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(3));
         var ct = deadline.Token;
         var source = Path.Combine(ctx.SourcesDir, "documents");
         Directory.CreateDirectory(Path.Combine(source, "notes"));

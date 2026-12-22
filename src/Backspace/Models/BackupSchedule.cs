@@ -446,7 +446,7 @@ public sealed class BackupSchedule
         }
         if (date == today.AddDays(1)) return $"Tomorrow {time}";
         if ((date - today).TotalDays < 7)
-            return $"{when:ddd} {time}";
-        return $"{when:ddd dd MMM} {time}";
+            return when.ToString("ddd", Backspace.Localization.Tr.DatesCulture) + " " + time;
+        return when.ToString("ddd dd MMM", Backspace.Localization.Tr.DatesCulture) + " " + time;
     }
 }

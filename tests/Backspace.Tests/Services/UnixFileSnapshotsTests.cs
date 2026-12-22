@@ -154,6 +154,20 @@ public sealed class UnixFileSnapshotsTests
         }
     }
 
+    /// <summary>U438: another account can't enter the folder the snapshots are
+    /// mounted in, and a program marked to run as root doesn't from there.</summary>
+    private static void AssertOnlyTheOwnerReads(string program, string target)
+    {
+        var folder = UnixFileSnapshots.MountRoot(program);
+        Assert.Equal(UnixFileMode.None, File.GetUnixFileMode(folder) & (UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute));
+        var nobody = Sudo($"sudo -n -u nobody ls {Q(target)}");
+        Assert.True(nobody.Code != 0, "Another account listed the snapshot: " + nobody.Output);
+        var mount = File.ReadLines("/proc/self/mountinfo")
+            .Last(l => UnixFileSnapshots.LinuxMount.Parse(l) is [{ } m] && m.MountPoint != "/" && UnixFileSnapshots.Under(target, m.MountPoint));
+        Assert.Contains("nosuid", mount.Split(' ')[5]);
+        Assert.Contains("nodev", mount.Split(' ')[5]);
+    }
+
     /// <summary>Linux: a btrfs disk image mounted at <paramref name="at"/>, owned by this account.</summary>
     private static Action MountBtrfs(string image, string at)
     {
@@ -189,6 +203,7 @@ public sealed class UnixFileSnapshotsTests
                 File.WriteAllText(Path.Combine(source, "inner", "deep.txt"), "inner after");
                 Assert.Equal("before", File.ReadAllText(Path.Combine(target, "notes.txt")));
                 Assert.Equal("inner before", File.ReadAllText(Path.Combine(innerTarget, "deep.txt")));
+                AssertOnlyTheOwnerReads(helper.Program, target);
                 Assert.ThrowsAny<IOException>(() => File.WriteAllText(Path.Combine(target, "notes.txt"), "x"));
             }
             // Closing the connection removes the snapshots and their mount.

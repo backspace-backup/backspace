@@ -46,7 +46,7 @@ public sealed partial class FileSystemNode : ObservableObject
     [ObservableProperty] private bool _isExpanded;
     [ObservableProperty] private bool _isLoadingChildren;
 
-    private bool _childrenPopulated;
+    private bool _asked, _childrenPopulated;
     private bool _suppressPropagation;
 
     /// <summary>
@@ -117,7 +117,9 @@ public sealed partial class FileSystemNode : ObservableObject
 
     public bool IsPlaceholder => Path == PlaceholderPath;
 
-    public FileSystemNode(string path, string displayName, bool isDirectory, bool isMounted = true)
+    /// <param name="hasFolders">Whether it holds a folder, when its list already
+    /// said so; looked up here otherwise.</param>
+    public FileSystemNode(string path, string displayName, bool isDirectory, bool isMounted = true, bool? hasFolders = null)
     {
         Path = path;
         DisplayName = displayName;
@@ -136,11 +138,11 @@ public sealed partial class FileSystemNode : ObservableObject
         // refresh the picker if a previously-empty folder later gains
         // children, which is not a path the picker is performance-
         // critical for.
-        if (isDirectory && isMounted && !IsPlaceholder && HasAnySubdirectory(path))
+        if (isDirectory && isMounted && !IsPlaceholder && (hasFolders ?? HasAnySubdirectory(path)))
             Children.Add(CreatePlaceholder());
     }
 
-    private static bool HasAnySubdirectory(string path)
+    internal static bool HasAnySubdirectory(string path)
     {
         try
         {
@@ -155,7 +157,7 @@ public sealed partial class FileSystemNode : ObservableObject
 
     partial void OnIsExpandedChanged(bool value)
     {
-        if (value && !_childrenPopulated) PopulateChildren();
+        if (value && !_asked) PopulateChildren();
     }
 
     partial void OnIsCheckedChanged(bool? value)
@@ -252,13 +254,56 @@ public sealed partial class FileSystemNode : ObservableObject
         Parent?.ReconcileFromChildren();
     }
 
+    /// <summary>How long the window waits for a folder's list. One that takes
+    /// longer (a sleeping disk, a network folder, thousands of folders) keeps its
+    /// "Loading…" line and is filled when its list comes, so the window never
+    /// stops answering (U438).</summary>
+    internal static TimeSpan AnswerTime = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Lists a folder's folders. Replaced by tests.</summary>
+    internal static Func<string, System.Collections.Generic.IReadOnlyList<Listed>> Lister = ListFolders;
+    internal readonly record struct Listed(string Name, bool HasFolders);
+
+    /// <summary>Raised on the window's thread when the folders came after
+    /// <see cref="AnswerTime"/>.</summary>
+    internal event Action<FileSystemNode>? FilledLater;
+
+    /// <summary>Case-insensitive order, so it is predictable across systems.</summary>
+    private static System.Collections.Generic.IReadOnlyList<Listed> ListFolders(string path)
+        => EnumerateSafely(path).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList()
+            .AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Clamp(Environment.ProcessorCount, 1, 8))
+            .Select(d => new Listed(d.Name, HasAnySubdirectory(System.IO.Path.Join(path, d.Name)))).ToList();
+
     private void PopulateChildren()
     {
-        if (_childrenPopulated) return;
-        _childrenPopulated = true;
-        if (!IsDirectory || !IsMounted) return;
+        if (_asked) return;
+        _asked = true;
+        if (!IsDirectory || !IsMounted) { _childrenPopulated = true; return; }
 
         IsLoadingChildren = true;
+        var list = System.Threading.Tasks.Task.Run(() => Lister(Path));
+        bool answered;
+        try { answered = list.Wait(AnswerTime); }
+        catch (AggregateException) { answered = true; }
+        if (answered) Fill(list.IsCompletedSuccessfully ? list.Result : Array.Empty<Listed>());
+        else _ = FillLaterAsync(list);
+    }
+
+    private async System.Threading.Tasks.Task FillLaterAsync(System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Listed>> list)
+    {
+        System.Collections.Generic.IReadOnlyList<Listed> folders;
+        try { folders = await list.ConfigureAwait(false); }
+        catch (Exception) { folders = Array.Empty<Listed>(); }
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            Fill(folders);
+            FilledLater?.Invoke(this);
+        });
+    }
+
+    private void Fill(System.Collections.Generic.IReadOnlyList<Listed> folders)
+    {
+        _childrenPopulated = true;
         try
         {
             // Remove the placeholder added at construction. We Clear()
@@ -268,14 +313,11 @@ public sealed partial class FileSystemNode : ObservableObject
             // path, and the tests drive the real filesystem).
             Children.Clear();
 
-            // Sort case-insensitively so folder order is predictable
-            // across Windows versions.
-            var subdirs = EnumerateSafely(Path).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase);
             var anyChildSeeded = false;
-            foreach (var d in subdirs)
+            foreach (var d in folders)
             {
                 // Named as listed, without the \\?\ prefix it was listed with.
-                var child = new FileSystemNode(System.IO.Path.Join(Path, d.Name), d.Name, isDirectory: true)
+                var child = new FileSystemNode(System.IO.Path.Join(Path, d.Name), d.Name, isDirectory: true, hasFolders: d.HasFolders)
                 {
                     Parent = this,
                     // Pass the pre-tick set down so deep paths still get
@@ -423,7 +465,7 @@ internal sealed class PickerPresets
             (excluded ?? Array.Empty<string>()).Where(e => !string.IsNullOrWhiteSpace(e))
                 .Select(FileSystemNode.NormalizeForCompare)
                 .Where(e => sources.Any(s => Under(e, s))),
-            StringComparer.OrdinalIgnoreCase);
+            Services.DownloadsRelocation.PathComparer);
     }
 
     /// <summary>The box <paramref name="path"/> shows when the list opens, and
@@ -448,14 +490,14 @@ internal sealed class PickerPresets
     {
         var key = FileSystemNode.NormalizeForCompare(path);
         if (Sources.Contains(key)) return true;
-        return Sources.Any(s => Under(key, s)) && !Excluded.Any(e => e.Equals(key, StringComparison.OrdinalIgnoreCase) || Under(key, e));
+        return Sources.Any(s => Under(key, s)) && !Excluded.Any(e => e.Equals(key, Services.DownloadsRelocation.PathComparison) || Under(key, e));
     }
 
     internal static bool Under(string child, string parent)
     {
         var c = FileSystemNode.NormalizeForCompare(child);
         var p = FileSystemNode.NormalizeForCompare(parent);
-        return c.Length > p.Length + 1 && c.StartsWith(p, StringComparison.OrdinalIgnoreCase)
+        return c.Length > p.Length + 1 && c.StartsWith(p, Services.DownloadsRelocation.PathComparison)
             && (c[p.Length] == System.IO.Path.DirectorySeparatorChar || c[p.Length] == System.IO.Path.AltDirectorySeparatorChar);
     }
 }

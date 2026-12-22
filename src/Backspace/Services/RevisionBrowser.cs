@@ -34,7 +34,6 @@ public sealed class RevisionBrowser
         Backup backup, string sourcePath, Destination destination, string storageName,
         CancellationToken ct)
     {
-        await _engine.EnsureInitializedAsync(backup, sourcePath, destination, storageName, ct);
         var revisions = await _engine.ListSnapshotsAsync(backup, sourcePath, destination, storageName, ct);
         _log.Information("Listed {Count} revisions for {Backup} at {Dest}",
             revisions.Count, backup.Name, destination.Name);
@@ -45,7 +44,6 @@ public sealed class RevisionBrowser
         Backup backup, string sourcePath, Destination destination, string storageName,
         int revision, CancellationToken ct, string? expectedSnapshotId = null)
     {
-        await _engine.EnsureInitializedAsync(backup, sourcePath, destination, storageName, ct);
         var files = await _engine.ListSnapshotFilesAsync(
             backup, sourcePath, destination, storageName, revision, ct, expectedSnapshotId);
         _log.Information("Listed {Count} files for {Backup} revision {Rev}",
@@ -59,7 +57,6 @@ public sealed class RevisionBrowser
         Backup backup, string sourcePath, Destination destination, string storageName,
         int revision, string? expectedSnapshotId, Action<IReadOnlyList<RevisionTreeNode>> onNodes, CancellationToken ct)
     {
-        await _engine.EnsureInitializedAsync(backup, sourcePath, destination, storageName, ct);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var tree = await _engine.ListSnapshotTreeAsync(backup, sourcePath, destination, storageName, revision, ct,
                 expectedSnapshotId, progress: null, onNodes: onNodes)
@@ -75,7 +72,6 @@ public sealed class RevisionBrowser
         Backup backup, string sourcePath, Destination destination, string storageName,
         int revision, string? expectedSnapshotId, string folder, CancellationToken ct)
     {
-        await _engine.EnsureInitializedAsync(backup, sourcePath, destination, storageName, ct);
         return await _engine.ListSnapshotDirectoryAsync(backup, sourcePath, destination, storageName, revision, folder, ct, expectedSnapshotId)
             ?? throw new System.IO.IOException("The backup engine could not list this folder. Open Activity & logs for details.");
     }

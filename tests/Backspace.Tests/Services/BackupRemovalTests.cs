@@ -169,16 +169,21 @@ public class BackupRemovalTests
     {
         PlatformTest.WindowsOnly("Windows paths (drive letters, \\\\server shares)");
         using var tmp = new TempWorkspace("removal-forget");
-        var (removal, _, _) = Create(tmp);
+        var logs = new LogStore(tmp.Sub("engine-logs"));
+        var (removal, _, _) = Create(tmp, logs);
         var source = tmp.Sub("source");
         var dest = new Destination { Name = "Old drive", Kind = DestinationKind.LocalFolder, PathOrSubpath = tmp.Sub("destination"), ExpectedDriveLetter = UnusedDrive() };
         var mine = new Backup { Name = "Mine", SourcePaths = { source }, Targets = { new BackupTarget { DestinationId = dest.Id } } };
         ServiceLocator.Config.Update(c => { c.Destinations.Add(dest); c.Backups.Add(mine); });
         await removal.RemoveAsync(mine, null, null, CancellationToken.None);
-        Assert.Single(removal.PendingFor(dest.Id));
+        Assert.Equal(dest.Id, Assert.Single(removal.ReadPending()).DestinationId);
+        History(logs, mine);
+        Assert.Single(logs.LoadTimelineByBackupId(mine.Id));
 
         ServiceLocator.Config.Update(c => c.Destinations.RemoveAll(d => d.Id == dest.Id));
         await removal.RetryPendingAsync(CancellationToken.None);
         Assert.Empty(removal.ReadPending());
+        // The backup's own records, kept while an erase waited, go too.
+        Assert.Empty(logs.LoadTimelineByBackupId(mine.Id));
     }
 }

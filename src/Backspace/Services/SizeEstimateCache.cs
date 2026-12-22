@@ -27,7 +27,12 @@ internal sealed class SizeEstimateCache(string directory)
 
     private string PathOf => Path.Combine(directory, FileName);
 
-    internal static string Key(string path, SourceSizeRules rules) => TreeWalk.Root(path).ToLowerInvariant() + "|" + rules.Key;
+    internal static string Key(string path, SourceSizeRules rules)
+    {
+        var root = TreeWalk.Root(path);
+        // On Linux Data and data are two folders, each with its own size (U438).
+        return (DownloadsRelocation.PathComparison == StringComparison.Ordinal ? root : root.ToLowerInvariant()) + "|" + rules.Key;
+    }
 
     /// <summary>A count no older than <paramref name="maxAge"/>, or null.</summary>
     internal Entry? Read(string key, TimeSpan maxAge)

@@ -150,7 +150,7 @@ internal static class TreeWalk
     public static string Relative(string root, string full)
     {
         if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-            full = full.Substring(root.Length).TrimStart('\\', '/');
-        return full.Replace('\\', '/');
+            full = full.Substring(root.Length).TrimStart(Path.DirectorySeparatorChar, '/');
+        return SnapshotPaths.Slashes(full);
     }
 }

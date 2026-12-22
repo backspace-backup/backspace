@@ -118,7 +118,7 @@ public sealed partial class BackupOrchestrator
             // common case the weights are available. Sources without
             // a cached size silently fall back to equal weight inside
             // RecomputeOverall.
-            var weights = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var weights = new Dictionary<string, long>(DownloadsRelocation.PathComparer);
             foreach (var src in sources)
             {
                 // The size the last backup measured, else the estimate (U318):
@@ -1038,11 +1038,11 @@ public sealed partial class BackupOrchestrator
         run.SnapshotsRemoved += cell.SnapshotsRemoved;
         run.BytesFreed += cell.BytesFreed;
         // Per source: each destination's backup of a source skips the same files.
-        run.CloudOnlySkipped = run.Cells.GroupBy(c => c.SourcePath, StringComparer.OrdinalIgnoreCase)
+        run.CloudOnlySkipped = run.Cells.GroupBy(c => c.SourcePath, DownloadsRelocation.PathComparer)
             .Sum(g => g.Max(c => c.CloudOnlySkipped));
         // The files not saved, grouped (U419): per source, the destination
         // that missed the most, since each misses the same files.
-        run.Problems = ProblemDigest.Merge(run.Cells.GroupBy(c => c.SourcePath, StringComparer.OrdinalIgnoreCase)
+        run.Problems = ProblemDigest.Merge(run.Cells.GroupBy(c => c.SourcePath, DownloadsRelocation.PathComparer)
             .Select(g => g.MaxBy(c => c.Problems?.Sum(p => (long)p.Count) ?? 0)?.Problems));
         // We don't have per-cell bytes/files in CellOutcome today —
         // they live on the RunRecord returned from the runner, which
@@ -1111,6 +1111,9 @@ public sealed partial class BackupOrchestrator
     /// re-implement the rclone driver. The 5 s timeout matches
     /// the per-call deadline used elsewhere in the cell loop.
     /// </summary>
+    /// <param name="dest">On Windows, a share the background service signs in
+    /// to by itself: what keeps it from doing so is asked first
+    /// (<see cref="ShareProblem"/>).</param>
     internal static async Task<CellOutcome?> ProbeReachabilityAsync(
         Destination dest, string sourcePath, string storageName, CancellationToken ct)
     {
@@ -1124,16 +1127,17 @@ public sealed partial class BackupOrchestrator
         {
             try
             {
+                if (ShareProblem?.Invoke(dest) is { } problem) return new ShareNotConnectedException(problem.Message, problem.Offline);
                 var attributes = File.GetAttributes(unc);
-                return (attributes & FileAttributes.Directory) != 0 ? null
-                    : new IOException("The network destination is not a folder.");
+                return (attributes & FileAttributes.Directory) == 0 ? new IOException("The network destination is not a folder.")
+                    : DriveRepositoryGuard.NotMounted(unc) ? new ShareNotMountedException() : null;
             }
             catch (Exception ex) when (ex is DirectoryNotFoundException or FileNotFoundException && ShareRootIsFolder(unc))
             {
                 // The share answers but the backup's folder isn't there: a
                 // first backup creates it, and the drive guard asks before
                 // starting over where one existed (U117).
-                return null;
+                return DriveRepositoryGuard.NotMounted(unc) ? new ShareNotMountedException() : null;
             }
             catch (Exception ex) { return ex; }
         }, ct);
@@ -1141,16 +1145,31 @@ public sealed partial class BackupOrchestrator
         ct.ThrowIfCancellationRequested();
         var failure = completed == probe ? await probe.ConfigureAwait(false) : new TimeoutException("Network share timed out.");
         if (failure is null) return null;
-        var tolerable = IsTolerableShareFailure(failure);
+        var tolerable = failure is ShareNotMountedException || (failure is ShareNotConnectedException share ? share.Offline : IsTolerableShareFailure(failure));
         return new CellOutcome
         {
             SourcePath = sourcePath,
             DestinationName = dest.Name,
             StorageName = storageName,
             Status = tolerable ? BackupRunStatus.Skipped : BackupRunStatus.Failed,
-            Summary = tolerable ? $"Network share unavailable: {unc}" : $"Cannot access network destination: {unc}",
+            Summary = failure is ShareNotConnectedException { Offline: false } ? failure.Message
+                : failure is ShareNotMountedException ? $"Network share unavailable: {unc}. {failure.Message}"
+                : tolerable ? $"Network share unavailable: {unc}" : $"Cannot access network destination: {unc}",
             LastError = failure.Message,
         };
+    }
+
+    private sealed class ShareNotMountedException() : IOException(
+        "Nothing is mounted there, and a backup would fill this computer's own disk. Mount the share, or choose Local folder for this destination.");
+
+    /// <summary>In a run of Windows' background service: what keeps the share
+    /// of a destination from being used, and whether its device just doesn't
+    /// answer; null when there is nothing (<c>ServiceNetworkShares</c>).</summary>
+    internal static Func<Destination, (string Message, bool Offline)?>? ShareProblem { get; set; }
+
+    private sealed class ShareNotConnectedException(string message, bool offline) : IOException(message)
+    {
+        public bool Offline { get; } = offline;
     }
 
     private static bool ShareRootIsFolder(string path)

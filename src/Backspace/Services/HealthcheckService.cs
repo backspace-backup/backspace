@@ -467,7 +467,7 @@ public sealed class HealthcheckService
                 {
                     await Task.Delay(LateRetryEvery).ConfigureAwait(false);
                     if (Superseded()) return;
-                    var (late, again) = await SendPingAsync(pingUuid, suffix, body, CancellationToken.None).ConfigureAwait(false);
+                    var (late, again) = await SendPingAsync(pingUuid, suffix, body, CancellationToken.None, again: true).ConfigureAwait(false);
                     if (late) { _log.Information("Healthchecks.io ping {Suffix} for check …{UuidTail} sent late, once it could be reached", string.IsNullOrEmpty(suffix) ? "/success" : suffix, TailOfId(pingUuid)); return; }
                     if (!again) return;
                 }
@@ -475,12 +475,9 @@ public sealed class HealthcheckService
         return sent;
     }
 
-    private async Task<bool> PingAsync(string pingUuid, string suffix, string? body, CancellationToken ct)
-        => (await SendPingAsync(pingUuid, suffix, body, ct).ConfigureAwait(false)).Sent;
-
     /// <summary>Whether the ping went through, and if not, whether for want
     /// of a network (rather than a refusal).</summary>
-    private async Task<(bool Sent, bool Unreachable)> SendPingAsync(string pingUuid, string suffix, string? body, CancellationToken ct)
+    private async Task<(bool Sent, bool Unreachable)> SendPingAsync(string pingUuid, string suffix, string? body, CancellationToken ct, bool again = false)
     {
         try
         {
@@ -521,7 +518,8 @@ public sealed class HealthcheckService
         {
             // Network errors shouldn't fail the backup result, but we
             // log so the user can see why their watchdog stayed silent.
-            _log.Warning(ex, "Healthchecks.io ping {Suffix} for check (uuid …{UuidTail}) failed",
+            // Tried every minute for up to a day: said once, not 1,440 times.
+            _log.Write(again ? Serilog.Events.LogEventLevel.Debug : Serilog.Events.LogEventLevel.Warning, ex, "Healthchecks.io ping {Suffix} for check (uuid …{UuidTail}) failed",
                 string.IsNullOrEmpty(suffix) ? "/success" : suffix, TailOfId(pingUuid));
             return (false, ex is HttpRequestException or TaskCanceledException or System.IO.IOException);
         }

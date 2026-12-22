@@ -55,9 +55,11 @@
       dotnet build src/Backspace
 
     The next build downloads the selected versions into Assets/.
-    Version pinning prevents silent protocol upgrades; it does not
-    itself verify archive authenticity. A reviewed cross-platform
-    SHA-256 manifest remains separate work.
+    Version pinning prevents silent protocol upgrades. The archives'
+    SHA-256 are in fetch-manifest.json, for every system and processor:
+    an upgrade replaces them too, compared with the publisher's own list
+    (downloads.rclone.org/<version>/SHA256SUMS; the engine-restic release's
+    digests). A build stops at an archive that isn't listed or differs.
   -->
   <Target Name="EnsureEngineBinaries"
           BeforeTargets="GenerateAvaloniaResources;PrepareResources;BeforeBuild"

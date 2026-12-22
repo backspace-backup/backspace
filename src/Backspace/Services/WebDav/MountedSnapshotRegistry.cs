@@ -29,12 +29,12 @@ public sealed class MountedSnapshotRegistry : ISnapshotMountRegistry
 {
     private static ILogger _log => AppLogger.For<MountedSnapshotRegistry>();
 
-    private sealed record Mounted(WinFspMountCoordinator Coordinator, IDisposable Readers, string Description) : IAsyncDisposable
+    private sealed record Mounted(WinFspMountCoordinator Coordinator, IDisposable Readers, string Description, MountCache Cache) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
             try { await Coordinator.DisposeAsync().ConfigureAwait(false); }
-            finally { Readers.Dispose(); }
+            finally { Readers.Dispose(); Cache.Dispose(); }
         }
     }
 
@@ -267,14 +267,15 @@ public sealed class MountedSnapshotRegistry : ISnapshotMountRegistry
         // below this root; retention changing a display number cannot reuse
         // another snapshot's cached bytes.
         WinFspMountCoordinator coord;
+        MountCache? cache = null;
         try
         {
-            var cacheDir = System.IO.Path.Combine(EngineWorkPaths.MountCacheDir, backup.Id);
+            cache = MountCache.Open();
             coord = new WinFspMountCoordinator(new BackupMountTreeProvider(
-                ServiceLocator.Engine, backup, destination, target.StorageName, cacheDir, selection), OpenExplorer);
+                ServiceLocator.Engine, backup, destination, target.StorageName, cache.Folder, selection), OpenExplorer);
         }
-        catch { readers.Dispose(); throw; }
-        var mount = new Mounted(coord, readers, selection.Describe());
+        catch { readers.Dispose(); cache?.Dispose(); throw; }
+        var mount = new Mounted(coord, readers, selection.Describe(), cache);
         MountResult result;
         try
         {

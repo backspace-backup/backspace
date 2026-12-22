@@ -107,17 +107,6 @@ public class CloudFileBehaviorTests
     }
 
     [Fact]
-    public void ExplainBackupBehavior_DistinctMessagesPerFlag()
-    {
-        var on  = CloudFileBehavior.ExplainBackupBehavior(excludeCloudFiles: true);
-        var off = CloudFileBehavior.ExplainBackupBehavior(excludeCloudFiles: false);
-
-        Assert.NotEqual(on, off);
-        Assert.Contains("skipped", on, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("download", off, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public void The_skipped_phrase_counts_files()
     {
         Assert.Null(CloudFileBehavior.SkippedPhrase(0));

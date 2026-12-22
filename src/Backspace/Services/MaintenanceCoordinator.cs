@@ -12,7 +12,6 @@ namespace Backspace.Services;
 /// other Backspace processes using this portable configuration directory.</summary>
 public sealed class MaintenanceCoordinator
 {
-    public static readonly TimeSpan DefaultCancelGracePeriod = TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly object _sync = new();
     private readonly Dictionary<Guid, Action?> _readers = new();

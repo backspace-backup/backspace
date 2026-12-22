@@ -180,7 +180,6 @@ public sealed class ActiveRestoreRegistry
     {
         foreach (var session in _running.Values) session.Cancel();
     }
-    public Task WaitForCompletionAsync() => Task.WhenAll(_running.Values.Select(s => s.Completion));
     private void AttachControl(ActiveRestoreSession session, RestoreControl? control)
     {
         session.Control = control;
@@ -225,7 +224,6 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
     internal string? VerificationError { get; set; }
     public bool IsCancelling { get; private set; }
     public string Detail { get; set; } = "";
-    public string OperationLabel => IsTestRestore ? "TEST RESTORE" : "FILE RESTORE";
     internal RestoreControl? Control { get; set; }
     internal Action? ControlChanged { get; set; }
     internal bool TransferFinished { get; set; }

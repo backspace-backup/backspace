@@ -56,7 +56,13 @@ internal static class NoWhiteFlash
             // frames come as they would for any open window.
             window.RequestAnimationFrame(_ => window.RequestAnimationFrame(_ => Show()));
         };
-        window.Closed += (_, _) => shown = true;
+        window.Closed += (_, _) =>
+        {
+            shown = true;
+            // The copies made for its taskbar button go with it: each window
+            // opened, alerts included, used to leave two icons behind (U438).
+            if (Copies.Remove(hwnd, out var copies)) foreach (var icon in copies) DestroyIcon(icon);
+        };
     }
 
     private const uint WmGetIcon = 0x7F, WmSetIcon = 0x80;
@@ -100,14 +106,16 @@ internal static class NoWhiteFlash
                 if (copy == IntPtr.Zero) continue;
                 var previous = SendMessage(hwnd, WmSetIcon, size, copy);
                 // Only a copy made here is freed; Avalonia owns its own handles.
-                if (previous != IntPtr.Zero && Copies.Remove(previous)) DestroyIcon(previous);
-                Copies.Add(copy);
+                if (!Copies.TryGetValue(hwnd, out var copies)) Copies[hwnd] = copies = new();
+                if (previous != IntPtr.Zero && copies.Remove(previous)) DestroyIcon(previous);
+                copies.Add(copy);
             }
         }
         catch (Exception) { /* the icon is cosmetic */ }
     }
 
-    private static readonly System.Collections.Generic.HashSet<IntPtr> Copies = new();
+    /// <summary>The copies each open window's button uses.</summary>
+    private static readonly System.Collections.Generic.Dictionary<IntPtr, System.Collections.Generic.HashSet<IntPtr>> Copies = new();
 
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern IntPtr CopyIcon(IntPtr icon);

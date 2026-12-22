@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using Backspace.Services;
 using Backspace.Services.WebDav;
@@ -31,7 +32,7 @@ public sealed class SnapshotTreeTests
         Assert.Equal(35, tree.TotalBytes);
         Assert.Equal(new[] { "Empty", "Photos", "readme.txt" }, tree.Root.Children.Select(c => c.Name));
         Assert.Equal(new[] { "A.jpg", "b.jpg" }, tree.Find("photos/2026")!.Children.Select(c => c.Name));
-        Assert.Equal("Photos/2026/A.jpg", tree.Find("PHOTOS\\2026\\a.JPG")!.Path);
+        Assert.Equal("Photos/2026/A.jpg", tree.Find(Path.Combine("PHOTOS", "2026", "a.JPG"))!.Path);
         Assert.Equal(When.AddDays(-1), tree.Find("Photos")!.ModifiedUtc);
         Assert.Empty(tree.Find("Empty")!.Children);
         Assert.Null(tree.Find("Photos/2025"));
@@ -41,6 +42,27 @@ public sealed class SnapshotTreeTests
         Assert.Equal(1, photos.IndexAfter("a.jpg"));
         Assert.Equal(2, photos.IndexAfter("B.JPG"));
         Assert.Equal(0, photos.IndexAfter("0"));
+    }
+
+    /// <summary>U438: macOS and Linux keep Makefile and makefile side by side;
+    /// opening either could return the other's contents.</summary>
+    [Fact]
+    public void Names_that_differ_only_by_case_are_each_found_by_their_own()
+    {
+        var names = new[] { "makefile", "Makefile", "MAKEFILE", "a.txt", "Z.txt" };
+        var tree = SnapshotTree.Build(names.Select((n, i) => new RevisionTreeNode("src/" + n, false, 100 + i, When))
+            .Append(new RevisionTreeNode("SRC/other.txt", false, 7, When)));
+        for (var i = 0; i < names.Length; i++)
+        {
+            var found = tree.Find("src/" + names[i])!;
+            Assert.Equal((names[i], 100L + i), (found.Name, found.SizeBytes));
+        }
+        Assert.Equal(7, tree.Find("SRC/other.txt")!.SizeBytes);
+        Assert.Null(tree.Find("src/other.txt"));
+        // A name typed in another case still finds one of them.
+        Assert.Equal("a.txt", tree.Find("src/A.TXT")!.Name);
+        // A listing resumed after one of the three continues after them all.
+        Assert.Equal("Z.txt", tree.Find("src")!.Children[tree.Find("src")!.IndexAfter("Makefile")].Name);
     }
 
     [Fact]

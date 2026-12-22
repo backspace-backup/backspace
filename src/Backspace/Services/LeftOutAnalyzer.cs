@@ -99,7 +99,7 @@ public sealed class LeftOutAnalyzer
         }
 
         HoldForTests?.Wait(ct);
-        foreach (var source in request.Sources.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var source in request.Sources.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(DownloadsRelocation.PathComparer))
         {
             ct.ThrowIfCancellationRequested();
             string root;

@@ -28,7 +28,6 @@ public class RestoreViewModelShellLaunchFilterTests
         Assert.True(Until(() => tree.SelectedRow?.Path == "Documents/letter.docx"));
         // Its folder is open; the other folder is there, closed.
         Assert.Equal(new[] { "Documents", "Documents/letter.docx", "Documents/notes.txt", "Pictures" }, tree.Rows.Select(r => r.Path));
-        Assert.True(vm.HasShellLaunchFilter);
 
         // A search looks through the whole revision, not only that item.
         tree.SearchText = "cat";
@@ -49,7 +48,6 @@ public class RestoreViewModelShellLaunchFilterTests
 
         vm.StartOverCommand.Execute(null);
 
-        Assert.False(vm.HasShellLaunchFilter);
         Assert.Null(vm.ShellLaunchFilterPath);
         Assert.Null(vm.FileTree);
     }

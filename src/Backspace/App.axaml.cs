@@ -318,7 +318,7 @@ public partial class App : Application
                 }
                 if (taskResume.IsCancellationRequested || QuitRequested) return;
                 // The first Backspace to run this version names its computer (U306).
-                try { ComputerClaim.ClaimIfUnclaimed(); }
+                try { await System.Threading.Tasks.Task.Run(() => ComputerClaim.ClaimIfUnclaimed()); }
                 catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Could not name the computer that backs up"); }
                 // Schedules run while Backspace runs, including a start at sign-in (U043).
                 DesktopSchedule.Start();
@@ -336,6 +336,12 @@ public partial class App : Application
                 // (U389), also when Backspace starts in the background.
                 _ = System.Threading.Tasks.Task.Run(() => WindowsUpdateRuntime.TidyUpdates(WindowsUpdateRuntime.Root, WindowsUpdatePackage.CurrentVersion,
                     ex => AppLogger.For<App>().Information(ex, "An update folder was left as it is")));
+                // The files opened in a mounted backup, when it didn't end with its Backspace.
+                _ = System.Threading.Tasks.Task.Run(() =>
+                {
+                    try { Services.WebDav.MountCache.RemoveLeftovers(); }
+                    catch (Exception ex) { AppLogger.For<App>().Warning(ex, "The file copies of earlier mounts could not be removed"); }
+                });
                 // Finish deleting removed backups' copies once their drive or
                 // network is reachable again (U029).
                 ServiceLocator.Removals.StartRetrying(_removalRetry.Token);

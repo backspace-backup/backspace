@@ -87,6 +87,23 @@ public sealed class RunChangesTests
         var big = laid.Single(l => l.Item == "a").Box;
         Assert.InRange(Math.Max(big.W / big.H, big.H / big.W), 1, 2);
     }
+
+    /// <summary>U438: a first backup's folder of new files is laid out on the
+    /// window's thread, each row added up once rather than for each file.</summary>
+    [Fact]
+    public void The_treemap_lays_out_a_folder_of_200000_new_files()
+    {
+        var random = new Random(438);
+        var items = Enumerable.Range(0, 200_000).Select(i => (i, (double)random.Next(1, 5_000_000))).ToArray();
+        var total = items.Sum(i => i.Item2);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var laid = Treemap.Layout(items, new Treemap.Box(0, 0, 900, 500));
+        var elapsed = clock.Elapsed;
+        Assert.Equal(200_000, laid.Count);
+        Assert.Equal(900 * 500, laid.Sum(l => l.Box.W * l.Box.H), 1);
+        Assert.All(laid.Take(1000), l => Assert.Equal(900 * 500 * items[l.Item].Item2 / total, l.Box.W * l.Box.H, 6));
+        Assert.True(elapsed < TimeSpan.FromSeconds(5) * TestHelpers.TestTime.Slowness, $"{elapsed.TotalSeconds:0.0} s");
+    }
 }
 
 /// <summary>U138: the version-3 service's history and logs are read from the
@@ -132,8 +149,12 @@ public sealed class ServiceHistoryFilesTests
 
             var runs = Backspace.Services.Platform.Windows.ServiceHistoryFiles.SystemServiceRuns(root, "b1");
             Assert.Equal(4, runs.Count); // the other backup's run in the same folder is not taken
+            // Reading never waits for the runs to be sorted into the folder of
+            // their backup's ID (U433); that goes on meanwhile (U423).
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => !Directory.Exists(folder), TimeSpan.FromSeconds(30) * TestHelpers.TestTime.Slowness), "not sorted");
+            runs = Backspace.Services.Platform.Windows.ServiceHistoryFiles.SystemServiceRuns(root, "b1");
+            Assert.Equal(4, runs.Count);
             var latest = runs.Single(r => r.Id == runId);
-            // Its runs and their logs are now in the folder of its ID (U423).
             var moved = Path.Combine(Path.GetDirectoryName(folder)!, "b1", Path.GetFileName(log));
             Assert.True(File.Exists(moved));
             Assert.Equal(moved, latest.LogPath);

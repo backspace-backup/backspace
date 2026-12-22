@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Services.Platform.Unix;
 using Backspace.Tests.TestHelpers;
 using Backspace.ViewModels;
 using Backspace.Views;
@@ -17,24 +18,33 @@ namespace Backspace.Tests.Services;
 
 /// <summary>
 /// U117: an external drive that lacks the backup is never started over
-/// without the person's answer. The test "drive" is the system drive,
-/// matched by its letter; the marker files go to a temporary folder
-/// instead of the drive root.
+/// without the person's answer. On Windows the test "drive" is the system
+/// drive, matched by its letter; on macOS and Linux (since U438) a folder
+/// standing in for a mounted drive or share. The marker files go to a
+/// temporary folder instead of the drive root.
 /// </summary>
 [Collection(Backspace.Tests.Scenarios.ScenarioCollection.Name)]
 public sealed class DriveRepositoryGuardTests : IDisposable
 {
     private readonly TempWorkspace _workspace = new("drive-guard");
     private readonly string _markers;
+    private readonly (Func<string, bool>, Func<string, (string, string)>) _mounts = (UnixDrives.IsMounted, UnixDrives.MountOf);
 
     public DriveRepositoryGuardTests()
     {
         _markers = _workspace.Sub("drive-root");
         DriveRepositoryGuard.MarkerRootOverride = _markers;
+        if (OperatingSystem.IsWindows()) return;
+        // The workspace holds the "drives"; what is in it is on a share.
+        UnixDrives.ParentsForTests = [_workspace.Root + "/"];
+        UnixDrives.IsMounted = folder => folder == Path.Combine(_workspace.Root, "My Passport");
+        UnixDrives.MountOf = path => path.StartsWith(_workspace.Root, StringComparison.Ordinal) ? (_workspace.Root, "cifs") : ("/", "ext4");
     }
 
     public void Dispose()
     {
+        UnixDrives.ParentsForTests = null;
+        (UnixDrives.IsMounted, UnixDrives.MountOf) = _mounts;
         DriveRepositoryGuard.MarkerRootOverride = null;
         DriveConfirmation.AskOverride = null;
         _workspace.Dispose();
@@ -45,8 +55,10 @@ public sealed class DriveRepositoryGuardTests : IDisposable
         Name = kind == DestinationKind.NetworkShare ? "NAS" : "My Passport",
         Kind = kind,
         // A share is reached by its path alone; the test share is a local folder.
-        ExpectedDriveLetter = kind == DestinationKind.ExternalDrive ? Path.GetPathRoot(_workspace.Root)![..2] : null,
-        PathOrSubpath = Path.Combine(_workspace.Root, name),
+        ExpectedDriveLetter = kind == DestinationKind.ExternalDrive && OperatingSystem.IsWindows() ? Path.GetPathRoot(_workspace.Root)![..2] : null,
+        ExpectedVolumeLabel = kind == DestinationKind.ExternalDrive && !OperatingSystem.IsWindows() ? "My Passport" : null,
+        PathOrSubpath = kind == DestinationKind.ExternalDrive && !OperatingSystem.IsWindows()
+            ? Path.Combine(_workspace.Sub("My Passport"), name) : Path.Combine(_workspace.Root, name),
     };
 
     private static void MakeRepository(Destination d)
@@ -58,7 +70,6 @@ public sealed class DriveRepositoryGuardTests : IDisposable
     [Fact]
     public void Each_backup_decides_for_itself_and_the_repository_is_the_proof()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var drive = Drive();
         var mine = new Backup { Name = "local_dropbox" };
         var other = new Backup { Name = "photos" };
@@ -92,7 +103,6 @@ public sealed class DriveRepositoryGuardTests : IDisposable
     [InlineData(DestinationKind.NetworkShare)] // U117 follow-up, 4 November 2026
     public async Task An_unattended_run_never_starts_over_on_a_drive_without_the_backup(DestinationKind kind)
     {
-        if (!OperatingSystem.IsWindows()) return;
         var config = new ConfigStore(); config.Load();
         var logs = new LogStore();
         var drive = Drive(kind: kind);
@@ -186,6 +196,47 @@ public sealed class DriveRepositoryGuardTests : IDisposable
         finally { DriveRepositoryGuard.MarkerRootOverride = _markers; }
     }
 
+    /// <summary>macOS and Linux (U438): the answers go to the top of the
+    /// mounted drive or share, wherever it is, then beside the backup's folder.</summary>
+    [Fact]
+    public void On_macOS_and_Linux_answers_go_to_the_mounted_drive_or_share()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("macOS and Linux only: mounts");
+        DriveRepositoryGuard.MarkerRootOverride = null;
+        UnixDrives.MountOf = path => ("/run/media/bob/Passport", "exfat");
+        Assert.Equal(new[] { "/run/media/bob/Passport", "/run/media/bob/Passport/Backups" },
+            DriveRepositoryGuard.MarkerFolders("/run/media/bob/Passport/Backups/local"));
+        Assert.Equal(new[] { "/run/media/bob/Passport" }, DriveRepositoryGuard.MarkerFolders("/run/media/bob/Passport/local"));
+    }
+
+    /// <summary>macOS and Linux (U438): a share that isn't mounted is an empty
+    /// folder of the computer's own disk. No question is asked about it and
+    /// the run waits for the share, whatever was backed up before.</summary>
+    [Fact]
+    public async Task A_share_that_is_not_mounted_is_never_a_new_place_to_back_up_to()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("macOS and Linux only: a share that isn't mounted is an ordinary folder");
+        var share = Drive(kind: DestinationKind.NetworkShare);
+        UnixDrives.MountOf = _ => ("/", "ext4");
+        Assert.Equal(DriveRepositoryGuard.State.NotApplicable, DriveRepositoryGuard.Check(new Backup(), share));
+        var waits = await BackupOrchestrator.ProbeReachabilityAsync(share, "/src", "default", CancellationToken.None);
+        Assert.Equal(BackupRunStatus.Skipped, waits!.Status);
+        Assert.Contains("Nothing is mounted there", waits.Summary);
+        Assert.False(Directory.Exists(share.PathOrSubpath));
+
+        // Only the automatic mount's stand-in is there: the same.
+        UnixDrives.MountOf = _ => (_workspace.Root, "autofs");
+        Assert.Equal(BackupRunStatus.Skipped, (await BackupOrchestrator.ProbeReachabilityAsync(share, "/src", "default", CancellationToken.None))!.Status);
+
+        // Mounted: the run goes on. A folder that already holds the backup is used wherever it is.
+        UnixDrives.MountOf = _ => (_workspace.Root, "cifs");
+        Assert.Null(await BackupOrchestrator.ProbeReachabilityAsync(share, "/src", "default", CancellationToken.None));
+        UnixDrives.MountOf = _ => ("/", "ext4");
+        MakeRepository(share);
+        Assert.Null(await BackupOrchestrator.ProbeReachabilityAsync(share, "/src", "default", CancellationToken.None));
+        Assert.Equal(DriveRepositoryGuard.State.Present, DriveRepositoryGuard.Check(new Backup(), share));
+    }
+
     [Fact]
     public void A_share_that_does_not_answer_is_left_to_the_reachability_check()
     {
@@ -197,7 +248,6 @@ public sealed class DriveRepositoryGuardTests : IDisposable
     [Fact]
     public async Task Starting_a_first_backup_is_the_go_ahead_but_a_missing_backup_is_asked_about()
     {
-        if (!OperatingSystem.IsWindows()) return;
         if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
         var drive = Drive("asked");
         var backup = new Backup { Name = "local_dropbox", Targets = { new() { DestinationId = drive.Id } } };

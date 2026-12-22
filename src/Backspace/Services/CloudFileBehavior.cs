@@ -109,10 +109,4 @@ public static class CloudFileBehavior
         return lines;
     }
 
-    /// <summary>Human-readable explanation for the GUI's tooltip /
-    /// docs. Wraps the answer above in one sentence each side of the
-    /// flag so users see what they're signing up for.</summary>
-    public static string ExplainBackupBehavior(bool excludeCloudFiles) => excludeCloudFiles
-        ? "Online-only files (Dropbox, OneDrive and other cloud folders) are skipped without being downloaded, and cannot be recovered from this backup. The run says how many were skipped."
-        : "Online-only files may download during backup and use local disk space afterward. Some placeholders cannot be read and will not be backed up. Check the run for warnings; Backspace does not automatically remove downloaded copies.";
 }

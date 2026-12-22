@@ -47,13 +47,13 @@ public sealed partial class BackupHistoryViewModel : ObservableObject
         if (SelectedFilter == "Checks")
             foreach (var entry in BackupCheckHistory.Entries(_backup, _runs))
                 rows.Add(new(entry.RunId, _backup.Id, entry.When, entry.Status, entry.Scope, entry.Summary,
-                    HasLog(_byId.GetValueOrDefault(entry.RunId))));
+                    _byId.GetValueOrDefault(entry.RunId) is { } checkRun && FactsOf(checkRun).HasLog));
         else
             // A restore check run as a check is one row: its check (U232).
             foreach (var run in LogsViewModel.WithoutFoldedRestoreRecords(_runs).Where(r => r.BackupId == _backup.Id && (SelectedFilter == "All activity" || r.Kind == RunKind.Backup)).OrderByDescending(r => r.StartedUtc))
                 rows.Add(new(run.Id, _backup.Id, run.StartedUtc, run.Status,
                     run.Kind switch { RunKind.TestRestore => run.TriggeredAutomatically ? Tr.Get("Code_History_AutomaticRestoreCheck") : Tr.Get("Code_History_RestoreCheck"), RunKind.Check => run.CheckKind is { } check ? BackupCheck.Name(check) : Tr.Get("Code_History_RepositoryCheck"), RunKind.Prune => Tr.Get("Code_History_Cleanup"), _ => run.Kind.ToString() }, run.Summary,
-                    HasLog(run)) { Added = Added(run), CanShowChanges = run.Kind == RunKind.Backup && run.Status is BackupRunStatus.Success or BackupRunStatus.Warning });
+                    FactsOf(run).HasLog) { Added = FactsOf(run).Added, CanShowChanges = run.Kind == RunKind.Backup && run.Status is BackupRunStatus.Success or BackupRunStatus.Warning });
         // The history is read again whenever it may have changed: the same
         // rows stay, so a button being clicked is not replaced under the
         // pointer (E53 on GitHub, 12 December 2026).
@@ -99,8 +99,19 @@ public sealed partial class BackupHistoryViewModel : ObservableObject
         return freed.Length > 0 ? added + " · " + freed : added;
     }
 
-    private static bool HasLog(RunRecord? run) => run is not null
-        && (System.IO.File.Exists(run.LogPath) || run.Cells.Any(c => System.IO.File.Exists(c.LogPath)));
+    private static bool HasLog(RunRecord run)
+        => System.IO.File.Exists(run.LogPath) || run.Cells.Any(c => System.IO.File.Exists(c.LogPath));
+
+    // What only the disk knows about a run: once for each run that ended. A
+    // year of runs, some of whose logs are read, was looked up again on the
+    // window's thread at every change of the list (U438).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool HasLog, string Added)> _facts = new(StringComparer.Ordinal);
+    private (bool HasLog, string Added) FactsOf(RunRecord run)
+        => run.EndedUtc is null ? (HasLog(run), Added(run)) : _facts.GetOrAdd(run.Id, _ => (HasLog(run), Added(run)));
+
+    /// <summary>Looks up what the list needs about these runs, off the
+    /// window's thread, before <see cref="UpdateRuns"/> shows them.</summary>
+    internal void Prepare(IReadOnlyList<RunRecord> runs) { foreach (var run in runs) FactsOf(run); }
 }
 
 public sealed record BackupHistoryRow(string RunId, string BackupId, DateTime When, BackupRunStatus Status, string Kind, string Summary, bool HasLog)
@@ -112,7 +123,7 @@ public sealed record BackupHistoryRow(string RunId, string BackupId, DateTime Wh
     /// <summary>The run going on now (U216).</summary>
     public bool IsLive { get; init; }
     public bool HasAdded => Added.Length > 0;
-    public string Timestamp => IsLive ? Tr.Get("Code_History_Now") : When.ToLocalTime().ToString("ddd d MMM yyyy · HH:mm:ss") + " · " + HumanFormat.Ago(When);
+    public string Timestamp => IsLive ? Tr.Get("Code_History_Now") : When.ToLocalTime().ToString("ddd d MMM yyyy · HH:mm:ss", Tr.DatesCulture) + " · " + HumanFormat.Ago(When);
     public string Result => Status switch { BackupRunStatus.Running => Tr.Get("Code_History_Running"), BackupRunStatus.Success => Tr.Get("Code_History_Passed"), BackupRunStatus.Failed => Tr.Get("Code_History_Failed"), BackupRunStatus.Skipped => Tr.Get("Code_History_SkippedCancelled"), BackupRunStatus.Warning => Tr.Get("Code_History_NeedsAttention"), _ => Status.ToString() };
     public bool Failed => Status == BackupRunStatus.Failed;
     public bool Passed => Status == BackupRunStatus.Success;

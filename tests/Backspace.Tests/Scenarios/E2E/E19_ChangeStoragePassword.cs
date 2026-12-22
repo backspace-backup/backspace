@@ -152,7 +152,7 @@ public sealed class E19_ChangeStoragePassword : BackupE2EBase
         using var process = Process.Start(info)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = TestHelpers.TestTime.Deadline(TimeSpan.FromSeconds(30));
         await process.WaitForExitAsync(timeout.Token);
         await Task.WhenAll(stdout, stderr);
         return process.ExitCode;

@@ -207,6 +207,12 @@ snapshot path. Starting at `/` would open another restic/rclone session for
 every source ancestor before reaching any files; on cloud repositories, this
 can add several minutes. Keep the source-relative output and immutable
 snapshot selection when changing this traversal.
+The SHA-256 of every archive, for each system and processor, is in
+`src/Backspace/fetch-manifest.json`: an upgrade replaces them too, compared
+with the publisher's own list (`SHA256SUMS` at downloads.rclone.org, the
+digests of the `engine-restic` release). A build stops at an archive that
+isn't listed or differs, because what it fetches is what the release embeds
+and checks installed engines against (U438).
 Existing local binaries are not overwritten by the downloader, so an upgrade
 must replace them deliberately and verify the versions in the test output
 directory as well as in the source assets. Run real backup, restore,
@@ -331,7 +337,9 @@ connection), and restic and rclone get their own closed input.
 
 Mounted-file caches are separated by destination, source and immutable snapshot
 ID. A revision number is only a display position and can change after retention;
-never use it to reuse bytes from an earlier mount. Files reach the cache only
+never use it to reuse bytes from an earlier mount. Copies are named after a hash
+of the file's path: on a disk that ignores case, `Makefile` and `makefile` once
+shared one. Files reach the cache only
 once complete: a download in progress lives in `partial/` and is renamed into
 `files/` after its size matches the snapshot's.
 
@@ -456,6 +464,9 @@ Sharp edges:
   are, and the APFS snapshot tests skip and say why.
 - **The socket** is made under another name, given to the owner, then renamed:
   a backup that connected while it was still root's was refused.
+- **Who can read a snapshot.** It is mounted `nosuid,nodev`, below a folder
+  only root and the owner's group can enter: a disk's own limits, and the
+  folder that keeps other accounts out of it, don't apply to its snapshot.
 - **Leftovers.** At start the helper unmounts what is mounted below its `mnt`
   folder; leftover btrfs, ZFS and LVM snapshots carry its prefix (`bs<hash>-`) and
   are removed the next time it snapshots that filesystem.
@@ -663,8 +674,7 @@ locked file as missing, empty or corrupt (U135, 4 November 2026).
   `.bak` (`ConfigStore`), and a run history or timeline is copied to
   `.broken.<time>` and started afresh (`RunHistoryFile.PreserveBroken`), so
   later runs are still recorded.
-- `ServiceSetup.ReplaceRetrying` and `ServiceNotificationQueue.WriteRecord`
-  go through the same retry. Write records to a fresh temporary name (a fixed
+- `ServiceNotificationQueue.WriteRecord` goes through the same retry. Write records to a fresh temporary name (a fixed
   `.tmp` name can itself be held), then move it over the record.
 - Never retry Windows errors 1176 and 1177 from `File.Replace`: Windows may
   already have renamed the original (`FileReplacementErrors.CanRetry`).
@@ -806,7 +816,7 @@ should see the user's own rules. Two traps for anyone tempted to rewrite rules
 again:
 
 - `Distinct()` is wrong with `!` rules. Restic's last matching rule decides, so
-  `a`, `!b`, `a` must keep the last `a` (`WithoutRepeats`), not the first.
+  `a`, `!b`, `a` must keep the last `a`, not the first.
 - "Obvious" simplifications are wrong at the edges: official restic's loop
   bound `i <= len(strs)-len(parts)+1` counts each later `**` as one component
   (restic issue 22131, fixed by pull request 22134 and in Backspace's

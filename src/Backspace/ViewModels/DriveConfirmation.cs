@@ -37,13 +37,15 @@ internal static class DriveConfirmation
                 ? await check : DriveRepositoryGuard.State.NotApplicable;
             if (state is DriveRepositoryGuard.State.NotApplicable or DriveRepositoryGuard.State.Present or DriveRepositoryGuard.State.Accepted) continue;
 
-            if (state == DriveRepositoryGuard.State.Missing && !DriveRepositoryGuard.SucceededBefore(backup, destination, ServiceLocator.Logs))
+            // Everything that reads or writes the drive, or the history, is
+            // off the window's thread: a drive waking up takes seconds.
+            if (state == DriveRepositoryGuard.State.Missing && !await Task.Run(() => DriveRepositoryGuard.SucceededBefore(backup, destination, ServiceLocator.Logs)))
             {
-                Accept(backup, destination);
+                await AcceptAsync(backup, destination);
                 continue;
             }
 
-            var where = DriveRepositoryGuard.RepositoryPath(destination) ?? destination.PathOrSubpath;
+            var where = await Task.Run(() => DriveRepositoryGuard.RepositoryPath(destination)) ?? destination.PathOrSubpath;
             var share = destination.Kind == DestinationKind.NetworkShare;
             var place = share ? Tr.Get("Code_DriveConfirmation_NetworkShare") : Tr.Get("Code_DriveConfirmation_Drive");
             var attached = share ? Tr.Get("Code_DriveConfirmation_NetworkShare") : Tr.Get("Code_DriveConfirmation_DriveAttached");
@@ -60,11 +62,11 @@ internal static class DriveConfirmation
                 : await new DriveChoiceWindow(question.Title, question.Body, question.UseLabel, question.DeclineLabel).AskAsync(owner);
             switch (choice)
             {
-                case DriveChoiceWindow.Choice.UseDrive: Accept(backup, destination); break;
+                case DriveChoiceWindow.Choice.UseDrive: await AcceptAsync(backup, destination); break;
                 case DriveChoiceWindow.Choice.Decline:
                     // If the marker can't be written the run still skips this
                     // drive (no repository, no go-ahead); it just asks again later.
-                    try { DriveRepositoryGuard.Decline(backup, destination); }
+                    try { await Task.Run(() => DriveRepositoryGuard.Decline(backup, destination)); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         AppLogger.For(nameof(DriveConfirmation)).Warning(ex, "Could not set the drive aside for {Destination}", destination.Name);
@@ -76,9 +78,9 @@ internal static class DriveConfirmation
         return true;
     }
 
-    private static void Accept(Backup backup, Destination destination)
+    private static async Task AcceptAsync(Backup backup, Destination destination)
     {
-        try { DriveRepositoryGuard.Accept(backup, destination); }
+        try { await Task.Run(() => DriveRepositoryGuard.Accept(backup, destination)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The run then stops at the guard and says why.

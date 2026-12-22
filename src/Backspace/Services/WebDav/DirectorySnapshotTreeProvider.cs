@@ -38,7 +38,7 @@ public sealed class DirectorySnapshotTreeProvider : ISnapshotTreeProvider
             {
                 var info = new FileInfo(p);
                 var isDir = (info.Attributes & FileAttributes.Directory) != 0;
-                var rel = Path.GetRelativePath(Root, p).Replace('\\', '/');
+                var rel = SnapshotPaths.Slashes(Path.GetRelativePath(Root, p));
                 return new WebDavEntry(
                     RelativePath: rel,
                     IsDirectory: isDir,

@@ -21,7 +21,7 @@ public sealed class E44_DestructiveOperationSafety : BackupE2EBase
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(5));
         var ct = deadline.Token;
         var source = Path.Combine(ctx.SourcesDir, "source");
         Directory.CreateDirectory(Path.Combine(source, "left"));

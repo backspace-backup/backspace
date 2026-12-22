@@ -28,7 +28,7 @@ public sealed class E71_MaintenanceNeverCreatesRepository : BackupE2EBase
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(4));
         var folder = ctx.MakeLocalDestination("empty-place");
         var destination = new Destination
         {

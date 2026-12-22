@@ -134,10 +134,12 @@ public static class NameGenerator
 
     private static string TrimPathToTail(string path, int maxSegments)
     {
-        var p = path.TrimEnd('\\', '/');
-        var segments = p.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        // Written as the computer writes it: this name is saved and shown.
+        char[] separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
+        var p = path.TrimEnd(separators);
+        var segments = p.Split(separators, StringSplitOptions.RemoveEmptyEntries);
         if (segments.Length <= maxSegments) return p;
-        return "…\\" + string.Join("\\", segments[^maxSegments..]);
+        return "…" + Path.DirectorySeparatorChar + string.Join(Path.DirectorySeparatorChar, segments[^maxSegments..]);
     }
 
     // =====================================================================
@@ -174,7 +176,7 @@ public static class NameGenerator
             var candidate = $"{label} ({n})";
             if (!exists(candidate)) return candidate;
         }
-        return $"{label} ({Guid.NewGuid():N})"[..48];
+        return $"{label} ({Guid.NewGuid():N})";
     }
 
     public static string RandomSuffix()

@@ -436,14 +436,24 @@ public sealed partial class BackupOrchestrator
                         // went on to the engine, which tried to create a new
                         // storage there (U256, 15 November 2026: local_dropbox's
                         // cleanup with M: not mounted).
-                        if (kind == RunKind.Prune && dest.IsLocalLike
-                            && VolumeDetector.Check(dest.ExpectedDriveLetter, dest.ExpectedVolumeLabel) is { Verdict: not VolumeDetector.Verdict.Mounted } volume)
+                        var share = ShareProblem?.Invoke(dest);
+                        if (kind == RunKind.Prune && (share is { Offline: true } off ? off.Message
+                            : dest.IsLocalLike && VolumeDetector.Check(dest.ExpectedDriveLetter, dest.ExpectedVolumeLabel) is { Verdict: not VolumeDetector.Verdict.Mounted } volume ? volume.Detail
+                            : null) is { } missing)
                         {
-                            _log.Information("{Action} of {Dest} waits for the destination: {Detail}", action, dest.Name, volume.Detail);
-                            Say($"[skip] {action} of «{dest.Name}» waits: {volume.Detail}");
-                            AddOutcome(aggregate, src, dest.Name, target.StorageName, BackupRunStatus.Skipped, volume.Detail);
+                            _log.Information("{Action} of {Dest} waits for the destination: {Detail}", action, dest.Name, missing);
+                            Say($"[skip] {action} of «{dest.Name}» waits: {missing}");
+                            AddOutcome(aggregate, src, dest.Name, target.StorageName, BackupRunStatus.Skipped, missing);
                             aggregate.Cells[^1].DestinationUnavailable = true;
                             waitingFor.Add(dest.Name);
+                            continue;
+                        }
+                        // The service has no way into this share: only its part
+                        // fails, saying what to enter (U438).
+                        if (share is { Offline: false } refused)
+                        {
+                            Say($"[error] {action} of «{dest.Name}» could not start: {refused.Message}");
+                            AddOutcome(aggregate, src, dest.Name, target.StorageName, BackupRunStatus.Failed, refused.Message);
                             continue;
                         }
                         try
@@ -655,7 +665,7 @@ public sealed partial class BackupOrchestrator
     internal static readonly AsyncLocal<WaivedConditions> ConditionsWaived = new();
 
     /// <summary>Checks run from the card's Verify, on this flow.</summary>
-    private static readonly AsyncLocal<bool> ChecksStartedByOwner = new();
+    internal static readonly AsyncLocal<bool> ChecksStartedByOwner = new();
 
     /// <summary>Set by tests; the real check asks Windows.</summary>
     internal Func<bool>? NetworkAvailableOverride { get; set; }
@@ -785,6 +795,12 @@ public sealed partial class BackupOrchestrator
                 aggregate.Cells[^1].DestinationUnavailable = true;
                 if (waitsFor is not null) (aggregate.Cells[^1].WaitingFor, aggregate.Cells[^1].DestinationId) = (waitsFor, dest.Id);
                 waitingFor.Add(dest.Name);
+                continue;
+            }
+            if (ShareProblem?.Invoke(dest) is { Offline: false } refused)
+            {
+                say($"[error] {check.Title} of «{dest.Name}» could not start: {refused.Message}");
+                AddOutcome(aggregate, source, dest.Name, target.StorageName, BackupRunStatus.Failed, refused.Message);
                 continue;
             }
             reachable.Add((target, dest));

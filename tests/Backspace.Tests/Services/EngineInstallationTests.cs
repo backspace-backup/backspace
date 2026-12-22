@@ -249,6 +249,27 @@ public sealed class EngineInstallationTests
         finally { Directory.Delete(dir, recursive: true); }
     }
 
+    /// <summary>U438: every archive a build may fetch has its reviewed SHA-256
+    /// in fetch-manifest.json, so an upgrade of engine-versions.json without
+    /// them fails here rather than on the one system that lacks it.</summary>
+    [Fact]
+    public void Every_engine_archive_a_build_fetches_has_its_reviewed_SHA_256()
+    {
+        var src = new DirectoryInfo(AppContext.BaseDirectory);
+        while (src is not null && !File.Exists(Path.Combine(src.FullName, "src", "Backspace", "engine-versions.json"))) src = src.Parent;
+        Assert.NotNull(src);
+        Dictionary<string, string> Read(string file) => System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(
+            File.ReadAllText(Path.Combine(src!.FullName, "src", "Backspace", file)))!;
+        var pins = Read("engine-versions.json");
+        var restic = "backspace-backup/backspace/restic_" + pins["resticBackspace"][1..];
+        var rclone = $"rclone/rclone/rclone-{pins["rclone"]}";
+        var expected = new[] { "windows_amd64", "linux_amd64", "linux_arm64", "darwin_amd64", "darwin_arm64" }.Select(s => $"{restic}_{s}.zip")
+            .Concat(new[] { "windows-amd64", "windows-arm64", "linux-amd64", "linux-arm64", "osx-amd64", "osx-arm64" }.Select(s => $"{rclone}-{s}.zip"));
+        var listed = Read("fetch-manifest.json");
+        Assert.Equal(expected.Order(StringComparer.Ordinal), listed.Keys.Order(StringComparer.Ordinal));
+        Assert.All(listed.Values, sha => Assert.Matches("^[0-9a-f]{64}$", sha));
+    }
+
     /// <summary>U386: the program built on this system carries the list of
     /// its engines with their SHA-256, under this system's file names.
     /// Without it, a release looks for restic beside the program and no

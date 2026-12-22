@@ -91,7 +91,7 @@ public sealed class RcloneConfigBuilder
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             Encoding.UTF8.GetBytes(target.ToUpperInvariant())));
-        using var gate = new System.Threading.Mutex(false, "Backspace.RcloneConfig." + key);
+        using var gate = new System.Threading.Mutex(false, SingleInstanceCoordinator.NameInAllSessions("Backspace.RcloneConfig." + key));
         try { gate.WaitOne(); } catch (System.Threading.AbandonedMutexException) { }
         try
         {

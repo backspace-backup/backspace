@@ -117,7 +117,7 @@ public static class FilterTranslator
 
     /// <summary>A path as restic matches it: forward slashes, with its drive
     /// on Windows (<c>C:/Users/me</c>).</summary>
-    internal static string ResticPath(string fullPath) => fullPath.Replace('\\', '/');
+    internal static string ResticPath(string fullPath) => SnapshotPaths.FullWithSlashes(fullPath);
 
     /// <param name="Required">See <see cref="CompiledRule.Required"/>.</param>
     internal static string? RequiredText(string glob)

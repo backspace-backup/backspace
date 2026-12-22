@@ -143,9 +143,13 @@ public class RestoreTreeTests
     [InlineData("a?.pdf", "Documents/ab.pdf", true)]
     [InlineData("Letters/*.pdf", "Documents/Letters/a.pdf", false)]
     [InlineData("*/Letters/*.pdf", "Documents/Letters/a.pdf", true)]
-    [InlineData("letters\\a", "Documents/Letters/a.pdf", true)]
     public void TheSearch_FindsEveryWord_AndNamesByPattern(string query, string path, bool found) =>
         Assert.Equal(found, RestoreTree.Matcher(query)(path));
+
+    /// <summary>A backslash is part of a name on macOS and Linux (U438).</summary>
+    [Fact]
+    public void TheSearch_TakesTheSystemsOwnSeparator() =>
+        Assert.True(RestoreTree.Matcher("letters" + System.IO.Path.DirectorySeparatorChar + "a")("Documents/Letters/a.pdf"));
 
     [AvaloniaFact]
     public async Task ATreeShowsWhatTheRevisionLacks_InItsFolder_AndRestoresItFromEarlier()

@@ -506,24 +506,6 @@ internal static class KnownRepositories
         => uri.Length >= 3 && char.IsAsciiLetter(uri[0]) && uri[1] == ':' && uri[2] is '/' or '\\'
             ? uri[2..].Replace('\\', '/') : null;
 
-    /// <summary>restic's id for a repository this computer knows at
-    /// <paramref name="uri"/>, or null.</summary>
-
-    internal static string? ResticId(string repoId, string uri, CancellationToken ct = default)
-    {
-        try
-        {
-            return Read(FilePath, ct).Repositories.TryGetValue(repoId, out var entry)
-                && string.Equals(entry.Uri, uri, StringComparison.Ordinal)
-                && ResticEngine.IsValidSnapshotId(entry.Id) ? entry.Id : null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            AppLogger.For(nameof(KnownRepositories)).Warning(ex, "Could not read {Path}", FilePath);
-            return null;
-        }
-    }
-
     /// <summary>Remembers that the repository exists here (with restic's id
     /// for it, when known).</summary>
     internal static void Remember(string repoId, string? resticId, string uri, CancellationToken ct = default, string? setting = null)

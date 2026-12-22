@@ -146,8 +146,6 @@ public sealed class S149_BringBackPauseAndProgress : ScenarioBase
         {
             switch (method!.Name)
             {
-                case nameof(IBackupEngine.EnsureInitializedAsync):
-                    return Task.CompletedTask;
                 case nameof(IBackupEngine.ListSnapshotFilesAsync):
                     return Task.FromResult<IReadOnlyList<RevisionFile>>(new[]
                     {

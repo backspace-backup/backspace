@@ -631,7 +631,7 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
     /// result shown in its place, or the item a right-click opened Restore for.</summary>
     public async Task<bool> RevealAsync(string path)
     {
-        path = path.Replace('\\', '/').Trim('/');
+        path = SnapshotPaths.Slashes(path).Trim('/');
         if (path.Length == 0) return false;
         if (!await StartAsync()) return false;
         SearchText = "";
@@ -1135,7 +1135,7 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
     {
         // Each test: whether the path has the word, and whether its name does.
         var tests = new List<Func<string, (bool InPath, bool InName)>>();
-        foreach (var word in query.Replace('\\', '/').Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var word in SnapshotPaths.Slashes(query).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (word.IndexOfAny(['*', '?']) >= 0)
             {

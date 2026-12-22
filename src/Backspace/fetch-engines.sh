@@ -52,6 +52,27 @@ versions="$(dirname "$0")/engine-versions.json"
 RESTIC_VERSION="$(jq -er '.restic' "$versions")"
 RCLONE_VERSION="$(jq -er '.rclone' "$versions")"
 
+# The reviewed SHA-256 of every archive a build may use is in
+# fetch-manifest.json. An archive with another one, or without an entry,
+# stops the build: what a release embeds, and checks its engines against
+# afterwards, comes from here (U438).
+check_archive() {
+    # $1=manifest key $2=archive
+    local hash expected
+    hash="$(shasum -a 256 "$2" | awk '{print $1}')"
+    echo "[fetch-engines]   sha256 = $hash"
+    expected="$(jq -r --arg k "$1" '.[$k] // empty' "$(dirname "$0")/fetch-manifest.json")"
+    if [[ -z "$expected" ]]; then
+        echo "[fetch-engines] fetch-manifest.json has no SHA-256 for $1. Compare the one above with the publisher's own list, then add it." >&2
+        return 1
+    fi
+    if [[ "$expected" != "$hash" ]]; then
+        echo "[fetch-engines] The SHA-256 of $1 is $hash, not the reviewed $expected in fetch-manifest.json. Refusing to use it." >&2
+        return 1
+    fi
+    echo "[fetch-engines]   matches fetch-manifest.json"
+}
+
 fetch_github_asset() {
     # $1=repo_slug $2=asset_pattern $3=out_archive_path $4=release_tag
     local repo="$1"; local pattern="$2"; local out_archive="$3"; local version="$4"
@@ -91,32 +112,7 @@ fetch_github_asset() {
 
     curl -fsSL --connect-timeout 30 --max-time 600 -o "$out_archive" "$asset_url"
 
-    # Supply-chain check: stamp the downloaded archive's SHA-256 and
-    # cross-check against fetch-manifest.json (next to this script)
-    # when present. Mismatch aborts the build so a tampered or
-    # unexpectedly-replaced upstream asset doesn't ship silently.
-    local hash
-    hash="$(shasum -a 256 "$out_archive" | awk '{print $1}')"
-    echo "[fetch-engines]   sha256 = $hash"
-    local manifest="$(dirname "$0")/fetch-manifest.json"
-    if [[ -f "$manifest" ]]; then
-        local key="$repo/$asset_name"
-        local expected
-        expected="$(jq -r --arg k "$key" '.[$k] // empty' "$manifest")"
-        if [[ -n "$expected" ]]; then
-            if [[ "$expected" != "$hash" ]]; then
-                echo "[fetch-engines]   ERROR: hash mismatch for $key" >&2
-                echo "[fetch-engines]     expected: $expected" >&2
-                echo "[fetch-engines]     got:      $hash" >&2
-                return 1
-            fi
-            echo "[fetch-engines]   sha256 matches pinned manifest entry"
-        else
-            echo "[fetch-engines]   WARN: no manifest entry for $key; add the hash above to fetch-manifest.json to pin"
-        fi
-    else
-        echo "[fetch-engines]   note: no fetch-manifest.json present; copy the sha256 above into one to enable pinning"
-    fi
+    check_archive "$repo/$asset_name" "$out_archive"
 }
 
 # Restic: bz2-compressed single binary on Unix (one file inside).
@@ -159,6 +155,7 @@ if [[ ! -f "$RCLONE_OUT" ]]; then
     archive="$tmpdir/rclone.zip"
     echo "[fetch-engines] Downloading rclone from $url"
     curl -fsSL --connect-timeout 30 --max-time 600 -o "$archive" "$url"
+    check_archive "rclone/rclone/rclone-${RCLONE_VERSION}-${OS_RCLONE}-${ARCH_RCLONE}.zip" "$archive"
     unzip -q "$archive" -d "$tmpdir"
     inner="$(find "$tmpdir" -name rclone -type f -perm -u+x | head -n1)"
     if [[ -z "$inner" ]]; then

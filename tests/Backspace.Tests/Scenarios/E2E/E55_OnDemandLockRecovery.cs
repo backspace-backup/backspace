@@ -28,7 +28,7 @@ public sealed class E55_OnDemandLockRecovery(ITestOutputHelper output) : BackupE
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(4));
         var ct = deadline.Token;
         var source = Path.Combine(ctx.SourcesDir, "small-source");
         Directory.CreateDirectory(source);

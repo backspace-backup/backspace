@@ -30,7 +30,7 @@ public sealed class E69_CheckStoppedByYou(ITestOutputHelper output) : BackupE2EB
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        using var deadline = TestHelpers.TestTime.Deadline(TimeSpan.FromMinutes(6));
         var source = ctx.MakeSource("docs", 6901, 250_000_000);
         var dest = new Destination { Name = "USB drive", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("repo") };
         var backup = new Backup { Name = "documents", UseVss = false, VssDisabledAcknowledged = true, AbortOnMeteredNetwork = false,

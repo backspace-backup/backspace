@@ -4797,23 +4797,11 @@
   <data name="Code_MainWindow_BackingUp" xml:space="preserve">
     <value>sauvegarde</value>
   </data>
-  <data name="Code_Converters_Verifying" xml:space="preserve">
-    <value>Vérification…</value>
-  </data>
-  <data name="Code_Converters_Verify" xml:space="preserve">
-    <value>Vérifier</value>
-  </data>
   <data name="Code_Converters_Disabled" xml:space="preserve">
     <value>Désactivé</value>
   </data>
   <data name="Code_Converters_ResendRecommended" xml:space="preserve">
     <value>Renvoyer (recommandé)</value>
-  </data>
-  <data name="Code_Converters_Restore" xml:space="preserve">
-    <value>↺ Restauration  ·  </value>
-  </data>
-  <data name="Code_Converters_RestoreCheck" xml:space="preserve">
-    <value>✓ Test de restauration  ·  </value>
   </data>
   <data name="Code_Kind_LocalFolder" xml:space="preserve">
     <value>Dossier local</value>
@@ -7961,6 +7949,9 @@
   </data>
   <data name="Shown_ServiceNetworkShares_TheNetworkShareCannotBe" xml:space="preserve">
     <value>Le partage réseau « {0} » ({1}) est injoignable. Vérifiez que l’appareil qui le partage est allumé et connecté à ce réseau.</value>
+  </data>
+  <data name="Shown_ServiceNetworkShares_AnotherUserNameInUse" xml:space="preserve">
+    <value>Le partage réseau « {0} » ({1}) se trouve sur un appareil qu’une autre sauvegarde utilise avec un autre nom d’utilisateur, et Windows n’en permet qu’un à la fois. Donnez le même nom d’utilisateur aux deux destinations.</value>
   </data>
   <data name="Shown_ServiceNetworkShares_WindowsCouldNotConnectTo" xml:space="preserve">
     <value>Windows n’a pas pu se connecter au partage réseau « {0} » ({1}) : erreur {2}.</value>
