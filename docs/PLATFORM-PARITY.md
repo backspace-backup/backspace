@@ -122,7 +122,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/SettingsRecovery.cs` | 1 | The search's temporary cloud connection file private to the account (U355) |
 | `Services/ShellIntegrationService.cs` | 16 | Finder Quick Action and Linux file-manager entries (`UnixShellIntegration`, U336); renamed in the language shown as Backspace starts, on every system (U410) |
 | `Services/SignInStart.cs` | 5 | macOS: a LaunchAgent; Linux: XDG autostart |
-| `Services/SingleInstanceCoordinator.cs` | 2 | The mutex names shared across sessions (`Global\`, U438); paths with case |
+| `Services/SingleInstanceCoordinator.cs` | 3 | The mutex names shared across sessions (`Global\`, U438); paths with case; the second copy ends without waiting until the first has read its message, which .NET can't wait for there |
 | `Services/SleepWake.cs` | 11 | Each system's two clocks (U330); on Windows also Modern Standby, which stops neither clock, from the System log (U387). Linux's s2idle stops CLOCK_MONOTONIC like any suspend; macOS's dark wakes are time awake |
 | `Services/SnapshotReaders.cs` | 1 | The service shares the machine lock folder (U332) |
 | `Services/StateFileLock.cs` | 2 | Paths compared with case; any lock error waits |

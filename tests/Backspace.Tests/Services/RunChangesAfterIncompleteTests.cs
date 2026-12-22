@@ -38,10 +38,12 @@ public sealed class RunChangesAfterIncompleteTests
     {
         using var workspace = new TempWorkspace();
         var log = Path.Combine(workspace.Root, "run.log");
+        // The names as each system writes them.
+        string Named(string path) => OperatingSystem.IsWindows() ? path.Replace('/', '\\') : path;
         File.WriteAllLines(log, new[]
         {
-            @"2026-12-02T19:31:00.000Z [file] New · C:\Users\me\Videos\talk.mp4 · 0 B uploaded",
-            @"2026-12-02T19:31:01.000Z [file] Changed · C:\Users\me\mail.sqlite · 12 MB uploaded",
+            "2026-12-02T19:31:00.000Z [file] New · " + Named("C:/Users/me/Videos/talk.mp4") + " · 0 B uploaded",
+            "2026-12-02T19:31:01.000Z [file] Changed · " + Named("C:/Users/me/mail.sqlite") + " · 12 MB uploaded",
             @"2026-12-02T19:31:02.000Z [file] New · C:\old-format.txt · 1 KB", // before U298: not an uploaded size
         });
         var uploaded = RunChanges.UploadedByFile(log);

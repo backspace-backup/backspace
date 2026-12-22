@@ -654,13 +654,13 @@ public class WebsiteScreenshotTests : IDisposable
 
             if (window.DataContext is MainWindowViewModel { SelectedNav: NavItem.Logs } main)
             {
-                var deadline = DateTime.UtcNow.AddSeconds(4);
+                var deadline = DateTime.UtcNow.AddSeconds(4 * TestHelpers.TestTime.Slowness);
                 while (!main.Logs.DisplayText.Contains("[recap] Backup complete") && DateTime.UtcNow < deadline)
                 {
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                     System.Threading.Thread.Sleep(10);
                 }
-                Assert.Contains("[recap] Backup complete", main.Logs.DisplayText);
+                Assert.True(main.Logs.DisplayText.Contains("[recap] Backup complete"), $"The log was not shown: backup {main.Logs.SelectedBackup}, history {(main.Logs.LoadingHistory ? "still read" : main.Logs.History.Count + " runs")}, run {main.Logs.SelectedRun?.Id ?? "none"}, text \"{main.Logs.DisplayText}\".");
                 window.UpdateLayout();
             }
 

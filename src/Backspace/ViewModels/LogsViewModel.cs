@@ -399,6 +399,10 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         AppNavigator.LiveRequested += ShowLive;
         _shownVerbose = VerboseLogFilter.IsVerboseOn();
         _refreshDebouncer = new UiThreadDebouncer(Refresh);
+        // Listened for before the first look asks: a history read just after
+        // that look gave up waiting went unheard, and the page stayed empty
+        // until its next look (GitHub's Linux machine, 22 December 2026).
+        ServiceLocator.Logs.HistoryRefreshed += OnHistoryRefreshed;
         Refresh();
         ServiceLocator.Config.Changed += OnConfigChanged;
 
@@ -437,7 +441,6 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         // RunStarted / RunEnded, which the restore path doesn't
         // emit. LogStore.RunAppended fires for every kind.
         ServiceLocator.Logs.RunAppended += OnLogStoreRunAppended;
-        ServiceLocator.Logs.HistoryRefreshed += OnHistoryRefreshed;
         _serviceHistoryTimer.Tick += OnServiceHistoryTick;
         _serviceHistoryTimer.Start();
 

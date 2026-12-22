@@ -147,10 +147,12 @@ public sealed class RestoreSafetyRegressionTests
     [Fact]
     public void Links_that_could_not_be_made_are_named()
     {
-        const string link = "{\"message_type\":\"error\",\"error\":{\"message\":\"symlink C:\\\\Users\\\\u\\\\Music C:\\\\t\\\\My Music: A required privilege is not held by the client.\"},\"during\":\"restore\",\"item\":\"\\\\My Music\"}\n";
+        const string link = "{\"message_type\":\"error\",\"error\":{\"message\":\"symlink C:\\\\Users\\\\u\\\\Music C:\\\\t\\\\My Music: A required privilege is not held by the client.\"},\"during\":\"restore\",\"item\":\"/My Music\"}\n";
         const string other = "{\"message_type\":\"error\",\"error\":{\"message\":\"write failed\"},\"during\":\"restore\",\"item\":\"/bad.txt\"}\n";
         const string exit = "{\"message_type\":\"exit_error\",\"code\":1,\"message\":\"Fatal: There were 1 errors\"}\n";
         Assert.Equal(new[] { "My Music" }, ResticEngine.LinksNotMade(link + exit));
+        // As restic on Windows writes it; elsewhere a backslash is part of a name.
+        Assert.Equal(new[] { OperatingSystem.IsWindows() ? "My Music" : "\\My Music" }, ResticEngine.LinksNotMade(link.Replace("/My Music", "\\\\My Music") + exit));
         Assert.Empty(ResticEngine.LinksNotMade(link + other + exit));
         Assert.Empty(ResticEngine.LinksNotMade(exit));
         Assert.Contains("My Music", ResticEngine.LinksNotMadeMessage(new[] { "My Music" }));

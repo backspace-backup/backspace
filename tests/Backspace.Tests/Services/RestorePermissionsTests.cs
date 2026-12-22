@@ -92,7 +92,7 @@ public sealed class RestorePermissionsTests
         try
         {
             // restic's own lines, as in the log of 19 December 2026.
-            var users = "{\"message_type\":\"error\",\"error\":{\"message\":\"failed to restore timestamp of \\\"D:\\\\\\\\x\\\\\\\\Users\\\": Access is denied.\"},\"during\":\"restore\",\"item\":\"\\\\Users\"}";
+            var users = "{\"message_type\":\"error\",\"error\":{\"message\":\"failed to restore timestamp of \\\"D:\\\\\\\\x\\\\\\\\Users\\\": Access is denied.\"},\"during\":\"restore\",\"item\":\"" + (OperatingSystem.IsWindows() ? "\\\\" : "/") + "Users\"}";
             var sam = "{\"message_type\":\"error\",\"error\":{\"message\":\"failed to restore timestamp\"},\"during\":\"restore\",\"item\":\"/Users/sam\"}";
             var summary = "{\"message_type\":\"summary\",\"total_files\":632,\"files_restored\":635,\"total_bytes\":10,\"bytes_restored\":10}";
             Assert.Equal(new[] { "Users" }, ResticEngine.FolderDetailErrors(users + "\n" + summary, staging, 1));

@@ -457,8 +457,9 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             if (EarlierComputers.Shown(backup, now) is not { } entry || !EarlierComputers.EndsSoon(entry, now) || entry.RemindedUtc is not null) continue;
             var text = EarlierComputers.ReminderText(backup, entry, now);
             var id = backup.Id;
-            // Being saved: another look at the backups meanwhile doesn't say it twice.
-            if (!_reminding.Add(id)) continue;
+            // Being saved: another look at the backups meanwhile, in this window
+            // or one being closed, doesn't say it twice.
+            if (!Reminding.TryAdd(id, true)) continue;
             try
             {
                 await ServiceLocator.Config.UpdateAsync(cfg =>
@@ -468,13 +469,13 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 });
             }
             catch (Exception ex) { _log.Warning(ex, "Could not save that {Backup}'s reminder was shown", backup.Name); continue; }
-            finally { _reminding.Remove(id); }
+            finally { Reminding.TryRemove(id, out _); }
             try { _ = ServiceLocator.Notifier.NotifyAsync(Tr.Format("Code_Backups_SLastBackupIsKept", backup.Name, entry.Computer, EarlierComputers.Date(entry.KeepUntilUtc)), text, NotificationSeverity.Warning); }
             catch (Exception ex) { _log.Debug(ex, "Could not show the reminder about {Computer}'s backups", entry.Computer); }
         }
     }
 
-    private readonly HashSet<string> _reminding = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Reminding = new();
 
     public void Refresh()
     {

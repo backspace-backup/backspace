@@ -341,12 +341,13 @@ public sealed class LogStore
         // Only the window's thread gets here: one read at a time per list.
         if (!_windowReads.TryGetValue(key, out var reading))
         {
-            // A promise fed from the thread pool: waiting for it never runs
-            // the read on this thread, as waiting for a queued task may.
+            // A promise fed from a thread of its own: waiting for it never runs
+            // the read on this thread, as waiting for a queued task may, and
+            // the read never queues behind other work for a free thread (U438).
             var promise = new System.Threading.Tasks.TaskCompletionSource<List<RunRecord>>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
             reading = promise.Task;
             _windowReads[key] = reading;
-            System.Threading.ThreadPool.UnsafeQueueUserWorkItem(_ =>
+            new System.Threading.Thread(() =>
             {
                 try
                 {
@@ -360,7 +361,7 @@ public sealed class LogStore
                 }
                 catch (Exception ex) { promise.SetException(ex); }
                 finally { _windowReads.TryRemove(new KeyValuePair<string, System.Threading.Tasks.Task<List<RunRecord>>>(key, promise.Task)); }
-            }, null);
+            }) { IsBackground = true, Name = "History for the window" }.Start();
         }
         // The first read waits as long as it takes: there is nothing to show
         // yet. A view that can say it is loading does not wait (U420).

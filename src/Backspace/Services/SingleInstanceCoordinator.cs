@@ -148,10 +148,7 @@ public sealed class SingleInstanceCoordinator : IDisposable
         {
             using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, OwnPipe, System.Security.Principal.TokenImpersonationLevel.Identification);
             client.Connect(2000);
-            var payload = SerializeArgs(args);
-            var bytes = Encoding.UTF8.GetBytes(payload);
-            client.Write(bytes, 0, bytes.Length);
-            client.WaitForPipeDrain();
+            Send(client, args);
             _log.Information("Forwarded {Count} args to primary instance", args.Length);
             return true;
         }
@@ -264,12 +261,20 @@ public sealed class SingleInstanceCoordinator : IDisposable
         {
             using var client = new NamedPipeClientStream(".", $"Backspace-Pipe-{HashConfigRoot(configRoot)}", PipeDirection.Out, OwnPipe, System.Security.Principal.TokenImpersonationLevel.Identification);
             client.Connect(2000);
-            var bytes = Encoding.UTF8.GetBytes(SerializeArgs(args));
-            client.Write(bytes, 0, bytes.Length);
-            client.WaitForPipeDrain();
+            Send(client, args);
             return true;
         }
         catch (Exception ex) { _log.Warning(ex, "Could not reach the other copy"); return false; }
+    }
+
+    private static void Send(NamedPipeClientStream client, string[] args)
+    {
+        var bytes = Encoding.UTF8.GetBytes(SerializeArgs(args));
+        client.Write(bytes, 0, bytes.Length);
+        // Only Windows can wait until the other side has read it. Elsewhere .NET
+        // throws, so a handover that had arrived counted as failed (U438); what
+        // was written is still read after this side closes.
+        if (OperatingSystem.IsWindows()) client.WaitForPipeDrain();
     }
 
     internal static string HashConfigRoot(string? configRoot = null)

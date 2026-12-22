@@ -203,7 +203,9 @@ public sealed class FilterRuleReadingTests
         // U438: 257 rules held 190 MB in the owner's idle Backspace. All the
         // recommended ones, read and used on many paths, stay under 1 MB.
         var recommended = string.Join("\n", RecommendedFilters.EssentialPatterns
-            .Concat(RecommendedFilters.WindowsSystemPatterns).Concat(RecommendedFilters.CachesAndJunkPatterns));
+            .Concat(RecommendedFilters.WindowsSystemPatterns).Concat(RecommendedFilters.CachesAndJunkPatterns)
+            // macOS and Linux recommend fewer: as many as the owner has, on each system.
+            .Concat(Enumerable.Range(0, 257).Select(i => $"/home/*/work{i}/**/cache/*.tmp")));
         var before = System.GC.GetTotalMemory(forceFullCollection: true);
         var rules = FilterTranslator.CompileRules(recommended);
         for (var i = 0; i < 2000; i++) FilterTranslator.Evaluate(rules, $"C:/Users/sam/AppData/Local/App{i}/Cache/data_{i}.bin");

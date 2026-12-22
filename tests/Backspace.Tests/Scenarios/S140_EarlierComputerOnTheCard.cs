@@ -59,6 +59,9 @@ public sealed class S140_EarlierComputerOnTheCard : ScenarioBase
         try
         {
             using var main = new MainWindowViewModel();
+            // A closed window's state goes a little later: the notification
+            // comes once from both (GitHub's Linux machine, 22 December 2026).
+            using var closed = new MainWindowViewModel();
             var host = ctx.Driver.Show(new MainWindow { Width = 1100, Height = 760, DataContext = main });
             await ctx.Driver.PumpAsync(300);
             var card = main.Backups.Cards.Single();
