@@ -352,9 +352,12 @@ public sealed class ResticRunnerTests(ITestOutputHelper output)
         var repository = new ResticRepository("rclone::local:" + folder, password, [], force ? ["--limit-upload", "64"] : []);
         var init = await ResticRunner.RunAsync(new ResticCommand(Restic, repository, ["init", "--json"]), null, null, CancellationToken.None);
         Assert.True(init.Succeeded, init.ErrorText);
-        // GitHub's Windows machines stored 400 MB in 2 s, before the stop arrived:
-        // the gentle case gets more data and more frequent progress.
-        var source = Source(ws.Sub("source"), force ? 6 : 1000);
+        // GitHub's Windows machines stored 400 MB in 2 s and 1,000 MB in 3.6 s,
+        // before the stop arrived: the gentle case gets more data and more
+        // frequent progress, and three times as much when restic still won.
+        for (var megabytes = force ? 6 : 1000; ; megabytes *= 3)
+        {
+        var source = Source(ws.Sub("source " + megabytes), megabytes);
         using var stop = new CancellationTokenSource();
         var restic = 0;
         int? rclone = null;
@@ -369,6 +372,11 @@ public sealed class ResticRunnerTests(ITestOutputHelper output)
             }
         }, log.Enqueue, stop.Token, onStarted: p => restic = p);
         var result = await run.WaitAsync(TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken);
+        if (!force && result.Stop == ResticStop.None && result.ExitCode == 0 && megabytes < 3000)
+        {
+            output.WriteLine($"{megabytes} MB were stored before the stop arrived; trying with three times as much.");
+            continue;
+        }
         Assert.NotNull(rclone);
         Assert.Throws<ArgumentException>(() => Process.GetProcessById(restic));
         // Its rclone ended with it (not a moment later on its own).
@@ -386,6 +394,8 @@ public sealed class ResticRunnerTests(ITestOutputHelper output)
             Assert.NotEqual(ResticStop.None, result.Stop);
             Assert.Contains(log, l => l.EndsWith("\tdebug\tsignal interrupt received, cleaning up", StringComparison.Ordinal));
             Assert.Empty(Directory.GetFiles(Path.Combine(folder, "locks")));
+        }
+        return;
         }
     }
 }
