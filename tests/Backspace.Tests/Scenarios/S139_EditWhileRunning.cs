@@ -121,6 +121,8 @@ public sealed class S139_EditWhileRunning : ScenarioBase
         Assert.True(editor.FindControl<Button>("SaveButton")!.IsEffectivelyVisible);
         Assert.True(editor.FindControl<Border>("UnlockedBanner")!.IsEffectivelyVisible);
         Assert.False(editor.FindControl<TextBox>("RulesEditor")!.IsReadOnly);
+        Assert.True(editor.FindControl<Button>("ChangeSources")!.IsEffectivelyEnabled);
+        await ctx.Driver.PumpAsync(500); // the buttons' colors fade back in
         ctx.Snapshot(editor, "02-unlocked-after-the-run",
             "Edit FTP, the name in a pill: the run has ended, a green line says the settings can change now; the settings are no longer greyed out and Save & Run and Save are back.");
 

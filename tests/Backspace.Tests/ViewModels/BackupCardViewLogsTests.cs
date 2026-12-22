@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.ViewModels;
@@ -28,6 +29,20 @@ public class BackupCardViewLogsTests
         var b = new Backup { Name = "view-logs-test", LastRunStatus = status };
         using var card = new BackupCardViewModel(b, showActions: true, showProgress: false);
         Assert.Equal(expected, card.HasAttentionStatus);
+    }
+
+    /// <summary>U438: Linux tells ~/Notes from ~/notes, and a backup of both
+    /// made its card throw when it was refreshed. Elsewhere they are one folder.</summary>
+    [Fact]
+    public void Two_sources_that_differ_only_by_case_are_two_lines_on_Linux()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only: Windows and macOS don't tell the two names apart.");
+        ResetConfig();
+        var b = new Backup { Name = "two-cases", SourcePaths = { "/home/me/Notes", "/home/me/notes" } };
+        using var card = new BackupCardViewModel(b, showActions: true, showProgress: false);
+        card.Apply(b);
+        card.Apply(b);
+        Assert.Equal(b.SourcePaths, card.Sources.Select(s => s.Path));
     }
 
     [Fact]

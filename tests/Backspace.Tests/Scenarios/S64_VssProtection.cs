@@ -113,6 +113,7 @@ public sealed class S64_VssProtection : ScenarioBase
         ctx.Snapshot(dialog, "explanation-and-recovery",
             "The dialog names the affected backup, explains missing or inconsistent files, and offers Enable snapshots.");
         Click(dialog, "Enable snapshots"); ctx.Driver.Pump();
+        await TestHelpers.SettingsSaves.DoneAsync();
         Assert.True(ServiceLocator.Config.Current.Backups.Single().UseVss);
         Assert.False(mainVm.HasLimitedProtection);
         var store = new ConfigStore(); store.Load();

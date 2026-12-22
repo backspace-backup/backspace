@@ -1,4 +1,42 @@
-## What's new in 1.24.0
+## What's new in 1.25.0
+
+This version comes from a full review of Backspace's code for speed and security.
+
+**Your backups**
+
+- **A backup is never shown as "Never run" because its history couldn't be read yet.** On a busy computer the window opened before the histories were read and said Never run for every backup. A card now says it is reading, keeps trying, and says so if a history really can't be read.
+- **Late backups are shown the same way everywhere.** A run the schedule passed over, because the backup had completed less than half its period before, no longer counts as missed, and a missed run stays quiet until the grace period you chose has passed. The banner no longer says every backup is healthy while a check runs.
+- **A backup scheduled for midnight keeps its time.** Saving its settings again, whatever you had changed, moved it to 20:00, and a cleanup set for midnight to 03:00.
+- **A backup whose only destination was erased and replaced is no longer shown as backed up.**
+- **A network share that is off, or that refuses its password, no longer holds back a backup's other destinations** when the Windows background service runs it. Only that destination fails, and says why. A backup that ends no longer disconnects a share another one is using.
+- **macOS and Linux: Backspace no longer backs up to the wrong drive.** As on Windows, it asks when another drive answers under a destination's name, and a network share that isn't mounted counts as offline, instead of a folder being filled on this computer's own disk.
+- **macOS and Linux: files whose name holds a backslash** are backed up, browsed, restored and checked under their own name.
+- **A destination without a password can be edited again once it has backups.**
+
+**Speed and memory**
+
+- **The window opens sooner and no longer stops answering.** Backspace is compiled in advance, and saving a setting, asking the background service, reading histories and listing folders no longer hold the window. A long history, or a long list of revisions or errors, opens at once.
+- **Backspace uses much less memory.** Exclusion rules were kept in a form that took about 190 MB for 250 rules. They no longer are.
+- **Restores put files in place about three times faster**, and no longer read them again first.
+
+**Security**
+
+- **Backspace doesn't start beside a file that would run inside it.** Windows programs can load a library left in their own folder instead of Windows' own, for example in Downloads. Backspace now takes Windows' own, and if its folder holds an unsigned file with the name of a library it uses, it names the file and stops.
+- **A generated password you copy stays out of the clipboard history** and isn't sent to your other devices, and generated passwords are stronger.
+- **Copies of files opened from a mounted backup are removed** when it is unmounted. They stayed on this computer, unencrypted.
+- **On macOS and Linux, other accounts of the computer can't see a mounted backup's address and password**, or the lists of files a backup reads.
+- **The sign-in of a destination you remove is forgotten.**
+
+**Also**
+
+- A second Windows account that opens the same Backspace folder sees the background service set up by the first, and isn't asked for administrator approval again.
+- When Windows shuts down or you sign out, Backspace closes at once and records the interrupted work.
+- If the window ever closes by itself, the log says how it ended.
+- The edit window shows the backup's name as a label instead of between quotes.
+- External drives are shown by their name in Destinations, and dates follow the language of the window.
+- Libraries unpacked by earlier versions (18 MB each) are removed a month after they were last used.
+
+### From 1.24.0
 
 - **Backspace gives memory back while it waits.** Closing the window to the tray let go of the window itself but kept everything it had shown, its pages, lists and logs, until Backspace quit. A minute after the window closes, with nothing running in it, that goes too, and the memory Backspace no longer uses goes back to the system; again after each backup or check that ends while the window is closed. Opened again, the window starts on Backups. On macOS and Linux the background service, which runs backups and checks itself, also gives back their memory a minute after they end; on Windows each runs in a program of its own that ends with it.
 

@@ -43,11 +43,14 @@ public sealed class S60_ReviewFeedback : ScenarioBase
         var check = window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content?.ToString()?.StartsWith("When I close the window") == true);
         check.BringIntoView(); ctx.Driver.Pump();
         Click(window, check);
+        // No wait before it: the very next close must hide instead of exit,
+        // also while the setting is still being saved (U438).
+        window.Close();
+        await TestHelpers.SettingsSaves.DoneAsync();
+        for (var i = 0; i < 100 && window.IsVisible; i++) await ctx.Driver.PumpAsync(50);
+        Assert.False(window.IsVisible); Assert.False(Backspace.App.QuitRequested);
         Assert.True(ServiceLocator.Config.Current.Preferences.MinimizeToTrayOnClose);
         Assert.True(ServiceLocator.Config.Current.Preferences.ShowTrayIcon);
-        // No debounce wait: the very next close must hide instead of exit.
-        window.Close();
-        Assert.False(window.IsVisible); Assert.False(Backspace.App.QuitRequested);
         window.Show();
         ctx.Snapshot(window, "tray-setting-saved-immediately", "Close-to-tray is enabled. The test clicked it with the tray previously hidden, immediately closed the window, and reopened the same window without quitting.");
         var quit = window.RequestForceQuitAsync(); ctx.Driver.Pump();

@@ -304,7 +304,8 @@ public class WebsiteScreenshotTests : IDisposable
             b.Targets.Add(new BackupTarget { DestinationId = cfg.Destinations[0].Id, StorageName = "default" });
             b.Targets.Add(new BackupTarget { DestinationId = cfg.Destinations[1].Id, StorageName = "default" });
         }
-        var vm = new BackupEditorViewModel(b, isNew: false);
+        // The heading of a real edit: the name in a pill (U437).
+        var vm = new BackupEditorViewModel(b, isNew: false) { Header = NamedTitle.For("Code_BackupEditor_EditName", b.Name) };
         var window = new BackupEditorWindow
         {
             DataContext = vm, Width = 1020, Height = 820,

@@ -167,11 +167,11 @@ public sealed class S91_BackupsAtOnce : ScenarioBase
             Assert.Equal(1m, perDestination.Value);
             settings.BackupsPerDestination = 2;
             settings.BackupsInTotal = 0; // below the minimum: saved as 1
-            ctx.Driver.Pump();
+            await TestHelpers.SettingsSaves.DoneAsync();
             Assert.Equal(2, ServiceLocator.Config.Current.Limits.PerDestination);
             Assert.Equal(1, ServiceLocator.Config.Current.Limits.Total);
             settings.BackupsPerDestination = 1; settings.BackupsInTotal = 2;
-            ctx.Driver.Pump();
+            await TestHelpers.SettingsSaves.DoneAsync();
             Assert.Equal(1, ServiceLocator.Config.Current.Limits.PerDestination);
             Assert.Equal(2, ServiceLocator.Config.Current.Limits.Total);
             Assert.Equal(1m, perDestination.Value);
