@@ -289,14 +289,14 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
     /// <summary>Adds the rule to the backup's custom block and saves the
     /// settings, which the background service reads too.</summary>
     [RelayCommand]
-    private void ConfirmExclude()
+    private async Task ConfirmExcludeAsync()
     {
         if (!CanConfirmExclude || ExcludePath is not { } path || ExcludeRule.Length == 0) return;
         var rule = ExcludeRule;
         string? before = null, after = null;
         try
         {
-            ServiceLocator.Config.Update(cfg =>
+            await ServiceLocator.Config.UpdateAsync(cfg =>
             {
                 if (cfg.Backups.FirstOrDefault(b => b.Id == _backup.Id) is not { } b) return;
                 before = b.FiltersText ?? "";
@@ -316,12 +316,12 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
 
     /// <summary>Takes out exactly the rule this window added for the opened folder.</summary>
     [RelayCommand]
-    private void UndoExclude()
+    private async Task UndoExcludeAsync()
     {
         if (ExcludePath is not { } path || !_excluded.TryGetValue(path, out var added)) return;
         try
         {
-            ServiceLocator.Config.Update(cfg =>
+            await ServiceLocator.Config.UpdateAsync(cfg =>
             {
                 if (cfg.Backups.FirstOrDefault(b => b.Id == _backup.Id) is not { } b) return;
                 // Unchanged since: put back the text as it was; otherwise take

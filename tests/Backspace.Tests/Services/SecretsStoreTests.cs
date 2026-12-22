@@ -59,6 +59,22 @@ public sealed class SecretsStoreTests
         Assert.Equal("repo-password", On(ws.Sub("pc-b")).Get("dest:1:storagepw"));
     }
 
+    /// <summary>U438: a removed destination's sign-in is forgotten, but not
+    /// what another destination uses, nor the password its backups open with.</summary>
+    [Fact]
+    public void A_removed_destinations_sign_in_is_forgotten_and_its_encryption_password_kept()
+    {
+        using var ws = new TempWorkspace(vault: false);
+        var vault = On(ws.Sub("pc-a"));
+        vault.Create("right");
+        foreach (var key in new[] { "oauth", "s3-key", "s3-shared", "share", "storage" }) vault.Set(key, "value of " + key);
+        var removed = new Backspace.Models.Destination { OAuthTokenRef = "oauth", S3AccessKeyRef = "s3-key", S3SecretKeyRef = "s3-shared", NetworkPasswordRef = "share", StoragePasswordRef = "storage" };
+        vault.ForgetSignIn(removed, [new Backspace.Models.Destination { S3SecretKeyRef = "s3-shared" }]);
+        var reopened = On(ws.Sub("pc-a"));
+        foreach (var key in new[] { "oauth", "s3-key", "share" }) Assert.False(reopened.TryGet(key, out _), key);
+        foreach (var key in new[] { "s3-shared", "storage" }) Assert.Equal("value of " + key, reopened.Get(key));
+    }
+
     [Fact]
     public void Wrong_password_changes_nothing_and_keeps_no_key()
     {

@@ -31,7 +31,7 @@ public sealed class S125_ReleaseNotesLinkAligned : ScenarioBase
     protected override async Task RunAsync(ScenarioContext ctx)
     {
         using var http = new HttpClient(new WindowsUpdateTests.ReplyHandler(WindowsUpdateTests.ReleaseJson()));
-        using var updates = new WindowsUpdateViewModel(http, _ => false, true);
+        using var updates = new WindowsUpdateViewModel(http, _ => Task.FromResult(false), true);
         using var settings = new SettingsViewModel(updates);
         var view = new SettingsView { DataContext = settings };
         var window = ctx.Driver.Show(new Window { Width = 920, Height = 760, Content = view, RequestedThemeVariant = ThemeVariant.Light });

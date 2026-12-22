@@ -447,7 +447,7 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         Assert.Equal("original survives a cancel", File.ReadAllText(Path.Combine(target, "big.bin")));
         Assert.Empty(Directory.GetDirectories(target, ".backspace-restore-*"));
         rig.Backup.BandwidthLimitKBps = 0;
-        await rig.Engine.PruneExhaustiveAsync(rig.Backup, rig.Source, rig.Destination, "default", TestContext.Current.CancellationToken);
+        await rig.Engine.PruneExhaustiveAsync(rig.Backup, rig.Destination, "default", TestContext.Current.CancellationToken);
         Assert.True(rig.Ran("prune").Last().Result.Succeeded);
     }
 
@@ -484,7 +484,7 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
             Assert.Single(held);
             Assert.All(held, process => Assert.True(process.HasExited));
             rig.Backup.BandwidthLimitKBps = 0;
-            await rig.Engine.PruneExhaustiveAsync(rig.Backup, rig.Source, rig.Destination, "default", TestContext.Current.CancellationToken);
+            await rig.Engine.PruneExhaustiveAsync(rig.Backup, rig.Destination, "default", TestContext.Current.CancellationToken);
             Assert.True(rig.Ran("prune").Last().Result.Succeeded);
         }
         finally

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 
@@ -24,6 +23,9 @@ internal sealed class RestoreOutputTransaction
     private readonly List<Entry> _entries = new();
     private readonly List<string> _createdDirectories = new();
     private readonly Dictionary<string, string> _roots = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    /// <summary>The folder the last item went into: files come folder by folder,
+    /// and one check of all those above it is enough for them (U438).</summary>
+    private string? _folder;
     private bool _finished;
     internal bool HasOutput => _entries.Any(e => e.Published);
 
@@ -50,8 +52,8 @@ internal sealed class RestoreOutputTransaction
     {
         if (_finished) throw new InvalidOperationException("Restore output has already been finalized.");
         ct.ThrowIfCancellationRequested();
-        ResticEngine.ValidateRestoreTarget(Path.GetDirectoryName(destination)!);
-        CreateDirectory(Path.GetDirectoryName(destination)!);
+        var folder = Path.GetDirectoryName(destination)!;
+        if (folder != _folder || !Directory.Exists(folder)) { CreateDirectory(folder); _folder = folder; }
 #if WINDOWS
         if (!_locations.ContainsKey(targetRoot)) _locations[targetRoot] = Platform.Windows.HandleRename.FolderLocation(targetRoot);
 #endif
@@ -71,33 +73,29 @@ internal sealed class RestoreOutputTransaction
             original = Path.Combine(recovery, Guid.NewGuid().ToString("N") + ".original");
         }
         var entry = new Entry(destination, original, Path.Combine(recovery, Guid.NewGuid().ToString("N") + ".returned"), fingerprint, directoryLink) { Root = targetRoot };
-        // A forced process exit must not leave anonymous original copies. This
-        // append-only map is flushed before an original is moved out of place.
-        var journalPath = Path.Combine(recovery, "recovery.jsonl");
-        FileStream? journal = null;
-        FileAccessRetry.Run(() => journal = new FileStream(journalPath, FileMode.Append, FileAccess.Write, FileShare.Read),
-            journalPath, FileWaitReason.Restore, ct);
-        using (journal)
-        {
-#if WINDOWS
-            // Nothing is written until the open file is the journal itself, not
-            // something a planted link leads to (U152).
-            Platform.Windows.HandleRename.RequireAt(journal!.SafeFileHandle, journalPath, targetRoot, _locations[targetRoot]);
-#endif
-            JsonSerializer.Serialize(journal!, entry); journal!.WriteByte((byte)'\n'); journal.Flush(flushToDisk: true);
-        }
         if (original is not null)
-            FileAccessRetry.Run(() =>
-            {
-                ResticEngine.ValidateRestoreTarget(Path.GetDirectoryName(destination)!);
-                MoveItem(destination, original, targetRoot, directory: false);
-            }, destination, FileWaitReason.Restore, ct);
-        _entries.Add(entry);
-        FileAccessRetry.Run(() =>
         {
-            ResticEngine.ValidateRestoreTarget(Path.GetDirectoryName(destination)!);
-            MoveItem(staged, destination, targetRoot, directoryLink);
-        }, staged, FileWaitReason.Restore, ct);
+            // A forced process exit must not leave anonymous original copies. This
+            // append-only map is flushed before an original is moved out of place.
+            // Only then: a file that replaces nothing needs no map, and waiting
+            // for the disk at each one held a restore of many files (U438).
+            var journalPath = Path.Combine(recovery, "recovery.jsonl");
+            FileStream? journal = null;
+            FileAccessRetry.Run(() => journal = new FileStream(journalPath, FileMode.Append, FileAccess.Write, FileShare.Read),
+                journalPath, FileWaitReason.Restore, ct);
+            using (journal)
+            {
+#if WINDOWS
+                // Nothing is written until the open file is the journal itself, not
+                // something a planted link leads to (U152).
+                Platform.Windows.HandleRename.RequireAt(journal!.SafeFileHandle, journalPath, targetRoot, _locations[targetRoot]);
+#endif
+                JsonSerializer.Serialize(journal!, entry); journal!.WriteByte((byte)'\n'); journal.Flush(flushToDisk: true);
+            }
+            FileAccessRetry.Run(() => PublishItem(destination, original, folder, targetRoot, directory: false), destination, FileWaitReason.Restore, ct);
+        }
+        _entries.Add(entry);
+        FileAccessRetry.Run(() => PublishItem(staged, destination, folder, targetRoot, directoryLink), staged, FileWaitReason.Restore, ct);
         entry.Published = true;
     }
 
@@ -180,6 +178,13 @@ internal sealed class RestoreOutputTransaction
             }
         }
     }
+    private void PublishItem(string source, string destination, string folder, string root, bool directory)
+    {
+        // On Windows the move itself checks where the open folder really is.
+        if (!OperatingSystem.IsWindows()) ResticEngine.ValidateRestoreTarget(folder);
+        MoveItem(source, destination, root, directory);
+    }
+
     /// <summary>Moves by handle on Windows: never through a folder swapped
     /// for a link after the restore began (U152).</summary>
     private void MoveItem(string source, string destination, string root, bool directory)
@@ -192,12 +197,15 @@ internal sealed class RestoreOutputTransaction
     }
 
     private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path) || new FileInfo(path).LinkTarget is not null;
+    /// <summary>Tells an item another program changed since it was put in place:
+    /// its size and the date of its last change, or where a link leads. Not its
+    /// contents: every restored file was read again in full for it (U438).</summary>
     private static string Fingerprint(string path)
     {
-        var attributes = File.GetAttributes(path);
-        if ((attributes & FileAttributes.ReparsePoint) != 0)
-            return "link:" + ((attributes & FileAttributes.Directory) != 0 ? new DirectoryInfo(path).LinkTarget : new FileInfo(path).LinkTarget);
-        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return "file:" + Convert.ToHexString(SHA256.HashData(input));
+        var file = new FileInfo(path);
+        if ((int)file.Attributes == -1) throw new FileNotFoundException("The restored item is missing.", path);
+        if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
+            return "link:" + ((file.Attributes & FileAttributes.Directory) != 0 ? new DirectoryInfo(path).LinkTarget : file.LinkTarget);
+        return $"file:{file.Length}:{file.LastWriteTimeUtc.Ticks}";
     }
 }

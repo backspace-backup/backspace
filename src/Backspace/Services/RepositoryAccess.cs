@@ -71,10 +71,6 @@ internal sealed class RepositoryAccess : IDisposable
         Backup,
         /// <summary>Cleanup or checks: the destination alone, no total slot.</summary>
         Exclusive,
-        /// <summary>A backup that also cleans up where this process can't
-        /// take turns (an elevated helper runs it): alone on the destination,
-        /// and one total slot.</summary>
-        ExclusiveBackup,
     }
 
     internal static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
@@ -91,9 +87,6 @@ internal sealed class RepositoryAccess : IDisposable
     private readonly int _rank;
     private CrossProcessGate? _intent, _total, _setup, _waiting, _first;
     private bool _exclusive, _shownQueued, _disposed;
-    /// <summary>Cleanup and checks give way to backups waiting here; a backup
-    /// alone on the destination (an elevated helper's) does not.</summary>
-    private bool _yieldsToBackups;
 
     private RepositoryAccess(string gate, string holder, string destination, BackupLimits limits, Action<string> queued, int rank = int.MaxValue)
     {
@@ -144,28 +137,19 @@ internal sealed class RepositoryAccess : IDisposable
     internal static async Task<RepositoryAccess> AcquireAsync(Kind kind, string gate, string holder, string destination,
         BackupLimits limits, Action<string> queued, CancellationToken ct, int rank = int.MaxValue)
     {
-        var access = new RepositoryAccess(gate, holder, destination, limits, queued, rank) { _yieldsToBackups = kind == Kind.Exclusive };
+        var access = new RepositoryAccess(gate, holder, destination, limits, queued, rank);
         try
         {
-            if (kind == Kind.Backup) await access.TakeSharedAsync(ct).ConfigureAwait(false);
+            if (kind == Kind.Exclusive) await access.TakeExclusiveAsync(ct).ConfigureAwait(false);
             else
             {
-                // A backup alone on the destination is still a backup: cleanup
-                // and checks let it go first.
-                if (kind == Kind.ExclusiveBackup)
-                {
-                    // Behind a check that asked first, as any backup (U283).
-                    await access.WaitBehindCheckAsync(ct).ConfigureAwait(false);
-                    access.MarkWaiting();
-                }
-                try { await access.TakeExclusiveAsync(cleanup: kind == Kind.Exclusive, ct).ConfigureAwait(false); }
-                finally { access.UnmarkWaiting(); }
+                await access.TakeSharedAsync(ct).ConfigureAwait(false);
+                await access.TakeTotalAsync(ct).ConfigureAwait(false);
+                // One backup at a time prepares the repository: two engines
+                // creating a new one at once each wrote their own key and left it
+                // unreadable ("config or key ... is damaged", E64, 7 November 2026).
+                await access.TakeSetupAsync(ct).ConfigureAwait(false);
             }
-            if (kind != Kind.Exclusive) await access.TakeTotalAsync(ct).ConfigureAwait(false);
-            // One backup at a time prepares the repository: two engines
-            // creating a new one at once each wrote their own key and left it
-            // unreadable ("config or key ... is damaged", E64, 7 November 2026).
-            if (kind == Kind.Backup) await access.TakeSetupAsync(ct).ConfigureAwait(false);
             access.Arrived();
             access.ClearQueued();
             return access;
@@ -235,8 +219,7 @@ internal sealed class RepositoryAccess : IDisposable
         _total?.Dispose(); _total = null;
         ReleaseSetup();
         ReleaseSlots();
-        _yieldsToBackups = true;
-        await TakeExclusiveAsync(cleanup: true, ct).ConfigureAwait(false);
+        await TakeExclusiveAsync(ct).ConfigureAwait(false);
         ClearQueued();
     }
 
@@ -385,7 +368,7 @@ internal sealed class RepositoryAccess : IDisposable
         return CrossProcessGate.Holders.Read(name) == backup;
     }
 
-    private async Task TakeExclusiveAsync(bool cleanup, CancellationToken ct)
+    private async Task TakeExclusiveAsync(CancellationToken ct)
     {
         // One cleanup or check at a time here.
         if (_intent is null)
@@ -393,14 +376,14 @@ internal sealed class RepositoryAccess : IDisposable
             var intent = new CrossProcessGate(ExclusiveName(_gate), _holder);
             try
             {
-                await WaitAsync(() => TryTake(intent), () => Holders(includeExclusive: true, cleanup), ct).ConfigureAwait(false);
+                await WaitAsync(() => TryTake(intent), () => Holders(includeExclusive: true, cleanup: true), ct).ConfigureAwait(false);
             }
             catch { intent.Dispose(); throw; }
             _intent = intent;
         }
         // Backups that come from now on wait for it (U283): only those
         // already running or waiting here go first, so its turn comes.
-        if (cleanup) MarkCheckFirst();
+        MarkCheckFirst();
         // Every slot at once, or none: holding some while waiting for the
         // rest would hold back the backups that go first (U267).
         await WaitAsync(() =>
@@ -408,8 +391,8 @@ internal sealed class RepositoryAccess : IDisposable
             // A backup probing the mark at that very moment made the one try
             // above fail, and the check then yielded to every backup that
             // came after it (review, 30 November 2026): try again each time.
-            if (cleanup) MarkCheckFirst();
-            if (_yieldsToBackups && WaitingBackup() is not null) return false;
+            MarkCheckFirst();
+            if (WaitingBackup() is not null) return false;
             var taken = new List<(int Slot, CrossProcessGate Gate)>();
             for (var slot = 0; slot < BackupLimits.Maximum; slot++)
             {
@@ -421,21 +404,12 @@ internal sealed class RepositoryAccess : IDisposable
             }
             foreach (var (slot, gate) in taken) _slots[slot] = gate;
             return true;
-        }, () => _yieldsToBackups && WaitingBackup() is { } who
-            ? BackupFirstReason(who, cleanup)
-            : Holders(includeExclusive: false, cleanup), ct).ConfigureAwait(false);
+        }, () => WaitingBackup() is { } who
+            ? BackupFirstReason(who)
+            : Holders(includeExclusive: false, cleanup: true), ct).ConfigureAwait(false);
         _exclusive = true;
         // Every slot is held: no backup can start here anyway.
         UnmarkCheckFirst();
-    }
-
-    /// <summary>A backup arriving after a cleanup or check asked for this
-    /// destination waits for it to hold the destination first (U283).</summary>
-    private async Task WaitBehindCheckAsync(CancellationToken ct)
-    {
-        if (CheckFirst() is null) return;
-        await WaitAsync(() => CheckFirst() is null, () => CheckFirst() is { } check
-            ? $"waiting for {check} to finish first (same destination)" : "", ct).ConfigureAwait(false);
     }
 
     /// <summary>Backups that come from now on wait for this cleanup or check (U283).</summary>
@@ -461,8 +435,8 @@ internal sealed class RepositoryAccess : IDisposable
     }
 
     /// <summary>"waiting for local_d to back up first (same destination)".</summary>
-    internal static string BackupFirstReason(string backup, bool cleanup)
-        => $"waiting for {backup} to back up first (same destination)" + (cleanup ? " before cleanup and checks" : "");
+    internal static string BackupFirstReason(string backup)
+        => $"waiting for {backup} to back up first (same destination) before cleanup and checks";
 
     /// <summary>This backup waits here: noted for cleanup and checks (U267).</summary>
     private void MarkWaiting()

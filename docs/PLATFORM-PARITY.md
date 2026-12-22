@@ -52,7 +52,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 
 | File | Branches | macOS and Linux |
 |---|---|---|
-| `App.axaml.cs` | 13 | The background service's alerts shown by the window (`UnixServiceNotifications`) and the settings its runs save read again as each ends (U332); no WinFsp: the Mac asks before installing FUSE-T, Linux before installing fuse3 (U333) |
+| `App.axaml.cs` | 12 | The background service's alerts shown by the window (`UnixServiceNotifications`) and the settings its runs save read again as each ends (U332); no WinFsp: the Mac asks before installing FUSE-T, Linux before installing fuse3 (U333) |
 | `Program.cs` | 12 | macOS: moved out of App Translocation; update recovery is Windows only; the command line's runs go through the background service on all three (U332), which hosts the snapshot helper beside it (U338) |
 | `Services/AgentCommands.cs` | 1 | `Backspace --restore --path` written in full outside the source is refused on Windows, where a drive's path cannot be one inside the source; on macOS and Linux a leading / still means inside the source, as before (U432) |
 | `Services/AppLogger.cs` | 1 | The terminal is inherited; Windows allocates a console |
@@ -60,7 +60,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/AvastTip.cs` | 2 | Avast's CyberCapture holds up unknown programs on Windows only: no tip on macOS and Linux (U347) |
 | `Services/BackupKeepAwake.cs` | 4 | The computer kept from sleeping by itself during a backup on mains power (U387): `caffeinate -i` on macOS, systemd-logind's idle inhibitor (`systemd-inhibit --what=idle`) on Linux, each ending with Backspace; a Linux without systemd-inhibit holds nothing and the log says so |
 | `Services/BackupLiveProgress.cs` | 1 | Paths are already Unix paths |
-| `Services/BackupOrchestrator.CellLoop.cs` | 3 | Snapshots off need the same confirmation, worded for APFS, btrfs, ZFS and LVM; without administrator access a run reads files as they are and says so, never prompting (U338) |
+| `Services/BackupOrchestrator.CellLoop.cs` | 2 | Snapshots off need the same confirmation, worded for APFS, btrfs, ZFS and LVM; without administrator access a run reads files as they are and says so, never prompting (U338) |
 | `Services/BackgroundServiceActivity.cs` | 6 | The service's activity through its socket (`UnixServiceActivity`), as through the Windows pipe (U332); a revision's files listed by the service the same way on all three (U405) |
 | `Services/BackupScheduler.cs` | 6 | AC power and metered from `UnixConditions`; the schedule looks every minute instead of waiting for Windows' notifications |
 | `Services/BackupVerifier.cs` | 4 | Paths compared with case; a file another program keeps from being read is recognised by its Unix error code (EAGAIN/EWOULDBLOCK) instead of the Windows sharing and lock violations (U363); an entry the backup holds as a device is a real device or pipe there, not a failure (on Windows it is a file named like a device whose contents restic did not save, U368) |
@@ -82,7 +82,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/KillOnExitJobObject.cs` | 2 | No job object; `OwnedProcessRegistry` ends what an earlier run left |
 | `Services/LogStore.cs` | 9 | The service writes the same history folder: read again when it changes (U332); paths and the names of old logs to keep (U390), and the folders sorted by backup ID (U423), compared with case |
 | `Services/MaintenanceCoordinator.cs` | 1 | The service shares this settings folder, so this lock (U332) |
-| `Services/MemoryRelief.cs` | 2 | Unused memory given back once nothing runs (U435): the .NET heap returns its free memory on all three; Windows also gives back the pages the process kept, Linux the C library's free memory (glibc `malloc_trim`); macOS has nothing more to give back |
+| `Services/MemoryRelief.cs` | 2 | Unused memory given back once nothing runs (U435): the .NET heap returns its free memory on all three; Windows also gives back the pages the process kept, Linux the C library's free memory (glibc `malloc_trim`); macOS has nothing more to give back. The log says on each what is in RAM and what is allocated |
 | `Services/MeteredNetworkWatchdog.cs` | 4 | Linux: NetworkManager; macOS: the Network framework (expensive or Low Data Mode, `MacNetworkPath`); looked at every minute |
 | `Services/NotificationService.cs` | 5 | System alert sounds: afplay on macOS, the freedesktop theme on Linux (`UnixSounds`); the window shows as on Windows |
 | `Services/OwnedProcessRegistry.cs` | 2 | The program path from the process itself |
@@ -99,24 +99,25 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/Platform/Unix/UnixBackgroundService.cs` | 4 | systemd service on Linux, launch daemon on macOS (U332), each with its root snapshot helper (U338) |
 | `Services/Platform/Unix/UnixServiceActivity.cs` | 1 | The service's socket: activity, live log, Stop, Run now, the command line (U332) and a revision's files listed for the window (U405) |
 | `Services/EngineErrorClassifier.cs` | 4 | What the system error code restic reports means, and the short reason shown for one that says the destination could not be reached: Windows error codes on Windows, errno elsewhere, whose numbers differ between Linux and macOS (U387). The same verdicts and reasons on each |
-| `Services/PreviousSession.cs` | 2 | A session that ended abruptly, with what each system recorded: Windows' Application log, macOS's crash reports, Linux's systemd-coredump (U343) |
+| `Services/PreviousSession.cs` | 4 | A session that ended abruptly, with what each system recorded: Windows' Application log, macOS's crash reports, Linux's systemd-coredump (U343); whether the computer restarted meanwhile, from each system's own start number (U433) |
 | `Services/Platform/Unix/UnixServiceNotifications.cs` | 1 | The service's alerts, saved for the window to show (U332) |
 | `Services/Platform/Unix/UnixFileSnapshots.cs` | 8 | The snapshot helper: btrfs, ZFS, LVM and blksnap (ext4 and xfs without LVM) on Linux, APFS on macOS (U338) |
 | `Services/Platform/Unix/UnixSessionReader.cs` | 7 | Linux login sessions; the macOS login window (U332) |
 | `Services/Platform/Unix/UnixShellIntegration.cs` | 5 | Finder Quick Action on macOS; GNOME Files, Dolphin, Nemo and Caja entries on Linux (U336); all named in the language shown and renamed when it changes, as on Windows (U410) |
-| `Services/Platform/Unix/UnixSnapshotMountRegistry.cs` | 10 | Served by Backspace through FUSE as WinFsp does on Windows (`FuseMount`): libfuse 3 on Linux, installed after asking when missing; FUSE-T on a Mac, offered on the first Mount. Without it (declined, or a library that won't mount): macOS's WebDAV client, or rclone on Linux (U333) |
+| `Services/Platform/Unix/UnixSnapshotMountRegistry.cs` | 12 | Served by Backspace through FUSE as WinFsp does on Windows (`FuseMount`): libfuse 3 on Linux, installed after asking when missing; FUSE-T on a Mac, offered on the first Mount. Without it (declined, or a library that won't mount): macOS's WebDAV client, or rclone on Linux (U333), with nothing other accounts can use in their arguments: a password on a Mac, rclone's address in its environment on Linux (U438) |
 | `Services/Platform/Unix/UnixSounds.cs` | 2 | afplay on macOS; the freedesktop sound theme on Linux (U337) |
 | `Services/RcloneConfigBuilder.cs` | 2 | The file private to the account |
 | `Services/RecommendedFilters.cs` | 2 | The recommended rules in each system's folders |
 | `Services/ResticEngine.Direct.cs` | 9 | Online-only files counted on macOS (U334); a snapshot from the root helper, passed to restic as `--snapshot-map` (U338); on Windows the background service shares one shadow copy among the backups that start together, as the root helper shares its snapshots on macOS and Linux (U382) |
-| `Services/ResticEngine.cs` | 20 | Paths compared with case (also the items a backup could not read, matched to the source without case on Windows and with it elsewhere, U403); a restore whose only errors are links it could not make names them, saying on Windows that only administrators or Developer Mode can make links, elsewhere only that they could not be made (U407); online-only files skipped on macOS (U334); snapshots go through `--snapshot-map`, not the shadow-copy flags; a "Snapshot off" line when off (U338); names Windows rewrites ("nul", a final dot or space) are read as written on Windows only, elsewhere they are ordinary names (U368); folders are listed and entries named in the \\?\ form on Windows only, the same names elsewhere (U369); files private to the account |
+| `Services/ResticEngine.cs` | 21 | Paths compared with case (also the items a backup could not read, matched to the source without case on Windows and with it elsewhere, U403); a restore whose only errors are links it could not make names them, saying on Windows that only administrators or Developer Mode can make links, elsewhere only that they could not be made (U407); online-only files skipped on macOS (U334); snapshots go through `--snapshot-map`, not the shadow-copy flags; a "Snapshot off" line when off (U338); names Windows rewrites ("nul", a final dot or space) are read as written on Windows only, elsewhere they are ordinary names (U368); folders are listed and entries named in the \\?\ form on Windows only, the same names elsewhere (U369); files private to the account, the list of paths to restore included: created readable by their owner alone on macOS and Linux, in the account's own folder on Windows |
 | `Services/ResticRunner.cs` | 8 | restic is stopped with signals instead of a console break and job object |
 | `Services/ResticUriResolver.cs` | 2 | An external drive is found by its name under `/Volumes`, `/media`, `/run/media` or `/mnt` (`UnixDrives`, U341) |
-| `Services/RestoreOutputTransaction.cs` | 5 | Paths compared with case |
+| `Services/RestoreOutputTransaction.cs` | 6 | Paths compared with case; each folder is checked again for links just before a file is put in it (Windows checks the real place through the open file instead) |
 | `Services/SecretsStore.cs` | 2 | The vault private to the account |
 | `Services/ServiceLocator.cs` | 3 | Snapshot mounts through `UnixSnapshotMountRegistry` (U333); the service's activity from `UnixServiceActivity` (U332) |
 | `Services/ServiceActivity.cs` | 1 | Paths compared with case |
 | `Services/ServiceMeasuredSizes.cs` | 2 | The service saves sizes in these same settings, read as its run ends (U332) |
+| `Services/SessionEnd.cs` | 1 | The computer shuts down or you sign out (U438): the same on all three. Windows and Linux ask programs to close only then; macOS also for Quit in the Dock, so there Avalonia's own answer is read |
 | `Services/SessionTaskControl.cs` | 13 | Quit pauses the sign-in session there too, read by `UnixSessionReader`; asks about the service's runs through its socket (U332) |
 | `Services/SettingsRecovery.cs` | 1 | The search's temporary cloud connection file private to the account (U355) |
 | `Services/ShellIntegrationService.cs` | 16 | Finder Quick Action and Linux file-manager entries (`UnixShellIntegration`, U336); renamed in the language shown as Backspace starts, on every system (U410) |
@@ -132,7 +133,6 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/VaultKeyCache.cs` | 3 | The file key store, private to the account |
 | `Services/VolumeDetector.cs` | 1 | No drive letters; the drive is the mounted folder named after it (U341) |
 | `Services/TreeWalk.cs` | 1 | macOS: a dataless file is listed as online-only, as on Windows (U334); Linux has none |
-| `Services/VssElevationCoordinator.cs` | 2 | The per-run Windows helper; macOS and Linux snapshots come from the root helper instead (U338) |
 | `Services/VssElevationPolicy.cs` | 6 | A run needs the snapshot helper where the disk has snapshots (btrfs, ZFS, LVM, APFS); its warning says files may be saved half-written (U338) |
 | `Services/WebDav/DirectorySnapshotTreeProvider.cs` | 1 | Names compared with case |
 | `Services/WebDav/MountedSnapshotRegistry.cs` | 1 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |

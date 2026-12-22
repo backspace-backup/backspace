@@ -448,28 +448,37 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <summary>Two weeks before an earlier computer's backups stop being kept,
     /// a notification says so, once (U355); the card says it too.</summary>
-    private void RemindEarlierComputers()
+    private async Task RemindEarlierComputersAsync()
     {
         if (ComputerClaim.RestoreOnly) return;
         var now = DateTime.UtcNow;
-        foreach (var backup in ServiceLocator.Config.Current.Backups)
+        foreach (var backup in ServiceLocator.Config.Current.Backups.ToList())
         {
             if (EarlierComputers.Shown(backup, now) is not { } entry || !EarlierComputers.EndsSoon(entry, now) || entry.RemindedUtc is not null) continue;
             var text = EarlierComputers.ReminderText(backup, entry, now);
             var id = backup.Id;
-            ServiceLocator.Config.Update(cfg =>
+            // Being saved: another look at the backups meanwhile doesn't say it twice.
+            if (!_reminding.Add(id)) continue;
+            try
             {
-                if (cfg.Backups.FirstOrDefault(b => b.Id == id) is { } b)
-                    foreach (var e in EarlierComputers.Kept(b, now)) e.RemindedUtc = now;
-            });
+                await ServiceLocator.Config.UpdateAsync(cfg =>
+                {
+                    if (cfg.Backups.FirstOrDefault(b => b.Id == id) is { } b)
+                        foreach (var e in EarlierComputers.Kept(b, now)) e.RemindedUtc = now;
+                });
+            }
+            catch (Exception ex) { _log.Warning(ex, "Could not save that {Backup}'s reminder was shown", backup.Name); continue; }
+            finally { _reminding.Remove(id); }
             try { _ = ServiceLocator.Notifier.NotifyAsync(Tr.Format("Code_Backups_SLastBackupIsKept", backup.Name, entry.Computer, EarlierComputers.Date(entry.KeepUntilUtc)), text, NotificationSeverity.Warning); }
             catch (Exception ex) { _log.Debug(ex, "Could not show the reminder about {Computer}'s backups", entry.Computer); }
         }
     }
 
+    private readonly HashSet<string> _reminding = new();
+
     public void Refresh()
     {
-        RemindEarlierComputers();
+        _ = RemindEarlierComputersAsync();
         var cfg = ServiceLocator.Config.Current;
         var desired = BackupOrder.Of(cfg);
         var existing = Cards.ToDictionary(c => c.Id);
@@ -612,7 +621,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             // canonical config entry to read). For Advanced mode, this
             // is the first time the backup hits config. FindIndex+
             // replace handles both with one path.
-            ServiceLocator.Config.SaveBackupEdit(result);
+            await ServiceLocator.Config.SaveBackupEditAsync(result);
             // With access already on, approve before registering the
             // schedule, so it isn't reported as waiting for approval (U043).
             await ApproveChangesInFlowAsync();
@@ -660,7 +669,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     {
         if (card is null || await RefusedOnThisComputerAsync()) return;
         var moved = false;
-        ServiceLocator.Config.Update(cfg => moved = BackupOrder.Move(cfg, card.Id, delta));
+        await ServiceLocator.Config.UpdateAsync(cfg => moved = BackupOrder.Move(cfg, card.Id, delta));
         if (!moved) return;
         _log.Information("Backup moved {Direction}: {Name}", delta < 0 ? "up" : "down", card.Name);
         Refresh();
@@ -679,7 +688,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     private async Task KeepEarlierComputerLonger(BackupCardViewModel card)
     {
         if (card is null || await RefusedOnThisComputerAsync()) return;
-        ServiceLocator.Config.Update(cfg =>
+        await ServiceLocator.Config.UpdateAsync(cfg =>
         {
             if (cfg.Backups.FirstOrDefault(b => b.Id == card.Id) is { } backup) EarlierComputers.KeepLonger(backup, DateTime.UtcNow);
         });
@@ -700,7 +709,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 EarlierComputers.StopKeepingText(backup, entry, DateTime.UtcNow),
                 confirmLabel: Tr.Get("Code_Backups_StopKeepingIt"), cancelLabel: Tr.Get("Code_Backups_KeepIt"))))
             return;
-        ServiceLocator.Config.Update(cfg =>
+        await ServiceLocator.Config.UpdateAsync(cfg =>
         {
             if (cfg.Backups.FirstOrDefault(b => b.Id == card.Id) is { } b) EarlierComputers.StopKeeping(b, DateTime.UtcNow);
         });
@@ -744,7 +753,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         }
         if (result is not null)
         {
-            ServiceLocator.Config.SaveBackupEdit(result);
+            await ServiceLocator.Config.SaveBackupEditAsync(result);
             await ApproveChangesInFlowAsync();
             ApplyScheduleIfPossible(result);
             _log.Information("Backup edited: name={Name}", result.Name);
@@ -1424,7 +1433,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         if (setupNotice is not null && dlg.DataContext is DestinationEditorViewModel editor) editor.SetupNotice = setupNotice;
         var saved = await dlg.ShowDialog<Destination?>(owner);
         if (saved is null) return;
-        ServiceLocator.Config.Update(cfg =>
+        await ServiceLocator.Config.UpdateAsync(cfg =>
         {
             var idx = cfg.Destinations.FindIndex(x => x.Id == saved.Id);
             if (idx >= 0) cfg.Destinations[idx] = saved;

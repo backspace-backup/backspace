@@ -190,14 +190,15 @@ while nobody is signed in. Sleep, waking, hibernation and locking or
 unlocking the screen don't bring it back, and don't start anything you would
 see in Task Manager. Scheduled backups don't run while Backspace is quit.
 
-When a backup's scheduled time passes by more than an hour without a run (the
-computer was off or asleep, or Backspace was quit), its tile turns orange and
-its hover names the run that did not happen. A failed run is red straight away.
-A skipped run (the drive not plugged in, no network, on battery) stays quiet
-for the backup's grace period (**Edit → Schedule**, 7 days unless you change
-it, counted from its last backup or from **Reset**): the tile keeps showing the
-last backup in green, its hover says what was skipped and until when it stays
-quiet, and neither a notification, the banner nor the tray warns. A check
+A failed run is red straight away. A skipped run (the drive not plugged in, no
+network, on battery), or one that never happened because the computer was off
+or asleep or Backspace was quit, stays quiet for the backup's grace period
+(**Edit → Schedule**, 7 days unless you change it, counted from its last backup,
+or for a skipped run from **Reset**): the tile keeps showing the last backup in
+green, its hover says what was skipped or missed and until when it stays quiet,
+and neither a notification, the banner nor the tray warns. A scheduled time
+that Backspace passes over because the backup ran shortly before it (less than
+half its period: 12 hours for a daily backup) was not missed. A check
 falling due meanwhile is not flagged either, nor one that waits for the drive
 while every check has passed (its hover says it waits). A check that could not
 reach its destination at all (no network, a name that did not resolve) found

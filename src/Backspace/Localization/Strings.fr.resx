@@ -2205,12 +2205,6 @@
   <data name="Code_BackupEditor_ThingsNeedAttention" xml:space="preserve">
     <value>{0} points demandent votre attention :  {1}</value>
   </data>
-  <data name="Code_BackupEditor_CouldntFullyCheckTheDestination" xml:space="preserve">
-    <value>Impossible de vérifier entièrement la ou les destinations pour des sauvegardes existantes avant l’enregistrement. Si une sauvegarde du même nom y existe déjà, la nouvelle chaîne peut partager ses instantanés. {0}</value>
-  </data>
-  <data name="Code_BackupEditor_ABackupWithThisName" xml:space="preserve">
-    <value>{0}Une sauvegarde de ce nom (ou commençant par «{1}») existe déjà sur la ou les destinations : {2}. Si c’est une autre machine pointant vers le même stockage, cette sauvegarde partagera sa chaîne d’instantanés (les données fusionnent). Choisissez un autre nom ci-dessus pour une chaîne séparée.</value>
-  </data>
   <data name="Code_BackupEditor_Except" xml:space="preserve">
     <value>Sauf {0}</value>
   </data>
@@ -2447,12 +2441,6 @@
   </data>
   <data name="Code_BackupEditor_NothingWasSavedYourSaved" xml:space="preserve">
     <value>Rien n’a été enregistré : vos mots de passe enregistrés sont verrouillés. Enregistrez à nouveau pour saisir le mot de passe.</value>
-  </data>
-  <data name="Code_BackupEditor_CheckingDestinationsForExistingBackups" xml:space="preserve">
-    <value>Recherche de sauvegardes existantes sur les destinations…</value>
-  </data>
-  <data name="Code_BackupEditor_Timeout" xml:space="preserve">
-    <value>«{0}» : délai dépassé</value>
   </data>
   <data name="Code_BackupEditor_EstimatingSize" xml:space="preserve">
     <value>Estimation de la taille…</value>
@@ -8202,6 +8190,9 @@
   <data name="Shown_WindowsBackgroundBackupSetup_WithoutAdministratorAccessBackupsCant" xml:space="preserve">
     <value>Sans accès administrateur, les sauvegardes ne peuvent pas inclure les fichiers ouverts par d’autres apps. Elles s’exécutent selon la planification uniquement quand vous êtes connecté.</value>
   </data>
+  <data name="Shown_WindowsBackgroundBackupSetup_SetUpFromAnotherAccount" xml:space="preserve">
+    <value>Configuré depuis le compte Windows {0} : son service d’arrière-plan exécute ces sauvegardes, même quand personne n’est connecté. Seul ce compte peut le désactiver.</value>
+  </data>
   <data name="Shown_WindowsBackgroundBackupSetup_BackgroundBackupSetupIsAlready" xml:space="preserve">
     <value>La configuration de la sauvegarde en arrière-plan est déjà en cours.</value>
   </data>
@@ -9047,15 +9038,6 @@
   </data>
   <data name="Shown_VolumeDetector_DoesNotExistOnThis" xml:space="preserve">
     <value>{0} n’existe pas sur ce système</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_SkippedTheWindowsApprovalPrompt" xml:space="preserve">
-    <value>Ignoré : la demande d’approbation Windows a été refusée.</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_WindowsAdministratorPermissionIsRequired" xml:space="preserve">
-    <value>L’autorisation administrateur Windows est nécessaire pour une sauvegarde avec instantané.</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_SnapshotBackupExceededTheH" xml:space="preserve">
-    <value>La sauvegarde avec instantané a dépassé la limite de {0:F1} h. Un arrêt a été demandé.</value>
   </data>
   <data name="Shown_VssElevationPolicy_FilesThatOtherAppsHad" xml:space="preserve">
     <value>Des fichiers ouverts par d’autres apps ont peut-être été ignorés, car Backspace n’a pas l’accès administrateur. Pour les inclure, cliquez sur le badge orange en bas de la barre latérale et choisissez Autoriser l’accès administrateur.</value>

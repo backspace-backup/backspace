@@ -24,7 +24,7 @@ namespace Backspace.Services.WinFsp;
 /// way to get a non-empty <c>Location</c> is to load the assembly
 /// from an actual on-disk file. We embed the DLL inside
 /// Backspace.exe (so the dist stays a single portable exe), then
-/// at startup we extract it to
+/// at the first mount we extract it to
 /// <c>%LOCALAPPDATA%\Backspace\winfsp\&lt;16 hex of its SHA-256&gt;\winfsp-msil.dll</c>
 /// (beside the engines: made again from Backspace.exe whenever missing, so
 /// not in the portable folder, U390) and
@@ -37,16 +37,15 @@ namespace Backspace.Services.WinFsp;
 /// absolute path so the cctor's own <c>LoadLibrary</c> finds it.</para>
 ///
 /// <para>The WinFSP MSI installer (<c>winfsp.msi</c>) is also
-/// embedded and extracted; the MountedSnapshotRegistry passes the
-/// extracted path to <c>msiexec /i</c> on first-Mount-on-clean-
-/// machine.</para>
+/// embedded; <see cref="WinFspInstaller"/> extracts it when the first
+/// mount on a clean machine installs it.</para>
 ///
-/// <para><b>Call <see cref="EnsureRegistered"/> exactly once at
-/// startup, BEFORE any code references a <c>Fsp.*</c> type.</b>
-/// Wired into <c>Program.Main</c> and
-/// <c>App.OnFrameworkInitializationCompleted</c>; also re-called
-/// from <c>MountedSnapshotRegistry.MountForAsync</c> as a post-
-/// install retry after a clean-machine WinFSP install.</para>
+/// <para><b>Call <see cref="EnsureRegistered"/> BEFORE any code
+/// references a <c>Fsp.*</c> type.</b> Mounting does, after the
+/// runtime is installed. Every start did too until U438: it unpacked
+/// and compared these files and loaded the runtime, in the window and
+/// in each process of the background service, for a drive most people
+/// never mount.</para>
 /// </summary>
 [SupportedOSPlatform("windows")]
 public static class WinFspNativeLoader
@@ -94,6 +93,8 @@ public static class WinFspNativeLoader
     /// <summary>Copies extracted before (U390): Backspace.config\winfsp, where
     /// versions up to 1.9.0 put them, and other versions' folders here. One
     /// still in use by another Backspace stays; it goes at a later start.</summary>
+    internal static void RemoveOtherCopies() => RemoveOtherCopies(AppPaths.ConfigRoot, MachineFolder, Path.GetFileName(ExtractRoot));
+
     internal static void RemoveOtherCopies(string configRoot, string machineFolder, string current)
     {
         var old = Path.Combine(configRoot, "winfsp");
@@ -155,14 +156,7 @@ public static class WinFspNativeLoader
             var asm = loadFromMethod!.Invoke(null, new object[] { msilPath }) as Assembly;
             SentinelWrite($"Assembly.LoadFrom({msilPath}) OK: Location={asm?.Location}");
 
-            // Step 2: extract the bundled WinFSP MSI installer (used
-            // by WinFspInstaller on first-Mount-on-clean-machine).
-            // Best-effort — the install flow surfaces "missing
-            // bundle" cleanly if the resource is absent.
-            try { ExtractEmbeddedResource("winfsp.msi", Path.Combine(ExtractRoot, "winfsp.msi")); }
-            catch (Exception msiEx) { SentinelWrite($"MSI extract WARN: {msiEx.GetType().Name}: {msiEx.Message}"); }
-
-            // Step 3: pre-load the native runtime DLL by absolute
+            // Step 2: pre-load the native runtime DLL by absolute
             // path so WinFsp.Net's own LoadLibrary call inside the
             // cctor finds it. We source it from the WinFSP install
             // dir; if the runtime isn't installed yet, we skip this
@@ -205,7 +199,7 @@ public static class WinFspNativeLoader
                 return false;
             }
 
-            // Step 4: verify the cctor passes by forcing it via
+            // Step 3: verify the cctor passes by forcing it via
             // reflection. If something is wrong, we get the
             // diagnostic NOW (sentinel + app log) instead of at
             // first Mount click in production.
@@ -232,8 +226,7 @@ public static class WinFspNativeLoader
                 return false;
             }
 
-            _log.Information("WinFSP assets extracted to {ExtractRoot}", ExtractRoot);
-            RemoveOtherCopies(AppPaths.ConfigRoot, MachineFolder, Path.GetFileName(ExtractRoot));
+            _log.Information("WinFSP is ready, its wrapper in {ExtractRoot}", ExtractRoot);
             return true;
         }
         catch (Exception ex)
@@ -260,16 +253,5 @@ public static class WinFspNativeLoader
         SentinelWrite($"{(written ? "extracted" : "already current")}: {targetPath} ({stream.Length} bytes)");
     }
 
-    /// <summary>Append a line to %TEMP%\Backspace-winfsp-loader.log.
-    /// Best-effort; throws nothing. Diagnostic tracing for the
-    /// pre-AppLogger startup window.</summary>
-    private static void SentinelWrite(string line)
-    {
-        try
-        {
-            var path = Path.Combine(Path.GetTempPath(), "Backspace-winfsp-loader.log");
-            File.AppendAllText(path, $"{DateTime.UtcNow:HH:mm:ss.fff} [{Environment.ProcessId}] {line}{Environment.NewLine}");
-        }
-        catch { /* never let diagnostics break startup */ }
-    }
+    private static void SentinelWrite(string line) => _log.Debug("WinFsp loader: {Line}", line);
 }

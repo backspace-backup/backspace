@@ -103,7 +103,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             var result = await dlg.ShowDialog<Destination?>(owner);
             if (result is not null)
             {
-                ServiceLocator.Config.Update(cfg => cfg.Destinations.Add(result));
+                await ServiceLocator.Config.UpdateAsync(cfg => cfg.Destinations.Add(result));
                 _log.Information("Destination created: name={Name} kind={Kind} encrypted={Enc}",
                     result.Name, result.Kind, result.Encrypted);
             }
@@ -155,7 +155,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             var result = await dlg.ShowDialog<Destination?>(owner);
             if (result is not null)
             {
-                ServiceLocator.Config.Update(cfg =>
+                await ServiceLocator.Config.UpdateAsync(cfg =>
                 {
                     var idx = cfg.Destinations.FindIndex(x => x.Id == result.Id);
                     if (idx >= 0) cfg.Destinations[idx] = result;
@@ -323,7 +323,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
                     {
                         // Update ownership before releasing the exclusive lease:
                         // a queued backup must not recreate the just-erased data.
-                        DetachDestination();
+                        await DetachDestination();
                     }
                 });
         }
@@ -350,14 +350,15 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         // reason. The user explicitly asked: "invalidate the status
         // of the backup writing to this destination so it becomes
         // like when it was never run."
-        if (!detached) DetachDestination();
+        if (!detached) await DetachDestination();
 
-        void DetachDestination()
+        async Task DetachDestination()
         {
             var affected = usedBy.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            ServiceLocator.Config.Update(cfg =>
+            var removed = row.Id;
+            await ServiceLocator.Config.UpdateAsync(cfg =>
             {
-                cfg.Destinations.RemoveAll(x => x.Id == row.Id);
+                cfg.Destinations.RemoveAll(x => x.Id == removed);
                 foreach (var b in cfg.Backups)
                 {
                     b.Targets.RemoveAll(t => t.DestinationId == dest.Id);
@@ -374,6 +375,13 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
                 }
             });
             detached = true;
+            await Task.Run(() =>
+            {
+                var left = ServiceLocator.Config.Current.Destinations;
+                try { ServiceLocator.Secrets.ForgetSignIn(dest, left); }
+                catch (Exception ex) { _log.Warning(ex, "The removed destination's sign-in is still among the saved passwords: name={Name}", dest.Name); }
+                RcloneConfigBuilder.ForgetUnused(left, dest);
+            });
         }
         // Drop the per-destination wipe gate. Without this, a long-running
         // app accumulates a SemaphoreSlim per ever-deleted destination —
@@ -463,18 +471,9 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             {
                 using var maintenance = await ServiceLocator.Maintenance.AcquireAsync(
                     Tr.Format("Code_Destinations_Pruning", dest.Name), progress, cancelGracePeriod: null, ct);
-                Action<string> handler = line =>
-                {
-                    if (StorageCleaner.TryFormatPruneProgressLineForUi(line) is { } msg) progress.Report(msg);
-                };
-                ServiceLocator.Engine.LineWritten += handler;
-                try
-                {
-                    // The stored backups, read again: one removed meanwhile is skipped.
-                    failures.AddRange(await PruneEveryBackupAsync(dest, BackupsOn(dest, ServiceLocator.Config.Current.Backups),
-                        ServiceLocator.Engine, progress, ct, olderThan));
-                }
-                finally { ServiceLocator.Engine.LineWritten -= handler; }
+                // The stored backups, read again: one removed meanwhile is skipped.
+                failures.AddRange(await PruneEveryBackupAsync(dest, BackupsOn(dest, ServiceLocator.Config.Current.Backups),
+                    ServiceLocator.Engine, progress, ct, olderThan));
             });
         }
         catch (Exception ex)
@@ -493,12 +492,14 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         => backups.Where(b => b.Targets.Any(t => t.DestinationId == dest.Id)).ToList();
 
     /// <summary>Keeps only the latest revision of each source of every backup
-    /// on <paramref name="dest"/>. One that fails does not stop the others:
-    /// returns what failed, one line per backup.</summary>
+    /// on <paramref name="dest"/>, then frees their space once for all of them.
+    /// One that fails does not stop the others: returns what failed, one line
+    /// per backup.</summary>
     internal static async Task<List<string>> PruneEveryBackupAsync(Destination dest, IReadOnlyList<Backup> backups,
         IBackupEngine engine, IProgress<string> progress, System.Threading.CancellationToken ct, DateTime? olderThanUtc = null)
     {
         var failures = new List<string>();
+        var repositories = new Dictionary<string, (Backup Backup, bool Removed)>(StringComparer.Ordinal);
         for (var i = 0; i < backups.Count; i++)
         {
             var backup = backups[i];
@@ -506,18 +507,26 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             foreach (var target in backup.Targets.Where(t => t.DestinationId == dest.Id))
             foreach (var source in backup.SourcePaths)
             {
+                repositories.TryAdd(target.StorageName, (backup, false));
                 ct.ThrowIfCancellationRequested();
                 try
                 {
                     var result = await engine.PruneToLatestAsync(backup, source, dest, target.StorageName, ct, olderThanUtc);
                     if (result.Status != BackupRunStatus.Success)
                         failures.Add($"«{backup.Name}»: {result.Summary ?? Tr.Get("Code_BackupEditor_CouldNotFinishFreeingSpace")}");
+                    if (result.SnapshotsRemoved > 0) repositories[target.StorageName] = (backup, true);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     failures.Add($"«{backup.Name}»: {ex.Message}");
                 }
             }
+        }
+        foreach (var (storage, (backup, removed)) in repositories)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { await StorageCleaner.FreeSpaceAsync(engine, backup, dest, storage, removed, ct, progress); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { failures.Add($"«{backup.Name}»: {ex.Message}"); }
         }
         return failures;
     }

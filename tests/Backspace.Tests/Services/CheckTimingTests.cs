@@ -199,7 +199,7 @@ public sealed class CheckTimingTests : IDisposable
     }
 
     /// <summary>U416 (owner, 18 December 2026: "isn't this the exact same kind
-    /// of issue [as U414] ... with the same logic?"): a second computer's check after her
+    /// of issue [as U414] ... with the same logic?"): Sam's check after her
     /// backup could not reach Google Drive while her laptop's Wi-Fi was down.
     /// Like a waiting cleanup, it runs again after a network change or a day
     /// later, not only after the next backup; never in a loop.</summary>

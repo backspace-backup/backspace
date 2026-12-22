@@ -6,6 +6,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Backspace.Localization;
 using Backspace.Models;
 using Backspace.Services.Platform;
 using Serilog;
@@ -401,7 +402,7 @@ public sealed class NotificationService
         Button? openButton = null;
         if (onClick is not null)
         {
-            openButton = new Button { Content = "Open run details", Margin = new Thickness(0, 8, 0, 0) };
+            openButton = new Button { Content = Tr.Get("Shown_NotificationService_OpenRunDetails"), Margin = new Thickness(0, 8, 0, 0) };
             openButton.Classes.Add("primary");
             openButton.Click += (_, args) =>
             {

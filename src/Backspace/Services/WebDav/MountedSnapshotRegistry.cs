@@ -225,9 +225,10 @@ public sealed class MountedSnapshotRegistry : ISnapshotMountRegistry
             _log.Information("WinFSP runtime installed on first Mount click");
         }
 
-        // The WinFsp.Net wrapper's static ctor needs winfsp-x64.dll on the
-        // DLL search path; its installer doesn't add itself to PATH.
-        if (!WinFspNativeLoader.EnsureRegistered())
+        // Before anything touches an Fsp.* type: the WinFsp.Net wrapper's
+        // static ctor needs winfsp-x64.dll on the DLL search path, and its
+        // installer doesn't add itself to PATH. Here, not at every start (U438).
+        if (!await Task.Run(WinFspNativeLoader.EnsureRegistered, ct).ConfigureAwait(false))
         {
             _log.Warning("Mount of {Backup}: WinFsp is installed but its runtime could not be loaded", backup.Name);
             return MountResult.Failed(

@@ -156,8 +156,8 @@ public sealed class E65_MountSpeedAndSafety : BackupE2EBase
             var prune = await fixture.Engine.RunPruneOnlyAsync(backup, source, destination, "default", ct);
             Assert.Equal(BackupRunStatus.Skipped, prune.Status);
             Assert.StartsWith("Cleanup waits: a snapshot of this backup is mounted as a drive.", prune.Summary);
-            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Engine.PruneSnapshotIdAsync(
-                backup, source, destination, "default", revisions[^1].SnapshotId!, ct));
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Engine.RemoveSnapshotsAsync(
+                backup, source, destination, "default", [revisions[^1].SnapshotId!], ct));
             Assert.StartsWith("Removing a snapshot has to wait: a snapshot of this backup is mounted as a drive.", refused.Message);
             var stillThere = await ServiceLocator.Revisions.ListRevisionsAsync(backup, source, destination, "default", ct);
             Assert.Equal(2, stillThere.Count);

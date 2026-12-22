@@ -174,6 +174,11 @@ command. Its schedule state, run status, worker logs and history are in
 `Backspace.config\service`, an ordinary folder; its engine working files and
 its copy of the vault key are in the owner's `%LOCALAPPDATA%\Backspace`
 (U153). The service's security descriptor lets the owner query, start and stop it.
+A copy opened from another Windows account finds the service set up from the
+first one (`SystemService.ForCopyOfAnotherAccount`): it says so, asks for no
+approval and runs no schedule of its own beside it (U434). Whether a service
+runs this copy is decided by the real folder, so the same copy reached through
+a junction, a short 8.3 name or a `subst` letter counts as the same.
 
 `SystemBackupService` reads the owner's `config.json` as saved, when it
 changes (a folder watch) and before each run (`SystemServiceRuns`): there is no approval record and no
@@ -360,8 +365,8 @@ them, Run now opens the destination when they are missing
 (`DestinationReadiness` with `serviceRuns`), and Settings → Administrator
 access names such shares (`NetworkSharePath.ServiceSignInNotice`).
 External drives run in the service; an unplugged drive is
-left out of the run. `VssElevationPolicy.PromptAllowed` is off, so no run asks
-Windows for approval: a run that cannot use VSS backs up without it and
+left out of the run. No run asks
+Windows for approval (`VssElevationPolicy`): a run that cannot use VSS backs up without it and
 records a warning naming the fix.
 
 Disabling snapshots requires an explicit acknowledgement in the advanced
@@ -638,6 +643,16 @@ service's new files off its thread (`CheckForChanges`). A thread holding a
 `StateFileLock` reads directly, so its own writes are seen at once.
 Setting `BACKSPACE_UI_IO_PROBE` to a file records every state file the
 window's thread still opens, with its call stack (`UiThreadFileAccess`).
+Settings saves follow the same rule since U438: the window asks for the change
+and a worker thread reads, changes and writes the file, one save after the
+other in the order asked (`ConfigStore.UpdateAsync`, `SaveBackupEditAsync`).
+The change it passes must not touch anything the window shows; what must not
+happen before the file is written awaits it, and quitting waits for the saves
+under way (`WhenSaved`). On the owner's busy laptop such saves had held the
+window for 13 to 15 seconds.
+A history not read yet, or that can't be read, is never shown as a backup
+that never ran (U433): the card says it is being read, or that it can't be
+and is tried again. "Never run" needs a history that was read and is empty.
 `RunHistoryFile` flushes new history before giving it a recoverable pending
 name. An interrupted serialization is therefore never read as a complete
 result. If Windows refuses publication, the pending list and any previous
@@ -702,9 +717,10 @@ run without a registry session for their batches, so they never show it.
 `RestoreOutputTransaction` keeps replaced originals until all selected sources
 finish. Cancellation rolls back those publications, including earlier sources;
 their registry sessions do not report completion before that finalization.
-Rollback checks file contents before removing output. A concurrent user edit
-is preserved alongside recovery copies and reported as an error. Each original
-move has a flushed path map under `.backspace-undo-*`; a crash can leave that
+Rollback checks each file's size and date before removing output (not its
+contents, which were read again in full for it until U438). A concurrent user edit
+is preserved alongside recovery copies and reported as an error. Each move of an
+original has a flushed path map under `.backspace-undo-*`; a crash can leave that
 folder for manual recovery. This is not automatic crash recovery. The
 path map is checked to be the real file before anything is written to it
 (U152). Backup folders and the `.backspace-undo-*` folder are not held open
@@ -902,7 +918,7 @@ credentials travel in `vault.bin`, encrypted with the person's password
 `%LOCALAPPDATA%\Backspace`: `bin` (the engines, checked against the
 fingerprints built into Backspace.exe and fetched again when missing),
 `winfsp\<16 hex>` (the WinFsp installer and library extracted from
-Backspace.exe, one folder per content so two copies of different versions
+Backspace.exe by the first Mount since U438, at every start before it, one folder per content so two copies of different versions
 each load their own; versions up to 1.9.0 extracted them into
 Backspace.config\winfsp, removed at the next start, U390),
 `locks` (operation locks shared with
@@ -928,7 +944,7 @@ service (administrator access), the sign-in start entry, and the WinFsp driver.
 The missing-executable helper, its last-executable-path record and warning
 flag also live inside Backspace.config. The extracted WinFsp managed wrapper
 and bundled MSI live in this computer's folder (`winfsp\<16 hex>`, above).
-Missing or stale embedded dependencies are recreated; equal file length alone is not accepted
+Missing or stale embedded dependencies are recreated when a snapshot is mounted; equal file length alone is not accepted
 as proof that a cached file is current. These paths are
 per portable copy; opening one copy cannot consume another copy's warning.
 If the entire portable folder moves, its sign-in start entry points at the
@@ -1100,7 +1116,7 @@ only those files has no vault, and the first save asks for a password.
    forever (U283): a cleanup or check takes the
    destination's `#check-first` gate as soon as it holds the destination's
    intent gate. Backups running or already waiting go first; a backup that
-   arrives after it (an elevated helper's part too) waits for the gate without
+   arrives after it waits for the gate without
    taking a waiting gate, so the check doesn't yield to it, whatever "per
    destination" allows (`RepositoryAccess.CheckFirst`). Only finitely many go
    first, so the check always gets its turn; it lets the gate go once it holds
@@ -1168,7 +1184,12 @@ only those files has no vault, and the first save asks for a password.
    doesn't have to remember a per-action keyword. No "are you sure"
    button. Removing a backup (`BackupRemoval`, 29 October 2026, U029) also
    erases its snapshots at every destination through `StorageCleaner`, which
-   never touches other backups' snapshots. Each destination is first queued
+   never touches other backups' snapshots. Snapshots removed together, by an
+   erase, a prune to the latest or the snapshot picker, are forgotten in one
+   go and the space is freed once at the end (`RemoveSnapshotsAsync`,
+   `StorageCleaner.FreeSpaceAsync`, U438). `snapshotsRemovedUtc` in
+   `maintenance.json` remembers that space is still to be freed if this is cut
+   short, so the next cleanup does it even when it isn't due. Each destination is first queued
    in `Backspace.config/pending-removals.json` (outside `config.json`, so the
    service's approval digest is unaffected); a successful erase clears its
    entry. Unreachable destinations stay queued and are retried every two
@@ -1303,13 +1324,27 @@ only those files has no vault, and the first save asks for a password.
    (`MainWindow.HasWindowRunningOperation`), its `MainWindowViewModel` goes
    too and `MemoryRelief` compacts the heap and gives the unused memory back
    (U435), again after each piece of work that ends while the window is not
-   shown. The next window starts afresh, as after a start at sign-in. On macOS
+   shown. What stays is what the tray needs: until U438 that included about
+   190 MB of matching tables for a few hundred exclusion rules, which
+   `ResticGlob` no longer builds. The log line of `MemoryRelief` says how much
+   the process holds (allocated) beside what is in RAM, which is low right
+   after and grows again as pages are used. The next window starts afresh, as after a start at sign-in. On macOS
    and Linux the service runs work in its own process and gives memory back a
    minute after it ends; Windows' service starts a process for each run.
    The tray app's scheduled runs, like `--run`, are admitted through the same
    record and cancelled when Quit changes its generation. A start at sign-in
    exits when the current session is paused. A failed pause write keeps the GUI
    open with an explanation.
+   When the computer shuts down or restarts, or the person signs out, Backspace
+   closes at once and asks nothing (`SessionEnd`, U438): work in its window is
+   recorded as interrupted and resumes at the next start, and the service isn't
+   told to stop, since the system ends it. Before, it treated this as Quit, and
+   Windows reported Backspace as preventing the restart.
+   A window that ends without closing normally is named in the Windows
+   service's log with its exit code (`WindowExitWatch`, U433): the service
+   follows the process whose request it holds open, as only a process already
+   watching can read that code. The next start says what the system itself
+   recorded (`PreviousSession`), or that the computer restarted meanwhile.
    With the background service, Quit stops it (`SystemServiceLifetime`, see
    Windows snapshot protection); the desktop's own pause record covers the
    tray app's runs. Where Backspace lives, and who may change its files, is the
@@ -1736,7 +1771,7 @@ and go away with a process that ends.
 |---|---|---|
 | Cleanup after a backup (`forget --prune`, prune) | Skipped: "Cleanup waits: …"; the backup still succeeds | `BackupPruneCheckAsync` |
 | Stand-alone cleanup | Skipped with the same reason | `RunPruneOnlyAsync` |
-| Removing a snapshot, prune for removal/erase | Refused: "… has to wait: …" | `PruneSnapshotIdAsync`, `PruneExhaustiveAsync` |
+| Removing a snapshot, prune for removal/erase | Refused: "… has to wait: …" | `RemoveSnapshotsAsync`, `PruneExhaustiveAsync` |
 | Password change | Refused | `ChangeStoragePasswordAsync` |
 | Any exclusive maintenance (delete, erase, moves) | Refused while any snapshot is mounted | `MaintenanceCoordinator.AcquireAsync` |
 | Backup into the same destination | Allowed: it only adds a snapshot | — |

@@ -43,8 +43,8 @@ public sealed class S130_AutomaticUpdates : ScenarioBase
         var windowClosed = false;
         var restarts = 0;
         using var http = new HttpClient(new WindowsUpdateTests.ReplyHandler(WindowsUpdateTests.ReleaseJson()));
-        using var updates = new WindowsUpdateViewModel(http, prepare => { restarts++; prepare(); return true; }, true);
-        updates.RunningWork = () => running;
+        using var updates = new WindowsUpdateViewModel(http, prepare => { restarts++; prepare(); return Task.FromResult(true); }, true);
+        updates.RunningWork = () => Task.FromResult<System.Collections.Generic.IReadOnlyList<string>>(running.ToArray());
         updates.Mounted = () => mounted;
         updates.WindowClosed = () => windowClosed;
         updates.AskWhenBusy = (_, _) => throw new InvalidOperationException("An automatic update never asks.");
@@ -92,11 +92,12 @@ public sealed class S130_AutomaticUpdates : ScenarioBase
             window.Close();
 
             // Turned off: an automatic check only tells.
-            using var manualOnly = new WindowsUpdateViewModel(http, _ => { restarts++; return true; }, true);
+            using var manualOnly = new WindowsUpdateViewModel(http, _ => { restarts++; return Task.FromResult(true); }, true);
             manualOnly.InstallAutomatically = false;
+            await TestHelpers.SettingsSaves.DoneAsync();
             Assert.False(ServiceLocator.Config.Current.Preferences.InstallUpdatesAutomatically);
             manualOnly.UsePrepared(new WindowsUpdatePackage.Plan { Version = "99.0.0" });
-            manualOnly.RunningWork = () => [];
+            manualOnly.RunningWork = () => Task.FromResult<System.Collections.Generic.IReadOnlyList<string>>([]);
             manualOnly.WindowClosed = () => true;
             await manualOnly.CheckAsync(manual: false);
             await ctx.Driver.PumpAsync(500);

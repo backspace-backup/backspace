@@ -154,8 +154,8 @@ public sealed class E05_EasyModeWizard : BackupE2EBase
         // A first backup's checks run right after it, in its own turn
         // (U283): the run is not over until they have.
         var checksDeadline = DateTime.UtcNow.AddSeconds(120);
-        while (Backspace.Views.MainWindow.HasAnyRunningOperation() && DateTime.UtcNow < checksDeadline)
+        while (await Backspace.Views.MainWindow.HasAnyRunningOperationAsync() && DateTime.UtcNow < checksDeadline)
             await ctx.Driver.PumpAsync(200);
-        Assert.False(Backspace.Views.MainWindow.HasAnyRunningOperation(), "The first backup's checks did not finish within two minutes.");
+        Assert.False(await Backspace.Views.MainWindow.HasAnyRunningOperationAsync(), "The first backup's checks did not finish within two minutes.");
     }
 }

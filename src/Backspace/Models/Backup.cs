@@ -196,9 +196,8 @@ public sealed class Backup : IJsonOnDeserialized
     /// <summary>Volume Shadow Copy — defaults on so backups of system
     /// drives capture open files (Outlook PSTs, locked databases,
     /// running browser profiles). Windows-only; the flag is harmless
-    /// on Unix where restic ignores it. Auto-elevation through
-    /// <see cref="Services.VssElevationCoordinator"/> handles the UAC
-    /// dance for users running the GUI unelevated.</summary>
+    /// on Unix where restic ignores it. It needs administrator access
+    /// (<see cref="Services.VssElevationPolicy"/>).</summary>
     public bool UseVss { get; set; } = true;
 
     /// <summary>Explicit acceptance of incomplete locked-file coverage when

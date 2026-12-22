@@ -562,7 +562,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         var dlg = new DestinationEditorWindow(new Destination(), isNew: true, simplifiedMode: true);
         var result = await dlg.ShowDialog<Destination?>(owner);
         if (result is null) return;
-        ServiceLocator.Config.Update(cfg => cfg.Destinations.Add(result));
+        await ServiceLocator.Config.UpdateAsync(cfg => cfg.Destinations.Add(result));
         AvailableDestinations.Add(result);
         // Auto-add the just-created destination to the selection — the
         // user clearly wants to use it (otherwise why create it).
@@ -612,7 +612,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         // Upsert into config so the change is visible to every other
         // backup. Also refresh our chip list so name / kind changes
         // surface immediately.
-        ServiceLocator.Config.Update(cfg =>
+        await ServiceLocator.Config.UpdateAsync(cfg =>
         {
             var idx = cfg.Destinations.FindIndex(x => x.Id == saved.Id);
             if (idx >= 0) cfg.Destinations[idx] = saved;
@@ -742,7 +742,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             // Working.Id already exists in config and a plain Add would
             // produce a duplicate entry. FindIndex+replace covers both
             // new and edit cases without divergent code paths.
-            ServiceLocator.Config.SaveBackupEdit(Working);
+            await ServiceLocator.Config.SaveBackupEditAsync(Working);
             try
             {
                 // Use the running-exe path. UpsertTask wraps it with a

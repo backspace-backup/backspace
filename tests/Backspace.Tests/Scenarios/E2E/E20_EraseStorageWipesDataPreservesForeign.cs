@@ -96,7 +96,7 @@ public sealed class E20_EraseStorageWipesDataPreservesForeign : BackupE2EBase
             dest, CancellationToken.None);
         ctx.Snapshot(host, "after wipe",
             $"Wipe report: errors={report.Errors.Count}, " +
-            $"wipedPath={report.WipedPath}, notes={report.Notes.Count}.");
+            $"notes={report.Notes.Count}.");
         Assert.Empty(report.Errors);
 
         // Ownership is decided by the engine, not by generic directory names.

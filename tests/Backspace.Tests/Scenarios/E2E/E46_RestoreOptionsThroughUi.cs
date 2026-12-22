@@ -65,7 +65,7 @@ public sealed class E46_RestoreOptionsThroughUi : BackupE2EBase
         await ctx.Driver.PumpAsync(100);
         Assert.Equal(revisions[1].SnapshotId, vm.SelectedRevision!.Value.SnapshotId);
         ctx.Snapshot(window, "chosen-older-snapshot", "Revision 2 is selected in the actual picker. The test then deletes revision 1 while this page remains open.");
-        await fixture.Engine.PruneSnapshotIdAsync(backup, source, dest, "default", revisions.Last().SnapshotId!, ct);
+        await fixture.Engine.RemoveSnapshotsAsync(backup, source, dest, "default", [revisions.Last().SnapshotId!], ct);
         await PressButton(vm.NextFromRevisionCommand);
         await Until(() => vm.CurrentStep == RestoreViewModel.Step.PickFiles);
         await Until(() => vm.FileTree is { IsComplete: true });

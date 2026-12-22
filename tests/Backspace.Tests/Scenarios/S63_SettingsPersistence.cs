@@ -255,6 +255,7 @@ public sealed class S63_SettingsPersistence : ScenarioBase
 
     private static AppConfig ReadSaved()
     {
+        TestHelpers.SettingsSaves.Done();
         var store = new ConfigStore();
         store.Load();
         return store.Current;

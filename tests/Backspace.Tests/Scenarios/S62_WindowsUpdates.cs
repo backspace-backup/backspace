@@ -78,17 +78,17 @@ public sealed class S62_WindowsUpdates : ScenarioBase
         ctx.Snapshot(window, "skipped-update-dark", "After Skip this version: the card says it was skipped, the Skip button is gone and Download and restart stays. Automatic checks can be disabled, without disabling Check now.");
         Assert.True(updates.CheckNowCommand.CanExecute(null));
         var main = ctx.Driver.Show(new MainWindow());
-        for (var i = 0; i < 40 && MainWindow.HasAnyRunningOperation(); i++) await Settle();
-        Assert.False(MainWindow.HasAnyRunningOperation());
+        for (var i = 0; i < 40 && await MainWindow.HasAnyRunningOperationAsync(); i++) await Settle();
+        Assert.False(await MainWindow.HasAnyRunningOperationAsync());
         bool prepared = false, cancelled = false;
         using var operationTimeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(5));
         using (await ServiceLocator.Maintenance.AcquireReadAsync(operationTimeout.Token, () => cancelled = true))
         {
-            Assert.False(main.TryQuitForUpdate(() => prepared = true));
+            Assert.False(await main.TryQuitForUpdateAsync(() => prepared = true));
             Assert.False(prepared); Assert.False(cancelled);
             Assert.False(ServiceLocator.Maintenance.IsShuttingDown);
         }
-        Assert.Throws<InvalidOperationException>(() => main.TryQuitForUpdate(() => throw new InvalidOperationException("Preparation failed")));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => main.TryQuitForUpdateAsync(() => throw new InvalidOperationException("Preparation failed")));
         Assert.False(ServiceLocator.Maintenance.IsShuttingDown);
         Assert.False(App.QuitRequested);
         // U388: while the background service backs up, an update waits (it
@@ -98,9 +98,9 @@ public sealed class S62_WindowsUpdates : ScenarioBase
         MainWindow.ServiceRunningOverride = () => true;
         try
         {
-            Assert.False(main.TryQuitForUpdate(() => prepared = true));
+            Assert.False(await main.TryQuitForUpdateAsync(() => prepared = true));
             Assert.False(prepared);
-            Assert.Throws<InvalidOperationException>(() => main.TryQuitForUpdate(() => throw new InvalidOperationException("Restart for the language"), serviceWorkGoesOn: true));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => main.TryQuitForUpdateAsync(() => throw new InvalidOperationException("Restart for the language"), serviceWorkGoesOn: true));
             Assert.False(App.QuitRequested);
         }
         finally { MainWindow.ServiceRunningOverride = null; }

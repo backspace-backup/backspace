@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using Serilog;
 
@@ -163,6 +164,17 @@ public sealed class SecretsStore
             _log.Debug("Secret removed: ref={Key}", key);
             return true;
         });
+    }
+
+    /// <summary>Forgets what a removed destination signed in with (U438): its
+    /// cloud sign-in, S3 keys and network share password. Its encryption
+    /// password is kept: backups that couldn't be erased open only with it.</summary>
+    public void ForgetSignIn(Models.Destination removed, System.Collections.Generic.IEnumerable<Models.Destination> others)
+    {
+        static string?[] Of(Models.Destination d) => [d.OAuthTokenRef, d.S3AccessKeyRef, d.S3SecretKeyRef, d.NetworkPasswordRef];
+        var keys = Of(removed).Except(others.SelectMany(Of)).OfType<string>().ToList();
+        if (keys.Count == 0) return;
+        Mutate(map => keys.Count(map.Remove) > 0);
     }
 
     public string PutNew(string prefix, string value)

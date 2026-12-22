@@ -50,7 +50,9 @@ public interface IBackupEngine
     /// <paramref name="olderThanUtc"/>) the snapshots older than that moment,
     /// the latest kept however old (U395: a one-off cleanup that keeps the last
     /// 30 days, say, without changing the backup's rules). Used by Prune in the
-    /// backup editor and in Destinations.</summary>
+    /// backup editor and in Destinations, which free the space afterwards, once
+    /// for every source (<see cref="PruneExhaustiveAsync"/>); the record says
+    /// how many were removed.</summary>
     Task<RunRecord> PruneToLatestAsync(
         Backup backup,
         string sourcePath,
@@ -100,24 +102,21 @@ public interface IBackupEngine
         => Task.FromResult<IReadOnlyList<string>>(backup.SourcePaths.Concat(backup.EarlierComputers.SelectMany(e => e.Folders).Select(f => f.Path))
             .Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.Ordinal).ToList());
 
-    /// <summary>Remove every revision of a specific snapshot id and
-    /// garbage-collect the chunks that only belonged to that chain.
-    /// Chunks shared with other snapshots are left alone. Invoked by
-    /// the cascading-delete flow in StorageCleaner.</summary>
-    Task PruneSnapshotIdAsync(
+    /// <summary>Removes these snapshots of one source, all of them or none:
+    /// each must be this backup's. The data they alone used stays until
+    /// <see cref="PruneExhaustiveAsync"/>.</summary>
+    Task RemoveSnapshotsAsync(
         Backup backup,
         string sourcePath,
         Destination destination,
         string storageName,
-        string snapshotId,
+        IReadOnlyList<string> snapshotIds,
         CancellationToken ct);
 
-    /// <summary>Delete every chunk that isn't referenced by a current
-    /// snapshot. Final step of a destination-wipe after all snapshot ids
-    /// have been pruned.</summary>
+    /// <summary>Removes the stored data no snapshot uses any more: the last
+    /// step after removing snapshots, once per repository.</summary>
     Task PruneExhaustiveAsync(
         Backup backup,
-        string sourcePath,
         Destination destination,
         string storageName,
         CancellationToken ct);

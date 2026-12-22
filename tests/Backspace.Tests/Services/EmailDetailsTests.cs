@@ -20,27 +20,27 @@ public sealed class EmailDetailsTests
 {
     private const string Unsupported = "it isn't a file or folder restic can save (unsupported file type irregular)";
 
-    /// <summary>a second computer's backup of 17 December: 3,972 files in Windows'
+    /// <summary>Sam's backup of 17 December: 3,972 files in Windows'
     /// container images restic can't save, 26,977 online-only files there
     /// too, and a few files in use.</summary>
-    private static RunRecord LaptopsBackup(string logPath)
+    private static RunRecord SamsBackup(string logPath)
     {
         var progress = new ProblemDigest();
         for (var i = 0; i < 3972; i++)
             progress.Add($@"C:\ProgramData\Microsoft\Windows\Containers\BaseImages\{i % 7}\Files\Windows\System32\file{i}.dll", Unsupported);
         for (var i = 0; i < 26977; i++)
             progress.Add($@"C:\ProgramData\Microsoft\Windows\Containers\Layers\{i % 3}\Files\Program Files\app{i}.exe", CloudFileBehavior.SkippedReason);
-        progress.Add(@"C:\Users\someone\AppData\Local\Packages\app\LocalState\db.sqlite", "another program has it open");
-        progress.Add(@"C:\Users\someone\NTUSER.DAT", "another program has it open");
-        return new RunRecord { BackupName = "Laptop - C", Status = BackupRunStatus.Warning, StartedUtc = DateTime.UtcNow.AddHours(-1), EndedUtc = DateTime.UtcNow,
+        progress.Add(@"C:\Users\Sam\AppData\Local\Packages\app\LocalState\db.sqlite", "another program has it open");
+        progress.Add(@"C:\Users\Sam\NTUSER.DAT", "another program has it open");
+        return new RunRecord { BackupName = "Sam - C", Status = BackupRunStatus.Warning, StartedUtc = DateTime.UtcNow.AddHours(-1), EndedUtc = DateTime.UtcNow,
             Summary = "Backup result: Warning.", Problems = progress.ToGroups(), LogPath = logPath };
     }
 
     [Fact]
     public void A_warning_email_with_details_names_where_the_files_are_and_why()
     {
-        var run = LaptopsBackup("");
-        var backup = new Backup { Name = "Laptop - C", SourcePaths = { @"C:\" } };
+        var run = SamsBackup("");
+        var backup = new Backup { Name = "Sam - C", SourcePaths = { @"C:\" } };
         var body = BackupOrchestrator.BuildEmailBody(backup, run, details: true);
         // The email itself, for a reviewer to read.
         if (Environment.GetEnvironmentVariable("BACKSPACE_EMAIL_SAMPLE") is { Length: > 0 } sample) File.WriteAllText(sample, body);
@@ -50,7 +50,7 @@ public sealed class EmailDetailsTests
         Assert.Contains(@"- 3,972 in C:\ProgramData\Microsoft\Windows\Containers\BaseImages", body);
         Assert.Contains("unsupported file type", body);
         Assert.Contains("another program has it open", body);
-        Assert.Contains(@"C:\Users\someone\NTUSER.DAT", body);
+        Assert.Contains(@"C:\Users\Sam\NTUSER.DAT", body);
         Assert.Contains("more", body);
 
         // The negative case: without the box ticked, no file is named.

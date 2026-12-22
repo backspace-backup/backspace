@@ -64,6 +64,16 @@ internal static class ExactPathDelete
         return true;
     }
 
+    /// <summary>Where a folder really is, whatever name led to it (a junction,
+    /// a short 8.3 name, a substituted drive letter); null when it can't be opened.</summary>
+    internal static string? RealFolder(string folder)
+    {
+        using var handle = CreateFileW(folder, ReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero);
+        if (handle.IsInvalid) return null;
+        try { return FinalPath(handle); }
+        catch (Win32Exception) { return null; }
+    }
+
     internal static string FinalPath(SafeFileHandle handle)
     {
         var buffer = new StringBuilder(1024);

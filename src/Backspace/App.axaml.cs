@@ -72,22 +72,13 @@ public partial class App : Application
         {
             if (e.NewValue is false) _lastWindowDeactivatedAt = Environment.TickCount64;
         });
-        // Register the WinFSP DLL resolver BEFORE any code touches a
-        // Fsp.* type. WinFSP's installer doesn't add its bin folder
-        // to PATH, so the default Win32 DLL search can't find
-        // winfsp-x64.dll — the first reference to Fsp.Interop.Api
-        // would otherwise throw "the type initializer for
-        // 'Fsp.Interop.Api' threw an exception" (which is exactly
-        // what the user hit on their dist box at first-mount time).
-        // No-op on macOS / Linux.
-#if WINDOWS
-        Backspace.Services.WinFsp.WinFspNativeLoader.EnsureRegistered();
-#endif
         // The window that asks for the saved-passwords password (U153); tests
         // install their own script before this runs.
         VaultGate.Prompt ??= new Views.VaultPasswordPrompt();
 
+        StartupClock.Mark("the program and its look");
         ServiceLocator.InitializeCore();
+        StartupClock.Mark("settings");
 
         // Catastrophic-exit hook: if the app dies without going
         // through Avalonia's ShutdownRequested (unhandled exception,
@@ -183,8 +174,7 @@ public partial class App : Application
                 RefreshTrayStatus();
             });
 
-            AttachDesktopWindows(desktop);
-            WarmUpEditor();
+            WarmUpEditor(AttachDesktopWindows(desktop));
 #if WINDOWS
             if (OperatingSystem.IsWindows())
                 _backgroundNotifications = Services.Platform.Windows.BackgroundServiceNotifications.Start(ServiceLocator.Notifier);
@@ -266,6 +256,12 @@ public partial class App : Application
             desktop.ShutdownRequested += (_, e) =>
             {
                 if (QuitRequested) return;
+                if (SessionEnd.Is(e))
+                {
+                    QuitRequested = true; // nothing is asked, and nothing holds the computer up
+                    SessionEnd.InterruptWork();
+                    return;
+                }
                 e.Cancel = true;
                 Dispatcher.UIThread.Post(() =>
                 {
@@ -279,6 +275,10 @@ public partial class App : Application
                 _backgroundNotifications?.Dispose();
                 _windowHost?.Dispose();
                 _removalRetry.Cancel();
+                // A change still being saved is finished first; a file another
+                // program holds can't keep Backspace from quitting for good.
+                if (!ServiceLocator.Config.WhenSaved().Wait(TimeSpan.FromSeconds(ForceQuitRequested ? 5 : 30)))
+                    AppLogger.For<App>().Warning("Backspace quit before the last change to its settings was saved");
                 if (ForceQuitRequested) return;
                 try { ServiceLocator.SnapshotMounts?.DisposeAllAsync().GetAwaiter().GetResult(); }
                 catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Unmount-on-shutdown threw"); }
@@ -480,7 +480,7 @@ public partial class App : Application
             if (Services.DownloadsRelocation.ProgramItem() is not { } program || !Services.DownloadsRelocation.IsProgram(program)) return;
             if (await System.Threading.Tasks.Task.Run(Services.AvastTip.Detect) is not { } product) return;
             if (QuitRequested || _windowHost is null) return;
-            ServiceLocator.Config.Update(c => c.Preferences.AvastTipShown = true);
+            await ServiceLocator.Config.UpdateAsync(c => c.Preferences.AvastTipShown = true);
             AppLogger.For<App>().Information("{Product} found: showing how to add Backspace to its exceptions", product);
             _windowHost.Show();
             await new Views.AvastTipWindow(product, program).ShowDialog(_windowHost.GetOrCreate());
@@ -513,20 +513,20 @@ public partial class App : Application
                 if (choice == Views.DownloadsMoveWindow.Choice.Keep)
                 {
                     // Closing the window counts too: never asked again.
-                    ServiceLocator.Config.Update(c => c.Preferences.DownloadsMoveAnswered = true);
+                    await ServiceLocator.Config.UpdateAsync(c => c.Preferences.DownloadsMoveAnswered = true);
                     return;
                 }
                 target = window.Target;
                 try
                 {
                     // Saved first: Backspace.config moves with the answer in it.
-                    ServiceLocator.Config.Update(c => c.Preferences.DownloadsMoveAnswered = true);
+                    await ServiceLocator.Config.UpdateAsync(c => c.Preferences.DownloadsMoveAnswered = true);
                     await System.Threading.Tasks.Task.Run(() => Services.DownloadsRelocation.Start(target));
                 }
                 catch (Exception ex)
                 {
                     AppLogger.For<App>().Warning(ex, "Could not move Backspace out of Downloads");
-                    ServiceLocator.Config.Update(c => c.Preferences.DownloadsMoveAnswered = false);
+                    await ServiceLocator.Config.UpdateAsync(c => c.Preferences.DownloadsMoveAnswered = false);
                     await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_App_BackspaceCouldNotMoveThere"), ex.Message);
                     continue;
                 }
@@ -573,24 +573,28 @@ public partial class App : Application
 
     /// <summary>Opening a backup's editor is quick from the first time (U227,
     /// owner: "Why can't we precompute this when Backspace's main window first
-    /// loads?"). A few seconds after start, while nothing else happens, each
-    /// backup's rules are compiled (they are kept for the process) and one
-    /// editor is built and thrown away, so its layout is ready too.</summary>
-    private static void WarmUpEditor()
+    /// loads?"). A few seconds after start, while nothing else happens, one
+    /// editor is built and thrown away, so its layout is ready. Reading rules
+    /// takes no time worth preparing for (U438).</summary>
+    private static void WarmUpEditor(TrayWindowHost host)
     {
         _ = System.Threading.Tasks.Task.Run(async () =>
         {
             try
             {
                 await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
-                FilterTranslator.WarmUpRecommended();
                 // Cloud folders are looked up here, off the window's thread:
                 // the editor warmed up below then reads the answer (U247).
                 RecommendedFilters.DetectCloudSyncFolders();
-                foreach (var backup in ServiceLocator.Config.Current.Backups)
-                    _ = FilterTranslator.CompileRules(backup.FiltersText);
                 Dispatcher.UIThread.Post(() =>
                 {
+                    // Only for a window that is open, and not on a computer too
+                    // busy to open it quickly: building the editor would then
+                    // hold the window for many seconds (32 s on the owner's,
+                    // U433), to save a moment on an edit that may never come.
+                    using var self = System.Diagnostics.Process.GetCurrentProcess();
+                    if (host.Window is not { IsVisible: true } || DateTime.Now - self.StartTime > TimeSpan.FromSeconds(12)) return;
+                    using var step = UiStallWatchdog.Doing("building an edit window ahead");
                     try
                     {
                         // No sources: nothing is measured or read.
@@ -606,7 +610,7 @@ public partial class App : Application
                     catch (Exception ex) { AppLogger.For<App>().Debug(ex, "Editor warm-up failed"); }
                 }, DispatcherPriority.ApplicationIdle);
             }
-            catch (Exception ex) { AppLogger.For<App>().Debug(ex, "Rule warm-up failed"); }
+            catch (Exception ex) { AppLogger.For<App>().Debug(ex, "Editor warm-up failed"); }
         });
     }
 
@@ -634,7 +638,17 @@ public partial class App : Application
             else Services.BackgroundServiceActivity.WindowShown = false;
 
         });
-        if (!Program.StartedInBackground) _windowHost.GetOrCreate();
+        if (!Program.StartedInBackground)
+        {
+            var window = _windowHost.GetOrCreate();
+            StartupClock.Mark("window made");
+            window.Opened += (_, _) =>
+            {
+                StartupClock.Mark("window open");
+                Dispatcher.UIThread.Post(() => StartupClock.Finish("window drawn"), DispatcherPriority.Background);
+            };
+        }
+        else StartupClock.Finish("waiting in the tray");
         StartMemoryRelief(_windowHost);
         if (Program.Coordinator is { } coordinator)
             coordinator.SecondInstanceForwarded += args => Dispatcher.UIThread.Post(() =>
@@ -656,6 +670,7 @@ public partial class App : Application
     private void StartMemoryRelief(TrayWindowHost host)
     {
         var due = true;
+        var held = 0L;
         DateTime? hiddenSince = null;
         _memoryRelief = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) =>
         {
@@ -670,10 +685,12 @@ public partial class App : Application
             hiddenSince ??= DateTime.UtcNow;
             if (DateTime.UtcNow - hiddenSince < TimeSpan.FromMinutes(1)) return;
             var released = host.ReleaseWhenIdle();
-            if (!released && !due) return;
+            // Also when what the tray reads while the window is closed has piled up.
+            if (!released && !due && GC.GetTotalMemory(false) - held < 32L * 1024 * 1024) return;
             due = false;
             try { Services.MemoryRelief.Release(released ? "the window was closed" : "nothing runs and the window is not shown"); }
             catch (Exception ex) { AppLogger.For<App>().Debug(ex, "Could not give memory back"); }
+            held = GC.GetTotalMemory(false);
         });
         _memoryRelief.Start();
     }

@@ -2205,12 +2205,6 @@
   <data name="Code_BackupEditor_ThingsNeedAttention" xml:space="preserve">
     <value>{0} cosas requieren atención:  {1}</value>
   </data>
-  <data name="Code_BackupEditor_CouldntFullyCheckTheDestination" xml:space="preserve">
-    <value>No se pudo comprobar del todo si el destino tiene copias existentes antes de guardar. Si ya hay una copia con el mismo nombre, la nueva cadena puede compartir instantáneas con ella. {0}</value>
-  </data>
-  <data name="Code_BackupEditor_ABackupWithThisName" xml:space="preserve">
-    <value>{0}Ya existe una copia con este nombre (o que empieza por «{1}») en el destino: {2}. Si es otro equipo que usa el mismo almacenamiento, esta copia compartirá su cadena de instantáneas (los datos se mezclan). Elija otro nombre arriba si quiere una cadena separada.</value>
-  </data>
   <data name="Code_BackupEditor_Except" xml:space="preserve">
     <value>Excepto {0}</value>
   </data>
@@ -2447,12 +2441,6 @@
   </data>
   <data name="Code_BackupEditor_NothingWasSavedYourSaved" xml:space="preserve">
     <value>No se guardó nada: sus contraseñas guardadas están bloqueadas. Vuelva a guardar para escribir la contraseña.</value>
-  </data>
-  <data name="Code_BackupEditor_CheckingDestinationsForExistingBackups" xml:space="preserve">
-    <value>Buscando copias existentes en los destinos…</value>
-  </data>
-  <data name="Code_BackupEditor_Timeout" xml:space="preserve">
-    <value>«{0}»: tiempo agotado</value>
   </data>
   <data name="Code_BackupEditor_EstimatingSize" xml:space="preserve">
     <value>Estimando el tamaño…</value>
@@ -8202,6 +8190,9 @@
   <data name="Shown_WindowsBackgroundBackupSetup_WithoutAdministratorAccessBackupsCant" xml:space="preserve">
     <value>Sin acceso de administrador, las copias no pueden incluir archivos que otras apps tienen abiertos. Solo se ejecutan según la programación mientras tienes la sesión iniciada.</value>
   </data>
+  <data name="Shown_WindowsBackgroundBackupSetup_SetUpFromAnotherAccount" xml:space="preserve">
+    <value>Configurado desde la cuenta de Windows {0}: su servicio en segundo plano ejecuta estas copias, incluso cuando nadie ha iniciado sesión. Solo esa cuenta puede desactivarlo.</value>
+  </data>
   <data name="Shown_WindowsBackgroundBackupSetup_BackgroundBackupSetupIsAlready" xml:space="preserve">
     <value>La configuración de las copias en segundo plano ya está en curso.</value>
   </data>
@@ -9047,15 +9038,6 @@
   </data>
   <data name="Shown_VolumeDetector_DoesNotExistOnThis" xml:space="preserve">
     <value>{0} no existe en este sistema</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_SkippedTheWindowsApprovalPrompt" xml:space="preserve">
-    <value>Omitido: se rechazó la petición de aprobación de Windows.</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_WindowsAdministratorPermissionIsRequired" xml:space="preserve">
-    <value>Se necesita permiso de administrador de Windows para una copia con instantánea.</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_SnapshotBackupExceededTheH" xml:space="preserve">
-    <value>La copia con instantánea superó el límite de {0:F1} h. Se pidió detenerla.</value>
   </data>
   <data name="Shown_VssElevationPolicy_FilesThatOtherAppsHad" xml:space="preserve">
     <value>Puede que se hayan omitido archivos que otras apps tenían abiertos, porque Backspace no tiene acceso de administrador. Para incluirlos, haz clic en la insignia naranja al pie de la barra lateral y elige Permitir acceso de administrador.</value>

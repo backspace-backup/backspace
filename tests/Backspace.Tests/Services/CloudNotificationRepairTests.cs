@@ -641,7 +641,7 @@ public sealed class CloudNotificationRepairTests
         Assert.False(BackupOrchestrator.IsTolerableShareFailure(new IOException("permission denied", unchecked((int)0x80070005))));
     }
 
-    /// <summary>U399 (a second laptop, 11 to 13 December 2026: pings failed
+    /// <summary>U399 (another laptop, 11 to 13 December 2026: pings failed
     /// with "unreachable network" right after it woke): a final ping that
     /// can't reach the network is sent again; one the server refuses is not;
     /// the start ping is never sent again (late, it would show a run going on).</summary>

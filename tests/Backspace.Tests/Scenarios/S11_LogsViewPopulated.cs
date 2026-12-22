@@ -144,6 +144,7 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
             ServiceLocator.Engine.RaiseLineWritten("2026-05-01 12:00:02 INFO RESTORE_PROGRESS 42 of 123 files");
             ServiceLocator.Engine.RaiseLineWritten("2026-05-01 12:00:03 INFO RESTORE_FILE Photos — holiday.jpg");
             await ctx.Driver.PumpAsync(240);
+            for (var i = 0; i < 40 && !vm.DisplayText.Contains("holiday.jpg", StringComparison.Ordinal); i++) await ctx.Driver.PumpAsync(250);
             Assert.Equal(running.Id, vm.SelectedRun?.Id);
             Assert.Contains("42 of 123 files", vm.DisplayText);
             Assert.True(badge.IsEffectivelyVisible);
@@ -257,6 +258,7 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
             await ctx.Driver.PumpAsync(60);
             ServiceLocator.Engine.RaiseLineWritten("FIRST_ACTIVITY_LINE Checking the new archive");
             await ctx.Driver.PumpAsync(240);
+            for (var i = 0; i < 40 && !vm.DisplayText.Contains("FIRST_ACTIVITY_LINE", StringComparison.Ordinal); i++) await ctx.Driver.PumpAsync(250);
             Assert.Equal(fresh.Name, vm.SelectedBackup);
             Assert.Equal(firstActivity.Id, vm.SelectedRun?.Id);
             Assert.False(vm.HasNoHistoryForSelected);

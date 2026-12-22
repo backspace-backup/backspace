@@ -162,7 +162,15 @@ public sealed class UiDriver : IDisposable
         // A scenario that started real work must await completion (including
         // cancellation acknowledgement) itself. Never make a green teardown by
         // killing a backend or disposing its VM while it still owns an operation.
-        if (!WaitFor(() => !Backspace.Views.MainWindow.HasAnyRunningOperation(), timeoutMs: 1000))
+        System.Threading.Tasks.Task<bool>? asked = null;
+        if (!WaitFor(() =>
+            {
+                asked ??= Backspace.Views.MainWindow.HasAnyRunningOperationAsync();
+                if (!asked.IsCompleted) return false;
+                if (!asked.GetAwaiter().GetResult()) return true;
+                asked = null;
+                return false;
+            }, timeoutMs: 5000))
             throw new InvalidOperationException("Scenario cleanup found active backup, restore, mount or maintenance work. Await its completion before disposing the UI driver; teardown will not terminate a backend.");
 
         var previousQuit = Backspace.App.QuitRequested;

@@ -1474,25 +1474,6 @@
                      Text="{Binding SummaryError}"/>
         </Grid>
       </Border>
-      <!-- Probe-warning banner. Amber tone (Warn brush) so it visually
-           distinguishes from the red error block above — this is a
-           "are you sure?" message, not a hard block. The first save
-           click that triggers it returns null; a second click passes
-           through. The text in the banner explains why. -->
-      <Border IsVisible="{Binding HasProbeWarning}"
-              Background="{DynamicResource BS.Brush.WarnTint}"
-              BorderBrush="{DynamicResource BS.Brush.Warn}"
-              BorderThickness="1"
-              CornerRadius="{DynamicResource BS.CornerRadiusSmall}"
-              Padding="14,10">
-        <Grid ColumnDefinitions="Auto,10,*">
-          <TextBlock Grid.Column="0" Text="!" FontSize="18" FontWeight="Bold" VerticalAlignment="Top"
-                     Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
-          <TextBlock Grid.Column="2" Classes="body" TextWrapping="Wrap"
-                     Foreground="{DynamicResource BS.Brush.FgPrimary}"
-                     Text="{Binding ProbeWarning}"/>
-        </Grid>
-      </Border>
       <!-- Include files that are in use: asked while creating a backup
            that uses VSS, applied right after Save (U026). -->
       <Panel IsVisible="{Binding UseVss}">

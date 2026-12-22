@@ -34,13 +34,13 @@ public sealed class S109_UpdateWhileWorkRuns : ScenarioBase
         var restarts = 0;
         var restartAllowed = false;
         using var http = new HttpClient(new WindowsUpdateTests.ReplyHandler(WindowsUpdateTests.ReleaseJson()));
-        using var updates = new WindowsUpdateViewModel(http, _ => { restarts++; return restartAllowed; }, true);
+        using var updates = new WindowsUpdateViewModel(http, _ => { restarts++; return Task.FromResult(restartAllowed); }, true);
         var asked = new List<(IReadOnlyList<string> Running, string Version)>();
         var choice = WindowsUpdateViewModel.BusyChoice.WhenFinished;
         var stops = 0;
         var resumed = 0;
         updates.ResumeWork = () => resumed++;
-        updates.RunningWork = () => running;
+        updates.RunningWork = () => Task.FromResult<System.Collections.Generic.IReadOnlyList<string>>(running.ToArray());
         updates.AskWhenBusy = (r, v) => { asked.Add((r, v)); return Task.FromResult(choice); };
         updates.StopWork = () => { stops++; running.Clear(); restartAllowed = true; return Task.CompletedTask; };
         var poll = WindowsUpdateViewModel.WaitPoll;

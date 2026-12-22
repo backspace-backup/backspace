@@ -227,6 +227,87 @@ public sealed class SystemServiceTests
         Assert.Equal(RunKind.Backup, SystemServiceRuns.Authorize(automatic, "b1", "backup", ownerCommand: false).Kind);
     }
 
+    /// <summary>U434 (owner, 20 December 2026, on another computer): "it asked
+    /// me to grant admin permission again". There is one service per Windows
+    /// account, and Backspace looked only for the one of the account it was
+    /// opened from.</summary>
+    [Fact]
+    public async Task A_service_set_up_from_another_Windows_account_is_not_asked_for_again()
+    {
+        const string other = "S-1-5-21-1111111111-2222222222-3333333333-1001";
+        var subkey = @"Software\Backspace-tests-" + Guid.NewGuid().ToString("N");
+        using var workspace = new TempWorkspace("other-account");
+        var copy = workspace.Sub("Backspace");
+        var setup = new WindowsBackgroundBackupSetup(copy, Path.Combine(copy, "Backspace.config"), _ => Assert.Fail("Windows was asked for approval"));
+        using var services = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(subkey);
+        void Register(string installation, int activated)
+        {
+            var name = SystemService.NameFor(other);
+            using var service = services.CreateSubKey(name);
+            service.SetValue("ObjectName", "LocalSystem");
+            service.SetValue("ImagePath", SystemService.Command(Path.Combine(installation, "Backspace.exe"), name));
+            using var parameters = service.CreateSubKey("Parameters");
+            parameters.SetValue("Version", SystemService.Version);
+            parameters.SetValue("OwnerSid", other);
+            parameters.SetValue("Activated", activated);
+        }
+        SystemService.ServicesForTest = () => Microsoft.Win32.Registry.CurrentUser.OpenSubKey(subkey);
+        try
+        {
+            Assert.Equal(BackgroundBackupState.Off, (await setup.InspectAsync()).State);
+
+            Register(copy, 1);
+            var state = await setup.InspectAsync();
+            Assert.Equal(BackgroundBackupState.Ready, state.State);
+            Assert.StartsWith("Set up from the Windows account " + other + ":", state.Detail);
+            Assert.False(state.CanRemove);
+            // Its window leaves the schedules to that service.
+            Assert.True(ServiceScheduleRegistration.OwnsSchedules(copy));
+            Assert.Equal("The background service runs this backup on schedule.", ServiceScheduleRegistration.Inspect(copy, "", "b1").Detail);
+            var card = new Backspace.ViewModels.BackgroundBackupViewModel(setup);
+            await card.RefreshAsync();
+            Assert.False(card.HasAction);
+            Assert.Equal("ok", card.StatusClass);
+
+            // Unfinished there, or another copy of Backspace: this one is asked as before.
+            Register(copy, 0);
+            Assert.Equal(BackgroundBackupState.Off, (await setup.InspectAsync()).State);
+            Register(workspace.Sub("Another copy"), 1);
+            Assert.Equal(BackgroundBackupState.Off, (await setup.InspectAsync()).State);
+            Assert.False(ServiceScheduleRegistration.OwnsSchedules(copy));
+        }
+        finally
+        {
+            SystemService.ServicesForTest = null;
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(subkey);
+        }
+    }
+
+    /// <summary>U434: opened through a junction, Backspace took its own
+    /// service for another copy's.</summary>
+    [Fact]
+    public void The_same_folder_under_another_name_is_the_same_copy()
+    {
+        using var workspace = new TempWorkspace("same-copy");
+        var copy = workspace.Sub("Backspace");
+        var another = workspace.Sub("Another");
+        var junction = Path.Combine(workspace.Root, "Shortcut");
+        using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", "mklink", "/J", junction, copy }, CreateNoWindow = true, UseShellExecute = false })!)
+        {
+            mklink.WaitForExit();
+            Assert.Equal(0, mklink.ExitCode);
+        }
+        try
+        {
+            Assert.True(SystemService.SamePath(copy, junction));
+            Assert.True(SystemService.SamePath(junction + "\\", copy.ToUpperInvariant()));
+            Assert.False(SystemService.SamePath(another, junction));
+            Assert.False(SystemService.SamePath(copy, Path.Combine(workspace.Root, "gone")));
+            Assert.False(SystemService.SamePath(Path.Combine(workspace.Root, "gone"), Path.Combine(workspace.Root, "gone too")));
+        }
+        finally { Directory.Delete(junction); } // the link only
+    }
+
     /// <summary>U171: with the service set up, every backup goes through it.
     /// Nothing is left for the window: a network share without its sign-in is
     /// handed to the service, whose run fails saying what to enter

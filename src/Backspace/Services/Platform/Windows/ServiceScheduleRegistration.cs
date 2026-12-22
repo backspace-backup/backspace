@@ -9,9 +9,10 @@ namespace Backspace.Services.Platform.Windows;
 /// Windows Task Scheduler.</summary>
 internal static class ServiceScheduleRegistration
 {
-    /// <summary>True while this copy's background service is set up.</summary>
+    /// <summary>True while this copy's background service is set up, by this
+    /// Windows account or another one (U434).</summary>
     internal static bool OwnsSchedules(string root)
-        => SystemService.ForCopy(root) is { Activated: true };
+        => SystemService.ForCopy(root) is { } mine ? mine.Activated : SystemService.ForCopyOfAnotherAccount(root) is not null;
 
     /// <summary>The service starts with Windows. Opening Backspace ends a
     /// Quit (U100) and starts it again; the owner may start it but not change it.</summary>
@@ -32,7 +33,9 @@ internal static class ServiceScheduleRegistration
     internal static ScheduleCheck Inspect(string root, string executable, string backupId)
     {
         if (SystemService.ForCopy(root) is not { } system)
-            return new(ScheduleReadiness.Ready, "Runs on schedule while Backspace is running.");
+            return new(ScheduleReadiness.Ready, SystemService.ForCopyOfAnotherAccount(root) is not null
+                // Whether it runs at this moment is only its own account's to ask.
+                ? "The background service runs this backup on schedule." : "Runs on schedule while Backspace is running.");
         if (!system.Activated) return new(ScheduleReadiness.Attention, "Finish setup in Settings → Administrator access.");
         return SystemService.Status(system.ServiceName) == ServiceControllerStatus.Running
             ? new(ScheduleReadiness.Ready, "The background service runs this backup on schedule.")

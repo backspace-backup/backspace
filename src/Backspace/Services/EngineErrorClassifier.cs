@@ -214,7 +214,7 @@ public static class EngineErrorClassifier
         // Cloud missing-bucket / missing-prefix
         if (Contains(s, "404 Not Found")) return Verdict.Intolerable;
 
-        // A cloud service's own trouble or rate limit passes (U387, a second computer's
+        // A cloud service's own trouble or rate limit passes (U387, Sam's
         // Google Drive answering 500 for minutes): retried like a lost lock,
         // not a failed run. Status numbers, and Google's rate-limit reasons,
         // which come with a 403 that otherwise means no access.

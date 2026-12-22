@@ -174,7 +174,7 @@ public sealed class MaintenanceOutcomeTests
         Assert.Equal(BackupRunStatus.Failed, real.Status);
     }
 
-    /// <summary>U416, a second laptop, 17 December 2026: its Wi-Fi came back
+    /// <summary>U416, another laptop, 17 December 2026: its Wi-Fi came back
     /// from Modern Standby while the data check after the backup ran; Google
     /// Drive answered 500 and "no such host", and the check was recorded with
     /// an empty summary. A brief error is tried again, with the destination

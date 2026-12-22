@@ -1,11 +1,10 @@
-using System.Text.RegularExpressions;
 using Backspace.Services;
 using Xunit;
 
 namespace Backspace.Tests.Services;
 
 /// <summary>
-/// Pins <see cref="FilterTranslator.GlobToRegex"/> behaviour. A bug here
+/// Pins <see cref="ResticGlob"/> behaviour. A bug here
 /// is a silent data leak — the user's filter rule never matches, so
 /// files they thought they'd excluded sail into the backup.
 ///
@@ -15,13 +14,8 @@ namespace Backspace.Tests.Services;
 public class FilterGlobTests
 {
     private static bool Match(string glob, string path)
-    {
-        var pattern = FilterTranslator.GlobToRegex(glob);
-        // The matcher uses IgnoreCase + Compiled at the call site;
-        // mirror that here so the assertions reflect production
-        // semantics on Windows.
-        return Regex.IsMatch(path, pattern, RegexOptions.IgnoreCase);
-    }
+        // As on Windows, where names ignore case.
+        => FilterTranslator.Decide(FilterTranslator.CompileRules(glob, ignoreCase: true), path) == 0;
 
     [Fact]
     public void WindowsBackslashGlob_normalisesToForwardSlash()

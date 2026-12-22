@@ -28,7 +28,7 @@ public sealed class WindowsAppsAliasTests
         Assert.False(FilterTranslator.Evaluate(rules, path.Replace(":/Users/", ":/Backups/Users/")).Excluded);
     }
 
-    /// <summary>U415, 17 December 2026: a second computer's backup of C:\ ended with a
+    /// <summary>U415, 17 December 2026: Sam's backup of C:\ ended with a
     /// warning for 3,972 files restic can't save ("irregular") and skipped
     /// 26,977 placeholders, all in Windows' container and Sandbox images
     /// under ProgramData\Microsoft\Windows\Containers. The Essentials leave
@@ -43,17 +43,17 @@ public sealed class WindowsAppsAliasTests
         var rules = FilterTranslator.CompileRules(RecommendedFilters.EssentialsText());
         Assert.True(FilterTranslator.Evaluate(rules, path).Excluded, path);
         Assert.False(FilterTranslator.Evaluate(rules, "C:/ProgramData/Microsoft/Windows/Start Menu/Programs/app.lnk").Excluded);
-        Assert.False(FilterTranslator.Evaluate(rules, "C:/Users/someone/Containers/Layers/file.txt").Excluded);
+        Assert.False(FilterTranslator.Evaluate(rules, "C:/Users/sam/Containers/Layers/file.txt").Excluded);
         Assert.False(FilterTranslator.Evaluate(rules, "D:/Backups/ProgramData/Microsoft/Windows/Containers/Layers/file.txt").Excluded);
 
         // Saved before this rule, with updates taken automatically: added.
         var block = RecommendedFilters.RenderBlock(false, false, Array.Empty<RecommendedFilters.CloudSyncFolder>(), new[] { @"C:\" });
         var text = RecommendedFilters.MergeIntoFilters("", block).Replace("\r\n", "\n").Replace("\n?:/ProgramData/Microsoft/Windows/Containers/\n", "\n");
         Assert.DoesNotContain("?:/ProgramData/Microsoft/Windows/Containers/", text);
-        var backup = new Backspace.Models.Backup { Name = "Laptop - C", SourcePaths = { @"C:\" }, FiltersText = text, AutoApplyRecommendations = true };
+        var backup = new Backspace.Models.Backup { Name = "Sam - C", SourcePaths = { @"C:\" }, FiltersText = text, AutoApplyRecommendations = true };
         var config = new Backspace.Models.AppConfig();
         config.Backups.Add(backup);
-        Assert.Equal(new[] { "Laptop - C" }, RecommendedFilters.UpdateStored(config));
+        Assert.Equal(new[] { "Sam - C" }, RecommendedFilters.UpdateStored(config));
         Assert.Contains("?:/ProgramData/Microsoft/Windows/Containers/", backup.FiltersText.Split('\n'));
     }
 }

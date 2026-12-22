@@ -72,12 +72,11 @@ public sealed class CliParserCoverageTests
     }
 
     [Fact]
-    public void Empty_arguments_restore_prompt_and_elevated_helper_keep_supported_behavior()
+    public void Empty_arguments_and_restore_prompt_keep_supported_behavior()
     {
         Assert.Equal("Gui", Mode(Parse()));
-        Assert.Equal("VssElevatedHelper", Mode(Parse(VssElevationCoordinator.HelperCliArgument)));
-        Assert.Equal("VssElevatedHelper", Mode(Parse(VssElevationCoordinator.HelperCliArgument,
-            "--result-file", "fixture-result.json", "--parent-pid", "123")));
+        // The per-run elevated helper is gone (U438): nothing starts a backup as administrator from the command line.
+        Assert.Equal("UsageError", Mode(Parse("--vss-elevated-helper", "--result-file", "fixture-result.json")));
         var original = Backspace.Program.PendingRestorePath;
         try
         {

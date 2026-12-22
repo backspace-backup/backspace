@@ -347,21 +347,6 @@ public sealed class InfrastructureReliabilityTests
     }
 
     [Fact]
-    public void Elevated_helper_receives_explicit_config_root_and_exact_parent_identity()
-    {
-        using var workspace = new TempWorkspace();
-        var start = VssElevationCoordinator.BuildElevatedStartInfo(Environment.ProcessPath!,
-            new VssElevationRequest(new Backup { Id = "backup" }, "C:/source", new Destination { Id = "destination" }, "default"),
-            Path.Combine(workspace.Root, "result.json"));
-        var parsed = VssElevationCoordinator.ParseHelperArgs(start.ArgumentList.ToArray());
-        Assert.NotNull(parsed);
-        Assert.Equal(Path.GetFullPath(workspace.ConfigRoot), parsed.ConfigRoot);
-        using var owner = Process.GetCurrentProcess();
-        Assert.Equal(owner.Id, parsed.ParentPid);
-        Assert.Equal(owner.StartTime.ToUniversalTime().Ticks, parsed.ParentStartTimeTicks);
-    }
-
-    [Fact]
     public async Task State_transaction_lock_is_enforced_across_processes_and_released_on_exit()
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -373,7 +358,7 @@ public sealed class InfrastructureReliabilityTests
         var script = "$f=[IO.File]::Open(" + Quote(statePath + ".lock") +
             ",[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None);" +
             "try { [IO.File]::WriteAllText(" + Quote(ready) + ",'ready');" +
-            "$until=[DateTime]::UtcNow.AddSeconds(15); while (![IO.File]::Exists(" + Quote(release) +
+            "$until=[DateTime]::UtcNow.AddSeconds(90); while (![IO.File]::Exists(" + Quote(release) +
             ") -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 25 } } finally { $f.Dispose() }";
         var executable = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
             "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -387,7 +372,7 @@ public sealed class InfrastructureReliabilityTests
         using var child = Process.Start(info)!;
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(10);
+            var deadline = DateTime.UtcNow.AddSeconds(60); // a busy computer starts PowerShell slowly
             while (!File.Exists(ready) && !child.HasExited && DateTime.UtcNow < deadline)
                 await Task.Delay(25);
             Assert.True(File.Exists(ready), "Isolated file-lock child did not report ready.");

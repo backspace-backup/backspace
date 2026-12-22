@@ -48,7 +48,7 @@ public sealed class E44_DestructiveOperationSafety : BackupE2EBase
         var otherIds = (await fixture.Engine.ListSnapshotsAsync(sibling, source, dest, "default", ct)).Select(s => s.SnapshotId).ToArray();
 
         // Pruning an older revision changes the display number, never the selected identity.
-        await fixture.Engine.PruneSnapshotIdAsync(selected, source, dest, "default", snapshots.Single(s => s.Number == 1).SnapshotId!, ct);
+        await fixture.Engine.RemoveSnapshotsAsync(selected, source, dest, "default", [snapshots.Single(s => s.Number == 1).SnapshotId!], ct);
         // Membership may have been cached by the preceding list. It is never
         // permission to substitute another snapshot when the actual read fails.
         var missingTarget = ctx.MakeRestoreTarget("cached-deleted-snapshot");
@@ -118,7 +118,7 @@ public sealed class E44_DestructiveOperationSafety : BackupE2EBase
         await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Engine.RestoreFilesAsync(selected, source, dest, "default",
             selectedMiddle.Number, new[] { "unique.txt" }, pinnedTarget, null, ct, expectedSnapshotId:selectedMiddle.SnapshotId));
         Assert.Equal("unique-version-2", File.ReadAllText(Path.Combine(pinnedTarget, "unique.txt")));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Engine.PruneSnapshotIdAsync(selected, source, dest, "default", otherIds[0]!, ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Engine.RemoveSnapshotsAsync(selected, source, dest, "default", [otherIds[0]!], ct));
         ctx.Report.RecordNote("Retention is scoped and missing snapshots fail safely", "Keeping the latest selected backup preserved all three sibling snapshots. A removed selected snapshot was refused, and attempting to delete a sibling snapshot through the selected backup was refused.");
 
         var erased = await ServiceLocator.Cleaner.EraseBackupFromDestinationAsync(selected, dest, "default", ct);

@@ -140,20 +140,12 @@ public class FilterTranslatorTests
     /// issue 22131) and leaves C:/a/node_modules/x in; Backspace's Windows
     /// restic carries the fix.</summary>
     [Theory]
-    [InlineData("C:/a/node_modules/x", true, false)]
-    [InlineData("C:/a/node_modules/x/y", true, true)]
-    [InlineData("C:/c/d/node_modules/z", true, true)]
-    [InlineData("C:/a/other/x", false, false)]
-    public void A_rule_with_two_double_stars_matches_as_restic_does(string path, bool fixedRestic, bool officialRestic)
-    {
-        var rules = FilterTranslator.CompileRules("C:/**/*/**/node_modules/*", ignoreCase: true);
-        var parts = rules.Single().Parts!;
-        Assert.NotNull(parts);
-        var names = path.Split('/');
-        Assert.Equal(fixedRestic, FilterTranslator.ResticMatch(parts, names, true, fixedBound: true));
-        Assert.Equal(officialRestic, FilterTranslator.ResticMatch(parts, names, true, fixedBound: false));
-        if (Backspace.Services.Platform.PlatformInfo.IsWindows) Assert.Equal(fixedRestic, FilterTranslator.Evaluate(rules, path).Excluded);
-    }
+    [InlineData("C:/a/node_modules/x", true)] // official restic leaves it in
+    [InlineData("C:/a/node_modules/x/y", true)]
+    [InlineData("C:/c/d/node_modules/z", true)]
+    [InlineData("C:/a/other/x", false)]
+    public void A_rule_with_two_double_stars_matches_as_restic_does(string path, bool excluded)
+        => Assert.Equal(excluded, FilterTranslator.Evaluate(FilterTranslator.CompileRules("C:/**/*/**/node_modules/*", ignoreCase: true), path).Excluded);
 
     /// <summary>The upstream fix's own cases (restic pull request 22134).</summary>
     [Theory]
@@ -164,14 +156,8 @@ public class FilterTranslatorTests
     [InlineData("user/**/hidden*/**/c", "/home/user/work/x/y/hidden/z/a/b/c", true)]
     public void The_fixed_restic_cases_match(string rule, string path, bool matched)
     {
-        var parts = FilterTranslator.ResticParts(rule, System.Text.RegularExpressions.RegexOptions.CultureInvariant)!;
-        var names = path.Split('/'); names[0] = "/";
-        Assert.Equal(matched, FilterTranslator.ResticMatch(parts, names, false, fixedBound: true));
+        Assert.Equal(matched, FilterTranslator.Evaluate(FilterTranslator.CompileRules(rule, ignoreCase: false), path).Excluded);
     }
-
-    [Fact]
-    public void A_rule_with_one_double_star_keeps_the_ordinary_pattern()
-        => Assert.Null(FilterTranslator.CompileRules("Deep/**/drop.me", ignoreCase: true).Single().Parts);
 
     /// <summary>On Windows a rule starting with / matches nothing in restic;
     /// the editor lists it (U151, 7 November 2026).</summary>

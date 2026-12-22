@@ -142,7 +142,7 @@ internal static class DesktopSchedule
     private static bool ServiceRuns(Backup backup, AppConfig config)
     {
 #if WINDOWS
-        if (OperatingSystem.IsWindows() && Platform.Windows.SystemService.ForCopy(AppContext.BaseDirectory.TrimEnd('\\')) is not null)
+        if (OperatingSystem.IsWindows() && Platform.Windows.ServiceScheduleRegistration.OwnsSchedules(AppContext.BaseDirectory.TrimEnd('\\')))
             return Platform.Windows.SystemServiceRuns.RunsOnItsOwn(backup, config);
 #endif
         return true;

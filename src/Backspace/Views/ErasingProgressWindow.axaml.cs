@@ -42,11 +42,13 @@ public partial class ErasingProgressWindow : Window
     private bool _workDone;
 
     /// <summary>Update the live status line. Marshalled to the UI
-    /// thread so the cleaner can call this from any context.</summary>
+    /// thread so the cleaner can call this from any context. The cleaner's
+    /// texts are English (they are also in its log): shown in the person's
+    /// language (U438).</summary>
     public void SetStatus(string status)
     {
-        if (Dispatcher.UIThread.CheckAccess()) StatusBlock.Text = status ?? "";
-        else Dispatcher.UIThread.Post(() => StatusBlock.Text = status ?? "");
+        if (Dispatcher.UIThread.CheckAccess()) StatusBlock.Text = Tr.Shown(status);
+        else Dispatcher.UIThread.Post(() => StatusBlock.Text = Tr.Shown(status));
     }
 
     /// <summary>

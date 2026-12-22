@@ -4,8 +4,10 @@ using Backspace.Services.Platform;
 namespace Backspace.Services;
 
 /// <summary>
-/// Decides whether a given backup needs the orchestrator to spawn an
-/// elevated helper before running. Pure function: zero IO, zero state.
+/// Decides whether a backup asks for a snapshot this process can't make, for
+/// want of administrator access: it then backs up without one and says so. No
+/// run asks Windows for approval (U026): access is granted once, through the
+/// background service, which also runs Run now.
 ///
 /// VSS (Volume Shadow Copy Service) is Windows-only — Backspace's
 /// <see cref="Backup.UseVss"/> flag is the user's "use VSS for this
@@ -20,15 +22,6 @@ namespace Backspace.Services;
 public static class VssElevationPolicy
 {
     public sealed record Decision(bool RequiresElevation, string Reason);
-
-    /// <summary>Whether a run may ask Windows for approval to start the
-    /// elevated VSS helper. Off since 29 October 2026 (U026): administrator
-    /// access is a one-time grant through the background service, which also
-    /// runs Run now, so neither desktop nor scheduled runs prompt each time.
-    /// Without that access a run backs up without VSS and says so. The
-    /// per-run helper remains behind this switch until that change is
-    /// validated; then it can be removed.</summary>
-    public static bool PromptAllowed { get; set; }
 
     internal const string SkippedWithoutAccessWarning =
         "Files that other apps had open may have been skipped, because Backspace doesn't have administrator access. To include them, click the orange badge at the bottom of the sidebar and choose Allow administrator access.";

@@ -66,6 +66,8 @@ public static class ResticRepoLayout
         VerificationUnavailable,
     }
 
+    internal static TimeSpan OpenLimit = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// Inspect <paramref name="path"/> and report which on-disk shape
     /// it matches. Pure file-system probe — no restic invocation
@@ -143,12 +145,12 @@ public static class ResticRepoLayout
         if (string.IsNullOrEmpty(password))
             psi.ArgumentList.Add("--insecure-no-password");
         using var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-        // 10s ceiling: restic cat config is O(1) on the repo size
+        // `OpenLimit` (10s): restic cat config is O(1) on the repo size
         // — should be done in well under a second on a local folder.
         // Longer means something else is wrong (slow network, AV
         // scan). Don't block the UI on it.
         using var deadlineCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadlineCts.CancelAfter(TimeSpan.FromSeconds(10));
+        deadlineCts.CancelAfter(OpenLimit);
         try
         {
             proc.Start();

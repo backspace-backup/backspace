@@ -267,13 +267,28 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
     /// local time in a narrow column. Off by default; remembered.</summary>
     public bool ShowTimestamps
     {
-        get => ServiceLocator.Config.Current.Logging?.ShowTimestamps ?? false;
+        get => _timestampsBeingSaved ?? ServiceLocator.Config.Current.Logging?.ShowTimestamps ?? false;
         set
         {
             if (value == ShowTimestamps) return;
-            ServiceLocator.Config.Update(cfg => cfg.Logging.ShowTimestamps = value);
+            _timestampsBeingSaved = value;
             OnPropertyChanged();
+            SaveSwitch(cfg => cfg.Logging.ShowTimestamps = value, () => _timestampsBeingSaved == value, () => _timestampsBeingSaved = null, nameof(ShowTimestamps));
         }
+    }
+
+    /// <summary>A switch shows what was chosen while it is being saved, which
+    /// happens off the window's thread.</summary>
+    private bool? _timestampsBeingSaved, _verboseBeingSaved;
+
+    private async void SaveSwitch(Action<AppConfig> change, Func<bool> latest, Action saved, string property)
+    {
+        try { await ServiceLocator.Config.UpdateAsync(change); }
+        catch (Exception ex) { _log.Error(ex, "Could not save {Switch}", property); }
+        // Switched again meanwhile: that save says how it ended.
+        if (!latest()) return;
+        saved();
+        OnPropertyChanged(property);
     }
 
     /// <summary>The selected run's log file, when it is on disk.</summary>
@@ -737,12 +752,13 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
 
     public bool ShowVerbose
     {
-        get => VerboseLogFilter.IsVerboseOn();
+        get => _verboseBeingSaved ?? VerboseLogFilter.IsVerboseOn();
         set
         {
             if (value == ShowVerbose) return;
-            ServiceLocator.Config.Update(cfg => cfg.Logging.MinimumLevel = value ? "Verbose" : "Information");
+            _verboseBeingSaved = value;
             OnPropertyChanged();
+            SaveSwitch(cfg => cfg.Logging.MinimumLevel = value ? "Verbose" : "Information", () => _verboseBeingSaved == value, () => _verboseBeingSaved = null, nameof(ShowVerbose));
         }
     }
 

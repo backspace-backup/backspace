@@ -21,12 +21,6 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 {
     private static Serilog.ILogger _log => AppLogger.For<BackupEditorViewModel>();
 
-    /// <summary>Per-destination remote-snapshot probe timeout used in
-    /// the editor's save-time name-collision check. A slow / hanging
-    /// cloud destination falls back to local-only collision detection
-    /// after this deadline instead of stalling the entire save.</summary>
-    private static readonly TimeSpan SnapshotIdProbeTimeout = TimeSpan.FromSeconds(30);
-
     public Backup Working { get; }
     public bool IsNew { get; }
 
@@ -127,10 +121,6 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // field changes so the user gets immediate feedback that their
         // edit was registered. Re-validation happens on Save.
         NameError = null;
-        // A name change invalidates any prior probe-warning ack — the
-        // collision/uniqueness picture might be different now.
-        _probeWarningAcknowledged = false;
-        ProbeWarning = null;
     }
 
     /// <summary>
@@ -335,31 +325,11 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private string? _targetsError;
     [ObservableProperty] private string? _keepPolicyError;
     [ObservableProperty] private string? _summaryError;
-    /// <summary>Non-blocking warning surfaced after a save when the
-    /// destination probe couldn't fully verify uniqueness, or when a
-    /// typed Name appears to collide with an existing remote snapshot
-    /// chain. Distinct from SummaryError so the editor renders it in a
-    /// calmer (amber) tone. The first save attempt that triggers the
-    /// warning is refused (returns null); a second attempt with no
-    /// intervening Name/Targets change passes through, so the user has
-    /// to consciously confirm.</summary>
-    [ObservableProperty] private string? _probeWarning;
-    /// <summary>Set the first time the user sees a ProbeWarning; cleared
-    /// when they change Name or Targets. Lets the second Save click pass
-    /// through as "I've read it, proceed".</summary>
-    private bool _probeWarningAcknowledged;
     public bool HasAnyError => !string.IsNullOrEmpty(SummaryError);
-    public bool HasProbeWarning => !string.IsNullOrEmpty(ProbeWarning);
-    partial void OnProbeWarningChanged(string? value)
-    {
-        OnPropertyChanged(nameof(HasProbeWarning));
-    }
-
-    /// <summary>True while the async save is probing destinations / committing.
+    /// <summary>True while the save checks the Healthchecks.io ping.
     /// Bound to the Save button's IsEnabled to prevent double-clicks.</summary>
     [ObservableProperty] private bool _saveBusy;
-    /// <summary>Short "Checking destination for collisions…" style status shown
-    /// near the footer so the user knows why Save is momentarily unresponsive.</summary>
+    /// <summary>Short status shown near the footer so the user knows why Save is momentarily unresponsive.</summary>
     [ObservableProperty] private string _saveStatus = "";
 
     // ---- targets ----
@@ -754,30 +724,6 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<ScheduleFrequency> AvailableFrequencies { get; } =
         new[] { ScheduleFrequency.Daily, ScheduleFrequency.Hourly, ScheduleFrequency.Weekly, ScheduleFrequency.Custom };
 
-    /// <summary>
-    /// Stable identity of the Targets collection at editor-open time.
-    /// SaveAsync compares the current key against this and skips the
-    /// destination probe when nothing about the targets changed —
-    /// so a pure rename / schedule edit no longer hits the network.
-    /// </summary>
-    private string _originalTargetsKey = "";
-
-    /// <summary>
-    /// Build a deterministic identity string from the current Targets
-    /// collection so ComputeTargetsKey() at save time can be compared
-    /// against the value stamped at editor-open. Includes
-    /// DestinationId + StorageName per row, sorted, joined — order
-    /// independence comes from the Sort. ThreadsOverride is omitted
-    /// (a thread-count tweak doesn't change the storage shape, so
-    /// re-probing after a thread change would also be wasteful).
-    /// </summary>
-    private string ComputeTargetsKey()
-    {
-        return string.Join("|", Targets
-            .Select(t => $"{t.DestinationId}/{t.StorageName ?? ""}")
-            .OrderBy(s => s, StringComparer.Ordinal));
-    }
-
     /// <summary>Include files that are in use: offered for a new backup while
     /// Backspace has no administrator access. The caller applies it after
     /// saving, before the first run (U026).</summary>
@@ -961,16 +907,6 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             var d = ServiceLocator.Config.Current.Destinations.FirstOrDefault(x => x.Id == t.DestinationId);
             if (d is not null) Targets.Add(new TargetRow(d, t.StorageName, t.ThreadsOverride));
         }
-        // Snapshot the targets identity at editor-open so SaveAsync can
-        // skip the destination probe when the user changed only the
-        // friendly name, the schedule, or filters. Without this, every
-        // save (including a pure rename) hit the network to re-list
-        // every destination's snapshot ids — slow, and the user
-        // explicitly flagged it: "Changing the friendly name has no
-        // reason to trigger the checking destinations for existing
-        // backups." Pure rename = same _originalTargetsKey at save
-        // time = probe skipped.
-        _originalTargetsKey = ComputeTargetsKey();
         Targets.CollectionChanged += (_, __) =>
         {
             if (Targets.Count > 0) TargetsError = null;
@@ -983,10 +919,6 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             // destination" (one or more added) — refresh on every
             // target collection change so the copy stays in sync.
             OnPropertyChanged(nameof(CreateDestinationButtonLabel));
-            // A target change invalidates any prior probe-warning ack —
-            // probe runs against the new target set on the next save.
-            _probeWarningAcknowledged = false;
-            ProbeWarning = null;
         };
         _constructing = false;
         _managedRulesAtOpen = ManagedRules(FiltersText);
@@ -1157,7 +1089,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
         // Persist and refresh the picker list. Update runs through the
         // ConfigStore so the Destinations page sees it too.
-        ServiceLocator.Config.Update(cfg => cfg.Destinations.Add(result));
+        await ServiceLocator.Config.UpdateAsync(cfg => cfg.Destinations.Add(result));
         AvailableDestinations.Add(result);
         PendingNewDestination = result;
         OnPropertyChanged(nameof(HasNoAvailableDestinations));
@@ -1190,7 +1122,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                 if (await EraseDestinationCoreAsync(row))
                 {
                     Targets.Remove(row);
-                    ServiceLocator.Config.Update(c => c.Backups.FirstOrDefault(b => b.Id == Working.Id)?.Targets.RemoveAll(t =>
+                    await ServiceLocator.Config.UpdateAsync(c => c.Backups.FirstOrDefault(b => b.Id == Working.Id)?.Targets.RemoveAll(t =>
                         t.DestinationId == row.DestinationId && string.Equals(t.StorageName, row.StorageName, StringComparison.OrdinalIgnoreCase)));
                 }
                 break;
@@ -1218,7 +1150,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         var dlg = new Views.DestinationEditorWindow(dest, isNew: false);
         var saved = await dlg.ShowDialog<Destination?>(owner);
         if (saved is null) return;
-        ServiceLocator.Config.Update(cfg =>
+        await ServiceLocator.Config.UpdateAsync(cfg =>
         {
             var idx = cfg.Destinations.FindIndex(x => x.Id == saved.Id);
             if (idx >= 0) cfg.Destinations[idx] = saved;
@@ -1565,7 +1497,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                         saved, dest, row.StorageName, ct, progress, chunkPct);
                     if (report.Errors.Count > 0)
                         throw new System.IO.IOException(string.Join("; ", report.Errors));
-                    ResetErasedBackupStatus();
+                    await ResetErasedBackupStatus();
                 });
         }
         catch (Exception ex)
@@ -1584,7 +1516,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // reason. The user explicitly asked for this: "invalidate
         // the status of the backup writing to this destination so
         // it becomes like when it was never run."
-        void ResetErasedBackupStatus() => ServiceLocator.Config.Update(cfg =>
+        Task ResetErasedBackupStatus() => ServiceLocator.Config.UpdateAsync(cfg =>
         {
             var b = cfg.Backups.FirstOrDefault(x => x.Id == saved.Id);
             if (b is null) return;
@@ -1647,9 +1579,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // Same modal-progress + maintenance-gate pattern as
         // EraseDestinationAsync. The user explicitly asked for both:
         // a "wait until complete" dialog AND no concurrent backup /
-        // restore overlap. Hooks the runner's LineWritten so the
-        // dialog's status line ticks through "Deleted N of M chunks…"
-        // as restic emits per-chunk progress.
+        // restore overlap.
         try
         {
             await ErasingProgressWindow.RunAsync(
@@ -1660,35 +1590,25 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                     using var maintenance = await ServiceLocator.Maintenance.AcquireAsync(
                         Tr.Format("Code_BackupEditor_PruningOn", Name, row.DestinationName), progress, cancelGracePeriod: null, ct);
 
-                    Action<string> handler = line =>
+                    var removed = 0;
+                    var totalSources = saved.SourcePaths.Count;
+                    var doneSources = 0;
+                    // Prune across every source of the backup — each
+                    // source has its own plan inside a shared repository.
+                    // The engine removes only that plan's older snapshots.
+                    foreach (var src in saved.SourcePaths)
                     {
-                        var msg = StorageCleaner.TryFormatPruneProgressLineForUi(line);
-                        if (msg is not null) progress.Report(msg);
-                    };
-                    ServiceLocator.Engine.LineWritten += handler;
-                    try
-                    {
-                        var totalSources = saved.SourcePaths.Count;
-                        var doneSources = 0;
-                        // Prune across every source of the backup — each
-                        // source has its own plan inside a shared repository.
-                        // The engine removes only that plan's older snapshots.
-                        foreach (var src in saved.SourcePaths)
-                        {
-                            ct.ThrowIfCancellationRequested();
-                            doneSources++;
-                            progress.Report(totalSources > 1
-                                ? Tr.Format("Code_BackupEditor_PruningSourceOf", doneSources, totalSources)
-                                : Tr.Get("Code_BackupEditor_PruningRevisions"));
-                            var result = await ServiceLocator.Engine.PruneToLatestAsync(saved, src, dest, row.StorageName, ct, olderThan);
-                            if (result.Status != BackupRunStatus.Success)
-                                throw new System.IO.IOException(result.Summary ?? Tr.Get("Code_BackupEditor_CouldNotFinishFreeingSpace"));
-                        }
+                        ct.ThrowIfCancellationRequested();
+                        doneSources++;
+                        progress.Report(totalSources > 1
+                            ? Tr.Format("Code_BackupEditor_PruningSourceOf", doneSources, totalSources)
+                            : Tr.Get("Code_BackupEditor_PruningRevisions"));
+                        var result = await ServiceLocator.Engine.PruneToLatestAsync(saved, src, dest, row.StorageName, ct, olderThan);
+                        if (result.Status != BackupRunStatus.Success)
+                            throw new System.IO.IOException(result.Summary ?? Tr.Get("Code_BackupEditor_CouldNotFinishFreeingSpace"));
+                        removed += result.SnapshotsRemoved;
                     }
-                    finally
-                    {
-                        ServiceLocator.Engine.LineWritten -= handler;
-                    }
+                    await StorageCleaner.FreeSpaceAsync(ServiceLocator.Engine, saved, dest, row.StorageName, removed > 0, ct, progress);
                 });
         }
         catch (Exception ex)
@@ -2058,149 +1978,16 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                 RunAfterSaveRequested = false;
                 return null;
             }
-            ServiceLocator.Config.Update(cfg =>
+            var (apiKey, baseUrl) = (HealthcheckApiKeyInput.Trim(), HealthcheckBaseUrlInput?.Trim() ?? "");
+            await ServiceLocator.Config.UpdateAsync(cfg =>
             {
                 cfg.Monitoring.HealthchecksApiKeyRef ??= "monitoring:hcApiKey";
-                ServiceLocator.Secrets.Set(cfg.Monitoring.HealthchecksApiKeyRef, HealthcheckApiKeyInput.Trim());
-                if (!string.IsNullOrWhiteSpace(HealthcheckBaseUrlInput))
-                    cfg.Monitoring.HealthchecksBaseUrl = HealthcheckBaseUrlInput.Trim();
+                ServiceLocator.Secrets.Set(cfg.Monitoring.HealthchecksApiKeyRef, apiKey);
+                if (baseUrl.Length > 0)
+                    cfg.Monitoring.HealthchecksBaseUrl = baseUrl;
                 cfg.Monitoring.HealthchecksEnabled = true;
             });
             OnPropertyChanged(nameof(NeedsHealthcheckSetup));
-        }
-
-        // Probe destinations only when the targets actually changed
-        // since editor-open — a pure rename / schedule edit / filter
-        // edit doesn't need to re-list every destination's snapshot
-        // ids over the network. The user reported: "Changing the
-        // friendly name has no reason to trigger the checking
-        // destinations for existing backups." For brand-new backups
-        // (IsNew) we always probe; the seed isn't locked yet and the
-        // probe feeds the collision warning that catches "you typed
-        // a name that's already on this storage from another
-        // machine." For existing backups we compare the current
-        // targets identity to the snapshot we stamped at editor-open.
-        var targetsChanged = IsNew || ComputeTargetsKey() != _originalTargetsKey;
-        var remoteNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var probeFailures = new System.Collections.Generic.List<string>();
-        if (Targets.Count > 0 && targetsChanged)
-        {
-            SaveBusy = true;
-            SaveStatus = Tr.Get("Code_BackupEditor_CheckingDestinationsForExistingBackups");
-            try
-            {
-                foreach (var row in Targets)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var dest = ServiceLocator.Config.Current.Destinations
-                        .FirstOrDefault(d => d.Id == row.DestinationId);
-                    if (dest is null) continue;
-
-                    // Per-destination probe timeout — a slow / hanging
-                    // cloud provider shouldn't block the entire save.
-                    // We fall back to local-only collision check if the
-                    // probe times out (logged as a warning).
-                    using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    probeCts.CancelAfter(SnapshotIdProbeTimeout);
-                    try
-                    {
-                        var ids = await ServiceLocator.DestProbe.ListSnapshotIdsAsync(dest, probeCts.Token);
-                        foreach (var id in ids) remoteNames.Add(id);
-                    }
-                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-                    {
-                        _log.Warning("Snapshot-id probe timed out for destination {Name} — proceeding without remote collision check", dest.Name);
-                        probeFailures.Add(Tr.Format("Code_BackupEditor_Timeout", dest.Name));
-                    }
-                    catch (Exception ex)
-                    {
-                        _log.Warning(ex, "Snapshot-id probe threw for destination {Name}", dest.Name);
-                        probeFailures.Add($"«{dest.Name}»: {ex.Message}");
-                    }
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                SaveBusy = false;
-                SaveStatus = "";
-                return null;
-            }
-            finally
-            {
-                SaveBusy = false;
-                SaveStatus = "";
-            }
-        }
-
-        // Surface probe failures as a warning banner. The first time the
-        // banner appears, the save is refused so the user actually reads
-        // it; a second click (with no intervening Name/Targets change)
-        // is treated as "I've read it, proceed".
-        string? newWarning = null;
-        if (probeFailures.Count > 0)
-        {
-            newWarning =
-                Tr.Format("Code_BackupEditor_CouldntFullyCheckTheDestination", string.Join(" · ", probeFailures));
-        }
-
-        // Resolve name here (rather than inside CommitToWorking) so the
-        // remote-collision set participates. CommitToWorking's own fallback
-        // stays for the sync Save() path.
-        if (string.IsNullOrWhiteSpace(Name))
-        {
-            var localTaken = ServiceLocator.Config.Current.Backups
-                .Where(b => b.Id != Working.Id)
-                .Select(b => b.Name?.Trim() ?? "")
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            Name = NameGenerator.ForBackup(
-                SourcePaths.ToList(),
-                candidate => localTaken.Contains(candidate) || remoteNames.Contains(candidate));
-        }
-        else if (Targets.Count > 0 && remoteNames.Count > 0)
-        {
-            // The user typed a name. Check whether a snapshot id derived
-            // from that name already exists at any of the targets — if
-            // so, a NEW backup with this name would write to the same
-            // chain (data merges between this and the other backup),
-            // and the user almost certainly wants to know. This is
-            // warning-only because cross-machine snapshot sharing is a
-            // documented restic feature.
-            var typedSnapshotPrefix = Backup.SanitizeName(Name.Trim());
-            var collidingIds = remoteNames
-                .Where(id => id.StartsWith(typedSnapshotPrefix, StringComparison.OrdinalIgnoreCase))
-                .Take(3) // surface up to 3 in the warning
-                .ToList();
-            // Suppress the warning when EDITING — the existing backup's
-            // own snapshot ids will obviously match its own name.
-            if (collidingIds.Count > 0 && IsNew)
-            {
-                var ids = string.Join(", ", collidingIds);
-                // Collision warning supersedes (or merges with) any
-                // probe-failure warning we already collected.
-                newWarning = Tr.Format("Code_BackupEditor_ABackupWithThisName", (newWarning is null ? "" : newWarning + " · "), typedSnapshotPrefix, ids);
-            }
-        }
-
-        // Apply the warning + gate. Refuse the first attempt so the user
-        // actually sees the banner; pass through on a subsequent click.
-        if (newWarning is not null)
-        {
-            if (!_probeWarningAcknowledged)
-            {
-                ProbeWarning = newWarning;
-                _probeWarningAcknowledged = true;
-                return null;
-            }
-            // User has seen the warning and clicked Save again — proceed,
-            // but keep the banner visible in case they want to re-read
-            // it before this dialog closes (the parent view typically
-            // closes on success anyway).
-            ProbeWarning = newWarning;
-        }
-        else
-        {
-            ProbeWarning = null;
-            _probeWarningAcknowledged = false;
         }
 
         // Stamp the mode the user committed in so a future Edit reopens

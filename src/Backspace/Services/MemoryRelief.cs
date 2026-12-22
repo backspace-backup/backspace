@@ -33,9 +33,13 @@ internal static class MemoryRelief
         }
         // A C library without malloc_trim (musl) has nothing more to give back.
         catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) { }
-        var after = InUse();
-        AppLogger.For(nameof(MemoryRelief)).Information("Memory given back ({Why}): {Before} MB in use before, {After} MB after",
-            why, before / (1024 * 1024), after / (1024 * 1024));
+        // In RAM is what the task manager shows; it is low right after, and
+        // grows again to what is used. Allocated is what the process can use
+        // of the computer's memory: the honest figure (U438).
+        long after, allocated;
+        using (var process = Process.GetCurrentProcess()) { after = process.WorkingSet64; allocated = process.PrivateMemorySize64; }
+        AppLogger.For(nameof(MemoryRelief)).Information("Memory given back ({Why}): {Before} MB in RAM before, {After} MB after; {Allocated} MB allocated",
+            why, before / (1024 * 1024), after / (1024 * 1024), allocated / (1024 * 1024));
         return (before, after);
     }
 

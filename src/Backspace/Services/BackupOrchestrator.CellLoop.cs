@@ -371,17 +371,12 @@ public sealed partial class BackupOrchestrator
                     // union of every active backup.
                     // Wait for this destination and a total slot (U156):
                     // "Queued: waiting for local_c (same destination)" or
-                    // "Queued: 2 backups already running" meanwhile. An
-                    // elevated helper cleans up in its own process, out of
-                    // reach of RepositoryAccess.ExclusiveAsync, so its part
-                    // takes the destination alone from the start.
+                    // "Queued: 2 backups already running" meanwhile.
                     RepositoryAccess access;
                     try
                     {
-                        var elevated = _engine is ResticEngine && VssElevationPolicy.Evaluate(backup).RequiresElevation
-                            && VssElevationPolicy.PromptAllowed;
                         access = await AcquireRepositoryAsync(backup, final, dest, target.StorageName,
-                            elevated ? RepositoryAccess.Kind.ExclusiveBackup : RepositoryAccess.Kind.Backup, linked.Token).ConfigureAwait(false);
+                            RepositoryAccess.Kind.Backup, linked.Token).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) { break; }
                     catch (Exception ex)
@@ -692,15 +687,11 @@ public sealed partial class BackupOrchestrator
 
             try
             {
-                var needsElevation = _engine is ResticEngine && VssElevationPolicy.Evaluate(backup, sourcePath).RequiresElevation;
-                // macOS and Linux never prompt per run (U338): access is the background service's.
-                var unixSkip = needsElevation && !OperatingSystem.IsWindows();
-                var skipVss = needsElevation && (!VssElevationPolicy.PromptAllowed || unixSkip);
+                // No run asks for approval (U026): access is the background service's.
+                var skipVss = _engine is ResticEngine && VssElevationPolicy.Evaluate(backup, sourcePath).RequiresElevation;
                 var skippedWarning = skipVss ? VssElevationPolicy.SkippedWarning() : "";
                 if (skipVss) lineSink?.Invoke("[orchestrator] " + skippedWarning);
-                lastRun = needsElevation && !skipVss
-                    ? await new VssElevationCoordinator().RunElevatedAsync(new VssElevationRequest(backup, sourcePath, dest, target.StorageName), ct)
-                    : await _engine.BackupPruneCheckAsync(skipVss ? VssElevationPolicy.WithoutVss(backup) : backup, sourcePath, dest, target.StorageName, ct, lineSink);
+                lastRun = await _engine.BackupPruneCheckAsync(skipVss ? VssElevationPolicy.WithoutVss(backup) : backup, sourcePath, dest, target.StorageName, ct, lineSink);
                 if (skipVss && lastRun.Status == BackupRunStatus.Success)
                 {
                     lastRun.Status = BackupRunStatus.Warning;

@@ -406,6 +406,7 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
     {
         Calls.Enqueue($"PruneToLatest({backup.Name},{sourcePath})");
         var snapshotDir = SnapshotDir(backup, sourcePath, destination);
+        var record = SimpleRecord(backup, "kept latest revision only");
         if (Directory.Exists(snapshotDir))
         {
             var revs = Directory.EnumerateDirectories(snapshotDir, "r*")
@@ -416,13 +417,20 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
                 .ToList();
             foreach (var (p, _) in revs)
                 try { Directory.Delete(p, recursive: true); } catch { /* best-effort */ }
+            record.SnapshotsRemoved = revs.Count;
         }
-        return Task.FromResult(SimpleRecord(backup, "kept latest revision only"));
+        return Task.FromResult(record);
     }
 
-    public Task PruneSnapshotIdAsync(Backup backup, string sourcePath, Destination destination, string storageName, string snapshotId, CancellationToken ct)
+    public Task RemoveSnapshotsAsync(Backup backup, string sourcePath, Destination destination, string storageName, IReadOnlyList<string> snapshotIds, CancellationToken ct)
     {
-        Calls.Enqueue($"PruneSnapshotId({backup.Name},{snapshotId})");
+        Calls.Enqueue($"RemoveSnapshots({backup.Name},{string.Join(' ', snapshotIds)})");
+        foreach (var snapshotId in snapshotIds) RemoveSnapshot(backup, sourcePath, destination, snapshotId);
+        return Task.CompletedTask;
+    }
+
+    private void RemoveSnapshot(Backup backup, string sourcePath, Destination destination, string snapshotId)
+    {
         // Caller treats snapshot ids as opaque labels we minted in SnapshotDir.
         // Best-effort delete; missing path is fine.
         if (!System.Text.RegularExpressions.Regex.IsMatch(snapshotId, @"^r\d+$"))
@@ -435,10 +443,9 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
             try { Directory.Delete(dir, recursive: true); }
             catch (IOException ex) when (attempt < 20 && (ex.HResult & 0xFFFF) == 32) { Thread.Sleep(100); }
         }
-        return Task.CompletedTask;
     }
 
-    public Task PruneExhaustiveAsync(Backup backup, string sourcePath, Destination destination, string storageName, CancellationToken ct)
+    public Task PruneExhaustiveAsync(Backup backup, Destination destination, string storageName, CancellationToken ct)
     {
         Calls.Enqueue($"PruneExhaustive({backup.Name})");
         // No chunk store to GC in this engine — nothing to do beyond a

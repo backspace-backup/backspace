@@ -41,22 +41,26 @@ public static class WinFspInstaller
     /// to reason about with no payoff.</summary>
     public const string BundledMsiName = "winfsp.msi";
 
-    /// <summary>Path to the WinFSP MSI. The installer is embedded
-    /// in Backspace.exe as a resource and extracted to
-    /// <see cref="WinFspNativeLoader.ExtractRoot"/> on startup; this
-    /// returns the extracted path when present. Returns null when
-    /// EnsureRegistered hasn't run yet or the extraction failed
-    /// (offline build with <c>-p:SkipEngineDownload=true</c>,
-    /// stripped resource). Callers fall back to the "install
-    /// manually" message in that case.</summary>
+    /// <summary>The WinFSP MSI embedded in Backspace.exe, written to
+    /// <see cref="WinFspNativeLoader.ExtractRoot"/> (or compared with what is
+    /// there) just before it gets administrator rights (U438: at every start,
+    /// for a drive most people never mount). Null when it could not be, as in
+    /// a build made offline (<c>-p:SkipEngineDownload=true</c>): the caller
+    /// then says to install it by hand.</summary>
     public static string? BundledMsiPath()
     {
         try
         {
+            Directory.CreateDirectory(WinFspNativeLoader.ExtractRoot);
             var msi = Path.Combine(WinFspNativeLoader.ExtractRoot, BundledMsiName);
-            return File.Exists(msi) ? msi : null;
+            WinFspNativeLoader.ExtractEmbeddedResource(BundledMsiName, msi);
+            return msi;
         }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            _log.Warning(ex, "The WinFSP installer could not be unpacked");
+            return null;
+        }
     }
 
     /// <summary>
@@ -73,12 +77,15 @@ public static class WinFspInstaller
     /// thread so the caller can <c>await</c> without blocking the
     /// dispatcher.
     /// </summary>
-    public static async Task<InstallOutcome> InstallAsync(CancellationToken ct = default)
+    public static Task<InstallOutcome> InstallAsync(CancellationToken ct = default) => InstallAsync(BundledMsiPath, ct);
+
+    /// <param name="bundledMsi">Unpacks the installer: tests pass one that finds none.</param>
+    internal static async Task<InstallOutcome> InstallAsync(Func<string?> bundledMsi, CancellationToken ct = default)
     {
         if (!OperatingSystem.IsWindows())
             return new InstallOutcome(InstallStatus.Failed, ExitCode: -1, Message: "WinFSP install is Windows-only.");
 
-        var msi = BundledMsiPath();
+        var msi = await Task.Run(bundledMsi, ct).ConfigureAwait(false);
         if (msi is null)
         {
             return new InstallOutcome(InstallStatus.MissingBundle, ExitCode: -1,
@@ -99,7 +106,9 @@ public static class WinFspInstaller
             // UseShellExecute=true + Verb="runas" → UAC prompt. Without
             // ShellExecute we'd bypass the verb and msiexec would
             // launch unelevated, fail with ERROR_INSTALL_FAILURE.
-            var psi = new ProcessStartInfo("msiexec.exe")
+            // Windows' own, by its full path: a bare name is looked for in
+            // other folders first, and this one gets administrator rights.
+            var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"))
             {
                 Arguments = $"/i \"{msi}\" /qb /norestart",
                 UseShellExecute = true,

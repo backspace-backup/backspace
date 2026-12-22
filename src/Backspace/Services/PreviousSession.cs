@@ -32,16 +32,20 @@ internal static class PreviousSession
             Directory.CreateDirectory(logDir);
             foreach (var marker in Directory.GetFiles(logDir, Prefix + "*" + Suffix))
             {
-                if (!TryRead(marker, out var pid, out var started)) { TryDelete(marker); continue; }
+                if (!TryRead(marker, out var pid, out var started, out var boot)) { TryDelete(marker); continue; }
                 if (pid == Environment.ProcessId || IsRunning(pid, started)) continue;
-                var system = SystemCrashRecords(started);
-                log.Warning("The session started {Started:yyyy-MM-dd HH:mm:ss} (process {Pid}) ended without closing normally: it crashed or was ended from outside Backspace. {System}",
+                var system = SystemCrashRecords(started, out var crashed);
+                // Not a crash: the computer shut down or restarted under it.
+                if (!crashed && boot is not null && BootId() is { } now && now != boot)
+                    log.Information("The session started {Started:yyyy-MM-dd HH:mm:ss} (process {Pid}) was still open when the computer shut down or restarted. {System}",
+                        started.ToLocalTime(), pid, system);
+                else log.Warning("The session started {Started:yyyy-MM-dd HH:mm:ss} (process {Pid}) ended without closing normally: it crashed or was ended from outside Backspace. {System}",
                     started.ToLocalTime(), pid, system);
                 TryDelete(marker);
             }
             var process = Process.GetCurrentProcess();
             _own = Path.Combine(logDir, $"{Prefix}{Environment.ProcessId}{Suffix}");
-            File.WriteAllText(_own, $"{Environment.ProcessId}\n{process.StartTime.ToUniversalTime():O}\n");
+            File.WriteAllText(_own, $"{Environment.ProcessId}\n{process.StartTime.ToUniversalTime():O}\n{BootId()}\n");
         }
         catch (Exception ex) { log.Debug(ex, "Could not check how the previous session ended"); }
     }
@@ -53,12 +57,23 @@ internal static class PreviousSession
         _own = null;
     }
 
-    private static bool TryRead(string marker, out int pid, out DateTime started)
+    /// <summary>Which start of the computer this is; null when unknown.</summary>
+    internal static uint? BootId()
     {
-        pid = 0; started = default;
+#if WINDOWS
+        if (OperatingSystem.IsWindows()) return Platform.Windows.WindowsInteractiveSessionReader.CurrentBootId();
+#endif
+        return new Platform.Unix.UnixSessionReader().BootId();
+    }
+
+    private static bool TryRead(string marker, out int pid, out DateTime started, out uint? boot)
+    {
+        pid = 0; started = default; boot = null;
         try
         {
             var lines = File.ReadAllLines(marker);
+            // Not in markers of versions before 1.25.
+            if (lines.Length >= 3 && uint.TryParse(lines[2], out var id)) boot = id;
             return lines.Length >= 2 && int.TryParse(lines[0], out pid)
                 && DateTime.TryParse(lines[1], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out started);
         }
@@ -84,17 +99,21 @@ internal static class PreviousSession
 
     /// <summary>What the system itself recorded about Backspace ending
     /// since <paramref name="since"/>, or a sentence saying there is none.</summary>
-    internal static string SystemCrashRecords(DateTime since)
+    /// <param name="crashed">The system recorded a crash.</param>
+    internal static string SystemCrashRecords(DateTime since, out bool crashed)
     {
+        crashed = false;
         try
         {
             if (OperatingSystem.IsWindows())
             {
-                // Application Error (1000), .NET Runtime (1026), Windows Error Reporting (1001).
-                var query = $"*[System[(EventID=1000 or EventID=1026 or EventID=1001) and TimeCreated[@SystemTime>='{since.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.fffZ}']]]";
-                var text = Run("wevtutil", "qe", "Application", "/q:" + query, "/f:text", "/c:40");
+                // Application Error (1000), Application Hang (1002: closed
+                // because it didn't respond), .NET Runtime (1026), Windows Error Reporting (1001).
+                var query = $"*[System[(EventID=1000 or EventID=1002 or EventID=1026 or EventID=1001) and TimeCreated[@SystemTime>='{since.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.fffZ}']]]";
+                var text = Run(Path.Combine(Environment.SystemDirectory, "wevtutil.exe"), "qe", "Application", "/q:" + query, "/f:text", "/c:40");
                 var events = text.Split("Event[", StringSplitOptions.RemoveEmptyEntries)
                     .Where(IsAboutBackspace).Take(3).Select(e => "Event[" + e.Trim()).ToList();
+                crashed = events.Count > 0;
                 return events.Count == 0 ? "Windows' Application log has no crash record for Backspace since then."
                     : "Windows' Application log:\n" + string.Join("\n", events);
             }
@@ -104,11 +123,13 @@ internal static class PreviousSession
                 var reports = Directory.Exists(folder)
                     ? new DirectoryInfo(folder).GetFiles("Backspace*").Where(f => f.LastWriteTimeUtc >= since.ToUniversalTime()).Select(f => f.FullName).ToList()
                     : [];
+                crashed = reports.Count > 0;
                 return reports.Count == 0 ? "macOS has no crash report for Backspace since then."
                     : "macOS's crash reports: " + string.Join(", ", reports);
             }
             var dumps = Run("coredumpctl", "--no-pager", "--no-legend", "list", "--since=" + since.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             var ours = dumps.Split('\n').Where(l => l.Contains("Backspace", StringComparison.OrdinalIgnoreCase)).ToList();
+            crashed = ours.Count > 0;
             return ours.Count == 0 ? "systemd-coredump has no record of Backspace crashing since then (or isn't installed)."
                 : "systemd-coredump:\n" + string.Join("\n", ours);
         }

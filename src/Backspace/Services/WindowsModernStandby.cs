@@ -16,7 +16,7 @@ namespace Backspace.Services;
 /// S3, and Windows counts that time as awake in both clocks
 /// <see cref="SleepWake"/> compares: on this computer, 39 hours of standby in
 /// 28 periods since its start read as 0 minutes asleep (14 December 2026).
-/// A backup on a second laptop then advanced a few files at each wake-up every
+/// A backup on another laptop then advanced a few files at each wake-up every
 /// 28 minutes for hours, and its log said the computer had slept 1 minute (U387).
 /// </summary>
 internal static class WindowsModernStandby

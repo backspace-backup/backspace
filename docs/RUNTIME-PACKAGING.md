@@ -65,6 +65,12 @@ user or by an update server response at runtime. Runtime updates remain
 Microsoft's responsibility once installed; Backspace does not replace an
 existing compatible runtime merely to match its installer pin.
 
+Releases are compiled ahead of time (`PublishReadyToRun` in
+`Backspace.csproj`, U438) with the runtime still separate: Backspace's own code
+and its libraries carry native code beside their usual form, so a start no
+longer compiles it. The window first shows about 40% sooner, and the executable
+is larger. This does not make the release self-contained.
+
 The Windows release target rejects SelfContained=true. Release scripts and
 GitHub Actions must use `--self-contained false`. The unsupported macOS/Linux
 publish examples do not use this Windows host.

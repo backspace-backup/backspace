@@ -63,6 +63,17 @@ public class BringBackMissingTests
         }
     }
 
+    /// <summary>U438: a shadow copy Windows deleted left 192,849 files unread;
+    /// each name was compared with all those before it.</summary>
+    [Fact]
+    public void Two_hundred_thousand_unread_files_are_listed_at_once()
+    {
+        var items = Enumerable.Range(0, 200_000).Select(i => "/home/me/docs/folder/file" + i + ".txt").ToArray();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(200_000, ResticEngine.NotReadInSource("/home/me/docs", [.. items, .. items]).Count);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), clock.Elapsed.ToString());
+    }
+
     [Fact]
     public void The_note_lists_what_the_revision_lacks()
     {

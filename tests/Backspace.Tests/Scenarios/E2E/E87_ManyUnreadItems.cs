@@ -13,7 +13,7 @@ using Xunit;
 namespace Backspace.Tests.Scenarios.E2E;
 
 /// <summary>
-/// U421 (owner, 19 December 2026, a second computer): a backup that could not
+/// U421 (owner, 19 December 2026, another computer): a backup that could not
 /// read 3,972 items (Windows' container images) made a snapshot naming every
 /// one of them (patch 0010). restic ls prints the snapshot on its first line,
 /// so that line held about 600,000 characters, and every listing of the
@@ -53,7 +53,7 @@ public sealed class E87_ManyUnreadItems(ITestOutputHelper output) : BackupE2EBas
         var dest = new Destination { Name = "Google Drive - backups", Kind = DestinationKind.LocalFolder,
             PathOrSubpath = ctx.MakeLocalDestination("repo"), Encrypted = true,
             StoragePasswordRef = ServiceLocator.Secrets.PutNew("e87", Guid.NewGuid().ToString("N")) };
-        // a second computer's check: 1% of the files, at most 1 GiB.
+        // Sam's check: 1% of the files, at most 1 GiB.
         var check = new BackupCheck { Kind = CheckKind.TestRestore, SamplePercent = 1, MaximumBytes = BackupCheck.OneGiB,
             Schedule = new() { Frequency = ScheduleFrequency.Monthly } };
         var backup = new Backup { Name = "Documents", SourcePaths = { source }, UseVss = false, VssDisabledAcknowledged = true,

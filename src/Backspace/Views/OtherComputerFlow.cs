@@ -29,7 +29,8 @@ internal static class OtherComputerFlow
             Log.Information("Restore only on this computer: {Other} backs up from these settings", other);
             return Outcome.RestoreOnly;
         }
-        var outcome = TakeOver(other, window.Decisions);
+        var decisions = window.Decisions;
+        var outcome = await Task.Run(() => TakeOver(other, decisions));
         await OfferBackgroundAsync(owner, other);
         return outcome;
     }

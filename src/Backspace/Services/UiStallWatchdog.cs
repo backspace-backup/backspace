@@ -52,18 +52,44 @@ internal static class UiStallWatchdog
         return removed;
     }
 
+    /// <summary>What the process did while the window was held: compiling its
+    /// code, clearing its memory and using the processor each point elsewhere
+    /// (U433: the owner's freezes of 8 to 44 s named no step). Little of any of
+    /// them means it was waiting: for a file, another program or a busy disk.</summary>
+    internal readonly record struct Activity(TimeSpan Processor, TimeSpan Compiling, TimeSpan Collecting)
+    {
+        internal static Activity Now()
+        {
+            TimeSpan processor;
+            try { processor = Environment.CpuUsage.TotalTime; }
+            catch (PlatformNotSupportedException) { processor = default; }
+            return new(processor, System.Runtime.JitInfo.GetCompilationTime(), GC.GetTotalPauseDuration());
+        }
+
+        internal string Since(Activity before)
+        {
+            var memory = GC.GetGCMemoryInfo();
+            var load = memory.TotalAvailableMemoryBytes > 0 ? 100.0 * memory.MemoryLoadBytes / memory.TotalAvailableMemoryBytes : 0;
+            return FormattableString.Invariant($"{(Processor - before.Processor).TotalSeconds:F1} s of processor time, {(Compiling - before.Compiling).TotalSeconds:F1} s compiling code, {(Collecting - before.Collecting).TotalSeconds:F1} s clearing memory; the computer's memory was {load:F0}% used");
+        }
+    }
+
     private static void Watch()
     {
         var reported = false;
+        var answered = Activity.Now(); // as the window last answered
         while (true)
         {
             // Asks the window's thread to note the time; a blocked thread can't.
             Dispatcher.UIThread.Post(() => Interlocked.Exchange(ref _lastBeat, Environment.TickCount64), DispatcherPriority.Send);
             var slept = Environment.TickCount64;
-            Thread.Sleep(1000);
+            // Nobody waits for a window that isn't shown: looked at less often,
+            // so the process sleeps.
+            var pause = BackgroundServiceActivity.WindowShown || reported ? 1000 : 5000;
+            Thread.Sleep(pause);
             // This thread itself was held far longer than its second: the
             // computer slept. Not a freeze (the owner's logs had "49,114 s").
-            if (SleptThrough(Environment.TickCount64 - slept))
+            if (SleptThrough(Environment.TickCount64 - slept - pause))
             {
                 Interlocked.Exchange(ref _lastBeat, Environment.TickCount64);
                 reported = false;
@@ -72,15 +98,18 @@ internal static class UiStallWatchdog
             var silent = TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref _lastBeat));
             if (silent < StallAfter)
             {
-                if (reported) AppLogger.For(nameof(UiStallWatchdog)).Warning("The window is responding again, after about {Seconds:F0} s", Interlocked.Exchange(ref _stalledFor, 0) / 1000.0);
+                var now = Activity.Now();
+                if (reported) AppLogger.For(nameof(UiStallWatchdog)).Warning("The window is responding again, after about {Seconds:F0} s. Backspace used {Activity}",
+                    Interlocked.Exchange(ref _stalledFor, 0) / 1000.0, now.Since(answered));
                 reported = false;
+                answered = now;
                 continue;
             }
             Interlocked.Exchange(ref _stalledFor, (long)silent.TotalMilliseconds);
             if (reported) continue;
             reported = true;
-            AppLogger.For(nameof(UiStallWatchdog)).Warning("The window has not responded for {Seconds:F0} s (it was {Doing})",
-                silent.TotalSeconds, Volatile.Read(ref _doing) ?? "not in a step that says what it does");
+            AppLogger.For(nameof(UiStallWatchdog)).Warning("The window has not responded for {Seconds:F0} s (it was {Doing}). Backspace used {Activity}",
+                silent.TotalSeconds, Volatile.Read(ref _doing) ?? "not in a step that says what it does", Activity.Now().Since(answered));
         }
     }
 

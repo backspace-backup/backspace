@@ -98,6 +98,26 @@ public sealed class RestoreSafetyRegressionTests
         Assert.Throws<InvalidOperationException>(() => ResticEngine.NormalizeRestoreRelativePath(relative));
     }
 
+    [Theory]
+    [InlineData("a/./b", true)] [InlineData("../a", true)] [InlineData("a/..", true)] [InlineData(".", true)]
+    [InlineData("a/b", false)] [InlineData("", false)] [InlineData(".hidden/..data/...", false)] [InlineData("a//b/", false)]
+    public void A_listing_entry_that_climbs_out_is_recognised(string path, bool climbs) => Assert.Equal(climbs, ResticEngine.HasDotSegment(path));
+
+    /// <summary>U438: on Linux the temporary folder is shared, and this file
+    /// names the files being restored.</summary>
+    [Fact]
+    public async System.Threading.Tasks.Task The_list_of_files_to_restore_is_readable_by_this_account_only()
+    {
+        var file = Path.Combine(Path.GetTempPath(), "backspace-private-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            await ResticEngine.WritePrivateLinesAsync(file, ["/tax/2026.pdf", "/été.txt"], TestContext.Current.CancellationToken);
+            Assert.Equal(["/tax/2026.pdf", "/été.txt"], File.ReadAllLines(file));
+            if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+        }
+        finally { File.Delete(file); }
+    }
+
     [Fact]
     public void LiveProgress_UsesBytesAndSkippedCounts()
     {

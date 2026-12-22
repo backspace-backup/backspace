@@ -167,7 +167,7 @@ public sealed class BackupLimitsTests(ITestOutputHelper output)
         // Long enough for the cleanup's reason to be told again.
         await Task.Delay(TimeSpan.FromSeconds(2.5));
         Assert.False(second.IsCompleted);
-        Assert.Contains("cleanup: " + RepositoryAccess.BackupFirstReason("local_d", cleanup: true), reasons);
+        Assert.Contains("cleanup: " + RepositoryAccess.BackupFirstReason("local_d"), reasons);
         first.Dispose();
         var backingUp = await second.WaitAsync(Patience);
         await Settle();

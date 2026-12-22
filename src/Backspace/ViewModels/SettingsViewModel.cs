@@ -210,7 +210,9 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             var culture = Localization.Tr.Choose(choice.Code, Localization.Tr.Computer);
             var name = Localization.Tr.Languages.Where(l => l.Code.Equals(culture.Name, StringComparison.OrdinalIgnoreCase)).Select(l => l.Name).FirstOrDefault() ?? culture.NativeName;
             if (!await (LanguageRestartOfferOverride?.Invoke(name) ?? LanguageRestartDialog(name).ShowDialog<bool>(owner!))) return;
-            if (LanguageRestartOverride?.Invoke() ?? RestartForLanguage()) return;
+            // The language chosen is saved first: the restart shows it.
+            await ServiceLocator.Config.WhenSaved();
+            if (LanguageRestartOverride?.Invoke() ?? await RestartForLanguageAsync()) return;
             // Work running in this window would stop with it (backups in the
             // background service go on, so they never hold the restart up):
             // restart once it ends (U388, owner: "why bother the user").
@@ -232,15 +234,19 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     {
         _restartWhenIdle?.Stop();
         var timer = new Avalonia.Threading.DispatcherTimer { Interval = RestartWhenIdlePoll };
-        timer.Tick += (_, _) =>
+        var trying = false;
+        timer.Tick += async (_, _) =>
         {
+            if (trying) return;
+            trying = true;
             try
             {
                 if (!Localization.Tr.ChangesLanguage(ServiceLocator.Config.Current.Preferences.Language)
-                    || (LanguageRestartOverride?.Invoke() ?? RestartForLanguage()))
+                    || (LanguageRestartOverride?.Invoke() ?? await RestartForLanguageAsync()))
                 { timer.Stop(); if (_restartWhenIdle == timer) _restartWhenIdle = null; }
             }
             catch (Exception ex) { timer.Stop(); AppLogger.For<SettingsViewModel>().Warning(ex, "Could not restart in the new language"); }
+            finally { trying = false; }
         };
         _restartWhenIdle = timer;
         timer.Start();
@@ -261,8 +267,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     /// <summary>Quits as an update does, and starts again once quit; false
     /// while a backup, restore or check runs in this window. The background
     /// service's runs carry on: quitting this way doesn't stop it.</summary>
-    private static bool RestartForLanguage() => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: Views.MainWindow window }
-        && window.TryQuitForUpdate(() => WindowsUpdateRuntime.RestartAfterExit = true, serviceWorkGoesOn: true);
+    private static async Task<bool> RestartForLanguageAsync() => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: Views.MainWindow window }
+        && await window.TryQuitForUpdateAsync(() => WindowsUpdateRuntime.RestartAfterExit = true, serviceWorkGoesOn: true);
 
     partial void OnThemeChanged(AppTheme value)
     {
@@ -727,7 +733,10 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     /// initialising properties from config — without this, the very
     /// first hydration would schedule a redundant save round-trip.</summary>
     private bool _suspendAutoSave;
-    private bool _saving;
+    /// <summary>Saves under way (they run off the window's thread): the
+    /// controls aren't filled in again from the settings meanwhile.</summary>
+    private int _saves;
+    private bool _saving => _saves > 0;
     private bool _disposed;
 
     public SettingsViewModel() : this(null) { }
@@ -741,7 +750,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         BackgroundBackups.PropertyChanged += OnBackgroundAccessChanged;
         _ = BackgroundBackups.RefreshAsync();
         // Every change saves by itself; there is no Save button (U206).
-        _autoSaveDebouncer = new UiThreadDebouncer(() => SaveCore(silent: true), debounceMs: 800);
+        _autoSaveDebouncer = new UiThreadDebouncer(() => _ = SaveCoreAsync(silent: true), debounceMs: 800);
         Load();
         // Marshal to UI thread — Config.Changed fires synchronously on
         // whatever thread mutated config; setting [ObservableProperty]
@@ -837,15 +846,22 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 
     /// <summary>Saves a setting that applies at once, and says so like the
     /// others (U206).</summary>
-    private void Persist(Action<AppConfig> change)
+    private void Persist(Action<AppConfig> change) => _ = PersistAsync(change);
+
+    private async Task PersistAsync(Action<AppConfig> change)
     {
-        try { ServiceLocator.Config.Update(change); SaveStatus = ""; ShowSaved(); }
+        _saves++;
+        try { await ServiceLocator.Config.UpdateAsync(change); SaveStatus = ""; ShowSaved(); }
         catch (Exception ex)
         {
             _log.Error(ex, "Settings save failed");
             ShowsSaved = false;
             SaveStatus = Tr.Format("Code_SettingsViewModel_SettingsWerentSavedYourChange", Tr.Shown(ex.Message));
         }
+        finally { _saves--; }
+        // The last save shows the settings as they are now, unless more is
+        // being changed.
+        if (_saves == 0 && !_disposed && !_autoSaveDebouncer.HasPendingFlush) OnUiThread(Load);
     }
 
     /// <summary>"Saved", shown for a moment after each change is saved (U206).</summary>
@@ -1003,7 +1019,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         try
         {
             if (await VaultGate.EnsureWritableAsync(Tr.Get("Code_SettingsViewModel_BackspaceSavesThisKeyWith")))
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => SaveCore(silent));
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = SaveCoreAsync(silent));
             else
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
@@ -1071,9 +1087,21 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private string _saveStatus = "";
 
     [RelayCommand]
-    private void Save() => SaveCore(silent: false);
+    private Task Save() => SaveCoreAsync(silent: false);
 
-    private void SaveCore(bool silent)
+    /// <summary>One save of the page at a time: what is typed while one runs
+    /// is saved once more after it, not once per key.</summary>
+    private bool _savingPage, _savePageAgain;
+
+    private async Task SaveCoreAsync(bool silent)
+    {
+        if (_savingPage) { _savePageAgain = true; return; }
+        _savingPage = true;
+        try { do { _savePageAgain = false; await SavePageAsync(silent); } while (_savePageAgain); }
+        finally { _savingPage = false; }
+    }
+
+    private async Task SavePageAsync(bool silent)
     {
         // ConfigStore broadcasts Changed synchronously. Re-reading our own
         // save would reset controls while the user is still entering a pair
@@ -1082,50 +1110,59 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         // and only once the vault is open; otherwise ask first (U153).
         var keys = CurrentKeys();
         var changed = keys.Select((value, i) => value != _savedKeys[i]).ToArray();
-        if (keys.Where((value, i) => changed[i] && !string.IsNullOrWhiteSpace(value)).Any()
-            && ServiceLocator.Secrets.Refresh() != VaultState.Unlocked)
-        {
-            _ = GateKeysThenSaveAsync(silent);
-            return;
-        }
         var keysUnknown = _keysUnknown;
-        _saving = true;
+        // What the page shows now: the settings are written on another
+        // thread, while the controls can still be changed.
+        var page = new
+        {
+            Theme, MinimizeToTrayOnClose, StartAtSignIn, HealthchecksEnabled, HealthchecksBaseUrl,
+            SuccessToast, SuccessSound, SuccessEmail, SkippedToast, SkippedSound, SkippedEmail, FailureToast, FailureSound, FailureEmail,
+            MailProvider, MailFrom, MailIncludeDetails, MailTo = MailToList.ToList(), MailgunDomain = MailgunDomain.Trim(), MailgunRegion,
+            DropboxClientId, OneDriveClientId, GoogleDriveClientId,
+        };
+        _saves++;
         try
         {
             var secrets = ServiceLocator.Secrets;
-            ServiceLocator.Config.Update(cfg =>
+            if (keys.Where((value, i) => changed[i] && !string.IsNullOrWhiteSpace(value)).Any()
+                && await Task.Run(secrets.Refresh) != VaultState.Unlocked)
             {
-                cfg.Preferences.Theme = Theme;
-                cfg.Preferences.MinimizeToTrayOnClose = MinimizeToTrayOnClose;
-                cfg.Preferences.StartAtSignIn = StartAtSignIn;
+                _ = GateKeysThenSaveAsync(silent);
+                return;
+            }
+            await ServiceLocator.Config.UpdateAsync(cfg =>
+            {
+                cfg.Preferences.Theme = page.Theme;
+                cfg.Preferences.MinimizeToTrayOnClose = page.MinimizeToTrayOnClose;
+                cfg.Preferences.StartAtSignIn = page.StartAtSignIn;
 
-                cfg.Monitoring.HealthchecksEnabled = HealthchecksEnabled;
-                cfg.Monitoring.HealthchecksBaseUrl = HealthchecksBaseUrl;
-                if (!string.IsNullOrWhiteSpace(HealthchecksApiKey))
+                cfg.Monitoring.HealthchecksEnabled = page.HealthchecksEnabled;
+                cfg.Monitoring.HealthchecksBaseUrl = page.HealthchecksBaseUrl;
+                if (!string.IsNullOrWhiteSpace(keys[0]))
                 {
                     cfg.Monitoring.HealthchecksApiKeyRef ??= "monitoring:hcApiKey";
-                    if (changed[0]) secrets.Set(cfg.Monitoring.HealthchecksApiKeyRef, HealthchecksApiKey);
+                    if (changed[0]) secrets.Set(cfg.Monitoring.HealthchecksApiKeyRef, keys[0]);
                 }
                 else if (changed[0] || !keysUnknown) cfg.Monitoring.HealthchecksApiKeyRef = null;
 
-                cfg.Notifications.OnSuccess.Toast = SuccessToast;
-                cfg.Notifications.OnSuccess.Sound = SuccessSound;
-                cfg.Notifications.OnSuccess.Email = SuccessEmail;
-                cfg.Notifications.OnSkipped.Toast = SkippedToast;
-                cfg.Notifications.OnSkipped.Sound = SkippedSound;
-                cfg.Notifications.OnSkipped.Email = SkippedEmail;
-                cfg.Notifications.OnFailure.Toast = FailureToast;
-                cfg.Notifications.OnFailure.Sound = FailureSound;
-                cfg.Notifications.OnFailure.Email = FailureEmail;
+                cfg.Notifications.OnSuccess.Toast = page.SuccessToast;
+                cfg.Notifications.OnSuccess.Sound = page.SuccessSound;
+                cfg.Notifications.OnSuccess.Email = page.SuccessEmail;
+                cfg.Notifications.OnSkipped.Toast = page.SkippedToast;
+                cfg.Notifications.OnSkipped.Sound = page.SkippedSound;
+                cfg.Notifications.OnSkipped.Email = page.SkippedEmail;
+                cfg.Notifications.OnFailure.Toast = page.FailureToast;
+                cfg.Notifications.OnFailure.Sound = page.FailureSound;
+                cfg.Notifications.OnFailure.Email = page.FailureEmail;
 
-                cfg.Mail.Provider = MailProvider;
-                cfg.Mail.FromAddress = MailFrom;
-                cfg.Mail.IncludeDetails = MailIncludeDetails;
+                cfg.Mail.Provider = page.MailProvider;
+                cfg.Mail.FromAddress = page.MailFrom;
+                cfg.Mail.IncludeDetails = page.MailIncludeDetails;
                 // Multi-recipient: persist the pill list. Keep the legacy
                 // ToAddress in sync (first pill) so older code paths that
                 // still read it don't break, but new code reads ToAddresses.
-                cfg.Mail.ToAddresses = MailToList.ToList();
-                cfg.Mail.ToAddress = MailToList.FirstOrDefault() ?? "";
+                cfg.Mail.ToAddresses = page.MailTo;
+                cfg.Mail.ToAddress = page.MailTo.FirstOrDefault() ?? "";
                 // Legacy mail-event toggles are migrated forward into
                 // NotificationSettings.OnXxx.Email at load time and
                 // never written back — null them so the WhenWritingNull
@@ -1134,18 +1171,18 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 cfg.Mail.OnFailure = null;
                 cfg.Mail.OnSkip = null;
 
-                if (!string.IsNullOrWhiteSpace(ResendApiKey))
+                if (!string.IsNullOrWhiteSpace(keys[1]))
                 {
                     cfg.Mail.ResendApiKeyRef ??= "mail:resendApiKey";
-                    if (changed[1]) secrets.Set(cfg.Mail.ResendApiKeyRef, ResendApiKey);
+                    if (changed[1]) secrets.Set(cfg.Mail.ResendApiKeyRef, keys[1]);
                 }
                 else if (changed[1] || !keysUnknown) cfg.Mail.ResendApiKeyRef = null;
-                cfg.Mail.MailgunDomain = MailgunDomain.Trim();
-                cfg.Mail.MailgunRegion = MailgunRegion;
-                if (!string.IsNullOrWhiteSpace(MailgunApiKey))
+                cfg.Mail.MailgunDomain = page.MailgunDomain;
+                cfg.Mail.MailgunRegion = page.MailgunRegion;
+                if (!string.IsNullOrWhiteSpace(keys[2]))
                 {
                     cfg.Mail.MailgunApiKeyRef ??= "mail:mailgunApiKey";
-                    if (changed[2]) secrets.Set(cfg.Mail.MailgunApiKeyRef, MailgunApiKey);
+                    if (changed[2]) secrets.Set(cfg.Mail.MailgunApiKeyRef, keys[2]);
                 }
                 else if (changed[2] || !keysUnknown) cfg.Mail.MailgunApiKeyRef = null;
 
@@ -1154,11 +1191,11 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 // may share the reference, and no caller uses an unreferenced key.
 
                 PersistOAuthApp(cfg, secrets, DestinationKind.DropboxAppScoped,
-                    DropboxClientId, DropboxClientSecret, "rclone:dropbox:client_secret", changed[3], keysUnknown);
+                    page.DropboxClientId, keys[3], "rclone:dropbox:client_secret", changed[3], keysUnknown);
                 PersistOAuthApp(cfg, secrets, DestinationKind.OneDrivePersonal,
-                    OneDriveClientId, OneDriveClientSecret, "rclone:onedrive:client_secret", changed[4], keysUnknown);
+                    page.OneDriveClientId, keys[4], "rclone:onedrive:client_secret", changed[4], keysUnknown);
                 PersistOAuthApp(cfg, secrets, DestinationKind.GoogleDrive,
-                    GoogleDriveClientId, GoogleDriveClientSecret, "rclone:googledrive:client_secret", changed[5], keysUnknown);
+                    page.GoogleDriveClientId, keys[5], "rclone:googledrive:client_secret", changed[5], keysUnknown);
             });
 
             // Log a redacted summary so we have a record of what changed
@@ -1197,7 +1234,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             ShowsSaved = false;
             SaveStatus = Tr.Format("Code_SettingsViewModel_SettingsWerentSavedYourChange", Tr.Shown(ex.Message));
         }
-        finally { _saving = false; }
+        finally { _saves--; }
     }
 
     private static Avalonia.Controls.Window? MainWindowOrNull() =>

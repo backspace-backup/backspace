@@ -405,13 +405,18 @@ public sealed class WinFspSnapshotFs : FileSystemBase
         return FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
     }
 
+    /// <summary>Windows counts from 1601. An earlier date (a file from Linux,
+    /// or one restic has no date for) shows as none: it threw before, and one
+    /// such file kept its whole folder from being listed.</summary>
+    internal static ulong FileTime(DateTime utc) => utc.Year < 1601 ? 0 : (ulong)utc.ToFileTimeUtc();
+
     private FspFileInfo ToFileInfo(WebDavEntry entry)
     {
         var fi = default(FspFileInfo);
         fi.FileAttributes = AttributesFor(entry);
         fi.FileSize = (ulong)entry.SizeBytes;
         fi.AllocationSize = ((fi.FileSize + 4095) / 4096) * 4096;
-        var ts = (ulong)entry.LastWriteUtc.ToFileTimeUtc();
+        var ts = FileTime(entry.LastWriteUtc);
         fi.CreationTime = ts;
         fi.LastAccessTime = ts;
         fi.LastWriteTime = ts;

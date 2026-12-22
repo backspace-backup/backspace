@@ -183,23 +183,33 @@ public sealed class CheckLogReadabilityTests
 }
 
 /// <summary>U227 (owner: "Clicking edit backup takes like 0.5s-1s"): most of
-/// the wait was building each filter rule's expression again on every
-/// opening. They are built once per process now.</summary>
-public sealed class FilterRuleCacheTests
+/// the wait was building each filter rule's expression on every opening. Reading
+/// a rule costs next to nothing now (U438), so nothing is kept.</summary>
+public sealed class FilterRuleReadingTests
 {
     [Fact]
-    public void A_rule_is_compiled_once_and_still_matches_as_before()
+    public void Rules_match_as_before_and_hold_almost_no_memory()
     {
         var text = string.Join("\n", @"C:\Users\*\AppData\Local\Temp", @"!C:\Users\*\AppData\Local\Temp\keep", "*.tmp-u227");
         var first = FilterTranslator.CompileRules(text);
-        var second = FilterTranslator.CompileRules(text);
         Assert.Equal(3, first.Count);
-        for (var i = 0; i < first.Count; i++) Assert.Same(first[i].Pattern, second[i].Pattern);
         // The same answers as ever: excluded, re-included, not matched.
         Assert.True(FilterTranslator.Evaluate(first, FilterTranslator.ResticPath(@"C:\Users\sam\AppData\Local\Temp\x.log")).Excluded);
         Assert.False(FilterTranslator.Evaluate(first, FilterTranslator.ResticPath(@"C:\Users\sam\AppData\Local\Temp\keep")).Excluded);
         Assert.False(FilterTranslator.Evaluate(first, FilterTranslator.ResticPath(@"C:\Users\sam\Documents\a.txt")).Excluded);
-        // Case-sensitive and -insensitive compilations stay apart.
-        Assert.NotSame(FilterTranslator.CompileRules("*.tmp-u227", ignoreCase: true)[0].Pattern, FilterTranslator.CompileRules("*.tmp-u227", ignoreCase: false)[0].Pattern);
+        Assert.True(FilterTranslator.Evaluate(FilterTranslator.CompileRules("*.tmp-u227", ignoreCase: true), "C:/A.TMP-U227").Excluded);
+        Assert.False(FilterTranslator.Evaluate(FilterTranslator.CompileRules("*.tmp-u227", ignoreCase: false), "C:/A.TMP-U227").Excluded);
+
+        // U438: 257 rules held 190 MB in the owner's idle Backspace. All the
+        // recommended ones, read and used on many paths, stay under 1 MB.
+        var recommended = string.Join("\n", RecommendedFilters.EssentialPatterns
+            .Concat(RecommendedFilters.WindowsSystemPatterns).Concat(RecommendedFilters.CachesAndJunkPatterns));
+        var before = System.GC.GetTotalMemory(forceFullCollection: true);
+        var rules = FilterTranslator.CompileRules(recommended);
+        for (var i = 0; i < 2000; i++) FilterTranslator.Evaluate(rules, $"C:/Users/sam/AppData/Local/App{i}/Cache/data_{i}.bin");
+        var held = System.GC.GetTotalMemory(forceFullCollection: true) - before;
+        Assert.True(rules.Count > 50, $"{rules.Count} rules");
+        Assert.True(held < 1024 * 1024, $"{rules.Count} rules hold {held / 1024} KB");
+        System.GC.KeepAlive(rules);
     }
 }

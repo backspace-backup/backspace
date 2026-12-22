@@ -2205,12 +2205,6 @@
   <data name="Code_BackupEditor_ThingsNeedAttention" xml:space="preserve">
     <value>{0} itens precisam de atenção:  {1}</value>
   </data>
-  <data name="Code_BackupEditor_CouldntFullyCheckTheDestination" xml:space="preserve">
-    <value>Não foi possível verificar totalmente os destinos em busca de backups existentes antes de salvar. Se já existir um backup com o mesmo nome lá, a nova cadeia pode compartilhar snapshots com ele. {0}</value>
-  </data>
-  <data name="Code_BackupEditor_ABackupWithThisName" xml:space="preserve">
-    <value>{0}Já existe um backup com este nome (ou começando com «{1}») nos destinos: {2}. Se for outra máquina apontando para o mesmo armazenamento, este backup vai compartilhar a cadeia de snapshots (os dados se misturam). Escolha outro nome acima se quiser uma cadeia separada.</value>
-  </data>
   <data name="Code_BackupEditor_Except" xml:space="preserve">
     <value>Exceto {0}</value>
   </data>
@@ -2447,12 +2441,6 @@
   </data>
   <data name="Code_BackupEditor_NothingWasSavedYourSaved" xml:space="preserve">
     <value>Nada foi salvo: suas senhas salvas estão bloqueadas. Salve de novo para digitar a senha.</value>
-  </data>
-  <data name="Code_BackupEditor_CheckingDestinationsForExistingBackups" xml:space="preserve">
-    <value>Procurando backups existentes nos destinos…</value>
-  </data>
-  <data name="Code_BackupEditor_Timeout" xml:space="preserve">
-    <value>«{0}»: tempo esgotado</value>
   </data>
   <data name="Code_BackupEditor_EstimatingSize" xml:space="preserve">
     <value>Estimando o tamanho…</value>
@@ -8202,6 +8190,9 @@
   <data name="Shown_WindowsBackgroundBackupSetup_WithoutAdministratorAccessBackupsCant" xml:space="preserve">
     <value>Sem acesso de administrador, os backups não podem incluir arquivos que outros apps têm abertos. Eles só são executados no horário agendado enquanto você está conectado.</value>
   </data>
+  <data name="Shown_WindowsBackgroundBackupSetup_SetUpFromAnotherAccount" xml:space="preserve">
+    <value>Configurado pela conta do Windows {0}: o serviço em segundo plano dela executa estes backups, mesmo quando ninguém está conectado. Só essa conta pode desativá-lo.</value>
+  </data>
   <data name="Shown_WindowsBackgroundBackupSetup_BackgroundBackupSetupIsAlready" xml:space="preserve">
     <value>A configuração do backup em segundo plano já está em andamento.</value>
   </data>
@@ -9047,15 +9038,6 @@
   </data>
   <data name="Shown_VolumeDetector_DoesNotExistOnThis" xml:space="preserve">
     <value>{0} não existe neste sistema</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_SkippedTheWindowsApprovalPrompt" xml:space="preserve">
-    <value>Ignorado: o pedido de aprovação do Windows foi recusado.</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_WindowsAdministratorPermissionIsRequired" xml:space="preserve">
-    <value>É necessária permissão de administrador do Windows para um backup com snapshot.</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_SnapshotBackupExceededTheH" xml:space="preserve">
-    <value>O backup com snapshot passou do limite de {0:F1} h. Foi pedida a parada.</value>
   </data>
   <data name="Shown_VssElevationPolicy_FilesThatOtherAppsHad" xml:space="preserve">
     <value>Arquivos que outros apps tinham abertos podem ter sido ignorados, porque o Backspace não tem acesso de administrador. Para incluí-los, clique no selo laranja no pé da barra lateral e escolha Permitir acesso de administrador.</value>

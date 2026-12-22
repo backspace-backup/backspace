@@ -300,10 +300,10 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
             Process? rclone = null;
             if (fuse is null)
             {
-                server = new LoopbackWebDavServer(provider);
+                server = new LoopbackWebDavServer(provider, withPassword: OperatingSystem.IsMacOS());
                 server.Start();
                 Report(backup.Id, "Opening the folder");
-                rclone = await MountAsync(server.Url, folder, backup.Name, ct).ConfigureAwait(false);
+                rclone = await MountAsync(server, folder, backup.Name, ct).ConfigureAwait(false);
             }
             var mount = new Mounted(folder, server, fuse, provider, readers, rclone, selection.Describe());
             _byBackupId[backup.Id] = mount;
@@ -345,27 +345,29 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
         return clean.Length == 0 ? "Backup" : clean;
     }
 
-    /// <summary>Mounts <paramref name="url"/> at <paramref name="folder"/> and
-    /// waits until the system shows it there. Linux returns the rclone
-    /// process serving the mount.</summary>
-    internal static async Task<Process?> MountAsync(string url, string folder, string volumeName, CancellationToken ct)
+    /// <summary>Mounts what <paramref name="server"/> serves at <paramref name="folder"/>
+    /// and waits until the system shows it there. Linux returns the rclone
+    /// process serving the mount. Other accounts can read a program's
+    /// arguments, so the server's secrets are never among them (U438).</summary>
+    internal static async Task<Process?> MountAsync(LoopbackWebDavServer server, string folder, string volumeName, CancellationToken ct)
     {
         Process? rclone = null;
         if (OperatingSystem.IsMacOS())
         {
-            var (code, output) = await RunAsync("/sbin/mount_webdav", ct, "-o", "rdonly", "-v", volumeName, url, folder).ConfigureAwait(false);
+            var (code, output) = await MountWebDavAsync(server, folder, volumeName, ct).ConfigureAwait(false);
             if (code != 0) throw new IOException($"macOS could not mount it (mount_webdav {code}): {output.Trim()}");
         }
         else
         {
             var start = new ProcessStartInfo(AppPaths.RcloneBinary) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-            foreach (var a in new[] { "mount", ":webdav:", folder, "--webdav-url", url, "--read-only", "--dir-cache-time", "1000h",
+            foreach (var a in new[] { "mount", ":webdav:", folder, "--read-only", "--dir-cache-time", "1000h",
                          // Not --vfs-refresh: reading every folder in the background
                          // as it mounts held a listing during a large copy for
                          // 284 ms and a first visit for 188 ms (GitHub's Linux
                          // machine, 8 December 2026), to save 1 s of a whole walk.
                          "--volname", volumeName, "--config", "" })
                 start.ArgumentList.Add(a);
+            start.Environment["RCLONE_WEBDAV_URL"] = server.Url; // its --webdav-url
             if (RcloneLogFile is { } log) { start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("DEBUG"); start.ArgumentList.Add("--log-file"); start.ArgumentList.Add(log); }
             else { start.ArgumentList.Add("--log-level"); start.ArgumentList.Add("ERROR"); }
             rclone = Process.Start(start) ?? throw new IOException("rclone did not start.");
@@ -383,6 +385,42 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
         }
         if (!IsMountPoint(folder)) throw new IOException("The system reported the mount, but the folder doesn't show it.");
         return rclone;
+    }
+
+    /// <summary>macOS's client, given the password through an open file, as
+    /// macOS's own mounting does (mount_webdav's -a, in Apple's published
+    /// source): five lengths in network order, each followed by its text: the
+    /// name, the password, and none for the proxy's two and certificates. The
+    /// file is private to this account and gone before the client starts.</summary>
+    private static async Task<(int Code, string Output)> MountWebDavAsync(LoopbackWebDavServer server, string folder, string volumeName, CancellationToken ct)
+    {
+        if (server.Password is not { } password)
+            return await RunAsync("/sbin/mount_webdav", ct, "-o", "rdonly", "-v", volumeName, server.Url, folder).ConfigureAwait(false);
+        var file = Path.Combine(Path.GetTempPath(), "backspace-mount-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            await using (var stream = new FileStream(file, options))
+                await stream.WriteAsync(Credentials(LoopbackWebDavServer.UserName, password), ct).ConfigureAwait(false);
+            return await RunAsync("/bin/sh", ct, "-c", "exec 3<>\"$1\" && rm -f \"$1\" && shift && exec /sbin/mount_webdav -a 3 \"$@\"", "sh", file,
+                "-o", "rdonly", "-v", volumeName, server.Url, folder).ConfigureAwait(false);
+        }
+        finally { try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+    }
+
+    internal static byte[] Credentials(string user, string password)
+    {
+        using var bytes = new MemoryStream();
+        foreach (var part in new[] { user, password, "", "", "" })
+        {
+            var text = System.Text.Encoding.UTF8.GetBytes(part);
+            var length = new byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(length, (uint)text.Length);
+            bytes.Write(length);
+            bytes.Write(text);
+        }
+        return bytes.ToArray();
     }
 
     /// <summary>Tests: rclone's full log goes to this file.</summary>

@@ -201,7 +201,9 @@ Calm and purposeful. No bounce, no spring, no scale-on-hover.
   background carries the tone, with a solid round glyph in the tone colour:
   orange for warnings and skips, red for failures, green for all-clear,
   accent tint for a recommended choice. Backup pills on a notice are raised
-  white chips that scroll to and briefly outline that backup's card (U036). White surfaces hold
+  white chips that scroll to and briefly outline that backup's card (U036).
+  A window's title names what it edits in the same kind of pill, never in
+  quotation marks (`NamedTitleView`, U437). White surfaces hold
   content, never alerts; a white box with a small warning icon reads as
   unimportant (29 October 2026, U028). A notice is one line where it fits:
   headline, short detail, one action. Headline and detail are runs of one

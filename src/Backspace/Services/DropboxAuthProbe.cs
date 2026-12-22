@@ -55,6 +55,15 @@ public sealed class DropboxAuthProbe
 
         _log.Information("Dropbox token health-check starting (token blob length={Len})", tokenJson.Length);
 
+        // One cut short (the process killed meanwhile) left its folder, with
+        // the sign-in in it: removed at the next (U438).
+        try
+        {
+            foreach (var stale in Directory.EnumerateDirectories(Path.GetTempPath(), "backspace-dbx-probe-*"))
+                if (Directory.GetCreationTimeUtc(stale) < DateTime.UtcNow.AddHours(-1))
+                    try { Directory.Delete(stale, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         var probeDir = Path.Combine(Path.GetTempPath(), $"backspace-dbx-probe-{Guid.NewGuid():N}");
         Directory.CreateDirectory(probeDir);
         try
@@ -91,7 +100,7 @@ public sealed class DropboxAuthProbe
                 return ProbeResult.Ok("Connected to Dropbox. Token is valid.");
             }
 
-            _log.Warning("Dropbox probe failed (exit {Exit}): {Tail}", exit, Tail(output));
+            _log.Warning("Dropbox probe failed (exit {Exit}): {Tail}", exit, Redact(Tail(output), tokenJson));
             // rclone's code 5 is an error more tries might fix (U387 D1): not a refused token.
             return ProbeResult.Fail(SummarizeError(output, tokenJson, exit == RcloneTemporaryError
                 ? "Dropbox couldn't be reached just now. Try again in a moment."

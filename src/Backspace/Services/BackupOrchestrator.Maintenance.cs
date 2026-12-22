@@ -483,7 +483,7 @@ public sealed partial class BackupOrchestrator
                                 // A brief network or cloud-service error (the
                                 // computer's Wi-Fi coming back after sleep, Google
                                 // Drive answering 500): tried again after a wait,
-                                // as a cleanup is (U416, a second laptop, 17
+                                // as a cleanup is (U416, another laptop, 17
                                 // December 2026). Without a network it waits for
                                 // it instead, below.
                                 var delays = ResticEngine.BriefErrorRetryDelays;

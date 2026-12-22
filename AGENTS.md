@@ -115,7 +115,7 @@ whether each PR has merged and whether a stable restic release contains it.
 When a release contains them all (0004 to 0006, 0008 and 0010 or equivalent options included),
 follow "When to remove it" in engine/restic/README.md:
 pin that release, drop `resticBackspace` and the patches, keep Simulate's
-fixed matching (`FilterTranslator.ResticMatch`) only if that release has it,
+fixed matching (`ResticGlob`) only if that release has it,
 and run the filter parity scenario (E57). Record the check and its date in
 U151 (and U137 for 0001). This is an instruction for the next agent, not a
 ChatGPT task or other scheduled automation: no scheduler job.

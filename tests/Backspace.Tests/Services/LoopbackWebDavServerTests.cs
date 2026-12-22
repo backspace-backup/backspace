@@ -68,6 +68,34 @@ public sealed class LoopbackWebDavServerTests
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"http://127.0.0.1:{server.Port}/notes.txt")).StatusCode);
     }
 
+    /// <summary>U438: another account can read a mount's address on macOS;
+    /// without the password it gets nothing, on any request.</summary>
+    [Fact]
+    public async Task With_a_password_the_address_alone_opens_nothing()
+    {
+        var (ws, root) = Tree();
+        using var _ = ws;
+        await using var server = new LoopbackWebDavServer(new DirectorySnapshotTreeProvider(root), withPassword: true);
+        server.Start();
+        using var http = new HttpClient();
+        foreach (var method in new[] { "OPTIONS", "PROPFIND", "GET", "HEAD", "PUT" })
+        {
+            var refused = await http.SendAsync(new HttpRequestMessage(new HttpMethod(method), server.Url + "notes.txt"));
+            Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+            Assert.Equal("Basic", refused.Headers.WwwAuthenticate.Single().Scheme);
+            Assert.DoesNotContain("hello", await refused.Content.ReadAsStringAsync());
+        }
+        http.DefaultRequestHeaders.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("backspace:" + new string('0', 32))));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync(server.Url + "notes.txt")).StatusCode);
+        http.DefaultRequestHeaders.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("backspace:" + server.Password)));
+        Assert.Equal("hello", await http.GetStringAsync(server.Url + "notes.txt"));
+    }
+
+    [Fact]
+    public void The_password_is_written_as_macOS_reads_it()
+        => Assert.Equal(new byte[] { 0, 0, 0, 2, (byte)'m', (byte)'e', 0, 0, 0, 3, (byte)'a', (byte)'b', (byte)'c', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+            UnixSnapshotMountRegistry.Credentials("me", "abc"));
+
     /// <summary>U333: on GitHub's Linux machine the first file read through
     /// the mount got no answer. A client sends PROPFIND with an XML body,
     /// then its next request on the same connection: both are answered.</summary>
@@ -133,15 +161,21 @@ public sealed class LoopbackWebDavServerTests
         if (OperatingSystem.IsLinux()) Assert.True(File.Exists(Backspace.Services.AppPaths.RcloneBinary), "rclone is missing");
         var (ws, root) = Tree();
         using var _ = ws;
-        await using var server = new LoopbackWebDavServer(new DirectorySnapshotTreeProvider(root));
+        await using var server = new LoopbackWebDavServer(new DirectorySnapshotTreeProvider(root), withPassword: OperatingSystem.IsMacOS());
         server.Start();
         var folder = Path.Combine(ws.Root, "mounted");
         Directory.CreateDirectory(folder);
         using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        var rclone = await UnixSnapshotMountRegistry.MountAsync(server.Url, folder, "Test backup", cancel.Token);
+        var rclone = await UnixSnapshotMountRegistry.MountAsync(server, folder, "Test backup", cancel.Token);
         try
         {
             Assert.True(UnixSnapshotMountRegistry.IsMountPoint(folder));
+            // What other accounts can read of it (every program's arguments,
+            // every mount's address) doesn't open the backup (U438).
+            var seen = UnixBackgroundService.Run("ps", "-axww", "-o", "args").Output + UnixBackgroundService.Run("mount").Output;
+            Assert.DoesNotContain(server.Password ?? server.Secret, seen);
+            using (var other = new HttpClient())
+                if (server.Password is not null) Assert.Equal(HttpStatusCode.Unauthorized, (await other.GetAsync(server.Url + "notes.txt", cancel.Token)).StatusCode);
             Assert.Equal("0123456789", File.ReadAllText(Path.Combine(folder, "Photos 2026", "été & co.txt")));
             Assert.Equal("hello", File.ReadAllText(Path.Combine(folder, "notes.txt")));
             Assert.ThrowsAny<Exception>(() => File.WriteAllText(Path.Combine(folder, "new.txt"), "x"));
@@ -197,7 +231,7 @@ public sealed class LoopbackWebDavServerTests
         // macOS's WebDAV client, as Backspace mounts it.
         var dav = Path.Combine(ws.Root, "dav");
         Directory.CreateDirectory(dav);
-        await UnixSnapshotMountRegistry.MountAsync(server.Url, dav, "Probe", cancel.Token);
+        await UnixSnapshotMountRegistry.MountAsync(server, dav, "Probe", cancel.Token);
         try
         {
             var (first, whole, same) = Read(Path.Combine(dav, "film.bin"), expected);

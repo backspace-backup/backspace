@@ -1208,7 +1208,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (ct.IsCancellationRequested) return false;
         if (saved is not null)
         {
-            ServiceLocator.Config.Update(cfg =>
+            await ServiceLocator.Config.UpdateAsync(cfg =>
             {
                 var idx = cfg.Destinations.FindIndex(x => x.Id == saved.Id);
                 if (idx >= 0) cfg.Destinations[idx] = saved;

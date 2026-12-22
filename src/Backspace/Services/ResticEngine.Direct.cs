@@ -165,7 +165,7 @@ public sealed partial class ResticEngine
         {
             cloudOnlySkipped = skipped.Count;
             foreach (var line in CloudFileBehavior.SkippedLines(skipped.Count, skipped.Paths)) Announce(line, lineSink);
-            // Where they are, for an email with details (U419): a second computer's 26,977
+            // Where they are, for an email with details (U419): Sam's 26,977
             // were Windows' container images, not her files.
             foreach (var path in skipped.Paths) liveProgress.Problems.Add(path, CloudFileBehavior.SkippedReason);
             if (skipped.Count > skipped.Paths.Count)
@@ -201,7 +201,7 @@ public sealed partial class ResticEngine
                 try
                 {
                     Announce(LogSection.Line(backup.Name, "cleanup", destination.Name), lineSink);
-                    var prune = NeedsPrune(previousUnfinished, MaintenanceRecords.LastFullPrune(repoId, ct), DateTime.UtcNow);
+                    var prune = NeedsPrune(previousUnfinished || MaintenanceRecords.SpaceToFree(repoId, ct), MaintenanceRecords.LastFullPrune(repoId, ct), DateTime.UtcNow);
                     (var result, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune).ConfigureAwait(false);
                     // A brief cloud-service error is tried again after a wait
                     // (U414: Google Drive answered 500 while the computer's
@@ -1051,7 +1051,7 @@ public sealed partial class ResticEngine
 
     /// <summary>Whether a full prune follows this backup's cleanup: the
     /// plan's previous backup did not finish (it may have left data behind),
-    /// or no full prune has run here for <see cref="PruneAtLeastEvery"/>. Both
+    /// snapshots were removed whose space was never freed, or no full prune has run here for <see cref="PruneAtLeastEvery"/>. Both
     /// come from Backspace's own records (<see cref="MaintenanceRecords"/>).</summary>
     internal static bool NeedsPrune(bool previousUnfinished, DateTime? lastFullPruneUtc, DateTime nowUtc)
         => previousUnfinished || lastFullPruneUtc is not { } at || nowUtc - at >= PruneAtLeastEvery;

@@ -124,7 +124,7 @@ public class Wave18RegressionTests
         Assert.Equal("?", m.Invoke(null, new object?[] { "https://x/y" })); // suffix too short
     }
 
-    // ---- LogStore + VssElevationCoordinator: JsonStringEnumConverter
+    // ---- LogStore: JsonStringEnumConverter
     //      reads BOTH legacy integer AND new string forms (back-compat) ----
 
     [Fact]

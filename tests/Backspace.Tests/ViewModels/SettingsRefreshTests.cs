@@ -48,6 +48,7 @@ public sealed class SettingsRefreshTests
             vm.LogsVerbose = true;
             vm.Accent = AccentColor.Ocean;
             vm.LogRetentionDays = 45;
+            await Backspace.Tests.TestHelpers.SettingsSaves.DoneAsync();
             Assert.Equal(4, writes);
             Assert.Equal("Verbose", ServiceLocator.Config.Current.Logging.MinimumLevel);
             Assert.Equal(AccentColor.Ocean, ServiceLocator.Config.Current.Preferences.Accent);

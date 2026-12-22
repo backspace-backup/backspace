@@ -200,7 +200,7 @@ public class EngineErrorClassifierTests
         Assert.Equal(expectedReason, EngineErrorClassifier.ReasonForTolerable(error));
     }
 
-    /// <summary>U387: a second computer's Google Drive answered HTTP 500 for minutes, and
+    /// <summary>U387: Sam's Google Drive answered HTTP 500 for minutes, and
     /// the run failed until the next day. A cloud service's own trouble or rate
     /// limit is tried again; a refusal (no access, not found) still fails.</summary>
     [Theory]

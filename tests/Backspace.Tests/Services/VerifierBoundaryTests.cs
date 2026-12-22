@@ -333,7 +333,7 @@ public sealed class VerifierBoundaryTests
         }
     }
 
-    /// <summary>U416, a second laptop, 17 December 2026: the restore check
+    /// <summary>U416, another laptop, 17 December 2026: the restore check
     /// after the backup could not list the snapshots while the Wi-Fi came
     /// back from Modern Standby ("context deadline exceeded") and was saved
     /// as Failed. A brief error is tried again; one that lasts checked
@@ -352,7 +352,7 @@ public sealed class VerifierBoundaryTests
         var source = workspace.Sub("source");
         File.WriteAllText(Path.Combine(source, "file.txt"), "unchanged bytes");
         var cloud = new Destination { Name = "Google Drive", Kind = DestinationKind.GoogleDrive, PathOrSubpath = "backspace-" + Guid.NewGuid().ToString("N")[..8], Encrypted = false };
-        var backup = new Backup { Name = "Laptop " + Guid.NewGuid().ToString("N"), UseVss = false, VssDisabledAcknowledged = true,
+        var backup = new Backup { Name = "Sam " + Guid.NewGuid().ToString("N"), UseVss = false, VssDisabledAcknowledged = true,
             SourcePaths = { source }, Targets = { new BackupTarget { DestinationId = cloud.Id } } };
         var config = new ConfigStore(); config.Load();
         config.Update(c => { c.Backups.Add(backup); c.Destinations.Add(cloud); });

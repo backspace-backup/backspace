@@ -85,6 +85,29 @@ public sealed class WinFspSnapshotFsTests
         }
     }
 
+    /// <summary>U438: Windows has no file date before 1601. A file with an
+    /// earlier one, or none, kept every file beside it from being listed.</summary>
+    [Fact]
+    public void A_file_dated_before_1601_does_not_hide_its_folder()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var ordinary = new DateTime(2026, 12, 22, 7, 0, 0, DateTimeKind.Utc);
+        var fs = new WinFspSnapshotFs(new DatedProvider(new("a.txt", false, 1, default), new("b.txt", false, 1, new DateTime(1200, 1, 1, 0, 0, 0, DateTimeKind.Utc)), new("c.txt", false, 1, ordinary)));
+        Assert.Equal(0, fs.Open("\\", 0, 0, out var node, out var handle, out _, out _));
+        object? context = null;
+        var listed = new List<(string? Name, ulong Written)>();
+        while (fs.ReadDirectoryEntry(node!, handle!, null, null, ref context, out var name, out var info)) listed.Add((name, info.LastWriteTime));
+        fs.Close(node!, handle!);
+        Assert.Equal([("a.txt", 0UL), ("b.txt", 0UL), ("c.txt", (ulong)ordinary.ToFileTimeUtc())], listed);
+    }
+
+    private sealed class DatedProvider(params WebDavEntry[] files) : ISnapshotTreeProvider
+    {
+        public Task<IReadOnlyList<WebDavEntry>?> ListAsync(string path, CancellationToken ct) => Task.FromResult<IReadOnlyList<WebDavEntry>?>(files);
+        public Task<WebDavEntry?> StatAsync(string path, CancellationToken ct) => Task.FromResult(path.Length == 0 ? new WebDavEntry("", true, 0, default) : files.FirstOrDefault(f => f.RelativePath == path));
+        public Task<Stream> OpenAsync(string path, CancellationToken ct) => throw new NotSupportedException();
+    }
+
     private sealed class OverlappingSeekStream(byte[] data) : MemoryStream(data)
     {
         private int _seeks;

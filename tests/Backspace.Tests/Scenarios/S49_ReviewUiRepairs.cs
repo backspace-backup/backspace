@@ -76,19 +76,20 @@ public sealed class S49_ReviewUiRepairs : ScenarioBase
         var session = ServiceLocator.ActiveRestores.Begin(backup, request, () => cancelled = true);
         try
         {
-            Assert.True(MainWindow.HasAnyRunningOperation());
+            Assert.True(await MainWindow.HasAnyRunningOperationAsync());
             Backspace.App.QuitRequested = false;
             var main = ctx.Driver.Show(new MainWindow { DataContext = new MainWindowViewModel() });
-            main.RequestQuit(); ctx.Driver.Pump();
+            main.RequestQuit();
+            Assert.True(ctx.Driver.WaitFor(() => main.OwnedWindows.OfType<DestructiveConfirmWindow>().Any(), timeoutMs: 15000));
             var dialog = main.OwnedWindows.OfType<DestructiveConfirmWindow>().Single();
             ctx.Snapshot(dialog, "tray-quit-protects-running-restore", "Tray Quit explains active restores will stop safely and scheduled backups remain enabled; Keep running cancels quitting.");
             ClickButton(dialog, "Keep running"); ctx.Driver.Pump();
             Assert.True(main.IsVisible); Assert.False(cancelled); Assert.False(Backspace.App.QuitRequested);
             MainWindow.CancelEverything();
             Assert.True(cancelled);
-            Assert.True(MainWindow.HasAnyRunningOperation()); // request is not completion
+            Assert.True(await MainWindow.HasAnyRunningOperationAsync()); // request is not completion
             ServiceLocator.ActiveRestores.End(session, RestoreTerminalStatus.Cancelled, null);
-            Assert.False(MainWindow.HasAnyRunningOperation());
+            Assert.False(await MainWindow.HasAnyRunningOperationAsync());
             Backspace.App.QuitRequested = true; main.Close(); Backspace.App.QuitRequested = false;
         }
         finally { ServiceLocator.ActiveRestores.End(session, RestoreTerminalStatus.Cancelled, null); ServiceLocator.ActiveRestores.Dismiss(session); Backspace.App.QuitRequested = false; }

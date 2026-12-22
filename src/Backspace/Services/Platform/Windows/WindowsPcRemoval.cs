@@ -58,7 +58,7 @@ internal static class WindowsPcRemoval
     {
         var code = WinFspProductCode();
         if (code is null) return;
-        var start = new ProcessStartInfo("msiexec.exe") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe")) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
         foreach (var arg in new[] { "/x", code, "/qn", "/norestart" }) start.ArgumentList.Add(arg);
         try
         {

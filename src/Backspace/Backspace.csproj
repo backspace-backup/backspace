@@ -81,6 +81,21 @@
       runtime stays a separately maintained Windows dependency.
     -->
     <DebugType>embedded</DebugType>
+    <!--
+      Compiled ahead for its system (U433): Backspace and Avalonia were
+      compiled each time they started, 15,000 methods to show the window.
+      On a busy computer that took most of a freeze of 8 to 44 s, and every
+      process of the background service paid it too. Measured on the owner's
+      laptop: the window shows in 60% of the time, for 60% of the processor
+      time; Backspace.exe grows from 50 to about 80 MB.
+    -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- No second compilation guided by a profile: it cost a quarter of the
+         processor time of a start, for an app whose heavy work is restic's. -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <!-- Default RID for a Release publish only when the user didn't pass

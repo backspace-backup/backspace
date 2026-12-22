@@ -23,7 +23,9 @@ namespace Backspace.Services.WebDav;
 ///
 /// The address carries a random secret (http://127.0.0.1:port/secret/):
 /// another account on the computer can reach the port but not guess the
-/// path. Only OPTIONS, PROPFIND (depth 0 and 1), GET and HEAD (with byte
+/// path. macOS shows a mount's address to every account (mount(8), ps(1)),
+/// so there it also asks for a password, which only its client is given
+/// (U438). Only OPTIONS, PROPFIND (depth 0 and 1), GET and HEAD (with byte
 /// ranges) are answered; everything that would change something is refused
 /// with 403, so the backup stays read-only whatever the client tries.
 /// </summary>
@@ -37,9 +39,15 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
     private readonly string _prefix;
     private Task? _loop;
 
-    public LoopbackWebDavServer(ISnapshotTreeProvider provider)
+    /// <param name="withPassword">Each request must also carry <see cref="Password"/>.</param>
+    public LoopbackWebDavServer(ISnapshotTreeProvider provider, bool withPassword = false)
     {
         _provider = provider;
+        if (withPassword)
+        {
+            Password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+            _authorization = Encoding.UTF8.GetBytes("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(UserName + ":" + Password)));
+        }
         Secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         Port = FreePort();
         _prefix = "/" + Secret + "/";
@@ -54,6 +62,10 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
 
     public int Port { get; }
     public string Secret { get; }
+    internal const string UserName = "backspace";
+    /// <summary>What the client must send, with <see cref="UserName"/>; null when the address is enough.</summary>
+    internal string? Password { get; }
+    private readonly byte[]? _authorization;
     /// <summary>http://127.0.0.1:port/secret/</summary>
     public string Url => $"http://127.0.0.1:{Port}{_prefix}";
 
@@ -110,6 +122,13 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
                 int read;
                 while ((read = await context.Request.InputStream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                     if ((total += read) > 1 << 20) { response.StatusCode = 413; return; }
+            }
+            if (_authorization is not null && !CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(context.Request.Headers["Authorization"] ?? ""), _authorization))
+            {
+                response.Headers["WWW-Authenticate"] = "Basic realm=\"Backspace\"";
+                response.StatusCode = 401;
+                return;
             }
             switch (context.Request.HttpMethod)
             {

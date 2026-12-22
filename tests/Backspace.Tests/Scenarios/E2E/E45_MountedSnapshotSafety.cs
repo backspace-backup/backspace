@@ -64,8 +64,8 @@ public sealed class E45_MountedSnapshotSafety : BackupE2EBase
         }
         ctx.Report.RecordNote("Mounted reads use the production engine", "The first file came through lazy restore; the second and third came through the published complete bulk cache. All three contents matched the chosen oldest snapshot.");
 
-        await fixture.Engine.PruneSnapshotIdAsync(backup, source, destination, "default",
-            revisions.Single(r => r.Number == 1).SnapshotId!, ct);
+        await fixture.Engine.RemoveSnapshotsAsync(backup, source, destination, "default",
+            [revisions.Single(r => r.Number == 1).SnapshotId!], ct);
         var afterPrune = await fixture.Engine.ListSnapshotsAsync(backup, source, destination, "default", ct);
         using (var remounted = new BackupMountTreeProvider(fixture.Engine, backup, destination, "default", cache,
             new MountSelection(new[] { new MountSelection.Source(source, new[] { afterPrune.Single(r => r.Number == 1) }) })))

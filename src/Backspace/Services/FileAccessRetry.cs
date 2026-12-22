@@ -89,6 +89,7 @@ internal static class FileAccessRetry
         CancellationToken ct = default, bool directoryCleanup = false)
     {
         reason ??= FileWaitReason.BackspaceFile;
+        UiThreadFileAccess.Note(path);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         FileWaitNotice? notice = null;
         var elapsed = Stopwatch.StartNew();

@@ -265,6 +265,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     private readonly bool _originalCloudAppFolderOnly;
     private readonly string? _originalCloudAccountId;
     private readonly string? _originalCloudAccountEmail;
+    private readonly bool _originalEncrypted;
+    private readonly string? _originalPath;
     private static string LegacyCloudConnectionMessage =>
         Tr.Get("Code_DestinationEditor_ThisDestinationUsesAnOlder");
     private bool HasLegacyCloudConnection => Kind is { } kind
@@ -529,7 +531,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         _s3Region = working.S3Region;
         _s3Bucket = working.S3Bucket;
         _networkUsername = working.NetworkUsername;
-        _encrypted = working.Encrypted;
+        _encrypted = _originalEncrypted = working.Encrypted;
+        _originalPath = working.PathOrSubpath?.Trim();
         _hasOAuthTokenStored = !string.IsNullOrEmpty(working.OAuthTokenRef);
         // For an already-validated existing token, treat the editor's
         // initial state as healthy — the user hasn't typed anything new
@@ -1539,98 +1542,24 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             }
         }
 
-        // Pre-flight: local destination pointing at a folder that already
-        // contains a restic storage (config / chunks/ / snapshots/).
-        // Without this guard the user discovers the problem only when the
-        // first backup runs and restic refuses init with "The storage
-        // is likely to have been initialized with a password before"
-        // (user-reported case 2026-04-29). The pre-flight gives them a
-        // concrete next step BEFORE the destination is saved:
-        //   • Connect to existing storage → turn on Encryption + supply
-        //     the existing password right here in the form.
-        //   • Start fresh → pick a different folder (we don't auto-erase
-        //     because deleting backup history is the user's call).
-        // Cloud / S3 destinations skip this check; their equivalent path
-        // is the StoragePreviouslyInitializedException at run time.
-        if (Kind is DestinationKind.LocalFolder or DestinationKind.ExternalDrive or DestinationKind.NetworkShare
-            && !string.IsNullOrWhiteSpace(PathOrSubpath))
+        // The folder already holds a repository that this form's encryption
+        // doesn't match: said before saving, not by the first backup's failure.
+        // Its history is never erased here: that is the owner's call. (A cloud's
+        // repository is recognised at the first run.)
+        var repositoryProblem = _existingStorage switch
         {
-            var probeDest = new Destination
-            {
-                Kind = Kind.Value,
-                PathOrSubpath = PathOrSubpath.Trim(),
-            };
-            if (DestinationProbe.LocalStorageAlreadyInitialised(probeDest))
-            {
-                // Inspect the existing config file to see whether the
-                // storage was created with encryption. An UNENCRYPTED
-                // existing storage can be safely adopted with no
-                // password — restic's init will succeed without
-                // any auth — so we should NOT block save in that case.
-                // Only encrypted storages need the user to either
-                // supply the existing password or explicitly start
-                // fresh. Returns null when we can't tell (file
-                // unreadable etc.) — fall back to the safe "treat as
-                // encrypted" branch so we never silently adopt an
-                // encrypted storage as if it were plaintext.
-                var existingEncrypted = DestinationProbe.LocalStorageIsEncrypted(probeDest) ?? true;
-
-                // If the user has both flipped Encryption on AND supplied
-                // (or already stored) a password, treat that as informed
-                // consent: they're connecting to an existing encrypted
-                // storage with its known password. Run-time init will
-                // either succeed or surface the typed
-                // StoragePreviouslyInitializedException — at which point
-                // they get the same UX prompt from the run failure path.
-                var userOptedToConnect =
-                    Encrypted &&
-                    (!string.IsNullOrEmpty(StoragePasswordInput)
-                     || !string.IsNullOrEmpty(Working.StoragePasswordRef));
-
-                // Adopting an unencrypted existing storage with the
-                // Encryption toggle OFF is a clean "use as-is" path —
-                // the user reasonably didn't enter a password because
-                // none is needed. No error needed.
-                var adoptingUnencryptedAsIs = !existingEncrypted && !Encrypted;
-
-                if (!userOptedToConnect && !adoptingUnencryptedAsIs)
-                {
-                    PathError = Tr.Get("Code_DestinationEditor_ThisFolderAlreadyContainsA");
-                    // Structured multi-line message so the validation
-                    // banner renders as a heading + two bulleted options
-                    // rather than a 380-char wall of prose. The
-                    // TextBlock above the banner has TextWrapping="Wrap"
-                    // and respects literal '\n', so explicit newlines
-                    // give us reliable visual hierarchy without
-                    // introducing a richer error-detail VM type.
-                    //
-                    // The wording branches on the existing encryption
-                    // state: an encrypted storage needs the existing
-                    // password, while an unencrypted storage only needs
-                    // the Encryption toggle to match (off) — the user
-                    // shouldn't be told to "paste the existing password"
-                    // for a storage that has none.
-                    if (existingEncrypted)
-                    {
-                        errors.Add(
-                            Tr.Get("Code_DestinationEditor_ThisFolderAlreadyContainsAn"));
-                    }
-                    else
-                    {
-                        // Reachable when the user toggled Encryption ON
-                        // for a storage that's actually unencrypted —
-                        // they'd be asking us to re-init with a fresh
-                        // password, which would clobber the existing
-                        // chunks. Tell them to mirror the existing
-                        // state instead.
-                        errors.Add(
-                            Tr.Get("Code_DestinationEditor_ThisFolderAlreadyContainsAn2"));
-                    }
-                    SummaryError = errors[^1];
-                    OnPropertyChanged(nameof(HasAnyError));
-                    return false;
-                }
-            }
+            // An informed choice: its password is typed, or already saved.
+            ExistingStorage.WithPassword when !(Encrypted && (!string.IsNullOrEmpty(StoragePasswordInput) || !string.IsNullOrEmpty(Working.StoragePasswordRef)))
+                => "Code_DestinationEditor_ThisFolderAlreadyContainsAn",
+            ExistingStorage.WithoutPassword when Encrypted => "Code_DestinationEditor_ThisFolderAlreadyContainsAn2",
+            _ => null,
+        };
+        if (repositoryProblem is not null)
+        {
+            PathError = Tr.Get("Code_DestinationEditor_ThisFolderAlreadyContainsA");
+            SummaryError = Tr.Get(repositoryProblem);
+            OnPropertyChanged(nameof(HasAnyError));
+            return false;
         }
 
         if (Working.NeedsOAuth)
@@ -1700,6 +1629,39 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         || (Kind == DestinationKind.NetworkShare && !string.IsNullOrEmpty(NetworkPasswordInput))
         || (Kind == DestinationKind.S3Compatible && (!string.IsNullOrEmpty(S3AccessKeyInput) || !string.IsNullOrEmpty(S3SecretKeyInput)));
 
+    private enum ExistingStorage { NoneOrUnknown, WithPassword, WithoutPassword }
+
+    /// <summary>What the chosen folder already held when Save was pressed.</summary>
+    private ExistingStorage _existingStorage;
+
+    /// <summary>Asks restic whether the chosen folder holds a repository, and
+    /// whether that one has a password: its files look alike either way (U438:
+    /// every repository was taken for an encrypted one, so a destination
+    /// without a password could no longer be edited once it had backups). A
+    /// share that doesn't answer never holds the window or the save: the first
+    /// backup says what is wrong.</summary>
+    private async Task<ExistingStorage> ReadExistingStorageAsync()
+    {
+        if (Kind is not (DestinationKind.LocalFolder or DestinationKind.ExternalDrive or DestinationKind.NetworkShare)
+            || string.IsNullOrWhiteSpace(PathOrSubpath)) return ExistingStorage.NoneOrUnknown;
+        var path = PathOrSubpath.Trim();
+        // Its own repository, protected as before: nothing to ask.
+        if (!IsNew && Encrypted == _originalEncrypted && string.Equals(path, _originalPath, StringComparison.Ordinal)) return ExistingStorage.NoneOrUnknown;
+        var reading = Task.Run(() => ResticRepoLayout.InspectWithDecryptionAsync(path, "", AppPaths.ResticBinary, CancellationToken.None));
+        try
+        {
+            return await reading.WaitAsync(ExistingStorageLimit) switch
+            {
+                ResticRepoLayout.Verdict.ValidRestic => ExistingStorage.WithoutPassword,
+                ResticRepoLayout.Verdict.DifferentRepoOrWrongPassword => ExistingStorage.WithPassword,
+                _ => ExistingStorage.NoneOrUnknown,
+            };
+        }
+        catch (TimeoutException) { return ExistingStorage.NoneOrUnknown; }
+    }
+
+    internal static TimeSpan ExistingStorageLimit = TimeSpan.FromSeconds(15);
+
     /// <summary>Save, asking for the saved-passwords password first when the
     /// destination stores or checks one (U153). Cancelling saves nothing.</summary>
     public async Task<Destination?> SaveAsync()
@@ -1707,6 +1669,9 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         // A form that can't be saved anyway doesn't ask for a password first.
         // (An existing encrypted destination's check reads its saved password,
         // so that one is validated after the vault is open.)
+        _existingStorage = ExistingStorage.NoneOrUnknown;
+        if (string.IsNullOrEmpty(Working.StoragePasswordRef) && !ValidateForm()) return null;
+        _existingStorage = await ReadExistingStorageAsync();
         if (string.IsNullOrEmpty(Working.StoragePasswordRef) && !ValidateForm()) return null;
         if (SaveWritesCredential || !string.IsNullOrEmpty(Working.StoragePasswordRef))
         {

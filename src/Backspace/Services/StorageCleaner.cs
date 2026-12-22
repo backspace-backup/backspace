@@ -31,52 +31,6 @@ public sealed class StorageCleaner
     }
 
     /// <summary>
-    /// Derive the snapshot id that identifies a (Backup, sourcePath)
-    /// pair on a storage. StorageCleaner is the only caller; the
-    /// helper lives here rather than in a one-method utility class.
-    /// </summary>
-    internal static string SnapshotIdFor(Backup backup, string sourcePath)
-    {
-        var seed = !string.IsNullOrEmpty(backup.SnapshotIdSeed)
-            ? backup.SnapshotIdSeed
-            : backup.Name;
-        var name = SanitizeSnapshotName(seed);
-        if (backup.SourcePaths.Count <= 1) return name;
-        return $"{name}-{HashSourcePath(sourcePath)}";
-    }
-
-    private static string HashSourcePath(string sourcePath)
-    {
-        var normalised = (sourcePath ?? "").TrimEnd('\\', '/');
-        var bytes = System.Security.Cryptography.SHA1.HashData(
-            System.Text.Encoding.UTF8.GetBytes(normalised));
-        var sb = new System.Text.StringBuilder(6);
-        for (int i = 0; i < 3; i++) sb.Append(bytes[i].ToString("x2"));
-        return sb.ToString();
-    }
-
-    private static string SanitizeSnapshotName(string s)
-    {
-        if (string.IsNullOrEmpty(s)) return "_";
-        var buf = new char[s.Length];
-        for (int i = 0; i < s.Length; i++)
-        {
-            var c = s[i];
-            bool ok = (c >= 'A' && c <= 'Z')
-                   || (c >= 'a' && c <= 'z')
-                   || (c >= '0' && c <= '9')
-                   || c == '-' || c == '_';
-            buf[i] = ok ? c : '_';
-        }
-        return new string(buf);
-    }
-
-    /// <summary>Probe used to enumerate snapshot ids on remote storages so
-    /// the wipe path can iterate them. Set by ServiceLocator after both
-    /// services are constructed to avoid a circular dependency at init.</summary>
-    public DestinationProbe? Probe { get; set; }
-
-    /// <summary>
     /// Activity-log sink. When set, each Erase / Wipe operation:
     ///   • opens a per-run log file under
     ///     <see cref="AppPaths.LogDirForBackup"/> for the relevant
@@ -269,7 +223,9 @@ public sealed class StorageCleaner
         await gate.WaitAsync(ct);
         try
         {
-            await EraseSnapshotsViaEngineAsync(backup, destination, storageName, report, ct, teeProgress, chunkPercent);
+            var removed = await EraseSnapshotsViaEngineAsync(backup, destination, storageName, report, ct, teeProgress, chunkPercent);
+            await FreeSpaceAsync(_engine, backup, destination, storageName, removed, ct, teeProgress);
+            chunkPercent?.Report(100);
         }
         catch (Exception ex)
         {
@@ -330,12 +286,18 @@ public sealed class StorageCleaner
                         .Select(t => (Backup: b, Storage: t.StorageName)))
                     .Concat((PendingRemovalsFor?.Invoke(destination.Id) ?? []).Select(p => (p.Backup, Storage: p.StorageName)))
                     .DistinctBy(x => (x.Backup.Id, x.Storage)).ToArray();
-                foreach (var owner in owners)
+                foreach (var repository in owners.GroupBy(o => o.Storage, StringComparer.Ordinal))
                 {
-                    ct.ThrowIfCancellationRequested();
-                    await EraseSnapshotsViaEngineAsync(owner.Backup, destination, owner.Storage,
-                        report, ct, teeProgress, chunkPercent);
+                    var removed = false;
+                    foreach (var owner in repository)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        removed |= await EraseSnapshotsViaEngineAsync(owner.Backup, destination, owner.Storage,
+                            report, ct, teeProgress, chunkPercent);
+                    }
+                    await FreeSpaceAsync(_engine, repository.First().Backup, destination, repository.Key, removed, ct, teeProgress);
                 }
+                chunkPercent?.Report(100);
                 report.Notes.Add(owners.Length == 0
                     ? "No configured backup owns snapshots here. Existing files and snapshots were left untouched."
                     : "Only snapshots belonging to the configured backups were removed. Other snapshots and unrelated files were preserved. The reusable repository folder and its settings remain.");
@@ -398,7 +360,26 @@ public sealed class StorageCleaner
         _wipeGates.TryRemove(destinationId, out _);
     }
 
-    private async Task EraseSnapshotsViaEngineAsync(
+    /// <summary>What removed snapshots alone used, freed once for all of them
+    /// (U438: once per source, each reading the whole repository's index).
+    /// Also when nothing was removed now but an earlier removal's space was
+    /// never freed (the destination went away in between): trying again said
+    /// "nothing to remove" and left the space used.</summary>
+    internal static async Task FreeSpaceAsync(IBackupEngine engine, Backup backup, Destination destination, string storageName,
+        bool removed, CancellationToken ct, IProgress<string>? progress)
+    {
+        if (!removed && !MaintenanceRecords.SpaceToFree(ResticEngine.MakeRepoId(destination, storageName), ct)) return;
+        progress?.Report("Freeing space no remaining snapshot needs…");
+        await engine.PruneExhaustiveAsync(backup, destination, storageName, ct);
+    }
+
+    /// <summary>How many snapshots are removed at once: restic removes them
+    /// together, and the progress moves on between two lots.</summary>
+    internal const int SnapshotsAtOnce = 100;
+
+    /// <summary>True when it removed any; <see cref="FreeSpaceAsync"/> then
+    /// frees what they used.</summary>
+    private async Task<bool> EraseSnapshotsViaEngineAsync(
         Backup backup, Destination destination, string storageName, CleanupReport report,
         CancellationToken ct, IProgress<string>? progress, IProgress<int?>? percent)
     {
@@ -411,14 +392,15 @@ public sealed class StorageCleaner
             await _engine.EnsureInitializedAsync(backup, folders[0], destination, storageName, ct);
             folders = await _engine.FoldersWithBackupsAsync(backup, destination, storageName, ct);
         }
+        // Read now, not a listing kept for Restore a few seconds ago (U426);
+        // one serves every source of the backup.
+        _engine.ForgetListings();
+        var removed = false;
         foreach (var source in folders)
         {
             ct.ThrowIfCancellationRequested();
             progress?.Report($"Checking stored snapshots for «{backup.Name}»…");
-            await _engine.EnsureInitializedAsync(backup, source, destination, storageName, ct);
             // A listing failure must remain a failure, never 'already empty'.
-            // Read now, not one kept for Restore a few seconds ago (U426).
-            _engine.ForgetListings();
             var snapshots = await _engine.ListSnapshotsAsync(backup, source, destination, storageName, ct);
             if (snapshots.Any(s => string.IsNullOrWhiteSpace(s.SnapshotId)))
                 throw new InvalidOperationException("The engine did not identify the stored snapshots. Nothing was removed for this source.");
@@ -428,70 +410,18 @@ public sealed class StorageCleaner
                 continue;
             }
             var done = 0;
-            foreach (var snapshot in snapshots)
+            foreach (var lot in snapshots.Select(s => s.SnapshotId!).Chunk(SnapshotsAtOnce))
             {
                 ct.ThrowIfCancellationRequested();
                 progress?.Report($"Removing snapshot {done + 1} of {snapshots.Count} for «{backup.Name}»…");
-                await _engine.PruneSnapshotIdAsync(backup, source, destination, storageName, snapshot.SnapshotId!, ct);
-                report.DeletedSnapshotIds.Add(snapshot.SnapshotId!);
-                percent?.Report(++done * 90 / snapshots.Count);
+                await _engine.RemoveSnapshotsAsync(backup, source, destination, storageName, lot, ct);
+                removed = true;
+                report.DeletedSnapshotIds.AddRange(lot);
+                percent?.Report((done += lot.Length) * 90 / snapshots.Count);
             }
-            progress?.Report("Freeing space no remaining snapshot needs…");
-            await _engine.PruneExhaustiveAsync(backup, source, destination, storageName, ct);
-            percent?.Report(100);
         }
+        return removed;
     }
-
-    public static string? TryFormatPruneProgressLineForUi(string line) =>
-        TryFormatPruneProgressLine(line);
-
-    private static string? TryFormatPruneProgressLine(string line) =>
-        TryFormatPruneProgressLineWithPercent(line).Status;
-
-    /// <summary>
-    /// Parse a single line of restic prune stdout, returning
-    /// (a human status, an optional percent-of-current-snapshot).
-    /// The percent is only set for "Deleted X of Y chunks" lines —
-    /// restic emits these one per chunk, so they're the only
-    /// data point that maps to a real percentage. Other recognised
-    /// lines (fossil marking, removed-snapshot acks) update the
-    /// status text but return null for percent, since they don't
-    /// carry a total.
-    /// </summary>
-    private static (string? Status, int? Percent) TryFormatPruneProgressLineWithPercent(string line)
-    {
-        if (string.IsNullOrEmpty(line)) return (null, null);
-        var m = PruneDeletedRx.Match(line);
-        if (m.Success)
-        {
-            var done = int.Parse(m.Groups[1].Value);
-            var total = int.Parse(m.Groups[2].Value);
-            int? pct = total > 0
-                ? (int)Math.Clamp(Math.Round(done * 100.0 / total), 0, 100)
-                : null;
-            return ($"Deleted {done} of {total} chunks…", pct);
-        }
-        m = PruneFossilRx.Match(line);
-        if (m.Success)
-            return ($"Marked {m.Groups[1].Value} chunks as fossils…", null);
-        m = PruneRemovedSnapshotRx.Match(line);
-        if (m.Success)
-            return ($"Removed revision {m.Groups[1].Value}…", null);
-        return (null, null);
-    }
-
-    private static readonly System.Text.RegularExpressions.Regex PruneDeletedRx = new(
-        @"Deleted\s+(\d+)\s+of\s+(\d+)\s+chunks?",
-        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
-    private static readonly System.Text.RegularExpressions.Regex PruneFossilRx = new(
-        @"Marked\s+(\d+)\s+(?:chunks?|fossils?)",
-        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
-    private static readonly System.Text.RegularExpressions.Regex PruneRemovedSnapshotRx = new(
-        @"(?:Removed|Deleted)\s+snapshot\s+\S+\s+(?:at\s+)?revision\s+(\d+)",
-        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
 
 }
 
@@ -504,7 +434,6 @@ public sealed class CleanupReport
 {
     public string DestinationName { get; }
     public List<string> DeletedSnapshotIds { get; } = new();
-    public string? WipedPath { get; set; }
     public List<string> Notes { get; } = new();
     public List<string> Errors { get; } = new();
 
@@ -514,8 +443,6 @@ public sealed class CleanupReport
     {
         var sb = new StringBuilder();
         sb.Append("At «").Append(DestinationName).Append("»: ");
-        if (WipedPath is not null)
-            sb.Append("wiped ").Append(WipedPath).Append(". ");
         if (DeletedSnapshotIds.Count > 0)
             sb.Append("removed snapshot chains: ").Append(string.Join(", ", DeletedSnapshotIds)).Append(". ");
         foreach (var n in Notes) sb.Append(n).Append(' ');

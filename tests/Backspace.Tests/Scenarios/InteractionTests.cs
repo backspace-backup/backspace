@@ -510,6 +510,7 @@ public class InteractionTests
         // Pick whichever variant differs from the current one.
         var different = vm.AvailableAccents.First(a => a != initial);
         vm.Accent = different;
+        TestHelpers.SettingsSaves.Done();
 
         Assert.Equal(different, vm.Accent);
         Assert.Equal(different, ServiceLocator.Config.Current.Preferences.Accent);
@@ -529,11 +530,13 @@ public class InteractionTests
         Assert.Equal("Português (Brasil)", vm.AvailableLanguages.Single(l => l.Code == "pt-BR").Name);
 
         vm.Language = vm.AvailableLanguages.Single(l => l.Code == "fr");
+        TestHelpers.SettingsSaves.Done();
         Assert.Equal("fr", ServiceLocator.Config.Current.Preferences.Language);
         // Reopened, Settings shows the saved choice.
         Assert.Equal("fr", new SettingsViewModel().Language!.Code);
 
         vm.Language = vm.AvailableLanguages[0];
+        TestHelpers.SettingsSaves.Done();
         Assert.Equal("", ServiceLocator.Config.Current.Preferences.Language);
     }
 
@@ -555,7 +558,7 @@ public class InteractionTests
             var shown = vm.AvailableLanguages.Single(l => l.Code.Equals(Backspace.Localization.Tr.InUse.Name, StringComparison.OrdinalIgnoreCase));
             var other = vm.AvailableLanguages.First(l => l.Code.Length > 0 && l != shown);
             vm.Language = other;
-            for (var i = 0; i < 20 && restarts == 0; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10); }
+            for (var i = 0; i < 500 && restarts == 0; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10); }
             Assert.Equal(new[] { other.Name }, offered);
             Assert.Equal(1, restarts);
             Assert.Equal(other.Code, savedAtRestart); // saved before Backspace quits
@@ -563,7 +566,8 @@ public class InteractionTests
             vm.Language = shown; // the language already shown: nothing to restart for
             accept = false;
             vm.Language = other; // declined: no restart
-            for (var i = 0; i < 20 && offered.Count < 2; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10); }
+            for (var i = 0; i < 500 && offered.Count < 2; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10); }
+            await TestHelpers.SettingsSaves.DoneAsync();
             Assert.Equal(new[] { other.Name, other.Name }, offered);
             Assert.Equal(1, restarts);
             Assert.Equal(other.Code, ServiceLocator.Config.Current.Preferences.Language);
@@ -589,6 +593,7 @@ public class InteractionTests
         SettingsViewModel.LanguageRestartWaitOfferOverride = () => { waitOffers++; return Task.FromResult(acceptWait); };
         SettingsViewModel.RestartWhenIdlePoll = TimeSpan.FromMilliseconds(20);
         async Task Pump(int ms) { var end = DateTime.UtcNow.AddMilliseconds(ms); while (DateTime.UtcNow < end) { Dispatcher.UIThread.RunJobs(); await Task.Delay(5); } }
+        async Task Until(Func<bool> done) { for (var i = 0; i < 2000 && !done(); i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(5); } }
         try
         {
             var vm = new SettingsViewModel();
@@ -596,21 +601,22 @@ public class InteractionTests
             var other = vm.AvailableLanguages.First(l => l.Code.Length > 0 && l != shown);
 
             vm.Language = other;
-            await Pump(600);
+            await Until(() => attempts > busyFor); // once the choice is saved, off this thread
+            await Pump(300);
             Assert.Equal(1, waitOffers);
             Assert.Equal(busyFor + 1, attempts); // tried at once, then while busy, then restarted; no more after
 
             // Declined: no further attempt.
             attempts = 0; acceptWait = false; vm.Language = shown; vm.Language = other;
-            await Pump(300);
+            await Until(() => waitOffers == 2); await Pump(300);
             Assert.Equal(2, waitOffers); Assert.Equal(1, attempts);
 
             // Waiting, then the language put back: nothing restarts.
             attempts = 0; busyFor = int.MaxValue; acceptWait = true; vm.Language = shown; vm.Language = other;
-            await Pump(200);
+            await Until(() => attempts >= 2);
             Assert.True(attempts >= 2);
             vm.Language = shown;
-            await Pump(100); var settled = attempts; await Pump(200);
+            await TestHelpers.SettingsSaves.DoneAsync(); await Pump(100); var settled = attempts; await Pump(200);
             Assert.Equal(settled, attempts);
         }
         finally

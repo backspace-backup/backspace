@@ -466,7 +466,9 @@ internal sealed class SystemBackupService : ServiceBase
                 // Each connection is answered on its own; the run list has its
                 // own short lock, and no file is read while holding it (U224).
                 // "activity-wait" is answered when something changes.
-                var reply = ActivityWait(request) is { } wait
+                var waiting = ActivityWait(request);
+                if (waiting is not null) WindowExitWatch.Follow(listener);
+                var reply = waiting is { } wait
                     ? await WaitForActivityAsync(wait.Known, wait.StateOnly, listener, _stop.Token).ConfigureAwait(false)
                     : Dispatch(request);
                 await BackupServicePipe.SendResponseAsync(listener, reply, TimeSpan.FromSeconds(10), _stop.Token).ConfigureAwait(false);
@@ -1067,7 +1069,7 @@ internal sealed class SystemBackupService : ServiceBase
     /// <summary>Windows shutting down or restarting. Windows takes no request
     /// for more time then: asking threw "UpdatePendingStatus can only be called
     /// during the handling of Start, Stop, Pause and Continue commands", and the
-    /// service ended on that error with a backup running (a second computer,
+    /// service ended on that error with a backup running (another computer,
     /// 1.6.5, 11 December 2026). The backup is still resumed at the next start.</summary>
     protected override void OnShutdown() => Stop(shuttingDown: true);
 

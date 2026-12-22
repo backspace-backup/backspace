@@ -54,6 +54,18 @@ internal static class MaintenanceRecords
     internal static DateTime? LastFullPrune(string repoId, CancellationToken ct = default)
         => ReadAll(ct).Select(f => f.Repositories.TryGetValue(repoId, out var r) ? r.LastFullPruneUtc : null).Max();
 
+    /// <summary>Snapshots are being removed on request (erase a backup, keep
+    /// only the latest): their space is freed by a full prune afterwards.</summary>
+    internal static void SnapshotsRemoved(string repoId, DateTime utc, CancellationToken ct = default)
+        => Update(file => Repository(file, repoId).SnapshotsRemovedUtc = utc, ct);
+
+    /// <summary>True when snapshots were removed on request and no full prune
+    /// succeeded since (the destination went away, or it was stopped): the
+    /// next erase or cleanup there frees their space (U438).</summary>
+    internal static bool SpaceToFree(string repoId, CancellationToken ct = default)
+        => ReadAll(ct).Select(f => f.Repositories.TryGetValue(repoId, out var r) ? r.SnapshotsRemovedUtc : null).Max() is { } removed
+            && (LastFullPrune(repoId, ct) is not { } pruned || removed > pruned);
+
     /// <summary>True when this plan's latest backup started and did not
     /// finish (stopped, failed, or the computer or Backspace went down): it
     /// may have left data behind that only a full prune removes.</summary>
@@ -236,7 +248,7 @@ internal static class MaintenanceRecords
     internal static void StoredDataMeasured(string repoId, long bytes, DateTime utc, CancellationToken ct = default)
         => Update(file =>
         {
-            if (!file.Repositories.TryGetValue(repoId, out var repository)) file.Repositories[repoId] = repository = new();
+            var repository = Repository(file, repoId);
             repository.StoredDataBytes = bytes;
             repository.StoredDataMeasuredUtc = utc;
         }, ct);
@@ -244,12 +256,18 @@ internal static class MaintenanceRecords
     internal static void FullPruneDone(string repoId, DateTime utc, CancellationToken ct = default)
         => Update(file =>
         {
-            if (!file.Repositories.TryGetValue(repoId, out var repository)) file.Repositories[repoId] = repository = new();
+            var repository = Repository(file, repoId);
             repository.LastFullPruneUtc = utc;
             // What it freed makes the measure of the stored data old (U427).
             repository.StoredDataBytes = null;
             repository.StoredDataMeasuredUtc = null;
         }, ct);
+
+    private static RepositoryRecord Repository(Record file, string repoId)
+    {
+        if (!file.Repositories.TryGetValue(repoId, out var repository)) file.Repositories[repoId] = repository = new();
+        return repository;
+    }
 
     private static PlanRecord Plan(Record file, string planId)
     {
@@ -344,6 +362,8 @@ internal static class MaintenanceRecords
     internal sealed class RepositoryRecord
     {
         [JsonPropertyName("lastFullPruneUtc")] public DateTime? LastFullPruneUtc { get; set; }
+        /// <summary>When snapshots were last removed on request (U438).</summary>
+        [JsonPropertyName("snapshotsRemovedUtc")] public DateTime? SnapshotsRemovedUtc { get; set; }
         /// <summary>The stored data a sampled data check measured, and when (U427).</summary>
         [JsonPropertyName("storedDataBytes")] public long? StoredDataBytes { get; set; }
         [JsonPropertyName("storedDataMeasuredUtc")] public DateTime? StoredDataMeasuredUtc { get; set; }

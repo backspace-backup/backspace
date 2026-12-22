@@ -337,6 +337,7 @@ public sealed partial class ResticEngine : IBackupEngine
         var source = SourcePathToSnapshotPrefix(sourcePath);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var result = new List<string>();
+        var named = new HashSet<string>(StringComparer.Ordinal); // a lost shadow copy left 192,849 files unread
         foreach (var item in items)
         {
             var path = SourcePathToSnapshotPrefix(item);
@@ -345,7 +346,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 : path.StartsWith(source + "/", comparison) ? path[(source.Length + 1)..] : null;
             if (relative is null) continue;
             var inSource = "/" + relative;
-            if (!result.Contains(inSource, StringComparer.Ordinal)) result.Add(inSource);
+            if (named.Add(inSource)) result.Add(inSource);
         }
         return result;
     }
@@ -714,8 +715,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 else if (rootBound == "/") relative = path[1..];
                 else if (path.StartsWith(rootBound + "/", StringComparison.Ordinal)) relative = path[(rootBound.Length + 1)..];
                 else return;
-                if (relative.Split('/').Any(segment => segment is "." or ".."))
-                { _invalid = true; return; }
+                if (HasDotSegment(relative)) { _invalid = true; return; }
                 // Links are left out: creating one to another computer
                 // (\\server\share) makes Windows connect there and sign in as
                 // whoever restores, Windows itself for a background test
@@ -916,7 +916,7 @@ public sealed partial class ResticEngine : IBackupEngine
             ReportStaging(staging);
             var includeLines = includeFile is null ? null : asked.Select(ResticIncludeLine).ToArray();
             if (includeFile is not null)
-                await File.WriteAllLinesAsync(includeFile, includeLines!, ct).ConfigureAwait(false);
+                await WritePrivateLinesAsync(includeFile, includeLines!, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             var start = BuildStreamingRestoreStartInfo(snapshot.Restic, snapshot.Repository,
                 snapshot.SnapshotId + ":/" + srcPrefix, staging, includeFile, folderPermissions);
@@ -927,6 +927,7 @@ public sealed partial class ResticEngine : IBackupEngine
             StreamingRestoreProcess.Result result;
             var countedDirectories = 0;
             var countedAt = long.MinValue / 2;
+            var countEvery = 5000L;
             while (true)
             {
                 if (control is not null) await control.WaitWhilePausedAsync(ct).ConfigureAwait(false);
@@ -941,10 +942,13 @@ public sealed partial class ResticEngine : IBackupEngine
                             // Walking the staging tree on every progress line
                             // costs a full scan per second on a large restore:
                             // count again at most every 5 s (review, 30 November 2026).
-                            if (Environment.TickCount64 - countedAt >= 5000)
+                            if (Environment.TickCount64 - countedAt >= countEvery)
                             {
+                                var counting = Environment.TickCount64;
                                 countedDirectories = Directory.Exists(staging) ? CountRestoreDirectories(staging) : 0;
                                 countedAt = Environment.TickCount64;
+                                // Hundreds of thousands of folders: counted less often, not half the time.
+                                countEvery = Math.Max(5000, 20 * (countedAt - counting));
                             }
                             var directories = countedDirectories;
                             update = update with { TotalFiles = exact.Count,
@@ -1041,8 +1045,9 @@ public sealed partial class ResticEngine : IBackupEngine
                 // published leaves with the requested leaves, not directories.
                 if (exact is null && (total == 0 || status == RestoreTerminalStatus.Success || foldersOnly))
                     total = output.Length;
+                var plainFolders = new HashSet<string>(StringComparer.Ordinal);
                 var destinations = output.Select(path => SafeRestorePath(targetPath,
-                    preserveStructure ? OutputRelative(path) : Path.GetFileName(path))).ToArray();
+                    preserveStructure ? OutputRelative(path) : Path.GetFileName(path), plainFolders)).ToArray();
                 var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
                 if (destinations.Distinct(pathComparer).Count() != destinations.Length)
                     throw new IOException("Several selected files have the same name. Keep folder structure enabled or restore them separately. No files were replaced.");
@@ -1054,7 +1059,7 @@ public sealed partial class ResticEngine : IBackupEngine
                     {
                         var relative = OutputRelative(path);
                         return chosen(relative);
-                    }).Select(path => SafeRestorePath(targetPath, OutputRelative(path))).ToArray()
+                    }).Select(path => SafeRestorePath(targetPath, OutputRelative(path), plainFolders)).ToArray()
                     : Array.Empty<string>();
                 foreach (var directory in directoryDestinations)
                 {
@@ -1075,8 +1080,8 @@ public sealed partial class ResticEngine : IBackupEngine
                         skipped++;
                         continue;
                     }
-                    var attributes = File.GetAttributes(path);
-                    var length = (attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0 ? new FileInfo(path).Length : 0;
+                    var item = new FileInfo(path);
+                    var length = (item.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0 ? item.Length : 0;
                     publication.Publish(path, destinationPath, targetPath, overwrite, ct);
                     restoredBytes += length;
                     restored++;
@@ -1333,6 +1338,29 @@ public sealed partial class ResticEngine : IBackupEngine
     }
 
     // A colon is a drive or a hidden stream on Windows only; elsewhere names may hold one.
+    /// <summary>A path part that is "." or "..". Asked of every entry of a
+    /// listing, a million of them in a large backup: nothing is allocated.</summary>
+    internal static bool HasDotSegment(ReadOnlySpan<char> path)
+    {
+        while (true)
+        {
+            var slash = path.IndexOf('/');
+            if ((slash < 0 ? path : path[..slash]) is "." or "..") return true;
+            if (slash < 0) return false;
+            path = path[(slash + 1)..];
+        }
+    }
+
+    /// <summary>A temporary file only this account reads: on Linux the
+    /// temporary folder is shared, and the lines name files being restored.</summary>
+    internal static async Task WritePrivateLinesAsync(string path, IEnumerable<string> lines, CancellationToken ct)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        await using var writer = new StreamWriter(new FileStream(path, options), new System.Text.UTF8Encoding(false));
+        foreach (var line in lines) await writer.WriteLineAsync(line.AsMemory(), ct).ConfigureAwait(false);
+    }
+
     internal static string NormalizeRestoreRelativePath(string path)
     {
         var relative = path.Replace('\\', '/').TrimStart('/');
@@ -1425,9 +1453,11 @@ public sealed partial class ResticEngine : IBackupEngine
         => path.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + path[8..]
          : path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..] : path;
 
-    private static string SafeRestorePath(string root, string relative)
+    /// <param name="plainFolders">Folders already seen not to be links, with all
+    /// those above them: each is looked at once, not once per file (U438).</param>
+    private static string SafeRestorePath(string root, string relative, HashSet<string> plainFolders)
     {
-        ValidateRestoreTarget(root);
+        if (!plainFolders.Contains(root)) { ValidateRestoreTarget(root); plainFolders.Add(root); }
         relative = NormalizeRestoreRelativePath(relative);
         var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         // Written as the backup has it: a file named "nul", or "notes.", is
@@ -1437,8 +1467,10 @@ public sealed partial class ResticEngine : IBackupEngine
         if (relative.Length > 0 && (!WithoutLiteralPrefix(result).StartsWith(fullRoot, comparison) || !WithoutLiteralPrefix(Path.GetFullPath(result)).StartsWith(fullRoot, comparison)))
             throw new InvalidOperationException("Restore path escapes its destination.");
         for (var parent = Path.GetDirectoryName(result); parent is not null && WithoutLiteralPrefix(parent).Length >= fullRoot.Length; parent = Path.GetDirectoryName(parent))
-            if (Directory.Exists(parent) && (File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0 && !IsSystemLink(parent))
-                throw new IOException($"Cannot restore through the linked folder {parent}. Choose an ordinary folder as the destination.");
+        {
+            if (!plainFolders.Add(parent)) break;
+            if (IsLink(parent)) throw new IOException($"Cannot restore through the linked folder {parent}. Choose an ordinary folder as the destination.");
+        }
         return result;
     }
 
@@ -1454,8 +1486,18 @@ public sealed partial class ResticEngine : IBackupEngine
         // Check the target AND every existing ancestor before creating staging.
         // Checking only descendants misses a junction chosen as the target.
         for (var path = Path.GetFullPath(target); path is not null; path = Path.GetDirectoryName(path))
-            if (Path.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0 && !IsSystemLink(path))
-                throw new IOException($"Cannot restore through the linked folder {path}. Choose an ordinary folder as the destination.");
+            if (IsLink(path)) throw new IOException($"Cannot restore through the linked folder {path}. Choose an ordinary folder as the destination.");
+    }
+
+    /// <summary>Whether <paramref name="path"/> is there and is a link other than
+    /// macOS's own. One that can't be looked at is not said to be a link: the
+    /// restore then says what the system refuses.</summary>
+    private static bool IsLink(string path)
+    {
+        FileAttributes attributes;
+        try { attributes = new FileInfo(path).Attributes; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        return (int)attributes != -1 && (attributes & FileAttributes.ReparsePoint) != 0 && !IsSystemLink(path);
     }
 
     private static IEnumerable<string> EnumerateRestoreLeaves(string root)

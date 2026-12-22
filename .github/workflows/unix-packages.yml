@@ -45,12 +45,15 @@ jobs:
       - name: Build the package
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
         run: |
-          v="${{ inputs.version }}"
+          v="$VERSION"
           bash scripts/package-unix.sh "${{ matrix.rid }}" "${v#v}" packages
       - name: The program starts and reports its version
         if: ${{ matrix.run }}
         shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           dir="$(mktemp -d)"
@@ -60,7 +63,7 @@ jobs:
           esac
           out="$("$exe" --version 2>&1 || true)"
           echo "$out"
-          v="${{ inputs.version }}"
+          v="$VERSION"
           echo "$out" | grep -F "Backspace ${v#v}"
           # Opened like a user would: the window starts and stays up, and the
           # settings folder appears beside the program (beside Backspace.app

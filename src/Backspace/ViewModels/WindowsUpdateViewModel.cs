@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
+using Backspace.Models;
 using Backspace.Services;
 using Backspace.Views;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -25,13 +26,13 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
     private readonly HttpClient _http;
-    private readonly Func<Action, bool> _requestRestart;
+    private readonly Func<Action, Task<bool>> _requestRestart;
 
     /// <summary>What to do when work runs as the update is ready (U238).</summary>
     internal enum BusyChoice { NotNow, WhenFinished, StopNow }
 
     /// <summary>What runs now, in words ("«local_c» backup"); empty when nothing does. Replaceable in tests.</summary>
-    internal Func<System.Collections.Generic.IReadOnlyList<string>> RunningWork { get; set; } = MainWindow.DescribeRunningWork;
+    internal Func<Task<System.Collections.Generic.IReadOnlyList<string>>> RunningWork { get; set; } = MainWindow.DescribeRunningWorkAsync;
     /// <summary>Stops what runs, for the update. Replaceable in tests.</summary>
     internal Func<Task> StopWork { get; set; } = MainWindow.StopWorkForUpdateAsync;
     /// <summary>Undoes what <see cref="StopWork"/> held back, when you choose
@@ -152,7 +153,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     public bool CanSkip => HasUpdate && !IsBusy;
 
     public WindowsUpdateViewModel() : this(Http, RequestRestart) { }
-    internal WindowsUpdateViewModel(HttpClient http, Func<Action, bool> restart, bool? installAvailable = null)
+    internal WindowsUpdateViewModel(HttpClient http, Func<Action, Task<bool>> restart, bool? installAvailable = null)
     {
         _http = http; _requestRestart = restart;
         var available = WindowsUpdateRuntime.CanInstall(out var why);
@@ -182,13 +183,25 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     partial void OnFrequencyChanged(string value)
     {
         if (_loading) return;
-        ServiceLocator.Config.Update(c => c.Preferences.UpdateCheckFrequency = NormalizeFrequency(value));
+        SaveChoice(c => c.Preferences.UpdateCheckFrequency = NormalizeFrequency(value));
         if (_started) ScheduleNext();
     }
     partial void OnInstallAutomaticallyChanged(bool value)
     {
         if (_loading) return;
-        ServiceLocator.Config.Update(c => c.Preferences.InstallUpdatesAutomatically = value);
+        SaveChoice(c => c.Preferences.InstallUpdatesAutomatically = value);
+    }
+    /// <summary>Saves a choice made here, off the window's thread; a failure
+    /// is said on the card.</summary>
+    private async void SaveChoice(Action<AppConfig> change)
+    {
+        try { await ServiceLocator.Config.UpdateAsync(change); }
+        catch (Exception ex)
+        {
+            AppLogger.For<WindowsUpdateViewModel>().Error(ex, "The update settings could not be saved");
+            Status = Tr.Format("Code_SettingsViewModel_SettingsWerentSavedYourChange", Tr.Shown(ex.Message));
+            StatusIsWarning = true;
+        }
     }
     partial void OnIsBusyChanged(bool value) => UpdateButtons();
     partial void OnIsWaitingForWorkChanged(bool value) => UpdateButtons();
@@ -243,10 +256,11 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             }
             HasUpdate = _release is not null;
             Notes = _release is null ? "" : ReleaseNotes.Since(_release.Notes, WindowsUpdatePackage.CurrentVersion); AvailableVersion = _release is null ? "" : Tr.Format("Code_Update_UpdateTo", _release.Version);
-            ServiceLocator.Config.Update(c =>
+            var available = _release?.Version.ToString() ?? "";
+            await ServiceLocator.Config.UpdateAsync(c =>
             {
                 c.Preferences.LastUpdateCheckUtc = DateTime.UtcNow;
-                c.Preferences.AvailableUpdateVersion = _release?.Version.ToString() ?? "";
+                c.Preferences.AvailableUpdateVersion = available;
             });
             RaiseFooter();
             if (_release is { } release)
@@ -319,7 +333,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
             }
             AppLogger.For<WindowsUpdateViewModel>().Information("Backspace {Version} is downloaded; it installs once nothing runs", release.Version);
             _automatic = true;
-            StartWaiting(release.Version.ToString());
+            await StartWaitingAsync(release.Version.ToString());
         }
         catch (OperationCanceledException) { Status = Tr.Get("Code_Update_DownloadCancelledYourInstalledVersion"); StatusIsWarning = true; }
         catch (Exception ex)
@@ -335,10 +349,10 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     /// what runs and offers to wait for it or stop it (U238).</summary>
     internal async Task RestartWhenPossibleAsync(string version)
     {
-        if (!TryRestart())
+        if (!await TryRestartAsync())
         {
             // Something runs (U238): say what, and offer to wait for it or stop it.
-            var running = RunningWork();
+            var running = await RunningWork();
             if (running.Count == 0)
             {
                 Status = Tr.Format("Code_Update_BackspaceIsDownloadedButBackspace", version);
@@ -349,10 +363,10 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
                 case BusyChoice.StopNow:
                     Status = Tr.Format("Code_Update_Stopping", Join(running));
                     await StopWork();
-                    if (!TryRestart()) StartWaiting(version);
+                    if (!await TryRestartAsync()) await StartWaitingAsync(version);
                     break;
                 case BusyChoice.WhenFinished:
-                    StartWaiting(version);
+                    await StartWaitingAsync(version);
                     break;
                 default:
                     Status = Tr.Plural("Code_Update_BackspaceIsDownloadedAreStill", running.Count, version, Capitalize(Join(running)));
@@ -367,7 +381,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
 
     [RelayCommand] private void Cancel() => _operation?.Cancel();
 
-    private bool TryRestart()
+    private async Task<bool> TryRestartAsync()
     {
         var plan = _prepared;
         if (plan is null) return false;
@@ -375,32 +389,34 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         // a backup you are browsing (U317); it reopens in the tray.
         if (_automatic && (Mounted() || !WindowClosed())) return false;
         var background = _automatic;
-        return _requestRestart(() => { plan.Background = background; WindowsUpdateRuntime.Pending = plan; });
+        return await _requestRestart(() => { plan.Background = background; WindowsUpdateRuntime.Pending = plan; });
     }
 
     /// <summary>Waits for the work to finish, then restarts (U238).</summary>
-    private void StartWaiting(string version)
+    private async Task StartWaitingAsync(string version)
     {
         _waiting?.Cancel();
         var waiting = _waiting = new CancellationTokenSource();
         IsWaitingForWork = true;
         StatusIsWarning = true;
-        void Say()
+        void Say(System.Collections.Generic.IReadOnlyList<string> running)
         {
-            var running = RunningWork();
             RestartNowLabel = running.Count > 0 ? Tr.Get("Code_Update_StopItAndRestartNow") : Tr.Get("Code_Update_RestartNow");
             Status = running.Count > 0 ? Tr.Format("Code_Update_WaitingForToFinishBackspace", Join(running), version)
                 : _automatic && Mounted() ? Tr.Format("Code_Update_BackspaceIsDownloadedItRestarts", version)
                 : _automatic && !WindowClosed() ? Tr.Format("Code_Update_BackspaceIsDownloadedItInstalls", version, (OperatingSystem.IsMacOS() ? Tr.Get("Code_Update_TheMenuBar") : Tr.Get("Code_Update_TheTray")))
                 : Tr.Format("Code_Update_RestartingToBackspace", version);
         }
-        Say();
+        var now = await RunningWork();
+        // Cancelled while the background service was asked.
+        if (waiting.IsCancellationRequested) return;
+        Say(now);
         // What you chose to wait for (U322): once it has ended, work that
         // started meanwhile (a data check after the backup, the next
         // scheduled backup) is interrupted instead of waited for; it resumes
         // after the update. An automatic update waits for the window to
         // close too, so it never stops anything.
-        var waitedFor = RunningWork().ToHashSet(StringComparer.Ordinal);
+        var waitedFor = now.ToHashSet(StringComparer.Ordinal);
         _ = Task.Run(async () =>
         {
             try
@@ -411,18 +427,20 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
                     var restarted = await Dispatcher.UIThread.InvokeAsync(async () =>
                     {
                         if (waiting.IsCancellationRequested) return true;
-                        if (TryRestart()) { IsWaitingForWork = false; return true; }
-                        var running = RunningWork();
+                        if (await TryRestartAsync()) { IsWaitingForWork = false; return true; }
+                        var running = await RunningWork();
+                        if (waiting.IsCancellationRequested) return true;
                         if (!_automatic && waitedFor.Count > 0 && running.Count > 0 && !running.Any(waitedFor.Contains))
                         {
                             AppLogger.For<WindowsUpdateViewModel>().Information("What the update waited for has ended; stopping what started since: {Work}", Join(running));
                             Status = Tr.Format("Code_Update_StoppingWhichStartedMeanwhile", Join(running));
                             await StopWork();
                             if (waiting.IsCancellationRequested) return true;
-                            if (TryRestart()) { IsWaitingForWork = false; return true; }
-                            waitedFor = RunningWork().ToHashSet(StringComparer.Ordinal);
+                            if (await TryRestartAsync()) { IsWaitingForWork = false; return true; }
+                            waitedFor = (running = await RunningWork()).ToHashSet(StringComparer.Ordinal);
+                            if (waiting.IsCancellationRequested) return true;
                         }
-                        Say();
+                        Say(running);
                         return false;
                     });
                     if (restarted) return;
@@ -451,10 +469,10 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         if (_release is not { } release) return;
         // You chose now: the window and a mounted backup no longer hold it.
         _automatic = false;
-        if (RunningWork().Count > 0) Status = Tr.Format("Code_Update_Stopping", Join(RunningWork()));
+        if (await RunningWork() is { Count: > 0 } running) Status = Tr.Format("Code_Update_Stopping", Join(running));
         await StopWork();
-        if (TryRestart()) return;
-        StartWaiting(release.Version.ToString());
+        if (await TryRestartAsync()) return;
+        await StartWaitingAsync(release.Version.ToString());
     }
 
     internal static string Join(System.Collections.Generic.IReadOnlyList<string> items) => items.Count switch
@@ -481,7 +499,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
     private void SkipVersion()
     {
         if (_release is not { } release) return;
-        ServiceLocator.Config.Update(c => c.Preferences.SkippedUpdateVersion = release.Version.ToString());
+        SaveChoice(c => c.Preferences.SkippedUpdateVersion = release.Version.ToString());
         Status = Tr.Format("Code_Update_SkippedVersionAutomaticChecksWont", release.Version);
         Skipped = true;
     }
@@ -493,7 +511,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         try { using var process = Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
         catch (Exception ex) { Status = Tr.Format("Code_Update_CouldntOpenTheReleasePage", Tr.Shown(ex.Message)); }
     }
-    private static bool RequestRestart(Action prepare) => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow window }
-        && window.TryQuitForUpdate(prepare);
+    private static async Task<bool> RequestRestart(Action prepare) => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow window }
+        && await window.TryQuitForUpdateAsync(prepare);
     public void Dispose() { _disposed = true; _timer?.Dispose(); _operation?.Cancel(); _waiting?.Cancel(); }
 }

@@ -95,7 +95,7 @@ public sealed class StreamingRestoreProcessTests
     }
 
     /// <summary>U421: restic ls's first line is the snapshot, naming every
-    /// item its backup could not read: 3,972 on a second computer, about
+    /// item its backup could not read: 3,972 on another computer, about
     /// 600,000 characters. A listing reads it; a line past its own limit still stops it.</summary>
     [Fact]
     public async Task A_snapshot_listing_reads_a_snapshot_naming_thousands_of_unread_items()

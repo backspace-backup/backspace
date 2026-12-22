@@ -145,6 +145,36 @@ public sealed class RcloneConfigBuilder
         return Materialise(new[] { destination }, oauthApps, target);
     }
 
+    /// <summary>Deletes the sign-in files no destination in the settings uses
+    /// any more (U438): each holds a cloud token anyone who can read this
+    /// account's files can read, and nothing deleted them once a destination
+    /// was removed. A file younger than a day may be a sign-in being tried, or
+    /// settings being recovered; <paramref name="removed"/>'s goes at once.</summary>
+    internal static int ForgetUnused(IReadOnlyList<Destination> destinations, Destination? removed = null)
+    {
+        static string FileFor(Destination d) => ResticUriResolver.RcloneRemoteNameFor(d) + ".conf";
+        var used = destinations.Where(NeedsRcloneRemote).Select(FileFor).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var deleted = 0;
+        // The window's, and those of the Windows background service.
+        foreach (var root in new[] { EngineWorkPaths.Root, EngineWorkPaths.RootFor(Path.Combine(AppPaths.ConfigRoot, "service")) })
+            try
+            {
+                var folder = Path.Combine(root, "rclone-remotes");
+                if (!Directory.Exists(folder)) continue;
+                foreach (var file in Directory.GetFiles(folder))
+                {
+                    var name = Path.GetFileName(file);
+                    var forgotten = removed is not null && name.Equals(FileFor(removed), StringComparison.OrdinalIgnoreCase);
+                    if (used.Contains(name) || !forgotten && File.GetLastWriteTimeUtc(file) > DateTime.UtcNow.AddDays(-1)) continue;
+                    File.Delete(file);
+                    deleted++;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { AppLogger.For<RcloneConfigBuilder>().Information(ex, "A removed destination's sign-in file is left for the next start"); }
+        return deleted;
+    }
+
     private void ImportRefreshedToken(Destination destination, string section, DateTime writtenUtc)
     {
         if (string.IsNullOrEmpty(destination.OAuthTokenRef)) return;

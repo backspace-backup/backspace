@@ -23,7 +23,7 @@ public sealed class S74_StartupAndTray : ScenarioBase
 
     [AvaloniaFact] public async Task Run_S74() => await Run();
 
-    protected override Task RunAsync(ScenarioContext ctx)
+    protected override async Task RunAsync(ScenarioContext ctx)
     {
         var entry = RecordingSignInStart.Shared;
         var previousEntry = entry.Executable;
@@ -51,7 +51,7 @@ public sealed class S74_StartupAndTray : ScenarioBase
                 "Startup and tray: 'Start Backspace when I sign in' is ticked and says schedules run while Backspace runs. " +
                 "Below, closing to the tray keeps them running, and Quit stops them until Backspace starts again at the next sign-in.");
 
-            box.IsChecked = false; ctx.Driver.Pump();
+            box.IsChecked = false; ctx.Driver.Pump(); await TestHelpers.SettingsSaves.DoneAsync();
             Assert.Null(entry.Executable);
             Assert.False(ServiceLocator.Config.Current.Preferences.StartAtSignIn);
             Assert.Equal("Scheduled backups run only after you open Backspace.", vm.StartAtSignInDetail);
@@ -59,7 +59,7 @@ public sealed class S74_StartupAndTray : ScenarioBase
             ctx.Snapshot(host, "sign-in start turned off",
                 "Unticked: the sign-in entry is removed; both notes now say nothing runs until you open Backspace.");
 
-            box.IsChecked = true; ctx.Driver.Pump();
+            box.IsChecked = true; ctx.Driver.Pump(); await TestHelpers.SettingsSaves.DoneAsync();
             Assert.Equal(executable, entry.Executable);
             host.Close();
 
@@ -86,6 +86,5 @@ public sealed class S74_StartupAndTray : ScenarioBase
             entry.Executable = previousEntry;
             ServiceLocator.Config.Update(c => c.Preferences.StartAtSignIn = previousPreference);
         }
-        return Task.CompletedTask;
     }
 }

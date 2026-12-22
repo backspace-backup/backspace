@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Backspace.Models;
 using Backspace.Services;
 using Xunit;
@@ -14,6 +15,35 @@ namespace Backspace.Tests.Services;
 /// </summary>
 public class RcloneConfigBuilderTests
 {
+    /// <summary>U438: a removed destination's cloud token stayed readable in
+    /// this computer's working folder. Its file goes at once; others no
+    /// destination uses go after a day (one may be a sign-in being tried).</summary>
+    [Fact]
+    public void A_removed_destinations_sign_in_file_is_deleted()
+    {
+        using var ws = new Backspace.Tests.TestHelpers.TempWorkspace();
+        var kept = new Destination { Id = "aaaa1111", Kind = DestinationKind.DropboxAppScoped };
+        var removed = new Destination { Id = "bbbb2222", Kind = DestinationKind.GoogleDrive };
+        string Remotes(string config) => System.IO.Path.Combine(EngineWorkPaths.RootFor(config), "rclone-remotes");
+        var folders = new[] { Remotes(AppPaths.ConfigRoot), Remotes(System.IO.Path.Combine(AppPaths.ConfigRoot, "service")) };
+        foreach (var folder in folders)
+        {
+            System.IO.Directory.CreateDirectory(folder);
+            foreach (var (name, days) in new[] { ("dropbox-app-aaaa1111.conf", 30), ("googledrive-bbbb2222.conf", 0), ("recovery-now.conf", 0), ("googledrive-cccc3333.conf", 2) })
+            {
+                var file = System.IO.Path.Combine(folder, name);
+                System.IO.File.WriteAllText(file, "token");
+                System.IO.File.SetLastWriteTimeUtc(file, System.DateTime.UtcNow.AddDays(-days));
+            }
+        }
+
+        Assert.Equal(4, RcloneConfigBuilder.ForgetUnused([kept], removed));
+        foreach (var folder in folders)
+            Assert.Equal(["dropbox-app-aaaa1111.conf", "recovery-now.conf"],
+                System.IO.Directory.GetFiles(folder).Select(f => System.IO.Path.GetFileName(f)).Order(System.StringComparer.Ordinal));
+        Assert.Equal(0, RcloneConfigBuilder.ForgetUnused([kept]));
+    }
+
     [Fact]
     public void Render_EmitsOneSectionPerCloudDestination()
     {

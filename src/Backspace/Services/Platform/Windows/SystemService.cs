@@ -65,18 +65,65 @@ internal static class SystemService
     /// <summary>This account's service when it runs this copy of Backspace.</summary>
     internal static Registration? ForCopy(string installation)
     {
+        UiThreadFileAccess.Note("service registration");
         if (!OperatingSystem.IsWindows()) return null;
         var found = ForCurrentUser();
         return found is not null && SamePath(found.Installation, installation) ? found : null;
     }
 
+    /// <summary>The same folder, whatever name leads to it: opened through a
+    /// junction, a short name or a substituted drive letter, Backspace took its
+    /// own service for another copy's and asked to set it up again (U434).</summary>
     internal static bool SamePath(string a, string b)
-        => string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+    {
+        a = Path.GetFullPath(a).TrimEnd('\\');
+        b = Path.GetFullPath(b).TrimEnd('\\');
+        return string.Equals(a, b, StringComparison.OrdinalIgnoreCase)
+            || ExactPathDelete.RealFolder(a + "\\") is { } real && string.Equals(real, ExactPathDelete.RealFolder(b + "\\"), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The service another Windows account set up for this very copy
+    /// (U434). There is one service per account, so this account finds none of
+    /// its own: it asked for administrator approval again, and its window ran
+    /// the schedules beside that service.</summary>
+    internal static Registration? ForCopyOfAnotherAccount(string installation)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var mine = NameFor(CurrentOwnerSid());
+        using var services = Services();
+        foreach (var name in services?.GetSubKeyNames() ?? [])
+        {
+            if (name == mine || !name.StartsWith("Backspace-", StringComparison.Ordinal)) continue;
+            try
+            {
+                if (Read(name, null) is { Activated: true } found && SamePath(found.Installation, installation)) return found;
+            }
+            // Not a service Backspace would use, or not this account's to read.
+            catch (Exception ex) when (ex is SecurityException or InvalidDataException or UnauthorizedAccessException or IOException or ArgumentException) { }
+        }
+        return null;
+    }
+
+    /// <summary>"sam" for a SID of this computer; the SID when Windows doesn't know it.</summary>
+    internal static string AccountName(string sid)
+    {
+        try
+        {
+            var name = new SecurityIdentifier(sid).Translate(typeof(NTAccount)).Value;
+            return name[(name.LastIndexOf('\\') + 1)..];
+        }
+        catch (Exception ex) when (ex is SystemException) { return sid; }
+    }
+
+    /// <summary>Test-only: a key laid out like Windows' own list of services.</summary>
+    internal static Func<RegistryKey?>? ServicesForTest;
+    private static RegistryKey? Services() => ServicesForTest is { } test ? test() : Registry.LocalMachine.OpenSubKey(ServicesKey);
 
     internal static Registration? Read(string serviceName, string? expectedOwner)
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(serviceName, "^Backspace-[0-9a-f]{12}$")) return null;
-        using var key = Registry.LocalMachine.OpenSubKey(ServicesKey + "\\" + serviceName);
+        using var services = Services();
+        using var key = services?.OpenSubKey(serviceName);
         if (key is null) return null;
         using var parameters = key.OpenSubKey("Parameters");
         if (parameters?.GetValue("Version") is not int version || version != Version) return null;

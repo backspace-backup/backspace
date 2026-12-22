@@ -31,7 +31,6 @@ public static class ServiceLocator
     public static Backspace.ViewModels.WindowsUpdateViewModel Updates { get; private set; } = default!;
     public static RevisionBrowser Revisions { get; private set; } = default!;
     public static DropboxAuthProbe DropboxProbe { get; private set; } = default!;
-    public static DestinationProbe DestProbe { get; private set; } = default!;
     public static StorageCleaner Cleaner { get; private set; } = default!;
     public static BackupRemoval Removals { get; private set; } = default!;
     public static SourceSizeProbe SizeProbe { get; private set; } = default!;
@@ -123,8 +122,7 @@ public static class ServiceLocator
         ActiveRestores = new ActiveRestoreRegistry();
         Revisions = new RevisionBrowser(Engine, Secrets);
         DropboxProbe = new DropboxAuthProbe(Secrets);
-        DestProbe = new DestinationProbe(Secrets);
-        Cleaner = new StorageCleaner(Config, Secrets, Engine) { Probe = DestProbe, LogStore = Logs };
+        Cleaner = new StorageCleaner(Config, Secrets, Engine) { LogStore = Logs };
         Removals = new BackupRemoval(Config, Cleaner, Maintenance, logs: Logs);
         Cleaner.PendingRemovalsFor = Removals.PendingFor;
         SizeProbe = new SourceSizeProbe();
@@ -138,7 +136,8 @@ public static class ServiceLocator
         // dirs under ConfigRoot/verify/ if AV / another process held a
         // handle on a restored file when the recursive cleanup ran.
         // Without this sweep the portable config dir grows unbounded.
-        BackupVerifier.SweepStaleScratchDirs();
+        // Not on the window's thread (U438): they can hold thousands of files.
+        _ = System.Threading.Tasks.Task.Run(BackupVerifier.SweepStaleScratchDirs);
         // Finished restore checks' records older than a week (U390), in this
         // process's folder: the background service ran none since its update,
         // so its records waited for the next check.
@@ -190,7 +189,7 @@ public static class ServiceLocator
         // engine reference, so it doesn't need a rebuild on engine swap.
         Restore         = new RestoreEngine(Config, Engine, Secrets);
         Revisions       = new RevisionBrowser(Engine, Secrets);
-        Cleaner         = new StorageCleaner(Config, Secrets, Engine) { Probe = DestProbe, LogStore = Logs };
+        Cleaner         = new StorageCleaner(Config, Secrets, Engine) { LogStore = Logs };
         Verifier        = new BackupVerifier(Config, Restore, Revisions, Engine);
         TestRestores    = new TestRestoreService(Config, Verifier);
     }

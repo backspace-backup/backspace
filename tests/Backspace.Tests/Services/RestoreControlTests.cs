@@ -95,8 +95,10 @@ public sealed class RestoreControlTests
         Assert.Empty(Directory.GetDirectories(target));
     }
 
-    [Fact]
-    public void CancelPreservesAConcurrentEdit_AndKeepsTheOriginalForRecovery()
+    [Theory]
+    [InlineData("EDITED BY ANOTHER PROGRAM")]
+    [InlineData("MODIFIED")] // as long as the restored file
+    public void CancelPreservesAConcurrentEdit_AndKeepsTheOriginalForRecovery(string edited)
     {
         using var space = new TempWorkspace("cancel-edited-output");
         var target = space.Sub("target"); var stage = space.Sub("staged");
@@ -104,10 +106,10 @@ public sealed class RestoreControlTests
         File.WriteAllText(existing, "ORIGINAL"); File.WriteAllText(staged, "RESTORED");
         var output = new RestoreOutputTransaction();
         output.Publish(staged, existing, target, true, TestContext.Current.CancellationToken);
-        File.WriteAllText(existing, "EDITED BY ANOTHER PROGRAM");
+        File.WriteAllText(existing, edited);
         var error = Assert.Throws<IOException>(output.Rollback);
         Assert.Contains("both versions were preserved", error.Message);
-        Assert.Equal("EDITED BY ANOTHER PROGRAM", File.ReadAllText(existing));
+        Assert.Equal(edited, File.ReadAllText(existing));
         Assert.Equal("ORIGINAL", File.ReadAllText(Assert.Single(Directory.GetFiles(target, "*.original", SearchOption.AllDirectories))));
         Assert.Single(Directory.GetFiles(target, "recovery.jsonl", SearchOption.AllDirectories));
     }

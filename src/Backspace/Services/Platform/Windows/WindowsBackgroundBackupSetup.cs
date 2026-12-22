@@ -45,6 +45,11 @@ internal sealed class WindowsBackgroundBackupSetup : IBackgroundBackupSetup
             return new BackgroundBackupStatus(BackgroundBackupState.Ready,
                 "Backups also run on schedule when nobody is signed in. Quit stops them until you next sign in or restart.", true);
         }
+        // Another Windows account's service already runs this copy's backups
+        // (U434): nothing to approve here, and nothing this account can turn off.
+        if (SystemService.ForCopyOfAnotherAccount(_root) is { } other)
+            return new BackgroundBackupStatus(BackgroundBackupState.Ready,
+                $"Set up from the Windows account {SystemService.AccountName(other.OwnerSid)}: its background service runs these backups, even when nobody is signed in. Only that account can turn it off.");
         return OffOrUnsuitable();
     });
 

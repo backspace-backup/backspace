@@ -1,0 +1,84 @@
+package filter_test
+
+import (
+	"bufio"
+	"fmt"
+	"math/rand"
+	"os"
+	slash "path"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/restic/restic/internal/filter"
+)
+
+func TestBackspaceCases(t *testing.T) {
+	out := os.Getenv("BACKSPACE_CASES")
+	if out == "" {
+		t.Skip()
+	}
+	f, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	w := bufio.NewWriter(f)
+	defer w.Flush()
+	var want int
+	fmt.Sscan(os.Getenv("BACKSPACE_CASES_N"), &want)
+	r := rand.New(rand.NewSource(438))
+	ruleNames := []string{"a", "b", "ab", "A", "aB", "*", "*", "**", "**", "?", "??", "a*", "*b", "a*b", "*a*b*", "a?b", "[ab]", "[^a]", "[^a]", "[a-b]*", "*[^b]", "*[^x]*", "a.b", "*.b", "(a)", "a+", "{b}", "$a", "a**b", "É", "é*", "..", ".", "[É-é]", "[[]a", "a]"}
+	pathNames := []string{"a", "b", "ab", "ba", "aab", "abb", "A", "AB", "a.b", "axb", "(a)", "a+", "{b}", "$a", "acb", "É", "éa", "c", "[a", "a]"}
+	join := func(from []string, most int) string {
+		n := 1 + r.Intn(most)
+		p := make([]string, n)
+		for i := range p {
+			p[i] = from[r.Intn(len(from))]
+		}
+		return strings.Join(p, "/")
+	}
+	yes, no := 0, 0
+	for yes+no < want {
+		rule := join(ruleNames, 5)
+		if r.Intn(3) == 0 {
+			rule = "/" + rule
+		}
+		if r.Intn(4) == 0 {
+			rule += "/"
+		}
+		// On Windows, Go reads "/??/name" as a device path (\??\name) and changes
+		// it. No path starts with "/" there, so such a rule never matters.
+		if filepath.ToSlash(filepath.Clean(rule)) != slash.Clean(rule) {
+			continue
+		}
+		path := join(pathNames, 6)
+		if r.Intn(2) == 0 {
+			path = "/" + path
+		}
+		ignore := r.Intn(2) == 0
+		a, b := rule, path
+		if ignore {
+			a, b = strings.ToLower(a), strings.ToLower(b)
+		}
+		ok, err := filter.List(filter.ParsePatterns([]string{a}), b)
+		if err != nil {
+			t.Fatal(rule, path, err)
+		}
+		// as many of each answer
+		if ok && yes >= want/2 || !ok && no >= want/2 {
+			continue
+		}
+		m, c := 0, 0
+		if ok {
+			m = 1
+			yes++
+		} else {
+			no++
+		}
+		if ignore {
+			c = 1
+		}
+		fmt.Fprintf(w, "%d|%d|%s|%s\n", m, c, rule, path)
+	}
+}

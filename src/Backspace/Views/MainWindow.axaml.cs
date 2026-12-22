@@ -36,7 +36,7 @@ public partial class MainWindow : Window
                 return;
             }
             var ids = affected.Select(b => b.Id).ToHashSet();
-            ServiceLocator.Config.Update(c =>
+            await ServiceLocator.Config.UpdateAsync(c =>
             {
                 foreach (var b in c.Backups.Where(b => ids.Contains(b.Id)))
                 {
@@ -343,15 +343,17 @@ public partial class MainWindow : Window
     /// actual operation leases, and keep the seal until the process exits.</summary>
     /// <param name="serviceWorkGoesOn">A restart that leaves the background
     /// service running (U388): only work in this window holds it up.</param>
-    internal bool TryQuitForUpdate(Action prepare, bool serviceWorkGoesOn = false)
+    internal async System.Threading.Tasks.Task<bool> TryQuitForUpdateAsync(Action prepare, bool serviceWorkGoesOn = false)
     {
-        bool Busy() => serviceWorkGoesOn ? HasWindowRunningOperation() : HasAnyRunningOperation();
-        if (_quitInProgress || _forceQuitInProgress || App.QuitRequested
-            || Busy() || ServiceLocator.Maintenance.IsBlocked) return false;
-        if (!ServiceLocator.Maintenance.TryBeginShutdown(out _shutdownAdmission)) return false;
+        System.Threading.Tasks.Task<bool> BusyAsync() => serviceWorkGoesOn ? System.Threading.Tasks.Task.FromResult(HasWindowRunningOperation()) : HasAnyRunningOperationAsync();
+        bool Quitting() => _quitInProgress || _forceQuitInProgress || App.QuitRequested;
+        if (Quitting() || await BusyAsync() || Quitting() || ServiceLocator.Maintenance.IsBlocked) return false;
+        // What was just changed is saved before anything replaces the program.
+        await ServiceLocator.Config.WhenSaved();
+        if (Quitting() || !ServiceLocator.Maintenance.TryBeginShutdown(out _shutdownAdmission)) return false;
         try
         {
-            if (Busy()) { _shutdownAdmission?.Dispose(); _shutdownAdmission = null; return false; }
+            if (await BusyAsync() || Quitting()) { _shutdownAdmission?.Dispose(); _shutdownAdmission = null; return false; }
             prepare();
             App.QuitRequested = true;
             _explicitQuit = true;
@@ -406,12 +408,29 @@ public partial class MainWindow : Window
 
     private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)
     {
+        // A change made just before closing counts: "keep running in the tray"
+        // decides what closing does. It is saved off the window's thread.
+        if (!App.QuitRequested && ServiceLocator.Config.HasSavesUnderWay)
+        {
+            e.Cancel = true;
+            if (_closingOnceSaved) return;
+            _closingOnceSaved = true;
+            try
+            {
+                await ServiceLocator.Config.WhenSaved();
+                // What waited for the save goes first (Settings saves once more
+                // what was typed meanwhile).
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            }
+            finally { _closingOnceSaved = false; }
+            Close();
+            return;
+        }
         WasClosedToTray = false;
         var toTray = _closeToTrayRequested;
         _closeToTrayRequested = false;
         if (App.QuitRequested) return;
         if (_quitInProgress || _forceQuitInProgress) { e.Cancel = true; return; }
-        var hadWork = HasAnyRunningOperation();
         var prefs = ServiceLocator.Config.Current.Preferences;
         if (!_explicitQuit && (prefs.MinimizeToTrayOnClose || toTray) && prefs.ShowTrayIcon)
         {
@@ -433,20 +452,22 @@ public partial class MainWindow : Window
         var committed = false;
         try
         {
+            var hadWork = await HasAnyRunningOperationAsync();
             if (hadWork && !await ConfirmStopAsync()) return;
             if (!ServiceLocator.Maintenance.TryBeginShutdown(out _shutdownAdmission)) return;
             // A reader can enter between the first idle check and closing
             // admission. Recheck after the gate before committing the exit.
-            if (!hadWork && HasAnyRunningOperation() && !await ConfirmStopAsync()) return;
+            if (!hadWork && await HasAnyRunningOperationAsync() && !await ConfirmStopAsync()) return;
             App.CancelPendingStartupTaskResume();
             _savingQuitPause = true;
             try { _sessionPauseGeneration = await System.Threading.Tasks.Task.Run(() => SessionTasks.PauseForCurrentSession()); }
             finally { _savingQuitPause = false; }
             CancelEverything();
             var deadline = DateTime.UtcNow.AddSeconds(30);
-            while (HasAnyRunningOperation() && DateTime.UtcNow < deadline)
+            bool stillRunning;
+            while ((stillRunning = await HasAnyRunningOperationAsync()) && DateTime.UtcNow < deadline)
                 await System.Threading.Tasks.Task.Delay(100);
-            if (HasAnyRunningOperation())
+            if (stillRunning)
             {
                 await DestructiveConfirmWindow.ShowInfoAsync(this,
                     Tr.Get("Code_MainWindow_StillStoppingSafely"),
@@ -486,7 +507,11 @@ public partial class MainWindow : Window
             title: Tr.Get("Code_MainWindow_WorkIsStillRunning"),
             subtitle: Tr.Format("Code_MainWindow_QuittingStopsActiveBackupsChecks", QuitScheduleExplanation),
             confirmLabel: Tr.Get("Code_MainWindow_StopWorkAndQuit"), cancelLabel: Tr.Get("Code_MainWindow_KeepRunning"));
-    internal static bool HasAnyRunningOperation() => HasWindowRunningOperation() || ServiceHasRunningTasks();
+    /// <summary>Whether this window or the background service runs something.
+    /// The service is asked off the window's thread: busy or starting, it can
+    /// take seconds to answer (U433).</summary>
+    internal static async System.Threading.Tasks.Task<bool> HasAnyRunningOperationAsync() => HasWindowRunningOperation() || await ServiceHasRunningTasksAsync();
+    private bool _closingOnceSaved;
 
     /// <summary>Work this window runs itself, which quitting would stop.</summary>
     internal static bool HasWindowRunningOperation() =>
@@ -501,10 +526,10 @@ public partial class MainWindow : Window
 
     // While background setup is unfinished the service runs nothing, and its
     // lookup refuses; closing the window crashed the app here (U095).
-    private static bool ServiceHasRunningTasks()
+    private static async System.Threading.Tasks.Task<bool> ServiceHasRunningTasksAsync()
     {
         if (ServiceRunningOverride is { } running) return running();
-        try { return new SessionTaskControl().HasRunningTasks; }
+        try { return await System.Threading.Tasks.Task.Run(() => new SessionTaskControl().HasRunningTasks); }
         // Any failure (U328): a reply this version can't read crashed Quit and
         // silently blocked Download and restart. An update stops the service
         // anyway, and its runs resume after.
@@ -517,7 +542,7 @@ public partial class MainWindow : Window
 
     /// <summary>What runs now, in words, for the update's question (U238):
     /// "«local_c» backup", "a restore", "«local_d» check in the background".</summary>
-    internal static System.Collections.Generic.IReadOnlyList<string> DescribeRunningWork()
+    internal static async System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>> DescribeRunningWorkAsync()
     {
         var items = new System.Collections.Generic.List<string>();
         var backups = ServiceLocator.Config.Current.Backups;
@@ -530,7 +555,7 @@ public partial class MainWindow : Window
         var runs = activity?.Runs is { Length: > 0 } list ? list : activity is null ? [] : [activity];
         foreach (var run in runs.Where(r => ServiceRunPhases.IsGoing(r.State) && r.BackupId is not null))
             items.Add(Name(run.BackupId!) + (run.Operation switch { "check" => Tr.Get("Code_MainWindow_Check"), "prune" => Tr.Get("Code_MainWindow_Cleanup"), _ => Tr.Get("Code_MainWindow_Backup2") }) + Tr.Get("Code_MainWindow_InTheBackground"));
-        if (items.Count == 0 && ServiceHasRunningTasks()) items.Add(Tr.Get("Code_MainWindow_WorkInTheBackground"));
+        if (items.Count == 0 && await ServiceHasRunningTasksAsync()) items.Add(Tr.Get("Code_MainWindow_WorkInTheBackground"));
         return items.Distinct().ToList();
     }
 
@@ -544,12 +569,12 @@ public partial class MainWindow : Window
     /// update itself stops it, which interrupts its runs the same way.</summary>
     internal static async System.Threading.Tasks.Task StopWorkForUpdateAsync()
     {
-        if (HasAnyRunningOperation()) AppLogger.For<MainWindow>().Information("Stopping the running backups to install an update; they continue after it");
+        if (await HasAnyRunningOperationAsync()) AppLogger.For<MainWindow>().Information("Stopping the running backups to install an update; they continue after it");
         ScheduleLoop.HeldForUpdate = true;
         CancelEverything(RunRecord.InterruptedForUpdateReason);
 #if WINDOWS
-        if (OperatingSystem.IsWindows() && ServiceHasRunningTasks()
-            && Services.Platform.Windows.SystemService.ForCopy(AppContext.BaseDirectory.TrimEnd('\\')) is { } system)
+        if (OperatingSystem.IsWindows() && await ServiceHasRunningTasksAsync()
+            && await System.Threading.Tasks.Task.Run(() => Services.Platform.Windows.SystemService.ForCopy(AppContext.BaseDirectory.TrimEnd('\\'))) is { } system)
         {
             try
             {
@@ -575,7 +600,7 @@ public partial class MainWindow : Window
         }
 #endif
         var deadline = DateTime.UtcNow.AddMinutes(1);
-        while (HasAnyRunningOperation() && DateTime.UtcNow < deadline)
+        while (await HasAnyRunningOperationAsync() && DateTime.UtcNow < deadline)
             await System.Threading.Tasks.Task.Delay(250);
     }
 

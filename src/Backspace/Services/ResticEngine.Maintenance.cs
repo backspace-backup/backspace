@@ -110,7 +110,7 @@ public sealed partial class ResticEngine
                 };
             }
             // The cleanup schedule always ends with a full prune.
-            var prune = !catchUp || NeedsPrune(MaintenanceRecords.PreviousBackupUnfinished(planId, ct), MaintenanceRecords.LastFullPrune(repoId, ct), DateTime.UtcNow);
+            var prune = !catchUp || NeedsPrune(MaintenanceRecords.PreviousBackupUnfinished(planId, ct) || MaintenanceRecords.SpaceToFree(repoId, ct), MaintenanceRecords.LastFullPrune(repoId, ct), DateTime.UtcNow);
             (terminal, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune: prune, waitWhileLocked: true).ConfigureAwait(false);
             if (terminal.Status is TerminalStatus.Success || cleanup != default) Announce(cleanup.Recap(), lineSink);
             if (terminal.Status is TerminalStatus.Success) MaintenanceRecords.CleanupDone(planId, DateTime.UtcNow, ct);
@@ -238,33 +238,47 @@ public sealed partial class ResticEngine
 
     // ---- the erase tools ----
 
-    /// <summary>One snapshot of this backup's source, removed with
-    /// <c>restic forget &lt;id&gt;</c> once restic confirms it is this plan's.
-    /// The data it alone used stays until <see cref="PruneExhaustiveAsync"/>.</summary>
-    public async Task PruneSnapshotIdAsync(
+    /// <summary>Snapshots of this backup's source, removed with one
+    /// <c>restic forget &lt;ids&gt;</c> once restic confirms they are all this
+    /// plan's. The data they alone used stays until <see cref="PruneExhaustiveAsync"/>.</summary>
+    public async Task RemoveSnapshotsAsync(
         Backup backup, string sourcePath, Destination destination, string storageName,
-        string snapshotId, CancellationToken ct)
+        IReadOnlyList<string> snapshotIds, CancellationToken ct)
     {
-        if (!IsValidSnapshotId(snapshotId)) throw new InvalidOperationException("Invalid snapshot identity; nothing was removed.");
+        if (snapshotIds.Count == 0) return;
+        if (!snapshotIds.All(IsValidSnapshotId)) throw new InvalidOperationException("Invalid snapshot identity; nothing was removed.");
         var (restic, repoId, repository) = await PrepareDirectAsync(backup, destination, storageName,
             checkConnection: true, create: false, ct, null).ConfigureAwait(false);
         var owned = await PlanSnapshotsAsync(restic, repoId, repository, MakePlanId(backup, sourcePath, destination, storageName), ct, null).ConfigureAwait(false);
-        if (!owned.Any(s => s.Id == snapshotId))
+        if (snapshotIds.Except(owned.Select(s => s.Id), StringComparer.Ordinal).Any())
             throw new InvalidOperationException("The snapshot no longer belongs to this backup. Nothing was removed.");
+        await ForgetAsync(restic, repoId, repository, destination, storageName, snapshotIds, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Removes snapshots just listed as one plan's. That their space
+    /// is still to be freed is recorded first, so it is freed later should
+    /// this stop in between (U438).</summary>
+    private async Task ForgetAsync(string restic, string repoId, ResticRepository repository, Destination destination, string storageName,
+        IReadOnlyList<string> snapshotIds, CancellationToken ct)
+    {
         using var change = SnapshotReaders.TryBeginChange(destination, storageName, out var inUse)
             ?? throw new InvalidOperationException(SnapshotReaders.Refusal("Removing a snapshot", inUse));
-        var result = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["forget", snapshotId]) { OutputToTranscript = true },
-            null, ct).ConfigureAwait(false);
-        if (result.Cancelled) throw new OperationCanceledException(ct);
-        if (!result.Succeeded)
-            throw new EngineRunFailedException($"Snapshot removal reported {Outcome(result).Status}: {result.ErrorText}", result.ExitCode, result.SystemError, result.LockLost);
+        MaintenanceRecords.SnapshotsRemoved(repoId, DateTime.UtcNow, ct);
+        // A command line holds about 32,000 characters on Windows, an id takes 65.
+        foreach (var lot in snapshotIds.Chunk(StorageCleaner.SnapshotsAtOnce))
+        {
+            var result = await RunResticAsync(repoId, new ResticCommand(restic, repository, ["forget", .. lot]) { OutputToTranscript = true },
+                null, ct).ConfigureAwait(false);
+            if (result.Cancelled) throw new OperationCanceledException(ct);
+            if (!result.Succeeded)
+                throw new EngineRunFailedException($"Snapshot removal reported {Outcome(result).Status}: {result.ErrorText}", result.ExitCode, result.SystemError, result.LockLost);
+        }
     }
 
     /// <summary>The stored data no snapshot uses any more, removed with
     /// <c>restic prune --max-unused 25%</c> (for the erase tools).</summary>
     public async Task PruneExhaustiveAsync(
-        Backup backup, string sourcePath, Destination destination, string storageName,
-        CancellationToken ct)
+        Backup backup, Destination destination, string storageName, CancellationToken ct)
     {
         var (restic, repoId, repository) = await PrepareDirectAsync(backup, destination, storageName,
             checkConnection: true, create: false, ct, null).ConfigureAwait(false);
@@ -285,9 +299,10 @@ public sealed partial class ResticEngine
     internal const string PruneCommand = "prune";
 
     /// <summary>
-    /// Forgets older snapshots belonging to this backup/source plan only,
-    /// then prunes unreferenced chunks. Explicit IDs preserve other plans
-    /// sharing the repository and leave configured retention unchanged.
+    /// Forgets older snapshots belonging to this backup/source plan only.
+    /// Explicit IDs preserve other plans sharing the repository and leave
+    /// configured retention unchanged. The caller frees the space afterwards,
+    /// once for every source (<see cref="PruneExhaustiveAsync"/>).
     /// </summary>
     public async Task<RunRecord> PruneToLatestAsync(
         Backup backup, string sourcePath, Destination destination, string storageName,
@@ -304,10 +319,8 @@ public sealed partial class ResticEngine
         // The latest is kept however old; with an age, only those older than it go.
         var removed = snapshots.Skip(1).Where(s => olderThanUtc is not { } cutoff
             || DateTimeOffset.FromUnixTimeMilliseconds(s.UnixTimeMs).UtcDateTime < cutoff).ToList();
-        foreach (var snapshot in removed)
-            await PruneSnapshotIdAsync(backup, sourcePath, destination, storageName, snapshot.Id, ct).ConfigureAwait(false);
         if (removed.Count > 0)
-            await PruneExhaustiveAsync(backup, sourcePath, destination, storageName, ct).ConfigureAwait(false);
+            await ForgetAsync(restic, repoId, repository, destination, storageName, removed.Select(s => s.Id).ToList(), ct).ConfigureAwait(false);
         return new RunRecord
         {
             BackupId = backup.Id,
@@ -316,6 +329,7 @@ public sealed partial class ResticEngine
             StartedUtc = started,
             EndedUtc = DateTime.UtcNow,
             Status = BackupRunStatus.Success,
+            SnapshotsRemoved = removed.Count,
             Summary = $"Removed {removed.Count} older snapshot(s) from this backup source. Other backup histories were preserved.",
         };
     }

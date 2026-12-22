@@ -2205,12 +2205,6 @@
   <data name="Code_BackupEditor_ThingsNeedAttention" xml:space="preserve">
     <value>{0} Punkte brauchen Aufmerksamkeit:  {1}</value>
   </data>
-  <data name="Code_BackupEditor_CouldntFullyCheckTheDestination" xml:space="preserve">
-    <value>Das Ziel konnte vor dem Speichern nicht vollständig auf vorhandene Backups geprüft werden. Gibt es dort schon ein Backup mit gleichem Namen, kann die neue Kette Snapshots mit ihm teilen. {0}</value>
-  </data>
-  <data name="Code_BackupEditor_ABackupWithThisName" xml:space="preserve">
-    <value>{0}Ein Backup mit diesem Namen (oder beginnend mit «{1}») existiert bereits am Ziel: {2}. Ist das ein anderer Rechner mit demselben Speicher, teilt dieses Backup dessen Snapshot-Kette (die Daten verschmelzen). Wählen Sie oben einen anderen Namen für eine eigene Kette.</value>
-  </data>
   <data name="Code_BackupEditor_Except" xml:space="preserve">
     <value>Außer {0}</value>
   </data>
@@ -2447,12 +2441,6 @@
   </data>
   <data name="Code_BackupEditor_NothingWasSavedYourSaved" xml:space="preserve">
     <value>Nichts wurde gespeichert: Ihre gespeicherten Passwörter sind gesperrt. Speichern Sie erneut, um das Passwort einzugeben.</value>
-  </data>
-  <data name="Code_BackupEditor_CheckingDestinationsForExistingBackups" xml:space="preserve">
-    <value>Ziele werden auf vorhandene Backups geprüft…</value>
-  </data>
-  <data name="Code_BackupEditor_Timeout" xml:space="preserve">
-    <value>«{0}»: Zeitüberschreitung</value>
   </data>
   <data name="Code_BackupEditor_EstimatingSize" xml:space="preserve">
     <value>Größe wird geschätzt…</value>
@@ -8202,6 +8190,9 @@
   <data name="Shown_WindowsBackgroundBackupSetup_WithoutAdministratorAccessBackupsCant" xml:space="preserve">
     <value>Ohne Administratorzugriff können Backups keine Dateien einschließen, die andere Apps geöffnet haben. Sie laufen nur nach Zeitplan, solange Sie angemeldet sind.</value>
   </data>
+  <data name="Shown_WindowsBackgroundBackupSetup_SetUpFromAnotherAccount" xml:space="preserve">
+    <value>Vom Windows-Konto {0} eingerichtet: Dessen Hintergrunddienst führt diese Backups aus, auch wenn niemand angemeldet ist. Nur dieses Konto kann ihn ausschalten.</value>
+  </data>
   <data name="Shown_WindowsBackgroundBackupSetup_BackgroundBackupSetupIsAlready" xml:space="preserve">
     <value>Die Einrichtung des Hintergrund-Backups läuft bereits.</value>
   </data>
@@ -9047,15 +9038,6 @@
   </data>
   <data name="Shown_VolumeDetector_DoesNotExistOnThis" xml:space="preserve">
     <value>{0} existiert auf diesem System nicht</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_SkippedTheWindowsApprovalPrompt" xml:space="preserve">
-    <value>Übersprungen: Die Windows-Freigabe wurde abgelehnt.</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_WindowsAdministratorPermissionIsRequired" xml:space="preserve">
-    <value>Für ein Backup mit Snapshot ist eine Windows-Administratorberechtigung nötig.</value>
-  </data>
-  <data name="Shown_VssElevationCoordinator_SnapshotBackupExceededTheH" xml:space="preserve">
-    <value>Das Snapshot-Backup hat das Limit von {0:F1} Std. überschritten. Ein Stopp wurde angefordert.</value>
   </data>
   <data name="Shown_VssElevationPolicy_FilesThatOtherAppsHad" xml:space="preserve">
     <value>Dateien, die andere Apps geöffnet hatten, wurden eventuell übersprungen, weil Backspace keinen Administratorzugriff hat. Um sie einzuschließen, klicken Sie auf das orange Abzeichen unten in der Seitenleiste und wählen Sie „Administratorzugriff erlauben“.</value>

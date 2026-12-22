@@ -53,6 +53,30 @@ public sealed class PreviousSessionTests : IDisposable
     }
 
     [Fact]
+    public void A_session_open_when_the_computer_restarted_is_not_called_a_crash()
+    {
+        // U433: the owner's log said "it crashed or was ended from outside" for
+        // a window that was simply open when the computer restarted.
+        Assert.NotNull(PreviousSession.BootId());
+        using var ended = Process.Start(new ProcessStartInfo(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh") { ArgumentList = { OperatingSystem.IsWindows() ? "/c" : "-c", "exit 0" }, UseShellExecute = false, CreateNoWindow = true })!;
+        ended.WaitForExit();
+        Directory.CreateDirectory(_dir);
+        var marker = Path.Combine(_dir, $"session-{ended.Id}.open");
+        // Nothing crashed since this moment, whatever this computer's log holds.
+        var started = DateTime.UtcNow.AddSeconds(-1);
+        File.WriteAllText(marker, $"{ended.Id}\n{started:O}\n{PreviousSession.BootId() - 1}\n");
+        var lines = Begin();
+        Assert.Single(lines, l => l.Contains("was still open when the computer shut down or restarted", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.Contains("ended without closing normally", StringComparison.Ordinal));
+        Assert.False(File.Exists(marker));
+        PreviousSession.End();
+
+        // In this same start of the computer, it still counts as abrupt.
+        File.WriteAllText(marker, $"{ended.Id}\n{started:O}\n{PreviousSession.BootId()}\n");
+        Assert.Single(Begin(), l => l.Contains("ended without closing normally", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Only_crash_records_of_Backspace_itself_are_quoted()
     {
         // U391: the owner's service log quoted a test tool's crash, run from a

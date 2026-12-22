@@ -17,7 +17,7 @@ namespace Backspace.Services;
 /// <summary>
 /// Loads and saves config.json. Every writer holds a shared file lock across
 /// reading the latest state, applying a mutation and atomically replacing it.
-/// Independent GUI, scheduler and elevated-helper instances preserve edits.
+/// The window, the background service and command-line runs keep each other's edits.
 /// </summary>
 public sealed class ConfigStore
 {
@@ -360,6 +360,45 @@ public sealed class ConfigStore
         finally { _updateDepth--; }
     }
 
+    // ---- Saves asked for by the window (U433, U438) ----
+    // Saving reads and writes several files, each flushed to the disk. On a
+    // busy computer that took 9 to 15 s, and the window stood still meanwhile
+    // (owner's log, 20 December 2026). The window's saves run on another
+    // thread, one after the other in the order asked.
+    private readonly object _queueGate = new();
+    private Task _queued = Task.CompletedTask;
+
+    /// <summary><see cref="Update"/> for the window's thread: the files are
+    /// written on another one. Completes once saved, and raises
+    /// <see cref="Changed"/> back on the caller's thread; throws what Update
+    /// would. <paramref name="mutate"/> runs on the other thread: it must not
+    /// read or change anything the window shows.</summary>
+    public async Task UpdateAsync(Action<AppConfig> mutate)
+    {
+        ArgumentNullException.ThrowIfNull(mutate);
+        await Queue(() => MutateAndSave(mutate));
+        _updateDepth++;
+        try { if (_updateDepth == 1) RaiseChanged(); }
+        finally { _updateDepth--; }
+    }
+
+    private Task Queue(Action save)
+    {
+        lock (_queueGate)
+            return _queued = _queued.ContinueWith(_ => save(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+    }
+
+    /// <summary>A save asked for by the window hasn't ended yet.</summary>
+    internal bool HasSavesUnderWay { get { lock (_queueGate) return !_queued.IsCompleted; } }
+
+    /// <summary>Completes once every save asked for so far has ended, however
+    /// it ended. Quitting waits for it.</summary>
+    internal Task WhenSaved()
+    {
+        lock (_queueGate)
+            return _queued.ContinueWith(_ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
     // There are no supported out-of-transaction mutations of Current. Save
     // therefore refreshes and persists the latest disk state, never a stale
     // instance snapshot. Writers must express changes through Update.
@@ -374,18 +413,24 @@ public sealed class ConfigStore
     /// <summary>Commits an editor draft while retaining operation results which
     /// may have changed since the dialog opened, including scheduled-process writes.
     /// Erase/reset commands update those results explicitly before calling here.</summary>
-    public void SaveBackupEdit(Backup draft)
+    public void SaveBackupEdit(Backup draft) => Update(BackupEdit(draft));
+
+    /// <summary><see cref="SaveBackupEdit"/> for the window's thread (<see cref="UpdateAsync"/>).</summary>
+    public Task SaveBackupEditAsync(Backup draft) => UpdateAsync(BackupEdit(draft));
+
+    private static Action<AppConfig> BackupEdit(Backup draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
+        // Copied now: the window may change the draft while it is saved.
         var edited = JsonSerializer.Deserialize<Backup>(JsonSerializer.Serialize(draft, Json), Json)!;
-        Update(config =>
+        return config =>
         {
             var index = config.Backups.FindIndex(b => b.Id == edited.Id);
             if (index < 0) { config.Backups.Add(edited); return; }
             var latest = config.Backups[index];
             PreserveBackupOutcomes(edited, latest);
             config.Backups[index] = edited;
-        });
+        };
     }
 
     /// <summary>Apply an administrator-approved service configuration while

@@ -279,7 +279,7 @@ disposable repository, then verifies that every remaining file is unchanged.
 
 The production mount path uses `WinFspMountCoordinator` and a custom
 read-only filesystem, not the former WebDAV mount implementation.
-It requires the WinFSP runtime on Windows. `WinFspNativeLoader` never runs WinFsp.Net's type initializer before the runtime's DLL is loaded: a type initializer that fails stays failed for the life of the process, so checking it at startup on a computer without WinFsp made the first Mount after installing it fail until a restart (U342). On macOS and Linux Backspace serves the same tree
+It requires the WinFSP runtime on Windows. `WinFspNativeLoader` never runs WinFsp.Net's type initializer before the runtime's DLL is loaded: a type initializer that fails stays failed for the life of the process, so checking it on a computer without WinFsp made the first Mount after installing it fail until a restart (U342). The library is unpacked and prepared by the first Mount, not at every start (U438). On macOS and Linux Backspace serves the same tree
 itself through FUSE (`FuseMount`, `FuseSnapshotFs`; U333): libfuse 3 on Linux,
 FUSE-T's libfuse 3 on a Mac, both loaded at run time. Linux's libfuse versions
 its symbols and from 3.17 `fuse_new` has no default version: `FuseLibrary`
@@ -312,7 +312,11 @@ download (191 ms at 1 MiB in E74), so the size is a compromise
 aborted the test program there: don't use it. When FUSE can't be used (FUSE-T declined, or a library that won't
 mount), the tree is served over WebDAV on 127.0.0.1 and mounted by macOS's
 WebDAV client or rclone, as before (`UnixSnapshotMountRegistry`, E74 checks
-both). In-app snapshot browsing is a separate feature and does not require a
+both). Other accounts on the computer can read a program's arguments, and on
+macOS the address of every mount, so neither holds a secret (U438): macOS's
+client gets a name and password through an open file (`mount_webdav -a 3`,
+five lengths in network order, each followed by its text), and rclone gets the
+address, whose path is the secret, through its environment. In-app snapshot browsing is a separate feature and does not require a
 mounted drive.
 
 On the WebDAV route on Linux, Backspace's own process must never hold a file
@@ -760,9 +764,12 @@ Traps, each checked with restic 0.19.1:
 
 Left out (`LeftOutAnalyzer`), the size estimates, the change listing and test-restore
 completeness read the text with `FilterTranslator` on full paths, restic's
-semantics. A rule with two or more `**` is matched with restic's own steps
-(`FilterTranslator.ResticMatch`), so it leaves in exactly what restic leaves
-in: with the fixed loop bound, as Backspace's restic carries the upstream fix
+semantics. Each rule is matched as restic matches it (`ResticGlob`), not turned
+into a regular expression: those held about 0.7 MB each in memory (U438). The
+tests compare it with restic's own answers on 4,000 random rules and paths
+(`tests/Backspace.Tests/Services/Fixtures/restic-filter`; remake them when
+restic changes). Two or more `**` follow the fixed loop bound, as Backspace's
+restic carries the upstream fix
 (`engine/restic/patches/0002`) on every system since 1.3.0 (official
 restic's bound is below). On Windows a rule starting with
 `/` matches nothing in restic (a path starts with its drive); Left out

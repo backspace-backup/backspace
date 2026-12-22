@@ -198,18 +198,6 @@ internal static class Program
                 if (WindowsUpdateRuntime.RecoverInterruptedBeforeStartup(WindowsUpdateRuntime.Root, args)) return 0;
                 updateRuntimeLease = WindowsUpdateRuntime.AcquireShared(WindowsUpdateRuntime.Root, TimeSpan.FromSeconds(30));
             }
-            // WinFSP DLL resolver: WinFSP's installer doesn't add
-            // its bin folder to PATH, so the first reference to a
-            // Fsp.* type otherwise throws on the type initializer.
-            // Register the resolver before any code path can touch
-            // the WinFsp.Net managed wrapper — applies to GUI launch,
-            // headless --run, and scheduled-task invocations alike.
-            // No-op on macOS / Linux.
-#if WINDOWS
-            if (initialMode is not (RunMode.Version or RunMode.Help or RunMode.UsageError))
-                Backspace.Services.WinFsp.WinFspNativeLoader.EnsureRegistered();
-#endif
-
             // CLI dispatch. GUI is the default; anything else runs headlessly and exits.
             var mode = ParseMode(args);
 
@@ -220,21 +208,16 @@ internal static class Program
             // don't need config / secrets / the engine
             // and the user shouldn't pay 200ms+ + AppData dir creation
             // for `--help`.
-            // VSS helper mode initialises ServiceLocator inside
-            // VssElevationCoordinator.RunHelperAsync so the engine
-            // bootstrap matches whatever path the parent took. The
-            // Program-level skipInit keeps us from double-initialising.
             var skipInit = mode.Mode is RunMode.Version
                                        or RunMode.Help
-                                       or RunMode.UsageError
-                                       or RunMode.VssElevatedHelper;
+                                       or RunMode.UsageError;
             if (!skipInit)
             {
                 if (scheduledSession?.Token.IsCancellationRequested == true) return 0;
                 // A headless scheduled run can overlap an open GUI. It shares
                 // settings through transactional stores; each runs its own
                 // restic (U175), so either process can exit independently.
-                // Runs never raise a Windows prompt (VssElevationPolicy.PromptAllowed).
+                // Runs never raise a Windows prompt (VssElevationPolicy).
                 ServiceLocator.InitializeCore();
                 AppLogger.For("Program").Information(
                     "Invoked: mode={Mode} args={Args}",
@@ -263,7 +246,6 @@ internal static class Program
                 RunMode.Version     => PrintVersion(),
                 RunMode.Help        => PrintUsage(exitCode: 0),
                 RunMode.UsageError  => PrintUsage(exitCode: 2),
-                RunMode.VssElevatedHelper => RunVssElevatedHelper(args),
                 _                   => RunGui(args),
             };
             return exit;
@@ -434,6 +416,11 @@ internal static class Program
                 catch (Exception ex) { AppLogger.For("Program").Debug(ex, "Leaving {File} in place", leftover); }
             }
             RemovePrePortableLeftovers();
+#if WINDOWS
+            // What an earlier version unpacked for mounting snapshots.
+            Backspace.Services.WinFsp.WinFspNativeLoader.RemoveOtherCopies();
+#endif
+            if (ServiceLocator.Config.Current.Destinations is { Count: > 0 } destinations) RcloneConfigBuilder.ForgetUnused(destinations);
         }
         catch (Exception ex)
         {
@@ -702,34 +689,6 @@ internal static class Program
 
     // ---- argv parser ----
 
-    /// <summary>
-    /// CLI invocation modes. <see cref="Help"/> = explicit user request
-    /// (--help / -h / /?), exits 0 (POSIX). <see cref="UsageError"/> =
-    /// malformed CLI (e.g. --run with no name), exits 2 — same printed
-    /// usage but a different exit code so a scheduled-task wrapper that
-    /// runs `backspace --help && echo ok` sees the success.
-    /// </summary>
-    /// <summary>Helper-mode dispatch. Parses the per-cell request the
-    /// parent encoded on argv, runs the backup through the same
-    /// <see cref="ServiceLocator.Engine"/> the parent uses, and writes
-    /// a JSON-encoded <see cref="Models.RunRecord"/> to the
-    /// caller-supplied result file. Exit codes follow
-    /// <see cref="VssElevationCoordinator.RunHelperAsync"/>: 0 = run
-    /// committed (Success / Warning); 1 = engine threw; 2 = usage
-    /// error / config lookup failed; 3 = cancelled; 4 = Skipped.</summary>
-    private static int RunVssElevatedHelper(string[] args)
-    {
-        var parsed = VssElevationCoordinator.ParseHelperArgs(args);
-        if (parsed is null)
-        {
-            Console.Error.WriteLine(
-                "Backspace VSS helper: missing one of --backup-id / --source-path / " +
-                "--destination-id / --storage-name / --result-file. Exiting with code 2.");
-            return 2;
-        }
-        return VssElevationCoordinator.RunHelperAsync(parsed, CancellationToken.None).GetAwaiter().GetResult();
-    }
-
     /// <summary>The desktop starts setup steps through the Windows approval
     /// prompt, which cannot capture this process's output. Leave the reason
     /// beside the configuration so Settings can show it.</summary>
@@ -750,7 +709,14 @@ internal static class Program
 
     internal const string SetupFailureFile = "setup-failure.txt";
 
-    private enum RunMode { Gui, RunOne, RunAll, Version, Help, UsageError, VssElevatedHelper, PruneOne, CheckOne, Agent }
+    /// <summary>
+    /// CLI invocation modes. <see cref="Help"/> = explicit user request
+    /// (--help / -h / /?), exits 0 (POSIX). <see cref="UsageError"/> =
+    /// malformed CLI (e.g. --run with no name), exits 2 — same printed
+    /// usage but a different exit code so a scheduled-task wrapper that
+    /// runs `backspace --help && echo ok` sees the success.
+    /// </summary>
+    private enum RunMode { Gui, RunOne, RunAll, Version, Help, UsageError, PruneOne, CheckOne, Agent }
 
     private readonly record struct ParsedMode(RunMode Mode, string? BackupName = null);
 
@@ -781,10 +747,6 @@ internal static class Program
                 return new(RunMode.Version);
             case "--help" or "-h" or "/?" when args.Length == 1:
                 return new(RunMode.Help);
-            case VssElevationCoordinator.HelperCliArgument:
-                // The dedicated helper validates its full IPC argument payload
-                // before reading the request or running an elevated backup cell.
-                return new(RunMode.VssElevatedHelper);
             default:
                 return new(RunMode.UsageError);
         }

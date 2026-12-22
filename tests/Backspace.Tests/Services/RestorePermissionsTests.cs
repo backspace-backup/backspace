@@ -7,13 +7,13 @@ using Xunit;
 namespace Backspace.Tests.Services;
 
 /// <summary>U432 (owner, 19 December 2026): <c>Backspace --restore local_c
-/// --to D:\Restore\claude-restore-2026-12-19 --path Users/me/.claude/...</c>
+/// --to D:\Notes\claude-restore-2026-12-19 --path Users/sam/.claude/...</c>
 /// restored all 632 files (2.4 GB) into its temporary folder, then failed:
 /// the command kept the saved permissions, so the copy of C:\Users above the
 /// files got C:\Users' own (read-only for the person), restic could not set
 /// its date, and Backspace threw every file away and left an empty folder only
 /// an administrator can remove. The first try, with the path written in full
-/// (C:\Users\me\...), was refused as an "Unsafe snapshot path".</summary>
+/// (C:\Users\sam\...), was refused as an "Unsafe snapshot path".</summary>
 public sealed class RestorePermissionsTests
 {
     private static readonly string Source = OperatingSystem.IsWindows() ? @"C:\" : "/";
@@ -29,9 +29,9 @@ public sealed class RestorePermissionsTests
     {
         // The window keeps the saved permissions only in the original place on
         // the computer that made the backup; a command never restores there.
-        var request = Request("Users/me/.claude/projects/c--Users-me-Dropbox-Notes");
+        var request = Request("Users/sam/.claude/projects/c--Users-sam-Dropbox-Notes");
         Assert.True(request.FolderPermissions);
-        Assert.Equal(new[] { "Users/me/.claude/projects/c--Users-me-Dropbox-Notes" }, request.IncludePatterns);
+        Assert.Equal(new[] { "Users/sam/.claude/projects/c--Users-sam-Dropbox-Notes" }, request.IncludePatterns);
         Assert.Equal(new[] { "" }, Request().IncludePatterns);
         Assert.True(Request().FolderPermissions);
         // And that reaches restic: patch 0004 reads this variable.
@@ -45,8 +45,8 @@ public sealed class RestorePermissionsTests
     {
         if (OperatingSystem.IsWindows())
         {
-            Assert.Equal("Users/me/.claude/projects/c--Users-me-Dropbox-Notes",
-                AgentCommands.PathInSource(@"C:\Users\me\.claude\projects\c--Users-me-Dropbox-Notes", @"C:\"));
+            Assert.Equal("Users/sam/.claude/projects/c--Users-sam-Dropbox-Notes",
+                AgentCommands.PathInSource(@"C:\Users\sam\.claude\projects\c--Users-sam-Dropbox-Notes", @"C:\"));
             Assert.Equal("letters/to-the-bank.txt", AgentCommands.PathInSource(@"C:\Users\me\letters\to-the-bank.txt", @"C:\Users\me"));
             Assert.Equal("", AgentCommands.PathInSource(@"C:\Users\me", @"C:\Users\me"));
             // Another drive is not inside the source: said, not "Unsafe snapshot path".
@@ -69,21 +69,21 @@ public sealed class RestorePermissionsTests
     public void Only_a_folders_details_failing_keeps_the_files()
     {
         var staging = Path.Combine(Path.GetTempPath(), "backspace-u432-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Path.Combine(staging, "Users", "me", "notes"));
-        File.WriteAllText(Path.Combine(staging, "Users", "me", "notes", "a.txt"), "a");
+        Directory.CreateDirectory(Path.Combine(staging, "Users", "sam", "notes"));
+        File.WriteAllText(Path.Combine(staging, "Users", "sam", "notes", "a.txt"), "a");
         try
         {
             // restic's own lines, as in the log of 19 December 2026.
             var users = "{\"message_type\":\"error\",\"error\":{\"message\":\"failed to restore timestamp of \\\"D:\\\\\\\\x\\\\\\\\Users\\\": Access is denied.\"},\"during\":\"restore\",\"item\":\"\\\\Users\"}";
-            var me = "{\"message_type\":\"error\",\"error\":{\"message\":\"failed to restore timestamp\"},\"during\":\"restore\",\"item\":\"/Users/me\"}";
+            var sam = "{\"message_type\":\"error\",\"error\":{\"message\":\"failed to restore timestamp\"},\"during\":\"restore\",\"item\":\"/Users/sam\"}";
             var summary = "{\"message_type\":\"summary\",\"total_files\":632,\"files_restored\":635,\"total_bytes\":10,\"bytes_restored\":10}";
             Assert.Equal(new[] { "Users" }, ResticEngine.FolderDetailErrors(users + "\n" + summary, staging, 1));
-            Assert.Equal(new[] { "Users", "Users/me" }, ResticEngine.FolderDetailErrors(users + "\n" + me + "\n" + summary, staging, 2));
+            Assert.Equal(new[] { "Users", "Users/sam" }, ResticEngine.FolderDetailErrors(users + "\n" + sam + "\n" + summary, staging, 2));
             Assert.Equal("Every file was restored. The date or permissions of a folder above them could not be set: "
                 + Path.Combine("Users") + ".", ResticEngine.FolderDetailsMessage(["Users"]));
 
             // Not only folders: the files are not taken as whole.
-            var file = "{\"message_type\":\"error\",\"error\":{\"message\":\"read: Access is denied.\"},\"during\":\"restore\",\"item\":\"/Users/me/notes/a.txt\"}";
+            var file = "{\"message_type\":\"error\",\"error\":{\"message\":\"read: Access is denied.\"},\"during\":\"restore\",\"item\":\"/Users/sam/notes/a.txt\"}";
             Assert.Empty(ResticEngine.FolderDetailErrors(users + "\n" + file, staging, 2));
             // A folder that is not there (it could not be made).
             var missing = "{\"message_type\":\"error\",\"error\":{\"message\":\"mkdir: denied\"},\"during\":\"restore\",\"item\":\"/Users/other\"}";

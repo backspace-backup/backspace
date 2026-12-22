@@ -819,13 +819,8 @@ public static class RecommendedFilters
 
     private static bool NameMatches(string glob, string name)
     {
-        try
-        {
-            var options = System.Text.RegularExpressions.RegexOptions.CultureInvariant
-                | (FilterTranslator.IgnoresCase ? System.Text.RegularExpressions.RegexOptions.IgnoreCase : 0);
-            return System.Text.RegularExpressions.Regex.IsMatch(name, FilterTranslator.GlobToRegex("/" + glob), options);
-        }
-        catch (ArgumentException) { return true; }
+        var ignoreCase = FilterTranslator.IgnoresCase;
+        return ResticGlob.Parse(glob, ignoreCase) is not { } rule || rule.MatchesName(name, ignoreCase);
     }
 
     private static readonly (string Heading, IReadOnlyList<string> Patterns)[] Groups =
