@@ -74,7 +74,8 @@ public sealed class S139_EditWhileRunning : ScenarioBase
         var vm = (BackupEditorViewModel)editor.DataContext!;
         await ctx.Driver.PumpAsync(200);
         Assert.True(vm.IsViewOnly);
-        Assert.Equal("Settings of «FTP»", vm.HeaderTitle);
+        Assert.Equal("Settings of FTP", vm.Header.Text);
+        Assert.Equal("FTP", vm.Header.Name);
         Assert.True(editor.FindControl<Border>("ViewOnlyBanner")!.IsEffectivelyVisible);
         Assert.Equal(BackupEditorViewModel.RunningMessage, editor.FindControl<TextBlock>("ViewOnlyText")!.Text);
         Assert.True(editor.FindControl<Button>("StopRunButton")!.IsEffectivelyVisible);
@@ -96,7 +97,7 @@ public sealed class S139_EditWhileRunning : ScenarioBase
         // Another window can't take the settings either.
         using (var other = new BackupEditSession(backup.Id)) Assert.Equal(EditBlock.Running, other.TryTake());
         ctx.Snapshot(editor, "01-read-only-while-running",
-            "Settings of «FTP»: an amber line says the backup is running so its settings are shown read-only, to stop it or keep the window open (it unlocks by itself), with Stop the run; the settings show greyed out, the footer has only Close.");
+            "Settings of FTP, the name in a pill: an amber line says the backup is running so its settings are shown read-only, to stop it or keep the window open (it unlocks by itself), with Stop the run; the settings show greyed out, the footer has only Close.");
 
         // Stop: the window says it is stopping and waits for the run to end.
         ClickControl(ctx, editor, editor.FindControl<Button>("StopRunButton")!);
@@ -111,13 +112,17 @@ public sealed class S139_EditWhileRunning : ScenarioBase
         card.IsRunning = false;
         for (var n = 0; n < 150 && vm.IsViewOnly; n++) await ctx.Driver.PumpAsync(20);
         Assert.False(vm.IsViewOnly);
-        Assert.Equal("Edit «FTP»", vm.HeaderTitle);
+        Assert.Equal("Edit FTP", vm.Header.Text);
+        // U437: the name is in a pill, not in quotes.
+        var pill = editor.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "NamePill");
+        Assert.True(pill.IsEffectivelyVisible);
+        Assert.Equal("FTP", Assert.IsType<TextBlock>(pill.Child).Text);
         Assert.True(overview.IsEffectivelyEnabled);
         Assert.True(editor.FindControl<Button>("SaveButton")!.IsEffectivelyVisible);
         Assert.True(editor.FindControl<Border>("UnlockedBanner")!.IsEffectivelyVisible);
         Assert.False(editor.FindControl<TextBox>("RulesEditor")!.IsReadOnly);
         ctx.Snapshot(editor, "02-unlocked-after-the-run",
-            "Edit «FTP»: the run has ended, a green line says the settings can change now; the settings are no longer greyed out and Save & Run and Save are back.");
+            "Edit FTP, the name in a pill: the run has ended, a green line says the settings can change now; the settings are no longer greyed out and Save & Run and Save are back.");
 
         // ---- 3. Settings open: a backup that becomes due waits ----
         var due = ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id);

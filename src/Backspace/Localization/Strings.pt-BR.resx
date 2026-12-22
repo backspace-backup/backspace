@@ -400,7 +400,7 @@
     <value>Clique antes de uma ausência prevista (ex.: 2 semanas fora) para adiar a carência sem simular um backup bem-sucedido.</value>
   </data>
   <data name="BackupEditorWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>Durante a carência, execuções puladas não geram notificações. Depois, podem enviar avisos. O status continua Pulada. Use 0 para desativar a carência.</value>
+    <value>Durante a carência, execuções puladas não geram notificações. Depois, podem enviar avisos. O status continua Pulada. Use 0 para desativar a carência. Backups perdidos enquanto o Backspace estava fechado ou o computador desligado também ficam em silêncio.</value>
   </data>
   <data name="BackupEditorWindow_Cleanup2" xml:space="preserve">
     <value>LIMPEZA</value>
@@ -1240,7 +1240,7 @@
     <value>Clique antes de uma ausência prevista (ex.: 2 semanas fora) para adiar a carência sem simular um backup bem-sucedido.</value>
   </data>
   <data name="OnboardingWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>Durante a carência, execuções puladas não geram notificações. Depois, podem enviar avisos. O status continua Pulada. Use 0 para desativar a carência.</value>
+    <value>Durante a carência, execuções puladas não geram notificações. Depois, podem enviar avisos. O status continua Pulada. Use 0 para desativar a carência. Backups perdidos enquanto o Backspace estava fechado ou o computador desligado também ficam em silêncio.</value>
   </data>
   <data name="OnboardingWindow_SkipJunkForMePage" xml:space="preserve">
     <value>Ignorar o desnecessário para mim (arquivo de paginação, pastas temporárias, caches de apps, lixeira, pastas sincronizadas)</value>
@@ -2744,6 +2744,15 @@
   </data>
   <data name="Code_BackupCard_NoBackupCompletedYet" xml:space="preserve">
     <value>Nenhum backup concluído ainda</value>
+  </data>
+  <data name="Code_BackupCard_ReadingHistory" xml:space="preserve">
+    <value>Lendo o histórico…</value>
+  </data>
+  <data name="Code_BackupCard_HistoryCouldNotBeRead" xml:space="preserve">
+    <value>Não foi possível ler o histórico. Tentando de novo</value>
+  </data>
+  <data name="Code_BackupCard_QuietMissedRun" xml:space="preserve">
+    <value>O backup agendado de {0} não foi executado: o Backspace estava fechado ou o computador desligado. Sem alerta até {1}: backups perdidos ficam em silêncio por {2} após o último backup (configurações de agendamento deste backup).</value>
   </data>
   <data name="Code_BackupCard_ReadingCheckHistory" xml:space="preserve">
     <value>Lendo o histórico de verificações…</value>
@@ -4627,10 +4636,10 @@
     <value>Este backup não existe mais.</value>
   </data>
   <data name="Code_BackupEditor_SettingsOf" xml:space="preserve">
-    <value>Configurações de “{0}”</value>
+    <value>Configurações de {0}</value>
   </data>
   <data name="Code_BackupEditor_EditName" xml:space="preserve">
-    <value>Editar “{0}”</value>
+    <value>Editar {0}</value>
   </data>
   <data name="Code_BackupEditor_ThisBackupIsRunningSo" xml:space="preserve">
     <value>Este backup está rodando, então as configurações são só leitura. Pare-o para alterá-las ou deixe esta janela aberta: ela se desbloqueia sozinha quando a execução terminar.</value>

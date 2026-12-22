@@ -400,7 +400,7 @@
     <value>Click before a known absence (e.g. going away for 2 weeks) to push the grace window forward without faking a backup success.</value>
   </data>
   <data name="BackupEditorWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>During the grace window, Skipped runs don't trigger notifications. After it expires, Skipped runs can send warning notifications. Their status stays Skipped. Set to 0 to disable the grace window entirely.</value>
+    <value>During the grace window, Skipped runs don't trigger notifications. After it expires, Skipped runs can send warning notifications. Their status stays Skipped. Set to 0 to disable the grace window entirely. Backups missed while Backspace was closed or the computer was off stay quiet in the same way.</value>
   </data>
   <data name="BackupEditorWindow_Cleanup2" xml:space="preserve">
     <value>CLEANUP</value>
@@ -1240,7 +1240,7 @@
     <value>Click before a known absence (e.g. going away for 2 weeks) to push the grace window forward without faking a backup success.</value>
   </data>
   <data name="OnboardingWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>During the grace window, Skipped runs don't trigger notifications. After it expires, Skipped runs can send warning notifications. Their status stays Skipped. Set to 0 to disable the grace window entirely.</value>
+    <value>During the grace window, Skipped runs don't trigger notifications. After it expires, Skipped runs can send warning notifications. Their status stays Skipped. Set to 0 to disable the grace window entirely. Backups missed while Backspace was closed or the computer was off stay quiet in the same way.</value>
   </data>
   <data name="OnboardingWindow_SkipJunkForMePage" xml:space="preserve">
     <value>Skip junk for me (page file, temp folders, app caches, recycle bin, cloud-sync folders)</value>
@@ -2744,6 +2744,15 @@
   </data>
   <data name="Code_BackupCard_NoBackupCompletedYet" xml:space="preserve">
     <value>No backup completed yet</value>
+  </data>
+  <data name="Code_BackupCard_ReadingHistory" xml:space="preserve">
+    <value>Reading its history…</value>
+  </data>
+  <data name="Code_BackupCard_HistoryCouldNotBeRead" xml:space="preserve">
+    <value>Its history could not be read. Trying again</value>
+  </data>
+  <data name="Code_BackupCard_QuietMissedRun" xml:space="preserve">
+    <value>The scheduled backup of {0} did not run: Backspace was closed or the computer was off. Not flagged until {1}: missed backups stay quiet for {2} after the last backup (this backup's Schedule settings).</value>
   </data>
   <data name="Code_BackupCard_ReadingCheckHistory" xml:space="preserve">
     <value>Reading check history…</value>
@@ -4627,10 +4636,10 @@
     <value>This backup no longer exists.</value>
   </data>
   <data name="Code_BackupEditor_SettingsOf" xml:space="preserve">
-    <value>Settings of «{0}»</value>
+    <value>Settings of {0}</value>
   </data>
   <data name="Code_BackupEditor_EditName" xml:space="preserve">
-    <value>Edit «{0}»</value>
+    <value>Edit {0}</value>
   </data>
   <data name="Code_BackupEditor_ThisBackupIsRunningSo" xml:space="preserve">
     <value>This backup is running, so its settings are shown read-only. Stop it to change them, or keep this window open: it unlocks by itself when the run ends.</value>

@@ -12,8 +12,9 @@ namespace Backspace.ViewModels;
 /// <param name="NeverBackedUp">Nothing stored a day after the backup was made (U257).</param>
 /// <param name="ChecksPending">A check has not passed yet (U283).</param>
 /// <param name="CompletedStatus">While it runs, the result of its last completed run (U379).</param>
+/// <param name="HistoryUnread">Its history is still being read, or can't be: its last run is not known (U433).</param>
 internal sealed record CardHealth(string? CheckTone, BackupRunStatus RunStatus, DateTime? RunEndUtc, bool Missed, bool NeverBackedUp = false, bool ChecksPending = false,
-    bool FirstBackupUnfinished = false, BackupRunStatus? CompletedStatus = null);
+    bool FirstBackupUnfinished = false, BackupRunStatus? CompletedStatus = null, bool HistoryUnread = false);
 
 /// <summary>A backup the banner names, with its pill's tone and why.</summary>
 internal sealed record HealthAffected(Backup Backup, string Tone, string Reason, bool Check = false);
@@ -93,12 +94,14 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
                 warned.Add(b);
                 incompleteChecks++;
                 checks.Add(b.Id);
-                reasons[b.Id] = facts.ChecksPending ? Tr.Get("Code_Health_NotEveryCheckHasPassed") : Tr.Get("Code_Health_ACheckIsIncompleteOverdue");
+                reasons[b.Id] = facts.HistoryUnread ? Tr.Get("Code_BackupCard_HistoryCouldNotBeRead") : facts.ChecksPending ? Tr.Get("Code_Health_NotEveryCheckHasPassed") : Tr.Get("Code_Health_ACheckIsIncompleteOverdue");
             }
             else switch (runStatus)
             {
                 case BackupRunStatus.Failed:  failed.Add(b);  reasons[b.Id] = Tr.Get("Code_Health_ItsLastRunFailed"); break;
                 case BackupRunStatus.Warning: warned.Add(b);  reasons[b.Id] = Tr.Get("Code_Health_ItsLastRunFinishedWith"); break;
+                // Not known yet is not "hasn't run yet" (U433).
+                case BackupRunStatus.NeverRun when facts.HistoryUnread: loadingChecks++; break;
                 // Never backed up a day after it was made (U257): orange, whatever its skips.
                 case BackupRunStatus.NeverRun or BackupRunStatus.Skipped when facts.NeverBackedUp:
                     warned.Add(b); notBackedUp++; reasons[b.Id] = Tr.Get("Code_Health_ItHasNotBeenBacked"); break;

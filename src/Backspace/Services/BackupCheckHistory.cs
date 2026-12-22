@@ -177,7 +177,11 @@ public static class BackupCheckHistory
     {
         // A backup with automatic backups off runs no scheduled checks either.
         if (check.Schedule is { } schedule)
-            return backup.Enabled && schedule.ComputeNextFire((latest?.When ?? backup.CreatedUtc).ToLocalTime())?.ToUniversalTime() is { } due && nowUtc > due;
+            // A time the schedule passes over after a recent pass (U268) is
+            // not overdue: a check run on Thursday was called overdue on Sunday,
+            // when its Sunday run was passed over on purpose (U436).
+            return backup.Enabled && schedule.NextDueUtc(latest?.When ?? backup.CreatedUtc,
+                latest is { Status: BackupRunStatus.Success } ? latest.When : null) is { } due && nowUtc > due;
         return backup.LastRunStartUtc is { } lastBackup && (latest is null || latest.When < lastBackup)
             && backup.LastRunStatus is BackupRunStatus.Success or BackupRunStatus.Warning;
     }

@@ -14,23 +14,57 @@ internal static class RunHistoryFile
 {
     internal static bool Exists(string path) => File.Exists(path) || RecoveryFiles(path).Any();
 
-    internal static List<RunRecord> Read(string path, JsonSerializerOptions options)
+    internal static List<RunRecord> Read(string path, JsonSerializerOptions options) => ReadAny(path, options) ?? new();
+
+    /// <summary>Called with each file about to be opened; tests hold a file there.</summary>
+    internal static Action<string>? Opening;
+
+    /// <summary>Null when there was no list to open, unlike a list with no runs.</summary>
+    private static List<RunRecord>? ReadAny(string path, JsonSerializerOptions options)
     {
         var recovery = RecoveryFiles(path).ToArray();
         var files = File.Exists(path) ? new[] { path } : recovery.Where(p => IsKind(path, p, "previous"));
         // A pending file is a complete, flushed list, written before publication.
         // Later appends merge it before retention or another replacement occurs.
-        files = files.Concat(recovery.Where(p => IsKind(path, p, "pending")));
+        files = files.Concat(recovery.Where(p => IsKind(path, p, "pending"))).ToArray();
+        if (!files.Any()) return null;
         var records = new List<RunRecord>();
         foreach (var file in files)
         {
             // Waited out while another program holds it (U135): read as
             // unreadable, a lock made the history look empty.
+            Opening?.Invoke(file);
             using var stream = FileAccessRetry.Get(() => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), file);
             records.AddRange(JsonSerializer.Deserialize<List<RunRecord>>(stream, options)
                 ?? throw new JsonException("History contains no run list."));
         }
         return records.GroupBy(r => r.Id).Select(g => g.Last()).OrderByDescending(r => r.StartedUtc).ToList();
+    }
+
+    /// <summary>Reads the list without its writers' lock (U433, owner, 20
+    /// December 2026: the cards said NEVER RUN for 65 s after a start on a busy
+    /// computer: every read made a lock file, one at a time in the whole app).
+    /// Each file is written whole under another name and then moved in place,
+    /// so what is opened is always a complete list; one replaced meanwhile is
+    /// looked up again. Finding none may be the instant between two moves: it
+    /// is confirmed, at last under the lock.</summary>
+    /// <param name="lockPath">The history whose lock the writers of <paramref name="path"/> hold.</param>
+    internal static List<RunRecord> ReadShared(string path, string lockPath, JsonSerializerOptions options)
+    {
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            try
+            {
+                if (ReadAny(path, options) is { } records) return records;
+            }
+            // Replaced between the listing and the opening: look again.
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+            // No writer has ever been here: there is no list.
+            if (!File.Exists(lockPath + ".lock")) { if (!Exists(path)) return new(); }
+            Thread.Sleep(10 * attempt);
+        }
+        using var transaction = StateFileLock.Acquire(lockPath);
+        return Read(path, options);
     }
 
     internal static void Write(string path, List<RunRecord> records, JsonSerializerOptions options,

@@ -21,9 +21,9 @@ public partial class OnboardingWindow : Window
     public OnboardingWindow(Backup? seed, bool isFirstBackup, bool isEdit = false)
     {
         _vm = new OnboardingViewModel(seed);
-        if (isEdit)               _vm.HeaderTitle = Tr.Format("Code_BackupEditor_EditName", seed?.Name ?? "backup");
-        else if (isFirstBackup)   _vm.HeaderTitle = Tr.Get("Code_Onboarding_LetsGetYourFirstBackup");
-        else                      _vm.HeaderTitle = Tr.Get("Code_Onboarding_LetsAddANewBackup");
+        if (isEdit)               _vm.Header = NamedTitle.For("Code_BackupEditor_EditName", seed?.Name ?? "backup");
+        else if (isFirstBackup)   _vm.Header = new(Tr.Get("Code_Onboarding_LetsGetYourFirstBackup"));
+        else                      _vm.Header = new(Tr.Get("Code_Onboarding_LetsAddANewBackup"));
         if (isEdit || !isFirstBackup) _vm.FinishLabel = Tr.Get("Code_Onboarding_SaveAndRun");
         DataContext = _vm;
         InitializeComponent();

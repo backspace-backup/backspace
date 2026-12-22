@@ -106,7 +106,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _name = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(RunIconClass))] private string _statusClass = "idle";
     [ObservableProperty] private string _statusLabel = Tr.Get("Code_BackupCard_Idle");
-    [ObservableProperty] private string _lastRunLabel = Tr.Get("Code_BackupCard_NeverRun");
+    [ObservableProperty] private string _lastRunLabel = Tr.Get("Code_BackupCard_ReadingHistory");
     [ObservableProperty] private string _nextRunLabel = "";
     [ObservableProperty] private string _verifyLabel = Tr.Get("Code_BackupCard_NoChecksRecorded");
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HealthTileClass))] private string _verifyClass = "never";
@@ -123,6 +123,16 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     internal Task CheckHistoryRead => _checkHistoryRead.Task;
     private int _checkGeneration;
     private bool _checkHistoryReadFailed;
+    /// <summary>A history that could not be read is read again after this (U433).</summary>
+    internal static TimeSpan HistoryRetry = TimeSpan.FromSeconds(10);
+    private const int FailuresBeforeSaid = 3;
+    private int _historyReadFailures;
+    /// <summary>The card does not know its last run yet (U433): its history
+    /// is still being read, or could not be, and the settings have nothing
+    /// recent. It says so; it never says "Never run" for it, and nothing is
+    /// flagged as missed or never backed up.</summary>
+    private bool _historyUnread;
+    internal bool HistoryUnread => _historyUnread;
     /// <summary>
     /// Tone class for the NEXT-row badge. "scheduled" when the backup
     /// has auto-run enabled (accent blue clock); "manual" when only
@@ -386,7 +396,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// run history. Not only from the run shown: a card opened while its
     /// backup runs has no run shown yet, and said "No checks yet: nothing
     /// backed up so far" (U287).</summary>
-    public bool HasRestorableRun => Snapshot.LastSuccessUtc is not null || _displayedRunStoredSomething || RestorableRuns.Any(Snapshot, _checkRuns);
+    public bool HasRestorableRun => Snapshot.LastSuccessUtc is not null || _displayedRunStoredSomething || RestorableRuns.Any(Snapshot, _checkRuns)
+        // Not known yet is not "nothing stored" (U433): the destination's own list decides.
+        || _historyUnread;
 
     private bool _displayedRunStoredSomething;
     /// <summary>The last completed run's result as the tile showed it, kept
@@ -945,18 +957,32 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 if (_disposed || generation != _checkGeneration) return;
                 if (!task.IsCompletedSuccessfully)
                 {
-                    _ = task.Exception; VerifyLabel = Tr.Get("Code_BackupCard_CheckHistoryCouldNotBe"); VerifyClass = "stale";
-                    _checkHistoryReadFailed = true;
-                    VerifyDetails = Tr.Get("Code_BackupCard_TheSavedFilesWerePreserved");
+                    // Said once in the log, not on every try.
+                    if (_historyReadFailures++ == 0)
+                        AppLogger.For<BackupCardViewModel>().Warning(task.Exception?.InnerException, "Could not read the history of {Name}; trying again every {Seconds} s", Name, HistoryRetry.TotalSeconds);
+                    // A first failure is likely a moment's: the card keeps
+                    // saying it reads, or what it knew.
+                    _checkHistoryReadFailed = _historyReadFailures >= FailuresBeforeSaid;
+                    _ = Task.Delay(HistoryRetry).ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!_disposed && generation == _checkGeneration) ApplyVerifyState(Snapshot);
+                    }), TaskScheduler.Default);
                     _checkHistoryRead.TrySetResult();
+                    // What was read before stays (U433).
+                    if (_checkHistoryLoaded || !_checkHistoryReadFailed) return;
+                    ApplyStoredRunState(Snapshot);
+                    VerifyLabel = Tr.Get("Code_BackupCard_CheckHistoryCouldNotBe"); VerifyClass = "stale";
+                    VerifyIconClass = "stale";
+                    VerifyDetails = Tr.Get("Code_BackupCard_TheSavedFilesWerePreserved");
                     return;
                 }
                 // A live service result may arrive before the history page
                 // containing it. A slower disk read must not erase that result.
                 _checkRuns = _checkRuns.Concat(task.Result).GroupBy(r => r.Id).Select(g => g.Last()).ToArray();
-                ApplyStoredRunState(Snapshot);
                 _checkHistoryLoaded = true;
                 _checkHistoryReadFailed = false;
+                _historyReadFailures = 0;
+                ApplyStoredRunState(Snapshot);
                 _checkEntries = BackupCheckHistory.Entries(Snapshot, _checkRuns);
                 RefreshCheckAge();
                 _checkHistoryRead.TrySetResult();
@@ -1019,6 +1045,14 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 (status, end, summary, shownRun) = (BackupRunStatus.Success, success, "Backed up", null);
             else (status, end, summary, shownRun) = (BackupRunStatus.NeverRun, null, null, null);
         }
+        // Its history is not read yet (U433): what the settings say counts
+        // only when it is recent. They hold no result, or one from long ago,
+        // when the background service runs the backups.
+        var unread = !_checkHistoryLoaded && (end is { } known ? saved.Enabled && saved.Schedule.Missed(MissedFrom(known), now)
+            : status == BackupRunStatus.NeverRun);
+        if (unread) (status, end, summary, shownRun, _quiet) = (BackupRunStatus.NeverRun, null, null, null, null);
+        var unreadChanged = unread != _historyUnread;
+        _historyUnread = unread;
         StatusClass = status switch
         {
             BackupRunStatus.Success => "ok", BackupRunStatus.Warning => "warn", BackupRunStatus.Failed => "fail",
@@ -1027,29 +1061,60 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // A daily backup last completed 9 days ago is not "OK" (U265): when a
         // scheduled run was missed, the tile is orange and says so on hover.
         // A quiet skip ran at its time: the slots count from it.
-        _missed = saved.Enabled && end is { } completedAt && status is BackupRunStatus.Success or BackupRunStatus.Warning
-            && saved.Schedule.Missed(MissedFrom(completedAt), now);
+        (_missedSlot, _missedQuietUntil) = status is BackupRunStatus.Success or BackupRunStatus.Warning && end is { } completedAt
+            ? MissedNow(saved, completedAt, now) : default;
+        _missed = _missedSlot is not null && _missedQuietUntil is null;
         if (_missed) StatusClass = "warn";
         // Never backed up a day after it was made: orange, whatever the grace
         // period (U257, owner 28 November 2026: "zero backup means zero
         // security, unlike a delayed backup within the grace period").
-        _neverBackedUp = NeverBackedUp(saved, status, _displayedRunStoredSomething, now);
+        _neverBackedUp = !unread && NeverBackedUp(saved, status, _displayedRunStoredSomething, now);
         if (_neverBackedUp) StatusClass = "warn";
         OnPropertyChanged(nameof(MissedSchedule));
         OnPropertyChanged(nameof(ShowRunWarnLogs)); OnPropertyChanged(nameof(ShowRunActions));
         LastCompletedClass = stopped is null ? "" : StatusClass;
         OnPropertyChanged(nameof(RunIconClass));
         StatusLabel = stopped is not null ? Tr.Shown(RunRecord.StoppedByYouReason)
+            : unread ? UnreadLabel
             : status == BackupRunStatus.Success ? "OK" : status == BackupRunStatus.NeverRun ? Tr.Get("Code_BackupCard_Idle") : Tr.Shown(status.ToString());
         _lastRun = end is DateTime when ? (NormaliseSuccessSummary(summary, status), when, status) : null;
         // Activity & logs' backup picker says the same (U285).
-        if (!string.IsNullOrEmpty(Id)) Shown[Id] = end is DateTime shownEnd ? (status, shownEnd) : null;
+        if (!string.IsNullOrEmpty(Id))
+        {
+            Shown[Id] = end is DateTime shownEnd ? (status, shownEnd) : null;
+            if (unread) Unread[Id] = true; else Unread.TryRemove(Id, out _);
+        }
         LastRunLabel = _lastRunAgeLabel = LastRunText();
         _displayedRunId = shownRun?.Id;
         DisplayedRunEndUtc = end;
         DisplayedRunStatus = status;
         _completedRunStatus = status;
+        if (unreadChanged) { OnPropertyChanged(nameof(HistoryUnread)); RaiseSnapshotAvailability(); }
     }
+
+    private string UnreadLabel => _checkHistoryReadFailed ? Tr.Get("Code_BackupCard_HistoryCouldNotBeRead") : Tr.Get("Code_BackupCard_ReadingHistory");
+
+    /// <summary>The scheduled time missed since the last completed backup, and
+    /// until when it stays quiet (U436, owner: "Obviously i have the grace
+    /// period so I don't expect a warning"): within the grace period after the
+    /// last backup, a run that never happened (Backspace closed, the computer
+    /// off) warns as little as a skipped one. A time the schedule passed over
+    /// because of a recent run was not missed.</summary>
+    private (DateTime? Slot, DateTime? QuietUntil) MissedNow(Backup saved, DateTime completedAt, DateTime now)
+    {
+        if (!saved.Enabled) return default;
+        // The settings' own last run counts when the history has none.
+        var ran = BackupTiming.LastComplete(saved, _checkRuns);
+        if (saved.LastRunStatus is BackupRunStatus.Success or BackupRunStatus.Warning && saved.LastRunStartUtc is { } savedStart && !(ran >= savedStart)) ran = savedStart;
+        if (saved.Schedule.MissedSlotUtc(MissedFrom(completedAt), now, ran) is not { } slot) return default;
+        // From the last completed backup, not from when this backup was made
+        // or its settings changed: only a backup keeps files safe.
+        var until = completedAt.AddDays(saved.SkipNotificationGraceDays);
+        return (slot, saved.SkipNotificationGraceDays > 0 && now < until ? until : null);
+    }
+
+    private DateTime? _missedSlot;
+    private DateTime? _missedQuietUntil;
 
     /// <summary>The backup run the tile shows, opened by its View logs.</summary>
     private string? _displayedRunId;
@@ -1060,6 +1125,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// results when the background service runs the backups: the cards read
     /// them from the run history, and the picker reads them here.</summary>
     internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (BackupRunStatus Status, DateTime EndUtc)?> Shown = new();
+    /// <summary>The backups whose card is still reading their history (U433).</summary>
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Unread = new();
 
     // The last run shown and its label, so the minute timer can redo "3h ago" (U136).
     private (string Summary, DateTime When, BackupRunStatus Status)? _lastRun;
@@ -1071,14 +1138,21 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     private string LastRunText()
     {
         string completed;
-        if (_lastRun is not { } last) { _lastRunHover = null; completed = _quiet is null ? Tr.Get("Code_BackupCard_NeverRun") : Tr.Get("Code_BackupCard_NotBackedUpYet"); }
+        if (_lastRun is not { } last)
+        {
+            _lastRunHover = null;
+            completed = _historyUnread ? UnreadLabel : _quiet is null ? Tr.Get("Code_BackupCard_NeverRun") : Tr.Get("Code_BackupCard_NotBackedUpYet");
+        }
         else
         {
             var (label, hover) = LastRunLine.For(last.Summary, last.Status, last.When);
             _lastRunHover = hover;
             completed = label;
         }
-        if (_missed && Snapshot.Schedule.MissedSlotUtc(MissedFrom(_lastRun!.Value.When), UtcNow()) is { } slot)
+        if (_missedSlot is { } quietSlot && _missedQuietUntil is { } quietUntil)
+            _lastRunHover = Tr.Format("Code_BackupCard_QuietMissedRun", When(quietSlot), When(quietUntil), Days(Snapshot.SkipNotificationGraceDays))
+                + (_lastRunHover is { Length: > 0 } m ? "\n\n" + m : "");
+        else if (_missedSlot is { } slot && _lastRun is not null)
             _lastRunHover = Tr.Format("Code_BackupCard_NoBackupSinceTheScheduled", When(_lastRun.Value.When), When(slot), Tr.Shown(Snapshot.Schedule.DescribePeriod()).ToLowerInvariant(), (_lastRunHover is { Length: > 0 } h ? "\n\n" + h : ""));
         // The quiet skip, first on hover (U269): what was skipped, and until when it stays quiet.
         if (_quiet is { } quiet)
@@ -1116,7 +1190,12 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
            && nowUtc - saved.CreatedUtc >= FirstBackupDue;
 
     /// <summary>Never backed up a day after it was made (U257); not while it runs.</summary>
-    internal bool NotBackedUpYet => _neverBackedUp && !IsRunning;
+    internal bool NotBackedUpYet => _neverBackedUp && !ReplacedByRun;
+    /// <summary>The Last backup tile shows a run under way instead of the
+    /// last result. A check runs under Backup health and leaves the tile, so
+    /// what the tile warns about still stands (U436: with a check started, the
+    /// banner said "All 3 backups are healthy" over two orange tiles).</summary>
+    private bool ReplacedByRun => IsRunning && !IsChecking;
     /// <summary>The run shown quietly (U269): its summary, when it ended, when
     /// the quiet period ends, and whether it was skipped (or only waited).</summary>
     private (string Summary, DateTime At, DateTime Until, bool Skipped)? _quiet;
@@ -1125,14 +1204,14 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// <summary>The latest run is skipped but shown quietly (U269).</summary>
     internal bool QuietSkip => _quiet is not null;
     /// <summary>A scheduled time passed without a run (U265); not while it runs or waits its turn.</summary>
-    internal bool MissedSchedule => _missed && !IsRunning;
+    internal bool MissedSchedule => _missed && !ReplacedByRun;
 
     /// <summary>What the Backups tab's banner reads from this card (U258).</summary>
     // A run you stopped is activity too: "Last activity: never" read wrong after one (U344).
     internal CardHealth Health => new(VerifyClass, DisplayedRunStatus, DisplayedRunEndUtc ?? Snapshot.LastRunEndUtc ?? _stoppedByYouAt, MissedSchedule, NotBackedUpYet, _checksPending,
         // Started, stored a source, but cut short (U344): not "hasn't run yet".
         FirstBackupUnfinished: _displayedRunStoredSomething && !RestorableRuns.FirstBackupDone(Snapshot, _checkRuns),
-        CompletedStatus: DisplayedRunStatus == BackupRunStatus.Running ? _completedRunStatus : null);
+        CompletedStatus: DisplayedRunStatus == BackupRunStatus.Running ? _completedRunStatus : null, HistoryUnread: _historyUnread);
 
     /// <summary>A check has not passed yet (U283).</summary>
     private bool _checksPending;
@@ -1175,7 +1254,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // A scheduled time passing without a run turns the tile orange within the
         // hour, also while the window stays open (U265).
         if (!IsRunning && _lastRun is { } last && (last.Status is BackupRunStatus.Success or BackupRunStatus.Warning)
-            && Snapshot.Enabled && Snapshot.Schedule.Missed(MissedFrom(last.When), UtcNow()) != _missed)
+            && MissedNow(Snapshot, last.When, UtcNow()) != (_missedSlot, _missedQuietUntil))
             ApplyStoredRunState(Snapshot);
         // The quiet period ending turns a skip orange in an open window too (U269).
         else if (!IsRunning && _quiet is { } quiet && UtcNow() >= quiet.Until)
@@ -1187,11 +1266,11 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
 
     public void RefreshCheckAge()
     {
-        if (_checkHistoryReadFailed) return;
+        if (_checkHistoryReadFailed && !_checkHistoryLoaded) return;
         // Checks wait for the first backup to run to its end (U321, U344).
         var firstBackupDone = RestorableRuns.FirstBackupDone(Snapshot, _checkRuns);
         var state = BackupCheckHistory.State(Snapshot, _checkEntries, DateTime.UtcNow, nothingStored: !HasRestorableRun,
-            quietSkip: _quiet is { Skipped: true }, firstBackupUtc: FirstBackupUtc(), firstBackupDone: firstBackupDone);
+            quietSkip: _quiet is { Skipped: true } || _missedQuietUntil is not null, firstBackupUtc: FirstBackupUtc(), firstBackupDone: firstBackupDone);
         // A check that waits for its drive says so calmly (U174); within
         // the quiet period, with every check passed, it says nothing (U289,
         // owner 30 November 2026: "Within grace period if we have at least one
@@ -1526,7 +1605,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             BackgroundRunId = null;
             _awaitingBackgroundResult = true;
             ShowLatestBackgroundResult();
-            _logs.RefreshBackgroundHistory(Id);
+            RefreshServiceHistory();
         }
         if (activity?.BackupId != Id) return;
         if (ServiceRunPhases.MayBeGoing(activity.State))
@@ -1590,8 +1669,15 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             ShowLatestBackgroundResult();
         }
         _lastBackgroundResult = activity.RunId;
-        _logs.RefreshBackgroundHistory(Id);
+        RefreshServiceHistory();
         ApplyVerifyState(Snapshot, result);
+    }
+
+    /// <summary>Off the window's thread: it lists the service's folders (U433).</summary>
+    private void RefreshServiceHistory()
+    {
+        var logs = _logs;
+        _ = Task.Run(() => logs.RefreshBackgroundHistory(Id));
     }
 
     private bool _awaitingBackgroundResult;
@@ -1600,7 +1686,12 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// the saved state when the service's history hasn't arrived yet.</summary>
     private void ShowLatestBackgroundResult()
     {
-        var latest = _logs.LoadHistoryByBackupId(Id).Where(r => r.EndedUtc is not null && r.Status is not (BackupRunStatus.Running or BackupRunStatus.NeverRun))
+        // Not in within a moment, or unreadable: OnBackgroundHistoryRefreshed
+        // brings it. The window never waits for it (U433).
+        List<RunRecord>? read = null;
+        try { read = _logs.HistoryByBackupIdIfReady(Id); }
+        catch (Exception ex) { AppLogger.For<BackupCardViewModel>().Warning(ex, "Could not read the latest run of {Name}", Name); }
+        var latest = (read ?? new()).Where(r => r.EndedUtc is not null && r.Status is not (BackupRunStatus.Running or BackupRunStatus.NeverRun))
             .OrderBy(r => r.EndedUtc).LastOrDefault();
         // The run just measured its sources: show those sizes, not the estimate.
         ServiceMeasuredSizes.Invalidate();

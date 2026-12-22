@@ -400,7 +400,7 @@
     <value>Haga clic antes de una ausencia prevista (p. ej., 2 semanas fuera) para mover el periodo de gracia sin fingir una copia correcta.</value>
   </data>
   <data name="BackupEditorWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>Durante el periodo de gracia, las ejecuciones omitidas no avisan. Después, pueden enviar avisos. Su estado sigue siendo Omitida. Ponga 0 para desactivar el periodo de gracia.</value>
+    <value>Durante el periodo de gracia, las ejecuciones omitidas no avisan. Después, pueden enviar avisos. Su estado sigue siendo Omitida. Ponga 0 para desactivar el periodo de gracia. Las copias perdidas mientras Backspace estaba cerrado o el equipo apagado tampoco avisan.</value>
   </data>
   <data name="BackupEditorWindow_Cleanup2" xml:space="preserve">
     <value>LIMPIEZA</value>
@@ -1240,7 +1240,7 @@
     <value>Haga clic antes de una ausencia prevista (p. ej., 2 semanas fuera) para mover el periodo de gracia sin fingir una copia correcta.</value>
   </data>
   <data name="OnboardingWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>Durante el periodo de gracia, las ejecuciones omitidas no avisan. Después, pueden enviar avisos. Su estado sigue siendo Omitida. Ponga 0 para desactivar el periodo de gracia.</value>
+    <value>Durante el periodo de gracia, las ejecuciones omitidas no avisan. Después, pueden enviar avisos. Su estado sigue siendo Omitida. Ponga 0 para desactivar el periodo de gracia. Las copias perdidas mientras Backspace estaba cerrado o el equipo apagado tampoco avisan.</value>
   </data>
   <data name="OnboardingWindow_SkipJunkForMePage" xml:space="preserve">
     <value>Omitir lo inútil por mí (archivo de paginación, carpetas temporales, cachés de apps, papelera, carpetas sincronizadas)</value>
@@ -2744,6 +2744,15 @@
   </data>
   <data name="Code_BackupCard_NoBackupCompletedYet" xml:space="preserve">
     <value>Aún no hay copias terminadas</value>
+  </data>
+  <data name="Code_BackupCard_ReadingHistory" xml:space="preserve">
+    <value>Leyendo su historial…</value>
+  </data>
+  <data name="Code_BackupCard_HistoryCouldNotBeRead" xml:space="preserve">
+    <value>No se pudo leer su historial. Se intenta de nuevo</value>
+  </data>
+  <data name="Code_BackupCard_QuietMissedRun" xml:space="preserve">
+    <value>La copia programada de {0} no se ejecutó: Backspace estaba cerrado o el equipo apagado. Sin aviso hasta {1}: las copias perdidas no avisan durante {2} después de la última copia (ajustes de programación de esta copia).</value>
   </data>
   <data name="Code_BackupCard_ReadingCheckHistory" xml:space="preserve">
     <value>Leyendo el historial de comprobaciones…</value>
@@ -4627,10 +4636,10 @@
     <value>Esta copia ya no existe.</value>
   </data>
   <data name="Code_BackupEditor_SettingsOf" xml:space="preserve">
-    <value>Ajustes de «{0}»</value>
+    <value>Ajustes de {0}</value>
   </data>
   <data name="Code_BackupEditor_EditName" xml:space="preserve">
-    <value>Editar «{0}»</value>
+    <value>Editar {0}</value>
   </data>
   <data name="Code_BackupEditor_ThisBackupIsRunningSo" xml:space="preserve">
     <value>Esta copia está en marcha, así que sus ajustes son de solo lectura. Deténgala para cambiarlos o deje esta ventana abierta: se desbloquea sola cuando termina la ejecución.</value>

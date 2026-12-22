@@ -67,7 +67,12 @@ public sealed class LogStore
             // The service's history and logs are in the portable folder,
             // readable by the desktop: read as they are (U138).
             try { local.AddRange(Platform.Windows.ServiceHistoryFiles.Read(installation, backupId)); }
-            catch (Exception ex) { AppLogger.For<LogStore>().Warning(ex, "The background service's history could not be read"); }
+            // Not taken as "no runs": the cards said NEVER RUN (U433).
+            catch (Exception ex) when (ex is not HistoryUnreadableException)
+            {
+                AppLogger.For<LogStore>().Warning(ex, "The background service's history could not be read");
+                throw new HistoryUnreadableException("The background service's history could not be read.", ex);
+            }
         }
         return local.GroupBy(r => r.Id).Select(g => g.LastOrDefault(r => !string.IsNullOrEmpty(r.LogPath)) ?? g.Last())
             .OrderByDescending(r => r.StartedUtc).ToList();
@@ -162,14 +167,40 @@ public sealed class LogStore
     // file held) is read as before until it can.
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<string>> s_unsorted = new(PathComparer);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Threading.Tasks.Task> s_sorting = new(PathComparer);
+    private static readonly object _sortGate = new();
 
-    /// <summary>The folders holding a backup's runs: its own, and any not
-    /// sorted yet.</summary>
+    /// <summary>The folders holding a backup's runs: any not sorted yet, then
+    /// its own. Its own comes last: runs are written there before they leave
+    /// the other, so read in this order none is missed while they move.</summary>
     private List<string> FoldersOf(string backupId)
     {
-        var unsorted = SortIntoBackupFolders();
         var own = Path.Combine(EngineLogsRoot, AppPaths.Sanitize(backupId));
-        return unsorted.Prepend(own).Distinct(PathComparer).ToList();
+        return Unsorted().Where(d => !PathComparer.Equals(d, own)).Append(own).ToList();
+    }
+
+    /// <summary>A folder named after a backup's ID holds that backup's runs
+    /// only, so there is nothing in it to sort or look for.</summary>
+    private static bool NamedAfterAnId(string directory)
+        => Path.GetFileName(directory) is { Length: 32 } name && name.All(char.IsAsciiHexDigitLower);
+
+    /// <summary>The folders a reader still has to look in. A reader never
+    /// waits for the sorting (U433: after an update the window's first read
+    /// waited 278 s for it): it goes on in the background, and until it is
+    /// done every folder that may hold other backups' runs is read.</summary>
+    private List<string> Unsorted()
+    {
+        string root;
+        try { root = Path.GetFullPath(EngineLogsRoot); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return new(); }
+        if (s_unsorted.TryGetValue(root, out var known)) return known;
+        List<string> left;
+        try { left = Directory.Exists(root) ? Directory.GetDirectories(root).Where(d => !NamedAfterAnId(d)).ToList() : new(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new HistoryUnreadableException("The run history could not be listed.", ex); }
+        // Nothing with runs to move: no need for another thread.
+        if (left.Count == 0) { s_unsorted.TryAdd(root, left); return left; }
+        s_sorting.GetOrAdd(root, _ => System.Threading.Tasks.Task.Run(SortIntoBackupFolders));
+        return left;
     }
 
     // Windows' names ignore case; on macOS and Linux a name is compared as
@@ -183,12 +214,12 @@ public sealed class LogStore
         try { root = Path.GetFullPath(EngineLogsRoot); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return new(); }
         if (s_unsorted.TryGetValue(root, out var known)) return known;
-        lock (_gate)
+        lock (_sortGate)
         {
             if (s_unsorted.TryGetValue(root, out known)) return known;
             var left = new List<string>();
             if (Directory.Exists(root))
-                foreach (var directory in Directory.GetDirectories(root))
+                foreach (var directory in Directory.GetDirectories(root).Where(d => !NamedAfterAnId(d)))
                 {
                     try { SortFolder(root, directory); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or TimeoutException)
@@ -334,7 +365,12 @@ public sealed class LogStore
         // The first read waits as long as it takes: there is nothing to show
         // yet. A view that can say it is loading does not wait (U420).
         using (UiStallWatchdog.Doing($"waiting for the history ({key}) to be read"))
-            if (!hasCopy && waitFirst || reading.Wait(WindowWait)) return reading.GetAwaiter().GetResult();
+        {
+            // Unreadable now: what the window already shows stays (U433).
+            try { if (!hasCopy && waitFirst || reading.Wait(WindowWait)) return reading.GetAwaiter().GetResult(); }
+            catch (AggregateException ex) when (!hasCopy) { throw ex.InnerException ?? ex; }
+            catch (Exception) when (hasCopy) { return Copy(copy.Json); }
+        }
         _ = reading.ContinueWith(done =>
         {
             if (done.IsCompletedSuccessfully && backupId() is { Length: > 0 } id)
@@ -380,26 +416,26 @@ public sealed class LogStore
         => ForWindow("name|" + backupName, () => ReadHistoryByName(backupName),
             () => ServiceLocator.Config?.Current.Backups.FirstOrDefault(b => b.Name == backupName)?.Id)!;
 
+    /// <summary>As <see cref="HistoryByBackupIdIfReady"/>, for the runs of
+    /// no backup (<c>[Destinations]</c>). <see cref="HistoryRefreshed"/> gives
+    /// the name when they are in.</summary>
+    internal List<RunRecord>? HistoryByNameIfReady(string backupName)
+        => ForWindow("name|" + backupName, () => ReadHistoryByName(backupName), () => backupName, waitFirst: false);
+
     private List<RunRecord> ReadHistoryByName(string backupName)
     {
-        SortIntoBackupFolders();
         var file = GetHistoryFile(backupName);
-        lock (_gate)
+        try { return RunHistoryFile.ReadShared(file, file, JsonOpts); }
+        catch (Exception ex)
         {
-            try
-            {
-                using var transaction = StateFileLock.Acquire(file);
-                return ReadHistory(file);
-            }
-            catch (Exception ex)
-            {
-                AppLogger.For<LogStore>().Warning(ex, "Couldn't read history for {Backup}", backupName);
-                return new();
-            }
+            AppLogger.For<LogStore>().Warning(ex, "Couldn't read history for {Backup}", backupName);
+            return new();
         }
     }
 
-    /// <summary>A backup's runs, from the folder named after its ID (U423).</summary>
+    /// <summary>A backup's runs, from the folder named after its ID (U423).
+    /// Throws <see cref="HistoryUnreadableException"/> when they can't be read:
+    /// an unread history never looks like a backup that never ran (U433).</summary>
     public List<RunRecord> LoadHistoryByBackupId(string backupId)
     {
         if (string.IsNullOrEmpty(backupId)) return new();
@@ -419,26 +455,61 @@ public sealed class LogStore
     private List<RunRecord> ReadHistoryByBackupId(string backupId)
     {
         if (!Directory.Exists(EngineLogsRoot)) return WithServiceHistory(backupId, new());
+        return WithServiceHistory(backupId, ReadFolders(backupId, timeline: false));
+    }
+
+    /// <summary>The backup's runs from every folder that may hold them, read
+    /// without a lock. A list that is damaged is made up for by the other of
+    /// the pair (the timeline has every run, without its details); when a
+    /// folder has neither, and it is the backup's own or no other has a run,
+    /// the history is unreadable, which is not the same as empty.</summary>
+    private List<RunRecord> ReadFolders(string backupId, bool timeline)
+    {
+        var own = Path.Combine(EngineLogsRoot, AppPaths.Sanitize(backupId));
         var merged = new List<RunRecord>();
-        var folders = FoldersOf(backupId);
-        lock (_gate)
+        Exception? unreadable = null;
+        var ownUnreadable = false;
+        foreach (var directory in FoldersOf(backupId))
         {
-            foreach (var directory in folders)
+            var history = Path.Combine(directory, "history.json");
+            Exception? failed = null;
+            List<RunRecord>? From(string file)
             {
-                var file = Path.Combine(directory, "history.json");
-                if (!RunHistoryFile.Exists(file)) continue;
-                try
+                try { return RunHistoryFile.ReadShared(Path.Combine(directory, file), history, JsonOpts); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                 {
-                    using var transaction = StateFileLock.Acquire(file);
-                    merged.AddRange(ReadHistory(file).Where(r => r.BackupId == backupId));
-                }
-                catch (Exception ex)
-                {
-                    AppLogger.For<LogStore>().Warning(ex, "Skipping unreadable history at {File}", file);
+                    AppLogger.For<LogStore>().Warning(ex, "Skipping unreadable {File} in {Directory}", file, directory);
+                    failed ??= ex;
+                    return null;
                 }
             }
+            var detailed = From("history.json");
+            var dated = timeline || detailed is null ? From("timeline.json") : null;
+            merged.AddRange((dated ?? new()).Concat(detailed ?? new()).Where(r => r.BackupId == backupId));
+            // One of the two is enough to know the latest runs.
+            if (failed is null || detailed is { Count: > 0 } || dated is { Count: > 0 }) continue;
+            var isOwn = PathComparer.Equals(directory, own);
+            // A damaged list of other backups is no reason to doubt this one's.
+            if (!isOwn && failed is JsonException && !Mentions(directory, backupId)) continue;
+            unreadable ??= failed;
+            ownUnreadable |= isOwn;
         }
-        return WithServiceHistory(backupId, merged.OrderByDescending(r => r.StartedUtc).ToList());
+        if (unreadable is not null && (ownUnreadable || merged.Count == 0))
+            throw new HistoryUnreadableException("This backup's history could not be read: " + unreadable.Message, unreadable);
+        // The detailed record of a run comes after its dated one, and is kept.
+        return merged.GroupBy(r => r.Id).Select(g => g.Last()).OrderByDescending(r => r.StartedUtc).ToList();
+    }
+
+    /// <summary>Whether a list that can't be parsed names this backup.</summary>
+    private static bool Mentions(string directory, string backupId)
+    {
+        try
+        {
+            return new[] { "history.json", "timeline.json" }.Select(f => Path.Combine(directory, f)).Where(File.Exists)
+                .Any(f => { using var reader = new StreamReader(new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+                    return reader.ReadToEnd().Contains(backupId, StringComparison.Ordinal); });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
     }
 
     /// <summary>Saves a run's record, replacing the one with its id: the one
@@ -453,7 +524,6 @@ public sealed class LogStore
         if (RunLifecycle.Seal(record) is { } sealedAs)
             AppLogger.For<LogStore>().Warning("The record of run {Id} ({Kind} of {Backup}) was made consistent: {Change}",
                 record.Id, record.Kind, record.BackupName, sealedAs);
-        SortIntoBackupFolders();
         lock (_gate)
         {
             var file = GetHistoryFile(FolderOf(record));
@@ -648,6 +718,8 @@ public sealed class LogStore
     {
         if (string.IsNullOrEmpty(backupId) || !Directory.Exists(EngineLogsRoot)) return;
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        // Sorted first, so none of its runs is still on its way between folders.
+        SortIntoBackupFolders();
         var folders = FoldersOf(backupId);
         lock (_gate)
         {
@@ -704,53 +776,15 @@ public sealed class LogStore
     private List<RunRecord> ReadTimelineByBackupId(string backupId)
     {
         if (!Directory.Exists(EngineLogsRoot)) return WithServiceHistory(backupId, new());
-        var merged = new List<RunRecord>();
-        var folders = FoldersOf(backupId);
-        lock (_gate)
-        {
-            foreach (var directory in folders.Where(Directory.Exists))
-            {
-                var history = Path.Combine(directory, "history.json");
-                // One folder's unreadable file must not hide every other
-                // folder's runs (review, 30 November 2026), as in LoadHistoryByBackupId.
-                try
-                {
-                    using var transaction = StateFileLock.Acquire(history);
-                    try { merged.AddRange(ReadHistory(Path.Combine(directory, "timeline.json")).Where(r => r.BackupId == backupId)); }
-                    catch (JsonException ex) { AppLogger.For<LogStore>().Warning(ex, "Skipping unreadable timeline in {Directory}", directory); }
-                    merged.AddRange(ReadHistory(history).Where(r => r.BackupId == backupId));
-                }
-                catch (JsonException ex)
-                {
-                    AppLogger.For<LogStore>().Warning(ex, "Skipping unreadable history in {Directory}", directory);
-                }
-            }
-        }
-        return WithServiceHistory(backupId, merged.GroupBy(r => r.Id).Select(g => g.Last()).OrderByDescending(r => r.StartedUtc).ToList());
+        return WithServiceHistory(backupId, ReadFolders(backupId, timeline: true));
     }
 
     private static void WriteTimeline(string path, List<RunRecord> records) => RunHistoryFile.Write(path, records, JsonOpts);
 
     private static List<RunRecord> ReadHistory(string file) => RunHistoryFile.Read(file, JsonOpts);
 
-    /// <summary>Like <see cref="LoadHistory"/>, but a history that can't be
-    /// read throws instead of reading as empty: before copying runs and then
-    /// deleting their source, an empty read lost them (U135).</summary>
-    internal List<RunRecord> LoadHistoryOrThrow(string backupName)
-    {
-        var file = GetHistoryFile(backupName);
-        lock (_gate)
-        {
-            using var transaction = StateFileLock.Acquire(file);
-            return ReadHistory(file);
-        }
-    }
-
     private static IEnumerable<string> LogPaths(RunRecord record)
         => new[] { record.LogPath }.Concat(record.Cells.Select(c => c.LogPath));
-
-    public RunRecord? MostRecent(string backupName)
-        => LoadHistory(backupName).OrderByDescending(r => r.StartedUtc).FirstOrDefault();
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {

@@ -37,7 +37,7 @@ public sealed class QuietSkipTests
     }
 
     [AvaloniaFact]
-    public void Within_the_quiet_period_an_unplugged_drive_keeps_the_card_green_with_the_skip_on_hover()
+    public async System.Threading.Tasks.Task Within_the_quiet_period_an_unplugged_drive_keeps_the_card_green_with_the_skip_on_hover()
     {
         var now = DateTime.UtcNow;
         var (backup, good, skipped) = Setup(now);
@@ -52,6 +52,8 @@ public sealed class QuietSkipTests
         Assert.Contains("is not plugged in. Not flagged until", card.LastRunDetail);
         Assert.Contains("skipped runs stay quiet for 7 days", card.LastRunDetail);
 
+        await card.CheckHistoryRead.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("ok", card.StatusClass);
         // Once the quiet period ends, the open card turns orange as a skip.
         card.UtcNow = () => now.AddDays(5).AddMinutes(1);
         card.RefreshTimes();
@@ -81,7 +83,7 @@ public sealed class QuietSkipTests
     }
 
     [AvaloniaFact]
-    public void A_backup_never_backed_up_whose_drive_is_unplugged_stays_neutral_for_its_first_day_only()
+    public async System.Threading.Tasks.Task A_backup_never_backed_up_whose_drive_is_unplugged_stays_neutral_for_its_first_day_only()
     {
         var now = DateTime.UtcNow;
         var (backup, _, skipped) = Setup(now);
@@ -89,6 +91,10 @@ public sealed class QuietSkipTests
         using (var card = new BackupCardViewModel(backup, false, false) { UtcNow = () => now })
         {
             card.Apply(skipped);
+            // Until its history is read it says so, never that it wasn't backed up (U433).
+            Assert.Equal("Reading its history…", card.LastRunLabel);
+            Assert.True(card.Health.HistoryUnread);
+            await card.CheckHistoryRead.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Equal("idle", card.StatusClass);
             Assert.Equal("Not backed up yet", card.LastRunLabel);
             Assert.Contains("is not plugged in", card.LastRunDetail);
@@ -103,6 +109,9 @@ public sealed class QuietSkipTests
         using (var late = new BackupCardViewModel(backup, false, false) { UtcNow = () => now })
         {
             late.Apply(skipped);
+            Assert.NotEqual("warn", late.StatusClass);
+            Assert.False(late.Health.NeverBackedUp);
+            await late.CheckHistoryRead.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Equal("warn", late.StatusClass);
             Assert.Equal("Not backed up yet", late.LastRunLabel);
             Assert.StartsWith("Not backed up yet: this backup was made", late.LastRunDetail);

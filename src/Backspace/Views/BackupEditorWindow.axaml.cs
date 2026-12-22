@@ -33,9 +33,9 @@ public partial class BackupEditorWindow : Window
         // Header copy mirrors the Easy mode wizard so a mid-flow toggle
         // lands the user on a familiar phrasing rather than "Backup
         // settings".
-        if (!isNew)               _vm.HeaderTitle = Tr.Format(_vm.IsViewOnly ? "Code_BackupEditor_SettingsOf" : "Code_BackupEditor_EditName", working.Name);
-        else if (isFirstBackup)   _vm.HeaderTitle = Tr.Get("Code_Onboarding_LetsGetYourFirstBackup");
-        else                      _vm.HeaderTitle = Tr.Get("Code_Onboarding_LetsAddANewBackup");
+        if (!isNew)               _vm.Header = NamedTitle.For(_vm.IsViewOnly ? "Code_BackupEditor_SettingsOf" : "Code_BackupEditor_EditName", working.Name);
+        else if (isFirstBackup)   _vm.Header = new(Tr.Get("Code_Onboarding_LetsGetYourFirstBackup"));
+        else                      _vm.Header = new(Tr.Get("Code_Onboarding_LetsAddANewBackup"));
         DataContext = _vm;
         InitializeComponent();
         WindowPlacement.Attach(this);

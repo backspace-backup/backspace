@@ -295,7 +295,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     {
         if (e.PropertyName is nameof(BackupCardViewModel.VerifyClass) or nameof(BackupCardViewModel.DisplayedRunStatus)
             or nameof(BackupCardViewModel.DisplayedRunEndUtc) or nameof(BackupCardViewModel.MissedSchedule)
-            or nameof(BackupCardViewModel.ChecksPending)) RecomputeHealth(ServiceLocator.Config.Current);
+            or nameof(BackupCardViewModel.ChecksPending) or nameof(BackupCardViewModel.HistoryUnread)) RecomputeHealth(ServiceLocator.Config.Current);
     }
     private void OnCheckHistoryChanged(RunRecord record) => OnUiThread(() =>
     {
@@ -859,7 +859,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             var record = await DesktopBackupRun.RunAsync(card.Snapshot, ct,
                 reason => OnUiThread(() => ShowServiceQueued(card.Id, reason)), waived.Waived, only);
             if (record is not null) card.Apply(record);
-            return record ?? LatestRun(card.Id, before);
+            return record ?? await Task.Run(() => LatestRun(card.Id, before));
         });
 
     /// <summary>The backup's run saved since <paramref name="since"/>, for one the background service ran.</summary>
@@ -1097,7 +1097,12 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             if (all) history.SelectedFilter = "All activity";
             void Updated(string id)
             {
-                if (id == card.Id) OnUiThread(() => history.UpdateRuns(_logs.LoadTimelineByBackupId(id)));
+                // Read off the window's thread; what the list shows stays when it can't be read.
+                if (id == card.Id) _ = Task.Run(() =>
+                {
+                    try { var latest = _logs.LoadTimelineByBackupId(id); OnUiThread(() => history.UpdateRuns(latest)); }
+                    catch (Exception ex) { _log.Warning(ex, "Could not read the history of {Name} again", card.Name); }
+                });
             }
             _logs.HistoryRefreshed += Updated;
             // What runs now heads the list, as the card shows it (U216).
@@ -1121,7 +1126,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             try
             {
                 // Close the race between the first disk read and subscription.
-                history.UpdateRuns(_logs.LoadTimelineByBackupId(card.Id));
+                history.UpdateRuns(await Task.Run(() => _logs.LoadTimelineByBackupId(card.Id)));
                 Live();
                 await new BackupHistoryWindow { DataContext = history }.ShowDialog(owner);
             }

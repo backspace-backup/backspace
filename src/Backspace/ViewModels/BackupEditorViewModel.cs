@@ -32,7 +32,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>Header title — "Backup", "Edit «name»", or one of the
     /// unified creation copy variants. Settable by the calling window.</summary>
-    [ObservableProperty] private string _headerTitle = Tr.Get("Code_BackupEditor_Backup");
+    [ObservableProperty] private NamedTitle _header = new(Tr.Get("Code_BackupEditor_Backup"));
 
     // ---- common ----
     [ObservableProperty] private string _name;

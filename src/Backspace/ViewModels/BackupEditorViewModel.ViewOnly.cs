@@ -90,7 +90,7 @@ public sealed partial class BackupEditorViewModel
             {
                 _log.Information("Edit backup settings for {Backup}: the run ended, the settings can change now", Working.Name);
                 UnlockedAfterRun = true;
-                if (HeaderTitle == Tr.Format("Code_BackupEditor_SettingsOf", Working.Name)) HeaderTitle = Tr.Format("Code_BackupEditor_EditName", Working.Name);
+                if (Header == NamedTitle.For("Code_BackupEditor_SettingsOf", Header.Name)) Header = NamedTitle.For("Code_BackupEditor_EditName", Header.Name);
             }
             IsViewOnly = false;
             CanStopRun = false;

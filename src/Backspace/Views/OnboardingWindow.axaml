@@ -19,7 +19,7 @@
          user knows the option exists without us shipping a tour. -->
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,18">
       <StackPanel Grid.Column="0" Spacing="6">
-        <TextBlock Classes="page-title" Text="{Binding HeaderTitle}"/>
+        <v:NamedTitleView DataContext="{Binding Header}"/>
         <TextBlock Classes="page-subtitle"
                    Text="{l:Tr OnboardingWindow_YouCanRefineAnythingLater}"/>
       </StackPanel>

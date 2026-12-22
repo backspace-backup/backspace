@@ -400,7 +400,7 @@
     <value>Vor einer geplanten Abwesenheit (z. B. 2 Wochen Urlaub) klicken, um die Schonfrist zu verschieben, ohne ein erfolgreiches Backup vorzutäuschen.</value>
   </data>
   <data name="BackupEditorWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>Während der Schonfrist melden übersprungene Läufe nichts. Danach können sie Warnungen senden. Ihr Status bleibt Übersprungen. 0 schaltet die Schonfrist ab.</value>
+    <value>Während der Schonfrist melden übersprungene Läufe nichts. Danach können sie Warnungen senden. Ihr Status bleibt Übersprungen. 0 schaltet die Schonfrist ab. Backups, die verpasst wurden, während Backspace geschlossen oder der Computer aus war, bleiben ebenso still.</value>
   </data>
   <data name="BackupEditorWindow_Cleanup2" xml:space="preserve">
     <value>BEREINIGUNG</value>
@@ -1240,7 +1240,7 @@
     <value>Vor einer geplanten Abwesenheit (z. B. 2 Wochen Urlaub) klicken, um die Schonfrist zu verschieben, ohne ein erfolgreiches Backup vorzutäuschen.</value>
   </data>
   <data name="OnboardingWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>Während der Schonfrist melden übersprungene Läufe nichts. Danach können sie Warnungen senden. Ihr Status bleibt Übersprungen. 0 schaltet die Schonfrist ab.</value>
+    <value>Während der Schonfrist melden übersprungene Läufe nichts. Danach können sie Warnungen senden. Ihr Status bleibt Übersprungen. 0 schaltet die Schonfrist ab. Backups, die verpasst wurden, während Backspace geschlossen oder der Computer aus war, bleiben ebenso still.</value>
   </data>
   <data name="OnboardingWindow_SkipJunkForMePage" xml:space="preserve">
     <value>Unnötiges für mich auslassen (Auslagerungsdatei, Temp-Ordner, App-Caches, Papierkorb, synchronisierte Ordner)</value>
@@ -2744,6 +2744,15 @@
   </data>
   <data name="Code_BackupCard_NoBackupCompletedYet" xml:space="preserve">
     <value>Noch kein Backup abgeschlossen</value>
+  </data>
+  <data name="Code_BackupCard_ReadingHistory" xml:space="preserve">
+    <value>Verlauf wird gelesen…</value>
+  </data>
+  <data name="Code_BackupCard_HistoryCouldNotBeRead" xml:space="preserve">
+    <value>Verlauf konnte nicht gelesen werden. Neuer Versuch</value>
+  </data>
+  <data name="Code_BackupCard_QuietMissedRun" xml:space="preserve">
+    <value>Das geplante Backup vom {0} lief nicht: Backspace war geschlossen oder der Computer war aus. Keine Meldung bis {1}: Verpasste Backups bleiben {2} nach dem letzten Backup still (Zeitplaneinstellungen dieses Backups).</value>
   </data>
   <data name="Code_BackupCard_ReadingCheckHistory" xml:space="preserve">
     <value>Prüfverlauf wird gelesen…</value>
@@ -4627,10 +4636,10 @@
     <value>Dieses Backup existiert nicht mehr.</value>
   </data>
   <data name="Code_BackupEditor_SettingsOf" xml:space="preserve">
-    <value>Einstellungen von „{0}“</value>
+    <value>Einstellungen von {0}</value>
   </data>
   <data name="Code_BackupEditor_EditName" xml:space="preserve">
-    <value>„{0}“ bearbeiten</value>
+    <value>{0} bearbeiten</value>
   </data>
   <data name="Code_BackupEditor_ThisBackupIsRunningSo" xml:space="preserve">
     <value>Dieses Backup läuft, daher sind seine Einstellungen schreibgeschützt. Stoppen Sie es, um sie zu ändern, oder lassen Sie das Fenster offen: Es wird nach dem Lauf von selbst entsperrt.</value>

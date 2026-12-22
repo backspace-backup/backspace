@@ -400,7 +400,7 @@
     <value>Fai clic prima di un’assenza prevista (es. 2 settimane via) per spostare il periodo di tolleranza senza simulare un backup riuscito.</value>
   </data>
   <data name="BackupEditorWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>Durante il periodo di tolleranza, le esecuzioni saltate non inviano notifiche. Dopo, possono inviare avvisi. Il loro stato resta Saltata. Imposta 0 per disattivare il periodo.</value>
+    <value>Durante il periodo di tolleranza, le esecuzioni saltate non inviano notifiche. Dopo, possono inviare avvisi. Il loro stato resta Saltata. Imposta 0 per disattivare il periodo. Anche i backup mancati mentre Backspace era chiuso o il computer spento restano silenziosi.</value>
   </data>
   <data name="BackupEditorWindow_Cleanup2" xml:space="preserve">
     <value>PULIZIA</value>
@@ -1240,7 +1240,7 @@
     <value>Fai clic prima di un’assenza prevista (es. 2 settimane via) per spostare il periodo di tolleranza senza simulare un backup riuscito.</value>
   </data>
   <data name="OnboardingWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>Durante il periodo di tolleranza, le esecuzioni saltate non inviano notifiche. Dopo, possono inviare avvisi. Il loro stato resta Saltata. Imposta 0 per disattivare il periodo.</value>
+    <value>Durante il periodo di tolleranza, le esecuzioni saltate non inviano notifiche. Dopo, possono inviare avvisi. Il loro stato resta Saltata. Imposta 0 per disattivare il periodo. Anche i backup mancati mentre Backspace era chiuso o il computer spento restano silenziosi.</value>
   </data>
   <data name="OnboardingWindow_SkipJunkForMePage" xml:space="preserve">
     <value>Salta il superfluo per me (file di paging, cartelle temporanee, cache delle app, cestino, cartelle sincronizzate)</value>
@@ -2744,6 +2744,15 @@
   </data>
   <data name="Code_BackupCard_NoBackupCompletedYet" xml:space="preserve">
     <value>Nessun backup completato</value>
+  </data>
+  <data name="Code_BackupCard_ReadingHistory" xml:space="preserve">
+    <value>Lettura dello storico…</value>
+  </data>
+  <data name="Code_BackupCard_HistoryCouldNotBeRead" xml:space="preserve">
+    <value>Impossibile leggere lo storico. Nuovo tentativo</value>
+  </data>
+  <data name="Code_BackupCard_QuietMissedRun" xml:space="preserve">
+    <value>Il backup pianificato di {0} non è stato eseguito: Backspace era chiuso o il computer spento. Nessun avviso fino a {1}: i backup mancati restano silenziosi per {2} dopo l’ultimo backup (impostazioni di pianificazione di questo backup).</value>
   </data>
   <data name="Code_BackupCard_ReadingCheckHistory" xml:space="preserve">
     <value>Lettura dello storico delle verifiche…</value>
@@ -4627,10 +4636,10 @@
     <value>Questo backup non esiste più.</value>
   </data>
   <data name="Code_BackupEditor_SettingsOf" xml:space="preserve">
-    <value>Impostazioni di «{0}»</value>
+    <value>Impostazioni di {0}</value>
   </data>
   <data name="Code_BackupEditor_EditName" xml:space="preserve">
-    <value>Modifica «{0}»</value>
+    <value>Modifica {0}</value>
   </data>
   <data name="Code_BackupEditor_ThisBackupIsRunningSo" xml:space="preserve">
     <value>Questo backup è in corso, quindi le impostazioni sono di sola lettura. Fermalo per modificarle, o lascia aperta questa finestra: si sblocca da sola alla fine dell’esecuzione.</value>

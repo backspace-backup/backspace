@@ -584,12 +584,15 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         // Off the window's thread (U296), as on the Backups page.
         var logs = ServiceLocator.Logs;
         if (backup is not null) _ = System.Threading.Tasks.Task.Run(() => logs.CheckForChanges([backup.Id]));
+        // Still not read, or it could not be: ask again.
+        if (LoadingHistory && SelectedBackup is not null) ReloadHistoryForSelected();
     }
 
     private void OnHistoryRefreshed(string backupId) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
     {
+        if (_disposed) return;
         var selected = ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Name == SelectedBackup);
-        if (selected?.Id == backupId)
+        if ((selected?.Id ?? SelectedBackup) == backupId)
         {
             // Its runs were still being read: the newest is picked now, as
             // when they are listed at once (U420).
@@ -1003,19 +1006,16 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         var b = ServiceLocator.Config.Current.Backups
             .FirstOrDefault(x => string.Equals(x.Name, SelectedBackup, StringComparison.Ordinal));
 
-        IReadOnlyList<RunRecord> persisted;
-        if (b is null)
-        {
-            persisted = ServiceLocator.Logs.LoadHistory(SelectedBackup);
-        }
-        else
-        {
-            // Never waited for (U420): while it is read the page says so, and
-            // the list fills once it is in (OnHistoryRefreshed).
-            var byId = ServiceLocator.Logs.HistoryByBackupIdIfReady(b.Id);
-            LoadingHistory = byId is null;
-            persisted = byId ?? (IReadOnlyList<RunRecord>)Array.Empty<RunRecord>();
-        }
+        // Never waited for (U420, U433): while it is read the page says so, and
+        // the list fills once it is in (OnHistoryRefreshed). The runs of no
+        // backup ([Destinations]) held the window back for 65 s at its start.
+        IReadOnlyList<RunRecord>? ready = null;
+        try { ready = b is null ? ServiceLocator.Logs.HistoryByNameIfReady(SelectedBackup) : ServiceLocator.Logs.HistoryByBackupIdIfReady(b.Id); }
+        // Unreadable now: the page keeps saying it reads, and tries again on
+        // its next look; never "no runs yet".
+        catch (Exception ex) { _log.Warning(ex, "Could not read the runs of {Name}", SelectedBackup); }
+        LoadingHistory = ready is null;
+        var persisted = ready ?? (IReadOnlyList<RunRecord>)Array.Empty<RunRecord>();
 
         // In-flight run synthesis. We surface the tracker's OWN
         // RunRecord instance (not a fresh copy) so the dropdown's

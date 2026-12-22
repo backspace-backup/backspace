@@ -155,6 +155,8 @@ public sealed record BackupPickerRow(string Name, string Last, bool IsOk, bool I
                 BackupRunStatus.Skipped => Tr.Get("Code_RunPicker_StatusSkipped"),
                 _ => Tr.Shown(status.ToString()).ToLowerInvariant(),
             })
+            // Its card is still reading its history (U433).
+            : BackupCardViewModel.Unread.ContainsKey(backup.Id) ? Tr.Get("Code_BackupCard_ReadingHistory")
             : Tr.Get("Code_RunPicker_NotBackedUpYet");
         if (!backup.Enabled) last += Tr.Get("Code_RunPicker_AutomaticBackupsOff");
         return new BackupPickerRow(name, last,

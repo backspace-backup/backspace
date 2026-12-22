@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Backspace.ViewModels"
+             x:Class="Backspace.Views.NamedTitleView"
+             x:DataType="vm:NamedTitle"
+             AutomationProperties.Name="{Binding Text}">
+  <!-- "Edit [local_c]" (U437): the backup's name in a pill like the ones of
+       the Backups banner, not in quotes. -->
+  <WrapPanel Orientation="Horizontal">
+    <TextBlock Classes="page-title" Text="{Binding Before}" IsVisible="{Binding HasBefore}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+    <Border Name="NamePill" Classes="name-pill" IsVisible="{Binding HasName}" VerticalAlignment="Center" Margin="0,0,10,0">
+      <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Name}" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
+    </Border>
+    <TextBlock Classes="page-title" Text="{Binding After}" IsVisible="{Binding HasAfter}" VerticalAlignment="Center"/>
+  </WrapPanel>
+</UserControl>

@@ -188,7 +188,8 @@ internal static class CheckTiming
         if (latest is null && attempt is null) return ("it has not run yet", after);
         if (attempt is { } tried && RunLifecycle.StateOf(tried) is RunState.StoppedByYou or RunState.Waited or RunState.Interrupted) return ("its last run did not finish", after);
         if (attempt?.Status == BackupRunStatus.Failed || latest is { Status: not BackupRunStatus.Success }) return ("its last run did not pass", after);
-        if (schedule.ComputeNextFire((latest?.When ?? backup.CreatedUtc).ToLocalTime())?.ToUniversalTime() is { } due && nowUtc > due)
+        // A time passed over after a recent pass (U268) doesn't make it overdue (U436).
+        if (schedule.NextDueUtc(latest?.When ?? backup.CreatedUtc, latest?.When) is { } due && nowUtc > due)
             return ("it is overdue", after);
         return null;
     }
@@ -221,11 +222,10 @@ internal static class CheckTiming
     /// passed, or null. A check stopped, skipped or failed does not count.</summary>
     internal static DateTime? PassedRecently(Backup backup, BackupCheck check, IReadOnlyList<RunRecord> history, DateTime dueUtc)
     {
-        if (check.Schedule is not { } schedule || SchedulePlanner.NextAfter(schedule, dueUtc) is not { } following) return null;
-        var half = (following - dueUtc) / 2;
+        if (check.Schedule is not { } schedule) return null;
         var passed = BackupCheckHistory.Entries(backup, history)
             .FirstOrDefault(e => BackupCheckHistory.Answers(check.Kind, e.Depth) && e.Status == BackupRunStatus.Success);
-        return passed is { } p && dueUtc - p.When < half ? p.When : null;
+        return passed is { } p && schedule.PassedOver(dueUtc, p.When) ? p.When : null;
     }
 }
 
@@ -241,11 +241,12 @@ internal static class BackupTiming
     /// <summary>When the recent complete backup started, or null.</summary>
     internal static DateTime? RanRecently(Backup backup, BackupSchedule schedule, IReadOnlyList<RunRecord> history, DateTime dueUtc)
     {
-        if (SchedulePlanner.NextAfter(schedule, dueUtc) is not { } following) return null;
-        var half = (following - dueUtc) / 2;
-        var started = history.Where(r => r.BackupId == backup.Id && r.Complete).Max(r => (DateTime?)r.StartedUtc);
-        return started is { } s && dueUtc - s < half ? s : null;
+        return LastComplete(backup, history) is { } started && schedule.PassedOver(dueUtc, started) ? started : null;
     }
+
+    /// <summary>When the backup's last complete run started, or null.</summary>
+    internal static DateTime? LastComplete(Backup backup, IEnumerable<RunRecord> history)
+        => history.Where(r => r.BackupId == backup.Id && r.Complete).Max(r => (DateTime?)r.StartedUtc);
 }
 
 internal static class SchedulePlanner

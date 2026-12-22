@@ -180,7 +180,7 @@ public sealed class RunLogRetentionTests
     /// backup read them all. They are moved, logs included, into the folder of
     /// the backup's ID; renaming it later moves nothing.</summary>
     [Fact]
-    public void Runs_kept_by_name_move_into_the_folder_of_their_backups_id()
+    public async System.Threading.Tasks.Task Runs_kept_by_name_move_into_the_folder_of_their_backups_id()
     {
         using var workspace = new TempWorkspace();
         var root = AppPaths.EngineLogsRoot;
@@ -209,6 +209,15 @@ public sealed class RunLogRetentionTests
         File.WriteAllText(Path.Combine(destinations, "history.json"), System.Text.Json.JsonSerializer.Serialize(new[] { erase }, json));
 
         var store = new LogStore { UtcNow = () => Now };
+        // The first read has them all at once, without waiting for the move (U433).
+        Assert.Equal(2, store.LoadTimelineByBackupId("a").Count);
+        Assert.Single(store.LoadHistoryByBackupId("b"));
+        for (var i = 0; i < 300 && (Directory.Exists(Path.Combine(root, "Docs")) || Directory.Exists(Path.Combine(root, "Documents"))); i++)
+        {
+            // None goes missing while they move.
+            Assert.Equal(2, store.LoadTimelineByBackupId("a").Count);
+            await System.Threading.Tasks.Task.Delay(50);
+        }
         var a = store.LoadTimelineByBackupId("a");
 
         Assert.Equal(2, a.Count);

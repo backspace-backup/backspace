@@ -210,7 +210,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     /// <summary>Header title — varies by entry point. "Let's get your
     /// first backup running" for first-time users, "Let's add a new
     /// backup" otherwise. Settable by the calling window.</summary>
-    [ObservableProperty] private string _headerTitle = Tr.Get("Code_Onboarding_LetsGetYourFirstBackup");
+    [ObservableProperty] private NamedTitle _header = new(Tr.Get("Code_Onboarding_LetsGetYourFirstBackup"));
 
     /// <summary>The final step's main button: "Save and run my first
     /// backup" for a first backup, "Save and run" once others exist.</summary>

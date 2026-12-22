@@ -160,15 +160,36 @@ public sealed class BackupSchedule
     /// owner 26 November 2026: a daily backup showed a green check 9 days
     /// after its last run; 27 November: "Why tolerate...?"). Null when no
     /// scheduled time was missed. Times inside a pause are not missed.</summary>
-    public DateTime? MissedSlotUtc(DateTime lastCompletedUtc, DateTime nowUtc)
+    /// <param name="ranUtc">When the last complete run started: a time the
+    /// schedule passes over because of it (<see cref="PassedOver"/>) was not
+    /// missed (U436: a run at 10:21 made the 20:00 one unnecessary, and the
+    /// next day the tile was orange for it).</param>
+    public DateTime? MissedSlotUtc(DateTime lastCompletedUtc, DateTime nowUtc, DateTime? ranUtc = null)
     {
         if (PausedUntilUtc is { } until && until > nowUtc) return null;
         var from = PausedUntilUtc is { } ended && ended > lastCompletedUtc ? ended : lastCompletedUtc;
-        return ComputeNextFire(from.ToLocalTime())?.ToUniversalTime() is { } due && nowUtc - due > MissedAfter ? due : null;
+        return NextDueUtc(from, ranUtc) is { } due && nowUtc - due > MissedAfter ? due : null;
     }
 
     /// <summary>A scheduled time passed without a run: <see cref="MissedSlotUtc"/>.</summary>
-    public bool Missed(DateTime lastCompletedUtc, DateTime nowUtc) => MissedSlotUtc(lastCompletedUtc, nowUtc) is not null;
+    public bool Missed(DateTime lastCompletedUtc, DateTime nowUtc, DateTime? ranUtc = null) => MissedSlotUtc(lastCompletedUtc, nowUtc, ranUtc) is not null;
+
+    /// <summary>The scheduled time <paramref name="dueUtc"/> is passed over
+    /// when the same work was done less than half its period before it: 12
+    /// hours for a daily backup (U400), 3½ days for a weekly check (U268). The
+    /// one rule for the schedule, the cards and "overdue" (U436).</summary>
+    internal bool PassedOver(DateTime dueUtc, DateTime ranUtc)
+        => ComputeNextFire(dueUtc.ToLocalTime())?.ToUniversalTime() is { } following && dueUtc - ranUtc < (following - dueUtc) / 2;
+
+    /// <summary>The first scheduled time after <paramref name="fromUtc"/>
+    /// that is not <see cref="PassedOver"/> for work done at <paramref name="ranUtc"/>.</summary>
+    internal DateTime? NextDueUtc(DateTime fromUtc, DateTime? ranUtc)
+    {
+        var due = ComputeNextFire(fromUtc.ToLocalTime())?.ToUniversalTime();
+        while (due is { } slot && ranUtc is { } ran && PassedOver(slot, ran))
+            due = ComputeNextFire(slot.ToLocalTime())?.ToUniversalTime() is { } next && next > slot ? next : null;
+        return due;
+    }
 
     // ----------------------------------------------------------------
     // Human-friendly "next run" formatter

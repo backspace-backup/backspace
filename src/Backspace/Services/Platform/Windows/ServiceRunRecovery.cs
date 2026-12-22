@@ -104,7 +104,11 @@ internal sealed class ServiceRunRecovery(string directory, LogStore logs, Servic
             .FirstOrDefault(r => r.Id == (context.HistoryRunId ?? context.HostRunId));
         if (context.HistoryRunId is { } historyId)
         {
-            var recorded = logs.LoadTimelineByBackupId(context.BackupId).FirstOrDefault(r => r.Id == historyId);
+            RunRecord? recorded = null;
+            try { recorded = logs.LoadTimelineByBackupId(context.BackupId).FirstOrDefault(r => r.Id == historyId); }
+            // Saving the record below starts a damaged history afresh (a copy
+            // is kept) and never replaces an end already saved.
+            catch (HistoryUnreadableException ex) { AppLogger.For<ServiceRunRecovery>().Warning(ex, "Could not look for the run's own record"); }
             if (recorded is { EndedUtc: not null } && recorded.Status != BackupRunStatus.Running)
             { Confirm(context.HostRunId); return recorded; } // Never replace an already confirmed outcome.
         }

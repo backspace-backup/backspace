@@ -80,6 +80,8 @@ public class BackupCardViewLogsTests
             LastRunStatus = BackupRunStatus.Success,
             LastRunSummary = "in 4s",
             LastRunEndUtc = DateTime.UtcNow.AddDays(-7),
+            // On a schedule, a week-old result waits for the history first (U433).
+            Enabled = false,
         };
         using var card = new BackupCardViewModel(b, showActions: true, showProgress: false);
         // U160: the card says when and what was uploaded; the duration is on hover.

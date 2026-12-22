@@ -160,6 +160,21 @@
     <Setter Property="HorizontalAlignment" Value="Left"/>
   </Style>
 
+  <!-- The name of the backup a window is about, in its heading (U437): the
+       banner's white chip, larger, and not a button. -->
+  <Style Selector="Border.name-pill">
+    <Setter Property="Background" Value="{DynamicResource BS.Brush.PillOnTint}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.BorderSubtle}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="999"/>
+    <Setter Property="Padding" Value="14,4,14,5"/>
+  </Style>
+  <Style Selector="Border.name-pill > TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource BS.Font.Body}"/>
+    <Setter Property="FontSize" Value="17"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgPrimary}"/>
+  </Style>
   <Style Selector="TextBlock.page-title">
     <Setter Property="FontFamily" Value="{DynamicResource BS.Font.Heading}"/>
     <Setter Property="FontSize" Value="26"/>

@@ -400,7 +400,7 @@
     <value>Cliquez avant une absence prévue (par ex. 2 semaines de vacances) pour décaler la période de tolérance sans simuler une sauvegarde réussie.</value>
   </data>
   <data name="BackupEditorWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>Pendant la période de tolérance, les exécutions ignorées n’envoient pas de notification. Ensuite, elles peuvent envoyer un avertissement. Leur statut reste Ignorée. Mettez 0 pour désactiver la période de tolérance.</value>
+    <value>Pendant la période de tolérance, les exécutions ignorées n’envoient pas de notification. Ensuite, elles peuvent envoyer un avertissement. Leur statut reste Ignorée. Mettez 0 pour désactiver la période de tolérance. Les sauvegardes manquées pendant que Backspace était fermé ou l’ordinateur éteint restent silencieuses de la même façon.</value>
   </data>
   <data name="BackupEditorWindow_Cleanup2" xml:space="preserve">
     <value>NETTOYAGE</value>
@@ -1240,7 +1240,7 @@
     <value>Cliquez avant une absence prévue (par ex. 2 semaines de vacances) pour décaler la période de tolérance sans simuler une sauvegarde réussie.</value>
   </data>
   <data name="OnboardingWindow_DuringTheGraceWindowSkipped" xml:space="preserve">
-    <value>Pendant la période de tolérance, les exécutions ignorées n’envoient pas de notification. Ensuite, elles peuvent envoyer un avertissement. Leur statut reste Ignorée. Mettez 0 pour désactiver la période de tolérance.</value>
+    <value>Pendant la période de tolérance, les exécutions ignorées n’envoient pas de notification. Ensuite, elles peuvent envoyer un avertissement. Leur statut reste Ignorée. Mettez 0 pour désactiver la période de tolérance. Les sauvegardes manquées pendant que Backspace était fermé ou l’ordinateur éteint restent silencieuses de la même façon.</value>
   </data>
   <data name="OnboardingWindow_SkipJunkForMePage" xml:space="preserve">
     <value>Ignorer l’inutile pour moi (fichier d’échange, dossiers temporaires, caches d’apps, corbeille, dossiers synchronisés)</value>
@@ -2744,6 +2744,15 @@
   </data>
   <data name="Code_BackupCard_NoBackupCompletedYet" xml:space="preserve">
     <value>Aucune sauvegarde terminée</value>
+  </data>
+  <data name="Code_BackupCard_ReadingHistory" xml:space="preserve">
+    <value>Lecture de son historique…</value>
+  </data>
+  <data name="Code_BackupCard_HistoryCouldNotBeRead" xml:space="preserve">
+    <value>Son historique est illisible. Nouvel essai en cours</value>
+  </data>
+  <data name="Code_BackupCard_QuietMissedRun" xml:space="preserve">
+    <value>La sauvegarde prévue de {0} n’a pas eu lieu : Backspace était fermé ou l’ordinateur éteint. Pas signalée avant {1} : les sauvegardes manquées restent silencieuses pendant {2} après la dernière sauvegarde (réglages de planification de cette sauvegarde).</value>
   </data>
   <data name="Code_BackupCard_ReadingCheckHistory" xml:space="preserve">
     <value>Lecture de l’historique des vérifications…</value>
@@ -4627,10 +4636,10 @@
     <value>Cette sauvegarde n’existe plus.</value>
   </data>
   <data name="Code_BackupEditor_SettingsOf" xml:space="preserve">
-    <value>Réglages de « {0} »</value>
+    <value>Réglages de {0}</value>
   </data>
   <data name="Code_BackupEditor_EditName" xml:space="preserve">
-    <value>Modifier « {0} »</value>
+    <value>Modifier {0}</value>
   </data>
   <data name="Code_BackupEditor_ThisBackupIsRunningSo" xml:space="preserve">
     <value>Cette sauvegarde est en cours : ses réglages sont en lecture seule. Arrêtez-la pour les modifier, ou gardez cette fenêtre ouverte : elle se déverrouille d’elle-même à la fin de l’exécution.</value>
