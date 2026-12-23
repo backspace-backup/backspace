@@ -89,7 +89,13 @@ public sealed class FileAccessRetryTests
             // deadline); the others only need the visible wait, shown sooner (U092).
             var proveLongWait = operation == "exclude";
             if (!proveLongWait) FileAccessRetry.NoticeDelay = TimeSpan.FromMilliseconds(300);
-            try { await Task.Delay(proveLongWait ? 10_500 : 1_500, stop.Token); }
+            try
+            {
+                await Task.Delay(proveLongWait ? 10_500 : 1_500, stop.Token);
+                // A busy computer starts the save late: wait for the notice itself.
+                for (var n = 0; n < 200 && !pending.IsCompleted && !FileAccessRetry.Snapshot().Any(w => w.Path == (operation == "cleanup" ? stage : path)); n++)
+                    await Task.Delay(50, stop.Token);
+            }
             finally { FileAccessRetry.NoticeDelay = TimeSpan.FromSeconds(5); }
             Assert.False(pending.IsCompleted, "A held lock must still be waiting, not failed or reported successful.");
             Assert.Equal(previous, File.ReadAllBytes(path));

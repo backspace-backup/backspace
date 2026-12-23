@@ -87,7 +87,13 @@ public abstract class BackupE2EBase : ScenarioBase
             return;
         }
 
-        await RunE2EAsync(ctx, fixture);
+        // What a scenario checks right after a run is the history as written,
+        // not the copy the window shows while a slow machine reads it again
+        // (E46 on GitHub's Windows machine, 22 December 2026).
+        var wait = LogStore.WindowWait;
+        LogStore.WindowWait = TimeSpan.FromSeconds(20);
+        try { await RunE2EAsync(ctx, fixture); }
+        finally { LogStore.WindowWait = wait; }
     }
 
     /// <summary>Override point for concrete scenarios. The fixture is
