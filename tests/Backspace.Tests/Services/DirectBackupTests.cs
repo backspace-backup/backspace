@@ -511,9 +511,9 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
 
     /// <summary>A file another program holds is in the backup with its whole
     /// content, or the backup says it is missing: never neither. Which of the
-    /// two depends on how it is held and on this process's rights: GitHub's
-    /// machine, whose account is an administrator, reported nothing for a file
-    /// held only for reading, which a standard account can't read.</summary>
+    /// two depends on how it is held and on this process's rights: Windows
+    /// lets an administrator's backup read a file held only for reading (saved
+    /// whole on GitHub's machine), and nobody one held for writing.</summary>
     [Theory]
     [InlineData(FileAccess.Read)]
     [InlineData(FileAccess.ReadWrite)]
