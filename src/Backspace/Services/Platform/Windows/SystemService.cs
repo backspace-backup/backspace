@@ -253,6 +253,9 @@ internal static class SystemService
         using var manager = OpenSCManagerW(null, null, 0x0001); Check(manager);
         using var service = Open(manager, name);
         StopAndWait(name, TimeSpan.FromSeconds(60));
+        // Again, now that it can't run: a service that was only just starting
+        // registered it anew 0.1 seconds after the first time (23 December 2026).
+        SystemServiceKeeper.Forget(ownerSid);
         if (!DeleteService(service) && Marshal.GetLastWin32Error() != 1072) throw Error();
         return true;
     }

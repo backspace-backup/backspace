@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -240,6 +241,25 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             Assert.Equal(1, SystemServiceKeeper.Return(root, system.OwnerSid, Guid.NewGuid().ToString("N"), @"C:\Elsewhere"));
             Assert.Equal(system, SystemService.ForCopy(root)); // there already: untouched
             output.WriteLine("Started without administrator rights too; a service that is there is left alone");
+
+            // Told to stop as it starts, it once never did (23 December 2026):
+            // at every moment of its start, it stops, and without its limit.
+            var stops = new List<string>();
+            for (var i = 0; i < 40; i++)
+            {
+                SystemService.StopAndWait(system.ServiceName, TimeSpan.FromMinutes(1));
+                SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
+                await Task.Delay(i % 20 * 15, deadline.Token);
+                var clock = Stopwatch.StartNew();
+                SystemService.StopAndWait(system.ServiceName, TimeSpan.FromMinutes(1));
+                stops.Add($"{i % 20 * 15} ms: {clock.Elapsed.TotalSeconds:F1} s");
+            }
+            output.WriteLine("Stopped after starting: " + string.Join(", ", stops));
+            var late = Directory.EnumerateFiles(Path.Combine(SystemService.DataDirectoryFor(root), "logs", "app"), "app-*.log")
+                .SelectMany(f => { using var stream = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return new StreamReader(stream).ReadToEnd().Split('\n'); })
+                .Where(l => l.Contains("stops without it")).ToArray();
+            Assert.True(late.Length == 0, string.Join('\n', late));
+            SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
         }
         finally
         {

@@ -655,6 +655,15 @@ if it is lost, Backspace says what happened and asks once
 (`BackgroundServiceRecord`), and until then the window runs the schedules while
 someone is signed in.
 
+A service can be told to stop while it is still starting. On 23 December 2026 the
+release's own test did so 0.1 seconds after the start: the service never stopped,
+and its start had registered the task again after the removal had deleted it. A
+stop therefore waits at most `SystemBackupService.LoopsEndWithin` for the
+service's own work, then goes and logs what that work was doing ("it was …"), and
+the removal deletes the task once more when the service can no longer run. Don't
+cancel with `Cancel()` there: it runs what waits on the token on the stopping
+thread, where no limit reaches it.
+
 The same laptop showed two more. Windows starts the service on any sign-in
 event, so a stop can be followed by a start within a second: never wait for
 "stopped" without asking again. And a sync program had marked every folder

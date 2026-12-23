@@ -53,7 +53,12 @@ internal sealed class SystemBackupService : ServiceBase
     private bool _unlocking;
     private readonly ServiceSizeMeasurements _measurements;
     private readonly ServiceRunRecovery _recovery;
-    private Task? _lifetime;
+    private Task? _lifetime, _keeping;
+    /// <summary>What <see cref="ServeAsync()"/> is doing, for the log when a stop waits for it.</summary>
+    private volatile string _step = "starting";
+    /// <summary>How long a stop waits for the service's own loops, once its
+    /// workers have ended. Normally they end within a moment.</summary>
+    internal static readonly TimeSpan LoopsEndWithin = TimeSpan.FromSeconds(20);
     // Each worker's run, and the last finished run of each backup, by run id.
     private readonly Dictionary<string, WorkerRun> _runs = new(StringComparer.Ordinal);
     private WorkerRun? _latest;
@@ -203,7 +208,7 @@ internal sealed class SystemBackupService : ServiceBase
         try { ServiceWorkerPrivileges.EnableExistingBackupRights(); }
         catch (Win32Exception ex) { log.Warning(ex, "Backup rights could not be enabled; files only Windows may read are skipped"); }
         RestoreSavedStatus();
-        _ = Task.Run(KeepAfterUpgrades);
+        _keeping = Task.Run(KeepAfterUpgrades);
         _lifetime = Task.Run(ServeAsync);
     }
 
@@ -211,6 +216,7 @@ internal sealed class SystemBackupService : ServiceBase
     /// it (U434). Backups don't depend on it.</summary>
     private void KeepAfterUpgrades()
     {
+        if (_stop.IsCancellationRequested) return; // perhaps being removed
         try { SystemServiceKeeper.Keep(_binding.ServiceName); }
         catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "Windows did not accept the task that brings the background service back after an upgrade"); }
     }
@@ -298,7 +304,9 @@ internal sealed class SystemBackupService : ServiceBase
 
     private async Task ServeAsync()
     {
+        _step = "removing unused libraries";
         NativeLibraryCopies.RemoveUnused();
+        _step = "naming its pipes";
         // New pipe names for this start, before any pipe exists (U152).
         // Waited out here, not in OnStart, if another program holds the file.
         try { BackupServicePipe.RenamePipes(); }
@@ -309,15 +317,20 @@ internal sealed class SystemBackupService : ServiceBase
             // No credential or hand-over pipe (U153): the service opens the
             // portable vault itself with its own key copy, which the owner's
             // app sends over the runs pipe ("unlock").
+            _step = "opening its command pipes";
             var commands = ServeCommandsAsync();
             // No history or transcript pipe (U138, 6 November 2026): the
             // desktop reads this service's history and logs from the portable
             // folder, where they inherit its permissions.
+            _step = "opening its notification pipe";
             var notifications = new ServiceNotificationProtocol(new(_binding.DataDirectory)).ServeAsync(_binding, _stop.Token);
+            _step = "opening its shadow copy pipe";
             // One shadow copy for the backups that start together (U382).
             _ = new SharedShadowCopies(SharedShadowCopies.HolderMaker(Path.Combine(_installation, "Backspace.exe")))
                 .ServeAsync(_binding.ServiceName, _binding.ServiceSid, _stop.Token);
+            _step = "starting the schedule";
             var schedule = _commandOnly ? CommandOnlyAsync() : ScheduleAsync();
+            _step = "serving";
             var ended = await Task.WhenAny(commands, notifications, schedule).ConfigureAwait(false);
             await ended.ConfigureAwait(false);
         }
@@ -348,7 +361,9 @@ internal sealed class SystemBackupService : ServiceBase
         // wake it (U185); otherwise it sleeps until the next due time.
         ScheduleSignals.Changed += loop.Wake;
         ScheduleSignals.NetworkChanged += loop.NetworkChanged;
+        _step = "listening for power, network and settings changes";
         ScheduleSignals.Start(ServicePortableLayout.Config(_installation));
+        _step = "looking at the schedule";
         return loop.RunAsync(_stop.Token);
     }
 
@@ -1086,7 +1101,9 @@ internal sealed class SystemBackupService : ServiceBase
 
     private void Stop(bool shuttingDown)
     {
-        _stop.Cancel();
+        // Not Cancel(): it runs what waits on it here, and a stop that waits for
+        // any of that has no limit.
+        var told = _stop.CancelAsync();
         // Stopped by Quit: no start triggers while it holds (U261).
         try
         {
@@ -1123,7 +1140,17 @@ internal sealed class SystemBackupService : ServiceBase
                 catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { }
             }
         }
-        try { _lifetime?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
+        // Never without end: on 23 December 2026 a service told to stop 0.1
+        // seconds after it started never did, which would have failed a Quit,
+        // an update or turning administrator access off. Nothing is lost by
+        // going: its workers have ended, and what they left is read at the next start.
+        var loops = Task.WhenAll(told, _lifetime ?? Task.CompletedTask, _keeping ?? Task.CompletedTask);
+        if (!loops.IsCompleted)
+        {
+            if (!shuttingDown) RequestAdditionalTime((int)LoopsEndWithin.TotalMilliseconds + 5000);
+            if (!((IAsyncResult)loops).AsyncWaitHandle.WaitOne(LoopsEndWithin))
+                AppLogger.For<SystemBackupService>().Warning("The background service's own work did not end within {Limit} s, so it stops without it (it was {Step})", LoopsEndWithin.TotalSeconds, _step);
+        }
         AppLogger.For<SystemBackupService>().Information("The background service stopped");
         // Closed normally: the next start must not report it as a crash
         // (U391; the owner's log said so after each Quit).
