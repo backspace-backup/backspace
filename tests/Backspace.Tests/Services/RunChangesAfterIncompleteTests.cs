@@ -48,7 +48,9 @@ public sealed class RunChangesAfterIncompleteTests
         });
         var uploaded = RunChanges.UploadedByFile(log);
         Assert.Equal("0 B", uploaded["C:/Users/me/Videos/talk.mp4"]);
-        Assert.Equal("12 MB", uploaded["c:/users/me/mail.sqlite"]);
+        // Windows and macOS don't tell capitals apart in names; Linux does.
+        Assert.Equal("12 MB", uploaded[OperatingSystem.IsLinux() ? "C:/Users/me/mail.sqlite" : "c:/users/me/mail.sqlite"]);
+        Assert.Equal(OperatingSystem.IsLinux(), !uploaded.ContainsKey("c:/users/me/mail.sqlite"));
         Assert.Equal(2, uploaded.Count);
     }
 

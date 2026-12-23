@@ -116,7 +116,12 @@ public sealed class S139_EditWhileRunning : ScenarioBase
         // U437: the name is in a pill, not in quotes.
         var pill = editor.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "NamePill");
         Assert.True(pill.IsEffectivelyVisible);
-        Assert.Equal("FTP", Assert.IsType<TextBlock>(pill.Child).Text);
+        var pillText = Assert.IsType<TextBlock>(pill.Child);
+        Assert.Equal("FTP", pillText.Text);
+        // The name stands on the same line of text as "Edit" (22 December 2026).
+        var editWord = editor.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "Before" && t.Text == "Edit");
+        double Line(TextBlock text) => text.TranslatePoint(new Avalonia.Point(0, text.TextLayout.Baseline), editor)!.Value.Y;
+        Assert.InRange(Line(pillText) - Line(editWord), -0.6, 0.6);
         Assert.True(overview.IsEffectivelyEnabled);
         Assert.True(editor.FindControl<Button>("SaveButton")!.IsEffectivelyVisible);
         Assert.True(editor.FindControl<Border>("UnlockedBanner")!.IsEffectivelyVisible);

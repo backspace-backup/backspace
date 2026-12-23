@@ -203,7 +203,8 @@ Calm and purposeful. No bounce, no spring, no scale-on-hover.
   accent tint for a recommended choice. Backup pills on a notice are raised
   white chips that scroll to and briefly outline that backup's card (U036).
   A window's title names what it edits in the same kind of pill, never in
-  quotation marks (`NamedTitleView`, U437). White surfaces hold
+  quotation marks, its text on the title's baseline (`NamedTitleView`,
+  U437). White surfaces hold
   content, never alerts; a white box with a small warning icon reads as
   unimportant (29 October 2026, U028). A notice is one line where it fits:
   headline, short detail, one action. Headline and detail are runs of one

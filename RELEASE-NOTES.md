@@ -1,4 +1,8 @@
-## What's new in 1.25.0
+## What's new in 1.25.1
+
+- **The backup's name at the top of the edit window stands on the same line as the word before it.** It stood a little too high.
+
+### From 1.25.0
 
 This version comes from a full review of Backspace's code for speed and security.
 

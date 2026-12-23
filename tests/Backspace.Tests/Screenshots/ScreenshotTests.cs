@@ -426,7 +426,7 @@ public class ScreenshotTests
             var until = DateTime.UtcNow.AddSeconds(15);
             while (DateTime.UtcNow < until && System.Linq.Enumerable.Any(
                        Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window),
-                       v => v is TextBlock { Text: { } text } && text.StartsWith("Checking ", StringComparison.Ordinal)))
+                       v => v is TextBlock { IsEffectivelyVisible: true, Text: { } text } && text.StartsWith("Checking ", StringComparison.Ordinal)))
             {
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 System.Threading.Thread.Sleep(20);
