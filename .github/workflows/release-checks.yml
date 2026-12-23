@@ -68,8 +68,9 @@ jobs:
           dotnet-version: '10.0.x'
       # ziglang.org sends these 100 MB slowly to GitHub. build-native-host.ps1
       # checks the file against its pinned hash each time, kept or downloaded.
-      - name: Keep the native compiler's download between runs
-        uses: actions/cache@v4
+      - name: Fetch the native compiler's download from an earlier run
+        id: native-compiler
+        uses: actions/cache/restore@v4
         with:
           path: src/Backspace.Host/obj/toolchain/zig-0.17.0.zip
           key: native-compiler-zig-0.17.0
@@ -151,6 +152,12 @@ jobs:
           New-Item -ItemType Directory -Force update-candidate | Out-Null
           Copy-Item release-candidate/Backspace.exe update-candidate/
           foreach ($e in "restic.exe", "rclone.exe") { Copy-Item "src/Backspace/Assets/$e" update-candidate/ }
+      - name: Keep the native compiler's download for later runs
+        if: steps.native-compiler.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: src/Backspace.Host/obj/toolchain/zig-0.17.0.zip
+          key: native-compiler-zig-0.17.0
       - name: Verify the actual Windows update bundle and rollback
         if: ${{ inputs.full_checks }}
         shell: pwsh

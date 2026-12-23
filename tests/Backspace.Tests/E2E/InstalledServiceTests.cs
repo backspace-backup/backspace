@@ -247,7 +247,10 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             for (var i = 0; i < 20; i++)
             {
                 await RemoveAsWindowsDoesAsync(system.ServiceName, deadline.Token);
-                Assert.True(SystemServiceKeeper.BringBack(root), "The task did not bring the service back.");
+                using (var scheduler = new Microsoft.Win32.TaskScheduler.TaskService())
+                    for (var waited = Stopwatch.StartNew(); scheduler.GetTask("\\" + SystemServiceKeeper.TaskName(system.OwnerSid))?.State == Microsoft.Win32.TaskScheduler.TaskState.Running; await Task.Delay(100, deadline.Token))
+                        Assert.True(waited.Elapsed < TimeSpan.FromSeconds(20), "The task that brings the service back did not end.");
+                Assert.True(SystemServiceKeeper.BringBack(root), $"The task did not bring the service back (time {i + 1}).");
                 Stop(system.ServiceName);
                 SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
                 Stop(system.ServiceName);

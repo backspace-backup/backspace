@@ -237,7 +237,10 @@ internal static class SystemService
             parameters.SetValue("Version", Version, RegistryValueKind.DWord);
         }
         Directory.CreateDirectory(DataDirectoryFor(root));
-        Start(name, TimeSpan.FromSeconds(60));
+        // Started, not waited for: while the task waited for a service that had
+        // been stopped again meanwhile, Windows did not start the task anew.
+        using var controller = new ServiceController(name);
+        ServiceRegistration.StartUnlessStarted(() => { controller.Refresh(); return controller.Status; }, controller.Start);
         return true;
     }
 
