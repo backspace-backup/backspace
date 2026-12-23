@@ -247,7 +247,11 @@ The hover then still mentions that earlier failure.
 A check whose background worker stopped before it could report did not
 finish: it is orange ("incomplete"), not a failure of the backup.
 
-Backspace registers no Windows scheduled task. Between runs it only waits for
+Backspace doesn't use Windows' Task Scheduler for backups. With administrator
+access it registers one task there, "Backspace background service": a large
+Windows upgrade removes the background service of a program kept in your own
+folders, and this task puts it back when Windows starts. Turning administrator
+access off removes both. Between runs it only waits for
 the next due time, so it uses no CPU while idle. The backup engine runs only
 while needed. Backups, their cleanup and checks, listing, browsing and
 restoring backups run restic (and rclone, for a cloud destination), which end

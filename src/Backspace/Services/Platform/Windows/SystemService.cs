@@ -199,11 +199,46 @@ internal static class SystemService
                 parameters.SetValue("MigrationId", Guid.NewGuid().ToString("N"));
                 parameters.SetValue("Activated", 0, RegistryValueKind.DWord);
                 SystemServiceClient.ForgetQuitRecord(DataDirectoryFor(root));
+                // It would bring back the earlier copy's service (U434).
+                SystemServiceKeeper.Forget(ownerSid);
             }
         }
         Directory.CreateDirectory(DataDirectoryFor(root));
         Start(name, TimeSpan.FromSeconds(60));
         return Read(name, ownerSid) ?? throw new IOException("The background service record could not be saved.");
+    }
+
+    /// <summary>Registers this account's approved service again after Windows
+    /// removed it (<see cref="SystemServiceKeeper"/>, U434), with the record it
+    /// had: the service keeps its copy of the vault key, so nothing has to be
+    /// set up again. False when a service of this name is there, whatever its
+    /// state: that is not this one's to change.</summary>
+    internal static bool BringBack(string installation, string ownerSid, string migrationId, string engineRoot)
+    {
+        ServiceRegistration.RequireAdministrator();
+        var root = ServiceInstallationSecurity.CanonicalLocalPath(installation);
+        ServiceInstallationSecurity.ValidateServiceLocation(root);
+        if (!new SecurityIdentifier(ownerSid).IsAccountSid()) throw new SecurityException("Choose the Windows account that owns these backups.");
+        if (engineRoot.Length > 0) engineRoot = ServiceInstallationSecurity.CanonicalLocalPath(engineRoot);
+        var name = NameFor(ownerSid);
+        using (var services = Services())
+        using (var there = services?.OpenSubKey(name))
+            if (there is not null) return false;
+        using var manager = OpenSCManagerW(null, null, 0x0003); Check(manager);
+        using (var service = Create(manager, name, Command(Path.Combine(root, "Backspace.exe"), name)))
+            Configure(service, ownerSid);
+        using (var parameters = Registry.LocalMachine.CreateSubKey(ServicesKey + "\\" + name + "\\Parameters"))
+        {
+            parameters.SetValue("OwnerSid", ownerSid);
+            parameters.SetValue("EngineRoot", engineRoot);
+            parameters.SetValue("MigrationId", migrationId);
+            parameters.SetValue("Activated", 1, RegistryValueKind.DWord);
+            // Last: a record without its version counts as no service yet.
+            parameters.SetValue("Version", Version, RegistryValueKind.DWord);
+        }
+        Directory.CreateDirectory(DataDirectoryFor(root));
+        Start(name, TimeSpan.FromSeconds(60));
+        return true;
     }
 
     /// <summary>Administrator approval: stops and deletes this account's
@@ -212,6 +247,8 @@ internal static class SystemService
     {
         ServiceRegistration.RequireAdministrator();
         var name = NameFor(ownerSid);
+        // First: left behind, it would bring the service back (U434).
+        SystemServiceKeeper.Forget(ownerSid);
         if (Read(name, ownerSid) is null) return false;
         using var manager = OpenSCManagerW(null, null, 0x0001); Check(manager);
         using var service = Open(manager, name);

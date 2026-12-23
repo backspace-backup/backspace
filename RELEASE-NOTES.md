@@ -1,4 +1,8 @@
-## What's new in 1.26.0
+## What's new in 1.26.1
+
+- **A Windows upgrade no longer stops your background backups.** A large Windows upgrade removes the background service of any program kept in your own folders, such as Documents, and Backspace then needed your approval again. It now puts its service back by itself when Windows starts, or when you open Backspace. If you already gave administrator access, this update sets it up without asking.
+
+### From 1.26.0
 
 **Restoring files**
 

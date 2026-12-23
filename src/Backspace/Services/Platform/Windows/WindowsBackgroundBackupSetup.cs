@@ -37,6 +37,8 @@ internal sealed class WindowsBackgroundBackupSetup : IBackgroundBackupSetup
     public Task<BackgroundBackupStatus> InspectAsync() => Task.Run(() =>
     {
         RequirePortableCopy();
+        // Removed by a Windows upgrade: put back without asking (U434).
+        if (SystemService.ForCurrentUser() is null) SystemServiceKeeper.BringBack(_root);
         if (SystemService.ForCopy(_root) is { } system)
         {
             BackgroundServiceRecord.Seen(_configuration);
@@ -67,8 +69,8 @@ internal sealed class WindowsBackgroundBackupSetup : IBackgroundBackupSetup
         {
             return new BackgroundBackupStatus(BackgroundBackupState.Unavailable, off + "\n" + ex.Message);
         }
-        // Set up here before and gone: Windows' yearly upgrade can leave it out
-        // (U434). A service of this account for another folder was moved, not lost.
+        // Set up here before and gone, and it could not be put back: Windows'
+        // yearly upgrade can leave it out (U434). A service of this account for another folder was moved, not lost.
         if (SystemService.ForCurrentUser() is null && BackgroundServiceRecord.WhyLost(_configuration) is { } why)
             return new BackgroundBackupStatus(BackgroundBackupState.Off, why + "\n" + off, Lost: true);
         return new BackgroundBackupStatus(BackgroundBackupState.Off, off);

@@ -95,6 +95,13 @@ internal static class Program
             }
             catch (Exception ex) { ReportSetupFailure("The background service could not be moved: " + ex.Message, ex); return 4; }
         }
+        // Windows' task that puts the service back after an upgrade removed it (U434).
+        if (args.Length > 0 && args[0] == Services.Platform.Windows.SystemServiceKeeper.Argument)
+        {
+            if (args.Length != 4) return 2;
+            try { return Services.Platform.Windows.SystemServiceKeeper.Return(AppContext.BaseDirectory.TrimEnd('\\'), args[1], args[2], args[3]); }
+            catch (Exception ex) { Console.Error.WriteLine("The background service could not be brought back: " + ex.Message); return 4; }
+        }
         if (args.Length > 0 && args[0] is "--system-service-setup" or "--system-service-remove")
         {
             if (args.Length != (args[0] == "--system-service-remove" ? 2 : 3)) return 2;

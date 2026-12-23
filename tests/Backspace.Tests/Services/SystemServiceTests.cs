@@ -42,6 +42,47 @@ public sealed class SystemServiceTests
         Assert.Throws<System.Security.SecurityException>(() => SystemService.Command(@"C:\Tools\other.exe", name));
     }
 
+    /// <summary>U434: Windows removes the service's record with the service, so
+    /// the task that puts it back carries all of it, and starts nothing else.</summary>
+    [Theory]
+    [InlineData(@"C:\Users\me\App Data\Backspace\bin")]
+    [InlineData(@"D:\")]
+    [InlineData("")]
+    public void The_task_that_puts_the_service_back_carries_its_whole_record(string engines)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var service = new SystemService.Registration(SystemService.NameFor(Owner), Owner, @"C:\Users\me\My Dropbox\Backspace\Backspace.exe", engines, id, true);
+        using var scheduler = new Microsoft.Win32.TaskScheduler.TaskService();
+        using var task = SystemServiceKeeper.Define(scheduler, service);
+        var action = Assert.IsType<Microsoft.Win32.TaskScheduler.ExecAction>(Assert.Single(task.Actions));
+        Assert.Equal(service.Executable, action.Path);
+        Assert.Equal(new[] { SystemServiceKeeper.Argument, Owner, id, engines }, Split(action.Arguments));
+        Assert.IsType<Microsoft.Win32.TaskScheduler.BootTrigger>(Assert.Single(task.Triggers));
+        Assert.Equal("SYSTEM", task.Principal.UserId);
+        // On battery too: a laptop is where it was lost.
+        Assert.False(task.Settings.DisallowStartIfOnBatteries);
+        Assert.Contains(service.ServiceName, SystemServiceKeeper.TaskName(Owner));
+    }
+
+    [Fact]
+    public void A_record_that_can_not_be_kept_is_refused()
+    {
+        SystemService.Registration With(string engines, string id) => new(SystemService.NameFor(Owner), Owner, @"C:\B\Backspace.exe", engines, id, true);
+        Assert.Throws<System.Security.SecurityException>(() => SystemServiceKeeper.Arguments(With(@"C:\Engines", "x --other")));
+        Assert.Throws<System.Security.SecurityException>(() => SystemServiceKeeper.Arguments(With("C:\\En\"gines", Guid.NewGuid().ToString("N"))));
+        Assert.Equal(2, SystemServiceKeeper.Return(@"C:\B", Owner, "not an id", @"C:\Engines"));
+    }
+
+    /// <summary>The arguments as Windows hands them to the program.</summary>
+    private static string[] Split(string line)
+    {
+        var list = CommandLineToArgvW("x.exe " + line, out var count);
+        try { return Enumerable.Range(1, count - 1).Select(i => System.Runtime.InteropServices.Marshal.PtrToStringUni(System.Runtime.InteropServices.Marshal.ReadIntPtr(list, i * IntPtr.Size))!).ToArray(); }
+        finally { LocalFree(list); }
+    }
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern IntPtr CommandLineToArgvW(string line, out int count);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
+
     private static (int Stops, TimeSpan Waited, Exception? Error) Stop(IEnumerable<System.ServiceProcess.ServiceControllerStatus> states, params int[] answers)
     {
         var state = states.GetEnumerator(); var stops = 0; var waited = TimeSpan.Zero;

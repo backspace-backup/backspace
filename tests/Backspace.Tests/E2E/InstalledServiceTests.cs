@@ -208,12 +208,48 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             while (reopened.Current is null && heard.Elapsed < TimeSpan.FromSeconds(30)) await Task.Delay(250, deadline.Token);
             Assert.True(reopened.Current is not null, "The window did not hear the service it started: " + reopened.Error);
             output.WriteLine($"After Quit and reopening, the window heard the service within {heard.Elapsed.TotalSeconds:F1} s");
+
+            // U434: a Windows upgrade removes the service with its record, as
+            // here. Looking at the state, as Backspace does when it opens,
+            // brings it back as it was, without setup (which would run RunCopy).
+            var approvals = _approvals;
+            await RemoveAsWindowsDoesAsync(system.ServiceName, deadline.Token);
+            var state = await setup.InspectAsync();
+            Assert.Equal(BackgroundBackupState.Ready, state.State);
+            Assert.False(state.Lost);
+            Assert.Equal(system, SystemService.ForCopy(root));
+            Assert.Equal(SystemServiceTriggers.Providers.Select(p => new SystemServiceTriggers.Spec(p)), SystemServiceTriggers.Read(system.ServiceName));
+            Assert.Equal(approvals, _approvals);
+            // It still opens the saved passwords: a scheduled-style run succeeds.
+            Assert.True(await ServiceCommandLineRun.TryRunFromDesktopAsync(root, pair[0].Backup, deadline.Token), "The service that came back did not take the backup.");
+            using (var after = BackgroundServiceActivity.ForDesktop(root)!)
+            {
+                var again = await WaitForAsync(after, pair[0].Backup.Id, s => s.Progress?.Result is not null
+                    && s.State is not ("starting" or "running" or "stopping"), TimeSpan.FromMinutes(5), deadline.Token);
+                Assert.Equal(BackupRunStatus.Success, again.Progress!.Result!.Status);
+            }
+            output.WriteLine("Removed as a Windows upgrade does: back without approval, and it backs up");
+
+            // The task as someone without administrator rights starts it (the
+            // window has none), and again while the service is there.
+            await RemoveAsWindowsDoesAsync(system.ServiceName, deadline.Token);
+            RunWithoutAdministratorRights($"schtasks /run /tn \"{SystemServiceKeeper.TaskName(system.OwnerSid)}\"");
+            for (var waited = Stopwatch.StartNew(); SystemService.ForCopy(root) is not { Activated: true }; await Task.Delay(250, deadline.Token))
+                Assert.True(waited.Elapsed < TimeSpan.FromMinutes(1), "The owner's rights did not start the task.");
+            Assert.Equal(system, SystemService.ForCopy(root));
+            Assert.Equal(1, SystemServiceKeeper.Return(root, system.OwnerSid, Guid.NewGuid().ToString("N"), @"C:\Elsewhere"));
+            Assert.Equal(system, SystemService.ForCopy(root)); // there already: untouched
+            output.WriteLine("Started without administrator rights too; a service that is there is left alone");
         }
         finally
         {
             // Settings > Administrator access off: the service is removed.
             if (SystemService.ForCopy(root) is not null) await setup.RemoveAsync();
             Assert.Null(SystemService.ForCopy(root));
+            // Turned off by the person: nothing may bring it back.
+            using (var scheduler = new Microsoft.Win32.TaskScheduler.TaskService())
+                Assert.Null(scheduler.GetTask("\\" + SystemServiceKeeper.TaskName(SystemService.CurrentOwnerSid())));
+            Assert.Equal(BackgroundBackupState.Off, (await setup.InspectAsync()).State);
             BackupServicePipe.NamesDirectoryOverride = null;
             output.WriteLine("Service removed");
         }
@@ -247,8 +283,35 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
         return System.Text.RegularExpressions.Regex.Matches(text, @"HarddiskVolumeShadowCopy\d+").Select(m => m.Value).Distinct().ToArray();
     }
 
+    private async Task RemoveAsWindowsDoesAsync(string name, CancellationToken token)
+    {
+        // The task that brings it back is registered as the service starts.
+        using (var scheduler = new Microsoft.Win32.TaskScheduler.TaskService())
+            for (var waited = Stopwatch.StartNew(); scheduler.GetTask("\\" + SystemServiceKeeper.TaskName(SystemService.CurrentOwnerSid())) is null; await Task.Delay(250, token))
+                Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "The service did not register its task.");
+        SystemService.StopAndWait(name, TimeSpan.FromMinutes(2));
+        using var process = Process.Start(new ProcessStartInfo("sc.exe", "delete " + name) { UseShellExecute = false, CreateNoWindow = true })!;
+        await process.WaitForExitAsync(token);
+        Assert.Equal(0, process.ExitCode);
+        for (var waited = Stopwatch.StartNew(); SystemService.ForCurrentUser() is not null; await Task.Delay(250, token))
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "Windows still lists the service.");
+    }
+
+    private void RunWithoutAdministratorRights(string command)
+    {
+        var start = new ProcessStartInfo("runas.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add("/trustlevel:0x20000");
+        start.ArgumentList.Add(command);
+        using var process = Process.Start(start)!;
+        output.WriteLine($"{command}: {process.StandardOutput.ReadToEnd().Trim()} {process.StandardError.ReadToEnd().Trim()}");
+        process.WaitForExit();
+    }
+
+    private int _approvals;
+
     private void RunCopy(string root, string[] args)
     {
+        _approvals++;
         var start = new ProcessStartInfo(Path.Combine(root, "Backspace.exe")) { UseShellExecute = false, WorkingDirectory = root };
         foreach (var arg in args) start.ArgumentList.Add(arg);
         using var process = Process.Start(start)!;

@@ -233,8 +233,20 @@ service, replace `Backspace.exe` like any portable copy and start it again
 again in between is stopped again (`SystemService.StopAndWait`,
 `WindowsUpdateRuntime.StopAndTakeAlone`, U434).
 
-**A service the system lost (U434).** Windows' yearly upgrade can leave a
-service out (see GOTCHAS). Backspace notes that this computer had it
+**A service the system lost (U434).** Windows' yearly upgrade leaves out a
+service whose program is under `C:\Users` (see GOTCHAS). The service therefore
+registers one Windows task, running as Windows' own account
+(`SystemServiceKeeper`): a minute after Windows starts it runs
+`Backspace.exe --system-service-return` with the service's record (owner,
+engines, setup id), which registers the service again exactly as it was
+approved, or ends at once when the service is there. Backspace runs the same
+task when it opens and misses its service (`InspectAsync`): the owner may run
+it, only administrators may change it, so nobody is asked again. Every start of
+the service checks the task, so services set up before 1.26.1 get it with the
+update. Turning administrator access off removes the task first; if that fails
+the service stays, because the task would bring it back.
+
+When the task is gone too, the loss is said. Backspace notes that this computer had it
 (`BackgroundServiceRecord`, written whenever the service is found, removed
 when the person turns it off). When the note is there and the service isn't,
 the sidebar's badge says "Backspace needs your approval again" with the
@@ -1234,8 +1246,8 @@ only those files has no vault, and the first save asks for a password.
    names; other backups' records in a shared folder are kept. Run history kept
    by the background service is not touched by the desktop.
 3. **Current scheduler lifecycle.** Backspace keeps its schedules itself
-   (U043, 31 October 2026); nothing is registered with Windows Task Scheduler,
-   launchd or systemd. `ScheduleLoop` (in `BackupScheduler.cs`) starts due
+   (U043, 31 October 2026); no schedule is registered with Windows Task
+   Scheduler, launchd or systemd. `ScheduleLoop` (in `BackupScheduler.cs`) starts due
    plans together (`MaxParallel`; one at a time without it, as its tests run
    it): how many back up at once is up to the limits below (U156), and a plan
    never starts while its previous run goes on. `SchedulePlan.From` lists each backup and its optional check

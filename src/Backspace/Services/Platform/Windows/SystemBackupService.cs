@@ -203,7 +203,16 @@ internal sealed class SystemBackupService : ServiceBase
         try { ServiceWorkerPrivileges.EnableExistingBackupRights(); }
         catch (Win32Exception ex) { log.Warning(ex, "Backup rights could not be enabled; files only Windows may read are skipped"); }
         RestoreSavedStatus();
+        _ = Task.Run(KeepAfterUpgrades);
         _lifetime = Task.Run(ServeAsync);
+    }
+
+    /// <summary>Has Windows bring this service back should an upgrade remove
+    /// it (U434). Backups don't depend on it.</summary>
+    private void KeepAfterUpgrades()
+    {
+        try { SystemServiceKeeper.Keep(_binding.ServiceName); }
+        catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "Windows did not accept the task that brings the background service back after an upgrade"); }
     }
 
     private static DateTime WindowsStartedUtc() => DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
@@ -394,6 +403,7 @@ internal sealed class SystemBackupService : ServiceBase
             {
                 SystemService.MarkActivated(_binding.ServiceName);
                 AppLogger.For<SystemBackupService>().Information("The background service has the vault key; it is set up");
+                KeepAfterUpgrades();
             }
             lock (_gate) return Reply(null);
         }

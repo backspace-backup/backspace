@@ -634,10 +634,17 @@ Windows' yearly feature update installs a new system beside the old one and
 carries services over. On a laptop upgraded from 24H2 to 26H2 on 19 December
 2026 the other programs' services came back and Backspace's didn't: its last
 stop was at 04:14, Windows added services again at 04:21, and nothing named
-Backspace was among them. Nothing Backspace can write survives that for
-certain, and adding a service needs an administrator, so Backspace says what
-happened and asks once (U434, `BackgroundServiceRecord`). Until then the
-window runs the schedules while someone is signed in.
+Backspace was among them. All 25 it added are in Program Files or Windows' own
+folder; Backspace's was the only one under `C:\Users`. Another developer found
+the same rule with 21H2 to 22H2 on five laptops: Windows removes a service whose
+program is in a person's folder (Desktop, Documents, Downloads), and keeps it
+anywhere else (learn.microsoft.com/answers/questions/1044481). Microsoft
+documents neither the rule nor a way around it, and a portable Backspace is
+usually in such a folder, so a task puts the service back
+(`SystemServiceKeeper`, U434). Only a real upgrade can prove that Windows keeps
+the task; if it doesn't, Backspace says what happened and asks once
+(`BackgroundServiceRecord`), and until then the window runs the schedules while
+someone is signed in.
 
 The same laptop showed two more. Windows starts the service on any sign-in
 event, so a stop can be followed by a start within a second: never wait for
