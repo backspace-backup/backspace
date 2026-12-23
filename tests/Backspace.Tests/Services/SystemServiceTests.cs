@@ -103,9 +103,14 @@ public sealed class SystemServiceTests
         const System.ServiceProcess.ServiceControllerStatus running = System.ServiceProcess.ServiceControllerStatus.Running,
             stopping = System.ServiceProcess.ServiceControllerStatus.StopPending, starting = System.ServiceProcess.ServiceControllerStatus.StartPending,
             stopped = System.ServiceProcess.ServiceControllerStatus.Stopped;
-        var restarted = Stop([running, stopping, starting, running, stopping, stopped], 0, 1061, 0);
+        var restarted = Stop([running, stopping, starting, running, stopping, stopped], 0, 0);
         Assert.Null(restarted.Error);
-        Assert.Equal(3, restarted.Stops);
+        Assert.Equal(2, restarted.Stops);
+        // Never asked while it starts: .NET would drop that stop.
+        Assert.Equal((0, true), (Stop([starting]).Stops, Stop([starting]).Error is System.TimeoutException));
+        Assert.Equal((1, null), (Stop([starting, starting, running, stopping, stopped], 0).Stops, Stop([starting, starting, running, stopping, stopped], 0).Error));
+        // Not ready for orders although it runs: again in a moment.
+        Assert.Equal(2, Stop([running, running, stopping, stopped], 1061, 0).Stops);
         Assert.True(restarted.Waited < TimeSpan.FromSeconds(1));
         // An ordinary stop is asked for once.
         Assert.Equal(1, Stop([running, stopping, stopping, stopped], 0).Stops);

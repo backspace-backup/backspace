@@ -306,19 +306,26 @@ internal static class SystemService
     {
         var waited = TimeSpan.Zero;
         var pause = TimeSpan.FromMilliseconds(100);
+        var answer = -1;
         while (true)
         {
             var now = status();
             if (now == ServiceControllerStatus.Stopped) return;
-            // Stopping: it only needs time. Anything else, asked once more.
-            if (now != ServiceControllerStatus.StopPending)
+            // Stopping: it only needs time. Starting: .NET's service code takes
+            // a stop from Windows then and drops it without a word, and Windows
+            // counts it as delivered (23 December 2026). Asked once it runs.
+            if (now is not (ServiceControllerStatus.StopPending or ServiceControllerStatus.StartPending))
             {
-                var error = stop();
+                var error = answer = stop();
                 if (error == 1062) return; // stopped meanwhile
-                // Starting or stopping, it takes no orders yet (1061): again in a moment.
+                // Between two states it takes no orders (1061): again in a moment.
                 if (error is not (0 or 1061)) throw new Win32Exception(error);
             }
-            if (waited >= timeout) throw new System.TimeoutException("Backspace's background service did not stop in time.");
+            if (waited >= timeout)
+            {
+                AppLogger.For("SystemService").Warning("The background service did not stop within {Limit} s: it is {State}, and Windows' last answer to the stop was {Answer} (-1: never asked)", timeout.TotalSeconds, now, answer);
+                throw new System.TimeoutException("Backspace's background service did not stop in time.") { Data = { ["State"] = now.ToString(), ["Answer"] = answer } };
+            }
             wait(pause);
             waited += pause;
         }
