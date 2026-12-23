@@ -93,7 +93,10 @@ public sealed class E84_IncompleteRevisionMarked : BackupE2EBase
                 .Where(t => t.IsEffectivelyVisible && t.Text?.StartsWith("Incomplete:") == true).ToList();
             Assert.Single(marks); // only the older row carries the mark
             // The rows give this computer's time, as the note does, not UTC.
-            var shown = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+            // Read as a screen reader does: the date may share its text with
+            // the name of the computer that made the revision (U367).
+            var shown = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible)
+                .Select(t => Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(t).GetName().Trim()).ToList();
             Assert.Contains(revisions[1].CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture), shown);
             ctx.Snapshot(window, "1-list-marked", "Two revisions: the latest (#2) has no mark; #1, made while accounts.xlsx was held open by another program, carries an orange «Incomplete: 1 not read» mark.");
 
