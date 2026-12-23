@@ -363,6 +363,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         if (!OperatingSystem.IsWindows()) return; // an open file is read on macOS and Linux
         var held = Path.Combine(rig.Source, "held.txt");
         File.WriteAllText(held, "held");
+        rig.Backup.UseVss = false; // an administrator's snapshot of the disk could read it (GitHub's machine)
         using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             rig.Forget();
