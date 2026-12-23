@@ -586,6 +586,9 @@ application recovery path. It must retain the original snapshot and download
 only unfinished files. Its dated report belongs in the local Review desk;
 the headless scenario alone does not establish process-crash recovery.
 
+`HeldFileTests` runs on all three systems: a file or lock another handle holds
+is waited for, any other error is thrown at once, and an error while taking a
+named lock reaches the caller instead of ending the app.
 `FileAccessRetryTests` holds actual Windows file handles for more than ten
 seconds in all four paths: Test restore progress, a backup's exclude file,
 temporary cleanup and Quit. It verifies that the old data stays intact while

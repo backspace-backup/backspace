@@ -138,8 +138,8 @@ internal static class SnapshotReaders
             return new FileStream(Path.Combine(directory, name), FileMode.OpenOrCreate,
                 exclusive ? FileAccess.ReadWrite : FileAccess.Read, exclusive ? FileShare.None : FileShare.Read);
         }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException ex) when (FileAccessRetry.IsLock(ex)) { return null; }
+        // Held. Any other error is the caller's to report, not to wait for (U438).
+        catch (Exception ex) when (FileAccessRetry.IsLock(ex)) { return null; }
     }
 
     private sealed class Lease(List<FileStream> handles) : IDisposable

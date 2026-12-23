@@ -51,11 +51,11 @@ internal static class StateFileLock
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                 && (timeout is null || watch.Elapsed < timeout)
-                // On Windows only a file another program holds is waited for:
-                // a full disk or a vanished share used to be retried forever,
-                // silently (review, 30 November 2026). Elsewhere the lock is
-                // advisory and shows as a plain IOException.
-                && (OperatingSystem.IsWindows() ? FileAccessRetry.IsLock(ex) : ex is IOException))
+                // Only a file another program holds is waited for: a full
+                // disk or a vanished folder used to be retried forever,
+                // silently (review, 30 November 2026; on macOS and Linux
+                // until 22 December 2026, U438).
+                && FileAccessRetry.IsLock(ex))
             {
                 if (!warned && watch.Elapsed > TimeSpan.FromSeconds(5))
                 {

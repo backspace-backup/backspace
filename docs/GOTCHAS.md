@@ -667,8 +667,13 @@ locked file as missing, empty or corrupt (U135, 4 November 2026).
   a warning and ends only with the operation's stop token. Call it from a
   worker thread, not the UI thread.
 - `StateFileLock.Acquire` without a timeout waits as long as it takes for a
-  lock another process holds. On Windows any other error (a full disk, a
-  share gone) is thrown at once, not retried.
+  lock another process holds. Any other error (a full or read-only disk, a
+  folder that is gone) is thrown at once, on every system: macOS and Linux
+  used to wait for those forever, holding every other reader up (U438). The
+  locks a run takes (`operations.lock`, a destination's readers) follow the
+  same rule, `FileAccessRetry.IsLock`: null means held, never "some error".
+- An exception on a thread of your own ends the whole app. `RuntimeGate`'s
+  holder thread passes its error to the caller; do the same for any new one.
 - A file that reads but does not parse is damaged, not held. Keep a copy
   first, then recover: the settings come back from the previous save's
   `.bak` (`ConfigStore`), and a run history or timeline is copied to

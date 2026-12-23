@@ -58,8 +58,8 @@ public partial class GeneratedPasswordWindow : Window
 
     private async void OnCopy(object? sender, RoutedEventArgs e)
     {
-        await CopyAsync();
-        CopyLabel.Text = Tr.Get("Code_GeneratedPassword_Copied");
+        // Said only when it was: another program can hold the clipboard.
+        if (await CopyAsync()) CopyLabel.Text = Tr.Get("Code_GeneratedPassword_Copied");
     }
 
     private void OnCancel(object? sender, RoutedEventArgs e) => Close(false);
@@ -86,10 +86,15 @@ public partial class GeneratedPasswordWindow : Window
         if (PasswordGenerator.Matches(_password, TypedBox.Text ?? "")) Close(true);
     }
 
-    private async Task CopyAsync()
+    private async Task<bool> CopyAsync()
     {
-        try { if (Clipboard is { } clip) await SecretClipboard.SetAsync(clip, _password); }
-        catch { /* clipboard unavailable: it can still be copied by hand */ }
+        try
+        {
+            if (Clipboard is not { } clip) return false;
+            await SecretClipboard.SetAsync(clip, _password);
+            return true;
+        }
+        catch { return false; /* clipboard unavailable: it can still be copied by hand */ }
     }
 
     /// <summary>Empties the clipboard if it still holds this password.</summary>

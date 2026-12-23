@@ -74,7 +74,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/DriveRepositoryGuard.cs` | 6 | The same protection (U438): the drive found by its name, the answers kept at the top of the mounted drive or share; a share that isn't mounted counts as offline |
 | `Services/DropboxAuthProbe.cs` | 1 | The probe's file private to the account |
 | `Services/EngineInstallation.cs` | 4 | No `.exe`; each system's restic and rclone downloads, made executable |
-| `Services/FileAccessRetry.cs` | 1 | Locks are advisory: nothing to wait for |
+| `Services/FileAccessRetry.cs` | 2 | Which errors mean that another program holds a file: Windows' sharing errors, or a lock held on macOS (35) and Linux (11). Every system waits for those only (U438) |
 | `Services/FileReplacementErrors.cs` | 1 | Locks are advisory: nothing to wait for |
 | `Services/FilterTranslator.cs` | 3 | Rules match with case, rooted at `/`; two `**` match as Backspace's restic does, on every system (U338) |
 | `Services/Fuse/FuseLibrary.cs` | 3 | Linux: libfuse 3 (`struct stat` for x64 and ARM64); macOS: FUSE-T's libfuse 3; Windows mounts through WinFsp instead (U333) |
@@ -125,7 +125,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/SingleInstanceCoordinator.cs` | 3 | The mutex names shared across sessions (`Global\`, U438); paths with case; the second copy ends without waiting until the first has read its message, which .NET can't wait for there |
 | `Services/SleepWake.cs` | 11 | Each system's two clocks (U330); on Windows also Modern Standby, which stops neither clock, from the System log (U387). Linux's s2idle stops CLOCK_MONOTONIC like any suspend; macOS's dark wakes are time awake |
 | `Services/SnapshotReaders.cs` | 1 | The service shares the machine lock folder (U332) |
-| `Services/StateFileLock.cs` | 2 | Paths compared with case; any lock error waits |
+| `Services/StateFileLock.cs` | 1 | Paths compared with case |
 | `Services/StoreEdition.cs` | 1 | None needed: the Microsoft Store edition (U354) is a Windows package; Linux and macOS downloads stay as they are |
 | `Services/TaskSchedulerService.cs` | 6 | The background service's schedule when it runs this copy, else the app's own (U332) |
 | `Services/UpdateChecker.cs` | 1 | Installs where it can; otherwise says an update is out |

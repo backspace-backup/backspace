@@ -1,4 +1,9 @@
-## What's new in 1.25.1
+## What's new in 1.25.2
+
+- **Backspace says what is wrong instead of waiting without end.** On macOS and Linux, a full or read-only disk, or a folder that was gone, looked like a file another program was using, and Backspace waited for it forever. On Windows, a backup, restore or cleanup could wait the same way before it started. The error is now shown. A file that really is in use is still waited for, now on macOS and Linux too.
+- **The generated password window says Copied only when it was.**
+
+### From 1.25.1
 
 - **The backup's name at the top of the edit window stands on the same line as the word before it.** It stood a little too high.
 

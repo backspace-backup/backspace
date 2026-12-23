@@ -1403,8 +1403,7 @@ public sealed class BackupVerifier
     /// in a way that lets no one else read it (Windows errors 32 and 33).</summary>
     internal static bool IsInUse(IOException ex) => OperatingSystem.IsWindows()
         ? (ex.HResult & 0xFFFF) is 32 or 33
-        // macOS and Linux: another program holds a lock on it (EWOULDBLOCK).
-        : ex.HResult is 11 or 35;
+        : FileAccessRetry.IsHeldOnUnix(ex);
 
     /// <summary>Opens a file for comparison as other programs allow: a file
     /// another program has open for writing (a database such as SQLite) is

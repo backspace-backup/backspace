@@ -109,14 +109,18 @@ internal static class RuntimeGate
         private readonly ManualResetEventSlim _release = new();
         private readonly Thread _thread;
         private List<Mutex>? _held;
+        private System.Runtime.ExceptionServices.ExceptionDispatchInfo? _failed;
 
         private Holder(Func<List<Mutex>?> take)
         {
             using var ready = new ManualResetEventSlim();
             _thread = new Thread(() =>
             {
-                _held = take();
-                ready.Set();
+                // An error belongs to the caller: thrown on this thread it
+                // would end Backspace (U438).
+                try { _held = take(); }
+                catch (Exception ex) { _failed = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex); }
+                finally { ready.Set(); }
                 if (_held is null) return;
                 _release.Wait();
                 Release(_held);
@@ -128,6 +132,7 @@ internal static class RuntimeGate
         internal static Holder? Start(Func<List<Mutex>?> take)
         {
             var holder = new Holder(take);
+            holder._failed?.Throw();
             return holder._held is null ? null : holder;
         }
 

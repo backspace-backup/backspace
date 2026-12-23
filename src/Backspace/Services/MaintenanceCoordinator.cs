@@ -204,9 +204,10 @@ public sealed class MaintenanceCoordinator
                 exclusive ? FileShare.None : FileShare.Read);
         }
         // Held: by another operation, or briefly by Dropbox or a virus
-        // scanner ("access denied" included, U135). The caller waits and retries.
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException ex) when (FileAccessRetry.IsLock(ex)) { return null; }
+        // scanner ("access denied" included, U135), or removed this instant.
+        // The caller waits and retries. Any other error is the caller's to
+        // report: a full or read-only disk looked like an endless wait (U438).
+        catch (Exception ex) when (FileAccessRetry.IsLock(ex) || ex is FileNotFoundException) { return null; }
     }
 
     private void Release(string reason)

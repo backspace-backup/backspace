@@ -45,7 +45,7 @@ internal static class SystemServiceLocks
             return new FileStream(path, FileMode.OpenOrCreate, exclusive ? FileAccess.ReadWrite : FileAccess.Read,
                 exclusive ? FileShare.None : FileShare.Read);
         }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
+        // Any other error is the caller's to report, not to wait for (U438).
+        catch (Exception ex) when (FileAccessRetry.IsLock(ex)) { return null; }
     }
 }

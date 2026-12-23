@@ -329,6 +329,8 @@ public sealed partial class BackupOrchestrator
         {
             return Ended(BackupRunStatus.Skipped, $"{action} was cancelled before it could start.");
         }
+        catch (Exception ex) { return await ReportAdmissionFailureAsync(backup, kind, ex,
+            $"Backspace could not safely coordinate this {(kind == RunKind.Prune ? "cleanup" : "check")} with other operations. No repository work was started."); }
         using var maintenanceReadLease = maintenanceRead;
 
         try

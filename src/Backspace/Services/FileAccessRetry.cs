@@ -41,7 +41,7 @@ internal sealed record FileWaitReason(string Title, string StopLabel, string Con
         "Another program is using this file. Stopping cancels the restore and recovers replaced originals. If a file remains locked during recovery, its saved copy is kept and its location is reported.");
 }
 
-/// <summary>Retries only Windows file access conflicts. Call from a worker,
+/// <summary>Retries only while another program holds a file. Call from a worker,
 /// never the dispatcher. A slow wait is visible and cancellable; it has no
 /// arbitrary failure deadline and never changes permissions or old file data.</summary>
 internal static class FileAccessRetry
@@ -170,9 +170,16 @@ internal static class FileAccessRetry
     internal static bool IsLock(Exception error) => IsAccessConflict(error, "", false);
 
     private static bool IsAccessConflict(Exception error, string path, bool directoryCleanup) =>
-        OperatingSystem.IsWindows() && error is IOException or UnauthorizedAccessException
+        error is IOException or UnauthorizedAccessException
         && (directoryCleanup || path.Length == 0 || !Directory.Exists(path))
-        && (FileReplacementErrors.CanRetry(error) || (directoryCleanup && (error.HResult & 0xFFFF) == 145));
+        && (OperatingSystem.IsWindows()
+            ? FileReplacementErrors.CanRetry(error) || (directoryCleanup && (error.HResult & 0xFFFF) == 145)
+            : IsHeldOnUnix(error));
+
+    /// <summary>macOS and Linux: a program holds the file's lock (EWOULDBLOCK).
+    /// Every other error there (a full disk, a read-only one, a folder that is
+    /// gone) stays an error: waiting for it would never end.</summary>
+    internal static bool IsHeldOnUnix(Exception error) => error is IOException && error.HResult == (OperatingSystem.IsMacOS() ? 35 : 11);
 }
 
 internal sealed partial class FileWaitNotice : ObservableObject
