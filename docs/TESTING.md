@@ -835,7 +835,7 @@ The visual / scenario harness writes PNGs under
 run — see [tests/Backspace.Tests/Scenarios/README.md](../tests/Backspace.Tests/Scenarios/README.md)
 for the deep-dive on the harness + how to add a scenario.
 
-To regenerate the 13 screenshots used on the website:
+To regenerate the 13 screenshots used on the website (their corner shows the newest version in RELEASE-NOTES.md, so write its section first):
 
 ```powershell
 pwsh scripts/regenerate-website-screenshots.ps1

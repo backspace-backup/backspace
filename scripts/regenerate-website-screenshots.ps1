@@ -33,11 +33,16 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Write-Host "[screenshots] repo = $repo"
 
 # 1. Re-render every screenshot.
-Write-Host "[screenshots] rendering via WebsiteScreenshotTests..."
+# The newest version in RELEASE-NOTES.md stands in the window's corner, not the
+# development number (owner's website showed v1.0.2 until 23 December 2026).
+$version = [regex]::Match([System.IO.File]::ReadAllText((Join-Path $repo 'RELEASE-NOTES.md')), "What's new in (\d+\.\d+\.\d+)").Groups[1].Value
+if (-not $version) { throw 'No version found in RELEASE-NOTES.md' }
+Write-Host "[screenshots] rendering v$version via WebsiteScreenshotTests..."
 Push-Location $repo
 try {
     dotnet test 'tests/Backspace.Tests/Backspace.Tests.csproj' `
         --filter 'FullyQualifiedName~WebsiteScreenshotTests' `
+        -f net10.0-windows -p:Version=$version `
         -p:SkipEngineDownload=true `
         --nologo --verbosity quiet
     if ($LASTEXITCODE -ne 0) {

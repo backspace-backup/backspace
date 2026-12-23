@@ -354,7 +354,10 @@ public class WebsiteScreenshotTests : IDisposable
             {
                 Name = "Wasabi (cold copy)",
                 Kind = DestinationKind.S3Compatible,
-                PathOrSubpath = "s3.wasabisys.com/me-backups/main",
+                S3Region = "us-east-1",
+                S3Endpoint = "s3.wasabisys.com",
+                S3Bucket = "me-backups",
+                PathOrSubpath = "main",
                 Encrypted = true,
             });
 
@@ -367,7 +370,7 @@ public class WebsiteScreenshotTests : IDisposable
                 Name = "documents",
                 SourcePaths = { @"C:\Users\me\Documents", @"C:\Users\me\Pictures" },
                 LastRunStatus = BackupRunStatus.Success,
-                LastRunSummary = "12,408 files · 8.7 GB",
+                LastRunSummary = "284,510 files · 142.1 GB",
                 LastRunEndUtc = NotMissed(2),
                 Targets =
                 {
@@ -391,7 +394,7 @@ public class WebsiteScreenshotTests : IDisposable
                 Name = "code-and-projects",
                 SourcePaths = { @"C:\Users\me\Projects" },
                 LastRunStatus = BackupRunStatus.Success,
-                LastRunSummary = "284,510 files · 142.1 GB",
+                LastRunSummary = "12,408 files · 9.1 GB",
                 LastRunEndUtc = NotMissed(19),
                 Targets =
                 {
@@ -497,19 +500,20 @@ public class WebsiteScreenshotTests : IDisposable
             L(1, $"[setup] Previous backup to «{dest}»: {t.AddDays(-1).ToLocalTime():yyyy-MM-dd HH:mm}, snapshot 7ee22f0f. Only changes are sent.");
             L(1, "[setup] 41 exclusion rules loaded; files kept only in the cloud are skipped.");
             L(1, "[setup] Shadow copy on: open and locked files are read from a snapshot of the drive.");
+            // The same totals and time as the run's own summary.
             for (var i = 0; i < 8; i++)
-                L(5 + i * 40, System.FormattableString.Invariant(
-                    $"[progress] {i * 12.5:0.0}% · Backing up · {i * 1_551:N0} of ~12,408 files checked (~8.7 GB) · {i * 46} MB of new data uploaded, 2.1 MB/s · {8 - i} min left"));
+                L(5 + i * 60, System.FormattableString.Invariant(
+                    $"[progress] {i * 12.5:0.0}% · Backing up · {i * 1_551:N0} of ~12,408 files checked (~9.1 GB) · {i * 126} MB of new data uploaded, 2.1 MB/s · {8 - i} min left"));
             if (record.Status == BackupRunStatus.Warning)
             {
                 L(330, "[restic] 20:05:30.000Z\twarn\tbackup finished: exit code 3 (some source data could not be read) after 5m 30s");
                 L(330, @"[skip] Couldn't read C:\Users\sam\Music\iTunes Library.itl: access denied");
                 L(330, "[restic] {\"item\":\"C:\\\\Users\\\\sam\\\\Music\\\\iTunes Library.itl\",\"during\":\"archival\",\"message\":\"access denied\"}");
             }
-            L(340, $"[recap] Backup complete: {record.Summary} · snapshot 4bd48ee6");
-            L(341, "[backspace] 3 online-only files skipped: kept only in the cloud, not downloaded and not in this backup");
-            L(350, global::Backspace.Services.LogSection.Line(record.BackupName, "cleanup", dest));
-            L(360, "[cleanup] 1 old backup removed · 212 MB freed in the storage");
+            L(492, $"[recap] Backup complete: {record.Summary} · snapshot 4bd48ee6");
+            L(493, "[backspace] 3 online-only files skipped: kept only in the cloud, not downloaded and not in this backup");
+            L(500, global::Backspace.Services.LogSection.Line(record.BackupName, "cleanup", dest));
+            L(520, "[cleanup] 1 old backup removed · 212 MB freed in the storage");
             sb.AppendLine().AppendLine("--- cell outcome ---").AppendLine($"status        : {record.Status}").AppendLine("attempts      : 1")
               .AppendLine($"summary       : Backup result: STATUS_{record.Status.ToString().ToUpperInvariant()}.")
               .AppendLine($"ended (UTC)   : {record.EndedUtc:o}");
@@ -520,18 +524,18 @@ public class WebsiteScreenshotTests : IDisposable
             {
                 BackupName = "documents",
                 Status = BackupRunStatus.Success,
-                StartedUtc = now.AddHours(-2).AddMinutes(-7),
+                StartedUtc = now.AddHours(-2).AddMinutes(-22),
                 EndedUtc   = now.AddHours(-2),
-                Summary  = "12,408 files · 8.7 GB · 6m 53s",
+                Summary  = "284,510 files · 142.1 GB · 21m 09s",
                 Kind     = RunKind.Backup,
             });
             AppendSample(new RunRecord
             {
                 BackupName = "code-and-projects",
                 Status = BackupRunStatus.Success,
-                StartedUtc = now.AddHours(-19).AddMinutes(-22),
+                StartedUtc = now.AddHours(-19).AddMinutes(-9),
                 EndedUtc   = now.AddHours(-19),
-                Summary  = "284,510 files · 142.1 GB · 21m 09s",
+                Summary  = "12,408 files · 9.1 GB · 8m 12s",
                 Kind     = RunKind.Backup,
             });
             AppendSample(new RunRecord
