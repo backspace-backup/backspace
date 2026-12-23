@@ -96,7 +96,7 @@ public sealed class E64_BackupsAtOnceRealEngine : BackupE2EBase
             try { both = await runs.WaitAsync(TimeSpan.FromMinutes(8)); }
             catch (TimeoutException)
             {
-                // Once on GitHub's Mac (d10c0ab3, 12 December 2026): say where each stood.
+                // Once on GitHub's Mac (12 December 2026): say where each stood.
                 var gate = BackupOrchestrator.MutexNameForDestination(shared.Id, "default");
                 Assert.Fail("Not done in 8 min. Phases: " + string.Join(", ", phases.Select(p => $"{p.Key} {p.Value.Start:HH:mm:ss}-{p.Value.End:HH:mm:ss}"))
                     + ". Waited: " + string.Join(" / ", reasons) + ". Forgets: " + string.Join(",", forgets)
