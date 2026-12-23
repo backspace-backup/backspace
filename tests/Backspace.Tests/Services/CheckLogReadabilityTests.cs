@@ -206,12 +206,19 @@ public sealed class FilterRuleReadingTests
             .Concat(RecommendedFilters.WindowsSystemPatterns).Concat(RecommendedFilters.CachesAndJunkPatterns)
             // macOS and Linux recommend fewer: as many as the owner has, on each system.
             .Concat(Enumerable.Range(0, 257).Select(i => $"/home/*/work{i}/**/cache/*.tmp")));
-        var before = System.GC.GetTotalMemory(forceFullCollection: true);
-        var rules = FilterTranslator.CompileRules(recommended);
-        for (var i = 0; i < 2000; i++) FilterTranslator.Evaluate(rules, $"C:/Users/sam/AppData/Local/App{i}/Cache/data_{i}.bin");
-        var held = System.GC.GetTotalMemory(forceFullCollection: true) - before;
-        Assert.True(rules.Count > 50, $"{rules.Count} rules");
-        Assert.True(held < 1024 * 1024, $"{rules.Count} rules hold {held / 1024} KB");
-        System.GC.KeepAlive(rules);
+        // The figure is the whole process's, so what other tests left running
+        // meanwhile counts too (GitHub's Mac): the smallest of a few readings.
+        // Rules that hold memory hold it in every one.
+        var smallest = long.MaxValue;
+        for (var reading = 0; reading < 8 && smallest >= 1024 * 1024; reading++)
+        {
+            var before = System.GC.GetTotalMemory(forceFullCollection: true);
+            var rules = FilterTranslator.CompileRules(recommended);
+            for (var i = 0; i < 2000; i++) FilterTranslator.Evaluate(rules, $"C:/Users/sam/AppData/Local/App{i}/Cache/data_{i}.bin");
+            smallest = System.Math.Min(smallest, System.GC.GetTotalMemory(forceFullCollection: true) - before);
+            Assert.True(rules.Count > 50, $"{rules.Count} rules");
+            System.GC.KeepAlive(rules);
+        }
+        Assert.True(smallest < 1024 * 1024, $"The rules hold {smallest / 1024} KB");
     }
 }
