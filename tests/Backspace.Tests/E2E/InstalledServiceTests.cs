@@ -258,8 +258,9 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             }
             output.WriteLine("Stopped 40 times just after the task brought it back or it started again");
 
-            // Another program's stop sent while the service starts, which .NET
-            // drops: what Windows answers then, and Backspace still stops it.
+            // A stop sent while the service starts, which .NET drops and after
+            // which Windows takes no other: the service notices and stops.
+            var dropped = 0;
             for (var i = 0; i < 10; i++)
             {
                 Stop(system.ServiceName);
@@ -267,16 +268,20 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
                 controller.Start();
                 var clock = Stopwatch.StartNew();
                 var seen = new List<string>();
-                while (clock.Elapsed < TimeSpan.FromMilliseconds(1200))
+                var ended = false;
+                while (!ended && clock.Elapsed < TimeSpan.FromSeconds(20))
                 {
                     controller.Refresh();
                     var before = controller.Status;
                     var answer = Run("sc.exe", "stop " + system.ServiceName);
                     seen.Add($"{clock.ElapsedMilliseconds} ms {before}: " + (System.Text.RegularExpressions.Regex.Match(answer, @"FAILED (\d+)") is { Success: true } failed ? failed.Groups[1].Value : "taken"));
-                    if (before == System.ServiceProcess.ServiceControllerStatus.Stopped) break;
+                    ended = before == System.ServiceProcess.ServiceControllerStatus.Stopped;
                 }
                 output.WriteLine("Stop while starting: " + string.Join(", ", seen));
+                Assert.True(ended, "A stop sent while the service started was not carried out.");
+                if (seen.Any(s => s.Contains("StartPending: taken"))) dropped++;
             }
+            Assert.True(dropped > 0, "No stop arrived while the service was starting.");
 
             // At every moment of its start it stops, and without its limit.
             var stops = new List<string>();

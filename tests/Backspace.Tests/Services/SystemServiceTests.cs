@@ -119,6 +119,26 @@ public sealed class SystemServiceTests
         Assert.Null(Stop([running], 1062).Error);
     }
 
+    /// <summary>U434: what the service asks Windows once it has started.</summary>
+    [Fact]
+    public void A_stop_dropped_while_the_service_started_is_noticed()
+    {
+        const System.ServiceProcess.ServiceControllerStatus running = System.ServiceProcess.ServiceControllerStatus.Running,
+            stopping = System.ServiceProcess.ServiceControllerStatus.StopPending, starting = System.ServiceProcess.ServiceControllerStatus.StartPending;
+        static (bool Dropped, int Asked) Look(int answer, bool stopArrives, params System.ServiceProcess.ServiceControllerStatus[] states)
+        {
+            var next = 0; var asked = 0;
+            var dropped = SystemService.StopWasDropped(() => states[Math.Min(next++, states.Length - 1)], () => { asked++; return answer; }, _ => stopArrives);
+            return (dropped, asked);
+        }
+        Assert.Equal((true, 1), Look(1061, false, starting, starting, running));
+        Assert.Equal((false, 1), Look(0, false, starting, starting, running));
+        // Never asked while it starts; a stop that did arrive ends the wait.
+        Assert.Equal((false, 0), Look(1061, true, starting));
+        // Already stopping: that stop was not dropped.
+        Assert.Equal((false, 0), Look(1061, false, starting, stopping));
+    }
+
     [Fact]
     public void A_service_that_never_stops_ends_the_wait_and_a_refusal_ends_it_at_once()
     {

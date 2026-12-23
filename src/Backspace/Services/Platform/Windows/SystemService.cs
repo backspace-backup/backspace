@@ -300,6 +300,28 @@ internal static class SystemService
         }
     }
 
+    /// <summary>Asked by the service itself, once its start is over: was a stop
+    /// dropped meanwhile? .NET's service code ignores one that arrives while
+    /// the service starts, and Windows, still waiting for it, then answers 1061
+    /// to every later request, a plain question for the status included: the
+    /// service could no longer be stopped (proven on 23 December 2026).</summary>
+    internal static bool StopWasDropped(string serviceName, CancellationToken token)
+    {
+        using var manager = OpenSCManagerW(null, null, 0x0001); Check(manager);
+        using var service = OpenServiceW(manager, serviceName, 0x0084); Check(service); // query status, interrogate
+        return StopWasDropped(
+            () => QueryServiceStatus(service, out var status) ? (ServiceControllerStatus)status.State : throw Error(),
+            () => ControlService(service, 4, out _) ? 0 : Marshal.GetLastWin32Error(), token.WaitHandle.WaitOne);
+    }
+
+    /// <param name="wait">Waits; true when a stop did arrive.</param>
+    internal static bool StopWasDropped(Func<ServiceControllerStatus> status, Func<int> ask, Func<TimeSpan, bool> wait)
+    {
+        while (status() == ServiceControllerStatus.StartPending)
+            if (wait(TimeSpan.FromMilliseconds(20))) return false;
+        return status() == ServiceControllerStatus.Running && ask() == 1061;
+    }
+
     /// <summary>The waiting itself, with Windows' answers given (tests).</summary>
     /// <param name="stop">Asks it to stop; 0, or Windows' error.</param>
     internal static void StopAndWait(Func<ServiceControllerStatus> status, Func<int> stop, TimeSpan timeout, Action<TimeSpan> wait)

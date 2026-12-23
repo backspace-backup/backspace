@@ -148,6 +148,7 @@ internal sealed class SystemBackupService : ServiceBase
         Environment.CurrentDirectory = _binding.DataDirectory;
         AppLogger.Initialize(new LoggingSettings());
         var log = AppLogger.For<SystemBackupService>();
+        _ = Task.Run(() => HonorDroppedStop(log));
         // Started by Windows while the owner had quit Backspace (a sign-in or
         // sign-out trigger): stay stopped until that sign-in session ends, or
         // the next restart or Windows start.
@@ -164,6 +165,19 @@ internal sealed class SystemBackupService : ServiceBase
             return;
         }
         Serve(log, mode, reason);
+    }
+
+    /// <summary>A stop sent while the service was starting is carried out
+    /// once it has (<see cref="SystemService.StopWasDropped(string, CancellationToken)"/>, U434).</summary>
+    private void HonorDroppedStop(Serilog.ILogger log)
+    {
+        try
+        {
+            if (!SystemService.StopWasDropped(ServiceName, _stop.Token)) return;
+            log.Information("Told to stop while it was still starting: stopping now");
+            Stop();
+        }
+        catch (Win32Exception ex) { log.Warning(ex, "Could not tell whether a stop arrived while the service was starting"); }
     }
 
     /// <summary>How long a start while quit waits for the sign-in session that
