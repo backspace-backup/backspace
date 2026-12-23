@@ -242,16 +242,28 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             Assert.Equal(system, SystemService.ForCopy(root)); // there already: untouched
             output.WriteLine("Started without administrator rights too; a service that is there is left alone");
 
-            // Told to stop as it starts, it once never did (23 December 2026):
-            // at every moment of its start, it stops, and without its limit.
+            // Told to stop as the task had just brought it back, it twice never
+            // did (23 December 2026): that moment, again and again.
+            for (var i = 0; i < 20; i++)
+            {
+                await RemoveAsWindowsDoesAsync(system.ServiceName, deadline.Token);
+                Assert.True(SystemServiceKeeper.BringBack(root), "The task did not bring the service back.");
+                Stop(system.ServiceName);
+                SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
+                Stop(system.ServiceName);
+                SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
+            }
+            output.WriteLine("Stopped 40 times just after the task brought it back or it started again");
+
+            // At every moment of its start it stops, and without its limit.
             var stops = new List<string>();
             for (var i = 0; i < 40; i++)
             {
-                SystemService.StopAndWait(system.ServiceName, TimeSpan.FromMinutes(1));
+                Stop(system.ServiceName);
                 SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
                 await Task.Delay(i % 20 * 15, deadline.Token);
                 var clock = Stopwatch.StartNew();
-                SystemService.StopAndWait(system.ServiceName, TimeSpan.FromMinutes(1));
+                Stop(system.ServiceName);
                 stops.Add($"{i % 20 * 15} ms: {clock.Elapsed.TotalSeconds:F1} s");
             }
             output.WriteLine("Stopped after starting: " + string.Join(", ", stops));
@@ -261,6 +273,8 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             Assert.True(late.Length == 0, string.Join('\n', late));
             SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
         }
+        // The removal below may fail for the same reason and hide this.
+        catch (Exception ex) { output.WriteLine("Failed: " + ex); throw; }
         finally
         {
             // Settings > Administrator access off: the service is removed.
@@ -301,6 +315,34 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
         var text = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
         return System.Text.RegularExpressions.Regex.Matches(text, @"HarddiskVolumeShadowCopy\d+").Select(m => m.Value).Distinct().ToArray();
+    }
+
+    /// <summary>Stops the service; if it doesn't stop, says what its threads
+    /// are doing (dotnet-stack, which the workflow installs).</summary>
+    private void Stop(string name)
+    {
+        try { SystemService.StopAndWait(name, TimeSpan.FromSeconds(40)); }
+        catch (System.TimeoutException)
+        {
+            var state = Run("sc.exe", "queryex " + name);
+            output.WriteLine(state);
+            if (System.Text.RegularExpressions.Regex.Match(state, @"PID\s*:\s*(\d+)") is { Success: true } pid)
+                output.WriteLine(Run(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet", "tools", "dotnet-stack.exe"), "report -p " + pid.Groups[1].Value));
+            throw;
+        }
+    }
+
+    private static string Run(string program, string arguments)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+            var errors = process.StandardError.ReadToEndAsync();
+            var text = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            return text + errors.GetAwaiter().GetResult();
+        }
+        catch (System.ComponentModel.Win32Exception ex) { return program + ": " + ex.Message; }
     }
 
     private async Task RemoveAsWindowsDoesAsync(string name, CancellationToken token)

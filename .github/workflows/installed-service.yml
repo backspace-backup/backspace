@@ -45,6 +45,10 @@ jobs:
           New-Item -ItemType Directory -Force (Join-Path $copy 'Backspace.config') | Out-Null
           "BACKSPACE_INSTALLED_SERVICE_ROOT=$copy" | Add-Content $env:GITHUB_ENV
           "BACKSPACE_CONFIG_ROOT=$(Join-Path $copy 'Backspace.config')" | Add-Content $env:GITHUB_ENV
+      - name: Get the tool that says what a service that doesn't stop is doing
+        continue-on-error: true
+        shell: pwsh
+        run: dotnet tool install --global dotnet-stack
       - name: Install the service, run, follow and stop a backup in it, remove it
         shell: pwsh
         run: |
