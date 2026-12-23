@@ -40,6 +40,13 @@ public sealed class S105_SavingWithoutASaveButton : ScenarioBase
 
     private static async Task Steps(ScenarioContext ctx)
     {
+        // Settings are saved off the window's thread: a busy machine takes
+        // more than a tenth of a second (GitHub, 23 December 2026).
+        async Task Until(System.Func<bool> done)
+        {
+            for (var i = 0; i < 100 && !done(); i++) await ctx.Driver.PumpAsync(100);
+        }
+
         // ---- Settings ----
         using (var main = new MainWindowViewModel())
         {
@@ -55,7 +62,7 @@ public sealed class S105_SavingWithoutASaveButton : ScenarioBase
             scroller.Offset = new Avalonia.Vector(0, scroller.Extent.Height);
             var before = ServiceLocator.Config.Current.Limits.Total;
             main.Settings.BackupsInTotal = before == 3 ? 4 : 3;
-            await ctx.Driver.PumpAsync(100);
+            await Until(() => saved.IsVisible);
             Assert.Equal(main.Settings.BackupsInTotal, ServiceLocator.Config.Current.Limits.Total);
             Assert.True(saved.IsEffectivelyVisible);
             var inView = saved.TranslatePoint(new Avalonia.Point(0, saved.Bounds.Height), host)!.Value;
@@ -69,7 +76,7 @@ public sealed class S105_SavingWithoutASaveButton : ScenarioBase
             Assert.True(settings.FindControl<Border>("SettingsSaveFailed")!.IsEffectivelyVisible);
             ctx.Snapshot(host, "a save that failed", "A red notice along the bottom of Settings says the change wasn't saved and why; it stays until a save works.");
             main.Settings.BackupsInTotal = before;
-            await ctx.Driver.PumpAsync(100);
+            await Until(() => !settings.FindControl<Border>("SettingsSaveFailed")!.IsVisible);
             Assert.False(settings.FindControl<Border>("SettingsSaveFailed")!.IsVisible);
             // Closed as test cleanup, not as the user quitting: a real quit
             // keeps admission closed until the process exits, which made
