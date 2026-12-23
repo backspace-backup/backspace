@@ -363,8 +363,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         if (!OperatingSystem.IsWindows()) return; // an open file is read on macOS and Linux
         var held = Path.Combine(rig.Source, "held.txt");
         File.WriteAllText(held, "held");
-        rig.Backup.UseVss = false; // an administrator's snapshot of the disk could read it (GitHub's machine)
-        using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+        using (new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             rig.Forget();
             Assert.Equal(BackupRunStatus.Warning, (await rig.BackUpAsync()).Status);
@@ -508,6 +507,38 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
             Assert.Contains(rig.Log, l => l.StartsWith("[restic] {\"message_type\":\"error\"", StringComparison.Ordinal) && l.Contains("file00.bin"));
         }
         Assert.Equal((await SnapshotsAsync(rig)).Single().Id, MaintenanceRecords.RememberedSnapshot(rig.PlanId));
+    }
+
+    /// <summary>A file another program holds is in the backup with its whole
+    /// content, or the backup says it is missing: never neither. Which of the
+    /// two depends on how it is held and on this process's rights: GitHub's
+    /// machine, whose account is an administrator, reported nothing for a file
+    /// held only for reading, which a standard account can't read.</summary>
+    [Theory]
+    [InlineData(FileAccess.Read)]
+    [InlineData(FileAccess.ReadWrite)]
+    public async Task A_file_another_program_holds_is_saved_whole_or_said_to_be_missing(FileAccess access)
+    {
+        PlatformTest.WindowsOnly("a file another program holds open (Linux and macOS have no such sharing locks)");
+        await using var rig = new Rig("held-" + access);
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        var held = Path.Combine(rig.Source, "held.txt");
+        var content = Guid.NewGuid().ToString("N");
+        File.WriteAllText(held, content);
+        RunRecord run;
+        using (new FileStream(held, FileMode.Open, access, FileShare.None)) run = await rig.BackUpAsync();
+        Assert.Equal(2, (await SnapshotsAsync(rig)).Count);
+        var path = (await rig.ResticAsync("ls", "--json", "latest")).Output.Split('\n').Where(l => l.Contains("held.txt", StringComparison.Ordinal))
+            .Select(l => JsonDocument.Parse(l).RootElement.GetProperty("path").GetString()!).SingleOrDefault();
+        output.WriteLine($"held for {access}, administrator: {Environment.IsPrivilegedProcess}: {run.Status}, in the snapshot: {path ?? "no"}");
+        if (run.Status == BackupRunStatus.Success)
+            Assert.Equal(content, (await rig.ResticAsync("dump", "latest", path!)).Output.Trim());
+        else
+        {
+            Assert.Equal(BackupRunStatus.Warning, run.Status);
+            Assert.Contains($"couldn't be read: {held} (another program has it open)", run.Summary);
+            Assert.Null(path);
+        }
     }
 
     /// <summary>Exit code 12: a password that no longer opens the repository

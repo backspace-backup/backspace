@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -113,8 +114,10 @@ public sealed class E46_RestoreOptionsThroughUi : BackupE2EBase
         Assert.DoesNotContain("Failures", visibleText);
         Assert.DoesNotContain("RETRYING", visibleText);
         Assert.Equal(1, vm.FailedCount);
-        var saved = Assert.Single(ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id)
-            .Where(r => r.Kind == RunKind.Restore));
+        // The result is shown at once and its record is saved behind it.
+        List<RunRecord> Restores() => ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Where(r => r.Kind == RunKind.Restore).ToList();
+        await Until(() => Restores().Count > 0);
+        var saved = Assert.Single(Restores());
         Assert.Contains("1 not restored", saved.Summary);
         Assert.DoesNotContain("failed", saved.Summary, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("existing item(s) unchanged", File.ReadAllText(saved.LogPath));

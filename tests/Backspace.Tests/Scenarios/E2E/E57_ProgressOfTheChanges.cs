@@ -60,7 +60,11 @@ public sealed class E57_ProgressOfTheChanges : BackupE2EBase
         var block = new byte[4 << 20];
         new Random(56).NextBytes(block);
         await using (var file = File.Create(large))
-            for (var i = 0; i < 100; i++) { block[i] ^= 1; await file.WriteAsync(block); } // 400 MiB, little dedup
+            for (var i = 0; i < 100; i++) { new Random(560 + i).NextBytes(block); await file.WriteAsync(block); } // 400 MiB, each block new
+        // At 100 MB/s, so a fast machine too passes several progress steps on
+        // it (GitHub's Linux machine finished between two).
+        backup.BandwidthLimitKBps = 100_000;
+        ServiceLocator.Config.Update(cfg => cfg.Backups.Single(b => b.Id == backup.Id).BandwidthLimitKBps = 100_000);
         var interval = BackupLiveProgress.Interval;
         BackupLiveProgress.Interval = TimeSpan.FromMilliseconds(500);
         try
