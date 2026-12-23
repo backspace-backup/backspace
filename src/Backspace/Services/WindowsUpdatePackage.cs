@@ -607,7 +607,7 @@ internal static class WindowsUpdatePackage
                 // prior path inspection to authorize deleting a replacement.
                 ValidateLocation(new Plan { Root = root, Work = work, ServiceUpdate = serviceUpdate });
                 foreach (var item in Directory.EnumerateFileSystemEntries(work, "*", SearchOption.AllDirectories)) RejectReparse(item);
-                Directory.Delete(work, true);
+                OwnFolder.Delete(work);
                 return;
             }
             catch (IOException ex) when (attempt < 5 && (ex.HResult & 0xffff) is 32 or 33)

@@ -354,6 +354,11 @@ public static class EngineErrorClassifier
         return "Destination unreachable";
     }
 
+    /// <summary>An S3 server without https (MinIO on a home network, say),
+    /// reached over https because its address was typed without http:// (U438).</summary>
+    internal static bool NeedsPlainHttp(string? errorText) => errorText is not null && Contains(errorText, "server gave HTTP response to HTTPS client");
+    internal const string NoHttps = "This server doesn't offer https, the encrypted connection. If it is on your own network, type http:// before its address in this destination's settings. Details: ";
+
     /// <summary>The short reason for a system error code that means the
     /// destination can't be reached, or null for any other code.</summary>
     private static string? ReasonFromSystemError(int code)

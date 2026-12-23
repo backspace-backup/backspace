@@ -93,19 +93,18 @@ public static class ResticUriResolver
 
     private static ResticEnvironment ResolveS3(Destination d, SecretsStore secrets)
     {
-        var endpoint = (d.S3Endpoint ?? "").Trim();
+        var endpoint = d.S3Address;
         var bucket = (d.S3Bucket ?? "").Trim();
         var subpath = NormalizeSubpath(d.PathOrSubpath);
         if (string.IsNullOrEmpty(endpoint) || string.IsNullOrEmpty(bucket))
             throw new InvalidOperationException("S3 destination is missing endpoint or bucket.");
 
-        // Restic's S3 backend accepts either http(s):// or a bare host;
-        // a bare host implies https. We emit the bare-host form so
-        // restic's defaults pick up TLS verification.
-        var host = StripScheme(endpoint);
+        // Restic's S3 backend accepts either http(s):// or a bare host; a bare
+        // host implies https and its certificate checks. http:// is there only
+        // when the person chose it (U438).
         var uri = string.IsNullOrEmpty(subpath)
-            ? $"s3:{host}/{bucket}"
-            : $"s3:{host}/{bucket}/{subpath}";
+            ? $"s3:{endpoint}/{bucket}"
+            : $"s3:{endpoint}/{bucket}/{subpath}";
 
         var env = new List<string>(capacity: 3);
         if (!string.IsNullOrEmpty(d.S3AccessKeyRef))
@@ -167,15 +166,6 @@ public static class ResticUriResolver
     {
         if (string.IsNullOrWhiteSpace(raw)) return "";
         return raw.Replace('\\', '/').Trim('/');
-    }
-
-    private static string StripScheme(string endpoint)
-    {
-        if (endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            return endpoint.Substring("https://".Length);
-        if (endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
-            return endpoint.Substring("http://".Length);
-        return endpoint;
     }
 }
 

@@ -283,7 +283,7 @@ public sealed class LogStore
         if (emptied && Directory.EnumerateFiles(directory).All(f => Path.GetFileName(f).StartsWith("history.json", StringComparison.OrdinalIgnoreCase)
                 || Path.GetFileName(f).StartsWith("timeline.json", StringComparison.OrdinalIgnoreCase))
             && !Directory.EnumerateDirectories(directory).Any())
-            FileAccessRetry.Run(() => { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }, directory, directoryCleanup: true);
+            FileAccessRetry.Run(() => { if (Directory.Exists(directory)) OwnFolder.Delete(directory, recursive: true); }, directory, directoryCleanup: true);
     }
 
     /// <summary>A run's logs as they are after the move: those in the old
@@ -761,7 +761,7 @@ public sealed class LogStore
                     var others = Directory.EnumerateFileSystemEntries(directory)
                         .Where(e => !Path.GetFileName(e).StartsWith("history.json", StringComparison.OrdinalIgnoreCase)
                                  && !Path.GetFileName(e).StartsWith("timeline.json", StringComparison.OrdinalIgnoreCase));
-                    if (!others.Any()) FileAccessRetry.Run(() => { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }, directory, directoryCleanup: true);
+                    if (!others.Any()) FileAccessRetry.Run(() => { if (Directory.Exists(directory)) OwnFolder.Delete(directory, recursive: true); }, directory, directoryCleanup: true);
                 }
                 catch (Exception ex) { AppLogger.For<LogStore>().Warning(ex, "A removed backup's history in {Directory} was kept", directory); }
             }

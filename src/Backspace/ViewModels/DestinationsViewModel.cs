@@ -254,14 +254,13 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             .ToList();
 
         // Refuse to wipe if a SIBLING destination points at the same
-        // remote storage (same URL). Wiping one would silently destroy
+        // remote storage. Wiping one would silently destroy
         // the other's data even though no backup currently references
         // either. Rare but a real footgun for users who duplicate
         // destinations.
-        var thisUrl = dest.BuildStorageUrl();
         var sharedWith = ServiceLocator.Config.Current.Destinations
             .Where(d => d.Id != dest.Id
-                        && string.Equals(d.BuildStorageUrl(), thisUrl, System.StringComparison.OrdinalIgnoreCase))
+                        && d.SamePlaceAs(dest))
             .Select(d => d.Name)
             .ToList();
         if (sharedWith.Count > 0)

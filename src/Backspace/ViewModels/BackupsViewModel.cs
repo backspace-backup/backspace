@@ -256,7 +256,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         var wanted = ServiceLocator.Config.Current.Backups.Any(b => b.UseVss);
         NeedsAdministratorAccess = !AdministratorAccess.IsBusy
             && AdministratorAccess.HasAction && AdministratorAccess.StatusClass == "warn"
-            && (wanted || !AdministratorAccess.CanOffer);
+            && (wanted || !AdministratorAccess.CanOffer || AdministratorAccess.Lost);
     }
 
     private void OnAdministratorAccessChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

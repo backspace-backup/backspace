@@ -40,7 +40,7 @@ internal static class LocalFilesRemoval
         catch (ArgumentException) { /* Already gone. */ }
         for (var attempt = 0; attempt < 20 && Directory.Exists(folder); attempt++)
         {
-            try { Directory.Delete(folder, recursive: true); }
+            try { OwnFolder.Delete(folder, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(1000); }
         }
         return Directory.Exists(folder) ? 4 : 0;

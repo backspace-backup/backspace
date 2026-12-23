@@ -45,7 +45,7 @@ internal static class ItemPlacement
     internal static void Remove(string staging)
     {
         if (!Path.GetFileName(staging).StartsWith(Prefix, StringComparison.Ordinal) || !Directory.Exists(staging)) return;
-        try { Directory.Delete(staging, recursive: true); }
+        try { OwnFolder.Delete(staging, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppLogger.For(nameof(ItemPlacement)).Warning(ex, "Could not remove the restore folder {Staging}", staging);

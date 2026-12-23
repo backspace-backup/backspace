@@ -254,7 +254,7 @@ internal static class EngineInstallation
         foreach (var set in System.IO.Directory.EnumerateDirectories(Root))
         {
             if (string.Equals(Path.GetFullPath(set), Path.GetFullPath(keep), StringComparison.OrdinalIgnoreCase)) continue;
-            try { System.IO.Directory.Delete(set, recursive: true); }
+            try { OwnFolder.Delete(set, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { AppLogger.For(nameof(EngineInstallation)).Debug(ex, "Keeping engine set {Set}", set); }
         }

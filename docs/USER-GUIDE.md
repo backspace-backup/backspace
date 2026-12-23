@@ -41,6 +41,13 @@ Backspace backs up to a local folder, an external drive, a network share,
 Dropbox, OneDrive Personal, Google Drive, or S3-compatible storage (Amazon S3,
 Wasabi, Cloudflare R2, MinIO, Backblaze B2 through its S3 interface).
 
+S3 storage is reached over https. For a server on your own network that has
+no https (MinIO on a NAS, say), type `http://` before its address: Backspace
+then warns that this connection isn't encrypted. Others on the network can see
+and disturb it; they can't read your files when the destination has a storage
+password. An address saved with `http://` before 1.26.0 keeps using https, as
+it always did, until you save it again.
+
 External drives are matched by volume name (the drive's name in Explorer),
 whatever letter Windows gives them. Picking a folder on the drive fills in its
 name. Add a drive letter as well only to require both. A drive without a name
@@ -1883,7 +1890,8 @@ Backspace --add-backup <file.json>      # a backup, and what runs it on schedule
   the id. Passwords and keys never go in the file or on the command line:
   pipe them in as one JSON object, such as
   `{"storagePassword": "…"}`, `{"networkPassword": "…"}`, or
-  `{"s3AccessKey": "…", "s3SecretKey": "…"}`. Without a storage password,
+  `{"s3AccessKey": "…", "s3SecretKey": "…"}`. An `s3Endpoint` starting with
+  `http://` also needs `"s3PlainHttp": true` in the file. Without a storage password,
   Backspace makes one and prints it once, as the window does. Close standard
   input once the passwords are sent; with nothing to send, give it nothing
   (`< /dev/null`, or `< NUL` on Windows). On a computer where Backspace has

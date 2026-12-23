@@ -477,6 +477,10 @@ internal static class AgentCommands
             case DestinationKind.S3Compatible:
                 if (string.IsNullOrWhiteSpace(d.S3Endpoint) || string.IsNullOrWhiteSpace(d.S3Bucket))
                     throw new Refused(Exit.Rejected, "s3Endpoint and s3Bucket are required.");
+                // http sends everything unencrypted: only when asked for by name (U438).
+                if (Destination.IsPlainHttp(d.S3Endpoint) && !d.S3PlainHttp)
+                    throw new Refused(Exit.Rejected, "s3Endpoint starts with http://, which isn't encrypted. Use https, or add \"s3PlainHttp\": true for a server on your own network.");
+                d.S3PlainHttp = Destination.IsPlainHttp(d.S3Endpoint);
                 if (!secrets.ContainsKey("s3AccessKey") || !secrets.ContainsKey("s3SecretKey"))
                     throw new Refused(Exit.Rejected, "An S3 destination needs s3AccessKey and s3SecretKey on standard input.");
                 break;

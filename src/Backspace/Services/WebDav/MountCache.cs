@@ -72,7 +72,7 @@ internal sealed class MountCache : IDisposable
     {
         try
         {
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            if (Directory.Exists(folder)) OwnFolder.Delete(folder, recursive: true);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return !Directory.Exists(folder); }

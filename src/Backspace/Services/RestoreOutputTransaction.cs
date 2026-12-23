@@ -145,7 +145,7 @@ internal sealed class RestoreOutputTransaction
                 + string.Join(", ", _roots.Values) + ". " + string.Join(" ", errors));
         CleanupRoots();
         foreach (var dir in _createdDirectories.AsEnumerable().Reverse())
-            try { if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch { }
+            try { if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) OwnFolder.Delete(dir, recursive: false); } catch { }
         _finished = true;
     }
 

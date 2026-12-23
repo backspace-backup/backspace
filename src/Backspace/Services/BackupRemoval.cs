@@ -225,7 +225,7 @@ public sealed class BackupRemoval
             if (_config.Current.Backups.Any(b => AppPaths.Sanitize(b.Name) == AppPaths.Sanitize(backup.Name))) return;
             var dir = AppPaths.RepoDirForBackup(backup.Name);
             if (Directory.Exists(dir) && !new DirectoryInfo(dir).Attributes.HasFlag(FileAttributes.ReparsePoint))
-                Directory.Delete(dir, recursive: true);
+                OwnFolder.Delete(dir, recursive: true);
         }
         catch (Exception ex) { _log.Information(ex, "The working folder for {Backup} was kept", backup.Name); }
     }

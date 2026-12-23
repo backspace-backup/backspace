@@ -61,7 +61,7 @@ public sealed class DropboxAuthProbe
         {
             foreach (var stale in Directory.EnumerateDirectories(Path.GetTempPath(), "backspace-dbx-probe-*"))
                 if (Directory.GetCreationTimeUtc(stale) < DateTime.UtcNow.AddHours(-1))
-                    try { Directory.Delete(stale, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                    try { OwnFolder.Delete(stale, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         var probeDir = Path.Combine(Path.GetTempPath(), $"backspace-dbx-probe-{Guid.NewGuid():N}");
@@ -108,7 +108,7 @@ public sealed class DropboxAuthProbe
         }
         finally
         {
-            try { Directory.Delete(probeDir, recursive: true); }
+            try { OwnFolder.Delete(probeDir, recursive: true); }
             catch (Exception ex) { _log.Warning(ex, "Couldn't clean Dropbox probe dir {Path}", probeDir); }
         }
     }

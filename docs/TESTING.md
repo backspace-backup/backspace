@@ -682,6 +682,13 @@ keep a restore whose every byte came down. These checks
 do not establish live cloud behavior, a multi-day run or an OS refusing to kill
 a process.
 
+`E89_S3OverHttp` (every system) runs the bundled rclone as an S3 server that only
+speaks http: an address typed without `http://` fails at once with what to do
+(restic alone would try for 15 minutes), `http://` shows the warning, and a
+backup, its settings copy and a restore then go over it. An address saved with
+`http://` by an earlier version keeps https, and the command line needs
+`s3PlainHttp`. MinIO itself and a server across a real network are not tried.
+
 `E43_CloudSourceChangeDetection` is an architecture experiment, not a shipped
 cloud feature. It uses real WinFSP and restic with simulated remote
 files. Four separately mounted rounds establish initial reads, complete
@@ -929,7 +936,7 @@ older scenario comments that describe broader coverage.
 | Grace controls available before and during skips | `S28_GraceBlockVisibility` | ✅ |
 | Reset grace period (Easy + Advanced) | `S28_GraceBlockVisibility` (Easy Save/reopen and Advanced reset) | ✅ |
 | Remove backup | `S41_DestinationAndBackupCrud`; `BackupRemovalTests` (stored copies erased, sibling kept, unplugged drive finished later, removed destination dropped); `S10` (confirmation wording) | ✅ |
-| Administrator access in the creation flow | `S71_AdministratorAccessOffer` (ticked choice before saving, prompt only after save, no prompt when unticked or editing, sidebar warning badge and its flyout fix, no badge once on or without VSS, Settings section collapsed when on and open when off); real UAC and service needs the VM check | 🟡 |
+| Administrator access in the creation flow | `S71_AdministratorAccessOffer` (ticked choice before saving, prompt only after save, no prompt when unticked or editing, sidebar warning badge and its flyout fix, no badge once on or without VSS, Settings section collapsed when on and open when off, the service lost to a Windows upgrade); real UAC and service needs the VM check | 🟡 |
 | Applying later changes without a prompt | `ApproveChangesInFlowTests`: with access on, a saved change is applied once and never prompts; nothing happens when access is ready, off, unfinished or being removed; a running backup delays it without an alarm; a failure shows its reason; a setup from an earlier version asks once. `S67_AutomaticBackupSetup` shows the folded section while applying and the reason with Try again on failure. The real task was checked in the VM (U043) | ✅ |
 | Picking a destination in Add a backup | `OnboardingDestinationPickTests`: clicks the real list and Continue; a picked destination is accepted, nothing picked still shows the error; no "first backup" wording once backups exist or when editing (U042) | ✅ |
 | Notice pills jump to their backup | `S73_NoticePillJump` (a card below the fold is realised, scrolled into view and outlined, then the outline clears; its skipped band is tinted) | ✅ |
@@ -1045,6 +1052,9 @@ older scenario comments that describe broader coverage.
 | The computer shuts down or you sign out while Backspace is open (U438) | `SessionEndTests`: the work in the window is recorded as interrupted within the time the system gives, and whether the system ends the session is read from Avalonia. A real shutdown of each system, with nothing asked, remains untested | 🟡 |
 | A window that disappears is explained (U433) | `WindowExitWatchTests` follows real processes: a normal end says nothing, an abrupt one is reported once with its exit code | ✅ |
 | A second Windows account opens the same copy (U434) | `SystemServiceTests`: the service set up from the first account is found and named, no approval is asked and the copy is recognized through a junction. Signing in to a real second account remains untested | 🟡 |
+| The background service disappears from the system (U434: a Windows upgrade kept the program and dropped its service) | `BackgroundServiceRecordTests`: the note of an approved service, told apart from one turned off or never set up, with the upgrade's date when Windows records it; `S71_AdministratorAccessOffer`: the badge "Backspace needs your approval again" and its reason. A real Windows upgrade is not run; the record of one (19 December 2026) was read on the computer concerned | 🟡 |
+| Backspace's own folders marked read-only (U434) | `OwnFolderTests` (deletes them, never follows a link, leaves a real refusal as it is), `WindowsUpdateTests` (update folders) | ✅ |
+| The service comes back while an update waits for it to stop (U434) | `SystemServiceTests` and `WindowsUpdateTests`: stopped again until it stays stopped, and the update goes on alone | ✅ |
 | A destination without a password edited after its first backup (U438) | `ExistingRepositoryEditorTests` with real restic: the edit saves without a password; adding one, or leaving it out for a repository that has one, is still refused | ✅ |
 | Email on Failure | `CloudNotificationRepairTests` fake HTTP proves bounded retries and visible errors; actual inbox delivery remains | 🟡 |
 | Sound alert on Failure | `S48` returns without a desktop sound assertion; audible output remains | 🟡 |

@@ -100,7 +100,7 @@ public static class WinFspNativeLoader
         var old = Path.Combine(configRoot, "winfsp");
         foreach (var file in new[] { "winfsp-msil.dll", "winfsp.msi" })
             try { File.Delete(Path.Combine(old, file)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        try { if (Directory.Exists(old) && !Directory.EnumerateFileSystemEntries(old).Any()) Directory.Delete(old); }
+        try { if (Directory.Exists(old) && !Directory.EnumerateFileSystemEntries(old).Any()) OwnFolder.Delete(old, recursive: false); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         if (!Directory.Exists(machineFolder)) return;
         foreach (var folder in Directory.EnumerateDirectories(machineFolder))
@@ -111,7 +111,7 @@ public static class WinFspNativeLoader
             {
                 if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) continue;
                 foreach (var file in new[] { "winfsp-msil.dll", "winfsp.msi" }) File.Delete(Path.Combine(folder, file));
-                if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+                if (!Directory.EnumerateFileSystemEntries(folder).Any()) OwnFolder.Delete(folder, recursive: false);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }

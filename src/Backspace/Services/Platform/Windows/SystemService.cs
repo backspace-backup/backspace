@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
@@ -233,7 +234,11 @@ internal static class SystemService
     }
 
     /// <summary>The owner may stop the service without a prompt (Quit, an
-    /// update, a move). It finishes or cancels its current run first.</summary>
+    /// update, a move). It finishes or cancels its current run first. Started
+    /// again before this saw it stopped, it is stopped again (U434): Windows
+    /// starts it on any sign-in event (<see cref="SystemServiceTriggers"/>), and on
+    /// 19 December 2026 that was 0.6 seconds after an update had stopped it. The
+    /// update then waited 90 seconds for a stop that had already happened.</summary>
     internal static void StopAndWait(string serviceName, TimeSpan timeout)
     {
         // Only the stop and status rights the owner has: ServiceController.Stop
@@ -245,15 +250,35 @@ internal static class SystemService
             using var service = OpenServiceW(manager, serviceName, 0x0024);
             if (service.IsInvalid && Marshal.GetLastWin32Error() == 1060) return;
             Check(service);
-            if (!ControlService(service, 1, out var status))
-            {
-                var error = Marshal.GetLastWin32Error();
-                // Already stopped (1062) or stopping (1061): wait below.
-                if (error is not (1062 or 1061)) throw new Win32Exception(error);
-            }
+            StopAndWait(
+                () => QueryServiceStatus(service, out var status) ? (ServiceControllerStatus)status.State : throw Error(),
+                () => ControlService(service, 1, out _) ? 0 : Marshal.GetLastWin32Error(),
+                timeout, Thread.Sleep);
         }
-        using var controller = new ServiceController(serviceName);
-        controller.WaitForStatus(ServiceControllerStatus.Stopped, timeout);
+    }
+
+    /// <summary>The waiting itself, with Windows' answers given (tests).</summary>
+    /// <param name="stop">Asks it to stop; 0, or Windows' error.</param>
+    internal static void StopAndWait(Func<ServiceControllerStatus> status, Func<int> stop, TimeSpan timeout, Action<TimeSpan> wait)
+    {
+        var waited = TimeSpan.Zero;
+        var pause = TimeSpan.FromMilliseconds(100);
+        while (true)
+        {
+            var now = status();
+            if (now == ServiceControllerStatus.Stopped) return;
+            // Stopping: it only needs time. Anything else, asked once more.
+            if (now != ServiceControllerStatus.StopPending)
+            {
+                var error = stop();
+                if (error == 1062) return; // stopped meanwhile
+                // Starting or stopping, it takes no orders yet (1061): again in a moment.
+                if (error is not (0 or 1061)) throw new Win32Exception(error);
+            }
+            if (waited >= timeout) throw new System.TimeoutException("Backspace's background service did not stop in time.");
+            wait(pause);
+            waited += pause;
+        }
     }
 
     private const uint AllServiceAccess = 0xF01FF, NoChange = 0xffffffff;
@@ -352,5 +377,6 @@ internal static class SystemService
     [DllImport("advapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool DeleteService(ServiceHandle service);
     [StructLayout(LayoutKind.Sequential)] private struct ServiceStatus { public uint Type, State, Accepted, ExitCode, SpecificExitCode, CheckPoint, WaitHint; }
     [DllImport("advapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ControlService(ServiceHandle service, uint control, out ServiceStatus status);
+    [DllImport("advapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool QueryServiceStatus(ServiceHandle service, out ServiceStatus status);
     [DllImport("advapi32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool CloseServiceHandle(IntPtr service);
 }

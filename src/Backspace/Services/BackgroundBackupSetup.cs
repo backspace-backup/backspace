@@ -4,7 +4,9 @@ using System.Threading.Tasks;
 namespace Backspace.Services;
 
 internal enum BackgroundBackupState { Off, SetupPending, ChangesPending, Ready, Unavailable }
-internal sealed record BackgroundBackupStatus(BackgroundBackupState State, string Detail, bool CanRemove = false);
+/// <param name="Lost">Off, although it was set up on this computer and Backspace
+/// never removed it: a system upgrade did (U434, <see cref="BackgroundServiceRecord"/>).</param>
+internal sealed record BackgroundBackupStatus(BackgroundBackupState State, string Detail, bool CanRemove = false, bool Lost = false);
 /// <summary>Saved settings differ from what the background service runs.
 /// Backspace applies them right after saving (U043), so callers need not
 /// raise their own warning.</summary>

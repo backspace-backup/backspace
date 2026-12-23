@@ -54,6 +54,40 @@ public sealed class Destination
     public string? S3Bucket { get; set; }
     public string? S3AccessKeyRef { get; set; } // ref into secrets file
     public string? S3SecretKeyRef { get; set; } // ref into secrets file
+    /// <summary>The person typed http:// and was told what that means (U438).
+    /// Without it an address saved with http:// connects over https, as every
+    /// version up to 1.25 did whatever was typed: nobody's connection loses its
+    /// encryption by updating.</summary>
+    public bool S3PlainHttp { get; set; }
+
+    internal const string Http = "http://", Https = "https://";
+    internal static bool IsPlainHttp(string? address) => address?.TrimStart().StartsWith(Http, StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>Where this S3 storage is reached: the server's name, with
+    /// http:// in front only when the connection isn't encrypted.</summary>
+    [JsonIgnore] public string S3Address
+    {
+        get
+        {
+            var server = (S3Endpoint ?? "").Trim();
+            if (IsPlainHttp(server)) server = server[Http.Length..];
+            else if (server.StartsWith(Https, StringComparison.OrdinalIgnoreCase)) server = server[Https.Length..];
+            server = server.TrimEnd('/');
+            return S3PlainHttp && server.Length > 0 ? Http + server : server;
+        }
+    }
+
+    /// <summary>Whether both keep their backups in the same place, so that
+    /// erasing one would erase the other's.</summary>
+    internal bool SamePlaceAs(Destination other)
+    {
+        if (Kind != DestinationKind.S3Compatible || other.Kind != Kind)
+            return string.Equals(BuildStorageUrl(), other.BuildStorageUrl(), StringComparison.OrdinalIgnoreCase);
+        // The region and http or https are how it is reached, not where it is.
+        static string Place(Destination d) => (IsPlainHttp(d.S3Address) ? d.S3Address[Http.Length..] : d.S3Address)
+            + "/" + (d.S3Bucket ?? "").Trim().Trim('/') + "/" + d.PathOrSubpath.Replace('\\', '/').Trim().Trim('/');
+        return string.Equals(Place(this), Place(other), StringComparison.OrdinalIgnoreCase);
+    }
 
     // ---- cloud OAuth state (dropbox/onedrive/gdrive) ----
 
@@ -131,7 +165,7 @@ public sealed class Destination
             DestinationKind.OneDrivePersonal => $"one://{PathOrSubpath.TrimStart('/')}",
             DestinationKind.OneDriveBusiness => $"odb://{PathOrSubpath.TrimStart('/')}",
             DestinationKind.GoogleDrive      => $"gcd://{PathOrSubpath.TrimStart('/')}",
-            DestinationKind.S3Compatible     => $"s3://{S3Region}@{S3Endpoint}/{S3Bucket}/{PathOrSubpath.TrimStart('/')}",
+            DestinationKind.S3Compatible     => $"s3://{S3Region}@{S3Address}/{S3Bucket}/{PathOrSubpath.TrimStart('/')}",
             _ => throw new InvalidOperationException($"Unknown DestinationKind: {Kind}")
         };
     }

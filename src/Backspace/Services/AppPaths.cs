@@ -202,7 +202,7 @@ public static class AppPaths
         Directory.CreateDirectory(LogsRoot);
         // An early version's working folders, one per backup name: no longer
         // made (U423), and removed when nothing is left in it.
-        try { if (Directory.Exists(ReposRoot) && !Directory.EnumerateFileSystemEntries(ReposRoot).Any()) Directory.Delete(ReposRoot); }
+        try { if (Directory.Exists(ReposRoot) && !Directory.EnumerateFileSystemEntries(ReposRoot).Any()) OwnFolder.Delete(ReposRoot, recursive: false); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         Directory.CreateDirectory(AppLogsDir);
         Directory.CreateDirectory(EngineLogsRoot);

@@ -148,12 +148,12 @@ internal static class InstallationHandover
             if (Directory.Exists(target))
             {
                 if (HasSettings(here)) throw new IOException("This folder already has its own Backspace settings. Nothing was moved.");
-                Directory.Delete(target, recursive: true);
+                OwnFolder.Delete(target, recursive: true);
             }
             MoveDirectory(ServicePortableLayout.Config(from), target);
             foreach (var name in new[] { "Backspace.exe", "restic.exe", "rclone.exe" })
                 try { File.Delete(Path.Combine(from, name)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            try { if (!Directory.EnumerateFileSystemEntries(from).Any()) Directory.Delete(from); } catch (IOException) { }
+            try { if (!Directory.EnumerateFileSystemEntries(from).Any()) OwnFolder.Delete(from, recursive: false); } catch (IOException) { }
             var signIn = SignInStart.Create();
             if (signIn.RegisteredExecutable() is { } registered && SystemService.SamePath(Path.GetDirectoryName(registered)!, from))
                 signIn.Register(Path.Combine(here, "Backspace.exe"));

@@ -57,6 +57,37 @@ public class ResticUriResolverTests
         Assert.Contains("AWS_DEFAULT_REGION=us-east-1", r.Env);
     }
 
+    /// <summary>http:// is used only when the person chose it knowingly
+    /// (U438). Saved before 1.26 it stays https, as it always was: updating
+    /// must not take the encryption off a connection.</summary>
+    [Theory]
+    [InlineData("nas:9000", false, "s3:nas:9000/b")]
+    [InlineData("https://nas:9000/", false, "s3:nas:9000/b")]
+    [InlineData("http://nas:9000", false, "s3:nas:9000/b")]
+    [InlineData("HTTP://nas:9000/", true, "s3:http://nas:9000/b")]
+    [InlineData("https://nas:9000", true, "s3:http://nas:9000/b")]
+    public void S3_over_http_only_when_chosen(string typed, bool chosen, string uri)
+    {
+        var d = new Destination { Kind = DestinationKind.S3Compatible, S3Endpoint = typed, S3Bucket = "b", S3PlainHttp = chosen };
+        Assert.Equal(uri, ResticUriResolver.Resolve(d, new SecretsStore(), "/tmp/rclone.conf").Uri);
+        // The settings copy goes the same way.
+        var copy = SettingsRecoveryStorage.For(d, new SecretsStore(), null).Environment!["RCLONE_S3_ENDPOINT"];
+        Assert.Equal((chosen ? "http://" : "https://") + "nas:9000", copy);
+    }
+
+    [Fact]
+    public void Two_S3_destinations_in_one_place_are_told_whatever_way_they_are_reached()
+    {
+        Destination At(string server, string bucket, string path, string? region = null, bool http = false) => new()
+            { Kind = DestinationKind.S3Compatible, S3Endpoint = server, S3Bucket = bucket, PathOrSubpath = path, S3Region = region, S3PlainHttp = http };
+        var one = At("nas:9000", "b", "backups");
+        Assert.True(one.SamePlaceAs(At("http://nas:9000/", "b", "/backups/", "us-east-1", http: true)));
+        Assert.True(one.SamePlaceAs(At("https://NAS:9000", "b", "backups")));
+        Assert.False(one.SamePlaceAs(At("nas:9000", "b", "other")));
+        Assert.False(one.SamePlaceAs(At("nas:9001", "b", "backups")));
+        Assert.False(one.SamePlaceAs(new Destination { Kind = DestinationKind.LocalFolder, PathOrSubpath = "backups" }));
+    }
+
     [Fact]
     public void S3_EmptyEndpointOrBucket_Throws()
     {

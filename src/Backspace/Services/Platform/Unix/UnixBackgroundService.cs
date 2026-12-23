@@ -328,7 +328,10 @@ internal sealed class UnixBackgroundBackupSetup(string executable) : IBackground
     public Task<BackgroundBackupStatus> InspectAsync() => Task.Run(() =>
     {
         var text = UnixBackgroundService.Definition(executable, Mac);
-        if (text is null) return new BackgroundBackupStatus(BackgroundBackupState.Off, OffDetail);
+        if (text is null)
+            return BackgroundServiceRecord.WhyLost() is { } why
+                ? new BackgroundBackupStatus(BackgroundBackupState.Off, why + "\n" + OffDetail, Lost: true)
+                : new BackgroundBackupStatus(BackgroundBackupState.Off, OffDetail);
         if (!UnixBackgroundService.RunsThis(text, executable, Mac))
             return new BackgroundBackupStatus(BackgroundBackupState.SetupPending,
                 "The background service runs Backspace from another folder. Finish setup to run this copy.", CanRemove: true);
@@ -343,6 +346,7 @@ internal sealed class UnixBackgroundBackupSetup(string executable) : IBackground
         if (!UnixBackgroundService.HelperRunning(executable))
             return new BackgroundBackupStatus(BackgroundBackupState.SetupPending,
                 "The snapshot helper is set up but isn't running. Finish setup to start it.", CanRemove: true);
+        BackgroundServiceRecord.Seen();
         return new BackgroundBackupStatus(BackgroundBackupState.Ready, ReadyDetail, CanRemove: true);
     });
 
@@ -353,5 +357,9 @@ internal sealed class UnixBackgroundBackupSetup(string executable) : IBackground
     /// to apply.</summary>
     public Task<QuietApplyOutcome> ApplyChangesQuietlyAsync() => Task.FromResult(new QuietApplyOutcome(QuietApplyResult.Applied));
 
-    public Task RemoveAsync() => UnixBackgroundService.RunElevatedAsync(UnixBackgroundService.RemoveScript(executable, Mac), Mac);
+    public async Task RemoveAsync()
+    {
+        await UnixBackgroundService.RunElevatedAsync(UnixBackgroundService.RemoveScript(executable, Mac), Mac).ConfigureAwait(false);
+        BackgroundServiceRecord.Forget();
+    }
 }

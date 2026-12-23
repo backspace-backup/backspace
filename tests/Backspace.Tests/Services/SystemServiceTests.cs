@@ -42,6 +42,48 @@ public sealed class SystemServiceTests
         Assert.Throws<System.Security.SecurityException>(() => SystemService.Command(@"C:\Tools\other.exe", name));
     }
 
+    private static (int Stops, TimeSpan Waited, Exception? Error) Stop(IEnumerable<System.ServiceProcess.ServiceControllerStatus> states, params int[] answers)
+    {
+        var state = states.GetEnumerator(); var stops = 0; var waited = TimeSpan.Zero;
+        System.ServiceProcess.ServiceControllerStatus last = default;
+        var error = Record.Exception(() => SystemService.StopAndWait(
+            () => { if (state.MoveNext()) last = state.Current; return last; },
+            () => stops < answers.Length ? answers[stops++] : answers.Length == 0 && stops++ >= 0 ? 0 : answers[^1],
+            TimeSpan.FromSeconds(90), t => waited += t));
+        return (stops, waited, error);
+    }
+
+    /// <summary>U434: on 19 December 2026 Windows started the service again
+    /// 0.6 seconds after an update had stopped it, and the update waited 90
+    /// seconds for a stop that had already happened.</summary>
+    [Fact]
+    public void A_service_started_again_while_it_stops_is_stopped_again()
+    {
+        const System.ServiceProcess.ServiceControllerStatus running = System.ServiceProcess.ServiceControllerStatus.Running,
+            stopping = System.ServiceProcess.ServiceControllerStatus.StopPending, starting = System.ServiceProcess.ServiceControllerStatus.StartPending,
+            stopped = System.ServiceProcess.ServiceControllerStatus.Stopped;
+        var restarted = Stop([running, stopping, starting, running, stopping, stopped], 0, 1061, 0);
+        Assert.Null(restarted.Error);
+        Assert.Equal(3, restarted.Stops);
+        Assert.True(restarted.Waited < TimeSpan.FromSeconds(1));
+        // An ordinary stop is asked for once.
+        Assert.Equal(1, Stop([running, stopping, stopping, stopped], 0).Stops);
+        // Already stopped, before or as it is asked.
+        Assert.Equal((0, TimeSpan.Zero, null), Stop([stopped]));
+        Assert.Null(Stop([running], 1062).Error);
+    }
+
+    [Fact]
+    public void A_service_that_never_stops_ends_the_wait_and_a_refusal_ends_it_at_once()
+    {
+        var never = Stop(Enumerable.Repeat(System.ServiceProcess.ServiceControllerStatus.StopPending, 10_000));
+        Assert.IsType<System.TimeoutException>(never.Error);
+        Assert.InRange(never.Waited, TimeSpan.FromSeconds(90), TimeSpan.FromSeconds(91));
+        var refused = Stop([System.ServiceProcess.ServiceControllerStatus.Running], 5);
+        Assert.Equal(5, Assert.IsType<System.ComponentModel.Win32Exception>(refused.Error).NativeErrorCode);
+        Assert.Equal(TimeSpan.Zero, refused.Waited);
+    }
+
     [Fact]
     public void Its_working_files_stay_in_Backspace_config()
         => Assert.Equal(@"C:\Backspace\Backspace.config\service", SystemService.DataDirectoryFor(@"C:\Backspace"));

@@ -63,7 +63,7 @@ public sealed class TestRestoreService
                 // Held (a check running in another process): left for next time.
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
-            if (!Directory.EnumerateFileSystemEntries(old).Any()) Directory.Delete(old);
+            if (!Directory.EnumerateFileSystemEntries(old).Any()) OwnFolder.Delete(old, recursive: false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

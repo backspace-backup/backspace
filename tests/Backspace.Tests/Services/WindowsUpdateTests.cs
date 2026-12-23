@@ -337,6 +337,43 @@ public sealed class WindowsUpdateTests
         Assert.Throws<IOException>(() => WindowsUpdateRuntime.AcquireShared(root, TimeSpan.Zero));
     }
 
+    /// <summary>U434: Windows started the service again between its stop and
+    /// the update taking the program, and the update gave up.</summary>
+    [Fact]
+    public void A_service_that_comes_back_is_stopped_again_before_an_update()
+    {
+        using var ws = new TempWorkspace(); var root = ws.Sub("app");
+        var service = WindowsUpdateRuntime.AcquireShared(root, TimeSpan.Zero);
+        var stops = 0;
+        using (var gate = WindowsUpdateRuntime.StopAndTakeAlone(root, () => { if (++stops == 3) { service!.Dispose(); } }, TimeSpan.Zero))
+            Assert.NotNull(gate);
+        Assert.Equal(3, stops);
+    }
+
+    [Fact]
+    public void An_update_gives_up_on_a_program_that_never_leaves()
+    {
+        using var ws = new TempWorkspace(); var root = ws.Sub("app");
+        using var other = WindowsUpdateRuntime.AcquireShared(root, TimeSpan.Zero);
+        var stops = 0;
+        Assert.Null(WindowsUpdateRuntime.StopAndTakeAlone(root, () => stops++, TimeSpan.Zero));
+        Assert.Equal(5, stops);
+        Assert.Null(WindowsUpdateRuntime.StopAndTakeAlone(root, null, TimeSpan.Zero)); // no service: one look
+    }
+
+    [Fact]
+    public void Update_folders_marked_read_only_are_removed()
+    {
+        PlatformTest.WindowsOnly("folders marked read-only");
+        using var ws = new TempWorkspace(); var root = ws.Sub("app"); var plan = Prepare(root);
+        foreach (var folder in Directory.GetDirectories(plan.Work, "*", SearchOption.AllDirectories).Append(plan.Work))
+            new DirectoryInfo(folder).Attributes |= FileAttributes.ReadOnly;
+        var errors = new System.Collections.Generic.List<Exception>();
+        WindowsUpdatePackage.SafeRemoveWork(root, plan.Work, onFailure: errors.Add);
+        Assert.Empty(errors); Assert.False(Directory.Exists(plan.Work));
+        Assert.True(File.Exists(Path.Combine(root, "Backspace.exe")));
+    }
+
     internal sealed class ReplyHandler(string response) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

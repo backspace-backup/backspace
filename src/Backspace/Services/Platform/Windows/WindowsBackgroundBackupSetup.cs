@@ -39,6 +39,7 @@ internal sealed class WindowsBackgroundBackupSetup : IBackgroundBackupSetup
         RequirePortableCopy();
         if (SystemService.ForCopy(_root) is { } system)
         {
+            BackgroundServiceRecord.Seen(_configuration);
             if (!system.Activated)
                 return new BackgroundBackupStatus(BackgroundBackupState.SetupPending,
                     "Setup stopped before the background service could open your saved passwords. Finish setup to give it this computer's key; your backups and passwords are unchanged.", true);
@@ -66,6 +67,10 @@ internal sealed class WindowsBackgroundBackupSetup : IBackgroundBackupSetup
         {
             return new BackgroundBackupStatus(BackgroundBackupState.Unavailable, off + "\n" + ex.Message);
         }
+        // Set up here before and gone: Windows' yearly upgrade can leave it out
+        // (U434). A service of this account for another folder was moved, not lost.
+        if (SystemService.ForCurrentUser() is null && BackgroundServiceRecord.WhyLost(_configuration) is { } why)
+            return new BackgroundBackupStatus(BackgroundBackupState.Off, why + "\n" + off, Lost: true);
         return new BackgroundBackupStatus(BackgroundBackupState.Off, off);
     }
 
@@ -134,6 +139,7 @@ internal sealed class WindowsBackgroundBackupSetup : IBackgroundBackupSetup
     {
         var owner = SystemService.CurrentOwnerSid();
         Elevated("--system-service-remove", owner);
+        BackgroundServiceRecord.Forget(_configuration);
         SystemServiceClient.ForgetQuitRecord(system.DataDirectory);
         ForgetServiceKeys();
         TaskSchedulerService.NotifyChanged();

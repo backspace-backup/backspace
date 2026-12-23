@@ -3141,6 +3141,12 @@
   <data name="Code_DestinationEditor_BucketIsRequired" xml:space="preserve">
     <value>Bucket is required.</value>
   </data>
+  <data name="Code_DestinationEditor_HttpIsntEncryptedPassword" xml:space="preserve">
+    <value>http isn't encrypted: others on the network can see and disturb this connection. They can't read your files, which the storage password protects. Use http only for a server on your own network.</value>
+  </data>
+  <data name="Code_DestinationEditor_HttpIsntEncryptedNoPassword" xml:space="preserve">
+    <value>http isn't encrypted, and this storage has no password: others on the network can read your files as they are sent. Protect it with a storage password below, or use http only for a server on your own network.</value>
+  </data>
   <data name="Code_DestinationEditor_ThisFolderAlreadyContainsA" xml:space="preserve">
     <value>This folder already contains a backup repository.</value>
   </data>
@@ -3992,6 +3998,9 @@
   </data>
   <data name="Code_BackgroundBackup_SetupIsntFinished" xml:space="preserve">
     <value>Setup isn't finished</value>
+  </data>
+  <data name="Code_BackgroundBackup_BackspaceNeedsYourApprovalAgain" xml:space="preserve">
+    <value>Backspace needs your approval again</value>
   </data>
   <data name="Code_BackgroundBackup_ApplyingYourLatestChangesTo" xml:space="preserve">
     <value>Applying your latest changes to the background service…</value>
@@ -5006,6 +5015,9 @@
   </data>
   <data name="Code_RecoverSettings_FillInTheEndpointThe" xml:space="preserve">
     <value>Fill in the endpoint, the bucket and both keys.</value>
+  </data>
+  <data name="Code_RecoverSettings_HttpIsntEncrypted" xml:space="preserve">
+    <value>http isn't encrypted: others on the network can see and disturb this connection. Use it only for a server on your own network.</value>
   </data>
   <data name="Code_RecoverSettings_LookingIn" xml:space="preserve">
     <value>Looking in {0}…</value>
@@ -6951,6 +6963,9 @@
   <data name="Shown_EngineErrorClassifier_DestinationUnreachable" xml:space="preserve">
     <value>Destination unreachable</value>
   </data>
+  <data name="Shown_EngineErrorClassifier_NoHttps" xml:space="preserve">
+    <value>This server doesn't offer https, the encrypted connection. If it is on your own network, type http:// before its address in this destination's settings. Details: {0}</value>
+  </data>
   <data name="Shown_EngineErrorClassifier_NetworkShareUnreachable" xml:space="preserve">
     <value>Network share unreachable</value>
   </data>
@@ -8183,6 +8198,15 @@
   </data>
   <data name="Shown_WindowsBackgroundBackupSetup_SetUpFromAnotherAccount" xml:space="preserve">
     <value>Set up from the Windows account {0}: its background service runs these backups, even when nobody is signed in. Only that account can turn it off.</value>
+  </data>
+  <data name="Shown_BackgroundServiceRecord_UpgradeRemovedIt" xml:space="preserve">
+    <value>Upgrading {0} removed Backspace's background service. Allow administrator access again to bring it back. Your backups and settings are unchanged.</value>
+  </data>
+  <data name="Shown_BackgroundServiceRecord_Gone" xml:space="preserve">
+    <value>Backspace's background service is no longer on this computer, and Backspace didn't remove it. Allow administrator access again to bring it back. Your backups and settings are unchanged.</value>
+  </data>
+  <data name="Shown_SystemService_DidNotStopInTime" xml:space="preserve">
+    <value>Backspace's background service did not stop in time.</value>
   </data>
   <data name="Shown_WindowsBackgroundBackupSetup_BackgroundBackupSetupIsAlready" xml:space="preserve">
     <value>Background backup setup is already running.</value>

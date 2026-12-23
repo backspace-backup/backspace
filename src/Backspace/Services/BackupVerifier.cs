@@ -118,7 +118,7 @@ public sealed class BackupVerifier
                     kept++;
                     continue;
                 }
-                Directory.Delete(dir, recursive: true);
+                OwnFolder.Delete(dir, recursive: true);
                 deleted++;
             }
             catch (Exception ex)

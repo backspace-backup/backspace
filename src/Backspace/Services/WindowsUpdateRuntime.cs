@@ -55,6 +55,20 @@ internal static class WindowsUpdateRuntime
         }
     }
 
+    /// <summary>Stops the background service and takes the program alone.
+    /// Between the two the service may be back (U434: Windows starts it on any
+    /// sign-in event), so it is stopped again, a few times at most. Once the
+    /// program is taken, a service that starts waits for the update.</summary>
+    internal static IDisposable? StopAndTakeAlone(string root, Action? stopService, TimeSpan? wait = null)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            stopService?.Invoke();
+            if (TryExclusive(root, wait) is { } gate) return gate;
+            if (stopService is null || attempt == 5) return null;
+        }
+    }
+
     internal static bool CanInstall(out string reason)
     {
         if (!OperatingSystem.IsWindows()) return CanInstallUnix(out reason);
@@ -187,10 +201,11 @@ internal static class WindowsUpdateRuntime
         try
         {
             if (!enginesStopped) throw new IOException("The backup engine could not stop safely. The update was not installed.");
+            Action? stopService = null;
 #if WINDOWS
-            if (system is not null) Platform.Windows.SystemService.StopAndWait(system.ServiceName, TimeSpan.FromSeconds(90));
+            if (system is not null) stopService = () => Platform.Windows.SystemService.StopAndWait(system.ServiceName, TimeSpan.FromSeconds(90));
 #endif
-            using var gate = TryExclusive(plan.Root);
+            using var gate = StopAndTakeAlone(plan.Root, stopService);
             if (gate is null) throw new IOException("Another Backspace process is still using this app. The update was not installed. Try again after its backup finishes.");
             // Windows' recovery launcher; on Linux and macOS a failed start rolls back below.
             if (OperatingSystem.IsWindows()) WriteRecoveryLauncher(plan);

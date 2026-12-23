@@ -46,7 +46,7 @@ internal static class SettingsRecoveryStorage
         if (destination.IsLocalLike)
             return new SettingsRecoveryPlace(destination.Name, Folder: ResticUriResolver.Resolve(destination, secrets, RcloneConfigBuilder.DefaultPath).Uri);
         if (destination.Kind == DestinationKind.S3Compatible)
-            return S3(destination.Name, destination.S3Endpoint ?? "", destination.S3Region, destination.S3Bucket ?? "", destination.PathOrSubpath,
+            return S3(destination.Name, destination.S3Address, destination.S3Region, destination.S3Bucket ?? "", destination.PathOrSubpath,
                 destination.S3AccessKeyRef is { Length: > 0 } a ? secrets.Get(a) : "",
                 destination.S3SecretKeyRef is { Length: > 0 } s ? secrets.Get(s) : "");
         var config = new RcloneConfigBuilder(secrets).MaterialiseDestination(destination, apps);
@@ -56,7 +56,8 @@ internal static class SettingsRecoveryStorage
     }
 
     /// <summary>S3 through rclone: restic talks to S3 itself, so no rclone
-    /// remote exists for it; the connection is given in rclone's environment.</summary>
+    /// remote exists for it; the connection is given in rclone's environment.
+    /// http:// in the address is used as typed, https without one.</summary>
     internal static SettingsRecoveryPlace S3(string display, string endpoint, string? region, string bucket, string? subpath,
         string accessKey, string secretKey)
     {

@@ -313,20 +313,20 @@ internal static class DownloadsRelocation
             {
                 // Only what this helper itself made as it started.
                 if (HasSettings(here)) throw new IOException(here + " already has Backspace settings. Nothing was moved.");
-                Directory.Delete(newConfig, recursive: true);
+                OwnFolder.Delete(newConfig, recursive: true);
             }
             MoveDirectory(oldConfig, newConfig);
         }
         try
         {
-            if (Directory.Exists(oldItem)) FileAccessRetry.Run(() => Directory.Delete(oldItem, recursive: true), oldItem, directoryCleanup: true);
+            if (Directory.Exists(oldItem)) FileAccessRetry.Run(() => OwnFolder.Delete(oldItem, recursive: true), oldItem, directoryCleanup: true);
             else FileAccessRetry.Run(() => File.Delete(oldItem), oldItem);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         try
         {
             if (!string.Equals(Normal(from), Normal(Downloads() ?? ""), PathComparison) && !Directory.EnumerateFileSystemEntries(from).Any())
-                Directory.Delete(from);
+                OwnFolder.Delete(from, recursive: false);
         }
         catch (IOException) { }
     }
@@ -350,7 +350,7 @@ internal static class DownloadsRelocation
             if (new FileInfo(copy).Length != new FileInfo(file).Length)
                 throw new IOException("A settings file was not copied whole. The original folder was kept: " + file);
         }
-        FileAccessRetry.Run(() => Directory.Delete(from, recursive: true), from, directoryCleanup: true);
+        FileAccessRetry.Run(() => OwnFolder.Delete(from, recursive: true), from, directoryCleanup: true);
     }
 
     /// <summary>macOS, Backspace.app opened where it was downloaded: macOS
@@ -392,7 +392,7 @@ internal static class DownloadsRelocation
                 WindowsUpdateRuntime.Launch(copy);
                 if (original is not null && IsProgram(original) && Directory.Exists(original))
                 {
-                    try { Directory.Delete(original, recursive: true); }
+                    try { OwnFolder.Delete(original, recursive: true); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
                 return 0;

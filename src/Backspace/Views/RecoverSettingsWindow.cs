@@ -214,13 +214,17 @@ internal sealed class RecoverSettingsWindow : Window
         TextBox Field(string name, string watermark, bool secret = false)
             => new() { Name = name, PlaceholderText = watermark, PasswordChar = secret ? '•' : default };
         var endpoint = Field("S3Endpoint", Tr.Get("Code_RecoverSettings_EndpointEGS3Eu"));
+        // http:// is used as typed, and said for what it is (U438).
+        var http = Text(Tr.Get("Code_RecoverSettings_HttpIsntEncrypted"), size: 12.5);
+        http.Name = "S3HttpWarning"; http.IsVisible = false;
+        endpoint.TextChanged += (_, _) => http.IsVisible = Models.Destination.IsPlainHttp(endpoint.Text);
         var region = Field("S3Region", Tr.Get("Code_RecoverSettings_RegionIfYourProviderNeeds"));
         var bucket = Field("S3Bucket", Tr.Get("Code_RecoverSettings_Bucket"));
         var access = Field("S3AccessKey", Tr.Get("Code_RecoverSettings_AccessKey"));
         var secret = Field("S3SecretKey", Tr.Get("Code_RecoverSettings_SecretKey"), secret: true);
         var problem = Problem("S3Problem");
         Page(Tr.Get("Code_RecoverSettings_S3CompatibleStorage"), Tr.Get("Code_RecoverSettings_TheDetailsYourBackupsWere"),
-            endpoint, region, bucket, access, secret, problem,
+            endpoint, http, region, bucket, access, secret, problem,
             Buttons(Plain(Tr.Get("Code_RecoverSettings_Back"), ShowWhere), Plain(Tr.Get("Code_RecoverSettings_LookForMySettings"), () =>
             {
                 if (string.IsNullOrWhiteSpace(endpoint.Text) || string.IsNullOrWhiteSpace(bucket.Text)

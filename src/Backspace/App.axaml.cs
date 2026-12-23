@@ -323,6 +323,7 @@ public partial class App : Application
                 // Schedules run while Backspace runs, including a start at sign-in (U043).
                 DesktopSchedule.Start();
                 if (!startedInBackground) Program.RunPostInitStartup();
+                await SayWhenTheServiceIsGoneAsync();
                 // Backups without their Healthchecks.io check get one (U187).
                 try { await ServiceLocator.Healthcheck.EnsureChecksAsync(System.Threading.CancellationToken.None); }
                 catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Could not create the Healthchecks.io checks"); }
@@ -393,6 +394,24 @@ public partial class App : Application
     /// click to re-open the window, not just the right-click menu.
     /// </summary>
     private void OnTrayShow(object? sender, EventArgs e) => RestoreMainWindow();
+
+    /// <summary>A system upgrade can leave the background service out (U434).
+    /// Backspace usually starts without its window, so the loss is said once on
+    /// the desktop; the sidebar keeps saying it until it is set up again. A
+    /// service that is there is noted, so that its loss can be told later.</summary>
+    internal async System.Threading.Tasks.Task SayWhenTheServiceIsGoneAsync()
+    {
+        try
+        {
+            var state = await ViewModels.BackgroundBackupViewModel.DefaultSetup().InspectAsync();
+            if (!state.Lost || !await System.Threading.Tasks.Task.Run(() => BackgroundServiceRecord.ShouldAnnounce())) return;
+            AppLogger.For<App>().Warning("The background service is gone, although Backspace did not remove it: {Why}", state.Detail);
+            await ServiceLocator.Notifier.NotifyAsync(Tr.Get("Code_BackgroundBackup_BackspaceNeedsYourApprovalAgain"),
+                Tr.Shown(state.Detail.Split('\n')[0]), NotificationSeverity.Warning, RestoreMainWindow);
+        }
+        // A copy that can't have the service says so in Settings.
+        catch (Exception ex) { AppLogger.For<App>().Debug(ex, "The background service could not be looked at"); }
+    }
 
     /// <summary>Single-click on the tray icon → restore main window.
     /// Avalonia routes both left and right click here; the right-click

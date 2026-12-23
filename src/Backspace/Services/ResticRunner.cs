@@ -252,6 +252,9 @@ internal static class ResticRunner
         var failure = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancellation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var registration = ct.Register(() => cancellation.TrySetResult());
+        // restic tries again for 15 minutes, whatever the error. A server
+        // without https answers the same each time (U438): stop at the first.
+        var hopeless = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var stop = ResticStop.None;
         try
         {
@@ -298,19 +301,23 @@ internal static class ResticRunner
 
             async Task ReadAsync(TextReader reader, bool standardError)
             {
-                try { await ReadLinesAsync(reader, command.MaximumLine, (text, cut) => output.Accept(text, cut, standardError, onLine, Write)).ConfigureAwait(false); }
+                try { await ReadLinesAsync(reader, command.MaximumLine, (text, cut) =>
+                {
+                    output.Accept(text, cut, standardError, onLine, Write);
+                    if (standardError && EngineErrorClassifier.NeedsPlainHttp(text)) hopeless.TrySetResult(text);
+                }).ConfigureAwait(false); }
                 catch (Exception ex) { failure.TrySetResult(); AppLogger.For(nameof(ResticRunner)).Warning(ex, "Reading restic's output failed"); throw; }
             }
             stdout = ReadAsync(process.StandardOutput, standardError: false);
             stderr = ReadAsync(process.StandardError, standardError: true);
             var exited = process.WaitForExitAsync(CancellationToken.None);
-            var first = await Task.WhenAny(exited, cancellation.Task, failure.Task).ConfigureAwait(false);
+            var first = await Task.WhenAny(exited, cancellation.Task, failure.Task, hopeless.Task).ConfigureAwait(false);
             if (first != exited)
             {
 #if WINDOWS
-                stop = await StopAsync(process, job, sharedConsole, gentle: first == cancellation.Task).ConfigureAwait(false);
+                stop = await StopAsync(process, job, sharedConsole, gentle: first != failure.Task).ConfigureAwait(false);
 #else
-                stop = await StopAsync(process, gentle: first == cancellation.Task).ConfigureAwait(false);
+                stop = await StopAsync(process, gentle: first != failure.Task).ConfigureAwait(false);
 #endif
             }
             await WaitForEndAsync(process).ConfigureAwait(false);
@@ -322,6 +329,10 @@ internal static class ResticRunner
             await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
             var exitCode = process.ExitCode;
             var cancelled = ct.IsCancellationRequested;
+            // Stopped because trying again can't help: a failure, not a stop
+            // somebody asked for, with the server's answer as its reason.
+            var gaveUp = stop != ResticStop.None && !cancelled && hopeless.Task.IsCompletedSuccessfully ? Redact(hopeless.Task.Result.Trim(), password) : null;
+            if (gaveUp is not null) exitCode = EndedExitCode;
             var meaning = Meaning(exitCode, command.Name);
             var took = Seconds(elapsed.Elapsed);
             // Verbose off: a command that worked says nothing more than
@@ -330,7 +341,9 @@ internal static class ResticRunner
             var retried = exitCode == 11 && command.LockIsRetried;
             if (stop != ResticStop.None || forced || exitCode != 0)
                 Write(TranscriptLine(stop == ResticStop.None && !forced && exitCode != 3 && !retried ? "error" : "warn", commandLine));
-            if (stop == ResticStop.Gentle)
+            if (gaveUp is not null)
+                Write(TranscriptLine("error", $"{command.Name} stopped after {took}: trying again can't help. {gaveUp}"));
+            else if (stop == ResticStop.Gentle)
                 Write(TranscriptLine("warn", $"{command.Name} stopped on request after {took}: restic ended by itself (exit code {exitCode})"));
             else if (stop == ResticStop.Ended || forced)
                 Write(TranscriptLine("warn", forced && stop == ResticStop.None
@@ -347,7 +360,7 @@ internal static class ResticRunner
             if (output.OutputCut)
                 Write(TranscriptLine("warn", $"restic printed a line longer than the {command.MaximumLine / 1024:N0} KiB Backspace reads: it was cut, and not read."));
             return new ResticResult(exitCode, cancelled, stop, elapsed.Elapsed, output.ExitMessage,
-                Redact(output.ErrorText(exitCode, meaning), password), output.Output, output.FileErrors, Redact(output.StandardError, password),
+                gaveUp ?? Redact(output.ErrorText(exitCode, meaning), password), output.Output, output.FileErrors, Redact(output.StandardError, password),
                 exitCode == LockLostExitCode, output.SystemError) { CutLineLimit = output.OutputCut ? command.MaximumLine : null };
         }
         finally

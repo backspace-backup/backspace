@@ -224,7 +224,7 @@ public sealed class EngineBackedSnapshotTreeProvider : ISnapshotTreeProvider, ID
         }
         finally
         {
-            try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
+            try { if (Directory.Exists(staging)) OwnFolder.Delete(staging, recursive: true); } catch { }
         }
     }
 

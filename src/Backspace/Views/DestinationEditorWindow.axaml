@@ -397,6 +397,14 @@
                            IsVisible="{Binding BucketError, Converter={x:Static vm:NotEmpty.To}}"/>
               </StackPanel>
             </Grid>
+            <!-- http:// typed: allowed, and said for what it is (U438). -->
+            <Border x:Name="S3HttpWarning" Classes="callout" Padding="14,10"
+                    CornerRadius="{DynamicResource BS.CornerRadiusSmall}" BorderThickness="1"
+                    Background="{DynamicResource BS.Brush.WarnTint}" BorderBrush="{DynamicResource BS.Brush.Warn}"
+                    IsVisible="{Binding S3HttpWarning, Converter={x:Static vm:NotEmpty.To}}">
+              <TextBlock Classes="body" TextWrapping="Wrap" Text="{Binding S3HttpWarning}"
+                         Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+            </Border>
             <Grid ColumnDefinitions="*,22,*">
               <StackPanel Grid.Column="0" Spacing="6">
                 <TextBlock Classes="label-caps" Text="{l:Tr DestinationEditorWindow_AccessKey}"/>

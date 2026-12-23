@@ -3141,6 +3141,12 @@
   <data name="Code_DestinationEditor_BucketIsRequired" xml:space="preserve">
     <value>Der Bucket ist erforderlich.</value>
   </data>
+  <data name="Code_DestinationEditor_HttpIsntEncryptedPassword" xml:space="preserve">
+    <value>http ist nicht verschlüsselt: Andere im Netzwerk können diese Verbindung sehen und stören. Ihre Dateien können sie nicht lesen, denn das Speicherpasswort schützt sie. Verwenden Sie http nur für einen Server in Ihrem eigenen Netzwerk.</value>
+  </data>
+  <data name="Code_DestinationEditor_HttpIsntEncryptedNoPassword" xml:space="preserve">
+    <value>http ist nicht verschlüsselt, und dieser Speicher hat kein Passwort: Andere im Netzwerk können Ihre Dateien bei der Übertragung lesen. Schützen Sie ihn unten mit einem Speicherpasswort oder verwenden Sie http nur für einen Server in Ihrem eigenen Netzwerk.</value>
+  </data>
   <data name="Code_DestinationEditor_ThisFolderAlreadyContainsA" xml:space="preserve">
     <value>Dieser Ordner enthält bereits ein Backup-Repository.</value>
   </data>
@@ -3992,6 +3998,9 @@
   </data>
   <data name="Code_BackgroundBackup_SetupIsntFinished" xml:space="preserve">
     <value>Die Einrichtung ist nicht abgeschlossen</value>
+  </data>
+  <data name="Code_BackgroundBackup_BackspaceNeedsYourApprovalAgain" xml:space="preserve">
+    <value>Backspace braucht erneut Ihre Zustimmung</value>
   </data>
   <data name="Code_BackgroundBackup_ApplyingYourLatestChangesTo" xml:space="preserve">
     <value>Ihre letzten Änderungen werden auf den Hintergrunddienst übertragen…</value>
@@ -5006,6 +5015,9 @@
   </data>
   <data name="Code_RecoverSettings_FillInTheEndpointThe" xml:space="preserve">
     <value>Füllen Sie Endpunkt, Bucket und beide Schlüssel aus.</value>
+  </data>
+  <data name="Code_RecoverSettings_HttpIsntEncrypted" xml:space="preserve">
+    <value>http ist nicht verschlüsselt: Andere im Netzwerk können diese Verbindung sehen und stören. Verwenden Sie es nur für einen Server in Ihrem eigenen Netzwerk.</value>
   </data>
   <data name="Code_RecoverSettings_LookingIn" xml:space="preserve">
     <value>Suche in {0}…</value>
@@ -6951,6 +6963,9 @@
   <data name="Shown_EngineErrorClassifier_DestinationUnreachable" xml:space="preserve">
     <value>Ziel nicht erreichbar</value>
   </data>
+  <data name="Shown_EngineErrorClassifier_NoHttps" xml:space="preserve">
+    <value>Dieser Server bietet kein https, die verschlüsselte Verbindung, an. Wenn er in Ihrem eigenen Netzwerk steht, geben Sie in den Einstellungen dieses Ziels http:// vor seiner Adresse ein. Details: {0}</value>
+  </data>
   <data name="Shown_EngineErrorClassifier_NetworkShareUnreachable" xml:space="preserve">
     <value>Netzlaufwerk nicht erreichbar</value>
   </data>
@@ -8183,6 +8198,15 @@
   </data>
   <data name="Shown_WindowsBackgroundBackupSetup_SetUpFromAnotherAccount" xml:space="preserve">
     <value>Vom Windows-Konto {0} eingerichtet: Dessen Hintergrunddienst führt diese Backups aus, auch wenn niemand angemeldet ist. Nur dieses Konto kann ihn ausschalten.</value>
+  </data>
+  <data name="Shown_BackgroundServiceRecord_UpgradeRemovedIt" xml:space="preserve">
+    <value>Beim Upgrade von {0} wurde der Hintergrunddienst von Backspace entfernt. Erlauben Sie den Administratorzugriff erneut, um ihn zurückzuholen. Ihre Backups und Einstellungen sind unverändert.</value>
+  </data>
+  <data name="Shown_BackgroundServiceRecord_Gone" xml:space="preserve">
+    <value>Der Hintergrunddienst von Backspace ist nicht mehr auf diesem Computer, und Backspace hat ihn nicht entfernt. Erlauben Sie den Administratorzugriff erneut, um ihn zurückzuholen. Ihre Backups und Einstellungen sind unverändert.</value>
+  </data>
+  <data name="Shown_SystemService_DidNotStopInTime" xml:space="preserve">
+    <value>Der Hintergrunddienst von Backspace wurde nicht rechtzeitig beendet.</value>
   </data>
   <data name="Shown_WindowsBackgroundBackupSetup_BackgroundBackupSetupIsAlready" xml:space="preserve">
     <value>Die Einrichtung des Hintergrund-Backups läuft bereits.</value>

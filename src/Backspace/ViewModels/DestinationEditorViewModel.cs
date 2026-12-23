@@ -73,7 +73,11 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     [ObservableProperty] private string? _expectedVolumeLabel;
 
     // S3
-    [ObservableProperty] private string? _s3Endpoint;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(S3HttpWarning))] private string? _s3Endpoint;
+    /// <summary>Typing http:// is allowed, for a server on one's own network,
+    /// and said for what it is (U438).</summary>
+    public string? S3HttpWarning => Kind != DestinationKind.S3Compatible || !Destination.IsPlainHttp(S3Endpoint) ? null
+        : Tr.Get(Encrypted ? "Code_DestinationEditor_HttpIsntEncryptedPassword" : "Code_DestinationEditor_HttpIsntEncryptedNoPassword");
     [ObservableProperty] private string? _s3Region;
     [ObservableProperty] private string? _s3Bucket;
     [ObservableProperty] private string _s3AccessKeyInput = "";
@@ -195,6 +199,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         OnPropertyChanged(nameof(StoragePasswordIsLocked));
         OnPropertyChanged(nameof(StoragePasswordEditable));
         OnPropertyChanged(nameof(StoragePasswordWatermark));
+        OnPropertyChanged(nameof(S3HttpWarning));
     }
 
     partial void OnAuthOkChanged(bool value)
@@ -526,7 +531,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                     .Replace("Local - ", "External - "), StringComparison.Ordinal))
                 _name = "";
         }
-        _s3Endpoint = working.S3Endpoint;
+        // Saved with http:// before 1.26, it connects over https: shown so.
+        _s3Endpoint = Destination.IsPlainHttp(working.S3Endpoint) && !working.S3PlainHttp ? Destination.Https + working.S3Address : working.S3Endpoint;
         _s3Region = working.S3Region;
         _s3Bucket = working.S3Bucket;
         _networkUsername = working.NetworkUsername;
@@ -569,6 +575,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         OnPropertyChanged(nameof(ShowCloudSubpath));
         OnPropertyChanged(nameof(ShowOAuth));
         OnPropertyChanged(nameof(ShowS3));
+        OnPropertyChanged(nameof(S3HttpWarning));
         OnPropertyChanged(nameof(OptionsHint));
         OnPropertyChanged(nameof(ShowCloudSubfolderField));
         OnPropertyChanged(nameof(ShowEncryptionRecommendedBadge));
@@ -1802,6 +1809,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         if (Kind == DestinationKind.S3Compatible)
         {
             Working.S3Endpoint = S3Endpoint?.Trim();
+            Working.S3PlainHttp = Destination.IsPlainHttp(S3Endpoint);
             Working.S3Region = S3Region?.Trim();
             Working.S3Bucket = S3Bucket?.Trim();
             if (!string.IsNullOrEmpty(S3AccessKeyInput))

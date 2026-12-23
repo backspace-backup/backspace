@@ -769,7 +769,9 @@ public sealed partial class ResticEngine
     /// password is final (no retry with the same password); restic's own words
     /// stay in the message, so a missing repository or an offline network is
     /// classified as before.</summary>
-    internal static Exception ResticFailure(string what, ResticResult result) => result.ExitCode == 12
+    internal static Exception ResticFailure(string what, ResticResult result) => EngineErrorClassifier.NeedsPlainHttp(result.ErrorText)
+        ? new EngineRunFailedException(EngineErrorClassifier.NoHttps + result.ErrorText, result.ExitCode, result.SystemError, result.LockLost)
+        : result.ExitCode == 12
         ? new EngineAuthFailedException(what + " " + result.ErrorText)
         : new EngineRunFailedException(what + " " + (result is { ExitCode: 0, CutLineLimit: { } limit }
             // Its answer was too large to read, not a failure of restic (U428).

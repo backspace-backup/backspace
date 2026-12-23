@@ -120,6 +120,28 @@ public sealed class S71_AdministratorAccessOffer : ScenarioBase
                 for (var n = 0; n < 50 && !vm.NeedsAdministratorAccess; n++) await ctx.Driver.PumpAsync(20);
                 Assert.True(badge.IsVisible);
                 backend.State = new(BackgroundBackupState.Ready, "Backups also run on schedule when nobody is signed in.", true);
+                await mainVm.AdministratorAccess.RefreshAsync();
+                for (var n = 0; n < 50 && badge.IsVisible; n++) await ctx.Driver.PumpAsync(20);
+                Assert.False(badge.IsVisible);
+
+                // A Windows upgrade removed the service (U434): the reason is said,
+                // instead of asking as if it had never been set up.
+                backend.State = backend.Off with { Detail = BackgroundServiceRecord.UpgradeRemovedIt("Windows") + "\n" + backend.Off.Detail, Lost = true };
+                await mainVm.AdministratorAccess.RefreshAsync();
+                for (var n = 0; n < 50 && !badge.IsVisible; n++) await ctx.Driver.PumpAsync(20);
+                Assert.Equal("Backspace needs your approval again", main.FindControl<TextBlock>("AdministratorAccessBadgeText")!.Text);
+                badge.Flyout!.ShowAt(badge);
+                await ctx.Driver.PumpAsync(150);
+                Assert.True(main.FindControl<Button>("AllowAccessFromBadge")!.IsEffectivelyVisible);
+                Assert.Contains("Upgrading Windows removed Backspace's background service", mainVm.AdministratorAccess.Detail);
+                ctx.Snapshot(main, "service-lost-to-an-upgrade", "After Windows' yearly upgrade removed the service: the badge says Backspace needs your approval again, and its flyout names the upgrade and says backups and settings are unchanged.");
+                badge.Flyout.Hide();
+                // The files it includes don't matter: a lost service is said even when no backup reads open files.
+                ServiceLocator.Config.Update(cfg => cfg.Backups.ForEach(b => b.UseVss = false));
+                await mainVm.AdministratorAccess.RefreshAsync(); await ctx.Driver.PumpAsync(300);
+                Assert.True(badge.IsVisible);
+                ServiceLocator.Config.Update(cfg => cfg.Backups.ForEach(b => b.UseVss = true));
+                backend.State = new(BackgroundBackupState.Ready, "Backups also run on schedule when nobody is signed in.", true);
             }
             finally { main.Close(); mainVm.Dispose(); }
 

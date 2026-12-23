@@ -3141,6 +3141,12 @@
   <data name="Code_DestinationEditor_BucketIsRequired" xml:space="preserve">
     <value>O bucket é obrigatório.</value>
   </data>
+  <data name="Code_DestinationEditor_HttpIsntEncryptedPassword" xml:space="preserve">
+    <value>http não é criptografado: outras pessoas na rede podem ver e interferir nesta conexão. Elas não conseguem ler seus arquivos, protegidos pela senha do armazenamento. Use http apenas para um servidor da sua própria rede.</value>
+  </data>
+  <data name="Code_DestinationEditor_HttpIsntEncryptedNoPassword" xml:space="preserve">
+    <value>http não é criptografado e este armazenamento não tem senha: outras pessoas na rede podem ler seus arquivos durante o envio. Proteja-o abaixo com uma senha de armazenamento ou use http apenas para um servidor da sua própria rede.</value>
+  </data>
   <data name="Code_DestinationEditor_ThisFolderAlreadyContainsA" xml:space="preserve">
     <value>Esta pasta já contém um repositório de backup.</value>
   </data>
@@ -3992,6 +3998,9 @@
   </data>
   <data name="Code_BackgroundBackup_SetupIsntFinished" xml:space="preserve">
     <value>A configuração não terminou</value>
+  </data>
+  <data name="Code_BackgroundBackup_BackspaceNeedsYourApprovalAgain" xml:space="preserve">
+    <value>O Backspace precisa da sua aprovação novamente</value>
   </data>
   <data name="Code_BackgroundBackup_ApplyingYourLatestChangesTo" xml:space="preserve">
     <value>Aplicando suas últimas mudanças ao serviço em segundo plano…</value>
@@ -5006,6 +5015,9 @@
   </data>
   <data name="Code_RecoverSettings_FillInTheEndpointThe" xml:space="preserve">
     <value>Preencha o endpoint, o bucket e as duas chaves.</value>
+  </data>
+  <data name="Code_RecoverSettings_HttpIsntEncrypted" xml:space="preserve">
+    <value>http não é criptografado: outras pessoas na rede podem ver e interferir nesta conexão. Use-o apenas para um servidor da sua própria rede.</value>
   </data>
   <data name="Code_RecoverSettings_LookingIn" xml:space="preserve">
     <value>Procurando em {0}…</value>
@@ -6951,6 +6963,9 @@
   <data name="Shown_EngineErrorClassifier_DestinationUnreachable" xml:space="preserve">
     <value>Destino inacessível</value>
   </data>
+  <data name="Shown_EngineErrorClassifier_NoHttps" xml:space="preserve">
+    <value>Este servidor não oferece https, a conexão criptografada. Se ele estiver na sua própria rede, digite http:// antes do endereço nas configurações deste destino. Detalhes: {0}</value>
+  </data>
   <data name="Shown_EngineErrorClassifier_NetworkShareUnreachable" xml:space="preserve">
     <value>Pasta compartilhada inacessível</value>
   </data>
@@ -8183,6 +8198,15 @@
   </data>
   <data name="Shown_WindowsBackgroundBackupSetup_SetUpFromAnotherAccount" xml:space="preserve">
     <value>Configurado pela conta do Windows {0}: o serviço em segundo plano dela executa estes backups, mesmo quando ninguém está conectado. Só essa conta pode desativá-lo.</value>
+  </data>
+  <data name="Shown_BackgroundServiceRecord_UpgradeRemovedIt" xml:space="preserve">
+    <value>A atualização do {0} removeu o serviço em segundo plano do Backspace. Permita o acesso de administrador novamente para trazê-lo de volta. Seus backups e configurações não mudaram.</value>
+  </data>
+  <data name="Shown_BackgroundServiceRecord_Gone" xml:space="preserve">
+    <value>O serviço em segundo plano do Backspace não está mais neste computador, e o Backspace não o removeu. Permita o acesso de administrador novamente para trazê-lo de volta. Seus backups e configurações não mudaram.</value>
+  </data>
+  <data name="Shown_SystemService_DidNotStopInTime" xml:space="preserve">
+    <value>O serviço em segundo plano do Backspace não parou a tempo.</value>
   </data>
   <data name="Shown_WindowsBackgroundBackupSetup_BackgroundBackupSetupIsAlready" xml:space="preserve">
     <value>A configuração do backup em segundo plano já está em andamento.</value>

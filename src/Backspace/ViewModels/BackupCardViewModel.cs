@@ -1972,7 +1972,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         if (d.Kind == DestinationKind.S3Compatible)
         {
             var bucket = string.IsNullOrWhiteSpace(d.S3Bucket) ? Tr.Get("Code_BackupCard_NoBucket") : d.S3Bucket;
-            var endpoint = string.IsNullOrWhiteSpace(d.S3Endpoint) ? "" : $" @ {d.S3Endpoint}";
+            var endpoint = string.IsNullOrWhiteSpace(d.S3Endpoint) ? "" : $" @ {d.S3Address}";
             var sub = string.IsNullOrWhiteSpace(d.PathOrSubpath) ? "" : $"/{d.PathOrSubpath.TrimStart('/')}";
             location = $"{bucket}{sub}{endpoint}";
         }

@@ -615,6 +615,37 @@ engine, and preserve the first terminal result when cancellation races with
 completion. If saving a stop request fails, say that the check may resume
 on the next launch. Sample success is not a full-restore guarantee.
 
+## S3 over plain http
+
+`http://` in an S3 address was dropped until 1.25: restic was always given the
+bare host, so https. The settings copy, which goes through rclone, used the
+address as typed, so on such a destination it alone went over http. Since
+1.26 `Destination.S3Address` is the only place that decides, for both: http
+only with `S3PlainHttp`, set when someone saves an address starting with
+`http://` after being shown the warning (or names it in the command line's
+JSON). An older saved address keeps https, so updating never removes the
+encryption of a connection. A server without https answers restic with "server
+gave HTTP response to HTTPS client", said in plain words by
+`EngineErrorClassifier.NoHttps`.
+
+## A Windows upgrade can remove the background service
+
+Windows' yearly feature update installs a new system beside the old one and
+carries services over. On a laptop upgraded from 24H2 to 26H2 on 19 December
+2026 the other programs' services came back and Backspace's didn't: its last
+stop was at 04:14, Windows added services again at 04:21, and nothing named
+Backspace was among them. Nothing Backspace can write survives that for
+certain, and adding a service needs an administrator, so Backspace says what
+happened and asks once (U434, `BackgroundServiceRecord`). Until then the
+window runs the schedules while someone is signed in.
+
+The same laptop showed two more. Windows starts the service on any sign-in
+event, so a stop can be followed by a start within a second: never wait for
+"stopped" without asking again. And a sync program had marked every folder
+read-only, which only stops Windows from deleting folders
+(`ERROR_ACCESS_DENIED` from `RemoveDirectory`): delete Backspace's own folders
+with `OwnFolder.Delete`, which clears that mark, never a permission.
+
 ## A stopped Windows service and Fast Startup
 
 "Shut down" with Fast Startup (the Windows default) hibernates Windows' own

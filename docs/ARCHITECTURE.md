@@ -229,7 +229,19 @@ to sign out, so a start while the Quit holds waits up to a minute for that
 session to end, then serves (nobody signed in: schedules run, as decided in
 B023) or stops. Updates stop the
 service, replace `Backspace.exe` like any portable copy and start it again
-(`WindowsUpdateRuntime.ApplyPendingAfterExit`).
+(`WindowsUpdateRuntime.ApplyPendingAfterExit`). A service Windows starts
+again in between is stopped again (`SystemService.StopAndWait`,
+`WindowsUpdateRuntime.StopAndTakeAlone`, U434).
+
+**A service the system lost (U434).** Windows' yearly upgrade can leave a
+service out (see GOTCHAS). Backspace notes that this computer had it
+(`BackgroundServiceRecord`, written whenever the service is found, removed
+when the person turns it off). When the note is there and the service isn't,
+the sidebar's badge says "Backspace needs your approval again" with the
+reason, even when no backup reads open files, and one desktop notification
+says it, since Backspace usually starts without its window. The upgrade is
+named when the system's version changed since the note. Same on macOS and
+Linux.
 
 The owner's command line (`--run`, `--run-all`, `--check`, `--prune`) is an
 explicit request, so it runs after Quit too (U180): `ServiceScheduledRun`
@@ -932,6 +944,7 @@ service (administrator access), the sign-in start entry, and the WinFsp driver.
 
 - `<exe-dir>/Backspace.config/config.json` — app settings, backups, destinations
 - `<exe-dir>/Backspace.config/vault.bin` — the saved credentials (storage passwords, cloud sign-ins, API keys), one file for the app and the background service. See "Saved passwords (the vault)" below.
+- `<exe-dir>/Backspace.config/background-service.json` — that this computer had the background service, on which system version, since when, and whether its loss was announced (`BackgroundServiceRecord`, U434); names the computer by its fingerprint, so another computer opening a synced folder isn't told it lost something
 - `<exe-dir>/Backspace.config/pending-removals.json` — removed backups whose stored copies are still to be erased; absent when nothing is waiting
 - `<exe-dir>/Backspace.config/maintenance.json` (and the service's `Backspace.config/service/maintenance.json`) — Backspace's own maintenance records (`MaintenanceRecords`, U175): each repository's last full prune, each plan's last backup start and finish and the snapshot it made (the next backup's parent once restic confirms it). See "Backups run restic directly".
 - `%LOCALAPPDATA%/Backspace/engine/<16 hex of SHA-256 of the upper-case configuration folder>/` — this computer's engine working files (`EngineWorkPaths`): `rclone-remotes/` (one generated remote per cloud destination, with its token), `rclone.conf`, `filters/<plan id>.txt` (each plan's exclude file: the backup's Filters text, written unchanged before every use of the plan, U151), repositories.json (the repositories this computer has opened or created for a backup, so the next backup skips `restic cat config`, U175), `mount-cache/<mount>/` (a mounted backup's copies of the files opened in it, no longer encrypted: removed when the mount ends, or at the next start, `MountCache`, U438), `verify/` (a test restore's temporary recovered files, U217: never in the synced folder, where Dropbox locked them) and, for the background service, `scratch/`. Never in the synced folder; rebuilt from the settings and the vault when missing. The service's folder is named after `Backspace.config\service`. `BACKSPACE_MACHINE_ROOT` overrides `%LOCALAPPDATA%\Backspace` (tests; the service sets it to the owner's folder); a test configuration outside an executable's folder without it uses `<config>\engine`.

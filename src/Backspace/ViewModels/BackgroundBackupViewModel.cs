@@ -62,6 +62,8 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     /// <summary>True when the last Apply ended because the person cancelled
     /// Windows' prompt. Nothing failed, so callers need not show an error.</summary>
     [ObservableProperty] private bool _lastApplyCancelled;
+    /// <summary>It was set up and a system upgrade removed it (U434).</summary>
+    internal bool Lost { get; private set; }
     /// <summary>Access is off and one Windows approval would turn it on.</summary>
     public bool CanOffer => Supported && !IsOn && HasAction && ActionText == RunAllTheTime;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanApply)), NotifyPropertyChangedFor(nameof(NeedsAttention)), NotifyCanExecuteChangedFor(nameof(ApplyCommand)), NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
@@ -112,8 +114,9 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
                 BackgroundBackupState.Ready => OnTitle,
                 BackgroundBackupState.ChangesPending => applying ? OnTitle : Tr.Get("Code_BackgroundBackup_YourLatestChangesArentApplied"),
                 BackgroundBackupState.SetupPending => Tr.Get("Code_BackgroundBackup_SetupIsntFinished"),
-                _ => OffTitle,
+                _ => state.Lost ? Tr.Get("Code_BackgroundBackup_BackspaceNeedsYourApprovalAgain") : OffTitle,
             };
+            Lost = state.Lost;
             StatusClass = state.State == BackgroundBackupState.Ready || applying ? "ok" : "warn";
             IsOn = state.State is BackgroundBackupState.Ready or BackgroundBackupState.ChangesPending;
             ChangesPending = state.State == BackgroundBackupState.ChangesPending;
