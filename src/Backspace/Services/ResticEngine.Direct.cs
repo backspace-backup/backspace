@@ -153,6 +153,22 @@ public sealed partial class ResticEngine
         if (saved || summary is not null && status is BackupRunStatus.Success or BackupRunStatus.Warning)
             MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, ct, incomplete: terminalStatus == TerminalStatus.Warning);
         if (saved && previous is null) MaintenanceRecords.FirstBackupDone(planId, ct);
+        if (saved) await SaveListAsync().ConfigureAwait(false);
+        // What this destination holds, for when it is away (U367): the backup
+        // is added to the saved list. Without one (a destination used before
+        // 1.26.0), the destination is read once.
+        async Task SaveListAsync()
+        {
+            var lists = SnapshotListStore.ForOwner();
+            if (lists.Has(repoId, destination))
+                lists.Added(repoId, new PlanSnapshot(snapshotId!, new DateTimeOffset(resticStarted).ToUnixTimeMilliseconds(),
+                    summary!.TotalFilesProcessed, summary.TotalBytesProcessed, [sourcePath], ThisHost())
+                    // What restic said it could not read; the snapshot's own count comes with the next reading.
+                    { Tags = ["plan:" + planId], Errors = terminalStatus == TerminalStatus.Warning ? Math.Max(1, liveProgress.Problems.Total) : 0 });
+            else
+                try { await ListRepositoryAsync(restic, repoId, repository, destination, ct).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _log.Debug(ex, "The list of what {Destination} holds could not be read after a backup", destination.Name); }
+        }
         // Every file read: the snapshot cleanup keeps while later ones miss files (U292).
         if (saved && terminalStatus == TerminalStatus.Success)
             MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, snapshotId!, ct);
@@ -754,7 +770,10 @@ public sealed partial class ResticEngine
         if (changes) ForgetListing(repoId);
         try
         {
-            var result = await ResticRunner.RunAsync(command, onLine, line => Announce(line, lineSink), ct, onStarted).ConfigureAwait(false);
+            var removes = command.Name == "forget" && !command.Arguments.Contains("--dry-run") ? new SnapshotListStore.ForgetReader() : null;
+            var result = await ResticRunner.RunAsync(command, removes is null ? onLine : line => { if (!line.StandardError) removes.Accept(line.Text); onLine?.Invoke(line); },
+                line => Announce(line, lineSink), ct, onStarted).ConfigureAwait(false);
+            if (result.Succeeded) KeepSavedList(repoId, command, removes);
             try { ResticCommandFinished?.Invoke(command, result); } catch (Exception ex) { _log.Debug(ex, "restic command observer failed"); }
             return result;
         }
@@ -763,6 +782,24 @@ public sealed partial class ResticEngine
             if (changes) ForgetListing(repoId);
             gate?.Release();
         }
+    }
+
+    /// <summary>What a cleanup removed or relabelled leaves the saved list of
+    /// what the destination holds (<see cref="SnapshotListStore"/>).</summary>
+    private static void KeepSavedList(string repoId, ResticCommand command, SnapshotListStore.ForgetReader? removes)
+    {
+        var ids = command.Arguments.Skip(1).Where(IsValidSnapshotId).ToList();
+        if (removes is not null)
+        {
+            var store = SnapshotListStore.ForOwner();
+            if (ids.Count > 0) store.Removed(repoId, ids);
+            // By rules: restic says which. Not understood, the list is read
+            // again the next time the destination is.
+            else if (removes.Ids is { } removed) store.Removed(repoId, removed);
+            else store.Forget(repoId);
+        }
+        else if (command.Name == "tag" && command.Arguments is [_, "--add", var added, "--remove", var gone, ..])
+            SnapshotListStore.ForOwner().Relabelled(repoId, added, gone, ids);
     }
 
     /// <summary>The error a restic failure before the backup becomes: a wrong
@@ -822,6 +859,8 @@ public sealed partial class ResticEngine
         if (init.Succeeded)
         {
             KnownRepositories.Remember(repoId, RepositoryId(init.Output), repository.Uri, ct, setting);
+            // Known to hold nothing yet, without reading it (U367).
+            SnapshotListStore.ForOwner().Write(repoId, destination, [], DateTime.UtcNow);
             Announce($"[setup] New repository created in «{destination.Name}».", lineSink);
             return;
         }

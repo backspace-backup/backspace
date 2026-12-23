@@ -51,6 +51,18 @@ public sealed partial class MountRevisionPickerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowList))]
     private string? _error;
 
+    /// <summary>Why the revisions can't be read, and what the button beside it does (U367).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ErrorAction))] private DestinationTrouble? _trouble;
+    public string? ErrorAction => Trouble?.ActionLabel;
+    [RelayCommand]
+    private async Task FixErrorAsync()
+    {
+        if (Trouble is not { } trouble) return;
+        if (trouble.Action != TroubleAction.TryAgain && MountSelection.FirstTarget(_backup) is { } target
+            && await RestoreViewModel.OpenDestinationAsync(target.Destination, trouble.Reason) is null) return;
+        await LoadAsync();
+    }
+
     public bool ShowList => !IsLoading && Error is null;
     public bool HasSeveralSources => Groups.Count > 1;
 
@@ -80,9 +92,17 @@ public sealed partial class MountRevisionPickerViewModel : ObservableObject
     {
         IsLoading = true;
         Error = null;
+        Trouble = null;
         Groups.Clear();
         try
         {
+            // Its drive missing, or no network: said at once, not after a wait.
+            if (MountSelection.FirstTarget(_backup) is { } first && await Task.Run(() => DestinationTrouble.Known(first.Destination), ct) is { } away)
+            {
+                Error = away.Reason;
+                Trouble = away;
+                return;
+            }
             var folders = BackupMountTreeProvider.BuildSourceFolderMap(_backup.SourcePaths)
                 .ToDictionary(kv => kv.Value, kv => kv.Key, StringComparer.Ordinal);
             var lists = await Task.WhenAll(_backup.SourcePaths.Select(path => _listRevisions(path, ct))).ConfigureAwait(true);
@@ -102,7 +122,12 @@ public sealed partial class MountRevisionPickerViewModel : ObservableObject
         catch (Exception ex)
         {
             AppLogger.For<MountRevisionPickerViewModel>().Warning(ex, "Listing revisions to mount failed for {Backup}", _backup.Name);
-            Error = Tr.Format("Code_MountPicker_CouldntReadThisBackupsRevisions", Tr.Shown(ex.Message));
+            string Otherwise(string text) => Tr.Format("Code_MountPicker_CouldntReadThisBackupsRevisions", text);
+            var trouble = MountSelection.FirstTarget(_backup) is { } target
+                ? await Task.Run(() => DestinationTrouble.Of(target.Destination, ex, Otherwise))
+                : new DestinationTrouble(Otherwise(Tr.Shown(ex.Message)), TroubleAction.TryAgain, Away: false);
+            Error = trouble.Reason;
+            Trouble = trouble;
         }
         finally
         {
@@ -176,6 +201,7 @@ public sealed partial class MountRevisionRow : ObservableObject
             + ", " + local.ToString("HH:mm", en);
         Details = string.Join(" · ", new[]
             {
+                revision.MadeOn is null ? null : revision.MadeOnLabel,
                 revision.FileCount > 0 ? Tr.Plural("Code_BackupEditor_NFiles", revision.FileCount) : null,
                 revision.TotalBytes > 0 ? BackupLiveProgress.Bytes(revision.TotalBytes) : null,
                 // Files or folders its backup couldn't read (U403).

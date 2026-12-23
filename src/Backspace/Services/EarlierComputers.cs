@@ -26,7 +26,8 @@ namespace Backspace.Services;
 /// history. The keep settings thin them together with the new folder's, as
 /// if it had always been one folder, so older versions of a file stay as
 /// long as the settings keep them; its last backup also stays the 6 months.
-/// Restore files lists it apart, under its own path.</item>
+/// Restore files shows both as one list, the old computer named beside its
+/// revisions (U367, owner, 23 December 2026).</item>
 /// <item>One no longer backed up: its backups stay the 6 months, then are
 /// removed like any folder taken out of a backup.</item>
 /// </list>
@@ -111,22 +112,29 @@ internal static class EarlierComputers
         return found;
     }
 
-    /// <summary>The folders Restore files offers: <see cref="OldFolders"/>
-    /// without a folder said to be one here whose backups the keep settings
-    /// have all removed (U367, owner, 19 December 2026: "Why would restore
-    /// files still list the old folder?"). While its computer is kept its
-    /// last backup stays, so only a folder past that date is looked up.
-    /// <paramref name="anyBackupLeft"/> says whether a destination still
-    /// holds one of its backups; null when it can't tell (a destination out
-    /// of reach): the folder stays listed rather than hidden on a guess.</summary>
-    internal static async Task<IReadOnlyList<OldFolder>> RestorableOldFolders(Backup backup, DateTime nowUtc,
-        Func<string, Task<bool?>> anyBackupLeft)
+    /// <summary>The folders Restore files offers beside the backup's own:
+    /// those no longer backed up, while they are kept. One said to be a folder
+    /// here is not listed (U367, owner, 19 December 2026: "Why would restore
+    /// files still list the old folder?"): its revisions are in that folder's
+    /// own list (<see cref="IBackupEngine.ListHistoryAsync"/>).</summary>
+    internal static IReadOnlyList<OldFolder> RestorableOldFolders(Backup backup, DateTime nowUtc)
+        => OldFolders(backup, nowUtc).Where(f => f.Into is null).ToList();
+
+    /// <summary>When an earlier computer's revisions in this list end, below
+    /// it (U367): its last one is kept until its date whatever the keep
+    /// settings say, which decide about the others. Null when none is kept,
+    /// or when the settings remove nothing.</summary>
+    internal static string? KeptNote(Backup backup, string sourcePath, IReadOnlyList<RevisionSummary> revisions, DateTime nowUtc)
     {
-        var found = new List<OldFolder>();
-        foreach (var folder in OldFolders(backup, nowUtc))
-            if (folder.Into is null || folder.From.KeepUntilUtc > nowUtc || await anyBackupLeft(folder.Path).ConfigureAwait(false) != false)
-                found.Add(folder);
-        return found;
+        if (revisions.Count == 0) return null;
+        if (OldFolderAt(backup, sourcePath, nowUtc) is { Into: null } gone)
+            return Tr.Format("Code_Restore_KeptThenRemoved", gone.From.Computer, Date(gone.From.KeepUntilUtc));
+        if (KeepPolicyRules.ResticOptions(KeepPolicyRules.Parse(backup.KeepPolicy)).Count == 0) return null;
+        var kept = ProtectedSnapshots(backup, revisions.Where(r => r.SnapshotId is not null)
+            .Select(r => (r.SnapshotId!, r.CreatedUtc, r.EarlierFolder ?? sourcePath)), nowUtc);
+        var lines = kept.DistinctBy(k => k.Id).Select(k => Tr.Format("Code_Restore_KeptLast", k.From.Computer,
+            revisions.First(r => r.SnapshotId == k.Id).Number, Date(k.From.KeepUntilUtc))).ToList();
+        return lines.Count == 0 ? null : string.Join("\n", lines);
     }
 
     /// <summary>Whether <paramref name="path"/> is an earlier computer's folder whose backups stay.</summary>

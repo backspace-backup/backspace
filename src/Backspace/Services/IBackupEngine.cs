@@ -141,6 +141,17 @@ public interface IBackupEngine
         string storageName,
         CancellationToken ct);
 
+    /// <summary>A folder's whole history, newest first (U367): its own
+    /// snapshots and those of an earlier computer's folder said to be this
+    /// one, numbered as one list. Reading or restoring a revision takes the
+    /// same source and the revision's id, whichever folder it is from.</summary>
+    Task<IReadOnlyList<RevisionSummary>> ListHistoryAsync(Backup backup, string sourcePath, Destination destination, string storageName, CancellationToken ct)
+        => ListSnapshotsAsync(backup, sourcePath, destination, storageName, ct);
+
+    /// <summary>That history as the destination held it when it was last
+    /// reached, without reaching it now; null when it was never read here.</summary>
+    SavedHistory? SavedHistoryOf(Backup backup, string sourcePath, Destination destination, string storageName) => null;
+
     /// <summary>The next lists read the storage again rather than use one
     /// kept from a few seconds ago (U426): before removing what a list names.</summary>
     void ForgetListings() { }
@@ -294,7 +305,12 @@ public sealed record RestoreOpResult(
     long TotalBytes,
     long BytesRestored,
     RestoreTerminalStatus Status,
-    string? ErrorMessage);
+    string? ErrorMessage)
+{
+    /// <summary>The end of restic's own output when the restore failed: tells
+    /// whether its destination was the reason (U367).</summary>
+    public string? Diagnostics { get; init; }
+}
 
 /// <summary>Streamed mid-restore progress update — fired by the engine
 /// as restic emits status messages on stdout. Same overall-numbers

@@ -103,7 +103,7 @@ public sealed class S140_EarlierComputerOnTheCard : ScenarioBase
             ctx.Snapshot(host, "ends soon",
                 $"Ten days before the end the line turns amber: \"{card.EarlierComputerTooltip}\". A notification said it once.");
 
-            // Restore files offers STUDY-PC's Documents, not ticked, and puts it back in this account's.
+            // Restore files lists today's folders: STUDY-PC's Documents is in this account's own revisions.
             var restore = main.Restore;
             main.SelectedNav = NavItem.Restore;
             await ctx.Driver.PumpAsync(300);
@@ -112,14 +112,10 @@ public sealed class S140_EarlierComputerOnTheCard : ScenarioBase
             await ctx.Driver.PumpAsync(300);
             Assert.True(restore.IsStepPickSource);
             Assert.Equal(new[] { (newDocs, true, (string?)null), (photos, true, null) },
-                restore.SourcesForBackup.Take(2).Select(r => (r.Path, r.IsSelected, r.Note)));
-            var earlier = restore.SourcesForBackup.Last();
-            Assert.Equal(oldDocs, earlier.Path);
-            Assert.False(earlier.IsSelected);
-            Assert.Equal($"STUDY-PC's folder, not on this computer · its history continues as {newDocs}, under the keep settings", earlier.Note);
+                restore.SourcesForBackup.Select(r => (r.Path, r.IsSelected, r.Note)));
             Assert.Equal(newDocs, EarlierComputers.OriginalPlace(restore.SelectedBackup!, oldDocs, DateTime.UtcNow));
-            ctx.Snapshot(host, "restore offers the earlier folder",
-                "Restore files, Which folders do you want to restore?: this computer's Documents and Photos ticked, then STUDY-PC's Documents, not ticked, with \"STUDY-PC's folder, not on this computer · its history continues as …Documents, under the keep settings\".");
+            ctx.Snapshot(host, "restore lists todays folders",
+                "Restore files, Which folders do you want to restore?: this computer's Documents and Photos, both ticked. STUDY-PC's Documents is not listed apart: its revisions are in this Documents' own list.");
 
             // Stop keeping it: asked first, then the line goes.
             main.SelectedNav = NavItem.Backups;

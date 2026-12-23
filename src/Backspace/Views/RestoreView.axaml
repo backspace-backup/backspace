@@ -349,10 +349,7 @@
               <TextBlock Classes="dim" Text="{l:Tr RestoreView_ReadingRevisionsFromTheDestination}" VerticalAlignment="Center"/>
             </StackPanel>
           </Grid>
-          <Border Classes="callout" IsVisible="{Binding LoadError, Converter={x:Static vm:NotEmpty.To}}">
-            <TextBlock Classes="body" Text="{Binding LoadError}" TextWrapping="Wrap"
-                       Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
-          </Border>
+          <v:TroubleCallout Text="{Binding LoadError}" ActionText="{Binding LoadErrorAction}" Command="{Binding FixLoadErrorCommand}"/>
 
           <!-- Multi-source explainer. Each source has its own revision
                timeline; the wizard restores every file of each
@@ -373,7 +370,7 @@
             <ItemsControl ItemsSource="{Binding MultiSourceRevisions}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:MultiSourceRevisionRow">
-                  <Grid ColumnDefinitions="Auto,10,*,12,Auto" RowDefinitions="Auto,Auto" Margin="16,8" VerticalAlignment="Center">
+                  <Grid ColumnDefinitions="Auto,10,*,12,Auto" RowDefinitions="Auto,Auto,Auto" Margin="16,8" VerticalAlignment="Center">
                     <PathIcon Grid.Column="0" Data="{StaticResource Icon.Folder}"
                               Width="13" Height="13"
                               Foreground="{DynamicResource BS.Brush.Accent}"
@@ -401,7 +398,7 @@
                             <TextBlock Classes="mono"
                                        Text="{Binding Number, StringFormat='\#{0}'}"/>
                             <TextBlock Classes="dim"
-                                       Text="{Binding CreatedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"/>
+                                       ><Run Text="{Binding CreatedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}', Mode=OneWay}"/><Run Text="{Binding MadeOnSuffix, Mode=OneWay}"/></TextBlock>
                             <TextBlock IsVisible="{Binding IsIncomplete}" Text="{Binding IncompleteLabel}"
                                        ToolTip.Tip="{Binding IncompleteHelp}"
                                        Foreground="{DynamicResource BS.Brush.WarnTintFg}" FontWeight="SemiBold"/>
@@ -424,6 +421,8 @@
                       <TextBlock Text="{Binding BringBackLabel}" TextWrapping="Wrap"
                                  Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
                     </CheckBox>
+                    <TextBlock Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Classes="dim" TextWrapping="Wrap" Margin="0,4,0,0"
+                               IsVisible="{Binding HasKeptNote}" Text="{Binding KeptNote}"/>
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -565,11 +564,8 @@
                            Background="{DynamicResource BS.Brush.AccentTint}"/>
               <TextBlock Classes="dim" Text="{Binding LoadingText}" VerticalAlignment="Center"/>
             </StackPanel>
-            <Border Classes="callout" IsVisible="{Binding LoadError, Converter={x:Static vm:NotEmpty.To}}">
-              <TextBlock Classes="body" Text="{Binding LoadError}" TextWrapping="Wrap"
-                         Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
-            </Border>
-            <Border Classes="surface" Padding="0" MinHeight="120">
+            <v:TroubleCallout Text="{Binding LoadError}" ActionText="{Binding LoadErrorAction}" Command="{Binding FixLoadErrorCommand}"/>
+            <Border Classes="surface" Padding="0" MinHeight="120" IsVisible="{Binding LoadError, Converter={x:Static StringConverters.IsNullOrEmpty}}">
               <Grid>
                 <ListBox x:Name="ItemVersionsList" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}"
                          Background="Transparent" BorderThickness="0" MaxHeight="300">
@@ -664,11 +660,8 @@
           <TextBlock Classes="dim" Text="{l:Tr RestoreView_ReadingRevisionsFromTheDestination}" VerticalAlignment="Center"/>
         </StackPanel>
       </Grid>
-      <Border DockPanel.Dock="Top" Classes="callout" Margin="0,0,0,10"
-              IsVisible="{Binding LoadError, Converter={x:Static vm:NotEmpty.To}}">
-        <TextBlock Classes="body" Text="{Binding LoadError}" TextWrapping="Wrap"
-                   Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
-      </Border>
+      <v:TroubleCallout x:Name="RevisionTrouble" DockPanel.Dock="Top" Margin="0,0,0,10" Text="{Binding LoadError}"
+                        ActionText="{Binding LoadErrorAction}" Command="{Binding FixLoadErrorCommand}"/>
       <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
                     IsVisible="{Binding LoadingFiles}">
@@ -683,10 +676,13 @@
                   Command="{Binding BackCommand}"/>
           <!-- Needs a revision picked; greyed only while its files are read. -->
           <Button Name="NextFromRevisionButton" Classes="primary" Content="{Binding NextLabelAfterRevision}"
-                  IsEnabled="{Binding SelectedRevision, Converter={x:Static vm:IsNotNull.To}}"
+                  IsEnabled="{Binding CanContinueFromRevision}"
                   Command="{Binding NextFromRevisionCommand}"/>
         </StackPanel>
       </Grid>
+      <!-- U367: when an earlier computer's revisions in this list end. -->
+      <TextBlock Name="KeptNoteText" DockPanel.Dock="Bottom" Classes="dim" TextWrapping="Wrap" Margin="2,10,0,0"
+                 IsVisible="{Binding KeptNote, Converter={x:Static vm:NotEmpty.To}}" Text="{Binding KeptNote}"/>
       <!-- U403: the chosen revision lacks files its backup couldn't read. -->
       <Border Name="IncompleteRevisionNote" DockPanel.Dock="Bottom" Margin="0,12,0,0" IsVisible="{Binding SelectedRevisionIncomplete}"
               CornerRadius="8" Padding="12,8" Background="{DynamicResource BS.Brush.WarnTint}">
@@ -714,8 +710,11 @@
                 <Grid ColumnDefinitions="90,*,Auto" Margin="16,8">
                   <TextBlock Grid.Column="0" Classes="mono"
                              Text="{Binding Number, StringFormat='\#{0}'}"/>
-                  <TextBlock Grid.Column="1" Classes="body"
-                             Text="{Binding CreatedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"/>
+                  <!-- U367: an earlier computer's is in the same list; its
+                       name is in the date's own line of text. -->
+                  <TextBlock Grid.Column="1" Classes="body" ToolTip.Tip="{Binding EarlierFolder}"
+                             ><Run Text="{Binding CreatedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}', Mode=OneWay}"
+                             /><Run Text="{Binding MadeOnSuffix, Mode=OneWay}" FontSize="12.5" Foreground="{DynamicResource BS.Brush.FgSecondary}"/></TextBlock>
                   <!-- U403: files or folders its backup couldn't read,
                        recorded in the revision itself. -->
                   <Border Grid.Column="2" IsVisible="{Binding IsIncomplete}" CornerRadius="999" Padding="10,2"
@@ -780,23 +779,12 @@
                 Margin="8,0,0,0" Command="{Binding ClearSelectionCommand}"/>
       </Grid>
 
-      <Border DockPanel.Dock="Top"
-              Classes="callout"
-              Margin="0,0,0,10"
-              IsVisible="{Binding LoadError, Converter={x:Static vm:NotEmpty.To}}">
-        <TextBlock Classes="body" Text="{Binding LoadError}" TextWrapping="Wrap"
-                   Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
-      </Border>
-      <Border DockPanel.Dock="Top" Classes="callout" Margin="0,0,0,10"
-              IsVisible="{Binding FileTree.LoadError, Converter={x:Static vm:NotEmpty.To}, FallbackValue=False}">
-        <TextBlock Classes="body" Text="{Binding FileTree.LoadError}" TextWrapping="Wrap"
-                   Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
-      </Border>
-      <Border DockPanel.Dock="Top" Classes="callout" Margin="0,0,0,10"
-              IsVisible="{Binding FileTree.ReadError, Converter={x:Static vm:NotEmpty.To}, FallbackValue=False}">
-        <TextBlock Classes="body" Text="{Binding FileTree.ReadError}" TextWrapping="Wrap"
-                   Foreground="{DynamicResource BS.Brush.FgPrimary}"/>
-      </Border>
+      <v:TroubleCallout DockPanel.Dock="Top" Margin="0,0,0,10" Text="{Binding LoadError}"
+                        ActionText="{Binding LoadErrorAction}" Command="{Binding FixLoadErrorCommand}"/>
+      <!-- A folder that couldn't be opened, and the whole revision that
+           couldn't be read to its end: often the same reason, said once. -->
+      <v:TroubleCallout x:Name="FilesTrouble" DockPanel.Dock="Top" Margin="0,0,0,10" Text="{Binding FileTree.ShownError, FallbackValue={x:Null}}"
+                        ActionText="{Binding FileTree.ShownErrorAction, FallbackValue={x:Null}}" Command="{Binding ReadFilesAgainCommand}"/>
 
       <!-- One search over the whole revision, not only what is open: results
            arrive as the revision is read, with how much has been looked
@@ -1065,7 +1053,10 @@
                    Text="{Binding SummaryLine}" TextWrapping="Wrap" Margin="0,0,0,10"/>
         <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10"
                     IsVisible="{Binding IsStepSummary}">
-          <Button Classes="primary" Content="{l:Tr RestoreView_OpenTargetFolder}"
+          <!-- U367: a restore that failed: back to the last step, every choice kept. -->
+          <Button x:Name="RetryRestoreButton" Classes="primary" Content="{Binding RetryLabel}" IsVisible="{Binding CanRetryRestore}"
+                  Command="{Binding RetryRestoreCommand}"/>
+          <Button Classes.primary="{Binding !CanRetryRestore}" Classes.ghost="{Binding CanRetryRestore}" Content="{l:Tr RestoreView_OpenTargetFolder}"
                   Command="{Binding OpenTargetFolderCommand}"/>
           <Button Classes="ghost" Content="{l:Tr RestoreView_RestoreAnother}"
                   Command="{Binding StartOverCommand}"/>

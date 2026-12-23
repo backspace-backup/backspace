@@ -93,12 +93,11 @@ public class EarlierComputersTests
     }
 
     /// <summary>U367 (owner, 19 December 2026: "Why would restore files still
-    /// list the old folder?"): once the keep settings have removed every
-    /// backup of a folder said to be one here, Restore files no longer offers
-    /// it. While its computer is kept nothing is looked up (its last backup
-    /// stays); a destination that can't be asked keeps it listed.</summary>
+    /// list the old folder?"): a folder said to be one here is in that
+    /// folder's own list of revisions, so only one no longer backed up is
+    /// offered beside the backup's folders, while it is kept.</summary>
     [Fact]
-    public async System.Threading.Tasks.Task Restore_files_drops_a_mapped_folder_once_none_of_its_backups_is_left()
+    public void Restore_files_lists_apart_only_a_folder_no_longer_backed_up()
     {
         var (config, ran, _) = Setup();
         var decisions = new[]
@@ -108,21 +107,29 @@ public class EarlierComputersTests
         };
         EarlierComputers.RecordTakeOver(config, "STUDY-PC", decisions, Now);
         SourceRemap.Apply(config, decisions);
-        var asked = new System.Collections.Generic.List<string>();
-        System.Func<string, System.Threading.Tasks.Task<bool?>> Answer(bool? left) => path => { asked.Add(path); return System.Threading.Tasks.Task.FromResult(left); };
+        Assert.Equal(new[] { P("old", "Pictures") }, EarlierComputers.RestorableOldFolders(ran, Now).Select(f => f.Path));
+        Assert.Empty(EarlierComputers.RestorableOldFolders(ran, Now.AddMonths(7)));
+    }
 
-        // Kept: both listed, nothing asked.
-        var kept = await EarlierComputers.RestorableOldFolders(ran, Now, Answer(false));
-        Assert.Equal(new[] { P("old", "Documents"), P("old", "Pictures") }, kept.Select(f => f.Path).Order());
-        Assert.Empty(asked);
-
-        // After the date: Pictures (not mapped) is gone in any case; Documents
-        // stays while a backup of it is left, or when no destination could tell.
-        var after = Now.AddMonths(7);
-        Assert.Equal(new[] { P("old", "Documents") }, (await EarlierComputers.RestorableOldFolders(ran, after, Answer(true))).Select(f => f.Path));
-        Assert.Equal(new[] { P("old", "Documents") }, asked);
-        Assert.Equal(new[] { P("old", "Documents") }, (await EarlierComputers.RestorableOldFolders(ran, after, Answer(null))).Select(f => f.Path));
-        Assert.Empty(await EarlierComputers.RestorableOldFolders(ran, after, Answer(false)));
+    [Fact]
+    public void The_list_of_revisions_says_until_when_the_earlier_computers_last_one_is_kept()
+    {
+        var (config, ran, _) = Setup();
+        var decisions = new[] { D(ran, P("old", "Documents"), P("new", "Documents"), SourceRemap.Choice.UseFound) };
+        EarlierComputers.RecordTakeOver(config, "STUDY-PC", decisions, Now);
+        SourceRemap.Apply(config, decisions);
+        ran.KeepPolicy = "7";
+        RevisionSummary R(int number, DateTime when, string? earlier) => new(number, when, 1, 1) { SnapshotId = new string((char)('a' + number), 64), EarlierFolder = earlier };
+        var here = P("new", "Documents");
+        var list = new[] { R(4, Now.AddDays(2), null), R(3, Now.AddDays(1), null), R(2, Now.AddDays(-1), P("old", "Documents")), R(1, Now.AddDays(-2), P("old", "Documents")) };
+        var said = EarlierComputers.KeptNote(ran, here, list, Now.AddDays(3));
+        Assert.StartsWith("STUDY-PC's last revision (#2) is kept until ", said);
+        Assert.Contains(EarlierComputers.Date(Now.AddMonths(6)), said);
+        // Only this computer's in the list, past the date, or settings that remove nothing: nothing to say.
+        Assert.Null(EarlierComputers.KeptNote(ran, here, list[..2], Now.AddDays(3)));
+        Assert.Null(EarlierComputers.KeptNote(ran, here, list, Now.AddMonths(7)));
+        ran.KeepPolicy = "";
+        Assert.Null(EarlierComputers.KeptNote(ran, here, list, Now.AddDays(3)));
     }
 
     [Fact]

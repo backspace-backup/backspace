@@ -3306,9 +3306,6 @@
   <data name="Code_Restore_BackspaceNeedsYourSavedPasswords" xml:space="preserve">
     <value>Backspace braucht Ihre gespeicherten Passwörter, um dieses Backup zu lesen.</value>
   </data>
-  <data name="Code_Restore_ItsHistoryContinuesAsUnder" xml:space="preserve">
-    <value> · sein Verlauf geht als {0} weiter, gemäß den Aufbewahrungseinstellungen</value>
-  </data>
   <data name="Code_Restore_KeptUntil" xml:space="preserve">
     <value> · aufbewahrt bis {0:d MMMM yyyy}</value>
   </data>
@@ -9812,6 +9809,51 @@
   </data>
   <data name="Code_Restore_NotRead_other" xml:space="preserve">
     <value>Unvollständig: {0:N0} nicht gesichert</value>
+  </data>
+  <data name="Code_Restore_MadeOn" xml:space="preserve">
+    <value>auf {0}</value>
+  </data>
+  <data name="Code_Restore_KeptLast" xml:space="preserve">
+    <value>Die letzte Revision von {0} (#{1}) wird bis {2} aufbewahrt. Über die anderen Revisionen, und nach diesem Datum auch über diese, entscheiden Ihre Aufbewahrungseinstellungen.</value>
+  </data>
+  <data name="Code_Restore_KeptThenRemoved" xml:space="preserve">
+    <value>Die Revisionen dieses Ordners von {0} werden bis {1} aufbewahrt und dann entfernt.</value>
+  </data>
+  <data name="Code_DestinationTrouble_DriveNamed" xml:space="preserve">
+    <value>Das Laufwerk „{0}“ ist nicht verbunden.</value>
+  </data>
+  <data name="Code_DestinationTrouble_DriveLetter" xml:space="preserve">
+    <value>Das Laufwerk {0} ist nicht verbunden.</value>
+  </data>
+  <data name="Code_DestinationTrouble_OtherDrive" xml:space="preserve">
+    <value>Das Laufwerk „{0}“ ist nicht verbunden: Ein anderes Laufwerk hat seinen Platz.</value>
+  </data>
+  <data name="Code_DestinationTrouble_FolderMissing" xml:space="preserve">
+    <value>Der Ordner {0} wurde nicht gefunden.</value>
+  </data>
+  <data name="Code_DestinationTrouble_NetworkFolder" xml:space="preserve">
+    <value>Der Netzwerkordner {0} ist nicht erreichbar.</value>
+  </data>
+  <data name="Code_DestinationTrouble_NoNetwork" xml:space="preserve">
+    <value>Dieser Computer ist mit keinem Netzwerk verbunden.</value>
+  </data>
+  <data name="Code_DestinationTrouble_Unreachable" xml:space="preserve">
+    <value>„{0}“ ist nicht erreichbar. Prüfen Sie die Verbindung dieses Computers.</value>
+  </data>
+  <data name="Code_DestinationTrouble_SignIn" xml:space="preserve">
+    <value>Die Anmeldung bei {0} ist abgelaufen oder wurde widerrufen.</value>
+  </data>
+  <data name="Code_DestinationTrouble_HeldOn" xml:space="preserve">
+    <value>Unten sehen Sie, was es am {0} enthielt. Sie können daraus wiederherstellen, sobald es wieder lesbar ist.</value>
+  </data>
+  <data name="Code_DestinationTrouble_TryAgain" xml:space="preserve">
+    <value>Erneut versuchen</value>
+  </data>
+  <data name="Code_DestinationTrouble_SignInAgain" xml:space="preserve">
+    <value>Erneut anmelden</value>
+  </data>
+  <data name="Code_DestinationTrouble_OpenDestination" xml:space="preserve">
+    <value>Dieses Ziel öffnen</value>
   </data>
   <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
     <value>Revision #{1} ({2:d MMM yyyy, HH:mm}) ist unvollständig. Während sie erstellt wurde, konnte 1 Datei oder Ordner nicht gesichert werden: Ein anderes Programm hatte sie geöffnet, oder Backspace durfte sie nicht lesen. Dieser Revision fehlt sie oder sie enthält sie nur teilweise; eine frühere Revision hat sie vielleicht vollständig. Das Protokoll dieser Sicherung nennt sie.</value>

@@ -53,7 +53,7 @@ public sealed record MountSelection(IReadOnlyList<MountSelection.Source> Sources
         if (FirstTarget(backup) is not { } target)
             throw new InvalidOperationException("This backup's first destination is missing from config.");
         using var lease = await ServiceLocator.Maintenance.AcquireReadAsync(ct).ConfigureAwait(false);
-        return await ServiceLocator.Revisions.ListRevisionsAsync(
+        return await ServiceLocator.Revisions.ListHistoryAsync(
             backup, sourcePath, target.Destination, target.StorageName, ct).ConfigureAwait(false);
     }
 

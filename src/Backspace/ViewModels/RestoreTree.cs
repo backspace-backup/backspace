@@ -93,6 +93,16 @@ public sealed class TreeTicks
         Changed?.Invoke();
     }
 
+    /// <summary>The choices as they are, to put back in a tree read again.</summary>
+    internal IReadOnlyDictionary<string, bool> Save() => new Dictionary<string, bool>(_values, StringComparer.Ordinal);
+    internal void PutBack(IReadOnlyDictionary<string, bool> choices)
+    {
+        _keys.Clear();
+        _values.Clear();
+        foreach (var (path, value) in choices) { _keys.Add(path); _values[path] = value; }
+        Changed?.Invoke();
+    }
+
     public event Action? Changed;
 
     private void SetOne(string path, bool value)
@@ -448,6 +458,8 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<RevisionDirEntry>>> _listFolder;
     private readonly RevisionReading _reading;
+    /// <summary>Why reading the destination failed, in plain words (U367).</summary>
+    private readonly Func<Exception, DestinationTrouble> _explain;
     /// <summary>What the revision's backup could not save, when an earlier
     /// revision may have it (U403): "a/b.txt".</summary>
     private readonly IReadOnlyList<string> _notSaved;
@@ -467,8 +479,9 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
     public RowCollection<RestoreTreeRow> Found { get; } = new();
 
     public RestoreTree(int revisionNumber, RevisionReading reading, IReadOnlyList<string> notSaved,
-        Func<string, CancellationToken, Task<IReadOnlyList<RevisionDirEntry>>> listFolder)
+        Func<string, CancellationToken, Task<IReadOnlyList<RevisionDirEntry>>> listFolder, Func<Exception, DestinationTrouble>? explain = null)
     {
+        _explain = explain ?? (ex => new(Tr.Format("Code_Restore_SomethingWentWrongWhileReading2", Tr.Shown(ex.Message)), TroubleAction.TryAgain, Away: false));
         RevisionNumber = revisionNumber;
         _reading = reading;
         _listFolder = listFolder;
@@ -488,7 +501,7 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
 
     // ---------------- opening folders ----------------
 
-    [ObservableProperty] private string? _loadError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownError))] private string? _loadError;
     [ObservableProperty] private RestoreTreeRow? _selectedRow;
 
     /// <summary>Shows the revision's top level: from the whole tree when read,
@@ -500,15 +513,32 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
         {
             var top = await ChildrenAsync("");
             Rows.ReplaceAll(Flatten(top, 0));
+            // A reading that stops short is said at once, not only when a
+            // search or a tick needs it: its bar ran for ever (U367).
+            _ = WholeAsync();
             return true;
         }
         catch (OperationCanceledException) { return false; }
         catch (Exception ex)
         {
-            LoadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading2", Tr.Shown(ex.Message));
+            await FailedAsync(ex);
             return false;
         }
     }
+
+    private async Task FailedAsync(Exception ex)
+    {
+        Trouble = await Task.Run(() => _explain(ex));
+        LoadError = Trouble.Reason;
+    }
+
+    /// <summary>Why <see cref="LoadError"/> or <see cref="ReadError"/> is
+    /// shown, and what the button beside it does.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownErrorAction))] private DestinationTrouble? _trouble;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownErrorAction))] private DestinationTrouble? _readTrouble;
+    /// <summary>The one error shown: both have the same reason as a rule.</summary>
+    public string? ShownError => ReadError ?? LoadError;
+    public string? ShownErrorAction => (ReadTrouble ?? Trouble)?.ActionLabel;
 
     internal async Task ToggleAsync(RestoreTreeRow row)
     {
@@ -539,7 +569,7 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
         catch (Exception ex)
         {
             row.IsExpanded = false;
-            LoadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading2", Tr.Shown(ex.Message));
+            await FailedAsync(ex);
             return false;
         }
         finally { row.IsLoading = false; }
@@ -660,11 +690,12 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
     /// <summary>The whole revision has been read: folders show their size,
     /// a search has looked everywhere.</summary>
     public bool IsComplete => _reading.IsDone;
-    [ObservableProperty] private string? _readError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownError))] private string? _readError;
 
     /// <summary>Below the tree while the whole revision is read.</summary>
     public string ReadingStatus => _reading.IsDone
         ? Tr.Plural("Code_Restore_TreeRead", _reading.Index!.Files, HumanFormat.Size(_reading.Index.Bytes))
+        : ReadError is not null ? "" // stopped: the reason is shown above
         : _reading.ExpectedFiles > 0
             ? Tr.Format("Code_Restore_TreeReading", Math.Min(_reading.FilesSeen, _reading.ExpectedFiles), _reading.ExpectedFiles)
             : Tr.Format("Code_Restore_TreeReadingCount", _reading.FilesSeen);
@@ -709,8 +740,10 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
         catch (OperationCanceledException) { return null; }
         catch (Exception ex)
         {
-            ReadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading2", Tr.Shown(ex.Message));
+            ReadTrouble = await Task.Run(() => _explain(ex));
+            ReadError = ReadTrouble.Reason;
             OnPropertyChanged(nameof(IsReading));
+            OnPropertyChanged(nameof(ReadingStatus));
             return null;
         }
     }
@@ -1116,7 +1149,7 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
             catch (OperationCanceledException) { return; }
             catch (Exception ex)
             {
-                LoadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading2", Tr.Shown(ex.Message));
+                await FailedAsync(ex);
                 return;
             }
             finally { row.IsLoading = false; }

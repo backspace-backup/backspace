@@ -1049,6 +1049,17 @@ a moment in time, tick the files you want and choose where they go. You decide
 whether to replace existing files and whether to keep their original folder
 structure.
 
+The revisions a destination held when it was last read are listed at once,
+while it answers; Next waits for its own list. When it can't be read, the page
+says why in plain words, with the one thing to do about it: a drive that isn't
+connected, no network, a folder that is gone (**Try again**), a sign-in that has
+expired (**Sign in again**), a password or an address to correct (**Open this
+destination**). What it held then stays listed below the reason with its date;
+you can restore from it once it can be read again. Plug the drive in or connect
+the network, and Backspace reads it by itself. The older versions of a file and
+Mount say the same, and a restore that failed for one of these reasons takes
+you back to its last step, with everything chosen as it was.
+
 The revision's files show as a tree, as the folders of a backup's sources
 do: tick a folder to bring back everything in it, open it to tick or untick
 what it holds, and a folder holding some of each shows a partly filled box.
@@ -1619,10 +1630,10 @@ computer's backups for 6 months, whatever the backup's keep settings say:
   keep settings thin the old and new backups together, as if the folder had
   never moved, so you can still get an earlier version of a file back. Its
   last backup from the other computer stays the 6 months whatever they say.
-  Restore files lists the old folder under the backup, not ticked, as
-  "STUDY-PC's folder, not on this computer · its history continues as …";
-  "the original folder" for it is this account's. Once the keep settings
-  have removed all of its backups, Restore files no longer lists it.
+  Restore files, the older versions of a file and Mount show them in that
+  folder's own list of revisions, marked "on STUDY-PC", and under the list
+  until when STUDY-PC's last one is kept. "The original folder" for them is
+  this account's.
 - **A folder you stopped backing up** keeps all its backups as they are.
   Restore files lists it as "STUDY-PC's folder, not on this computer · kept
   until …". Afterwards its backups are removed at the next cleanup, like any

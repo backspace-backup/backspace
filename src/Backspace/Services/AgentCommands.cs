@@ -270,7 +270,7 @@ internal static class AgentCommands
                 var entry = new JsonObject { ["source"] = source, ["destination"] = destination.Name, ["storageName"] = target.StorageName };
                 try
                 {
-                    var revisions = await ServiceLocator.Revisions.ListRevisionsAsync(backup, source, destination, target.StorageName, ct).ConfigureAwait(false);
+                    var revisions = await ServiceLocator.Revisions.ListHistoryAsync(backup, source, destination, target.StorageName, ct).ConfigureAwait(false);
                     entry["snapshots"] = new JsonArray(revisions.Select(r => (JsonNode)new JsonObject
                     {
                         ["id"] = r.SnapshotId,
@@ -321,7 +321,7 @@ internal static class AgentCommands
         {
             var from = DestinationOf(target);
             IReadOnlyList<RevisionSummary> revisions;
-            try { revisions = await ServiceLocator.Revisions.ListRevisionsAsync(backup, source, from, target.StorageName, ct).ConfigureAwait(false); }
+            try { revisions = await ServiceLocator.Revisions.ListHistoryAsync(backup, source, from, target.StorageName, ct).ConfigureAwait(false); }
             catch (Exception ex) when (ex is not OperationCanceledException) { last = ex; continue; }
             var chosen = options.Snapshot is null or "latest"
                 ? revisions.OrderByDescending(r => r.CreatedUtc).Cast<RevisionSummary?>().FirstOrDefault()

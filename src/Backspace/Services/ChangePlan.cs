@@ -186,13 +186,16 @@ internal sealed class ChangePlanStore(string directory)
     /// cache Backspace rebuilds, never part of the portable folder (it would be
     /// synced after every backup). A configuration outside this copy's folder
     /// (tests, review set-ups) keeps its own, inside that configuration.</summary>
-    internal static ChangePlanStore ForOwner()
+    internal static ChangePlanStore ForOwner() => new(LocalFolder("change-lists"));
+
+    /// <summary>The folder of one kind of these caches.</summary>
+    internal static string LocalFolder(string name)
     {
         var config = Path.GetFullPath(AppPaths.ConfigRoot);
         var portable = Path.GetFullPath(AppPaths.OwnConfigRoot).TrimEnd('\\', '/');
         return config.StartsWith(portable, StringComparison.OrdinalIgnoreCase)
-            ? new(Path.Combine(Path.GetDirectoryName(EngineInstallation.Root.TrimEnd('\\', '/'))!, "change-lists"))
-            : new(Path.Combine(config, "change-lists"));
+            ? Path.Combine(Path.GetDirectoryName(EngineInstallation.Root.TrimEnd('\\', '/'))!, name)
+            : Path.Combine(config, name);
     }
 
     private string PathFor(string planId)

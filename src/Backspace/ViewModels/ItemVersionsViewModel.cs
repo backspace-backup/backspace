@@ -78,6 +78,27 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
     [ObservableProperty] private bool _loading;
     [ObservableProperty] private string _loadingText = "";
     [ObservableProperty] private string? _loadError;
+    /// <summary>Why the backups can't be read, and what the button beside it does (U367).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LoadErrorAction))] private DestinationTrouble? _loadTrouble;
+    public string? LoadErrorAction => LoadTrouble?.ActionLabel;
+    [RelayCommand]
+    private async Task FixLoadErrorAsync() { if (LoadTrouble is { } trouble) await LoadAgainAsync(trouble); }
+
+    /// <summary>Reads the versions again, after opening the destination when
+    /// that is what <paramref name="trouble"/> needs.</summary>
+    internal async Task LoadAgainAsync(DestinationTrouble trouble)
+    {
+        if (SelectedDestination is not { } destination) return;
+        if (trouble.Action != TroubleAction.TryAgain)
+        {
+            if (await RestoreViewModel.OpenDestinationAsync(destination, trouble.Reason) is not { } saved) return;
+            var at = Destinations.IndexOf(destination);
+            if (at >= 0) Destinations[at] = saved;
+            // Reads the versions, as choosing it in the list does.
+            if (!ReferenceEquals(SelectedDestination, saved)) { SelectedDestination = saved; return; }
+        }
+        await LoadAsync();
+    }
     public bool ShowNoVersions => !Loading && LoadError is null && Versions.Count == 0;
     /// <summary>Where it should go, and the button, only once there is a
     /// version to restore (U409: not under "no backup holds this file").</summary>
@@ -175,13 +196,20 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
         _choosing = false;
         _userPicked = false;
         LoadError = null;
+        LoadTrouble = null;
         Loading = true;
         LoadingText = Tr.Format("Code_ItemVersions_ReadingTheBackupsOn", destination.Name);
         OnPropertyChanged(nameof(ShowNoVersions)); OnPropertyChanged(nameof(ShowPlacement));
         try
         {
             var engine = ServiceLocator.Engine;
-            var snapshots = await engine.ListSnapshotsAsync(Backup, SourcePath, destination, storage, ct);
+            // Its drive missing, or no network: said at once, not after a wait.
+            if (await Task.Run(() => DestinationTrouble.Known(destination), ct) is { } away)
+            {
+                if (!ct.IsCancellationRequested) { LoadError = away.Reason; LoadTrouble = away; }
+                return;
+            }
+            var snapshots = await engine.ListHistoryAsync(Backup, SourcePath, destination, storage, ct);
             if (ct.IsCancellationRequested) return;
             var rows = snapshots.OrderByDescending(s => s.CreatedUtc).Select(s => new ItemVersionRow(s)).ToList();
             foreach (var row in rows) Versions.Add(row); OnPropertyChanged(nameof(ShowPlacement));
@@ -222,7 +250,8 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
         catch (Exception ex)
         {
             AppLogger.For<ItemVersionsViewModel>().Warning(ex, "Listing versions of {Item} failed", ItemPath);
-            if (!ct.IsCancellationRequested) LoadError = Tr.Format("Code_ItemVersions_BackspaceCouldntReadTheBackups", destination.Name, Tr.Shown(ex.Message));
+            var trouble = await Task.Run(() => DestinationTrouble.Of(destination, ex, text => Tr.Format("Code_ItemVersions_BackspaceCouldntReadTheBackups", destination.Name, text)));
+            if (!ct.IsCancellationRequested) { LoadError = trouble.Reason; LoadTrouble = trouble; }
         }
         finally
         {

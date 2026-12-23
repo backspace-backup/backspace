@@ -185,6 +185,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     {
         RefreshKeepPermissions();
         OnPropertyChanged(nameof(RestoreWhatLabel));
+        OnPropertyChanged(nameof(CanContinueFromRevision));
         OnPropertyChanged(nameof(SelectedRevisionIncomplete));
         OnPropertyChanged(nameof(SelectedRevisionIncompleteHelp));
         ReadFilesSoon(value);
@@ -227,7 +228,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         try { _readSoon?.Cancel(); _readSoon?.Dispose(); } catch (ObjectDisposedException) { }
         _readSoon = null;
         if (revision is not { } chosen || MultiSourceMode || CurrentStep != Step.PickRevision
-            || SelectedBackup is null || SelectedDestination is null) return;
+            || SelectedBackup is null || SelectedDestination is null || ShowingSavedRevisions) return;
         var soon = _readSoon = new CancellationTokenSource();
         _ = Dispatcher.UIThread.InvokeAsync(async () =>
         {
@@ -585,6 +586,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     {
         foreach (var row in _watchedRevisionRows) row.PropertyChanged -= OnMultiSourceRevisionChanged;
         _watchedRevisionRows.Clear();
+        _disposed = true;
         AppNavigator.RestorePreselectRequested -= OnPreselectRequested;
         ServiceLocator.Config.Changed -= OnConfigChanged;
         // Cancel-and-dispose the live restore CTS (if any). Without this
@@ -938,20 +940,18 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         // every row defaults to checked (the common case is "restore
         // everything from this backup at the latest revision"). Single-
         // source skips straight through to destination selection.
-        // A folder whose backups the keep settings have all removed is not offered.
-        var oldFolders = await EarlierComputers.RestorableOldFolders(selected, DateTime.UtcNow, path => AnyBackupLeftAsync(selected, path));
         if (!ReferenceEquals(SelectedBackup, selected)) return;
         SourcesForBackup.Clear();
         foreach (var s in SelectedBackup.SourcePaths)
             SourcesForBackup.Add(new SourcePickRow(s, this, isSelected: true));
-        // A computer this one took over: its folders not on this computer whose
-        // backups stay (U367). Not ticked: they are another computer's.
-        foreach (var folder in oldFolders.Where(f => !SourcesForBackup.Any(r => r.Path == f.Path)))
+        // A computer this one took over: its folders no longer backed up, while
+        // they are kept (U367). Not ticked: they are another computer's. One
+        // said to be a folder here is in that folder's own revisions.
+        foreach (var folder in EarlierComputers.RestorableOldFolders(selected, DateTime.UtcNow).Where(f => !SourcesForBackup.Any(r => r.Path == f.Path)))
             SourcesForBackup.Add(new SourcePickRow(folder.Path, this, isSelected: false)
             {
-                Note = Tr.Format("Code_Restore_SFolderNotOnThis", folder.From.Computer, (folder.Into is { } to
-                    ? Tr.Format("Code_Restore_ItsHistoryContinuesAsUnder", to)
-                    : Tr.Format("Code_Restore_KeptUntil", folder.From.KeepUntilUtc.ToLocalTime()))),
+                Note = Tr.Format("Code_Restore_SFolderNotOnThis", folder.From.Computer,
+                    Tr.Format("Code_Restore_KeptUntil", folder.From.KeepUntilUtc.ToLocalTime())),
             });
         OnPropertyChanged(nameof(HasAnyCheckedSource));
         // Source count just changed → Next labels may differ.
@@ -969,28 +969,6 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         SelectedSourcePath = SourcesForBackup.FirstOrDefault()?.Path;
         MultiSourceMode = false;
         await EnterDestinationPickerAsync();
-    }
-
-    /// <summary>Whether a destination of the backup still holds a backup of
-    /// an earlier computer's folder (U367); null when none could be asked.</summary>
-    internal static async Task<bool?> AnyBackupLeftAsync(Backup backup, string path)
-    {
-        bool? answer = false;
-        foreach (var target in backup.Targets)
-        {
-            var destination = ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == target.DestinationId);
-            if (destination is null) continue;
-            try
-            {
-                if ((await ServiceLocator.Revisions.ListRevisionsAsync(backup, path, destination, target.StorageName, CancellationToken.None)).Count > 0) return true;
-            }
-            catch (Exception ex)
-            {
-                AppLogger.For<RestoreViewModel>().Information(ex, "Could not tell whether {Destination} still holds backups of {Path}; Restore files keeps listing it", destination.Name, path);
-                answer = null;
-            }
-        }
-        return answer;
     }
 
     /// <summary>Called by <see cref="SourcePickRow"/> whenever a
@@ -1178,25 +1156,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (SelectedDestination is not { } destination) return false;
         if (DestinationReadiness.Steps(destination, ServiceLocator.Secrets) is not { } steps) return true;
         var notice = Tr.Format("Code_Restore_ToRestoreFromFirstThen", destination.Name, steps);
-        Destination? saved;
-        if (FinishDestinationOverride is { } finish) saved = await finish(destination, notice);
-        else
-        {
-            if (OwnerWindow() is not { } owner) return false;
-            var dlg = new Backspace.Views.DestinationEditorWindow(destination, isNew: false);
-            if (dlg.DataContext is DestinationEditorViewModel editor) editor.SetupNotice = notice;
-            saved = await dlg.ShowDialog<Destination?>(owner);
-        }
+        var saved = await OpenDestinationAsync(destination, notice);
         if (ct.IsCancellationRequested) return false;
-        if (saved is not null)
-        {
-            await ServiceLocator.Config.UpdateAsync(cfg =>
-            {
-                var idx = cfg.Destinations.FindIndex(x => x.Id == saved.Id);
-                if (idx >= 0) cfg.Destinations[idx] = saved;
-            });
-            SelectedDestination = saved;
-        }
+        if (saved is not null) SelectedDestination = saved;
         if ((saved ?? destination) is var now && DestinationReadiness.Steps(now, ServiceLocator.Secrets) is { } left)
         {
             LoadingRevisions = false;
@@ -1204,6 +1166,80 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             return false;
         }
         return true;
+    }
+
+    /// <summary>Opens a destination with a note of what it needs, and keeps
+    /// what was saved there; null when it was closed.</summary>
+    internal static async Task<Destination?> OpenDestinationAsync(Destination destination, string notice)
+    {
+        Destination? saved;
+        if (FinishDestinationOverride is { } finish) saved = await finish(destination, notice);
+        else
+        {
+            if (OwnerWindow() is not { } owner) return null;
+            var dlg = new Backspace.Views.DestinationEditorWindow(destination, isNew: false);
+            if (dlg.DataContext is DestinationEditorViewModel editor) editor.SetupNotice = notice;
+            saved = await dlg.ShowDialog<Destination?>(owner);
+        }
+        if (saved is not null)
+            await ServiceLocator.Config.UpdateAsync(cfg =>
+            {
+                var idx = cfg.Destinations.FindIndex(x => x.Id == saved.Id);
+                if (idx >= 0) cfg.Destinations[idx] = saved;
+            });
+        return saved;
+    }
+
+    // ---- a destination that can't be read (U367) ----
+
+    /// <summary>Why <see cref="LoadError"/> is shown, when it is about reading
+    /// the destination: gives its button and what that does.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LoadErrorAction))] private DestinationTrouble? _loadTrouble;
+    public string? LoadErrorAction => LoadTrouble?.ActionLabel;
+    /// <summary>What to do again once the destination can be read.</summary>
+    private Func<Task>? _readAgain;
+
+    /// <summary>How often a destination that is away is looked for again: its
+    /// drive plugged in, the network back.</summary>
+    internal static TimeSpan LookAgainEvery { get; set; } = TimeSpan.FromSeconds(3);
+
+    private void ShowTrouble(DestinationTrouble trouble, DateTime? savedAsOf, Func<Task> again)
+    {
+        LoadError = savedAsOf is { } asOf ? trouble.WithSavedList(asOf) : trouble.Reason;
+        LoadTrouble = trouble;
+        _readAgain = again;
+        if (trouble.Away && SelectedDestination is { } destination) _ = ReadWhenBackAsync(trouble, destination);
+    }
+
+    /// <summary>Nobody has to press Try again after plugging the drive in or
+    /// connecting the network: what is missing is known without reaching the
+    /// destination, so it is watched while this is on screen.</summary>
+    private async Task ReadWhenBackAsync(DestinationTrouble trouble, Destination destination)
+    {
+        if (await Task.Run(() => DestinationTrouble.Missing(destination)) is null) return; // away for another reason: asked again only by hand
+        while (ReferenceEquals(LoadTrouble, trouble) && !_disposed)
+        {
+            await Task.Delay(LookAgainEvery);
+            if (!ReferenceEquals(LoadTrouble, trouble) || CurrentStep != Step.PickRevision) return;
+            if (await Task.Run(() => DestinationTrouble.Missing(destination)) is not null) continue;
+            if (ReferenceEquals(LoadTrouble, trouble) && CurrentStep == Step.PickRevision) await FixLoadErrorAsync();
+            return;
+        }
+    }
+    private bool _disposed;
+
+    /// <summary>The button beside the reason: reads again, after signing in
+    /// or changing the destination when that is what it needs.</summary>
+    [RelayCommand]
+    private async Task FixLoadErrorAsync()
+    {
+        if (LoadTrouble is not { } trouble || SelectedDestination is not { } destination) return;
+        if (trouble.Action != TroubleAction.TryAgain)
+        {
+            if (await OpenDestinationAsync(destination, trouble.Reason) is not { } saved) return;
+            SelectedDestination = saved;
+        }
+        if (_readAgain is { } again) await again();
     }
 
     /// <summary>
@@ -1225,37 +1261,66 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (backup is null || destination is null || ct.IsCancellationRequested) return;
         LoadingRevisions = true;
         LoadError = null;
+        LoadTrouble = null;
         MultiSourceRevisions.Clear();
         OnPropertyChanged(nameof(HasMultiSourceRevisions));
         try
         {
-            foreach (var path in sources)
+            // What the destination held when it was last reached, at once
+            // (U367); the list it gives now replaces it.
+            var saved = await Task.Run(() => sources.Select(path => ServiceLocator.Revisions.SavedHistoryOf(backup, path, destination, storageName)).ToArray(), ct);
+            if (ct.IsCancellationRequested) return;
+            var asOf = saved.Where(s => s is { Revisions.Count: > 0 }).Select(s => (DateTime?)s!.AsOfUtc).Max();
+            if (asOf is not null)
+                for (var i = 0; i < sources.Length; i++)
+                    MultiSourceRevisions.Add(NewRow(sources[i], saved[i]?.Revisions ?? []));
+            OnPropertyChanged(nameof(HasMultiSourceRevisions));
+            var trouble = await Task.Run(() => DestinationTrouble.Known(destination), ct);
+            for (var i = 0; i < sources.Length; i++)
             {
                 if (ct.IsCancellationRequested) return;
-                try
+                var path = sources[i];
+                MultiSourceRevisionRow row;
+                if (trouble is { Away: true }) // The same for every source: not waited for again.
                 {
-                    var list = await ServiceLocator.Revisions.ListRevisionsAsync(
-                        backup, path, destination, storageName, ct);
-                    if (ct.IsCancellationRequested) return;
-                    MultiSourceRevisions.Add(new MultiSourceRevisionRow(path, list));
+                    if (asOf is not null) break;
+                    row = MultiSourceRevisionRow.Failed(path);
                 }
-                catch (OperationCanceledException) { return; }
-                catch (Exception ex)
-                {
-                    if (ct.IsCancellationRequested) return;
-                    // A failed read does not establish that no snapshots
-                    // exist. Keep the source visible and block advancement.
-                    AppLogger.For<RestoreViewModel>().Warning(ex,
-                        "Multi-source latest-revision lookup failed for {Source}", path);
-                    MultiSourceRevisions.Add(MultiSourceRevisionRow.Failed(path));
-                }
+                else
+                    try
+                    {
+                        var list = await ServiceLocator.Revisions.ListHistoryAsync(
+                            backup, path, destination, storageName, ct);
+                        if (ct.IsCancellationRequested) return;
+                        row = NewRow(path, list);
+                    }
+                    catch (OperationCanceledException) { return; }
+                    catch (Exception ex)
+                    {
+                        if (ct.IsCancellationRequested) return;
+                        // A failed read does not establish that no snapshots
+                        // exist. Keep the source visible and block advancement.
+                        AppLogger.For<RestoreViewModel>().Warning(ex,
+                            "Multi-source latest-revision lookup failed for {Source}", path);
+                        trouble = await Task.Run(() => DestinationTrouble.Of(destination, ex, _ => Tr.Get("Code_Restore_CouldntReadSnapshotsForEvery")), ct);
+                        if (trouble.Away && asOf is not null) break;
+                        row = MultiSourceRevisionRow.Failed(path);
+                    }
+                if (i >= MultiSourceRevisions.Count) { MultiSourceRevisions.Add(row); continue; }
+                // The revision picked while the list was read stays picked.
+                var shown = MultiSourceRevisions[i];
+                if (shown.SelectedRevision is { SnapshotId: { } picked } && picked != shown.AvailableRevisions[0].SnapshotId
+                    && row.AvailableRevisions.FirstOrDefault(r => r.SnapshotId == picked) is { Number: > 0 } still)
+                    row.SelectedRevision = still;
+                MultiSourceRevisions[i] = row;
             }
             OnPropertyChanged(nameof(HasMultiSourceRevisions));
-            if (MultiSourceRevisions.Any(r => r.LoadFailed))
-                LoadError = Tr.Get("Code_Restore_CouldntReadSnapshotsForEvery");
+            Func<Task> again = () => LoadMultiSourceLatestRevisionsAsync(ct);
+            if (trouble is not null) ShowTrouble(trouble, trouble.Away ? asOf : null, again);
             else if (MultiSourceRevisions.Any(r => !r.HasRevisions))
                 LoadError = Tr.Get("Code_Restore_SomeSelectedFoldersHaveNo");
         }
+        catch (OperationCanceledException) { }
         finally
         {
             // Only flip Loading off if we're still the active session.
@@ -1265,6 +1330,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             if (!ct.IsCancellationRequested) LoadingRevisions = false;
         }
     }
+
+    private MultiSourceRevisionRow NewRow(string path, IReadOnlyList<RevisionSummary> revisions)
+        => new(path, revisions) { KeptNote = SelectedBackup is { } backup ? EarlierComputers.KeptNote(backup, path, revisions, DateTime.UtcNow) : null };
 
     /// <summary>True iff at least one multi-source row was populated —
     /// drives the multi-source list visibility on the PickRevision
@@ -1298,7 +1366,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             CurrentStep = Step.PickTarget;
             return;
         }
-        if (SelectedRevision is null) return;
+        if (SelectedRevision is null || ShowingSavedRevisions) return;
         if (await LoadFilesAsync()) CurrentStep = Step.PickFiles;
     }
 
@@ -1639,6 +1707,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         RestoreOutcome? lastOutcome = null;
         var sourceOutcomes = new List<RestoreOutcome>();
         var sourceErrors = new List<string>();
+        var readingErrors = new List<string>(); // the destination's own, without the source's path
         IDisposable? restoreLease = null;
         try
         {
@@ -1673,13 +1742,14 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 IReadOnlyList<RevisionSummary> revs;
                 try
                 {
-                    revs = await ServiceLocator.Revisions.ListRevisionsAsync(
+                    revs = await ServiceLocator.Revisions.ListHistoryAsync(
                         capturedBackup, src, capturedDestination, capturedStorageName, _cts.Token);
                 }
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex)
                 {
                     AppendProgressLine($"[error] couldn't list revisions for {src}: {ex.Message}");
+                    readingErrors.Add(ex.Message);
                     sourceErrors.Add($"{src}: {ex.Message}");
                     continue;
                 }
@@ -1713,6 +1783,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 catch (Exception ex)
                 {
                     AppendProgressLine($"[error] couldn't list files in revision {latest.Number} for {src}: {ex.Message}");
+                    readingErrors.Add(ex.Message);
                     sourceErrors.Add($"{src}: {ex.Message}");
                     continue;
                 }
@@ -1811,6 +1882,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 TerminalStatus = _cts.IsCancellationRequested ? RestoreTerminalStatus.Cancelled :
                     problem ? (restored > 0 ? RestoreTerminalStatus.Warning : RestoreTerminalStatus.Error) :
                     sourceOutcomes.Count == 0 ? RestoreTerminalStatus.Error : RestoreTerminalStatus.Success,
+                Diagnostics = string.Join('\n', readingErrors.Concat(sourceOutcomes.Select(o => o.Diagnostics))),
                 ErrorMessage = string.Join("; ", sourceErrors.Concat(sourceOutcomes
                     .Where(o => !string.IsNullOrWhiteSpace(o.ErrorMessage)).Select(o => o.ErrorMessage!))),
             };
@@ -2086,9 +2158,19 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     }
     partial void OnLoadErrorChanged(string? value)
     {
+        // Every error has its own button, or none.
+        LoadTrouble = null;
         OnPropertyChanged(nameof(CanContinueMultiSource));
         OnPropertyChanged(nameof(ShowNoRevisionsHint));
     }
+
+    /// <summary>The revisions shown are those the destination held when it was
+    /// last reached: it is being read, or away. Next waits for its own list,
+    /// as nothing can be restored without it (U367).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanContinueFromRevision))] private bool _showingSavedRevisions;
+    public bool CanContinueFromRevision => SelectedRevision is not null && !ShowingSavedRevisions;
+    /// <summary>When an earlier computer's revisions in the list end (U367).</summary>
+    [ObservableProperty] private string? _keptNote;
 
     private async Task LoadRevisionsAsync(CancellationToken ct = default)
     {
@@ -2099,64 +2181,63 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             LoadError = Tr.Get("Code_Restore_ThisBackupHasNoSource");
             return;
         }
-        // Snapshot the previously-selected revision number so we can
-        // restore the selection after the reload — without this, a
-        // Config.Changed-driven refresh during the wizard always jumped
-        // the user back to the latest revision, which is wrong if they
-        // were inspecting an older one.
+        // The revision picked before stays picked when the list is read again
+        // (a change in the settings while the wizard is open).
         var previousSelection = SelectedRevision;
+        var (backup, destination, storage) = (SelectedBackup, SelectedDestination, SelectedStorageName);
         LoadingRevisions = true;
         LoadError = null;
+        LoadTrouble = null;
         Revisions.Clear();
         OnPropertyChanged(nameof(HasRevisions));
         OnPropertyChanged(nameof(ShowNoRevisionsHint));
         try
         {
-            var list = await ServiceLocator.Revisions.ListRevisionsAsync(
-                SelectedBackup, source, SelectedDestination, SelectedStorageName, ct);
+            // What the destination held when it was last reached, at once
+            // (U367): it may take a while to answer, or not be there.
+            var saved = await Task.Run(() => ServiceLocator.Revisions.SavedHistoryOf(backup, source, destination, storage), ct);
+            if (ct.IsCancellationRequested) return;
+            string? chosenHere = null;
+            ShowingSavedRevisions = saved is { Revisions.Count: > 0 };
+            if (ShowingSavedRevisions)
+            {
+                ShowRevisions(backup, source, saved!.Revisions, previousSelection, saved: true);
+                chosenHere = previousSelection is null ? SelectedRevision?.SnapshotId : null;
+            }
+            Func<Task> again = () => LoadRevisionsAsync(ct);
+            if (await Task.Run(() => DestinationTrouble.Known(destination), ct) is { } away)
+            {
+                if (!ct.IsCancellationRequested) ShowTrouble(away, ShowingSavedRevisions ? saved!.AsOfUtc : null, again);
+                return;
+            }
+            IReadOnlyList<RevisionSummary> list;
+            try { list = await ServiceLocator.Revisions.ListHistoryAsync(backup, source, destination, storage, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                AppLogger.For<RestoreViewModel>().Warning(ex, "Listing the revisions of {Source} at {Destination} failed", source, destination.Name);
+                var trouble = await Task.Run(() => DestinationTrouble.Of(destination, ex, text => Tr.Format("Code_Restore_SomethingWentWrongWhileReading", text)), ct);
+                if (!ct.IsCancellationRequested) ShowTrouble(trouble, ShowingSavedRevisions ? saved!.AsOfUtc : null, again);
+                return;
+            }
             // If the user clicked Back (or re-navigated through the
             // destination step) while this listing was in flight,
             // bail before touching the bound collections — a successor
             // load is already running against a clean Revisions list
             // and we'd otherwise stomp its in-progress data.
             if (ct.IsCancellationRequested) return;
-            foreach (var r in list) Revisions.Add(r);
-            // Re-apply the previous selection if the same revision is
-            // still in the list; otherwise default to the latest. If
-            // the list is empty, leave SelectedRevision as null —
-            // RevisionSummary is a struct, so a naïve
-            // Revisions.FirstOrDefault() returns default(RevisionSummary)
-            // (a zero-numbered struct) which the IsNotNull-bound Next
-            // button reads as "selection present" and stays enabled.
-            // The user reported: "If there are no revisions to pick
-            // from, it still offers to click on Next: pick files to
-            // restore."
-            if (Revisions.Count == 0)
-            {
-                SelectedRevision = null;
-            }
-            else
-            {
-                var match = previousSelection is { } previous
-                    ? Revisions.FirstOrDefault(r => previous.SnapshotId is not null
-                        ? r.SnapshotId == previous.SnapshotId : r.Number == previous.Number)
-                    : Revisions[0];
-                SelectedRevision = match.Number > 0 ? match : null;
-                if (SelectedRevision is null)
-                    LoadError = Tr.Get("Code_Restore_TheSnapshotYouSelectedIs");
-            }
-            // No LoadError on an empty result — the dedicated empty-state
-            // placeholder ("no revisions yet — run the backup once first")
-            // is more informative than a red callout that implies
-            // something is broken when nothing is. LoadError is reserved
-            // for genuine "we couldn't even ask" failures (catch block
-            // below).
+            // One picked meanwhile stays picked; the newest shown first gives
+            // way to one made since.
+            var keep = !ShowingSavedRevisions ? previousSelection
+                : SelectedRevision is { } now && now.SnapshotId != chosenHere ? now : previousSelection;
+            ShowingSavedRevisions = false;
+            ShowRevisions(backup, source, list, keep, saved: false);
+            // The same revision may be picked as before: its files were not
+            // read ahead from the saved list.
+            ReadFilesSoon(SelectedRevision);
+            // No LoadError on an empty result: the empty-state text ("no
+            // revisions yet") says more than a callout that implies a fault.
         }
         catch (OperationCanceledException) { return; }
-        catch (Exception ex)
-        {
-            LoadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading", Tr.Shown(ex.Message));
-        }
         finally
         {
             // Same successor-race guard as the multi-source loader —
@@ -2168,6 +2249,30 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 OnPropertyChanged(nameof(ShowNoRevisionsHint));
             }
         }
+    }
+
+    /// <summary>Shows a list of revisions, <paramref name="previous"/> picked
+    /// when it is still there, else the newest. Never another one in place of
+    /// a pick that is gone: that is said instead. An empty list picks none (the
+    /// default of a struct would look like a pick to Next).</summary>
+    private void ShowRevisions(Backup backup, string source, IReadOnlyList<RevisionSummary> list, RevisionSummary? previous, bool saved)
+    {
+        if (!Revisions.SequenceEqual(list))
+        {
+            // The list control forgets its pick when it is refilled: picked
+            // again below, which is a change only from none.
+            SelectedRevision = null;
+            Revisions.Clear();
+            foreach (var r in list) Revisions.Add(r);
+        }
+        KeptNote = EarlierComputers.KeptNote(backup, source, list, DateTime.UtcNow);
+        OnPropertyChanged(nameof(HasRevisions));
+        if (Revisions.Count == 0) { SelectedRevision = null; return; }
+        var match = previous is { } picked
+            ? Revisions.FirstOrDefault(r => picked.SnapshotId is not null ? r.SnapshotId == picked.SnapshotId : r.Number == picked.Number)
+            : Revisions[0];
+        SelectedRevision = match.Number > 0 ? match : null;
+        if (SelectedRevision is null && !saved) LoadError = Tr.Get("Code_Restore_TheSnapshotYouSelectedIs");
     }
 
     /// <summary>Shows these entries as the chosen revision's tree, already
@@ -2220,14 +2325,16 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             var tree = reading.Tree ??= new RestoreTree(revision.Number, reading,
                 CanBringBack(revision) ? revision.NotReadItems : Array.Empty<string>(),
                 (folder, ct) => ServiceLocator.Revisions.ListFolderAsync(backup, source, destination, storage,
-                    revision.Number, revision.SnapshotId, folder, ct));
+                    revision.Number, revision.SnapshotId, folder, ct),
+                ex => ExplainReading(destination, ex));
             var shown = await tree.StartAsync();
             if (SelectedBackup != backup || SelectedDestination != destination ||
                 SelectedRevision != revision || SelectedStorageName != storage ||
                 (SelectedSourcePath ?? SelectedBackup?.SourcePaths.FirstOrDefault()) != source || CurrentStep != step) return false;
             if (!shown)
             {
-                LoadError = tree.LoadError;
+                if (tree.Trouble is { } trouble) ShowTrouble(trouble, null, NextFromRevisionAsync);
+                else LoadError = tree.LoadError;
                 reading.Tree = null;
                 tree.Dispose();
                 return false;
@@ -2238,10 +2345,35 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            LoadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading2", Tr.Shown(ex.Message));
+            AppLogger.For<RestoreViewModel>().Warning(ex, "Reading the files of a revision at {Destination} failed", destination.Name);
+            ShowTrouble(await Task.Run(() => ExplainReading(destination, ex)), null, NextFromRevisionAsync);
             return false;
         }
         finally { LoadingFiles = false; }
+    }
+
+    private static DestinationTrouble ExplainReading(Destination destination, Exception ex)
+        => DestinationTrouble.Of(destination, ex, text => Tr.Format("Code_Restore_SomethingWentWrongWhileReading2", text));
+
+    /// <summary>Reads the revision's files again after the reading stopped
+    /// short (the drive unplugged, the network gone); what was ticked stays
+    /// ticked.</summary>
+    [RelayCommand]
+    private async Task ReadFilesAgainAsync()
+    {
+        if (FileTree is not { } tree || SelectedRevision is not { } revision || SelectedDestination is not { } destination) return;
+        if ((tree.ReadTrouble ?? tree.Trouble) is { Action: not TroubleAction.TryAgain } trouble)
+        {
+            if (await OpenDestinationAsync(destination, trouble.Reason) is not { } saved) return;
+            SelectedDestination = destination = saved;
+        }
+        // Still away: what was opened and ticked stays on screen, with the reason.
+        if (await Task.Run(() => DestinationTrouble.Missing(destination)) is not null) return;
+        if (FileTree != tree || CurrentStep != Step.PickFiles) return;
+        var ticks = tree.Ticks.Save();
+        StopReading();
+        if (!await LoadFilesAsync() || FileTree is not { } fresh) { CurrentStep = Step.PickRevision; return; }
+        fresh.Ticks.PutBack(ticks);
     }
 
     // ---- engine callbacks (marshaled to UI thread) ----
@@ -2591,7 +2723,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         var running = _inFlightRunRecord;
         try
         {
-            BuildSummary();
+            BuildSummary(await FailureAsync());
             var saved = PersistRestoreRunRecordAsync(RunKind.Restore);
             CurrentStep = Step.Summary;
             await saved;
@@ -2599,8 +2731,60 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         finally { EndInFlightRestoreRun(running); }
     }
 
-    private void BuildSummary()
+    // ---- a restore that failed (U367) ----
+
+    /// <summary>Why the restore failed and the button to go on with: back to
+    /// the last step before it, with everything chosen as it was. Null after
+    /// one that restored something, or was cancelled.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RetryLabel), nameof(CanRetryRestore))] private DestinationTrouble? _restoreTrouble;
+    public string? RetryLabel => RestoreTrouble?.ActionLabel;
+    public bool CanRetryRestore => RestoreTrouble is not null;
+
+    private async Task<DestinationTrouble?> FailureAsync()
     {
+        var outcome = _currentOutcome;
+        if (outcome is null ? _cts?.IsCancellationRequested == true : outcome.TerminalStatus != RestoreTerminalStatus.Error) return null;
+        var text = outcome?.ErrorMessage ?? "";
+        var again = new DestinationTrouble(text, TroubleAction.TryAgain, Away: false);
+        if ((_currentRequest is { } request && !MultiSourceMode ? request.Destination : SelectedDestination) is not { } destination) return again;
+        // What restic said, without the lines about the folder restored into:
+        // that may be what couldn't be reached, not the destination.
+        var said = WithoutLinesAbout(text + "\n" + outcome?.Diagnostics, outcome?.TargetPath ?? "");
+        return await Task.Run(() => string.IsNullOrWhiteSpace(said)
+            ? DestinationTrouble.Missing(destination) ?? again
+            : DestinationTrouble.Of(destination, new InvalidOperationException(said), _ => text));
+    }
+
+    /// <summary>restic writes paths in its JSON lines with doubled backslashes;
+    /// several places restored into are separated by "; ".</summary>
+    internal static string WithoutLinesAbout(string output, string places)
+    {
+        var folders = places.Split("; ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return string.Join('\n', output.Split('\n').Where(line => !folders.Any(folder =>
+            line.Replace(@"\\", @"\").Contains(folder, DownloadsRelocation.PathComparison)))).Trim();
+    }
+
+    [RelayCommand]
+    private async Task RetryRestoreAsync()
+    {
+        if (RestoreTrouble is not { } trouble || CurrentStep != Step.Summary) return;
+        if (ItemVersions is { } item && !MultiSourceMode)
+        {
+            CurrentStep = Step.ItemVersions;
+            await item.LoadAgainAsync(trouble);
+            return;
+        }
+        if (trouble.Action != TroubleAction.TryAgain && SelectedDestination is { } destination)
+        {
+            if (await OpenDestinationAsync(destination, trouble.Reason) is not { } saved || CurrentStep != Step.Summary) return;
+            SelectedDestination = saved;
+        }
+        CurrentStep = Step.PickTarget;
+    }
+
+    internal void BuildSummary(DestinationTrouble? trouble)
+    {
+        RestoreTrouble = trouble;
         var status = _currentOutcome?.TerminalStatus ??
             (_cts?.IsCancellationRequested == true ? RestoreTerminalStatus.Cancelled : RestoreTerminalStatus.Error);
         SummaryHeading = status switch
@@ -2616,7 +2800,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             SummaryLine = Tr.Get("Code_Restore_NoCompletedRestoreResultSee");
             SummaryDetails = status == RestoreTerminalStatus.Cancelled
                 ? Tr.Get("Code_Restore_TheRestoreWasCancelledBefore")
-                : Tr.Get("Code_Restore_BackspaceCouldNotConfirmA");
+                : trouble is { Reason.Length: > 0 } ? trouble.Reason : Tr.Get("Code_Restore_BackspaceCouldNotConfirmA");
             return;
         }
         TotalFiles = _currentOutcome.TotalFiles;
@@ -2625,7 +2809,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         SummaryLine = _currentOutcome.PlacedAs is { } placed
             ? Tr.Format("Code_Restore_RestoredAsIn", Path.GetFileName(placed), Path.GetDirectoryName(placed))
             : Tr.Format("Code_Restore_RestoredNotRestoredInto", RestoredCount, FailedCount, _currentOutcome.TargetPath);
-        SummaryDetails = !string.IsNullOrWhiteSpace(_currentOutcome.ErrorMessage)
+        // The log beside it keeps the exact error.
+        SummaryDetails = !string.IsNullOrWhiteSpace(trouble?.Reason) ? trouble.Reason
+            : !string.IsNullOrWhiteSpace(_currentOutcome.ErrorMessage)
             ? _currentOutcome.ErrorMessage
             : status switch
             {
@@ -2926,6 +3112,10 @@ public sealed partial class MultiSourceRevisionRow : ObservableObject
     /// <summary>A successful listing that returned no snapshots.</summary>
     public static MultiSourceRevisionRow Empty(string sourcePath)
         => new(sourcePath, Array.Empty<Backspace.Services.RevisionSummary>());
+
+    /// <summary>When an earlier computer's revisions in the list end (U367).</summary>
+    public string? KeptNote { get; init; }
+    public bool HasKeptNote => KeptNote is not null;
 
     public static MultiSourceRevisionRow Failed(string sourcePath)
         => new(sourcePath, Array.Empty<Backspace.Services.RevisionSummary>(), loadFailed: true);

@@ -83,8 +83,7 @@ public sealed class S16_RestoreSummary : ScenarioBase
                 TargetPath = @"C:\Users\me\Documents",
                 ErrorMessage = explanation,
             });
-        typeof(RestoreViewModel).GetMethod("BuildSummary", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(model, null);
+        model.BuildSummary(status == RestoreTerminalStatus.Error ? new DestinationTrouble(explanation ?? "", TroubleAction.TryAgain, Away: false) : null);
         model.CurrentStep = RestoreViewModel.Step.Summary;
         return model;
     }
@@ -106,6 +105,8 @@ public sealed class S16_RestoreSummary : ScenarioBase
         Assert.DoesNotContain("FAILED", visibleText);
         Assert.DoesNotContain("RETRYING", visibleText);
         Assert.DoesNotContain("Failures", visibleText);
+        // Only a restore that failed offers to go back and try again (U367).
+        Assert.Equal(heading == "Restore failed", window.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Content as string == "Try again"));
         if (failed > 0)
             Assert.DoesNotContain("Restore complete", visibleText);
         else

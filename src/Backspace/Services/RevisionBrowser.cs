@@ -40,6 +40,21 @@ public sealed class RevisionBrowser
         return revisions;
     }
 
+    /// <summary>A folder's whole history (<see cref="IBackupEngine.ListHistoryAsync"/>).</summary>
+    public async Task<IReadOnlyList<RevisionSummary>> ListHistoryAsync(
+        Backup backup, string sourcePath, Destination destination, string storageName,
+        CancellationToken ct)
+    {
+        var revisions = await _engine.ListHistoryAsync(backup, sourcePath, destination, storageName, ct);
+        _log.Information("Listed {Count} revisions for {Backup} at {Dest}",
+            revisions.Count, backup.Name, destination.Name);
+        return revisions;
+    }
+
+    /// <summary>What the destination held when it was last reached (U367).</summary>
+    public SavedHistory? SavedHistoryOf(Backup backup, string sourcePath, Destination destination, string storageName)
+        => _engine.SavedHistoryOf(backup, sourcePath, destination, storageName);
+
     public async Task<IReadOnlyList<RevisionFile>> ListFilesAsync(
         Backup backup, string sourcePath, Destination destination, string storageName,
         int revision, CancellationToken ct, string? expectedSnapshotId = null)
@@ -77,12 +92,25 @@ public sealed class RevisionBrowser
     }
 }
 
+/// <summary>A folder's history as its destination held it at <paramref name="AsOfUtc"/>.</summary>
+public sealed record SavedHistory(DateTime AsOfUtc, IReadOnlyList<RevisionSummary> Revisions);
+
 public readonly record struct RevisionSummary(int Number, DateTime CreatedUtc, int FileCount, long TotalBytes)
 {
     /// <summary>Immutable engine identity. Number is only a display position and can change after retention.</summary>
     public string? SnapshotId { get; init; }
     /// <summary>The computer the backup was made on (U217).</summary>
     public string? Hostname { get; init; }
+    /// <summary>The earlier computer's folder it was backed up from, when the
+    /// history starts with that computer's (U367); null for the folder's own.</summary>
+    public string? EarlierFolder { get; init; }
+    /// <summary>The computer it was made on, when that is another one than
+    /// this and the history holds more than one computer's (U367).</summary>
+    public string? MadeOn { get; init; }
+    /// <summary>"on OLD-PC", beside the revision's date.</summary>
+    public string MadeOnLabel => MadeOn is null ? "" : Backspace.Localization.Tr.Format("Code_Restore_MadeOn", MadeOn);
+    /// <summary>That name after the revision's date, in the same line.</summary>
+    public string MadeOnSuffix => MadeOn is null ? "" : "    " + MadeOnLabel;
     /// <summary>The files and folders the backup that made this revision
     /// could not read, or not completely (U403): missing from it, or saved
     /// without part of their contents. Recorded in the revision itself, so

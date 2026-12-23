@@ -53,7 +53,7 @@ public static class DestinationReadiness
         catch (System.Exception) { return true; } // An unreadable vault is reported by the run itself.
     }
 
-    private static string ProviderName(DestinationKind kind) => kind switch
+    internal static string ProviderName(DestinationKind kind) => kind switch
     {
         DestinationKind.DropboxAppScoped or DestinationKind.DropboxFullAccess => "Dropbox",
         DestinationKind.OneDrivePersonal or DestinationKind.OneDriveBusiness => "OneDrive",

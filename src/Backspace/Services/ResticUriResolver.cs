@@ -54,6 +54,10 @@ public static class ResticUriResolver
         };
     }
 
+    /// <summary>The folder of a destination on a disk or a share, a named
+    /// drive found wherever it is now.</summary>
+    internal static string LocalFolder(Destination d) => ResolveLocal(d).Uri;
+
     private static ResticEnvironment ResolveLocal(Destination d)
     {
         // Restic accepts a bare filesystem path as a repo URI. Trim a

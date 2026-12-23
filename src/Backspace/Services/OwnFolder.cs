@@ -14,13 +14,21 @@ namespace Backspace.Services;
 internal static class OwnFolder
 {
     /// <summary>As Directory.Delete, and also when Windows refuses because of
-    /// the read-only mark. Links inside are removed, never followed.</summary>
+    /// the read-only mark, or .NET because of a junction inside. Links inside
+    /// are removed, never followed.</summary>
     internal static void Delete(string folder, bool recursive = true)
     {
         try { Directory.Delete(folder, recursive); }
-        catch (Exception ex) when (OperatingSystem.IsWindows() && IsDenied(ex) && ClearReadOnly(folder, recursive))
+        catch (Exception ex) when (OperatingSystem.IsWindows() && (IsDenied(ex) || IsAboutALink(ex)) && MakeDeletable(folder, recursive))
         { Directory.Delete(folder, recursive); }
     }
+
+    /// <summary>.NET takes a junction for a drive mounted in a folder and asks
+    /// Windows to unmount it: some Windows versions answer "the parameter is
+    /// incorrect" and .NET gives up on the whole folder (GitHub's Windows
+    /// machine, 23 December 2026; a restored user folder holds My Music, a
+    /// junction). Others answer that there is no reparse point there.</summary>
+    private static bool IsAboutALink(Exception ex) => ex is IOException && (ex.HResult & 0xffff) is 87 or 4390;
 
     /// <summary>For a file .NET says "unauthorized"; for a folder it is an
     /// IOException that says "denied" and carries no Windows error at all, only
@@ -29,8 +37,9 @@ internal static class OwnFolder
     private static bool IsDenied(Exception ex) => ex is UnauthorizedAccessException
         || ex is IOException && (ex.HResult == unchecked((int)0x80131620) || (ex.HResult & 0xffff) == 5);
 
-    /// <summary>True when something was marked: only then is another try any use.</summary>
-    private static bool ClearReadOnly(string folder, bool recursive)
+    /// <summary>Clears the marks and removes the links inside. True when there
+    /// was one or the other: only then is another try any use.</summary>
+    private static bool MakeDeletable(string folder, bool recursive)
     {
         var found = false;
         void Clear(FileSystemInfo item)
@@ -47,7 +56,13 @@ internal static class OwnFolder
             // ordinary folder: only a link or a junction names something outside.
             if (!recursive || directory.LinkTarget is not null) return;
             foreach (var item in directory.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
-                if (item is DirectoryInfo inner) Walk(inner); else Clear(item);
+            {
+                if (item is not DirectoryInfo inner) { Clear(item); continue; }
+                Walk(inner);
+                if (inner.LinkTarget is null) continue;
+                inner.Delete(); // the link alone, not as a mounted drive
+                found = true;
+            }
         }
         var root = new DirectoryInfo(folder);
         if (!root.Exists) return false;

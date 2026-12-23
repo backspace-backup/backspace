@@ -304,21 +304,73 @@ public sealed partial class ResticEngine : IBackupEngine
     {
         var sorted = await ListSnapshotsSortedAsync(backup, sourcePath, destination, storageName, ct)
             .ConfigureAwait(false);
+        return Summaries(backup, sourcePath, destination, storageName, sorted.Select(s => (s, sourcePath)).ToList(), away: false);
+    }
+
+    /// <summary>The folder's own label, and those of the earlier computers'
+    /// folders said to be it: one history (U367, owner, 23 December 2026).</summary>
+    private static IReadOnlyList<string> HistoryFolders(Backup backup, string sourcePath)
+        => [sourcePath, .. EarlierComputers.HistoryOf(backup, sourcePath, DateTime.UtcNow)];
+
+    private static List<(PlanSnapshot Snapshot, string Folder)> OneHistory(IEnumerable<(PlanSnapshot Snapshot, string Folder)> all)
+        => all.DistinctBy(s => s.Snapshot.Id).OrderByDescending(s => s.Snapshot.UnixTimeMs).ToList();
+
+    public async Task<IReadOnlyList<RevisionSummary>> ListHistoryAsync(
+        Backup backup, string sourcePath, Destination destination, string storageName, CancellationToken ct)
+    {
+        var (restic, repoId, repository) = await PrepareDirectAsync(backup, destination, storageName,
+            checkConnection: true, create: false, ct, null).ConfigureAwait(false);
+        var all = new List<(PlanSnapshot, string)>();
+        // One reading of the repository serves every label (U426).
+        foreach (var folder in HistoryFolders(backup, sourcePath))
+            all.AddRange((await ListSnapshotsSortedAsync(restic, repoId, repository, MakePlanId(backup, folder, destination, storageName), destination, ct)
+                .ConfigureAwait(false)).Select(s => (s, folder)));
+        return Summaries(backup, sourcePath, destination, storageName, OneHistory(all), away: false);
+    }
+
+    public SavedHistory? SavedHistoryOf(Backup backup, string sourcePath, Destination destination, string storageName)
+    {
+        if (SnapshotListStore.ForOwner().Read(MakeRepoId(destination, storageName), destination) is not { } saved) return null;
+        var all = HistoryFolders(backup, sourcePath).SelectMany(folder =>
+        {
+            var tag = "plan:" + MakePlanId(backup, folder, destination, storageName);
+            return saved.Snapshots.Where(s => s.Tags.Contains(tag)).Select(s => (s, folder));
+        });
+        return new(saved.AsOfUtc, Summaries(backup, sourcePath, destination, storageName, OneHistory(all), away: true));
+    }
+
+    /// <summary>The same computer, however its network calls it today
+    /// ("mac.local", "mac.lan").</summary>
+    private static bool SameHost(string a, string b) => string.Equals(a.Split('.')[0], b.Split('.')[0], StringComparison.OrdinalIgnoreCase);
+
+    /// <param name="sorted">Newest first, each with the folder it is of.</param>
+    /// <param name="away">Not read from the destination now, which may not be
+    /// there: what a revision could not read is counted, not named.</param>
+    private List<RevisionSummary> Summaries(Backup backup, string sourcePath, Destination destination, string storageName,
+        List<(PlanSnapshot Snapshot, string Folder)> sorted, bool away)
+    {
+        var here = ThisHost();
+        // Named only where it tells revisions apart: several computers in the
+        // list, or this one's take-over not backed up here yet.
+        var several = EarlierComputers.Kept(backup, DateTime.UtcNow).Any() || sorted.Select(s => s.Snapshot.Hostname)
+            .Where(h => !string.IsNullOrEmpty(h)).Select(h => h!.Split('.')[0]).Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any();
         var revisions = new List<RevisionSummary>(sorted.Count);
         for (int i = 0; i < sorted.Count; i++)
         {
-            var s = sorted[i];
+            var (s, folder) = sorted[i];
             revisions.Add(new RevisionSummary(
                 Number: sorted.Count - i,
                 CreatedUtc: DateTimeOffset.FromUnixTimeMilliseconds(s.UnixTimeMs).UtcDateTime,
                 // Known from restic 0.17's snapshot summary; 0 when unknown.
                 FileCount: (int)Math.Min(int.MaxValue, s.TotalFiles),
                 TotalBytes: s.TotalBytes) { SnapshotId = s.Id, Hostname = s.Hostname, NotRead = (int)Math.Min(int.MaxValue, s.Errors),
-                    NotReadItems = NotReadInSource(sourcePath, s.ErrorItems),
+                    EarlierFolder = folder == sourcePath ? null : folder,
+                    MadeOn = several && s.Hostname is { Length: > 0 } host && !SameHost(host, here) ? host : null,
+                    NotReadItems = NotReadInSource(folder, s.ErrorItems),
                     // Since 0.19.1-backspace.20 the list is a file in the
                     // revision, read only when that revision is picked (U421).
-                    NotReadSource = s.Errors > 0 && s.ErrorItems.Count == 0
-                        ? new NotReadItemsSource(token => ReadNotReadItemsAsync(backup, sourcePath, destination, storageName, s.Id, token))
+                    NotReadSource = !away && s.Errors > 0 && s.ErrorItems.Count == 0
+                        ? new NotReadItemsSource(token => ReadNotReadItemsAsync(backup, folder, destination, storageName, s.Id, token))
                         : null });
         }
         return revisions;
@@ -400,7 +452,7 @@ public sealed partial class ResticEngine : IBackupEngine
             backup, sourcePath, destination, storageName, revision, ct, expectedSnapshotId).ConfigureAwait(false);
         // The folder as the snapshot stores it: "/" + the source's prefix +
         // the source-relative folder ("/C/Users/me/Documents/notes").
-        var srcPrefix = SourcePathToSnapshotPrefix(sourcePath);
+        var srcPrefix = SourcePathToSnapshotPrefix(snapshot.SourcePath);
         var rel = SnapshotPaths.Slashes(dirRelativePath ?? "").Trim('/');
         var folder = "/" + (srcPrefix.Length == 0 ? rel : rel.Length == 0 ? srcPrefix : srcPrefix + "/" + rel);
         // Reads without a repository lock: keep cleanup out meanwhile (U159).
@@ -440,7 +492,7 @@ public sealed partial class ResticEngine : IBackupEngine
         var snapshot = await ResolveSnapshotIdAsync(
             backup, sourcePath, destination, storageName, revision, ct, expectedSnapshotId).ConfigureAwait(false);
         var snapshotId = snapshot.SnapshotId;
-        var identity = new SnapshotIdentity(snapshot.RepoId, MakePlanId(backup, sourcePath, destination, storageName),
+        var identity = new SnapshotIdentity(snapshot.RepoId, snapshot.PlanId,
             snapshot.Repository.Uri, snapshotId);
         lock (_snapshotTreeGate)
             if (_snapshotTrees.TryGetValue(identity, out var cached)) { onNodes?.Invoke(cached); return cached; }
@@ -469,7 +521,7 @@ public sealed partial class ResticEngine : IBackupEngine
         // The listing reads without a repository lock: keep cleanup out (U159).
         using var reading = await SnapshotReaders.HoldAsync(destination, storageName, SnapshotReaders.Kind.Restore, null, ct).ConfigureAwait(false);
 
-        var srcPrefix = SourcePathToSnapshotPrefix(sourcePath);
+        var srcPrefix = SourcePathToSnapshotPrefix(snapshot.SourcePath);
         var rootBound = "/" + srcPrefix;
         // restic ls --json: the snapshot's line, then one line per file or
         // folder, read as they arrive (UTF-8, for accented names). A listing
@@ -812,7 +864,7 @@ public sealed partial class ResticEngine : IBackupEngine
         using var reading = await SnapshotReaders.HoldAsync(destination, storageName, SnapshotReaders.Kind.Restore,
             waiting => WebDav.MountTrace.Note("holding the destination against cleanup: " + waiting), ct).ConfigureAwait(false);
         WebDav.MountTrace.Note("restic dump running");
-        var srcPrefix = SourcePathToSnapshotPrefix(sourcePath);
+        var srcPrefix = SourcePathToSnapshotPrefix(snapshot.SourcePath);
         var path = "/" + (srcPrefix.Length > 0 ? srcPrefix + "/" : "") + relative;
         FileDumpStarted?.Invoke(path);
         // The backup's download limit is among the repository's options.
@@ -870,7 +922,7 @@ public sealed partial class ResticEngine : IBackupEngine
         var snapshot = await ResolveSnapshotIdAsync(
             backup, sourcePath, destination, storageName, revision, ct, expectedSnapshotId).ConfigureAwait(false);
         Directory.CreateDirectory(targetPath);
-        var srcPrefix = SourcePathToSnapshotPrefix(sourcePath);
+        var srcPrefix = SourcePathToSnapshotPrefix(snapshot.SourcePath);
         var includes = includePatterns.Select(NormalizeRestoreRelativePath).ToArray();
         var chosen = Chooser(includes);
         var exact = expectedLeaves?.Select(NormalizeRestoreRelativePath)
@@ -1165,7 +1217,8 @@ public sealed partial class ResticEngine : IBackupEngine
         if (status == RestoreTerminalStatus.Success) totalBytes = restoredBytes;
         onProgress?.Invoke(new RestoreProgressUpdate(total, restored, Math.Max(totalBytes, restoredBytes), restoredBytes,
             total == 0 ? 0 : (double)restored / total));
-        return new RestoreOpResult(total, restored, Math.Max(totalBytes, restoredBytes), restoredBytes, status, error);
+        return new RestoreOpResult(total, restored, Math.Max(totalBytes, restoredBytes), restoredBytes, status, error)
+            { Diagnostics = status == RestoreTerminalStatus.Error ? captured[Math.Max(0, captured.Length - 16_000)..] : null };
     }
 
     /// <summary>restic's restore of <paramref name="snapshot"/>
@@ -1624,8 +1677,10 @@ public sealed partial class ResticEngine : IBackupEngine
     // ---- snapshots: listing and resolution ----
 
     /// <summary>The snapshot a read works on, with what reading it needs:
-    /// this build's restic and the destination's repository.</summary>
-    internal sealed record ResolvedSnapshot(string SnapshotId, string Restic, string RepoId, ResticRepository Repository);
+    /// this build's restic and the destination's repository. Its
+    /// <paramref name="SourcePath"/> is the folder it was backed up from: the
+    /// one asked for, or an earlier computer's said to be it (U367).</summary>
+    internal sealed record ResolvedSnapshot(string SnapshotId, string Restic, string RepoId, ResticRepository Repository, string SourcePath, string PlanId);
 
     /// <summary>Every snapshot of this backup's source at this destination,
     /// newest first: the order of the "revision numbers" the window shows.
@@ -1707,7 +1762,7 @@ public sealed partial class ResticEngine : IBackupEngine
         while (true)
         {
             var folder = destination.IsLocalLike ? SnapshotsFolderState(repository.Uri) : null;
-            var created = new RepositoryListing(new(() => ListRepositoryAsync(restic, repository, destination, ct)), DateTime.UtcNow, folder);
+            var created = new RepositoryListing(new(() => ListRepositoryAsync(restic, repoId, repository, destination, ct)), DateTime.UtcNow, folder);
             var listing = _listings.AddOrUpdate(key, created, (_, kept) =>
                 kept.Listing.IsValueCreated && (kept.Listing.Value.IsFaulted || kept.Listing.Value.IsCanceled)
                 || DateTime.UtcNow - kept.StartedUtc > ListingKept || kept.Folder != folder ? created : kept);
@@ -1724,9 +1779,10 @@ public sealed partial class ResticEngine : IBackupEngine
         }
     }
 
-    private async Task<List<PlanSnapshot>> ListRepositoryAsync(string restic, ResticRepository repository, Destination destination, CancellationToken ct)
+    private async Task<List<PlanSnapshot>> ListRepositoryAsync(string restic, string repoId, ResticRepository repository, Destination destination, CancellationToken ct)
     {
         await Task.Yield();
+        var asked = DateTime.UtcNow;
         List<PlanSnapshot>? listed = null;
         var command = new ResticCommand(restic, repository, ["snapshots", "--json", "--no-lock"],
             ["--tag", $"created-by:{InstanceTag}"]) { MaximumLine = 64 << 20 };
@@ -1743,6 +1799,7 @@ public sealed partial class ResticEngine : IBackupEngine
             return new();
         if (!result.Succeeded || listed is null)
             throw ResticFailure("The backup engine could not list this backup's snapshots.", result);
+        SnapshotListStore.ForOwner().Write(repoId, destination, listed, asked);
         return listed;
     }
 
@@ -1787,25 +1844,35 @@ public sealed partial class ResticEngine : IBackupEngine
     {
         var (restic, repoId, repository) = await PrepareDirectAsync(backup, destination, storageName,
             checkConnection: false, create: false, ct, null).ConfigureAwait(false);
-        var planId = MakePlanId(backup, sourcePath, destination, storageName);
-        if (expectedSnapshotId is not null &&
-            _snapshotIdentities.ContainsKey(new(repoId, planId, repository.Uri, expectedSnapshotId)))
-            return new(expectedSnapshotId, restic, repoId, repository);
+        var folders = HistoryFolders(backup, sourcePath).Select(folder => (Folder: folder, PlanId: MakePlanId(backup, folder, destination, storageName))).ToList();
+        var planId = folders[0].PlanId;
+        if (expectedSnapshotId is not null)
+            foreach (var (folder, plan) in folders)
+                if (_snapshotIdentities.ContainsKey(new(repoId, plan, repository.Uri, expectedSnapshotId)))
+                    return new(expectedSnapshotId, restic, repoId, repository, folder, plan);
         await new CloudDestinationPreflight(_secrets).CheckAsync(destination, ct).ConfigureAwait(false);
         var asked = DateTime.UtcNow;
-        var sorted = await ListSnapshotsSortedAsync(restic, repoId, repository, planId, destination, ct).ConfigureAwait(false);
+        if (expectedSnapshotId is null)
+            return new(PickSnapshotIdForRevision(await ListSnapshotsSortedAsync(restic, repoId, repository, planId, destination, ct).ConfigureAwait(false), revision),
+                restic, repoId, repository, sourcePath, planId);
+        async Task<ResolvedSnapshot?> FindAsync()
+        {
+            foreach (var (folder, plan) in folders)
+                if ((await ListSnapshotsSortedAsync(restic, repoId, repository, plan, destination, ct).ConfigureAwait(false)).Any(s => s.Id == expectedSnapshotId))
+                    return new(expectedSnapshotId, restic, repoId, repository, folder, plan);
+            return null;
+        }
+        var found = await FindAsync().ConfigureAwait(false);
         // Not in a listing kept from a few seconds ago: made since, perhaps by
         // the background service. Only a listing made now can say it is gone.
-        if (expectedSnapshotId is not null && !sorted.Any(s => s.Id == expectedSnapshotId)
+        if (found is null
             && _listings.TryGetValue((repoId, repository.Uri), out var kept) && kept.StartedUtc < asked)
         {
             ForgetListing(repoId);
-            sorted = await ListSnapshotsSortedAsync(restic, repoId, repository, planId, destination, ct).ConfigureAwait(false);
+            found = await FindAsync().ConfigureAwait(false);
         }
-        var pickedId = expectedSnapshotId is null ? PickSnapshotIdForRevision(sorted, revision) :
-            sorted.Any(s => s.Id == expectedSnapshotId) ? expectedSnapshotId :
+        return found ??
             throw new InvalidOperationException("The selected snapshot is no longer available. Reopen Restore and choose a snapshot; no other version was substituted.");
-        return new(pickedId, restic, repoId, repository);
     }
 
     /// <summary>Pure helper: pick the snapshot that corresponds to the

@@ -3306,9 +3306,6 @@
   <data name="Code_Restore_BackspaceNeedsYourSavedPasswords" xml:space="preserve">
     <value>Backspace ha bisogno delle password salvate per leggere questo backup.</value>
   </data>
-  <data name="Code_Restore_ItsHistoryContinuesAsUnder" xml:space="preserve">
-    <value> · il suo storico continua come {0}, secondo le impostazioni di conservazione</value>
-  </data>
   <data name="Code_Restore_KeptUntil" xml:space="preserve">
     <value> · conservato fino al {0:d MMMM yyyy}</value>
   </data>
@@ -9812,6 +9809,51 @@
   </data>
   <data name="Code_Restore_NotRead_other" xml:space="preserve">
     <value>Incompleta: {0:N0} non salvati</value>
+  </data>
+  <data name="Code_Restore_MadeOn" xml:space="preserve">
+    <value>su {0}</value>
+  </data>
+  <data name="Code_Restore_KeptLast" xml:space="preserve">
+    <value>L’ultima revisione di {0} (n. {1}) è conservata fino al {2}. Le tue impostazioni di conservazione decidono delle sue altre revisioni, e di questa dopo quella data.</value>
+  </data>
+  <data name="Code_Restore_KeptThenRemoved" xml:space="preserve">
+    <value>Le revisioni di questa cartella di {0} sono conservate fino al {1}, poi rimosse.</value>
+  </data>
+  <data name="Code_DestinationTrouble_DriveNamed" xml:space="preserve">
+    <value>L’unità «{0}» non è collegata.</value>
+  </data>
+  <data name="Code_DestinationTrouble_DriveLetter" xml:space="preserve">
+    <value>L’unità {0} non è collegata.</value>
+  </data>
+  <data name="Code_DestinationTrouble_OtherDrive" xml:space="preserve">
+    <value>L’unità «{0}» non è collegata: un’altra unità è al suo posto.</value>
+  </data>
+  <data name="Code_DestinationTrouble_FolderMissing" xml:space="preserve">
+    <value>La cartella {0} non si trova.</value>
+  </data>
+  <data name="Code_DestinationTrouble_NetworkFolder" xml:space="preserve">
+    <value>La cartella di rete {0} non è raggiungibile.</value>
+  </data>
+  <data name="Code_DestinationTrouble_NoNetwork" xml:space="preserve">
+    <value>Questo computer non è connesso a nessuna rete.</value>
+  </data>
+  <data name="Code_DestinationTrouble_Unreachable" xml:space="preserve">
+    <value>«{0}» non è raggiungibile. Controlla la connessione di questo computer.</value>
+  </data>
+  <data name="Code_DestinationTrouble_SignIn" xml:space="preserve">
+    <value>L’accesso a {0} è scaduto o è stato revocato.</value>
+  </data>
+  <data name="Code_DestinationTrouble_HeldOn" xml:space="preserve">
+    <value>Qui sotto c’è quello che conteneva il {0}. Potrai ripristinare da lì quando sarà di nuovo leggibile.</value>
+  </data>
+  <data name="Code_DestinationTrouble_TryAgain" xml:space="preserve">
+    <value>Riprova</value>
+  </data>
+  <data name="Code_DestinationTrouble_SignInAgain" xml:space="preserve">
+    <value>Accedi di nuovo</value>
+  </data>
+  <data name="Code_DestinationTrouble_OpenDestination" xml:space="preserve">
+    <value>Apri questa destinazione</value>
   </data>
   <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
     <value>La revisione #{1} ({2:d MMM yyyy, HH:mm}) è incompleta. Mentre veniva creata, 1 file o cartella non è stato salvato: un altro programma lo teneva aperto, oppure Backspace non aveva il permesso di leggerlo. Manca da questa revisione, o ne contiene solo una parte; una revisione precedente potrebbe averlo intero. Il registro di quel backup lo indica.</value>

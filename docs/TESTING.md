@@ -689,6 +689,15 @@ backup, its settings copy and a restore then go over it. An address saved with
 `http://` by an earlier version keeps https, and the command line needs
 `s3PlainHttp`. MinIO itself and a server across a real network are not tried.
 
+`E90_RestoreWithTheDestinationAway` (every system, U367) moves a real repository
+away and back while Restore files is open: its revisions stay listed from what
+the backups made here left, the page reads it again by itself, and a restore
+started while it is away fails in plain words and succeeds from Try again.
+`E77_EarlierComputerKept` reads and restores an earlier computer's revision
+through today's folder. A drive really unplugged and a cloud account whose
+sign-in really expired are not tried: `S157_DestinationAwayInRestore` gives the
+page those answers.
+
 `E43_CloudSourceChangeDetection` is an architecture experiment, not a shipped
 cloud feature. It uses real WinFSP and restic with simulated remote
 files. Four separately mounted rounds establish initial reads, complete
@@ -1048,6 +1057,7 @@ older scenario comments that describe broader coverage.
 | A closed window gives its memory back (U435) | `S154_ClosedWindowGivesMemoryBack` opens the window, visits Logs, Restore, Settings and Backups, closes it to the tray: its state stays while work runs in it, is released once nothing runs, and then neither the window nor its state is referenced (both collected); opened again it starts on Backups. `MemoryRelief` gives back 256 MB of finished work: the heap's committed memory falls by at least 128 MB, and on Windows the memory in RAM falls. The figures there are of the moment; what a hidden window keeps for hours is measured on a release build with the owner's number of rules (U438) | ✅ |
 | Long lists open at once (U438) | `S155_LongListsOpenAtOnce` opens a backup's activity with 2,000 runs and the revision picker with 2,000 revisions: only the rows on screen are built, and the oldest is reachable | ✅ |
 | What the page says as the window opens (U433, U436) | `S156_BackupsWhenTheWindowOpens` opens the window on histories that can't be read: no card ever says Never run, each says it is reading, then that it can't, and recovers by itself; runs the schedule passed over leave every card green; a check running beside a late backup doesn't turn the banner to healthy | ✅ |
+| Restore files when a destination is slow, away or needs signing in (U367) | `S157_DestinationAwayInRestore`: the last known revisions at once with Next disabled, a revision picked meanwhile still picked when the real list arrives, an earlier computer's revisions in the same list with until when they are kept, the reason and its button for a missing drive, no network (which comes back unattended), an expired sign-in and an unknown error, one source or several, the files step cut short with the ticks kept, older versions, Mount and a failed restore. `SnapshotListStoreTests` and `DestinationTroubleTests` check the saved list and each reason; `E90` does it with the real engine | ✅ |
 | The backup's name in the edit window's title (U437) | `NamedTitleViewTests` measures the pill's text and the words around it, before or after the name, on one baseline with the system's own font; a long name wraps below them. `S139_EditWhileRunning` checks the real window | ✅ |
 | The computer shuts down or you sign out while Backspace is open (U438) | `SessionEndTests`: the work in the window is recorded as interrupted within the time the system gives, and whether the system ends the session is read from Avalonia. A real shutdown of each system, with nothing asked, remains untested | 🟡 |
 | A window that disappears is explained (U433) | `WindowExitWatchTests` follows real processes: a normal end says nothing, an abrupt one is reported once with its exit code | ✅ |

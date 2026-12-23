@@ -338,6 +338,41 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.DoesNotContain(rig.Log, l => l.Contains(rig.Password, StringComparison.Ordinal));
     }
 
+    /// <summary>U367: what the destination holds is known afterwards without
+    /// reading it: it started empty, and each backup is added. A destination
+    /// used before the list was kept is read once.</summary>
+    [Fact]
+    public async Task What_the_destination_holds_is_kept_without_reading_it_again()
+    {
+        await using var rig = new Rig("saved-list", inline: true);
+        var lists = SnapshotListStore.ForOwner();
+        async Task<List<string>> HeldAsync() => (await SnapshotsAsync(rig)).Select(s => s.Id).Order().ToList();
+        List<string> Saved() => lists.Read(rig.RepoId, rig.Destination)!.Snapshots.Select(s => s.Id).Order().ToList();
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        Assert.Equal(await HeldAsync(), Saved());
+
+        // As an earlier version left it: read once, then added to again.
+        lists.Forget(rig.RepoId);
+        rig.Forget();
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        Assert.Single(rig.Commands, IsMatchingSources);
+        Assert.Equal(await HeldAsync(), Saved());
+        Assert.Equal(2, Saved().Count);
+
+        // One that couldn't read a file says so in the saved list too.
+        if (!OperatingSystem.IsWindows()) return; // an open file is read on macOS and Linux
+        var held = Path.Combine(rig.Source, "held.txt");
+        File.WriteAllText(held, "held");
+        using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            rig.Forget();
+            Assert.Equal(BackupRunStatus.Warning, (await rig.BackUpAsync()).Status);
+        }
+        Assert.DoesNotContain(rig.Commands, IsMatchingSources);
+        Assert.Equal(await HeldAsync(), Saved());
+        Assert.Equal(1, lists.Read(rig.RepoId, rig.Destination)!.Snapshots.MaxBy(s => s.UnixTimeMs)!.Errors);
+    }
+
     /// <summary>U297 (owner, 2 December 2026): after a backup that could not
     /// read every file (its shadow copy deleted), the next one compares with the
     /// latest complete snapshot, so the files it missed are not new again.</summary>

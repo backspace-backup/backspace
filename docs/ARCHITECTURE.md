@@ -292,18 +292,35 @@ the latest snapshot of each plan made before the takeover from the retention
 forget (dry run, then forget by ID, as for the last complete snapshot), keeps
 the plans of the old computer's folders that are not here out of the source
 reconcile (their path is part of `SourcesFingerprint`, so the reconcile runs
-again when the keep ends), and lists those folders in Restore. A folder mapped
+again when the keep ends), and lists those folders in Restore
+(`RestorableOldFolders`). A folder mapped
 to one here (`EarlierFolder.MovedTo`, followed through later takeovers) is
 that source's history for good: `EarlierComputers.HistoryOf` gives its paths
 and the retention forget names their plans as extra `--tag` options in one
 group (`--group-by=`), so old and new snapshots are thinned as one series.
-Past the keep date, Restore lists such a folder only while a destination
-still holds a snapshot of it, or can't be asked (`RestorableOldFolders`).
+Everything that offers revisions (Restore, older versions, Mount, the command
+line) reads that history as one list, `IBackupEngine.ListHistoryAsync`:
+numbered together, each revision of an old folder with that folder
+(`RevisionSummary.EarlierFolder`) and the computer it was made on (`MadeOn`).
+Reading or restoring one takes today's source and the snapshot's ID; the engine
+finds the folder it is from. `ListSnapshotsAsync` stays the list of one path's
+own label, for cleanup and checks. `KeptNote` says under the list until when an
+old computer's last revision is kept.
 Erasing a backup from a destination erases every folder it has snapshots of
 there (`FoldersWithBackupsAsync`, from the snapshots' source labels whose
 path reproduces the plan ID). The card says
 until when, with Keep longer and Stop keeping it. No ID from the system means no
 restriction. `BACKSPACE_TEST_COMPUTER` ("id|name") stands in for the computer in tests.
+
+**A destination that can't be read** (U367): `DestinationTrouble` turns it
+into one plain sentence and one button. `Known` tells without reaching the
+destination (its drive isn't connected, no network), `Missing` adds its folder
+gone, `Of` reads the error (sign-in expired, unreachable, a server without
+https, a wrong password); anything else keeps the engine's words. Restore's
+steps, older versions and Mount show it in `TroubleCallout`, and a failed
+restore in its details, from restic's own output (`RestoreOpResult.Diagnostics`)
+without the lines about the folder restored into. While Restore shows `Missing`,
+it looks again every 3 seconds and reads by itself once it is back.
 
 **Settings copy with the backups** (U355): `SettingsRecoveryCopy` is the
 format (`BSRECOV2`: a clear header with computer name, date, the
@@ -953,6 +970,7 @@ service (administrator access), the sign-in start entry, and the WinFsp driver.
 - `<exe-dir>/Backspace.config/logs/app/` — Serilog daily-rolling Backspace logs
 - `<exe-dir>/Backspace.config/logs/engine/<backup id>/` (`[Destinations]/` for runs of no backup) — per-run engine transcripts (restic's output, written by `ResticRunner`). Each engine line starts with the UTC time it was written (`LogLineStamp`, `2026-11-10T06:00:00.569Z [setup] ...`), and `[section] <backup> · backup|check|cleanup` lines mark where each part starts (`LogSection`, U176). Activity & logs parses them with `ConsoleLogParser` and `ConsoleLineClassifier` into coloured rows of a virtualizing list; lines without a stamp (older logs, restore logs) show no time.
 - `%LOCALAPPDATA%/Backspace/change-lists/` — outside the portable folder, a reproducible cache: per backup cell, the source's file list (path hash, size, last write) at its last successful backup and the pace it measured, compressed. `ChangePlan` compares the source with it at the next start to know what restic will read (U144); when missing or made for another snapshot, progress falls back to restic's own totals. A configuration outside the copy's folder (tests) keeps it under its own `change-lists/`.
+- `%LOCALAPPDATA%/Backspace/snapshot-lists/` — outside the portable folder, a reproducible cache (`SnapshotListStore`, U367): what each repository held when it was last read (snapshot IDs, dates, sizes, computers and plan labels; no path or file name), compressed. Written after each complete listing and kept up to date by this computer's own backups, cleanups and relabelling; bound to where the destination keeps its backups, so a destination pointed elsewhere starts without one. Restore shows it at once while the destination answers, or when it is away; nothing is restored or removed from it. A configuration outside the copy's folder (tests) keeps its own.
 - The actual restic repositories live wherever the user pointed each
   destination (a local folder, an external drive, a cloud bucket via
   rclone). We don't reach into them.

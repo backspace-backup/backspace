@@ -333,7 +333,10 @@ public sealed partial class BackupOrchestrator
                     // knew there is gone; the engine asks restic again and
                     // creates it.
                     if (guard == DriveRepositoryGuard.State.Accepted)
+                    {
                         KnownRepositories.Forget(ResticEngine.MakeRepoId(dest, target.StorageName));
+                        SnapshotListStore.ForOwner().Forget(ResticEngine.MakeRepoId(dest, target.StorageName));
+                    }
                     if (guard is DriveRepositoryGuard.State.Missing or DriveRepositoryGuard.State.Declined)
                     {
                         var reason = DriveRepositoryGuard.SkipReason(guard, backup, dest,

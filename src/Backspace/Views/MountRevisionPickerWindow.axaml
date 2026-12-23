@@ -2,6 +2,7 @@
         xmlns:l="using:Backspace.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Backspace.ViewModels"
+        xmlns:v="using:Backspace.Views"
         x:Class="Backspace.Views.MountRevisionPickerWindow"
         x:DataType="vm:MountRevisionPickerViewModel"
         Title="{l:Tr MountRevisionPickerWindow_MountBackspace}" Width="560" Height="560" MinHeight="360" CanResize="True"
@@ -20,9 +21,8 @@
       <TextBlock Classes="dim" HorizontalAlignment="Center" Text="{l:Tr MountRevisionPickerWindow_ReadingThisBackupSRevisions}"/>
       <ProgressBar IsIndeterminate="True" Width="220" HorizontalAlignment="Center"/>
     </StackPanel>
-    <TextBlock Grid.Row="1" Name="ErrorText" TextWrapping="Wrap" VerticalAlignment="Top"
-               Foreground="{DynamicResource BS.Brush.Danger}"
-               IsVisible="{Binding Error, Converter={x:Static vm:NotEmpty.To}}" Text="{Binding Error}"/>
+    <v:TroubleCallout Grid.Row="1" Name="ErrorText" VerticalAlignment="Top" Text="{Binding Error}"
+                      ActionText="{Binding ErrorAction}" Command="{Binding FixErrorCommand}"/>
 
     <Border Grid.Row="1" IsVisible="{Binding ShowList}" CornerRadius="12"
             Background="{DynamicResource BS.Brush.BgSurface}" Padding="6">

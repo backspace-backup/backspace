@@ -3306,9 +3306,6 @@
   <data name="Code_Restore_BackspaceNeedsYourSavedPasswords" xml:space="preserve">
     <value>O Backspace precisa das suas senhas salvas para ler este backup.</value>
   </data>
-  <data name="Code_Restore_ItsHistoryContinuesAsUnder" xml:space="preserve">
-    <value> · o histórico continua como {0}, conforme as configurações de retenção</value>
-  </data>
   <data name="Code_Restore_KeptUntil" xml:space="preserve">
     <value> · mantido até {0:d MMMM yyyy}</value>
   </data>
@@ -9812,6 +9809,51 @@
   </data>
   <data name="Code_Restore_NotRead_other" xml:space="preserve">
     <value>Incompleta: {0:N0} não salvos</value>
+  </data>
+  <data name="Code_Restore_MadeOn" xml:space="preserve">
+    <value>em {0}</value>
+  </data>
+  <data name="Code_Restore_KeptLast" xml:space="preserve">
+    <value>A última revisão de {0} (nº {1}) fica guardada até {2}. Suas configurações de retenção decidem sobre as outras revisões dele, e sobre esta depois dessa data.</value>
+  </data>
+  <data name="Code_Restore_KeptThenRemoved" xml:space="preserve">
+    <value>As revisões desta pasta de {0} ficam guardadas até {1} e depois são removidas.</value>
+  </data>
+  <data name="Code_DestinationTrouble_DriveNamed" xml:space="preserve">
+    <value>A unidade “{0}” não está conectada.</value>
+  </data>
+  <data name="Code_DestinationTrouble_DriveLetter" xml:space="preserve">
+    <value>A unidade {0} não está conectada.</value>
+  </data>
+  <data name="Code_DestinationTrouble_OtherDrive" xml:space="preserve">
+    <value>A unidade “{0}” não está conectada: outra unidade está no lugar dela.</value>
+  </data>
+  <data name="Code_DestinationTrouble_FolderMissing" xml:space="preserve">
+    <value>A pasta {0} não foi encontrada.</value>
+  </data>
+  <data name="Code_DestinationTrouble_NetworkFolder" xml:space="preserve">
+    <value>Não foi possível acessar a pasta de rede {0}.</value>
+  </data>
+  <data name="Code_DestinationTrouble_NoNetwork" xml:space="preserve">
+    <value>Este computador não está conectado a nenhuma rede.</value>
+  </data>
+  <data name="Code_DestinationTrouble_Unreachable" xml:space="preserve">
+    <value>Não foi possível acessar “{0}”. Verifique a conexão deste computador.</value>
+  </data>
+  <data name="Code_DestinationTrouble_SignIn" xml:space="preserve">
+    <value>O acesso ao {0} expirou ou foi revogado.</value>
+  </data>
+  <data name="Code_DestinationTrouble_HeldOn" xml:space="preserve">
+    <value>Abaixo está o que ele continha em {0}. Você poderá restaurar a partir dele quando puder ser lido novamente.</value>
+  </data>
+  <data name="Code_DestinationTrouble_TryAgain" xml:space="preserve">
+    <value>Tentar novamente</value>
+  </data>
+  <data name="Code_DestinationTrouble_SignInAgain" xml:space="preserve">
+    <value>Entrar novamente</value>
+  </data>
+  <data name="Code_DestinationTrouble_OpenDestination" xml:space="preserve">
+    <value>Abrir este destino</value>
   </data>
   <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
     <value>A revisão #{1} ({2:d MMM yyyy, HH:mm}) está incompleta. Enquanto era criada, 1 arquivo ou pasta não pôde ser salvo: outro programa o tinha aberto, ou o Backspace não tinha permissão para lê-lo. Falta nesta revisão, ou ela tem só parte dele; uma revisão anterior pode tê-lo inteiro. O registro desse backup o nomeia.</value>

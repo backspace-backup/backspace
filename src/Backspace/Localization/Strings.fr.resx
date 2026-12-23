@@ -3306,9 +3306,6 @@
   <data name="Code_Restore_BackspaceNeedsYourSavedPasswords" xml:space="preserve">
     <value>Backspace a besoin de vos mots de passe enregistrés pour lire cette sauvegarde.</value>
   </data>
-  <data name="Code_Restore_ItsHistoryContinuesAsUnder" xml:space="preserve">
-    <value> · son historique continue sous {0}, selon les réglages de conservation</value>
-  </data>
   <data name="Code_Restore_KeptUntil" xml:space="preserve">
     <value> · conservée jusqu’au {0:d MMMM yyyy}</value>
   </data>
@@ -9812,6 +9809,51 @@
   </data>
   <data name="Code_Restore_NotRead_other" xml:space="preserve">
     <value>Incomplète : {0:N0} non sauvegardés</value>
+  </data>
+  <data name="Code_Restore_MadeOn" xml:space="preserve">
+    <value>sur {0}</value>
+  </data>
+  <data name="Code_Restore_KeptLast" xml:space="preserve">
+    <value>La dernière révision de {0} (n° {1}) est conservée jusqu’au {2}. Vos réglages de conservation décident de ses autres révisions, et de celle-ci après cette date.</value>
+  </data>
+  <data name="Code_Restore_KeptThenRemoved" xml:space="preserve">
+    <value>Les révisions de ce dossier de {0} sont conservées jusqu’au {1}, puis supprimées.</value>
+  </data>
+  <data name="Code_DestinationTrouble_DriveNamed" xml:space="preserve">
+    <value>Le disque « {0} » n’est pas connecté.</value>
+  </data>
+  <data name="Code_DestinationTrouble_DriveLetter" xml:space="preserve">
+    <value>Le disque {0} n’est pas connecté.</value>
+  </data>
+  <data name="Code_DestinationTrouble_OtherDrive" xml:space="preserve">
+    <value>Le disque « {0} » n’est pas connecté : un autre disque a pris sa place.</value>
+  </data>
+  <data name="Code_DestinationTrouble_FolderMissing" xml:space="preserve">
+    <value>Le dossier {0} est introuvable.</value>
+  </data>
+  <data name="Code_DestinationTrouble_NetworkFolder" xml:space="preserve">
+    <value>Le dossier réseau {0} est injoignable.</value>
+  </data>
+  <data name="Code_DestinationTrouble_NoNetwork" xml:space="preserve">
+    <value>Cet ordinateur n’est connecté à aucun réseau.</value>
+  </data>
+  <data name="Code_DestinationTrouble_Unreachable" xml:space="preserve">
+    <value>« {0} » est injoignable. Vérifiez la connexion de cet ordinateur.</value>
+  </data>
+  <data name="Code_DestinationTrouble_SignIn" xml:space="preserve">
+    <value>La connexion à {0} a expiré ou a été retirée.</value>
+  </data>
+  <data name="Code_DestinationTrouble_HeldOn" xml:space="preserve">
+    <value>Voici ce qu’il contenait le {0}. Vous pourrez restaurer depuis cet emplacement dès qu’il sera de nouveau lisible.</value>
+  </data>
+  <data name="Code_DestinationTrouble_TryAgain" xml:space="preserve">
+    <value>Réessayer</value>
+  </data>
+  <data name="Code_DestinationTrouble_SignInAgain" xml:space="preserve">
+    <value>Se reconnecter</value>
+  </data>
+  <data name="Code_DestinationTrouble_OpenDestination" xml:space="preserve">
+    <value>Ouvrir cette destination</value>
   </data>
   <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
     <value>La révision #{1} ({2:d MMM yyyy, HH:mm}) est incomplète. Pendant sa création, 1 fichier ou dossier n’a pas pu être sauvegardé : un autre programme l’avait ouvert, ou Backspace n’avait pas le droit de le lire. Il manque à cette révision, ou elle n’en a qu’une partie ; une révision antérieure l’a peut-être en entier. Le journal de cette sauvegarde le nomme.</value>

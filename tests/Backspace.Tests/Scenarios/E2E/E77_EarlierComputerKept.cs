@@ -125,8 +125,31 @@ public sealed class E77_EarlierComputerKept : BackupE2EBase
         ctx.Report.RecordNote("While kept", $"Keep settings: the latest only. Photos: this computer's backup and OLD-PC's last ({oldPhotos[0].SnapshotId![..8]}). "
             + $"Docs, said to be this account's Docs: one history with it, OLD-PC's older Docs backup ({oldDocsBefore[1].SnapshotId![..8]}) went as the keep settings say, its last one ({oldDocsBefore[0].SnapshotId![..8]}) stays. Music, no longer backed up: its backup stays.");
 
-        // Restore files offers OLD-PC's Docs and Music and gets files back from them.
-        foreach (var (folder, revision, file, text) in new[] { (oldDocs, docsHistory[0], "letter.txt", "the old computer's letter, second draft"), (music, keptMusic, "song.mp3", "a song") })
+        // One history (owner, 23 December 2026): this account's Docs lists
+        // OLD-PC's revision too, numbered with its own, and says until when.
+        var oneHistory = await ServiceLocator.Revisions.ListHistoryAsync(backup, newDocs, destination, "default", ct);
+        Assert.Equal(new[] { (2, (string?)null), (1, oldDocs) }, oneHistory.Select(r => (r.Number, r.EarlierFolder)));
+        Assert.Equal(oldDocsBefore[0].SnapshotId, oneHistory[1].SnapshotId);
+        Assert.Equal($"OLD-PC's last revision (#1) is kept until {EarlierComputers.Date(entry.KeepUntilUtc)}. Your keep settings decide about its other revisions, and about this one after that date.",
+            EarlierComputers.KeptNote(backup, newDocs, oneHistory, DateTime.UtcNow));
+        Assert.Equal($"OLD-PC's revisions of this folder are kept until {EarlierComputers.Date(entry.KeepUntilUtc)}, then removed.",
+            EarlierComputers.KeptNote(backup, music, [keptMusic], DateTime.UtcNow));
+        // Its files are read in the folder they were backed up from.
+        Assert.Equal(new[] { "letter.txt" }, (await ServiceLocator.Revisions.ListFilesAsync(backup, newDocs, destination, "default", 1, ct, oneHistory[1].SnapshotId)).Select(f => f.Path));
+        Assert.Equal(new[] { "letter.txt" }, (await ServiceLocator.Revisions.ListFolderAsync(backup, newDocs, destination, "default", 1, oneHistory[1].SnapshotId, "", ct)).Select(f => f.Name));
+        using (var dumped = new MemoryStream())
+        {
+            Assert.True(await fixture.Engine.DumpSnapshotFileAsync(backup, newDocs, destination, "default", 1, "letter.txt", dumped, ct, oneHistory[1].SnapshotId));
+            Assert.Equal("the old computer's letter, second draft", System.Text.Encoding.UTF8.GetString(dumped.ToArray()));
+        }
+        // What the destination holds is known without reaching it, as every backup and cleanup so far left it.
+        var remembered = ServiceLocator.Revisions.SavedHistoryOf(backup, newDocs, destination, "default")!;
+        Assert.Equal(oneHistory.Select(r => (r.Number, r.SnapshotId)), remembered.Revisions.Select(r => (r.Number, r.SnapshotId)));
+
+        // Restore files offers only Music beside the backup's own folders, and
+        // gets files back: OLD-PC's Docs through this account's Docs.
+        Assert.Equal(new[] { music }, EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow).Select(f => f.Path));
+        foreach (var (folder, revision, file, text) in new[] { (newDocs, oneHistory[1], "letter.txt", "the old computer's letter, second draft"), (music, keptMusic, "song.mp3", "a song") })
         {
             var target = ctx.MakeRestoreTarget(Path.GetFileName(folder) + "-back");
             var outcome = await ServiceLocator.Restore.RunAsync(new RestoreRequest
@@ -139,41 +162,40 @@ public sealed class E77_EarlierComputerKept : BackupE2EBase
         }
         Assert.Equal(newDocs, EarlierComputers.OriginalPlace(backup, oldDocs, DateTime.UtcNow));
         Assert.Equal(music, EarlierComputers.OriginalPlace(backup, music, DateTime.UtcNow));
-        ctx.Report.RecordNote("Restore", "letter.txt restored from OLD-PC's Docs, read through its own path (\"the original folder\" for it is this account's Docs), and song.mp3 from Music.");
+        ctx.Report.RecordNote("Restore", "This account's Docs lists its own revision (#2) and OLD-PC's (#1) as one; letter.txt restored from #1, and song.mp3 from Music, no longer backed up and listed apart.");
 
         // ---- After the date ----
         backup.EarlierComputers[0].KeepUntilUtc = DateTime.UtcNow.AddMinutes(-1);
         Save();
-        // Past the date, before any cleanup: OLD-PC's last Docs backup is still there, so Restore files offers it.
-        Assert.Contains(await EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow, p => Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, p)), f => f.Path == oldDocs);
+        // Past the date: nothing is listed apart any more, and nothing is said to be kept.
+        Assert.Empty(EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow));
+        Assert.Null(EarlierComputers.KeptNote(backup, newDocs, oneHistory, DateTime.UtcNow));
         lines.Clear();
         File.WriteAllText(Path.Combine(newDocs, "notes.txt"), "this computer's notes, later");
         Assert.Equal(BackupRunStatus.Success, (await BackUp(photos)).Status);
         Assert.Equal(BackupRunStatus.Success, (await BackUp(newDocs)).Status);
         Assert.NotEqual(oldPhotos[0].SnapshotId, Assert.Single(await Revisions(photos)).SnapshotId);
         Assert.Empty(await Revisions(oldDocs));
-        // U367 (owner, 19 December 2026): the record still names OLD-PC's Docs,
-        // but none of its backups is left, so Restore files no longer offers it.
-        Assert.Contains(EarlierComputers.OldFolders(backup, DateTime.UtcNow), f => f.Path == oldDocs);
-        var offered = await EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow, p => Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, p));
-        Assert.DoesNotContain(offered, f => f.Path == oldDocs);
-        ctx.Report.RecordNote("Restore files after the date", "OLD-PC's Docs is offered while one of its backups is left, and no longer offered once the keep settings have removed them all, though the take-over record still names it.");
-        // U367 (owner, 19 December 2026, "How?"): a destination out of reach
-        // (here its drive disconnected) cannot say whether anything is left,
-        // so the folder stays offered; picking it then shows why it cannot be read.
+        // The saved list follows the cleanup, before the destination is read
+        // again: the keep settings removed OLD-PC's last Docs revision.
+        var newest = Assert.Single(ServiceLocator.Revisions.SavedHistoryOf(backup, newDocs, destination, "default")!.Revisions);
+        Assert.Equal(newest.SnapshotId, Assert.Single(await ServiceLocator.Revisions.ListHistoryAsync(backup, newDocs, destination, "default", ct)).SnapshotId);
+        ctx.Report.RecordNote("Restore files after the date", "This account's Docs lists its own latest revision only: the keep settings removed OLD-PC's.");
+        // Destination out of reach (here its folder is moved away): what it
+        // held is still shown, with the reason in plain words.
         var repository = destination.PathOrSubpath;
         var unplugged = repository + "-unplugged";
         Directory.Move(repository, unplugged);
         try
         {
-            Assert.Null(await Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, oldDocs));
-            Assert.Contains(await EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow, p => Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, p)), f => f.Path == oldDocs);
-            var unreadable = await Assert.ThrowsAnyAsync<Exception>(() => Revisions(oldDocs));
-            ctx.Report.RecordNote("Destination out of reach", "With the destination's drive disconnected, OLD-PC's Docs is still offered (whether a backup is left cannot be known). Picking it, the next step says: "
-                + Tr.Format("Code_Restore_SomethingWentWrongWhileReading", Tr.Shown(unreadable.Message)));
+            Assert.Equal(newest.SnapshotId, Assert.Single(ServiceLocator.Revisions.SavedHistoryOf(backup, newDocs, destination, "default")!.Revisions).SnapshotId);
+            var unreadable = await Assert.ThrowsAnyAsync<Exception>(() => ServiceLocator.Revisions.ListHistoryAsync(backup, newDocs, destination, "default", ct));
+            var trouble = DestinationTrouble.Of(destination, unreadable, text => text);
+            Assert.True(trouble.Away);
+            Assert.Equal($"The folder {repository} can't be found.", trouble.Reason);
+            ctx.Report.RecordNote("Destination out of reach", "With the destination moved away, its last known revision is still listed, under: " + trouble.WithSavedList(DateTime.UtcNow));
         }
         finally { Directory.Move(unplugged, repository); }
-        Assert.DoesNotContain(await EarlierComputers.RestorableOldFolders(backup, DateTime.UtcNow, p => Backspace.ViewModels.RestoreViewModel.AnyBackupLeftAsync(backup, p)), f => f.Path == oldDocs);
         Assert.Single(await Revisions(newDocs));
         Assert.Empty(await Revisions(music));
         Assert.Contains(lines, l => l.Contains("is no longer in this backup: removing its 1 backups here.", StringComparison.Ordinal) && l.Contains("Music", StringComparison.Ordinal));

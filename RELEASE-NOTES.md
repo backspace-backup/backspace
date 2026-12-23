@@ -1,4 +1,19 @@
-## What's new in 1.25.2
+## What's new in 1.26.0
+
+**Restoring files**
+
+- **Restore files shows a destination's revisions at once,** while the destination answers. When it can't be reached, you still see what it held and when, and it is read by itself once its drive is plugged in or the network is back.
+- **When a destination can't be read, Backspace says why in plain words, with a button for it:** the drive isn't connected, there is no network, the sign-in has expired. Restore files, the older versions of a file and Mount all do. A restore that failed for such a reason takes you back to its last step with everything still chosen.
+- **After you take over another computer's backups, each folder has one history.** The other computer's revisions are in the same list as this one's, marked with its name, instead of under a second folder. Under the list you see until when they are kept.
+- **A revision that stops being read says so.** If the connection went while Restore files was reading a revision, its bar ran on without end.
+
+**Background backups and destinations**
+
+- **Backspace says when a Windows upgrade removed its background service.** A large Windows upgrade can remove it, and backups then ran only while Backspace was open. You now get a notification, and Backspace says why it needs your approval once more.
+- **S3 storage without https can be used.** Type `http://` before the server's address: Backspace warns that others on the network can see and disturb the connection, then uses it. Leave it out, and it says at once what to do instead of trying for 15 minutes.
+- **An update no longer fails because the service was started again too soon,** and folders that a sync program marked read-only no longer stay behind after updates.
+
+### From 1.25.2
 
 - **Backspace says what is wrong instead of waiting without end.** On macOS and Linux, a full or read-only disk, or a folder that was gone, looked like a file another program was using, and Backspace waited for it forever. On Windows, a backup, restore or cleanup could wait the same way before it started. The error is now shown. A file that really is in use is still waited for, now on macOS and Linux too.
 - **The generated password window says Copied only when it was.**

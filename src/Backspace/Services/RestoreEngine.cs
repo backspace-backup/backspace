@@ -142,6 +142,7 @@ public sealed class RestoreEngine
             outcome.BytesRestored = result.BytesRestored;
             outcome.TerminalStatus = result.Status;
             outcome.ErrorMessage = result.ErrorMessage;
+            outcome.Diagnostics = result.Diagnostics;
             Progress?.Invoke(outcome.Snapshot());
 
             _log.Information(
@@ -441,6 +442,8 @@ public sealed class RestoreOutcome
 
     public RestoreTerminalStatus TerminalStatus { get; set; } = RestoreTerminalStatus.Success;
     public string? ErrorMessage { get; set; }
+    /// <summary><see cref="RestoreOpResult.Diagnostics"/>.</summary>
+    public string? Diagnostics { get; set; }
 
     public RestoreProgressSnapshot Snapshot() => new(
         TotalFiles, RestoredCount, FailedCount,

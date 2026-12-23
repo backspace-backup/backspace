@@ -3142,10 +3142,10 @@
     <value>El bucket es obligatorio.</value>
   </data>
   <data name="Code_DestinationEditor_HttpIsntEncryptedPassword" xml:space="preserve">
-    <value>http no está cifrado: otros en la red pueden ver e interferir en esta conexión. No pueden leer tus archivos, protegidos por la contraseña del almacenamiento. Usa http solo para un servidor de tu propia red.</value>
+    <value>http no está cifrado: otros en la red pueden ver e interferir en esta conexión. No pueden leer sus archivos, protegidos por la contraseña del almacenamiento. Use http solo para un servidor de su propia red.</value>
   </data>
   <data name="Code_DestinationEditor_HttpIsntEncryptedNoPassword" xml:space="preserve">
-    <value>http no está cifrado y este almacenamiento no tiene contraseña: otros en la red pueden leer tus archivos mientras se envían. Protégelo abajo con una contraseña de almacenamiento o usa http solo para un servidor de tu propia red.</value>
+    <value>http no está cifrado y este almacenamiento no tiene contraseña: otros en la red pueden leer sus archivos mientras se envían. Protéjalo abajo con una contraseña de almacenamiento o use http solo para un servidor de su propia red.</value>
   </data>
   <data name="Code_DestinationEditor_ThisFolderAlreadyContainsA" xml:space="preserve">
     <value>Esta carpeta ya contiene un repositorio de copias.</value>
@@ -3305,9 +3305,6 @@
   </data>
   <data name="Code_Restore_BackspaceNeedsYourSavedPasswords" xml:space="preserve">
     <value>Backspace necesita sus contraseñas guardadas para leer esta copia.</value>
-  </data>
-  <data name="Code_Restore_ItsHistoryContinuesAsUnder" xml:space="preserve">
-    <value> · su historial continúa como {0}, según los ajustes de conservación</value>
   </data>
   <data name="Code_Restore_KeptUntil" xml:space="preserve">
     <value> · se conserva hasta el {0:d MMMM yyyy}</value>
@@ -5017,7 +5014,7 @@
     <value>Rellene el endpoint, el bucket y las dos claves.</value>
   </data>
   <data name="Code_RecoverSettings_HttpIsntEncrypted" xml:space="preserve">
-    <value>http no está cifrado: otros en la red pueden ver e interferir en esta conexión. Úsalo solo para un servidor de tu propia red.</value>
+    <value>http no está cifrado: otros en la red pueden ver e interferir en esta conexión. Úselo solo para un servidor de su propia red.</value>
   </data>
   <data name="Code_RecoverSettings_LookingIn" xml:space="preserve">
     <value>Buscando en {0}…</value>
@@ -6964,7 +6961,7 @@
     <value>Destino inaccesible</value>
   </data>
   <data name="Shown_EngineErrorClassifier_NoHttps" xml:space="preserve">
-    <value>Este servidor no ofrece https, la conexión cifrada. Si está en tu propia red, escribe http:// delante de su dirección en los ajustes de este destino. Detalles: {0}</value>
+    <value>Este servidor no ofrece https, la conexión cifrada. Si está en su propia red, escriba http:// delante de su dirección en los ajustes de este destino. Detalles: {0}</value>
   </data>
   <data name="Shown_EngineErrorClassifier_NetworkShareUnreachable" xml:space="preserve">
     <value>Carpeta compartida inaccesible</value>
@@ -9812,6 +9809,51 @@
   </data>
   <data name="Code_Restore_NotRead_other" xml:space="preserve">
     <value>Incompleta: {0:N0} sin guardar</value>
+  </data>
+  <data name="Code_Restore_MadeOn" xml:space="preserve">
+    <value>en {0}</value>
+  </data>
+  <data name="Code_Restore_KeptLast" xml:space="preserve">
+    <value>La última revisión de {0} (n.º {1}) se conserva hasta el {2}. Sus ajustes de conservación deciden sobre las demás revisiones de ese equipo, y sobre esta después de esa fecha.</value>
+  </data>
+  <data name="Code_Restore_KeptThenRemoved" xml:space="preserve">
+    <value>Las revisiones de esta carpeta de {0} se conservan hasta el {1} y después se eliminan.</value>
+  </data>
+  <data name="Code_DestinationTrouble_DriveNamed" xml:space="preserve">
+    <value>La unidad «{0}» no está conectada.</value>
+  </data>
+  <data name="Code_DestinationTrouble_DriveLetter" xml:space="preserve">
+    <value>La unidad {0} no está conectada.</value>
+  </data>
+  <data name="Code_DestinationTrouble_OtherDrive" xml:space="preserve">
+    <value>La unidad «{0}» no está conectada: otra unidad ocupa su lugar.</value>
+  </data>
+  <data name="Code_DestinationTrouble_FolderMissing" xml:space="preserve">
+    <value>No se encuentra la carpeta {0}.</value>
+  </data>
+  <data name="Code_DestinationTrouble_NetworkFolder" xml:space="preserve">
+    <value>No se puede acceder a la carpeta de red {0}.</value>
+  </data>
+  <data name="Code_DestinationTrouble_NoNetwork" xml:space="preserve">
+    <value>Este equipo no está conectado a ninguna red.</value>
+  </data>
+  <data name="Code_DestinationTrouble_Unreachable" xml:space="preserve">
+    <value>No se puede acceder a «{0}». Compruebe la conexión de este equipo.</value>
+  </data>
+  <data name="Code_DestinationTrouble_SignIn" xml:space="preserve">
+    <value>El inicio de sesión en {0} ha caducado o se ha retirado.</value>
+  </data>
+  <data name="Code_DestinationTrouble_HeldOn" xml:space="preserve">
+    <value>Abajo se muestra lo que contenía el {0}. Podrá restaurar desde ahí cuando se pueda volver a leer.</value>
+  </data>
+  <data name="Code_DestinationTrouble_TryAgain" xml:space="preserve">
+    <value>Reintentar</value>
+  </data>
+  <data name="Code_DestinationTrouble_SignInAgain" xml:space="preserve">
+    <value>Volver a iniciar sesión</value>
+  </data>
+  <data name="Code_DestinationTrouble_OpenDestination" xml:space="preserve">
+    <value>Abrir este destino</value>
   </data>
   <data name="Code_Restore_RevisionIncomplete_one" xml:space="preserve">
     <value>La revisión #{1} ({2:d MMM yyyy, HH:mm}) está incompleta. Mientras se creaba, 1 archivo o carpeta no se pudo guardar: otro programa lo tenía abierto o Backspace no tenía permiso para leerlo. A esta revisión le falta, o solo tiene una parte; una revisión anterior puede tenerlo entero. El registro de esa copia lo nombra.</value>
