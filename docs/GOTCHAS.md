@@ -641,8 +641,17 @@ program is in a person's folder (Desktop, Documents, Downloads), and keeps it
 anywhere else (learn.microsoft.com/answers/questions/1044481). Microsoft
 documents neither the rule nor a way around it, and a portable Backspace is
 usually in such a folder, so a task puts the service back
-(`SystemServiceKeeper`, U434). Only a real upgrade can prove that Windows keeps
-the task; if it doesn't, Backspace says what happened and asks once
+(`SystemServiceKeeper`, U434). 
+Windows' own log of that upgrade (`C:\Windows\Panther\setupact.log`) says it was
+a decision. Setup sorts every service into its own ("system") and other
+programs' ("non-system"), carries over only the second kind, and wrote
+"AddNonSystemServices: Not adding system service 'Backspace-…'": it took
+Backspace's for a part of Windows, which the new Windows would bring itself. 21
+services in Program Files were added; the other refused ones are Windows' own or
+Store apps. Scheduled tasks came through the same upgrade, those of Windows' own
+account and those whose program is in a person's folder (OneDrive's) alike: they
+still show runs from before it. Backspace's own task has not been through one yet;
+if it is lost, Backspace says what happened and asks once
 (`BackgroundServiceRecord`), and until then the window runs the schedules while
 someone is signed in.
 
