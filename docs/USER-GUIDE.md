@@ -250,9 +250,11 @@ finish: it is orange ("incomplete"), not a failure of the backup.
 Backspace doesn't use Windows' Task Scheduler for backups. With administrator
 access it registers one task there, "Backspace background service": a large
 Windows upgrade removes the background service of a program kept in your own
-folders, and this task puts it back when Windows starts. Turning administrator
-access off removes both. Between runs it only waits for
-the next due time, so it uses no CPU while idle. The backup engine runs only
+folders, and this task puts it back. The task runs once each time Windows
+starts, and ends at once when the service is there. Turning administrator
+access off removes both. If you delete Backspace's folder without doing that,
+Windows deletes the task by itself within 60 days. Between runs the background
+service only waits for the next due time, so it uses no CPU while idle. The backup engine runs only
 while needed. Backups, their cleanup and checks, listing, browsing and
 restoring backups run restic (and rclone, for a cloud destination), which end
 with them; nothing of the engine stays running in between.
