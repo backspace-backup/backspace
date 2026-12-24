@@ -359,7 +359,7 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
         output.WriteLine($"The task of 1.26.1, without an end, now ends on {Ends():yyyy-MM-dd}");
 
         // Backspace's folder was deleted: nothing moves the end any more.
-        const string gone = "Backspace test: ends by itself";
+        const string gone = "Backspace test (ends by itself)";
         using (var definition = SystemServiceKeeper.Define(scheduler, system with { Executable = @"C:\NoSuchFolder\Backspace.exe" }, DateTime.Now.AddSeconds(15)))
         using (scheduler.RootFolder.RegisterTaskDefinition(gone, definition, Microsoft.Win32.TaskScheduler.TaskCreation.CreateOrUpdate, "SYSTEM", null, Microsoft.Win32.TaskScheduler.TaskLogonType.ServiceAccount)) { }
         try
