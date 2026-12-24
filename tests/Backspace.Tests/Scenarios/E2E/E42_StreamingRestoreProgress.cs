@@ -65,6 +65,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         // says whether restic was silent or Backspace did not show its report.
         var reported = new System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentQueue<string>>();
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var held = new HoldWatch();
         string? percentageSeen = null;
         RestoreRequest Request(string target) => new() { Backup = backup, SourcePath = source, Destination = dest,
             StorageName = "default", Revision = revision, Files = selected, IncludePatterns = selected, TargetPath = target,
@@ -104,14 +105,15 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
             await Task.Delay(25, deadline.Token);
             // Eight animation ticks per frame: the animation clock moves only on a
             // tick, and one busy GitHub Windows run managed 5 frames in 19 seconds.
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick(8);
-            ctx.Driver.Pump();
+            held.Step("drawing", () => AvaloniaHeadlessPlatform.ForceRenderTimerTick(8));
+            held.Step("the window's work", () => ctx.Driver.Pump());
             offsets.Add(restoreIcon.RenderTransform?.Value.M32 ?? 0);
             states.Add(Shown(live));
         }
-        Assert.True(offsets.Max() - offsets.Min() > 1, $"The real restore must animate the sidebar arrow: {offsets.Count} frames, offsets {offsets.Min():F2} to {offsets.Max():F2}, restore ended: {run.IsCompleted}, seen: {string.Join("; ", states)}; seen running at {liveAt:0.0}s, now {clock.Elapsed.TotalSeconds:0.0}s; restic reported: {(reported.TryGetValue(target, out var animationLines) ? string.Join(", ", animationLines.Take(12)) : "nothing")}.");
+        Assert.True(offsets.Max() - offsets.Min() > 1, $"The real restore must animate the sidebar arrow: {offsets.Count} frames, offsets {offsets.Min():F2} to {offsets.Max():F2}, restore ended: {run.IsCompleted}, seen: {string.Join("; ", states)}; seen running at {liveAt:0.0}s, now {clock.Elapsed.TotalSeconds:0.0}s; {held}; restic reported: {(reported.TryGetValue(target, out var animationLines) ? string.Join(", ", animationLines.Take(12)) : "nothing")}.");
         ctx.Report.RecordNote("Actual restore icon motion", "A real, bandwidth-limited restore produced rendered vertical offsets from " +
             offsets.Min().ToString("F2") + " to " + offsets.Max().ToString("F2") + " pixels across " + offsets.Count + " frames.");
+        ctx.Report.RecordNote("What held the test up", held.ToString());
         ctx.Snapshot(main, "selected files restore in progress", "Two scattered files restored with the production 1 MiB/s limit. The bar and its words come from real restic output: how much has arrived of how much while restic downloads (patch 0006), then the percentage.");
         while (!run.IsCompleted) { states.Add(Shown(live)); await Task.Delay(50, deadline.Token); ctx.Driver.Pump(); }
         // Backspace's restic says what it has downloaded (patch 0006).
@@ -266,7 +268,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
             var started = DateTime.UtcNow;
             while (!task.IsCompleted)
             {
-                ctx.Driver.Pump();
+                held.Step("the window's work", () => ctx.Driver.Pump());
                 var session = ServiceLocator.ActiveRestores.Sessions.FirstOrDefault(s => s.TargetPath == output);
                 if (session is { IsRunning: true, TotalBytes: > 0 } && session.BytesRestored < session.TotalBytes) { Shown(session); return session; }
                 var now = session is null ? "no session" : $"{session.BytesRestored:N0}/{session.TotalBytes:N0}";
@@ -276,7 +278,7 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
             }
             var outcome = await task;
             var heard = reported.TryGetValue(output, out var l) ? string.Join(", ", l.Take(12)) : "nothing";
-            throw new Xunit.Sdk.XunitException($"The restore ended before it was seen running with its total known: {outcome.TerminalStatus}, {outcome.ErrorMessage}; seen: {string.Join(", ", seen)}; restic reported (test clock {clock.Elapsed.TotalSeconds:0.0}s): {heard}");
+            throw new Xunit.Sdk.XunitException($"The restore ended before it was seen running with its total known: {outcome.TerminalStatus}, {outcome.ErrorMessage}; seen: {string.Join(", ", seen)}; {held}; restic reported (test clock {clock.Elapsed.TotalSeconds:0.0}s): {heard}");
         }
     }
 }

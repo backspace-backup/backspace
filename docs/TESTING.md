@@ -723,6 +723,8 @@ during a real local restore, clicks the cancelled run's card, checks that
 only that result opens, and returns to the two-run list through the real
 button. This is headless Avalonia with actual backup engines; native
 Windows tray, display scaling and live cloud acceptance remain separate.
+When E42 sees the restore too late, `HoldWatch` says whether the window's
+thread or the whole computer was held: only the first is a fault of the app.
 
 `S56_EditorModeAndApply` begins with two copied custom and recommended
 exclusion blocks, clicks Apply twice, and verifies that both custom rules
