@@ -114,7 +114,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/ResticEngine.cs` | 21 | Paths compared with case (also the items a backup could not read, matched to the source without case on Windows and with it elsewhere, U403); a restore whose only errors are links it could not make names them, saying on Windows that only administrators or Developer Mode can make links, elsewhere only that they could not be made (U407); online-only files skipped on macOS (U334); snapshots go through `--snapshot-map`, not the shadow-copy flags; a "Snapshot off" line when off (U338); names Windows rewrites ("nul", a final dot or space) are read as written on Windows only, elsewhere they are ordinary names (U368); folders are listed and entries named in the \\?\ form on Windows only, the same names elsewhere (U369); files private to the account, the list of paths to restore included: created readable by their owner alone on macOS and Linux, in the account's own folder on Windows |
 | `Services/ResticRunner.cs` | 8 | restic is stopped with signals instead of a console break and job object |
 | `Services/ResticUriResolver.cs` | 2 | An external drive is found by its name under `/Volumes`, `/media`, `/run/media` or `/mnt` (`UnixDrives`, U341) |
-| `Services/RestoreAccess.cs` | 5 | A folder the account can't restore to is said before anything starts: Windows is asked for the rights a restore uses, macOS and Linux whether the folder may be changed (U442; until 1.26.2 it was looked at on Windows only) |
+| `Services/RestoreAccess.cs` | 4 | A folder the account can't restore to is said before anything starts: Windows is asked for the rights a restore uses, macOS and Linux whether the folder may be changed (U442; until 1.26.2 it was looked at on Windows only) |
 | `Services/RestoreOutputTransaction.cs` | 7 | Paths compared with case; each folder is checked again for links just before a file is put in it (Windows checks the real place through the open file instead) |
 | `Services/SecretsStore.cs` | 2 | The vault private to the account |
 | `Services/ServiceLocator.cs` | 3 | Snapshot mounts through `UnixSnapshotMountRegistry` (U333); the service's activity from `UnixServiceActivity` (U332) |
@@ -147,7 +147,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/WindowsModernStandby.cs` | 1 | Windows' Modern Standby time, from Kernel-Power events 506 and 507 (U387); macOS and Linux need nothing: their clocks stop in every sleep |
 | `Services/WindowsShadowCopyLoss.cs` | 1 | Windows deleting a shadow copy; btrfs, ZFS, LVM and APFS snapshots stay until the backup ends (U338) |
 | `Services/WindowsUpdatePackage.cs` | 9 | The macOS app bundle and the Linux program, checked and replaced |
-| `Services/WindowsUpdateRuntime.cs` | 14 | Installs in place, the macOS bundle as a whole; no recovery launcher needed, so no recovery copy to slim down (U389); tidying the updates folder and restarting for another language (U388) are the same on all three |
+| `Services/WindowsUpdateRuntime.cs` | 13 | Installs in place, the macOS bundle as a whole; no recovery launcher needed, so no recovery copy to slim down (U389); tidying the updates folder and restarting for another language (U388) are the same on all three |
 | `ViewModels/AdministratorAccessChoice.cs` | 2 | Offered as on Windows; the password prompt instead of Windows' approval (U338) |
 | `ViewModels/BackgroundBackupViewModel.cs` | 7 | The background service set up with a password prompt; says what it does there (U332). Linux: offers the blksnap module where a source is on ext4 or xfs without LVM (U338); macOS has APFS snapshots of its own |
 | `ViewModels/BackupCardViewModel.cs` | 2 | Mount opens in Finder or the file manager (U333) |
@@ -155,6 +155,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `ViewModels/BackupsViewModel.cs` | 3 | The administrator-access warning as on Windows (U338) |
 | `ViewModels/DestinationEditorViewModel.cs` | 6 | No mapped drive letters; the service runs as you, so it needs no separate share sign-in (U332); an external drive is known by its name, no letter box (U341) |
 | `ViewModels/ManualRunConditions.cs` | 2 | Looks every 15 seconds instead of waiting for Windows' power and network notifications |
+| `ViewModels/RestoreViewModel.cs` | 1 | Only the wording when a folder can't be written to: Program Files and Windows are named as examples on Windows alone (U442) |
 | `ViewModels/SettingsViewModel.cs` | 8 | Sign-in start paths with case; Remove from this computer through `UnixPcRemoval` (U339) |
 | `ViewModels/SourceTreePickerViewModel.cs` | 1 | The folder list shows mounted drives and shares, not the system's own mounts (U438) |
 | `ViewModels/WindowsUpdateViewModel.cs` | 2 | Updates on all three; the macOS wording names the menu bar |
