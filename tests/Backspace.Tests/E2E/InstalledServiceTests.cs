@@ -297,8 +297,7 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
                 stops.Add($"{i % 20 * 15} ms: {clock.Elapsed.TotalSeconds:F1} s");
             }
             output.WriteLine("Stopped after starting: " + string.Join(", ", stops));
-            var late = Directory.EnumerateFiles(Path.Combine(SystemService.DataDirectoryFor(root), "logs", "app"), "app-*.log")
-                .SelectMany(f => { using var stream = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return new StreamReader(stream).ReadToEnd().Split('\n'); })
+            var late = AppLog(root)
                 .Where(l => l.Contains("stops without it")).ToArray();
             Assert.True(late.Length == 0, string.Join('\n', late));
             SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
@@ -331,6 +330,11 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>What the service wrote in its own log.</summary>
+    private static string[] AppLog(string root)
+        => Directory.EnumerateFiles(Path.Combine(SystemService.DataDirectoryFor(root), "logs", "app"), "app-*.log")
+            .SelectMany(f => { using var stream = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return new StreamReader(stream).ReadToEnd().Split('\n'); }).ToArray();
+
     /// <summary>The owner, 24 December 2026: no scheduled task may remain once
     /// Backspace is gone. The one of 1.26.1, without an end, gets one from the
     /// service; and Windows deletes a task like it once its end has passed.</summary>
@@ -350,7 +354,7 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
         Assert.True(Ends() == DateTime.MaxValue);
         SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
         for (var waited = Stopwatch.StartNew(); Ends() == DateTime.MaxValue; await Task.Delay(250, token))
-            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "The service did not give the earlier version's task an end.");
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "The service did not give the earlier version's task an end. Its log: " + string.Join('\n', AppLog(system.Installation).TakeLast(15)));
         Assert.InRange(Ends(), DateTime.Now.AddDays(59), DateTime.Now.AddDays(61));
         output.WriteLine($"The task of 1.26.1, without an end, now ends on {Ends():yyyy-MM-dd}");
 

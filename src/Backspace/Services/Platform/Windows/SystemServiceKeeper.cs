@@ -94,7 +94,7 @@ internal static class SystemServiceKeeper
             if (existing is not null)
             {
                 using var registeredBefore = existing.Definition;
-                if (Runs(existing, service.Executable, Arguments(service)) && !NeedsRenewal(registeredBefore, DateTime.Now)) return;
+                if (Runs(registeredBefore, service.Executable, Arguments(service)) && !NeedsRenewal(registeredBefore, DateTime.Now)) return;
                 definition.Settings.Enabled = existing.Enabled;
             }
         // As the service's own rights: Windows and administrators everything,
@@ -104,13 +104,12 @@ internal static class SystemServiceKeeper
         Log.Information("If a Windows upgrade removes the background service, the task {Task} brings it back; without Backspace, Windows deletes it after {Ends:yyyy-MM-dd}", name, DateTime.Now + Lasts);
     }
 
-    private static bool Runs(Microsoft.Win32.TaskScheduler.Task task, string executable, string? arguments)
-    {
-        using var definition = task.Definition;
-        return definition.Actions.Count == 1 && definition.Actions[0] is ExecAction action
+    // A task hands out the same definition each time: whoever asked for it
+    // disposes it, once, when done with it.
+    private static bool Runs(TaskDefinition definition, string executable, string? arguments)
+        => definition.Actions.Count == 1 && definition.Actions[0] is ExecAction action
             && string.Equals(action.Path?.Trim('"'), executable, StringComparison.OrdinalIgnoreCase)
             && (arguments is null || string.Equals(action.Arguments, arguments, StringComparison.OrdinalIgnoreCase));
-    }
 
     /// <summary>This account's task for this copy is there, whatever became of
     /// the service.</summary>
@@ -120,7 +119,8 @@ internal static class SystemServiceKeeper
         {
             using var scheduler = new TaskService();
             using var task = scheduler.GetTask("\\" + TaskName(SystemService.CurrentOwnerSid()));
-            return task is not null && Runs(task, Path.Combine(installation, "Backspace.exe"), null);
+            using var definition = task?.Definition;
+            return definition is not null && Runs(definition, Path.Combine(installation, "Backspace.exe"), null);
         }
         catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -164,7 +164,9 @@ internal static class SystemServiceKeeper
                 var owner = SystemService.CurrentOwnerSid();
                 using var scheduler = new TaskService();
                 using var task = scheduler.GetTask("\\" + TaskName(owner));
-                if (task is not { Enabled: true } || !Runs(task, Path.Combine(installation, "Backspace.exe"), null)) return false;
+                if (task is not { Enabled: true }) return false;
+                using var definition = task.Definition;
+                if (!Runs(definition, Path.Combine(installation, "Backspace.exe"), null)) return false;
                 _lastTry = DateTime.UtcNow;
                 Log.Warning("The background service is gone, although Backspace did not remove it. Bringing it back");
                 using (task.Run()) { }
