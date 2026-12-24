@@ -137,12 +137,12 @@ internal sealed class WindowsBackgroundBackupSetup : IBackgroundBackupSetup
     /// (U153) there is nothing to hand back: one Windows approval removes the
     /// service and its key copies are deleted. Its history stays in
     /// Backspace.config.</summary>
-    private void RemoveSystem(SystemService.Registration system)
+    private void RemoveSystem()
     {
         var owner = SystemService.CurrentOwnerSid();
         Elevated("--system-service-remove", owner);
         BackgroundServiceRecord.Forget(_configuration);
-        SystemServiceClient.ForgetQuitRecord(system.DataDirectory);
+        SystemServiceClient.ForgetQuitRecord(SystemService.DataDirectoryFor(_root));
         ForgetServiceKeys();
         TaskSchedulerService.NotifyChanged();
     }
@@ -185,7 +185,8 @@ internal sealed class WindowsBackgroundBackupSetup : IBackgroundBackupSetup
     private void Remove()
     {
         RequirePortableCopy();
-        if (SystemService.ForCopy(_root) is { } system) RemoveSystem(system);
+        // The task can outlive a service Windows removed (U434).
+        if (SystemService.ForCopy(_root) is not null || SystemServiceKeeper.IsKept(_root)) RemoveSystem();
     }
 
     private void Elevated(params string[] args)

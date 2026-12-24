@@ -1,4 +1,8 @@
-## What's new in 1.26.1
+## What's new in 1.26.2
+
+- **Backspace leaves no scheduled task behind in Windows.** Since 1.26.1, one task brings the background service back after a large Windows upgrade. If you delete Backspace's folder without turning administrator access off first, Windows now deletes that task by itself within 60 days. Removing Backspace from the computer also deletes it when Windows had already removed the service.
+
+### From 1.26.1
 
 - **A Windows upgrade no longer stops your background backups.** A large Windows upgrade removes the background service of any program kept in your own folders, such as Documents, and Backspace then needed your approval again. It now puts its service back by itself when Windows starts, or when you open Backspace. If you already gave administrator access, this update sets it up without asking.
 - **The background service always stops when it is told to.** Told to stop in the moment it started, it could keep running, and an update, Quit or turning off administrator access then failed.

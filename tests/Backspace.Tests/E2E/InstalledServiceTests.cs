@@ -242,6 +242,8 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             Assert.Equal(system, SystemService.ForCopy(root)); // there already: untouched
             output.WriteLine("Started without administrator rights too; a service that is there is left alone");
 
+            await TheTaskEndsByItselfAsync(system, deadline.Token);
+
             // Told to stop as the task had just brought it back, it twice never
             // did (23 December 2026): that moment, again and again.
             for (var i = 0; i < 20; i++)
@@ -300,6 +302,18 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
                 .Where(l => l.Contains("stops without it")).ToArray();
             Assert.True(late.Length == 0, string.Join('\n', late));
             SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
+
+            // The service is gone and its task can't bring it back: removing
+            // Backspace still takes the task away.
+            await RemoveAsWindowsDoesAsync(system.ServiceName, deadline.Token);
+            using (var scheduler = new Microsoft.Win32.TaskScheduler.TaskService())
+            using (var task = scheduler.GetTask("\\" + SystemServiceKeeper.TaskName(system.OwnerSid))!)
+                task.Enabled = false;
+            Assert.Equal(BackgroundBackupState.Off, (await setup.InspectAsync()).State);
+            Assert.True(SystemServiceKeeper.IsKept(root));
+            await setup.RemoveAsync();
+            Assert.False(SystemServiceKeeper.IsKept(root));
+            output.WriteLine("The task is removed even when the service was already gone");
         }
         // The removal below may fail for the same reason and hide this.
         catch (Exception ex) { output.WriteLine("Failed: " + ex); throw; }
@@ -314,6 +328,51 @@ public sealed class InstalledServiceTests(ITestOutputHelper output)
             Assert.Equal(BackgroundBackupState.Off, (await setup.InspectAsync()).State);
             BackupServicePipe.NamesDirectoryOverride = null;
             output.WriteLine("Service removed");
+        }
+    }
+
+    /// <summary>The owner, 24 December 2026: no scheduled task may remain once
+    /// Backspace is gone. The one of 1.26.1, without an end, gets one from the
+    /// service; and Windows deletes a task like it once its end has passed.</summary>
+    private async Task TheTaskEndsByItselfAsync(SystemService.Registration system, CancellationToken token)
+    {
+        using var scheduler = new Microsoft.Win32.TaskScheduler.TaskService();
+        var name = "\\" + SystemServiceKeeper.TaskName(system.OwnerSid);
+        Stop(system.ServiceName);
+        using (var task = scheduler.GetTask(name)!)
+        {
+            using var before = task.Definition;
+            Assert.InRange(before.Triggers[0].EndBoundary, DateTime.Now.AddDays(59), DateTime.Now.AddDays(61));
+            before.Triggers[0].EndBoundary = DateTime.MaxValue;
+            before.Settings.DeleteExpiredTaskAfter = TimeSpan.Zero;
+            using (scheduler.RootFolder.RegisterTaskDefinition(name, before, Microsoft.Win32.TaskScheduler.TaskCreation.CreateOrUpdate, "SYSTEM", null, Microsoft.Win32.TaskScheduler.TaskLogonType.ServiceAccount)) { }
+        }
+        Assert.True(Ends() == DateTime.MaxValue);
+        SystemService.Start(system.ServiceName, TimeSpan.FromMinutes(1));
+        for (var waited = Stopwatch.StartNew(); Ends() == DateTime.MaxValue; await Task.Delay(250, token))
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "The service did not give the earlier version's task an end.");
+        Assert.InRange(Ends(), DateTime.Now.AddDays(59), DateTime.Now.AddDays(61));
+        output.WriteLine($"The task of 1.26.1, without an end, now ends on {Ends():yyyy-MM-dd}");
+
+        // Backspace's folder was deleted: nothing moves the end any more.
+        const string gone = "Backspace test: ends by itself";
+        using (var definition = SystemServiceKeeper.Define(scheduler, system with { Executable = @"C:\NoSuchFolder\Backspace.exe" }, DateTime.Now.AddSeconds(15)))
+        using (scheduler.RootFolder.RegisterTaskDefinition(gone, definition, Microsoft.Win32.TaskScheduler.TaskCreation.CreateOrUpdate, "SYSTEM", null, Microsoft.Win32.TaskScheduler.TaskLogonType.ServiceAccount)) { }
+        try
+        {
+            Assert.NotNull(scheduler.GetTask("\\" + gone));
+            var clock = Stopwatch.StartNew();
+            for (; scheduler.GetTask("\\" + gone) is not null; await Task.Delay(250, token))
+                Assert.True(clock.Elapsed < TimeSpan.FromMinutes(2), "Windows kept a task whose end had passed.");
+            output.WriteLine($"Windows deleted a task by itself after {clock.Elapsed.TotalSeconds:F0} s; its end was 15 s away");
+        }
+        finally { scheduler.RootFolder.DeleteTask(gone, exceptionOnNotExists: false); }
+
+        DateTime Ends()
+        {
+            using var task = scheduler.GetTask(name)!;
+            using var definition = task.Definition;
+            return definition.Triggers[0].EndBoundary;
         }
     }
 

@@ -25,10 +25,20 @@ namespace Backspace.Services.Platform.Windows;
 /// change it; the owner may run it, as they may start the service. It is
 /// registered by the service itself, so copies set up before it existed get it
 /// without another approval, and it is removed with the service.</para>
+///
+/// <para>It never outlives Backspace for long (owner, 24 December 2026: tasks
+/// "always tend to remain after you remove software"): it ends after
+/// <see cref="Lasts"/>, when Windows deletes it by itself. The running service
+/// moves that date forward, so only a Backspace that is gone lets it pass.</para>
 /// </summary>
 internal static class SystemServiceKeeper
 {
     internal const string Argument = "--system-service-return";
+
+    /// <summary>How long Windows keeps the task after the service last renewed
+    /// it, and how much of that is left when the service renews it: about one
+    /// change a month.</summary>
+    internal static readonly TimeSpan Lasts = TimeSpan.FromDays(60), RenewWithin = TimeSpan.FromDays(30);
 
     private static Serilog.ILogger Log => AppLogger.For(nameof(SystemServiceKeeper));
 
@@ -43,15 +53,17 @@ internal static class SystemServiceKeeper
         return $"{Argument} {service.OwnerSid} {service.MigrationId} \"{(engines.EndsWith('\\') ? engines + "\\" : engines)}\"";
     }
 
-    internal static TaskDefinition Define(TaskService scheduler, SystemService.Registration service)
+    internal static TaskDefinition Define(TaskService scheduler, SystemService.Registration service, DateTime ends)
     {
         var task = scheduler.NewTask();
         task.RegistrationInfo.Author = "Backspace";
-        task.RegistrationInfo.Description = "Brings Backspace's background service back if a Windows upgrade removed it. Turning administrator access off in Backspace removes this task.";
+        task.RegistrationInfo.Description = "Brings Backspace's background service back if a Windows upgrade removed it. Turning administrator access off in Backspace removes this task, and Windows deletes it by itself once Backspace has not run for 60 days.";
         task.Principal.UserId = "SYSTEM";
         task.Principal.LogonType = TaskLogonType.ServiceAccount;
-        task.Triggers.Add(new BootTrigger { Delay = TimeSpan.FromMinutes(1) });
+        task.Triggers.Add(new BootTrigger { Delay = TimeSpan.FromMinutes(1), EndBoundary = ends });
         task.Actions.Add(new ExecAction(service.Executable, Arguments(service), service.Installation));
+        // One second is the library's word for "at once"; zero would mean never.
+        task.Settings.DeleteExpiredTaskAfter = TimeSpan.FromSeconds(1);
         task.Settings.DisallowStartIfOnBatteries = false;
         task.Settings.StopIfGoingOnBatteries = false;
         task.Settings.StartWhenAvailable = true;
@@ -60,21 +72,36 @@ internal static class SystemServiceKeeper
         return task;
     }
 
+    /// <summary>The task has no end (as 1.26.1 registered it), or it is near.</summary>
+    internal static bool NeedsRenewal(TaskDefinition task, DateTime now)
+    {
+        if (task.Settings.DeleteExpiredTaskAfter == TimeSpan.Zero) return true;
+        foreach (var trigger in task.Triggers)
+            if (trigger.EndBoundary == DateTime.MaxValue || trigger.EndBoundary < now + RenewWithin) return true;
+        return false;
+    }
+
     /// <summary>Run by the service, which is Windows' own account: registers
-    /// the task, or corrects it after a move. Someone's choice to disable it is left.</summary>
+    /// the task, corrects it after a move, or moves its end forward. Someone's
+    /// choice to disable it is left.</summary>
     internal static void Keep(string serviceName)
     {
         if (SystemService.Read(serviceName, null) is not { Activated: true } service) return;
         using var scheduler = new TaskService();
         var name = TaskName(service.OwnerSid);
+        using var definition = Define(scheduler, service, DateTime.Now + Lasts);
         using (var existing = scheduler.GetTask("\\" + name))
-            if (existing is not null && Runs(existing, service.Executable, Arguments(service))) return;
-        using var definition = Define(scheduler, service);
+            if (existing is not null)
+            {
+                using var registeredBefore = existing.Definition;
+                if (Runs(existing, service.Executable, Arguments(service)) && !NeedsRenewal(registeredBefore, DateTime.Now)) return;
+                definition.Settings.Enabled = existing.Enabled;
+            }
         // As the service's own rights: Windows and administrators everything,
         // the owner may see it and run it.
         using var registered = scheduler.RootFolder.RegisterTaskDefinition(name, definition, TaskCreation.CreateOrUpdate, "SYSTEM", null,
             TaskLogonType.ServiceAccount, $"D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;{service.OwnerSid})");
-        Log.Information("If a Windows upgrade removes the background service, the task {Task} brings it back", name);
+        Log.Information("If a Windows upgrade removes the background service, the task {Task} brings it back; without Backspace, Windows deletes it after {Ends:yyyy-MM-dd}", name, DateTime.Now + Lasts);
     }
 
     private static bool Runs(Microsoft.Win32.TaskScheduler.Task task, string executable, string? arguments)
@@ -83,6 +110,24 @@ internal static class SystemServiceKeeper
         return definition.Actions.Count == 1 && definition.Actions[0] is ExecAction action
             && string.Equals(action.Path?.Trim('"'), executable, StringComparison.OrdinalIgnoreCase)
             && (arguments is null || string.Equals(action.Arguments, arguments, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>This account's task for this copy is there, whatever became of
+    /// the service.</summary>
+    internal static bool IsKept(string installation)
+    {
+        try
+        {
+            using var scheduler = new TaskService();
+            using var task = scheduler.GetTask("\\" + TaskName(SystemService.CurrentOwnerSid()));
+            return task is not null && Runs(task, Path.Combine(installation, "Backspace.exe"), null);
+        }
+        catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // Not worth failing a removal for: Windows deletes it by itself.
+            Log.Warning(ex, "Could not tell whether the task that brings the background service back is there");
+            return false;
+        }
     }
 
     /// <summary>With administrator approval, before the service is removed:

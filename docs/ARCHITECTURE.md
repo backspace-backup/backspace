@@ -243,7 +243,12 @@ approved, or ends at once when the service is there. Backspace runs the same
 task when it opens and misses its service (`InspectAsync`): the owner may run
 it, only administrators may change it, so nobody is asked again. Every start of
 the service checks the task, so services set up before 1.26.1 get it with the
-update. Turning administrator access off removes the task first; if that fails
+update. The task ends 60 days ahead and Windows then deletes it by itself; the
+running service looks once a day and moves the end forward when less than 30 days
+are left, so it goes away even when someone only deletes Backspace's folder (the
+owner, 24 December 2026: tasks "always tend to remain after you remove
+software"). Don't add other tasks. Removing Backspace from the computer also
+deletes the task when the service is already gone. Turning administrator access off removes the task first; if that fails
 the service stays, because the task would bring it back.
 
 When the task is gone too, the loss is said. Backspace notes that this computer had it

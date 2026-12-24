@@ -53,7 +53,7 @@ public sealed class SystemServiceTests
         var id = Guid.NewGuid().ToString("N");
         var service = new SystemService.Registration(SystemService.NameFor(Owner), Owner, @"C:\Users\me\My Dropbox\Backspace\Backspace.exe", engines, id, true);
         using var scheduler = new Microsoft.Win32.TaskScheduler.TaskService();
-        using var task = SystemServiceKeeper.Define(scheduler, service);
+        using var task = SystemServiceKeeper.Define(scheduler, service, DateTime.Now + SystemServiceKeeper.Lasts);
         var action = Assert.IsType<Microsoft.Win32.TaskScheduler.ExecAction>(Assert.Single(task.Actions));
         Assert.Equal(service.Executable, action.Path);
         Assert.Equal(new[] { SystemServiceKeeper.Argument, Owner, id, engines }, Split(action.Arguments));
@@ -62,6 +62,31 @@ public sealed class SystemServiceTests
         // On battery too: a laptop is where it was lost.
         Assert.False(task.Settings.DisallowStartIfOnBatteries);
         Assert.Contains(service.ServiceName, SystemServiceKeeper.TaskName(Owner));
+    }
+
+    /// <summary>The owner, 24 December 2026: scheduled tasks "always tend to
+    /// remain after you remove software". This one ends by itself, and only a
+    /// running service moves the end.</summary>
+    [Fact]
+    public void Windows_deletes_the_task_by_itself_once_Backspace_is_gone()
+    {
+        var service = new SystemService.Registration(SystemService.NameFor(Owner), Owner, @"C:\B\Backspace.exe", "", Guid.NewGuid().ToString("N"), true);
+        var now = new DateTime(2026, 12, 24, 12, 0, 0, DateTimeKind.Local);
+        using var scheduler = new Microsoft.Win32.TaskScheduler.TaskService();
+        using var task = SystemServiceKeeper.Define(scheduler, service, now + SystemServiceKeeper.Lasts);
+        // What Windows reads: deleted as soon as its end has passed.
+        Assert.Contains("<EndBoundary>2027-02-22T12:00:00", task.XmlText);
+        Assert.Contains("<DeleteExpiredTaskAfter>PT0S</DeleteExpiredTaskAfter>", task.XmlText);
+
+        Assert.False(SystemServiceKeeper.NeedsRenewal(task, now));
+        Assert.False(SystemServiceKeeper.NeedsRenewal(task, now.AddDays(29)));
+        Assert.True(SystemServiceKeeper.NeedsRenewal(task, now.AddDays(31)));
+        // As 1.26.1 registered it: without an end.
+        task.Triggers[0].EndBoundary = DateTime.MaxValue;
+        Assert.True(SystemServiceKeeper.NeedsRenewal(task, now));
+        task.Triggers[0].EndBoundary = now + SystemServiceKeeper.Lasts;
+        task.Settings.DeleteExpiredTaskAfter = TimeSpan.Zero;
+        Assert.True(SystemServiceKeeper.NeedsRenewal(task, now));
     }
 
     [Fact]

@@ -36,7 +36,7 @@ internal static class WindowsPcRemoval
     {
         progress("Turning administrator access off…");
         var state = (await background.InspectAsync().ConfigureAwait(false)).State;
-        if (state is not (BackgroundBackupState.Off or BackgroundBackupState.Unavailable))
+        if (state is not (BackgroundBackupState.Off or BackgroundBackupState.Unavailable) || SystemServiceKeeper.IsKept(installation))
             await background.RemoveAsync().ConfigureAwait(false);
         progress("Removing the sign-in entry and Explorer menu…");
         var signIn = SignInStart.Create();

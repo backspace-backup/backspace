@@ -222,7 +222,7 @@ internal sealed class SystemBackupService : ServiceBase
         try { ServiceWorkerPrivileges.EnableExistingBackupRights(); }
         catch (Win32Exception ex) { log.Warning(ex, "Backup rights could not be enabled; files only Windows may read are skipped"); }
         RestoreSavedStatus();
-        _keeping = Task.Run(KeepAfterUpgrades);
+        _keeping = Task.Run(KeepAfterUpgradesDailyAsync);
         _lifetime = Task.Run(ServeAsync);
     }
 
@@ -233,6 +233,17 @@ internal sealed class SystemBackupService : ServiceBase
         if (_stop.IsCancellationRequested) return; // perhaps being removed
         try { SystemServiceKeeper.Keep(_binding.ServiceName); }
         catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "Windows did not accept the task that brings the background service back after an upgrade"); }
+    }
+
+    /// <summary>Once a day too: Windows deletes the task when its end passes,
+    /// which it must not while Backspace is in use.</summary>
+    private async Task KeepAfterUpgradesDailyAsync()
+    {
+        try
+        {
+            for (; ; await Task.Delay(TimeSpan.FromDays(1), _stop.Token).ConfigureAwait(false)) KeepAfterUpgrades();
+        }
+        catch (OperationCanceledException) { }
     }
 
     private static DateTime WindowsStartedUtc() => DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
