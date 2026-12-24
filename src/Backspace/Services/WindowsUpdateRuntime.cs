@@ -151,7 +151,7 @@ internal static class WindowsUpdateRuntime
 
     /// <summary>Asks the system whether this account may add and remove files
     /// in <paramref name="folder"/>, writing nothing; null when it can't say.</summary>
-    private static bool? Writable(string folder)
+    internal static bool? Writable(string folder)
     {
         try { return UnixAccess(folder, 2 /* W_OK */ | 1 /* X_OK */) == 0; }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return null; }
@@ -159,16 +159,6 @@ internal static class WindowsUpdateRuntime
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
     private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
-
-    /// <summary>Opens the folder asking for the rights to add files and remove
-    /// them (FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY | FILE_DELETE_CHILD). Windows
-    /// checks the folder's access and creates nothing.</summary>
-    internal static bool MayReplaceIn(string folder)
-    {
-        if (!OperatingSystem.IsWindows()) return true;
-        using var handle = CreateFileW(folder, 0x2 | 0x4 | 0x40, 0x7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
-        return !handle.IsInvalid;
-    }
 
     /// <summary>Set as the window quits to start again with nothing to
     /// install: another language chosen in Settings (U388).</summary>

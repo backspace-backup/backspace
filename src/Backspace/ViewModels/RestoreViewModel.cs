@@ -383,18 +383,12 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         finally { _settingKeepPermissions = false; }
     }
 
-    /// <summary>Whether Backspace, run as you, may add and remove files in the
-    /// folder a restore writes to, or in its nearest existing parent: Windows
-    /// checks the folder's access and nothing is created (U217).</summary>
-    internal static bool CanWriteInto(string target)
-    {
-        for (var folder = target; !string.IsNullOrEmpty(folder); folder = System.IO.Path.GetDirectoryName(folder))
-            if (System.IO.Directory.Exists(folder)) return WindowsUpdateRuntime.MayReplaceIn(folder);
-        return true;
-    }
+    /// <summary>Whether Backspace, run as you, may restore everything to this
+    /// folder: the system checks its access and nothing is created (U217).</summary>
+    internal static bool CanWriteInto(string target) => RestoreAccess.Closed(target) is null;
 
-    internal static string CannotWriteMessage(string target) =>
-        Tr.Format("Code_Restore_BackspaceCantWriteToYour", target);
+    internal static string CannotWriteMessage(string folder) =>
+        Tr.Format(OperatingSystem.IsWindows() ? "Code_Restore_BackspaceCantWriteToYour" : "Code_Restore_BackspaceCantWriteToYourUnix", folder);
 
     [ObservableProperty] private string _customTargetPath = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(FoldersHelp))] private bool _preserveStructure = true;
@@ -767,9 +761,11 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 target = parent;
                 break;
         }
-        if (!CanWriteInto(target))
+        // In place, the item's own folder counts, not the source's: that is
+        // C:\ for a backup of the whole drive (U442).
+        if (RestoreAccess.Closed(target, finalPath is null ? includes : null, item.IsFolder) is { } closed)
         {
-            if (owner is not null) await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_Restore_BackspaceCantWriteThere"), CannotWriteMessage(target));
+            if (owner is not null) await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_Restore_BackspaceCantWriteThere"), CannotWriteMessage(closed));
             return;
         }
         // A copy comes out in a folder of its own beside where it goes, then
@@ -1440,10 +1436,10 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         }
 
         // A folder you can't write to is said before anything starts (U217).
-        if (!CanWriteInto(target))
+        if (RestoreAccess.Closed(target, capturedPreserveStructure ? [.. choice.Paths, .. capturedBringBack] : null, replaces: capturedOverwrite) is { } closed)
         {
-            if (OwnerWindow() is { } blocked) await DestructiveConfirmWindow.ShowInfoAsync(blocked, Tr.Get("Code_Restore_BackspaceCantWriteThere"), CannotWriteMessage(target));
-            else ResetProgressLog(CannotWriteMessage(target) + "\n");
+            if (OwnerWindow() is { } blocked) await DestructiveConfirmWindow.ShowInfoAsync(blocked, Tr.Get("Code_Restore_BackspaceCantWriteThere"), CannotWriteMessage(closed));
+            else ResetProgressLog(CannotWriteMessage(closed) + "\n");
             return;
         }
 
@@ -1656,7 +1652,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         }
         // As for one source: said before anything is restored.
         if ((capturedTargetOriginalSource ? pickedSources.Select(s => EarlierComputers.OriginalPlace(capturedBackup, s, DateTime.UtcNow)) : [targetRoot!])
-            .FirstOrDefault(place => !CanWriteInto(place)) is { } closed)
+            .Select(place => RestoreAccess.Closed(place)).FirstOrDefault(place => place is not null) is { } closed)
         {
             if (OwnerWindow() is { } blocked) await DestructiveConfirmWindow.ShowInfoAsync(blocked, Tr.Get("Code_Restore_BackspaceCantWriteThere"), CannotWriteMessage(closed));
             else ResetProgressLog(CannotWriteMessage(closed) + "\n");

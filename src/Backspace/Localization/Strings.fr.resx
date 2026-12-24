@@ -3180,6 +3180,9 @@
   <data name="Code_Restore_BackspaceCantWriteToYour" xml:space="preserve">
     <value>Backspace ne peut pas écrire dans « {0} » : votre compte n’a pas le droit d’y ajouter des fichiers (c’est le cas de Program Files, Windows et des dossiers d’autres comptes). Restaurez dans un autre dossier, puis déplacez les fichiers avec les droits administrateur si nécessaire. Rien n’a été modifié.</value>
   </data>
+  <data name="Code_Restore_BackspaceCantWriteToYourUnix" xml:space="preserve">
+    <value>Backspace ne peut pas écrire dans « {0} » : votre compte n’a pas le droit d’y ajouter des fichiers. Restaurez dans un autre dossier, puis déplacez les fichiers avec les droits administrateur si nécessaire. Rien n’a été modifié.</value>
+  </data>
   <data name="Code_Restore_IsRunningABackupRight" xml:space="preserve">
     <value>« {0} » est en train de sauvegarder. Attendez la fin (Activité et journaux montre la progression) et réessayez ; restaurer en pleine exécution peut lire un instantané inachevé.</value>
   </data>

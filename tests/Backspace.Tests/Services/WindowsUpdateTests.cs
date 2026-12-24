@@ -313,8 +313,6 @@ public sealed class WindowsUpdateTests
             Assert.Equal(new[] { "Backspace.config" }, Directory.GetDirectories(root).Select(Path.GetFileName));
             Assert.Equal(new[] { "Backspace.exe", "new-library.dll", "rclone.exe", "restic.exe" }, Directory.GetFiles(root).Select(Path.GetFileName).Order());
         }
-        Assert.True(WindowsUpdateRuntime.MayReplaceIn(root));
-        Assert.False(WindowsUpdateRuntime.MayReplaceIn(Path.Combine(root, "missing")));
         // U319: what stands in the way is named, not "cannot write to its folder".
         var exe = Path.Combine(root, "Backspace.exe");
         Assert.Null(WindowsUpdateRuntime.WhyNotReplaceable(root, exe));

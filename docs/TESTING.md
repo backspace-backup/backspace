@@ -677,6 +677,13 @@ open, then lists the revision and runs its restore check.
 profile as part of the whole drive, then restores it with `Backspace --restore`
 (the path written in full) and keeping the saved permissions: the copy of
 C:\Users above the files must not stop the restore or be left behind (U432).
+`E91_RestoreWhereYouMayWrite` (Windows) restores with the window's own button to
+a folder that gives this account "Modify" but not "Full control", twice, to a
+new folder directly under the system drive, and one file back to its place in a
+backup of a whole drive whose top takes no files (U442). `RestoreAccessTests`
+checks which folders are refused on each system, and that a file the account has
+no right to replace is said instead of waited for. Their folders are made with
+their rights (`FolderWithRights`); no folder's permissions are changed.
 `RestorePermissionsTests` checks that only errors about folders that are there
 keep a restore whose every byte came down. These checks
 do not establish live cloud behavior, a multi-day run or an OS refusing to kill

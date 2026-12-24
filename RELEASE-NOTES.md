@@ -1,4 +1,10 @@
-## What's new in 1.26.2
+## What's new in 1.26.3
+
+- **Restore files accepts every folder you can write to.** It refused a new folder on another drive or directly under C:\ with "Backspace can't write there", although your account could add, change and delete files in it. Thanks to Dex321x for the report.
+- **Your files in a backup of a whole drive can go back to their original place.** Backspace looked at C:\ itself, where only administrators may add files, instead of the folder each file goes to.
+- **A file you have no right to replace is named.** The restore waited without end, as if another program were using the file.
+
+### From 1.26.2
 
 - **Backspace leaves no scheduled task behind in Windows.** Since 1.26.1, one task brings the background service back after a large Windows upgrade. If you delete Backspace's folder without turning administrator access off first, Windows now deletes that task by itself within 60 days. Removing Backspace from the computer also deletes it when Windows had already removed the service.
 

@@ -763,6 +763,14 @@ for the wizard and sets `ActiveRestoreSession.StagingPath`, which the progress
 card shows with **Open folder** while the session runs (U154). Test restores
 run without a registry session for their batches, so they never show it.
 
+The wizard and the right-click restore ask `RestoreAccess.Closed` before they
+start: for the folder each item goes to, whether the account may add files and
+folders, and move away the one file replaced; never more, or a folder with
+"Modify" is refused (U442). The staging and undo folders are in the target, or,
+where the account may add no files to it (C:\), in the deepest folder there that
+holds everything restored (`RestoreAccess.WorkingFolder`), so the files take
+that folder's permissions.
+
 `RestoreOutputTransaction` keeps replaced originals until all selected sources
 finish. Cancellation rolls back those publications, including earlier sources;
 their registry sessions do not report completion before that finalization.

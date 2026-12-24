@@ -1105,7 +1105,10 @@ permissions may name accounts that don't exist there. It is the files' own
 permissions that are kept: the folders a restore makes take those of the folder
 they are made in. A folder your account
 can't write to (Program Files, Windows, another account's folders) is said
-before anything starts; restore elsewhere instead. If only a folder's date or
+before anything starts; restore elsewhere instead. Being able to add files there
+is enough: a new folder on another drive or directly under C:\ works. Restoring
+to the original place looks at the folder each item goes back to, so your own
+files in a backup of all of C:\ can go back without administrator rights. If only a folder's date or
 permissions could not be set, the files are still restored and the restore
 says which folder.
 

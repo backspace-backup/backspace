@@ -3180,6 +3180,9 @@
   <data name="Code_Restore_BackspaceCantWriteToYour" xml:space="preserve">
     <value>O Backspace não pode gravar em “{0}”: sua conta não tem permissão para adicionar arquivos ali (Program Files, Windows e pastas de outras contas são assim). Restaure em outra pasta e depois mova os arquivos com direitos de administrador se precisar deles lá. Nada foi alterado.</value>
   </data>
+  <data name="Code_Restore_BackspaceCantWriteToYourUnix" xml:space="preserve">
+    <value>O Backspace não pode gravar em “{0}”: sua conta não tem permissão para adicionar arquivos ali. Restaure em outra pasta e depois mova os arquivos com direitos de administrador se precisar deles lá. Nada foi alterado.</value>
+  </data>
   <data name="Code_Restore_IsRunningABackupRight" xml:space="preserve">
     <value>“{0}” está fazendo um backup agora. Espere terminar (Atividade e logs mostra o progresso) e tente de novo; restaurar no meio pode ler um snapshot incompleto.</value>
   </data>

@@ -935,7 +935,9 @@ public sealed partial class ResticEngine : IBackupEngine
         // include file (a test restore's batch names up to 1,024 files), its
         // progress read as it arrives. A paused transfer resumes into the same
         // staged bytes once restic has stopped.
-        var staging = Path.Combine(targetPath, ".backspace-restore-" + Guid.NewGuid().ToString("N"));
+        // Under C:\ for an ordinary account, in the folder the files go back to.
+        var working = preserveStructure ? RestoreAccess.WorkingFolder(targetPath, includes) : targetPath;
+        var staging = Path.Combine(working, ".backspace-restore-" + Guid.NewGuid().ToString("N"));
         string OutputRelative(string path) => RelativeLiteral(staging, path);
         Directory.CreateDirectory(staging);
         // The whole source needs no selection. Restic looks up each path
@@ -1134,7 +1136,7 @@ public sealed partial class ResticEngine : IBackupEngine
                     }
                     var item = new FileInfo(path);
                     var length = (item.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0 ? item.Length : 0;
-                    publication.Publish(path, destinationPath, targetPath, overwrite, ct);
+                    publication.Publish(path, destinationPath, working, overwrite, ct);
                     restoredBytes += length;
                     restored++;
                 }

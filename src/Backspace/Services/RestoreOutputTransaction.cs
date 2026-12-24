@@ -91,10 +91,10 @@ internal sealed class RestoreOutputTransaction
 #endif
                 JsonSerializer.Serialize(journal!, entry); journal!.WriteByte((byte)'\n'); journal.Flush(flushToDisk: true);
             }
-            FileAccessRetry.Run(() => PublishItem(destination, original, folder, targetRoot, directory: false), destination, FileWaitReason.Restore, ct);
+            PublishWhenFree(destination, original, folder, targetRoot, directory: false, ct);
         }
         _entries.Add(entry);
-        FileAccessRetry.Run(() => PublishItem(staged, destination, folder, targetRoot, directoryLink), staged, FileWaitReason.Restore, ct);
+        PublishWhenFree(staged, destination, folder, targetRoot, directoryLink, ct);
         entry.Published = true;
     }
 
@@ -177,6 +177,29 @@ internal sealed class RestoreOutputTransaction
             }
         }
     }
+    /// <summary>Waits as long as another program holds the item. Windows gives
+    /// the same error (access denied) when this account simply has no right to
+    /// it, and that was waited for without end: said instead (U442).</summary>
+    private void PublishWhenFree(string source, string destination, string folder, string root, bool directory, CancellationToken ct)
+    {
+        System.Diagnostics.Stopwatch? denied = null;
+        FileAccessRetry.Run(() =>
+        {
+            try { PublishItem(source, destination, folder, root, directory); }
+            catch (IOException ex) when (OperatingSystem.IsWindows() && (ex.HResult & 0xffff) == 5)
+            {
+                if (!RestoreAccess.MayAdd(folder, files: !directory))
+                    throw new IOException($"Windows doesn't let your account add files to {folder}. Restore to another folder.");
+                // A file on its way out says the same for a moment.
+                denied ??= System.Diagnostics.Stopwatch.StartNew();
+                if (denied.Elapsed > RefusedAfter && !RestoreAccess.MayMoveAway(source))
+                    throw new IOException($"Windows doesn't let your account move or replace {source}. Restore to another folder.");
+                throw;
+            }
+        }, source, FileWaitReason.Restore, ct);
+    }
+    internal static TimeSpan RefusedAfter = TimeSpan.FromSeconds(5);
+
     private void PublishItem(string source, string destination, string folder, string root, bool directory)
     {
         // On Windows the move itself checks where the open folder really is.

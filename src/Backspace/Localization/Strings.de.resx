@@ -3180,6 +3180,9 @@
   <data name="Code_Restore_BackspaceCantWriteToYour" xml:space="preserve">
     <value>Backspace kann nicht in „{0}“ schreiben: Ihr Konto darf dort keine Dateien hinzufügen (so ist es bei Program Files, Windows und Ordnern anderer Konten). Stellen Sie in einen anderen Ordner wieder her und verschieben Sie die Dateien bei Bedarf mit Administratorrechten. Es wurde nichts geändert.</value>
   </data>
+  <data name="Code_Restore_BackspaceCantWriteToYourUnix" xml:space="preserve">
+    <value>Backspace kann nicht in „{0}“ schreiben: Ihr Konto darf dort keine Dateien hinzufügen. Stellen Sie in einen anderen Ordner wieder her und verschieben Sie die Dateien bei Bedarf mit Administratorrechten. Es wurde nichts geändert.</value>
+  </data>
   <data name="Code_Restore_IsRunningABackupRight" xml:space="preserve">
     <value>„{0}“ führt gerade ein Backup aus. Warten Sie, bis es fertig ist (Aktivität und Protokolle zeigt den Fortschritt), und versuchen Sie es erneut; mitten im Lauf kann ein unfertiger Snapshot gelesen werden.</value>
   </data>

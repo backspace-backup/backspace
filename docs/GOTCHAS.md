@@ -737,6 +737,10 @@ locked file as missing, empty or corrupt (U135, 4 November 2026).
   used to wait for those forever, holding every other reader up (U438). The
   locks a run takes (`operations.lock`, a destination's readers) follow the
   same rule, `FileAccessRetry.IsLock`: null means held, never "some error".
+- Windows gives "access denied" both for a file on its way out and for one the
+  account has no right to, so the second was waited for without end. Where a
+  person chose the place (a restore), ask `RestoreAccess` which it is and say the
+  second (`RestoreOutputTransaction.PublishWhenFree`, U442).
 - An exception on a thread of your own ends the whole app. `RuntimeGate`'s
   holder thread passes its error to the caller; do the same for any new one.
 - A file that reads but does not parse is damaged, not held. Keep a copy

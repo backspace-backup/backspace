@@ -3180,6 +3180,9 @@
   <data name="Code_Restore_BackspaceCantWriteToYour" xml:space="preserve">
     <value>Backspace can't write to «{0}»: your account isn't allowed to add files there (Program Files, Windows and other accounts' folders are like this). Restore to another folder, then move the files with administrator rights if you need them there. Nothing was changed.</value>
   </data>
+  <data name="Code_Restore_BackspaceCantWriteToYourUnix" xml:space="preserve">
+    <value>Backspace can't write to «{0}»: your account isn't allowed to add files there. Restore to another folder, then move the files with administrator rights if you need them there. Nothing was changed.</value>
+  </data>
   <data name="Code_Restore_IsRunningABackupRight" xml:space="preserve">
     <value>«{0}» is running a backup right now. Wait for it to finish (Activity &amp; logs shows progress) and try again; restoring mid-run can read a half-finished snapshot.</value>
   </data>
