@@ -27,6 +27,7 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
 {
     protected override string ScenarioName => "E67-manual-run-conditions";
     [AvaloniaFact] public Task Run_E67() => Run();
+    internal static bool ProbeFailure;
 
     protected override async Task RunE2EAsync(ScenarioContext ctx, RealEngineFixture fixture)
     {
@@ -151,12 +152,14 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
             var before = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count;
             var third = started = vm.RunNowCommand.ExecuteAsync(card);
             Assert.True(ctx.Driver.WaitFor(() => ServiceLocator.Orchestrator.IsRunning(backup.Id), 10000), "The run did not start.");
-            await Task.Delay(500);
+            if (ProbeFailure) ctx.Driver.WaitFor(() => ServiceLocator.Orchestrator.TryGetRunningRecord(backup.Id, out var live) && live.Cells.Count > 0, 60000);
+            else await Task.Delay(500);
             onBattery = true;
             Assert.True(ctx.Driver.WaitFor(() => card.IsQueued, 60000), "Unplugged, the run was not stopped and queued.");
             Assert.StartsWith("waiting for AC power since ", card.QueuedReason);
             var stopped = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).OrderByDescending(r => r.StartedUtc).First();
             Assert.Equal(before + 1, ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count);
+            Assert.False(ProbeFailure, "TEMPORARY");
             // On a fast machine the first source is done by then: what it saved
             // counts, and the run is cut short, not skipped.
             Assert.True(stopped.Status == BackupRunStatus.Skipped || stopped.CutShort && stopped.Status == BackupRunStatus.Warning, $"{stopped.Status}: {stopped.Summary} | " + string.Join(" | ", stopped.Cells.Select(c => $"{c.Status}: {c.Summary}")));
@@ -356,7 +359,7 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
             // Still waiting for AC power after a failed check, the run started
             // again in the next test, with its folders gone.
             onBattery = false;
-            if (started is not null) ctx.Driver.WaitFor(() => started.IsCompleted, 60000);
+            if (started is not null && !ProbeFailure) ctx.Driver.WaitFor(() => started.IsCompleted, 60000);
             ManualRunConditions.OnBattery = battery;
             ManualRunConditions.Poll = poll;
             ManualRunConditions.BatteryGrace = grace;
