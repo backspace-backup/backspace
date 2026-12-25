@@ -1,6 +1,6 @@
 ## What's new in 1.26.4
 
-- **A backup stopped because the computer went on battery says so,** also when part of it was already backed up. Activity & logs then showed only "1 warning", and you got a second notification, "completed with warnings", beside the one that says it is paused.
+- **A backup stopped because the computer went on battery says so,** also when part of it was already backed up. Its history and Activity & logs said only that it completed with warnings, and you got a second notification saying the same, beside the one that says it is paused. The log of any backup that was stopped partway now ends with the reason.
 
 ### From 1.26.3
 

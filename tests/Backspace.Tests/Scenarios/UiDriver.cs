@@ -173,7 +173,7 @@ public sealed class UiDriver : IDisposable
         }
         catch (Exception ex) { log = [ex.Message]; }
         return $"Running backups: {string.Join(", ", backups)}; restores: {string.Join(", ", restores)}; maintenance: {ServiceLocator.Maintenance.IsActive} {ServiceLocator.Maintenance.CurrentReason}; "
-            + $"destinations being read: {ServiceLocator.Maintenance.HasReaders}; the app's log ends: {string.Join(" / ", log.TakeLast(12))}";
+            + $"destinations being read: {ServiceLocator.Maintenance.HasReaders}; files waited for: {string.Join(", ", FileAccessRetry.Snapshot().Select(n => n.Path))}; the app's log ends: {string.Join(" / ", log.TakeLast(12))}";
     }
 
     public void Dispose()

@@ -1433,6 +1433,7 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
                 }
                 // Parsed here, off the UI thread: a long log is many lines.
                 var lines = ConsoleLogParser.ParseText(text);
+                lines.AddRange(WhyCutShort(value));
                 try
                 {
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -1508,6 +1509,15 @@ public sealed partial class LogsViewModel : ViewModelBase, IDisposable
         foreach (var error in run.Errors.Where(e => !(run.Summary ?? "").Contains(e, StringComparison.Ordinal)))
             lines.Add(new ConsoleLine(error, ConsoleLineKind.Error, time));
         return lines;
+    }
+
+    /// <summary>The last line of a run cut short: why. Its log holds only the
+    /// parts that ran, so one stopped on battery after its first source read as
+    /// a success under "Completed with warnings" (24 December 2026).</summary>
+    internal static IEnumerable<ConsoleLine> WhyCutShort(RunRecord run)
+    {
+        if (!run.CutShort || string.IsNullOrWhiteSpace(run.Summary)) yield break;
+        yield return new ConsoleLine(Tr.Shown(run.Summary), ConsoleLineKind.Warning, (run.EndedUtc ?? run.StartedUtc).ToLocalTime()) { ListAsError = false };
     }
 
     private void SetRunLines(List<ConsoleLine> lines)
