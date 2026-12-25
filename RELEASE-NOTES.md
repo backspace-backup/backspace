@@ -1,4 +1,8 @@
-## What's new in 1.26.3
+## What's new in 1.26.4
+
+- **A backup stopped because the computer went on battery says so,** also when part of it was already backed up. Activity & logs then showed only "1 warning", and you got a second notification, "completed with warnings", beside the one that says it is paused.
+
+### From 1.26.3
 
 - **Restore files accepts every folder you can write to.** It refused a new folder on another drive or directly under C:\ with "Backspace can't write there", although your account could add, change and delete files in it. Thanks to Dex321x for the report.
 - **Your files in a backup of a whole drive can go back to their original place.** Backspace looked at C:\ itself, where only administrators may add files, instead of the folder each file goes to.

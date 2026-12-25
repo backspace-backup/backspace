@@ -204,7 +204,8 @@ unlocking the screen don't bring it back, and don't start anything you would
 see in Task Manager. Scheduled backups don't run while Backspace is quit.
 
 A failed run is red straight away. A skipped run (the drive not plugged in, no
-network, on battery), or one that never happened because the computer was off
+network, on battery), one that such a condition stopped after part of it was
+backed up, or one that never happened because the computer was off
 or asleep or Backspace was quit, stays quiet for the backup's grace period
 (**Edit → Schedule**, 7 days unless you change it, counted from its last backup,
 or for a skipped run from **Reset**): the tile keeps showing the last backup in
