@@ -17,7 +17,7 @@ public sealed class ZzProbe(ITestOutputHelper output)
     public async Task Probe()
     {
         var said = new List<string>();
-        for (var round = 1; round <= 14; round++)
+        for (var round = 1; round <= 24; round++)
         {
             E67_ManualRunConditions.ProbeFailure = true;
             var what = "no failure";
@@ -25,7 +25,14 @@ public sealed class ZzProbe(ITestOutputHelper output)
             catch (Exception ex) { what = ex.GetType().Name + ": " + ex.Message.Split('\n')[0]; }
             finally { E67_ManualRunConditions.ProbeFailure = false; }
             var clock = Stopwatch.StartNew();
-            var left = UiDriver.RunningWork();
+            // The backup may start only now.
+            var left = "nothing";
+            while (clock.Elapsed.TotalSeconds < 3)
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                if (left == "nothing" && await Backspace.Views.MainWindow.HasAnyRunningOperationAsync()) left = UiDriver.RunningWork();
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
             while (await Backspace.Views.MainWindow.HasAnyRunningOperationAsync() && clock.Elapsed.TotalSeconds < 75)
             {
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
