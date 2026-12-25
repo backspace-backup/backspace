@@ -230,10 +230,14 @@ public sealed class RunRecord
 
     /// <summary>A backup that stored everything it could reach, its network
     /// destinations left waiting for the network (U226): as quiet as a
-    /// skipped run during the quiet period (B027, U269).</summary>
-    public bool OnlyNetworkWaits() =>
-        Kind == RunKind.Backup && Errors.Count == 0 && Cells.Any(c => c.WaitingFor is not null)
-        && Cells.All(c => c.Status == BackupRunStatus.Success || c.WaitingFor is not null);
+    /// skipped run during the quiet period (B027, U269). So is one its
+    /// conditions cut short after a part it finished: gone on battery between
+    /// two sources, it said "completed with warnings" beside "paused: on
+    /// battery" (24 December 2026).</summary>
+    public bool OnlyWaits() =>
+        Kind == RunKind.Backup && Errors.Count == 0
+        && (Cells.Any(c => c.WaitingFor is not null) && Cells.All(c => c.Status == BackupRunStatus.Success || c.WaitingFor is not null)
+            || CutShort && !StoppedByYou && Cells.All(c => c.Status is BackupRunStatus.Success or BackupRunStatus.Skipped));
 }
 
 /// <summary>

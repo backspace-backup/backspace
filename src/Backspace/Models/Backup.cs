@@ -514,16 +514,16 @@ public sealed class Backup : IJsonOnDeserialized
     /// an external drive is not plugged in (up until the grace period)").
     /// Afterwards it warns as a skip, never as a failure (B029).
     /// </summary>
-    public bool IsQuietSkip(BackupRunStatus status, bool onlyNetworkWaits, DateTime nowUtc)
-        => (status == BackupRunStatus.Skipped || status == BackupRunStatus.Warning && onlyNetworkWaits) && IsWithinSkipGrace(nowUtc);
+    public bool IsQuietSkip(BackupRunStatus status, bool onlyWaits, DateTime nowUtc)
+        => (status == BackupRunStatus.Skipped || status == BackupRunStatus.Warning && onlyWaits) && IsWithinSkipGrace(nowUtc);
 
     /// <summary>As <see cref="IsQuietSkip(BackupRunStatus, bool, DateTime)"/>,
     /// counting from <paramref name="knownSuccessUtc"/> too: the window's copy
     /// of the settings has no run results when the background service runs
     /// the backups, so the period counted from the backup's creation and a
     /// skip after yesterday's success warned (U289).</summary>
-    public bool IsQuietSkip(BackupRunStatus status, bool onlyNetworkWaits, DateTime nowUtc, DateTime? knownSuccessUtc)
-        => (status == BackupRunStatus.Skipped || status == BackupRunStatus.Warning && onlyNetworkWaits)
+    public bool IsQuietSkip(BackupRunStatus status, bool onlyWaits, DateTime nowUtc, DateTime? knownSuccessUtc)
+        => (status == BackupRunStatus.Skipped || status == BackupRunStatus.Warning && onlyWaits)
         && SkipNotificationGraceDays > 0 && nowUtc < SkipGraceEndsAt(knownSuccessUtc);
 
     /// <summary>When the quiet period ends, counting from <paramref name="knownSuccessUtc"/> too.</summary>

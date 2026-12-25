@@ -56,7 +56,8 @@ public sealed partial class BackupOrchestrator
         // Backed up, its network destinations waiting for the network (U226):
         // as quiet as a skipped run. The card says so, and Healthchecks.io
         // gets no success ping, so an outage longer than its period alerts.
-        if (record.Status == BackupRunStatus.Warning && OnlyNetworkWaits(record) && backup.IsWithinSkipGrace(now)) return;
+        // The same for one its conditions cut short after a part it finished.
+        if (record.Status == BackupRunStatus.Warning && OnlyWaits(record) && backup.IsWithinSkipGrace(now)) return;
         // Daily cap: at most one notification per backup per 24h
         // window FOR THE SAME STATUS. A status transition (Success →
         // Failed, Skipped → Failed, Failed → Success "we're back") is
@@ -410,7 +411,7 @@ public sealed partial class BackupOrchestrator
     }
 
     /// <summary>Everything that ran succeeded; the rest waits for the network (U226).</summary>
-    internal static bool OnlyNetworkWaits(RunRecord record) => record.OnlyNetworkWaits();
+    internal static bool OnlyWaits(RunRecord record) => record.OnlyWaits();
 
     private static bool HasIncompleteBackupCoverage(Backup backup, RunRecord record) =>
         record.Kind == RunKind.Backup && (record.Cells.Any(c => c.Status == BackupRunStatus.Skipped)

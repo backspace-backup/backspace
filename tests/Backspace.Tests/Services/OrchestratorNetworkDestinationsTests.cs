@@ -77,7 +77,7 @@ public sealed class OrchestratorNetworkDestinationsTests
         Assert.Equal(BackupRunStatus.Warning, record.Status);
         Assert.Contains("Cloud " + summary.ToLowerInvariant(), record.Summary);
         Assert.DoesNotContain("warning", record.Summary, StringComparison.OrdinalIgnoreCase);
-        Assert.True(BackupOrchestrator.OnlyNetworkWaits(record));
+        Assert.True(BackupOrchestrator.OnlyWaits(record));
     }
 
     /// <summary>U438: in the background service a NAS that was off, or that

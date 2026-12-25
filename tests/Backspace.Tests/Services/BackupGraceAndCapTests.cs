@@ -187,4 +187,31 @@ public class BackupGraceAndCapTests
         };
         Assert.False(b.IsWithinNotificationDailyCap(now, BackupRunStatus.Failed, TimeZoneInfo.Utc));
     }
+
+    /// <summary>Gone on battery after its first source (24 December 2026): as
+    /// quiet as a backup skipped on battery, while one with something wrong,
+    /// or that ran to its end, still tells.</summary>
+    [Theory]
+    [InlineData(true, BackupRunStatus.Skipped, false, true)]
+    [InlineData(true, BackupRunStatus.Success, false, true)]
+    [InlineData(true, BackupRunStatus.Warning, false, false)]
+    [InlineData(true, BackupRunStatus.Failed, false, false)]
+    [InlineData(true, BackupRunStatus.Skipped, true, false)]
+    [InlineData(false, BackupRunStatus.Skipped, false, false)]
+    public void A_backup_its_conditions_cut_short_is_as_quiet_as_a_skipped_one(bool cutShort, BackupRunStatus second, bool error, bool quiet)
+    {
+        var run = new RunRecord
+        {
+            Kind = RunKind.Backup, Status = BackupRunStatus.Warning, CutShort = cutShort,
+            Cells = [new CellOutcome { Status = BackupRunStatus.Success }, new CellOutcome { Status = second }],
+        };
+        if (error) run.Errors.Add("something went wrong");
+        Assert.Equal(quiet, run.OnlyWaits());
+        var now = new DateTime(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc);
+        var backup = new Backup { CreatedUtc = now.AddDays(-30), SkipNotificationGraceDays = 3, LastSuccessUtc = now.AddDays(-1) };
+        Assert.Equal(quiet, backup.IsQuietSkip(run.Status, run.OnlyWaits(), now));
+        // After the quiet period it tells, like a skipped one.
+        backup.LastSuccessUtc = now.AddDays(-4);
+        Assert.False(backup.IsQuietSkip(run.Status, run.OnlyWaits(), now));
+    }
 }

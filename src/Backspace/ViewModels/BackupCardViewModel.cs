@@ -1031,7 +1031,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // Counted from the last backup that stored something, from the run
         // history too (U289).
         var stored = _checkRuns.Where(r => r.BackupId == saved.Id && RestorableRuns.StoredSomething(r)).Select(r => r.EndedUtc).Max();
-        if (end is { } skippedAt && saved.IsQuietSkip(status, useHistory && latest!.OnlyNetworkWaits(), now, stored))
+        if (end is { } skippedAt && saved.IsQuietSkip(status, useHistory && latest!.OnlyWaits(), now, stored))
         {
             _quiet = (summary ?? "", skippedAt, saved.SkipGraceEndsAt(stored) ?? now, status == BackupRunStatus.Skipped);
             if (status == BackupRunStatus.Warning) status = BackupRunStatus.Success;
