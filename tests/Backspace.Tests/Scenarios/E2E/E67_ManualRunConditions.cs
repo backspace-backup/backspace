@@ -38,6 +38,7 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
         ServiceLocator.Config.Update(c => { c.Backups.Add(backup); c.Destinations.Add(dest); });
 
         var onBattery = true;
+        Task? started = null;
         var asked = new System.Collections.Generic.List<ManualRunConditions.Assessment>();
         ManualRunConditions.Decision? answer = ManualRunConditions.Decision.None; // "Run when ready"
         var (battery, poll, grace) = (ManualRunConditions.OnBattery, ManualRunConditions.Poll, ManualRunConditions.BatteryGrace);
@@ -148,7 +149,7 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
             await ctx.Driver.PumpAsync(200);
             card = vm.Cards.Single(c => c.Id == backup.Id);
             var before = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count;
-            var third = vm.RunNowCommand.ExecuteAsync(card);
+            var third = started = vm.RunNowCommand.ExecuteAsync(card);
             Assert.True(ctx.Driver.WaitFor(() => ServiceLocator.Orchestrator.IsRunning(backup.Id), 10000), "The run did not start.");
             await Task.Delay(500);
             onBattery = true;
@@ -156,9 +157,10 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
             Assert.StartsWith("waiting for AC power since ", card.QueuedReason);
             var stopped = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).OrderByDescending(r => r.StartedUtc).First();
             Assert.Equal(before + 1, ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count);
-            // GitHub's Windows and Mac once each recorded Warning here (9 December 2026): say why.
-            Assert.True(stopped.Status == BackupRunStatus.Skipped, $"{stopped.Status}: {stopped.Summary} | " + string.Join(" | ", stopped.Cells.Select(c => $"{c.Status}: {c.Summary}")));
-            Assert.Contains("on battery", stopped.Summary + string.Join(" ", stopped.Cells.Select(c => c.Summary)));
+            // On a fast machine the first source is done by then: what it saved
+            // counts, and the run is cut short, not skipped.
+            Assert.True(stopped.Status == BackupRunStatus.Skipped || stopped.CutShort && stopped.Status == BackupRunStatus.Warning, $"{stopped.Status}: {stopped.Summary} | " + string.Join(" | ", stopped.Cells.Select(c => $"{c.Status}: {c.Summary}")));
+            Assert.Contains("on battery", stopped.Summary);
             ctx.Snapshot(main, "stopped on battery, queued",
                 "local_c started plugged in, then unplugged: the run stopped and the card is Queued again, waiting for AC power.");
             onBattery = false;
@@ -351,6 +353,10 @@ public sealed class E67_ManualRunConditions(ITestOutputHelper output) : BackupE2
         }
         finally
         {
+            // Still waiting for AC power after a failed check, the run started
+            // again in the next test, with its folders gone.
+            onBattery = false;
+            if (started is not null) ctx.Driver.WaitFor(() => started.IsCompleted, 60000);
             ManualRunConditions.OnBattery = battery;
             ManualRunConditions.Poll = poll;
             ManualRunConditions.BatteryGrace = grace;

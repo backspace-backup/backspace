@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -8,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Backspace.Services;
 
 namespace Backspace.Tests.Scenarios;
 
@@ -155,6 +157,25 @@ public sealed class UiDriver : IDisposable
         return predicate();
     }
 
+    /// <summary>What still runs, and what the app last logged: for a failure
+    /// that says work never ended (E05 on GitHub's Mac, 24 December 2026).</summary>
+    internal static string RunningWork()
+    {
+        var backups = ServiceLocator.Orchestrator.SnapshotRunningBackupIds()
+            .Select(id => ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == id)?.Name ?? $"a backup of another test ({id})");
+        var restores = ServiceLocator.ActiveRestores.Sessions.Where(s => s.IsRunning).Select(s => $"{s.BackupName}, {s.StatusLabel}");
+        string[] log = [];
+        try
+        {
+            var file = Directory.GetFiles(AppPaths.AppLogsDir, "app-*.log").Max();
+            using var stream = new FileStream(file!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            log = new StreamReader(stream).ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
+        catch (Exception ex) { log = [ex.Message]; }
+        return $"Running backups: {string.Join(", ", backups)}; restores: {string.Join(", ", restores)}; maintenance: {ServiceLocator.Maintenance.IsActive} {ServiceLocator.Maintenance.CurrentReason}; "
+            + $"destinations being read: {ServiceLocator.Maintenance.HasReaders}; the app's log ends: {string.Join(" / ", log.TakeLast(12))}";
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -171,7 +192,7 @@ public sealed class UiDriver : IDisposable
                 asked = null;
                 return false;
             }, timeoutMs: 5000))
-            throw new InvalidOperationException("Scenario cleanup found active backup, restore, mount or maintenance work. Await its completion before disposing the UI driver; teardown will not terminate a backend.");
+            throw new InvalidOperationException("Scenario cleanup found active backup, restore, mount or maintenance work. Await its completion before disposing the UI driver; teardown will not terminate a backend. " + RunningWork());
 
         var previousQuit = Backspace.App.QuitRequested;
         var failures = new List<Exception>();

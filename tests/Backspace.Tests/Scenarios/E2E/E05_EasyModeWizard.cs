@@ -156,6 +156,6 @@ public sealed class E05_EasyModeWizard : BackupE2EBase
         var checksDeadline = DateTime.UtcNow.AddSeconds(120);
         while (await Backspace.Views.MainWindow.HasAnyRunningOperationAsync() && DateTime.UtcNow < checksDeadline)
             await ctx.Driver.PumpAsync(200);
-        Assert.False(await Backspace.Views.MainWindow.HasAnyRunningOperationAsync(), "The first backup's checks did not finish within two minutes.");
+        Assert.False(await Backspace.Views.MainWindow.HasAnyRunningOperationAsync(), "The first backup's checks did not finish within two minutes. " + UiDriver.RunningWork());
     }
 }

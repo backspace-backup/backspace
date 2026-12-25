@@ -602,6 +602,11 @@ public sealed partial class BackupOrchestrator
             && orchestratorReason?.StartsWith(RunRecord.InterruptedReason, StringComparison.Ordinal) == true;
         if (final.Interrupted && final.Status != BackupRunStatus.Skipped)
             final.Summary = "Interrupted; it resumes by itself · " + final.Summary;
+        // Cut short by its conditions after a source it finished: say why. The
+        // history showed "1 warning" alone when the computer went on battery
+        // between two sources (GitHub's Mac, 24 December 2026).
+        else if (final.CutShort && final.Status == BackupRunStatus.Warning && !final.StoppedByYou && !string.IsNullOrWhiteSpace(orchestratorReason))
+            final.Summary = orchestratorReason.TrimEnd('.', ' ') + " · " + final.Summary;
         // Checks after each backup run as their own entries once the backup
         // has ended (RunChecksAfterBackupAsync, U179).
 
