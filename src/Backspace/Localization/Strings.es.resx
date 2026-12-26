@@ -10135,7 +10135,7 @@
     <value>En marcha</value>
   </data>
   <data name="Code_BackupList_CountNotRunYet" xml:space="preserve">
-    <value>Sin ejecutar aún</value>
+    <value>Sin ejecutar</value>
   </data>
   <data name="Code_BackupList_CountHealthy" xml:space="preserve">
     <value>Sin problemas</value>

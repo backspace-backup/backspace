@@ -420,6 +420,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                     .FirstOrDefault(b => b.Id == backupId);
                 if (fresh is not null) card.Apply(fresh);
                 card.Apply(record);
+                LookAtSetupAgain(card);
             }
             RecomputeHealth(ServiceLocator.Config.Current);
             // A run ending may unblock peer cards whose Run buttons
@@ -539,6 +540,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 // subscriptions and its visual state (e.g. expanded
                 // progress bars).
                 card.Apply(b);
+                LookAtSetupAgain(card);
                 var currentIndex = Cards.IndexOf(card);
                 if (currentIndex != i) Cards.Move(currentIndex, i);
             }
@@ -949,6 +951,17 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             card.IsSetUp();
         }
         return await DriveConfirmation.ConfirmAsync(card.Snapshot, Owner());
+    }
+
+    /// <summary>A backup that said "Needs setup" says so until its
+    /// destinations are ready, whatever else changed meanwhile (U445).</summary>
+    private static void LookAtSetupAgain(BackupCardViewModel card)
+    {
+        if (!card.WasNotSetUp) return;
+        var serviceRuns = DestinationEditorViewModel.BackgroundServiceActive();
+        var problem = card.Snapshot.Targets.Select(t => ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == t.DestinationId))
+            .OfType<Destination>().Select(d => DestinationReadiness.Problem(d, ServiceLocator.Secrets, serviceRuns)).FirstOrDefault(p => p is not null);
+        if (problem is null) card.IsSetUp(); else card.NeedsSetup(problem);
     }
 
     /// <summary>A backup you started, its conditions decided (U226).</summary>

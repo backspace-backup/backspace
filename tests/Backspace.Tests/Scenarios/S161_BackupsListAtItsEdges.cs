@@ -45,6 +45,18 @@ public sealed class S161_BackupsListAtItsEdges : ScenarioBase
                 b.Targets.Add(new BackupTarget { DestinationId = cloud.Id, StorageName = "default" });
             }
         });
+        // Two digits of backups without problems, as most lists of this length have.
+        ServiceLocator.Config.Update(cfg =>
+        {
+            var to = cfg.Backups.Single(b => b.Name == "photos").Targets[0].DestinationId;
+            for (var i = 1; i <= 6; i++)
+            {
+                var b = new Backup { Name = $"client-{i}", SourcePaths = { $"/srv/clients/{i}" }, UseVss = false, VssDisabledAcknowledged = true, SkipNotificationGraceDays = 0, Schedule = TestSchedules.DueInAnHour(),
+                    LastRunStatus = BackupRunStatus.Success, LastRunStartUtc = DateTime.UtcNow.AddHours(-9), LastRunEndUtc = DateTime.UtcNow.AddHours(-8), LastSuccessUtc = DateTime.UtcNow.AddHours(-8) };
+                b.Targets.Add(new BackupTarget { DestinationId = to, StorageName = "default" });
+                cfg.Backups.Add(b);
+            }
+        });
         var chosen = ServiceLocator.Config.Current.Preferences.Language;
         try
         {
@@ -73,6 +85,8 @@ public sealed class S161_BackupsListAtItsEdges : ScenarioBase
                     await ctx.Driver.PumpAsync(300);
                     Assert.Equal(top, TableTop()); // nothing moved
                     Assert.Equal(7, Counts().Length);
+                    Assert.True(list.Counts.Single(c => c.Group == BackupGroup.Healthy).Count >= 10);
+                    Assert.True(Find<ItemsControl>("CountsList").Bounds.Height <= 38, $"{language}: an empty line under the counts");
                     Assert.True(Counts().Select(b => b.TranslatePoint(default, host)!.Value.Y).Distinct().Count() == 1, $"{language}: the counts need two lines");
                     Assert.True(Counts().All(b => b.TranslatePoint(new Point(b.Bounds.Width, 0), page)!.Value.X <= page.Bounds.Width + 0.5), $"{language}: a count is cut off");
                     Assert.All(Counts(), b => Assert.False(string.IsNullOrEmpty(ToolTip.GetTip(b) as string)));
@@ -122,8 +136,11 @@ public sealed class S161_BackupsListAtItsEdges : ScenarioBase
                     Assert.Equal(("Needs setup", "warn", BackupGroup.Attention), (Row("scans").LastRun, Row("scans").LastRunTone, Row("scans").Group));
                     Assert.Contains("Team Dropbox", Row("scans").LastRunTooltip);
                     ctx.Snapshot(host, "needs setup", "documents ran; scans and notes need Team Dropbox set up: they say so and stay selected. website has no destination, in orange.");
-                    // Set up when asked, they all go.
+                    // Still so once documents has ended and saved its result, and when any setting is saved.
                     for (var i = 0; i < 300 && vm.Cards.Any(c => c.IsRunning); i++) await ctx.Driver.PumpAsync(30);
+                    ServiceLocator.Config.Update(cfg => cfg.Backups.Single(b => b.Name == "client-1").Name = "client-one"); await ctx.Driver.PumpAsync(300);
+                    Assert.All(new[] { "scans", "notes" }, n => Assert.Equal(("Needs setup", "warn", BackupGroup.Attention), (Row(n).LastRun, Row(n).LastRunTone, Row(n).Group)));
+                    // Set up when asked, they all go.
                     vm.DestinationSetupOverride = id => ServiceLocator.Config.UpdateAsync(cfg =>
                     {
                         var d = cfg.Destinations.Single(d => d.Id == id);
