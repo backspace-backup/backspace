@@ -142,8 +142,12 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             await Until(() => ServiceLocator.Config.Current.Preferences.BackupsLayout == BackupsLayout.List, "the choice was saved");
             var run = vm.RunNowCommand.ExecuteAsync(vm.Cards.Single(c => c.Name == "code-and-projects"));
             await Until(() => Row("code-and-projects").Card.IsActuallyRunning, "code-and-projects runs");
-            Row("code-and-projects").Card.OverallPercent = 43.6;
-            await ctx.Driver.PumpAsync(300);
+            // Again if the run's own first report, 0%, came after it (GitHub's Mac).
+            for (var i = 0; i < 20 && (i == 0 || Row("code-and-projects").Card.OverallPercent != 43.6); i++)
+            {
+                Row("code-and-projects").Card.OverallPercent = 43.6;
+                await ctx.Driver.PumpAsync(300);
+            }
 
             Assert.Equal(15, list.Rows.Count);
             Assert.True(Count(BackupGroup.Attention) == 2, string.Join("; ", list.Rows.Select(r => $"{r.Name}: {r.Group}, {r.LastRun}, {r.Health}")));
