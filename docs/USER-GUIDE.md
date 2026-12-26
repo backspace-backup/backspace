@@ -268,6 +268,29 @@ deletes data no snapshot uses, such as the first copy of what an interrupted
 backup sent again. While it runs, the storage can't be used by another
 operation.
 
+### Many backups: the list
+
+**Backups** shows a card for each backup. With many of them, choose **List**
+beside **Add a backup**: one row each, with its last backup, health,
+destination and next run, and buttons to run or stop it, restore its files and
+edit it. **More**, or a right click, has the rest. Backspace remembers the
+choice. In a small window, health and destination leave the rows; a mark after
+the last backup then says that a check failed or is overdue.
+
+- **Click a row** to open its card beneath it, with everything the card says
+  and does. One is open at a time.
+- **The counts above the list** (All, Failed, Needs attention, Running, Not run
+  yet, Healthy) show only those backups. A backup is in one of them: a check
+  that failed counts as Failed, one that is overdue as Needs attention.
+- **Search** finds backups by name, destination or folder. **All destinations**
+  shows the backups of one destination. `Ctrl+F` (`Cmd+F` on a Mac) goes to
+  Search.
+- **Click a column's title** to sort by it, again for the other way round, and
+  once more for your own order. Move up and Move down work in your own order.
+- **Select** runs several at once: tick them, or **Select all shown**, then
+  **Run now**. If some may not run now, for example on battery, Backspace asks
+  once for all of them. Backups sharing a destination still take turns.
+
 ### Retention policy (which old backups are kept)
 
 The **Retention policy** box in the backup editor takes `n:m`
@@ -410,8 +433,8 @@ another higher in the list is still preparing its Windows snapshot, lets that
 one go first. It waits for it at most a minute and a half, so a backup busy
 elsewhere doesn't hold the others back. A backup already running is never
 interrupted. To change the order, use **More › Move up** or **Move down** on a
-backup's card; until you do, backups are listed alphabetically. Restore and
-Activity list backups in the same order.
+backup's card; until you do, backups are listed alphabetically. Sorting the list by a column
+doesn't change this order. Restore and Activity list backups in the same order.
 
 Backups run from the window to different destinations run together, up to
 the limits. Two backups to the same destination take turns in the window even

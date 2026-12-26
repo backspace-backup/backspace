@@ -176,6 +176,8 @@ because `Backspace.exe` isn't code-signed yet.
   there. If the folder is lost with the computer, **Get my backups back**
   brings your settings back from a copy kept with your backups, asking only
   for those backups' own password when they have one.
+- **For two backups or fifty**: a card each, or a list with one row each that
+  you can search, filter and sort, and run several from at once.
 - **In your language**: English, French, Spanish, Italian, German and
   Brazilian Portuguese. Backspace follows the computer's language, or the one
   you pick in Settings > Appearance.

@@ -219,7 +219,7 @@ Calm and purposeful. No bounce, no spring, no scale-on-hover.
 
 Main list pages put the title and a count badge on one row, with one quiet
 subtitle line underneath and notices below that. No separate rule or toolbar
-row: the list should start in the top third of the window (29 October 2026,
+row (but for the backups list, below): the list should start in the top third of the window (29 October 2026,
 U030). The primary action (`Button.header-action`) stands to the right as
 tall as title and subtitle together; the header text wraps 20px before it
 rather than running underneath (30 October 2026, U040). The count badge
@@ -263,6 +263,27 @@ when, the same sentence Easy mode shows instead of settings. Add a check is a
 row of quiet buttons, one per kind; a kind the engine can't run yet stays
 disabled with the reason beside it. The card's health half lists each check's
 latest result in small secondary text under its headline.
+
+## The backups list
+
+For many backups (U445, 26 December 2026): a **Cards | List** switch beside the
+main action, cards by default. The chosen side is a raised chip, as the page
+chosen in the sidebar; in a small window only the icons remain, their names on
+hover.
+
+- One toolbar row, 32px high: counts as pills on the left, search, destination
+  and Select on the right. The counts replace the health notice; the chosen one
+  has a ring in its own text colour. When the two don't fit side by side, the
+  tools go under the counts as a full row; a count never stands alone on a line.
+- The table is one white surface with a card's corner and shadow, a 32px
+  header and 40px rows parted by hairlines, so fifteen backups fit the usual
+  window. Text is 13px; only the name and what needs a look are semibold.
+- A row says what its card says, in fewer words, with the same icons and tones.
+  A good result is ink with a green check, not green text; anything else names
+  its state before its age ("Failed · 1h ago"). A second part that doesn't fit
+  is left out whole (`FittingRow`), never cut to "Failed · 1…".
+- An open row holds the card itself without its name, frame and shadow, on a
+  slightly tinted ground.
 
 ## Sidebar
 

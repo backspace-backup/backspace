@@ -1,4 +1,9 @@
-## What's new in 1.26.4
+## What's new in 1.27.0
+
+- **Backups as a list.** With many backups, choose **List** beside **Add a backup**: one row each, with its last backup, health, destination and next run, and buttons to run, restore and edit. Search it, filter it by state or destination, sort it by any column, and select several to run at once. Click a row to open its card. Backspace remembers whether you use cards or the list. Thanks to ADMECA for the suggestion.
+- **The notice above the cards stays readable when many backups need attention.** Its text was squeezed to a word a line by the names beside it.
+
+### From 1.26.4
 
 - **A backup stopped because the computer went on battery says so,** also when part of it was already backed up. Its history and Activity & logs said only that it completed with warnings, and you got a second notification saying the same, beside the one that says it is paused. The log of any backup that was stopped partway now ends with the reason.
 
