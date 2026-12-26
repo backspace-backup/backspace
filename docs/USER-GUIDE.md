@@ -274,22 +274,27 @@ operation.
 beside **Add a backup**: one row each, with its last backup, health,
 destination and next run, and buttons to run or stop it, restore its files and
 edit it. **More**, or a right click, has the rest. Backspace remembers the
-choice. In a small window, health and destination leave the rows; a mark after
-the last backup then says that a check failed or is overdue.
+choice. In a small window, health and destination leave the rows; when a check
+failed or is overdue, the row says so in place of a good last backup.
 
 - **Click a row** to open its card beneath it, with everything the card says
   and does. One is open at a time.
-- **The counts above the list** (All, Failed, Needs attention, Running, Not run
-  yet, Healthy) show only those backups. A backup is in one of them: a check
-  that failed counts as Failed, one that is overdue as Needs attention.
+- **The counts above the list** (All, Failed, Needs attention, Running, Queued,
+  Not run yet, No problems) show only those backups. A check that failed counts
+  as Failed, one that is overdue as Needs attention. A failed backup that runs
+  again counts as both Failed and Running until it ends. A backup you act on
+  stays in view until you choose another count.
 - **Search** finds backups by name, destination or folder. **All destinations**
-  shows the backups of one destination. `Ctrl+F` (`Cmd+F` on a Mac) goes to
-  Search.
+  shows the backups of one destination. The counts follow both. `Ctrl+F`
+  (`Cmd+F` on a Mac) goes to Search, `Escape` clears it.
 - **Click a column's title** to sort by it, again for the other way round, and
   once more for your own order. Move up and Move down work in your own order.
 - **Select** runs several at once: tick them, or **Select all shown**, then
-  **Run now**. If some may not run now, for example on battery, Backspace asks
+  **Run now**. You can search and filter in between: what you ticked stays
+  ticked, and the bar says how many of them aren't shown. If some may not run now, for example on battery, Backspace asks
   once for all of them. Backups sharing a destination still take turns.
+- **From the keyboard**, the arrow keys, Home and End go from row to row, Enter
+  opens one, and the right arrow reaches its buttons.
 
 ### Retention policy (which old backups are kept)
 
