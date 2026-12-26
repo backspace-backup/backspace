@@ -660,6 +660,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             // schedule, so it isn't reported as waiting for approval (U043).
             await ApproveChangesInFlowAsync();
             ApplyScheduleIfPossible(result);
+            // Shown in the list whatever its filters were (U445).
+            if (IsList) Avalonia.Threading.Dispatcher.UIThread.Post(() => JumpToBackupRequested?.Invoke(result.Id), Avalonia.Threading.DispatcherPriority.Background);
             _log.Information("Backup created: name={Name} sources={SourceCount} targets={TargetCount} enabled={Enabled} runAfterSave={RunAfterSave}",
                 result.Name, result.SourcePaths.Count, result.Targets.Count, result.Enabled, dlg.RunAfterSave);
             // The person chose about administrator access while creating the
@@ -882,17 +884,17 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// <summary>Run now for each backup selected in the list (U445). What must
     /// be asked is asked first, one question at a time and once for all of
     /// them; then all start, and those sharing a destination wait their turn.</summary>
-    internal async Task RunSeveralAsync(IReadOnlyList<BackupCardViewModel> cards)
+    /// <returns>False when none was started.</returns>
+    internal async Task<bool> RunSeveralAsync(IReadOnlyList<BackupCardViewModel> cards)
     {
-        if (cards.Count == 0) return;
-        if (cards.Count == 1) { await RunNow(cards[0]); return; }
-        if (await RefusedOnThisComputerAsync()) return;
-        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_Backups_BackspaceNeedsYourSavedPasswords"))) return;
+        if (cards.Count == 0) return false;
+        if (await RefusedOnThisComputerAsync()) return false;
+        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_Backups_BackspaceNeedsYourSavedPasswords"))) return false;
         var ready = new List<BackupCardViewModel>();
         var asked = new HashSet<string>(StringComparer.Ordinal);
         foreach (var card in cards)
             if (await DestinationsReadyAsync(card, asked)) ready.Add(card);
-        if (ready.Count == 0) return;
+        if (ready.Count == 0) return false;
         var config = ServiceLocator.Config.Current;
         var each = ready.Select(c => ManualRunConditions.Assess(config.Backups.FirstOrDefault(b => b.Id == c.Id) ?? c.Snapshot, config.Destinations)).ToList();
         var decision = ManualRunConditions.Decision.None;
@@ -900,9 +902,9 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         {
             var held = each.Where(a => a.Unmet.Count > 0).ToList();
             var all = new ManualRunConditions.Assessment(held.SelectMany(a => a.Unmet).Distinct().ToList(), held.All(a => a.LocalAlsoRuns),
-                held.SelectMany(a => a.NetworkDestinations).Distinct().ToList()) { Backups = held.Count };
+                held.SelectMany(a => a.NetworkDestinations).Distinct().ToList()) { Backups = held.Count, Others = each.Count - held.Count };
             var names = string.Join(", ", ready.Zip(each).Where(x => x.Second.Unmet.Count > 0).Select(x => x.First.Name));
-            if (await ManualRunConditions.AskAsync(names, false, all, TestRestoreOwner?.Invoke() ?? Owner()) is not { } answer) return;
+            if (await ManualRunConditions.AskAsync(names, false, all, TestRestoreOwner?.Invoke() ?? Owner()) is not { } answer) return false;
             decision = answer;
         }
         // One started meanwhile (its schedule's time came) is left alone.
@@ -911,6 +913,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             _log.Information("Backup of {Name} started by hand on the Backups page, with others", card.Name);
             _ = StartWhenAllowedAsync(card, decision);
         }
+        return true;
 
         async Task StartWhenAllowedAsync(BackupCardViewModel card, ManualRunConditions.Decision chosen)
         {

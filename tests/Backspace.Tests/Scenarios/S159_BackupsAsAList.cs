@@ -124,6 +124,7 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             }
             Border Line(string name) => page.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("list-row") && b.IsEffectivelyVisible && b.DataContext is BackupRowViewModel r && r.Name == name);
             BackupRowViewModel Row(string name) => list.Rows.Single(r => r.Name == name);
+            BackupCardViewModel Card(string name) => vm.Cards.Single(c => c.Name == name);
             string[] Shown() => list.Rows.Select(r => r.Name).ToArray();
             int Count(BackupGroup g) => list.Counts.Single(c => c.Group == g).Count;
 
@@ -146,7 +147,7 @@ public sealed class S159_BackupsAsAList : ScenarioBase
 
             Assert.Equal(15, list.Rows.Count);
             Assert.True(Count(BackupGroup.Attention) == 2, string.Join("; ", list.Rows.Select(r => $"{r.Name}: {r.Group}, {r.LastRun}, {r.Health}")));
-            Assert.Equal((15, 2, 2, 1, 1, 9), (Count(BackupGroup.All), Count(BackupGroup.Failed), Count(BackupGroup.Attention), Count(BackupGroup.Running), Count(BackupGroup.NotRunYet), Count(BackupGroup.Healthy)));
+            Assert.Equal((15, 2, 2, 1, 1, 10), (Count(BackupGroup.All), Count(BackupGroup.Failed), Count(BackupGroup.Attention), Count(BackupGroup.Running), Count(BackupGroup.NotRunYet), Count(BackupGroup.Healthy)));
             Assert.Equal("Running · 43%", Row("code-and-projects").LastRun);
             Assert.Equal("2h ago", Row("documents").LastRun);
             Assert.Equal("Checked 3h ago", Row("documents").Health);
@@ -190,6 +191,7 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             // The counts filter; the chosen one clicked again shows all.
             ToggleButtonOf(BackupGroup.Failed).IsChecked = true; ctx.Driver.Pump();
             Assert.Equal(["accounting", "databases"], Shown());
+            Assert.False(vm.Cards.Any(c => c.Name == "accounting" && c.IsRunning));
             await ctx.Driver.PumpAsync(200);
             ctx.Snapshot(host, "failed only", "The Failed count chosen: only the backup whose run failed and the one whose check failed.");
             ToggleButtonOf(BackupGroup.Failed).IsChecked = false; ctx.Driver.Pump();
@@ -199,12 +201,15 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             // Search: names, destinations and folders, every word.
             ctx.Driver.EnterText(page, "SearchBox", "wasabi");
             Assert.Equal(["code-and-projects", "website", "databases"], Shown());
+            Assert.Equal((3, 1, 1), (Count(BackupGroup.All), Count(BackupGroup.Failed), Count(BackupGroup.Running))); // of what the search leaves
             ctx.Driver.EnterText(page, "SearchBox", "office dumps");
             Assert.Equal(["databases"], Shown());
             ctx.Driver.EnterText(page, "SearchBox", "nothing like it");
             Assert.True(list.IsNoMatch);
             await ctx.Driver.PumpAsync(200);
             ctx.Snapshot(host, "nothing matches", "A search nothing matches: \"No backup matches.\" with Show all.");
+            ClickAt(Find<Button>("ClearSearchButton"));
+            Assert.False(list.IsNoMatch);
             list.ShowAllCommand.Execute(null); ctx.Driver.Pump();
             Assert.Equal((15, ""), (list.Rows.Count, Find<TextBox>("SearchBox").Text));
 
@@ -237,19 +242,34 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             Assert.True(list.IsSelecting);
             Assert.False(Find<Button>("RunSelectedButton").IsEffectivelyEnabled);
             ClickAt(Line("documents"), 0.45); ClickAt(Line("accounting"), 0.45); ClickAt(Line("code-and-projects"), 0.45);
-            Assert.Equal("3 selected", list.SelectedLabel);
+            Assert.Equal("3 selected · 1 already running", list.SelectedLabel);
+            Assert.Null(Find<CheckBox>("SelectAllBox").IsChecked); // half ticked
             Assert.Equal("Run 2 now", list.RunSelectedLabel); // the one running is left out
             await ctx.Driver.PumpAsync(200);
-            ctx.Snapshot(host, "selecting", "Three rows ticked, one of them already running: \"3 selected\" and \"Run 2 now\".");
+            ctx.Snapshot(host, "selecting", "Three rows ticked: \"3 selected · 1 already running\" and \"Run 2 now\"; the counts and the search stay.");
+            // A search hides a ticked row; it stays ticked.
+            ctx.Driver.EnterText(page, "SearchBox", "documents");
+            Assert.Equal("3 selected · 1 already running · 2 not shown", list.SelectedLabel);
+            ClickAt(Find<CheckBox>("SelectAllBox"), 0.05);
+            Assert.False(Find<CheckBox>("SelectAllBox").IsChecked);
+            ClickAt(Find<CheckBox>("SelectAllBox"), 0.05);
+            Assert.True(Find<CheckBox>("SelectAllBox").IsChecked);
+            ctx.Driver.EnterText(page, "SearchBox", "");
+            // The failed one is started from among the failed: it stays there.
+            ToggleButtonOf(BackupGroup.Failed).IsChecked = true; ctx.Driver.Pump();
+            Assert.Equal("Run 2 now", list.RunSelectedLabel);
             var before = engine.Calls.Count;
             ClickAt(Find<Button>("RunSelectedButton"));
             Assert.False(list.IsSelecting);
-            await Until(() => Row("documents").Card.IsRunning && Row("accounting").Card.IsRunning, "both started");
-            await Until(() => Row("documents").Card.IsQueued, "documents waits for code-and-projects (same destination)");
-            Assert.Equal("Queued", Row("documents").LastRun);
+            await Until(() => Card("documents").IsRunning && Card("accounting").IsRunning, "both started");
+            await Until(() => Card("documents").IsQueued, "documents waits for code-and-projects (same destination)");
             await ctx.Driver.PumpAsync(300);
-            ctx.Snapshot(host, "two more started", "documents waits its turn (\"Queued\": it shares Dropbox with code-and-projects) and accounting runs; the Running count is 3.");
-            Assert.Equal(3, Count(BackupGroup.Running));
+            Assert.Equal(["accounting", "databases"], Shown());
+            Assert.Equal((2, 2, 1), (Count(BackupGroup.Failed), Count(BackupGroup.Running), Count(BackupGroup.Queued)));
+            ctx.Snapshot(host, "a failed one runs again", "Among the failed, accounting now runs: it stays in the list, and is counted both as Failed, its last result, and as Running.");
+            ToggleButtonOf(BackupGroup.All).IsChecked = true; await ctx.Driver.PumpAsync(200);
+            Assert.Equal("Queued", Row("documents").LastRun);
+            ctx.Snapshot(host, "two more started", "documents waits its turn (\"Queued\" with a clock: it shares Dropbox with code-and-projects) and accounting runs: Running 2, Queued 1.");
 
             // The keyboard: down and up between rows, on the same button.
             var name = Line("photos").GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(b => b.IsEffectivelyVisible);
@@ -260,9 +280,33 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             Assert.True(Row("music-library").IsOpen);
             host.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None); ctx.Driver.Pump();
             Assert.False(Row("music-library").IsOpen);
+            host.KeyPressQwerty(PhysicalKey.End, RawInputModifiers.None); ctx.Driver.Pump();
+            string? FocusedRow() => ((host.FocusManager!.GetFocusedElement() as Control)?.DataContext as BackupRowViewModel)?.Name;
+            Assert.Equal("virtual-machines", FocusedRow());
+            host.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None); ctx.Driver.Pump();
+            Assert.Equal("Run virtual-machines now", Avalonia.Automation.AutomationProperties.GetName((Control)host.FocusManager!.GetFocusedElement()!));
+            // Tab goes along the row, then out of the list: not through fifteen rows.
+            for (var i = 0; i < 6 && FocusedRow() is not null; i++) { host.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None); ctx.Driver.Pump(); }
+            Assert.Null(FocusedRow());
             host.KeyPressQwerty(PhysicalKey.F, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control); ctx.Driver.Pump();
             Assert.True(Find<TextBox>("SearchBox").IsFocused);
+            Assert.StartsWith("photos. Last backup: 19h ago. Health: Checked 15h ago. Next run: Today", Row("photos").SpokenLabel);
 
+            // A card opened far down comes into view; one opened under another
+            // that closes stays where it was clicked.
+            var scroll = Find<ScrollViewer>("RowsScroller");
+            double Top(string n) => Line(n).TranslatePoint(default, scroll)!.Value.Y;
+            ClickAt(Line("virtual-machines"), 0.45); await ctx.Driver.PumpAsync(150);
+            Assert.True(Top("virtual-machines") >= 0 && Line("virtual-machines").GetVisualParent<Control>()!.Bounds.Height + Top("virtual-machines") <= scroll.Viewport.Height + 1, "the last row's card is in view");
+            ctx.Snapshot(host, "the last row opened", "The last row opened: its card is scrolled into view.");
+            scroll.Offset = default; ctx.Driver.Pump();
+            ClickAt(Line("photos"), 0.45); await ctx.Driver.PumpAsync(100);
+            var was = Top("music-library");
+            ClickAt(Line("music-library"), 0.45); await ctx.Driver.PumpAsync(150);
+            Assert.True(Top("music-library") >= 0 && Top("music-library") <= was + 0.5);
+            host.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None); ctx.Driver.Pump(); // from anywhere on the page
+            Assert.DoesNotContain(list.Rows, r => r.IsOpen);
+            scroll.Offset = default; ctx.Driver.Pump();
             // More.
             var more = Line("photos").GetVisualDescendants().OfType<Button>().Last(b => b.IsEffectivelyVisible);
             ClickAt(more); await ctx.Driver.PumpAsync(300);
@@ -275,10 +319,9 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             // The smallest window.
             host.Width = 920; host.Height = 620; await ctx.Driver.PumpAsync(300);
             Assert.True(Find<BackupList>("BackupsList").IsNarrow);
-            bool Marked(string name) => Line(name).GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("health-mark")).IsEffectivelyVisible;
-            Assert.True(Marked("databases"));
-            Assert.False(Marked("documents"));
-            ctx.Snapshot(host, "smallest width", "The smallest window: health and destination leave the rows, but databases, whose check failed, is marked; the counts and the tools have a line each.");
+            Assert.Equal(("Check failed · 23h ago", "fail"), (Row("databases").LastRun, Row("databases").LastRunTone));
+            Assert.Equal("20h ago", Row("mail-archive").LastRun);
+            ctx.Snapshot(host, "smallest width", "The smallest window: health and destination leave the rows, but databases, backed up well, says that its check failed; the counts and the tools have a line each.");
             host.Width = 1280; host.Height = 820; await ctx.Driver.PumpAsync(200);
 
             ThemeVariant? theme = host.RequestedThemeVariant;

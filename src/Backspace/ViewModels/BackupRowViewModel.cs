@@ -2,13 +2,15 @@ using System;
 using System.ComponentModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Backspace.Localization;
 using Backspace.Models;
 
 namespace Backspace.ViewModels;
 
-/// <summary>The counts above the list of backups (U445); each backup is in
-/// one of them, or only in All while its history is being read.</summary>
-public enum BackupGroup { All, Failed, Attention, Running, NotRunYet, Healthy }
+/// <summary>The counts above the list of backups (U445). Failed, Attention,
+/// NotRunYet and Healthy are what the notice above the cards says of a backup,
+/// also while it runs again (U379); Running and Queued are what it does now.</summary>
+public enum BackupGroup { All, Failed, Attention, Running, Queued, NotRunYet, Healthy }
 
 /// <summary>One row of the list of backups (U445): its card in a few words,
 /// the card itself when the row is open, and its box while selecting.</summary>
@@ -40,43 +42,76 @@ public sealed partial class BackupRowViewModel : ObservableObject, IDisposable
     }
     private void OnDestinationsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => Refresh();
 
-    [ObservableProperty] private string _name = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LastRunState), nameof(LastRunAge))]
+    [NotifyPropertyChangedFor(nameof(RunName), nameof(StopName), nameof(RestoreName), nameof(EditName), nameof(MoreName), nameof(SpokenLabel))]
+    private string _name = "";
+    // What a screen reader says: fifty buttons named "Run now" say nothing.
+    public string RunName => Tr.Format("Code_BackupList_RunOf", Name);
+    public string StopName => Tr.Format("Code_BackupList_StopOf", Name);
+    public string RestoreName => Tr.Format("Code_BackupList_RestoreOf", Name);
+    public string EditName => Tr.Format("Code_BackupList_EditOf", Name);
+    public string MoreName => Tr.Format("Code_BackupList_MoreOf", Name);
+    public string SpokenLabel => Tr.Format("Code_BackupList_RowSpoken", Name, LastRun, Health, NextRun + NextRunPeriod);
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LastRunState), nameof(LastRunAge), nameof(LastRunShortAge), nameof(SpokenLabel))]
     private string _lastRun = "";
     /// <summary>"Failed", and " · 1h ago" where there is room for it.</summary>
     public string LastRunState => Parted(LastRun).First;
     public string LastRunAge => Parted(LastRun).After;
+    /// <summary>" · 1h" where the age has no room for its "ago".</summary>
+    public string LastRunShortAge => Shorter(LastRunAge);
     [ObservableProperty] private string _lastRunTooltip = "";
     /// <summary>The text's colour: the Last backup tile's.</summary>
     [ObservableProperty] private string _lastRunTone = "idle";
     [ObservableProperty] private string _lastRunIcon = "idle";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HealthState), nameof(HealthAge))]
+    [NotifyPropertyChangedFor(nameof(HealthState), nameof(HealthAge), nameof(HealthShortAge), nameof(SpokenLabel))]
     private string _health = "";
     public string HealthState => Parted(Health).First;
     public string HealthAge => Parted(Health).After;
+    public string HealthShortAge => Shorter(HealthAge);
+
+    // "vor {0}", "il y a {0}", "{0} ago".
+    private static string Shorter(string age)
+    {
+        var around = Tr.Get("Code_BackupList_AgoPattern").Split("{0}");
+        var start = " · " + around[0];
+        return age.Length > start.Length + around[1].Length && age.StartsWith(start, StringComparison.Ordinal) && age.EndsWith(around[1], StringComparison.Ordinal)
+            ? " · " + age[start.Length..^around[1].Length] : age;
+    }
 
     private static (string First, string After) Parted(string text)
         => text.IndexOf(" · ", StringComparison.Ordinal) is var at and > 0 ? (text[..at], text[at..]) : (text, "");
     [ObservableProperty] private string _healthTooltip = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HealthNeedsAttention))]
     private string _healthTone = "never";
-    public bool HealthNeedsAttention => HealthTone is "fail" or "stale";
+    /// <summary>Its tone, or a clock for a check waiting its turn and a dash
+    /// where no check is set up.</summary>
+    [ObservableProperty] private string _healthIcon = "never";
     [ObservableProperty] private string _destination = "";
     [ObservableProperty] private DestinationKind _destinationKind;
     /// <summary>"+1" when it backs up to more than the destination named.</summary>
     [ObservableProperty] private string _moreDestinations = "";
     [ObservableProperty] private string _destinationTooltip = "";
-    [ObservableProperty] private string _nextRun = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SpokenLabel))]
+    private string _nextRun = "";
     /// <summary>" · Daily", quieter after the time.</summary>
-    [ObservableProperty] private string _nextRunPeriod = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SpokenLabel))]
+    private string _nextRunPeriod = "";
     [ObservableProperty] private string _nextRunTooltip = "";
     /// <summary>The line along the row's foot while a backup or check runs.</summary>
     [ObservableProperty] private bool _showsProgress;
     [ObservableProperty] private double _progress;
+    /// <summary>Failed, needing attention, not run yet or healthy; All while
+    /// that isn't known.</summary>
     [ObservableProperty] private BackupGroup _group;
+    /// <summary>Running or Queued; All for neither.</summary>
+    internal BackupGroup Doing { get; private set; }
+
+    /// <summary>Whether a count above the list counts it.</summary>
+    internal bool IsIn(BackupGroup group) => group == BackupGroup.All || Group == group || Doing == group;
 
     internal DateTime? NextRunAt { get; private set; }
 
@@ -84,15 +119,18 @@ public sealed partial class BackupRowViewModel : ObservableObject, IDisposable
     /// the row or its count.</summary>
     internal void Refresh()
     {
-        var before = (Name, Group, LastRun, LastRunTone, Health, HealthTone, Destination, MoreDestinations, NextRunAt);
+        var before = (Name, (Group, Doing), LastRun, LastRunTone, Health, HealthTone, Destination, MoreDestinations, NextRunAt);
         Name = Card.Name;
-        LastRun = Card.RowLastRun;
-        LastRunTooltip = Card.RowLastRunTooltip;
-        LastRunTone = Card.StatusClass;
-        LastRunIcon = Card.RunIconClass;
+        // A good backup whose check failed doesn't look fine because the
+        // window is small.
+        if (List.IsNarrow && Card.StatusClass == "ok" && Card.RowCheckAlert is { } alert)
+            (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (alert.Text, Card.RowHealthTooltip, alert.Failed ? "fail" : "warn", alert.Failed ? "fail" : "warn");
+        else
+            (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (Card.RowLastRun, Card.RowLastRunTooltip, Card.StatusClass, Card.ShowsRunInLastBackup && Card.IsQueued ? "queued" : Card.RunIconClass);
         Health = Card.RowHealth;
         HealthTooltip = Card.RowHealthTooltip;
         HealthTone = Card.ShowsHealthActivity ? "running" : Card.VerifyClass;
+        HealthIcon = Card.ShowsHealthActivity && Card.IsQueued ? "queued" : Card.RowHasNoChecks ? "none" : HealthTone;
         var first = Card.Destinations.FirstOrDefault();
         Destination = first?.Name ?? "";
         DestinationKind = first?.Kind ?? DestinationKind.LocalFolder;
@@ -106,7 +144,8 @@ public sealed partial class BackupRowViewModel : ObservableObject, IDisposable
         ShowsProgress = Card.IsBackingUp && !Card.IsQueued || Card.ShowsCheckProgress && Card.CheckProgressKnown;
         Progress = Card.ShowsCheckProgress ? Card.CheckPercent : Card.OverallPercent;
         Group = Card.RowGroup;
-        if (before != (Name, Group, LastRun, LastRunTone, Health, HealthTone, Destination, MoreDestinations, NextRunAt)) List.OnRowChanged();
+        Doing = Card.IsRunning && Card.IsQueued ? BackupGroup.Queued : Card.IsRunning || Card.ShowsTestRestore ? BackupGroup.Running : BackupGroup.All;
+        if (before != (Name, (Group, Doing), LastRun, LastRunTone, Health, HealthTone, Destination, MoreDestinations, NextRunAt)) List.OnRowChanged();
     }
 
     /// <summary>The row shows its backup's card beneath it; one at a time.</summary>

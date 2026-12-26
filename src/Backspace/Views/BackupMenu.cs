@@ -23,10 +23,17 @@ internal static class BackupMenu
 
     /// <summary>A row's More: everything its card offers, as the row has no
     /// room for it.</summary>
-    internal static MenuFlyout ForRow(BackupsViewModel backups, BackupRowViewModel row)
+    /// <param name="withButtons">On a right click: what the row's buttons do too.</param>
+    internal static MenuFlyout ForRow(BackupsViewModel backups, BackupRowViewModel row, bool withButtons = false)
     {
         var card = row.Card;
         var menu = new MenuFlyout();
+        if (withButtons)
+        {
+            menu.Items.Add(card.ShowsStop ? Item(Tr.Get("BackupCard_Stop"), backups.CancelRunCommand, card)
+                : Item(Tr.Get("BackupCard_RunNow"), backups.RunNowCommand, card, card, nameof(BackupCardViewModel.CanRunNow), nameof(BackupCardViewModel.RunNowTooltip)));
+            menu.Items.Add(Item(Tr.Get("BackupCard_RestoreFiles"), backups.RestoreFilesCommand, card, card, nameof(BackupCardViewModel.CanUseSnapshots), nameof(BackupCardViewModel.RestoreFilesTooltip)));
+        }
         if (card.CanRunAnyway) menu.Items.Add(Item(Tr.Get("BackupCard_RunNowAnyway"), backups.RunNowAnywayCommand, card));
         menu.Items.Add(Edit(backups, card));
         menu.Items.Add(Item(Tr.Get("BackupCard_Activity"), backups.ShowActivityHistoryCommand, card));
@@ -38,15 +45,15 @@ internal static class BackupMenu
             menu.Items.Add(mount);
         }
         menu.Items.Add(Item(card.TestRestoreActionLabel, backups.TestRestoreCommand, card, card, nameof(BackupCardViewModel.TestRestoreEnabled), nameof(BackupCardViewModel.TestRestoreTooltip)));
-        AddOrderAndRemoval(menu, backups, card, ordered: row.List.SortedBy is null);
+        AddOrderAndRemoval(menu, backups, card, ordered: row.List.InOwnOrder);
         return menu;
     }
 
     private static MenuItem Edit(BackupsViewModel backups, BackupCardViewModel card)
         => Item(Tr.Get("Code_BackupCard_EditBackupSettings"), backups.EditCommand, card, card, tooltip: nameof(BackupCardViewModel.EditTooltip));
 
-    /// <param name="ordered">False while the list is sorted by a column: a
-    /// move would not show there.</param>
+    /// <param name="ordered">False while the list is sorted by a column or
+    /// filtered: a move would not show there.</param>
     private static void AddOrderAndRemoval(MenuFlyout menu, BackupsViewModel backups, BackupCardViewModel card, bool ordered = true)
     {
         // The order of Backups, which backups waiting for the same

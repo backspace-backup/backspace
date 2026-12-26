@@ -112,21 +112,21 @@ public sealed class S160_FiftyBackupsAsAList : ScenarioBase
                     list.Search = "";
                     foreach (var name in new[] { "notes", "client-20", "client-21" }) list.Rows.Single(r => r.Name == name).IsSelected = true;
                     // The question itself, as it is asked.
-                    var window = new RunConditionsWindow("client-20, client-21", false, new([ManualRunConditions.Condition.Battery], false, []) { Backups = 2 });
+                    var window = new RunConditionsWindow("client-20, client-21", false, new([ManualRunConditions.Condition.Battery], false, []) { Backups = 2, Others = 1 });
                     ctx.Driver.Show(window); ctx.Driver.Pump();
                     ctx.Snapshot(window, "one question for both", "Two of the backups started may not run on battery: one question for both.");
                     window.Close(); ctx.Driver.Pump();
                     var asked = new List<string>();
-                    ManualRunConditions.AskOverride = (names, _, a) => { asked.Add($"{names}: {a.Backups}, {string.Join('/', a.Unmet)}"); return Task.FromResult<ManualRunConditions.Decision?>(null); };
+                    ManualRunConditions.AskOverride = (names, _, a) => { asked.Add($"{names}: {a.Backups}+{a.Others}, {string.Join('/', a.Unmet)}"); return Task.FromResult<ManualRunConditions.Decision?>(null); };
                     var before = engine.Calls.Count;
                     list.RunSelectedCommand.Execute(null); await ctx.Driver.PumpAsync(300);
-                    Assert.Equal(["client-20, client-21: 2, Battery"], asked);
+                    Assert.Equal(["client-20, client-21: 2+1, Battery"], asked);
                     Assert.DoesNotContain(engine.Calls.Skip(before), c => c.Contains("(notes,")); // not now: none of them
+
+                    Assert.Equal((true, "3 selected"), (list.IsSelecting, list.SelectedLabel)); // still chosen after "Not now"
 
                     // "Run when ready": the one battery doesn't hold runs, the others wait on their rows.
                     ManualRunConditions.AskOverride = (names, _, a) => { asked.Add(names); return Task.FromResult<ManualRunConditions.Decision?>(ManualRunConditions.Decision.None); };
-                    list.SelectCommand.Execute(null);
-                    foreach (var name in new[] { "notes", "client-20", "client-21" }) list.Rows.Single(r => r.Name == name).IsSelected = true;
                     list.RunSelectedCommand.Execute(null);
                     BackupRowViewModel Row(string name) => list.Rows.Single(r => r.Name == name);
                     await Until(() => Row("client-20").LastRun == "Queued" && Row("client-21").LastRun == "Queued", "both wait");

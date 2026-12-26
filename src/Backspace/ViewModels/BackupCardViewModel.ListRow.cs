@@ -72,26 +72,45 @@ public sealed partial class BackupCardViewModel
         }
     }
 
+    internal bool RowHasNoChecks => !ShowsHealthActivity && VerifyClass != "loading" && _checkState is { Standing: CheckStanding.None };
+
+    /// <summary>"Check failed · 23h ago": what a row without a health column
+    /// says instead of a good last backup. Null when there is nothing to say.</summary>
+    internal (string Text, bool Failed)? RowCheckAlert => ShowsHealthActivity || _checkState is not { } state ? null : (VerifyClass, state.Standing, state.StandingUtc) switch
+    {
+        ("fail", CheckStanding.Failed, { } at) => (Tr.Format("Code_BackupList_CheckFailed", Ago(at)), true),
+        ("stale", CheckStanding.Incomplete, { } at) => (Tr.Format("Code_BackupList_CheckIncomplete", Ago(at)), false),
+        ("stale", CheckStanding.Overdue, _) => (Tr.Get("Code_BackupList_CheckOverdue"), false),
+        ("fail", _, _) => (VerifyLabel, true),
+        ("stale", _, _) => (VerifyLabel, false),
+        _ => null,
+    };
+
     internal string RowHealthTooltip => ShowsHealthActivity ? CheckTooltip : VerifyLabel + (VerifyDetails.Length > 0 && VerifyDetails != VerifyLabel ? "\n\n" + VerifyDetails : "");
 
     /// <summary>When it runs next and how often: "Tonight 20:00" and "Daily".</summary>
     internal (string When, string Period, DateTime? At) RowNextRun
-        => ComputerClaim.RestoreOnly ? (Tr.Get("Code_BackupList_RestoresOnly"), "", null)
-            : !Snapshot.Enabled ? (Tr.Get("Code_BackupList_ManualOnly"), "", null)
-            : Snapshot.Schedule.NextRunParts(DateTime.Now);
+    {
+        get
+        {
+            if (ComputerClaim.RestoreOnly) return (Tr.Get("Code_BackupList_RestoresOnly"), "", null);
+            if (!Snapshot.Enabled) return (Tr.Get("Code_BackupList_ManualOnly"), "", null);
+            var next = Snapshot.Schedule.NextRunParts(DateTime.Now);
+            return (Capital(next.When), next.Period, next.At);
+        }
+    }
 
     /// <summary>When its last run ended, for sorting; now while it runs.</summary>
     internal DateTime RowLastRunAt => ShowsRunInLastBackup ? DateTime.MaxValue : _stoppedByYouAt ?? _lastRun?.When ?? DateTime.MinValue;
     /// <summary>When its checks last passed or failed, for sorting.</summary>
     internal DateTime RowHealthAt => _checkState?.StandingUtc ?? DateTime.MinValue;
 
-    /// <summary>Which count of the list it is in: one only, what its row says first.</summary>
+    /// <summary>How the notice above the cards would judge it (U258), alone:
+    /// a run going on leaves its last result standing until it ends (U379).</summary>
     internal BackupGroup RowGroup
     {
         get
         {
-            if (IsRunning || ShowsTestRestore) return BackupGroup.Running;
-            // As the notice above the cards judges it (U258), this backup alone.
             var health = BackupHealthSummary.Compute([Snapshot], _ => Health, UtcNow());
             return health.Affected.FirstOrDefault()?.Tone switch
             {

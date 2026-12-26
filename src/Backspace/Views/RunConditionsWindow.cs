@@ -36,6 +36,10 @@ internal sealed class RunConditionsWindow : Window
             TextWrapping = TextWrapping.Wrap,
         };
         heading.Classes.Add("card-title");
+        var several = assessment.Backups > 1;
+        // Which ones, on a line of their own (U445).
+        var which = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = several, Margin = new Thickness(0, -8, 0, 0) };
+        which.Classes.Add("body");
 
         CheckBox? battery = null, metered = null;
         var rows = new StackPanel { Spacing = 14 };
@@ -85,13 +89,17 @@ internal sealed class RunConditionsWindow : Window
             var decision = Current();
             var blocking = ManualRunConditions.Blocking(assessment, decision);
             go.Content = blocking.Count == 0 ? Tr.Get("Code_RunConditions_RunNow") : Tr.Get("Code_RunConditions_RunWhenReady");
-            note.Text = (blocking.Count == 0
-                    ? Tr.Get("Code_RunConditions_ItStartsNow")
-                    : Tr.Format("Code_RunConditions_ItWaitsOnItsCard", Tr.List(blocking.Select(ManualRunConditions.Awaited).ToArray())))
-                + (decision.WaiveBattery || decision.WaiveMetered
-                    ? Tr.Get("Code_RunConditions_WhatYouIgnoreStaysIgnored")
-                    : "")
-                + Tr.Get("Code_RunConditions_AConditionThatStopsHolding");
+            var waived = decision.WaiveBattery || decision.WaiveMetered;
+            var awaited = Tr.List(blocking.Select(ManualRunConditions.Awaited).ToArray());
+            note.Text = several
+                ? (blocking.Count == 0 ? Tr.Get("Code_RunConditions_TheyStartNow")
+                        : Tr.Format("Code_RunConditions_TheyWait", awaited))
+                    + (waived ? Tr.Get("Code_RunConditions_WhatYouIgnoreForThem") : "")
+                    + Tr.Get("Code_RunConditions_PausedMeanwhile")
+                    + (blocking.Count > 0 && assessment.Others > 0 ? Tr.Plural("Code_RunConditions_TheOthersStart", assessment.Others) : "")
+                : (blocking.Count == 0 ? Tr.Get("Code_RunConditions_ItStartsNow") : Tr.Format("Code_RunConditions_ItWaitsOnItsCard", awaited))
+                    + (waived ? Tr.Get("Code_RunConditions_WhatYouIgnoreStaysIgnored") : "")
+                    + Tr.Get("Code_RunConditions_AConditionThatStopsHolding");
         }
         ManualRunConditions.Decision Current() => new(battery?.IsChecked == true, metered?.IsChecked == true);
         if (battery is not null) battery.IsCheckedChanged += (_, _) => Refresh();
@@ -109,7 +117,7 @@ internal sealed class RunConditionsWindow : Window
         {
             Margin = new Thickness(32, 28, 32, 24),
             Spacing = 16,
-            Children = { heading, box2, note, buttons },
+            Children = { heading, which, box2, note, buttons },
         };
     }
 

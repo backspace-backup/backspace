@@ -10078,7 +10078,7 @@
     <value>Gestoppt · {0}</value>
   </data>
   <data name="Code_BackupList_Failed" xml:space="preserve">
-    <value>Fehlgeschlagen · {0}</value>
+    <value>Fehler · {0}</value>
   </data>
   <data name="Code_BackupList_Skipped" xml:space="preserve">
     <value>Übersprungen · {0}</value>
@@ -10129,7 +10129,7 @@
     <value>Fehlgeschlagen</value>
   </data>
   <data name="Code_BackupList_CountAttention" xml:space="preserve">
-    <value>Zu prüfen</value>
+    <value>Zu beachten</value>
   </data>
   <data name="Code_BackupList_CountRunning" xml:space="preserve">
     <value>Läuft</value>
@@ -10138,7 +10138,7 @@
     <value>Noch nie gelaufen</value>
   </data>
   <data name="Code_BackupList_CountHealthy" xml:space="preserve">
-    <value>In Ordnung</value>
+    <value>Ohne Probleme</value>
   </data>
   <data name="Code_BackupList_Backup" xml:space="preserve">
     <value>Backup</value>
@@ -10159,7 +10159,7 @@
     <value>{0}, absteigend sortiert</value>
   </data>
   <data name="Code_BackupList_MoveWhenNotSorted" xml:space="preserve">
-    <value>Die Liste ist nach einer Spalte sortiert. Klicken Sie auf diese Spalte, bis ihr Pfeil verschwindet, um Ihre eigene Reihenfolge zu sehen und zu ändern.</value>
+    <value>Backups lassen sich verschieben, wenn alle in Ihrer eigenen Reihenfolge angezeigt werden: ohne Filter und ohne Pfeil an einer Spalte.</value>
   </data>
   <data name="Code_RunConditions_BackupsAreSetToWait_one" xml:space="preserve">
     <value>{0} dieser Backups soll gerade warten</value>
@@ -10194,9 +10194,6 @@
   <data name="BackupList_SelectAllShown" xml:space="preserve">
     <value>Alle angezeigten auswählen</value>
   </data>
-  <data name="BackupList_EditSettings" xml:space="preserve">
-    <value>Backup-Einstellungen bearbeiten</value>
-  </data>
   <data name="BackupList_NoBackupMatches" xml:space="preserve">
     <value>Kein Backup passt dazu.</value>
   </data>
@@ -10223,5 +10220,71 @@
   </data>
   <data name="Code_BackupList_Weekly" xml:space="preserve">
     <value>Wöchentlich</value>
+  </data>
+  <data name="Code_BackupList_AgoPattern" xml:space="preserve">
+    <value>vor {0}</value>
+  </data>
+  <data name="Code_BackupList_CheckFailed" xml:space="preserve">
+    <value>Prüfung fehlgeschlagen · {0}</value>
+  </data>
+  <data name="Code_BackupList_CheckIncomplete" xml:space="preserve">
+    <value>Prüfung unvollständig · {0}</value>
+  </data>
+  <data name="Code_BackupList_SelectedBusy" xml:space="preserve">
+    <value>{0} läuft bereits</value>
+  </data>
+  <data name="Code_BackupList_SelectedHidden" xml:space="preserve">
+    <value>{0} nicht angezeigt</value>
+  </data>
+  <data name="Code_BackupList_RunOf" xml:space="preserve">
+    <value>{0} jetzt starten</value>
+  </data>
+  <data name="Code_BackupList_StopOf" xml:space="preserve">
+    <value>{0} stoppen</value>
+  </data>
+  <data name="Code_BackupList_RestoreOf" xml:space="preserve">
+    <value>Dateien aus {0} wiederherstellen</value>
+  </data>
+  <data name="Code_BackupList_EditOf" xml:space="preserve">
+    <value>{0} bearbeiten</value>
+  </data>
+  <data name="Code_BackupList_MoreOf" xml:space="preserve">
+    <value>Mehr zu {0}</value>
+  </data>
+  <data name="Code_BackupList_RowSpoken" xml:space="preserve">
+    <value>{0}. Letztes Backup: {1}. Zustand: {2}. Nächster Start: {3}.</value>
+  </data>
+  <data name="Code_BackupList_SortNames" xml:space="preserve">
+    <value>Sortieren: A bis Z</value>
+  </data>
+  <data name="Code_BackupList_SortNewest" xml:space="preserve">
+    <value>Sortieren: neueste zuerst</value>
+  </data>
+  <data name="Code_BackupList_SortWorst" xml:space="preserve">
+    <value>Sortieren: Probleme zuerst</value>
+  </data>
+  <data name="Code_BackupList_SortSoonest" xml:space="preserve">
+    <value>Sortieren: nächste zuerst</value>
+  </data>
+  <data name="BackupList_ClearSearch" xml:space="preserve">
+    <value>Suche leeren</value>
+  </data>
+  <data name="Code_RunConditions_TheyStartNow" xml:space="preserve">
+    <value>Sie starten jetzt.</value>
+  </data>
+  <data name="Code_RunConditions_TheyWait" xml:space="preserve">
+    <value>Sie warten auf {0} und starten dann von selbst; Stoppen bricht eines ab.</value>
+  </data>
+  <data name="Code_RunConditions_TheOthersStart_one" xml:space="preserve">
+    <value> Das andere startet jetzt.</value>
+  </data>
+  <data name="Code_RunConditions_TheOthersStart_other" xml:space="preserve">
+    <value> Die anderen {0} starten jetzt.</value>
+  </data>
+  <data name="Code_RunConditions_WhatYouIgnoreForThem" xml:space="preserve">
+    <value> Was Sie ignorieren, bleibt bis zum Ende dieser Läufe ignoriert.</value>
+  </data>
+  <data name="Code_RunConditions_PausedMeanwhile" xml:space="preserve">
+    <value> Ändert sich das während eines Laufs, pausiert Backspace ihn und sagt Bescheid, damit Sie trotzdem fortfahren können.</value>
   </data>
 </root>

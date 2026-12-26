@@ -27,11 +27,17 @@ public partial class BackupList : UserControl
         SizeChanged += (_, e) =>
         {
             IsNarrow = e.NewSize.Width < NarrowBelow;
-            Stack();
+            if (_list is not null) _list.IsNarrow = IsNarrow;
+            Stack(resized: true);
         };
+        AddHandler(GotFocusEvent, (_, e) => { if (LineAround(e.Source as Visual) is { } line) MakeTabStop(line); });
         // The counts come and go, and their words are longer in some languages.
         CountsList.LayoutUpdated += (_, _) => Stack();
-        DataContextChanged += (_, _) => Follow((DataContext as BackupsViewModel)?.List);
+        // Only while on the page: the list outlives this view, which is made
+        // again each time Backups is opened.
+        DataContextChanged += (_, _) => { if (_attached) Follow((DataContext as BackupsViewModel)?.List); };
+        AttachedToVisualTree += (_, _) => { _attached = true; Follow((DataContext as BackupsViewModel)?.List); };
+        DetachedFromVisualTree += (_, _) => { _attached = false; Follow(null); };
     }
 
     // ---- rows ----
@@ -40,6 +46,7 @@ public partial class BackupList : UserControl
     // of them made them all again (U445). So each is made once and kept while
     // the list shows: out of sight when filtered out, moved when sorted.
     private BackupListViewModel? _list;
+    private bool _attached;
     private readonly Dictionary<BackupRowViewModel, Control> _made = new();
     private bool _syncQueued;
     /// <summary>Rows made before the first are shown: more than fit a usual
@@ -49,9 +56,20 @@ public partial class BackupList : UserControl
     private void Follow(BackupListViewModel? list)
     {
         if (ReferenceEquals(list, _list)) return;
-        if (_list is not null) _list.Rows.CollectionChanged -= OnRowsChanged;
+        if (_list is not null)
+        {
+            _list.Rows.CollectionChanged -= OnRowsChanged;
+            _list.RowOpening -= OnRowOpening;
+            _list.PropertyChanged -= OnListChanged;
+        }
         _list = list;
-        if (_list is not null) _list.Rows.CollectionChanged += OnRowsChanged;
+        if (_list is not null)
+        {
+            _list.Rows.CollectionChanged += OnRowsChanged;
+            _list.RowOpening += OnRowOpening;
+            _list.PropertyChanged += OnListChanged;
+            _list.IsNarrow = IsNarrow;
+        }
         SyncRows();
     }
 
@@ -87,25 +105,121 @@ public partial class BackupList : UserControl
                 control = ((DataTemplate)Resources["Row"]!).Build(row)!;
                 control.DataContext = row;
                 _made[row] = control;
+                if (LineIn(control) is { } made) KeyboardNavigation.SetTabNavigation(made, KeyboardNavigationMode.None);
                 RowsList.Children.Insert(place, control);
             }
             else if (RowsList.Children.IndexOf(control) is var at && at != place) RowsList.Children.Move(at, place);
             place++;
         }
+        // The Tab key stops at one row; the arrows go to the others.
+        if (_tabStop is null || !_tabStop.IsEffectivelyVisible || !RowsList.IsVisualAncestorOf(_tabStop))
+            foreach (var row in rows)
+                if (_made.TryGetValue(row, out var control) && LineIn(control) is { } line) { MakeTabStop(line); break; }
+    }
+
+    // ---- opening a row ----
+
+    /// <summary>The row stays under the pointer when the card open above it
+    /// closes, then its own card comes into view.</summary>
+    private void OnRowOpening(BackupRowViewModel row)
+    {
+        if (!_made.TryGetValue(row, out var control)) return;
+        var before = control.TranslatePoint(default, RowsScroller)?.Y;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!row.IsOpen) return;
+            RowsList.UpdateLayout();
+            if (before is { } y && control.TranslatePoint(default, RowsScroller) is { } now)
+                RowsScroller.Offset = RowsScroller.Offset.WithY(Math.Max(0, RowsScroller.Offset.Y + now.Y - y));
+            RowsScroller.UpdateLayout();
+            // Its end, but never at the cost of the row itself.
+            if (control.TranslatePoint(default, RowsScroller) is not { } top) return;
+            var below = top.Y + control.Bounds.Height - RowsScroller.Viewport.Height;
+            var move = top.Y < 0 ? top.Y : below > 0 ? Math.Min(below, top.Y) : 0;
+            if (move != 0) RowsScroller.Offset = RowsScroller.Offset.WithY(Math.Max(0, RowsScroller.Offset.Y + move));
+        }, DispatcherPriority.Send);
+    }
+
+    // ---- the keyboard ----
+
+    private Border? _tabStop;
+
+    private void MakeTabStop(Border line)
+    {
+        if (ReferenceEquals(_tabStop, line)) return;
+        if (_tabStop is not null) KeyboardNavigation.SetTabNavigation(_tabStop, KeyboardNavigationMode.None);
+        _tabStop = line;
+        KeyboardNavigation.SetTabNavigation(line, KeyboardNavigationMode.Continue);
+    }
+
+    private static Border? LineIn(Control row) => row.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("list-row"));
+    private static Border? LineAround(Visual? within) => within?.GetSelfAndVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("list-row"));
+
+    /// <summary>The focus follows the buttons that come and go with selecting.</summary>
+    private void OnListChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(BackupListViewModel.IsSelecting) || !IsVisible) return;
+        var within = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual focused && this.IsVisualAncestorOf(focused);
+        if (!within) return;
+        var selecting = _list?.IsSelecting == true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (selecting && _tabStop is { } line) Stops(line).FirstOrDefault()?.Focus();
+            else if (!selecting) SelectButton.Focus();
+        }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Escape, anywhere on the page: ends selecting, or closes the open row.</summary>
+    internal bool OnEscape()
+    {
+        if (_list is not { } list) return false;
+        if (list.IsSelecting) { list.StopSelectingCommand.Execute(null); return true; }
+        if (list.Rows.FirstOrDefault(r => r.IsOpen) is not { } open) return false;
+        open.IsOpen = false;
+        return true;
+    }
+
+    private void OnSelectAll(object? sender, RoutedEventArgs e)
+    {
+        if (_list is not { } list) return;
+        list.SelectAllShownCommand.Execute(null);
+        // The click changed the box itself, whatever is selected now.
+        SelectAllBox.SetCurrentValue(Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty, list.AreAllSelected);
+    }
+
+    private void OnClearSearch(object? sender, RoutedEventArgs e)
+    {
+        if (_list is not null) _list.Search = "";
+        SearchBox.Focus();
     }
 
     private Border? LineOf(int index) => _list is { } list && index >= 0 && index < list.Rows.Count && _made.TryGetValue(list.Rows[index], out var row)
         ? row.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("list-row")) : null;
 
+    private const double SearchAtLeast = 100, SearchAtMost = 180;
+    private bool _stacked;
+
     /// <summary>Search, destination and Select go under the counts when the two
-    /// don't fit side by side, rather than leaving one count on a line alone.</summary>
-    private void Stack()
+    /// don't fit side by side, rather than leaving one count on a line alone.
+    /// The search gives way first, and room is kept for the count a run adds:
+    /// starting one doesn't move the table.</summary>
+    /// <param name="resized">Only then do they come back beside the counts.</param>
+    private void Stack(bool resized = false)
     {
-        if (CountsList.ItemsPanelRoot is not { } counts || Bounds.Width <= 0) return;
-        const double search = 150, gaps = 18;
-        var wanted = counts.Children.Sum(c => c.DesiredSize.Width) + search + DestinationFilter.DesiredSize.Width + SelectButton.DesiredSize.Width + gaps;
-        Classes.Set("stacked", wanted > Bounds.Width);
+        if (CountsList.ItemsPanelRoot is not { } counts || Bounds.Width <= 0 || _list is not { } list) return;
+        var chips = counts.Children.Sum(c => c.DesiredSize.Width);
+        if (chips <= 0) return;
+        var coming = list.Counts.Any(c => c is { Group: BackupGroup.Running or BackupGroup.Queued, IsShown: true }) ? 0 : 92;
+        var others = DestinationFilter.DesiredSize.Width + SelectButton.DesiredSize.Width + 12;
+        var room = Bounds.Width - chips - others;
+        if (room - coming < SearchAtLeast) { if (room < SearchAtLeast || resized || !_placed) _stacked = true; }
+        else if (resized || !_placed) _stacked = false;
+        _placed = true;
+        Classes.Set("stacked", _stacked);
+        var search = _stacked ? double.NaN : Math.Floor(Math.Clamp(room, SearchAtLeast, SearchAtMost));
+        if (!search.Equals(SearchBox.Width)) SearchBox.Width = search;
     }
+    private bool _placed;
 
     internal ScrollViewer Scroller => RowsScroller;
 
@@ -124,6 +238,8 @@ public partial class BackupList : UserControl
     {
         if (sender is not Button { DataContext: BackupRowViewModel row } button || DataContext is not BackupsViewModel backups) return;
         var menu = BackupMenu.ForRow(backups, row);
+        menu.Placement = PlacementMode.BottomEdgeAlignedRight;
+        Mark(menu, LineAround(button));
         button.Flyout = menu;
         menu.ShowAt(button);
     }
@@ -132,8 +248,18 @@ public partial class BackupList : UserControl
     private void OnRowContextRequested(object? sender, ContextRequestedEventArgs e)
     {
         if (sender is not Control { DataContext: BackupRowViewModel row } line || DataContext is not BackupsViewModel backups || row.List.IsSelecting) return;
-        BackupMenu.ForRow(backups, row).ShowAt(line, showAtPointer: true);
+        var menu = BackupMenu.ForRow(backups, row, withButtons: true);
+        Mark(menu, line as Border);
+        menu.ShowAt(line, showAtPointer: true);
         e.Handled = true;
+    }
+
+    /// <summary>The row stays tinted while its menu is open: which backup it
+    /// is about.</summary>
+    private static void Mark(MenuFlyout menu, Border? line)
+    {
+        line?.Classes.Add("menu");
+        menu.Closed += (_, _) => line?.Classes.Remove("menu");
     }
 
     private void OnSearchKeyDown(object? sender, KeyEventArgs e)
@@ -145,28 +271,31 @@ public partial class BackupList : UserControl
 
     internal void FocusSearch()
     {
-        if (DataContext is BackupsViewModel { List.IsSelecting: true } backups) backups.List.StopSelectingCommand.Execute(null);
         SearchBox.Focus();
         SearchBox.SelectAll();
     }
 
-    /// <summary>Up and Down go to the row above or below, on the same button;
-    /// Escape closes the open row or ends the selection.</summary>
+    /// <summary>Up and Down go to the row above or below, on the same button,
+    /// Home and End to the first and last row, Left and Right along the row.</summary>
     private void OnRowsKeyDown(object? sender, KeyEventArgs e)
     {
         if (DataContext is not BackupsViewModel { List: var list } || e.KeyModifiers != KeyModifiers.None) return;
-        if (e.Key == Key.Escape && (list.IsSelecting || list.Rows.Any(r => r.IsOpen)))
+        if (e.Key is not (Key.Up or Key.Down or Key.Home or Key.End or Key.Left or Key.Right) || e.Source is not Button { DataContext: BackupRowViewModel row } from) return;
+        var line = LineAround(from);
+        if (line is null) return; // a button of the open card
+        var here = Stops(line).ToList();
+        var place = here.IndexOf(from);
+        if (e.Key is Key.Left or Key.Right)
         {
-            if (list.IsSelecting) list.StopSelectingCommand.Execute(null);
-            else foreach (var open in list.Rows) open.IsOpen = false;
+            // Past those that are off now.
+            var step = e.Key == Key.Right ? 1 : -1;
+            for (var i = place + step; i >= 0 && i < here.Count; i += step)
+                if (here[i].Focus(NavigationMethod.Directional)) break;
             e.Handled = true;
             return;
         }
-        if (e.Key is not (Key.Up or Key.Down) || e.Source is not Button { DataContext: BackupRowViewModel row } from) return;
-        var line = from.GetSelfAndVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("list-row"));
-        var next = list.Rows.IndexOf(row) + (e.Key == Key.Down ? 1 : -1);
-        if (line is null || next < 0 || next >= list.Rows.Count) return;
-        var place = Stops(line).ToList().IndexOf(from);
+        var next = e.Key switch { Key.Home => 0, Key.End => list.Rows.Count - 1, Key.Down => list.Rows.IndexOf(row) + 1, _ => list.Rows.IndexOf(row) - 1 };
+        if (next < 0 || next >= list.Rows.Count) return;
         if (LineOf(next) is { } target && Stops(target).ToList() is { Count: > 0 } stops)
         {
             stops[Math.Clamp(place, 0, stops.Count - 1)].Focus(NavigationMethod.Directional);

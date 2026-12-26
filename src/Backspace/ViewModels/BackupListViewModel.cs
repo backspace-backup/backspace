@@ -25,14 +25,15 @@ public enum BackupColumn { Name, LastRun, Health, Destination, NextRun }
 public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
 {
     private readonly IReadOnlyList<BackupCardViewModel> _cards;
-    private readonly Func<IReadOnlyList<BackupCardViewModel>, Task> _run;
+    /// <summary>False when none was started.</summary>
+    private readonly Func<IReadOnlyList<BackupCardViewModel>, Task<bool>> _run;
     /// <summary>Every backup's row, by backup; <see cref="Rows"/> has those shown.</summary>
     private readonly Dictionary<string, BackupRowViewModel> _all = new(StringComparer.Ordinal);
     private bool _active;
     private bool _updating;
     private bool _queued;
 
-    internal BackupListViewModel(IReadOnlyList<BackupCardViewModel> cards, Func<IReadOnlyList<BackupCardViewModel>, Task> run)
+    internal BackupListViewModel(IReadOnlyList<BackupCardViewModel> cards, Func<IReadOnlyList<BackupCardViewModel>, Task<bool>> run)
     {
         _cards = cards;
         _run = run;
@@ -77,11 +78,19 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     // ---- filters ----
 
     private BackupGroup _group = BackupGroup.All;
+    /// <summary>What the chosen count showed since it was chosen: running a
+    /// failed backup, or its end, doesn't take its row away under the pointer.</summary>
+    private readonly HashSet<BackupRowViewModel> _kept = new();
     internal BackupGroup Group
     {
         get => _group;
-        set { _group = value; Update(); }
+        set { _group = value; _kept.Clear(); Update(); }
     }
+
+    /// <summary>Whether something hides some of the backups.</summary>
+    private bool IsFiltered => _group != BackupGroup.All || Search.Trim().Length > 0 || Destination is { Id.Length: > 0 };
+    /// <summary>All backups, in their own order: a move up or down shows.</summary>
+    internal bool InOwnOrder => SortedBy is null && !IsFiltered;
 
     [ObservableProperty] private string _search = "";
     partial void OnSearchChanged(string value) => Update();
@@ -106,6 +115,7 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     private void ShowAll()
     {
         _group = BackupGroup.All;
+        _kept.Clear();
         _updating = true;
         try { Search = ""; Destination = Destinations.FirstOrDefault(); }
         finally { _updating = false; }
@@ -125,6 +135,26 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
         (SortedBy, Descending) = SortedBy != column ? (column, false) : !Descending ? (column, true) : ((BackupColumn?)null, false);
         foreach (var header in Columns) header.Show(SortedBy == header.Column ? Descending ? "↓" : "↑" : "");
         Update();
+    }
+
+    private bool _isNarrow;
+    /// <summary>In a small window, health and destination have no column: the
+    /// last backup's says a check needs a look, and neither can be sorted by.</summary>
+    internal bool IsNarrow
+    {
+        get => _isNarrow;
+        set
+        {
+            if (_isNarrow == value) return;
+            _isNarrow = value;
+            if (value && SortedBy is BackupColumn.Health or BackupColumn.Destination)
+            {
+                (SortedBy, Descending) = (null, false);
+                foreach (var header in Columns) header.Show("");
+            }
+            foreach (var row in _all.Values) row.Refresh();
+            Update();
+        }
     }
 
     private IEnumerable<BackupRowViewModel> Sorted(IEnumerable<BackupRowViewModel> rows)
@@ -166,16 +196,17 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
             foreach (var gone in _all.Where(r => !present.Contains(r.Key) || !_cards.Contains(r.Value.Card)).ToList()) { gone.Value.Dispose(); _all.Remove(gone.Key); }
             var every = _cards.Select(c => _all.TryGetValue(c.Id, out var row) ? row : _all[c.Id] = new BackupRowViewModel(c, this)).ToList();
 
-            foreach (var count in Counts)
-                count.Show(count.Group == BackupGroup.All ? every.Count : every.Count(r => r.Group == count.Group), count.Group == _group);
             UpdateDestinations(every);
 
             var words = Search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var shown = Sorted(every.Where(r => (_group == BackupGroup.All || r.Group == _group)
-                && (Destination is not { Id.Length: > 0 } d || r.Card.Destinations.Any(x => x.Id == d.Id)) && r.Matches(words))).ToList();
+            var found = every.Where(r => (Destination is not { Id.Length: > 0 } d || r.Card.Destinations.Any(x => x.Id == d.Id)) && r.Matches(words)).ToList();
+            // The counts are of what the search and the destination leave.
+            foreach (var count in Counts) count.Show(found.Count(r => r.IsIn(count.Group)), count.Group == _group);
+            _kept.RemoveWhere(r => !_all.ContainsValue(r));
+            _kept.UnionWith(every.Where(r => r.IsIn(_group)));
+            var shown = Sorted(found.Where(_kept.Contains)).ToList();
             Show(shown);
-            // What is out of sight is neither open nor selected.
-            foreach (var hidden in every.Except(shown)) { hidden.IsOpen = false; hidden.IsSelected = false; }
+            foreach (var hidden in every.Except(shown)) hidden.IsOpen = false;
             IsNoMatch = shown.Count == 0 && every.Count > 0;
         }
         finally { _updating = false; }
@@ -211,8 +242,13 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
         Destination = Destinations.FirstOrDefault(d => d.Id == chosen) ?? Destinations[0];
     }
 
+    /// <summary>A row opens, before the page has moved: the page keeps it where
+    /// it is and brings its card into view.</summary>
+    internal event Action<BackupRowViewModel>? RowOpening;
+
     internal void OnRowOpened(BackupRowViewModel opened)
     {
+        RowOpening?.Invoke(opened);
         foreach (var row in Rows) if (!ReferenceEquals(row, opened)) row.IsOpen = false;
     }
 
@@ -243,10 +279,12 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RunSelectedCommand))]
     private bool _canRunSelected;
-    /// <summary>Every row shown is selected: the box above them is ticked.</summary>
-    [ObservableProperty] private bool _areAllSelected;
+    /// <summary>The box above them: ticked when every row shown is selected,
+    /// half ticked (null) when some are.</summary>
+    [ObservableProperty] private bool? _areAllSelected = false;
 
-    private List<BackupCardViewModel> Selected() => Rows.Where(r => r.IsSelected).Select(r => r.Card).ToList();
+    /// <summary>Also those a filter hides now: two searches can select two.</summary>
+    private List<BackupCardViewModel> Selected() => _all.Values.Where(r => r.IsSelected).Select(r => r.Card).ToList();
 
     internal void OnSelectionChanged()
     {
@@ -254,10 +292,15 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
         var selected = Selected();
         // One already running is not started again.
         var ready = selected.Count(c => c.CanRunNow);
-        SelectedLabel = Tr.Plural("Code_BackupList_Selected", selected.Count);
+        var busy = selected.Count(c => c.IsRunning);
+        var hidden = selected.Count - Rows.Count(r => r.IsSelected);
+        SelectedLabel = Tr.Plural("Code_BackupList_Selected", selected.Count)
+            + (busy > 0 ? " · " + Tr.Format("Code_BackupList_SelectedBusy", busy) : "")
+            + (hidden > 0 ? " · " + Tr.Format("Code_BackupList_SelectedHidden", hidden) : "");
         RunSelectedLabel = ready == 0 ? Tr.Get("BackupCard_RunNow") : Tr.Format("Code_BackupList_RunSelected", ready);
         CanRunSelected = ready > 0;
-        AreAllSelected = Rows.Count > 0 && selected.Count == Rows.Count;
+        var here = Rows.Count(r => r.IsSelected);
+        AreAllSelected = here == 0 ? false : here == Rows.Count ? true : null;
     }
 
     [RelayCommand] private void Select() => IsSelecting = true;
@@ -267,7 +310,7 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void SelectAllShown()
     {
-        var on = !AreAllSelected;
+        var on = AreAllSelected != true;
         _updating = true;
         try { foreach (var row in Rows) row.IsSelected = on; }
         finally { _updating = false; }
@@ -281,8 +324,8 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     {
         var selected = Selected().Where(c => c.CanRunNow).ToHashSet();
         var inOrder = _cards.Where(selected.Contains).ToList();
-        IsSelecting = false;
-        await _run(inOrder);
+        // "Not now" keeps what was selected.
+        if (await _run(inOrder)) IsSelecting = false;
     }
 }
 
@@ -303,6 +346,7 @@ public sealed partial class BackupCount : ObservableObject
             BackupGroup.Failed => "Code_BackupList_CountFailed",
             BackupGroup.Attention => "Code_BackupList_CountAttention",
             BackupGroup.Running => "Code_BackupList_CountRunning",
+            BackupGroup.Queued => "Code_BackupCard_Queued3",
             BackupGroup.NotRunYet => "Code_BackupList_CountNotRunYet",
             BackupGroup.Healthy => "Code_BackupList_CountHealthy",
             _ => "Code_BackupList_CountAll",
@@ -356,8 +400,17 @@ public sealed partial class BackupColumnHeader : ObservableObject
 
     /// <summary>"↑" or "↓" on the sorted column.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SpokenLabel))]
+    [NotifyPropertyChangedFor(nameof(SpokenLabel), nameof(IsSorted))]
     private string _arrow = "";
+    public bool IsSorted => Arrow.Length > 0;
+    /// <summary>What its first click does: "Sort: newest first".</summary>
+    public string Tip => Tr.Get(Column switch
+    {
+        BackupColumn.LastRun => "Code_BackupList_SortNewest",
+        BackupColumn.Health => "Code_BackupList_SortWorst",
+        BackupColumn.NextRun => "Code_BackupList_SortSoonest",
+        _ => "Code_BackupList_SortNames",
+    });
     public string SpokenLabel => Arrow.Length == 0 ? Label : Tr.Format(Arrow == "↑" ? "Code_BackupList_SortedUp" : "Code_BackupList_SortedDown", Label);
 
     internal void Show(string arrow) => Arrow = arrow;

@@ -45,7 +45,7 @@ public partial class BackupCard : UserControl
         var backups = this.GetVisualAncestors().OfType<BackupsView>().FirstOrDefault()?.DataContext as BackupsViewModel;
         if (backups is null) return;
         // Opened under its row, the order it moves in may be hidden by a sorted column.
-        var menu = BackupMenu.ForCard(backups, card, ordered: !IsInRow || backups.List.SortedBy is null);
+        var menu = BackupMenu.ForCard(backups, card, ordered: !IsInRow || backups.List.InOwnOrder);
         button.Flyout = menu;
         menu.ShowAt(button);
     }

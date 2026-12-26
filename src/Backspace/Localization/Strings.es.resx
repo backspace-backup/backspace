@@ -10138,7 +10138,7 @@
     <value>Sin ejecutar aún</value>
   </data>
   <data name="Code_BackupList_CountHealthy" xml:space="preserve">
-    <value>En buen estado</value>
+    <value>Sin problemas</value>
   </data>
   <data name="Code_BackupList_Backup" xml:space="preserve">
     <value>Copia</value>
@@ -10159,7 +10159,7 @@
     <value>{0}, orden descendente</value>
   </data>
   <data name="Code_BackupList_MoveWhenNotSorted" xml:space="preserve">
-    <value>La lista está ordenada por una columna. Haga clic en ella hasta que desaparezca su flecha para ver y cambiar su propio orden.</value>
+    <value>Las copias se mueven cuando se muestran todas en su propio orden: sin filtros y sin flecha en ninguna columna.</value>
   </data>
   <data name="Code_RunConditions_BackupsAreSetToWait_one" xml:space="preserve">
     <value>{0} de estas copias está configurada para esperar ahora</value>
@@ -10194,9 +10194,6 @@
   <data name="BackupList_SelectAllShown" xml:space="preserve">
     <value>Seleccionar todas las visibles</value>
   </data>
-  <data name="BackupList_EditSettings" xml:space="preserve">
-    <value>Editar los ajustes de la copia</value>
-  </data>
   <data name="BackupList_NoBackupMatches" xml:space="preserve">
     <value>Ninguna copia coincide.</value>
   </data>
@@ -10223,5 +10220,71 @@
   </data>
   <data name="Code_BackupList_Weekly" xml:space="preserve">
     <value>Semanal</value>
+  </data>
+  <data name="Code_BackupList_AgoPattern" xml:space="preserve">
+    <value>hace {0}</value>
+  </data>
+  <data name="Code_BackupList_CheckFailed" xml:space="preserve">
+    <value>Comprobación fallida · {0}</value>
+  </data>
+  <data name="Code_BackupList_CheckIncomplete" xml:space="preserve">
+    <value>Comprobación incompleta · {0}</value>
+  </data>
+  <data name="Code_BackupList_SelectedBusy" xml:space="preserve">
+    <value>{0} ya en marcha</value>
+  </data>
+  <data name="Code_BackupList_SelectedHidden" xml:space="preserve">
+    <value>{0} fuera de la vista</value>
+  </data>
+  <data name="Code_BackupList_RunOf" xml:space="preserve">
+    <value>Ejecutar {0} ahora</value>
+  </data>
+  <data name="Code_BackupList_StopOf" xml:space="preserve">
+    <value>Detener {0}</value>
+  </data>
+  <data name="Code_BackupList_RestoreOf" xml:space="preserve">
+    <value>Restaurar archivos de {0}</value>
+  </data>
+  <data name="Code_BackupList_EditOf" xml:space="preserve">
+    <value>Editar {0}</value>
+  </data>
+  <data name="Code_BackupList_MoreOf" xml:space="preserve">
+    <value>Más acciones para {0}</value>
+  </data>
+  <data name="Code_BackupList_RowSpoken" xml:space="preserve">
+    <value>{0}. Última copia: {1}. Estado: {2}. Próxima: {3}.</value>
+  </data>
+  <data name="Code_BackupList_SortNames" xml:space="preserve">
+    <value>Ordenar: de la A a la Z</value>
+  </data>
+  <data name="Code_BackupList_SortNewest" xml:space="preserve">
+    <value>Ordenar: las más recientes primero</value>
+  </data>
+  <data name="Code_BackupList_SortWorst" xml:space="preserve">
+    <value>Ordenar: los problemas primero</value>
+  </data>
+  <data name="Code_BackupList_SortSoonest" xml:space="preserve">
+    <value>Ordenar: las más próximas primero</value>
+  </data>
+  <data name="BackupList_ClearSearch" xml:space="preserve">
+    <value>Borrar la búsqueda</value>
+  </data>
+  <data name="Code_RunConditions_TheyStartNow" xml:space="preserve">
+    <value>Se inician ahora.</value>
+  </data>
+  <data name="Code_RunConditions_TheyWait" xml:space="preserve">
+    <value>Esperan a {0} y luego se inician solas; Detener cancela una.</value>
+  </data>
+  <data name="Code_RunConditions_TheOthersStart_one" xml:space="preserve">
+    <value> La otra se inicia ahora.</value>
+  </data>
+  <data name="Code_RunConditions_TheOthersStart_other" xml:space="preserve">
+    <value> Las otras {0} se inician ahora.</value>
+  </data>
+  <data name="Code_RunConditions_WhatYouIgnoreForThem" xml:space="preserve">
+    <value> Lo que ignore seguirá ignorado hasta que terminen estas ejecuciones.</value>
+  </data>
+  <data name="Code_RunConditions_PausedMeanwhile" xml:space="preserve">
+    <value> Si eso cambia mientras una se ejecuta, Backspace la pausa y le avisa para que pueda continuar de todos modos.</value>
   </data>
 </root>

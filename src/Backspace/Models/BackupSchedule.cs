@@ -220,14 +220,14 @@ public sealed class BackupSchedule
     }
 
     /// <summary>The same in two parts for a row of the list of backups
-    /// (U445), when and how often: "Tonight 20:00" and "Daily". Any time
-    /// today before the evening is "Today 15:00" there: "This afternoon"
-    /// has no room.</summary>
+    /// (U445), when and how often: "Today 20:00" and "Daily". Any time
+    /// today is "Today" there: "This afternoon" has no room, and one word
+    /// down the column is quicker to read.</summary>
     internal (string When, string Period, DateTime? At) NextRunParts(DateTime now)
     {
         var next = ComputeNextFire(now);
         if (next is not { } at) return (Backspace.Localization.Tr.Shown(DescribePeriod()), "", null);
-        var when = at.Date == now.Date && at.Hour < 18 ? Backspace.Localization.Tr.Format("Code_BackupList_Today", FormatLocalTime(at.TimeOfDay)) : Backspace.Localization.Tr.Shown(HumaniseAbsolute(at, now));
+        var when = at.Date == now.Date ? Backspace.Localization.Tr.Format("Code_BackupList_Today", FormatLocalTime(at.TimeOfDay)) : Backspace.Localization.Tr.Shown(HumaniseAbsolute(at, now));
         return (when, OneDayAWeek ? Backspace.Localization.Tr.Get("Code_BackupList_Weekly") : Backspace.Localization.Tr.Shown(DescribePeriodShort()), at);
     }
 

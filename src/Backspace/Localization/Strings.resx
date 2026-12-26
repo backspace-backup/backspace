@@ -10138,7 +10138,7 @@
     <value>Not run yet</value>
   </data>
   <data name="Code_BackupList_CountHealthy" xml:space="preserve">
-    <value>Healthy</value>
+    <value>No problems</value>
   </data>
   <data name="Code_BackupList_Backup" xml:space="preserve">
     <value>Backup</value>
@@ -10159,7 +10159,7 @@
     <value>{0}, sorted downwards</value>
   </data>
   <data name="Code_BackupList_MoveWhenNotSorted" xml:space="preserve">
-    <value>The list is sorted by a column. Click that column until its arrow goes to see and change your own order.</value>
+    <value>Move backups when all of them are shown in your own order: no filter, and no column with an arrow.</value>
   </data>
   <data name="Code_RunConditions_BackupsAreSetToWait_one" xml:space="preserve">
     <value>{0} of these backups is set to wait right now</value>
@@ -10194,9 +10194,6 @@
   <data name="BackupList_SelectAllShown" xml:space="preserve">
     <value>Select all shown</value>
   </data>
-  <data name="BackupList_EditSettings" xml:space="preserve">
-    <value>Edit backup settings</value>
-  </data>
   <data name="BackupList_NoBackupMatches" xml:space="preserve">
     <value>No backup matches.</value>
   </data>
@@ -10223,5 +10220,71 @@
   </data>
   <data name="Code_BackupList_Weekly" xml:space="preserve">
     <value>Weekly</value>
+  </data>
+  <data name="Code_BackupList_AgoPattern" xml:space="preserve">
+    <value>{0} ago</value>
+  </data>
+  <data name="Code_BackupList_CheckFailed" xml:space="preserve">
+    <value>Check failed · {0}</value>
+  </data>
+  <data name="Code_BackupList_CheckIncomplete" xml:space="preserve">
+    <value>Check incomplete · {0}</value>
+  </data>
+  <data name="Code_BackupList_SelectedBusy" xml:space="preserve">
+    <value>{0} already running</value>
+  </data>
+  <data name="Code_BackupList_SelectedHidden" xml:space="preserve">
+    <value>{0} not shown</value>
+  </data>
+  <data name="Code_BackupList_RunOf" xml:space="preserve">
+    <value>Run {0} now</value>
+  </data>
+  <data name="Code_BackupList_StopOf" xml:space="preserve">
+    <value>Stop {0}</value>
+  </data>
+  <data name="Code_BackupList_RestoreOf" xml:space="preserve">
+    <value>Restore files from {0}</value>
+  </data>
+  <data name="Code_BackupList_EditOf" xml:space="preserve">
+    <value>Edit {0}</value>
+  </data>
+  <data name="Code_BackupList_MoreOf" xml:space="preserve">
+    <value>More for {0}</value>
+  </data>
+  <data name="Code_BackupList_RowSpoken" xml:space="preserve">
+    <value>{0}. Last backup: {1}. Health: {2}. Next run: {3}.</value>
+  </data>
+  <data name="Code_BackupList_SortNames" xml:space="preserve">
+    <value>Sort: A to Z</value>
+  </data>
+  <data name="Code_BackupList_SortNewest" xml:space="preserve">
+    <value>Sort: newest first</value>
+  </data>
+  <data name="Code_BackupList_SortWorst" xml:space="preserve">
+    <value>Sort: problems first</value>
+  </data>
+  <data name="Code_BackupList_SortSoonest" xml:space="preserve">
+    <value>Sort: soonest first</value>
+  </data>
+  <data name="BackupList_ClearSearch" xml:space="preserve">
+    <value>Clear the search</value>
+  </data>
+  <data name="Code_RunConditions_TheyStartNow" xml:space="preserve">
+    <value>They start now.</value>
+  </data>
+  <data name="Code_RunConditions_TheyWait" xml:space="preserve">
+    <value>They wait for {0}, then start by themselves; Stop cancels one.</value>
+  </data>
+  <data name="Code_RunConditions_TheOthersStart_one" xml:space="preserve">
+    <value> The other one starts now.</value>
+  </data>
+  <data name="Code_RunConditions_TheOthersStart_other" xml:space="preserve">
+    <value> The other {0} start now.</value>
+  </data>
+  <data name="Code_RunConditions_WhatYouIgnoreForThem" xml:space="preserve">
+    <value> What you ignore stays ignored until these runs end.</value>
+  </data>
+  <data name="Code_RunConditions_PausedMeanwhile" xml:space="preserve">
+    <value> If that changes while one runs, Backspace pauses it and tells you, so you can continue anyway.</value>
   </data>
 </root>

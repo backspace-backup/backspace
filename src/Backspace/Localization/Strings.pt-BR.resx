@@ -10138,7 +10138,7 @@
     <value>Nunca executados</value>
   </data>
   <data name="Code_BackupList_CountHealthy" xml:space="preserve">
-    <value>Íntegros</value>
+    <value>Sem problemas</value>
   </data>
   <data name="Code_BackupList_Backup" xml:space="preserve">
     <value>Backup</value>
@@ -10159,7 +10159,7 @@
     <value>{0}, ordem decrescente</value>
   </data>
   <data name="Code_BackupList_MoveWhenNotSorted" xml:space="preserve">
-    <value>A lista está ordenada por uma coluna. Clique nela até a seta sumir para ver e mudar a sua própria ordem.</value>
+    <value>Os backups podem ser movidos quando todos aparecem na sua própria ordem: sem filtros e sem seta em nenhuma coluna.</value>
   </data>
   <data name="Code_RunConditions_BackupsAreSetToWait_one" xml:space="preserve">
     <value>{0} destes backups está configurado para esperar agora</value>
@@ -10194,9 +10194,6 @@
   <data name="BackupList_SelectAllShown" xml:space="preserve">
     <value>Selecionar todos os exibidos</value>
   </data>
-  <data name="BackupList_EditSettings" xml:space="preserve">
-    <value>Editar as configurações do backup</value>
-  </data>
   <data name="BackupList_NoBackupMatches" xml:space="preserve">
     <value>Nenhum backup corresponde.</value>
   </data>
@@ -10223,5 +10220,71 @@
   </data>
   <data name="Code_BackupList_Weekly" xml:space="preserve">
     <value>Semanal</value>
+  </data>
+  <data name="Code_BackupList_AgoPattern" xml:space="preserve">
+    <value>há {0}</value>
+  </data>
+  <data name="Code_BackupList_CheckFailed" xml:space="preserve">
+    <value>Verificação falhou · {0}</value>
+  </data>
+  <data name="Code_BackupList_CheckIncomplete" xml:space="preserve">
+    <value>Verificação incompleta · {0}</value>
+  </data>
+  <data name="Code_BackupList_SelectedBusy" xml:space="preserve">
+    <value>{0} já rodando</value>
+  </data>
+  <data name="Code_BackupList_SelectedHidden" xml:space="preserve">
+    <value>{0} fora da vista</value>
+  </data>
+  <data name="Code_BackupList_RunOf" xml:space="preserve">
+    <value>Executar {0} agora</value>
+  </data>
+  <data name="Code_BackupList_StopOf" xml:space="preserve">
+    <value>Parar {0}</value>
+  </data>
+  <data name="Code_BackupList_RestoreOf" xml:space="preserve">
+    <value>Restaurar arquivos de {0}</value>
+  </data>
+  <data name="Code_BackupList_EditOf" xml:space="preserve">
+    <value>Editar {0}</value>
+  </data>
+  <data name="Code_BackupList_MoreOf" xml:space="preserve">
+    <value>Mais ações para {0}</value>
+  </data>
+  <data name="Code_BackupList_RowSpoken" xml:space="preserve">
+    <value>{0}. Último backup: {1}. Saúde: {2}. Próximo: {3}.</value>
+  </data>
+  <data name="Code_BackupList_SortNames" xml:space="preserve">
+    <value>Ordenar: de A a Z</value>
+  </data>
+  <data name="Code_BackupList_SortNewest" xml:space="preserve">
+    <value>Ordenar: mais recentes primeiro</value>
+  </data>
+  <data name="Code_BackupList_SortWorst" xml:space="preserve">
+    <value>Ordenar: problemas primeiro</value>
+  </data>
+  <data name="Code_BackupList_SortSoonest" xml:space="preserve">
+    <value>Ordenar: mais próximos primeiro</value>
+  </data>
+  <data name="BackupList_ClearSearch" xml:space="preserve">
+    <value>Limpar a busca</value>
+  </data>
+  <data name="Code_RunConditions_TheyStartNow" xml:space="preserve">
+    <value>Começam agora.</value>
+  </data>
+  <data name="Code_RunConditions_TheyWait" xml:space="preserve">
+    <value>Esperam por {0} e depois começam sozinhos; Parar cancela um deles.</value>
+  </data>
+  <data name="Code_RunConditions_TheOthersStart_one" xml:space="preserve">
+    <value> O outro começa agora.</value>
+  </data>
+  <data name="Code_RunConditions_TheOthersStart_other" xml:space="preserve">
+    <value> Os outros {0} começam agora.</value>
+  </data>
+  <data name="Code_RunConditions_WhatYouIgnoreForThem" xml:space="preserve">
+    <value> O que você ignorar fica ignorado até o fim destas execuções.</value>
+  </data>
+  <data name="Code_RunConditions_PausedMeanwhile" xml:space="preserve">
+    <value> Se isso mudar enquanto um roda, o Backspace o pausa e avisa, para você poder continuar mesmo assim.</value>
   </data>
 </root>

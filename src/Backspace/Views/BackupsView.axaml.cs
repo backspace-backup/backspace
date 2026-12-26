@@ -112,13 +112,31 @@ public partial class BackupsView : UserControl
         e.Handled = true;
     }
 
-    /// <summary>Ctrl+F (Cmd+F on a Mac) goes to the list's search.</summary>
-    protected override void OnKeyDown(KeyEventArgs e)
+    /// <summary>Ctrl+F (Cmd+F on a Mac) goes to the list's search, Escape ends
+    /// selecting or closes the open row, wherever in the window the focus is.</summary>
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        base.OnKeyDown(e);
-        if (e.Handled || e.Key != Key.F || !BackupsList.IsVisible) return;
+        if (e.Handled || !BackupsList.IsEffectivelyVisible) return;
+        if (e is { Key: Key.Escape, KeyModifiers: KeyModifiers.None }) { e.Handled = BackupsList.OnEscape(); return; }
+        if (e.Key != Key.F) return;
         if (e.KeyModifiers != (Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control)) return;
         BackupsList.FocusSearch();
         e.Handled = true;
+    }
+
+    private TopLevel? _window;
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _window = TopLevel.GetTopLevel(this);
+        _window?.AddHandler(KeyDownEvent, OnWindowKeyDown);
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        _window?.RemoveHandler(KeyDownEvent, OnWindowKeyDown);
+        _window = null;
+        base.OnDetachedFromVisualTree(e);
     }
 }
