@@ -119,7 +119,7 @@ public partial class BackupsView : UserControl
         if (e.Handled || !BackupsList.IsEffectivelyVisible) return;
         if (e is { Key: Key.Escape, KeyModifiers: KeyModifiers.None }) { e.Handled = BackupsList.OnEscape(); return; }
         if (e.Key != Key.F) return;
-        if (e.KeyModifiers != (Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control)) return;
+        if (e.KeyModifiers != (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)) return;
         BackupsList.FocusSearch();
         e.Handled = true;
     }

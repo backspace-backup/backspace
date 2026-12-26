@@ -37,6 +37,9 @@ public static class HeadlessApp
         // screenshots in that language, to look for cut or overflowing texts.
         if (Environment.GetEnvironmentVariable("BACKSPACE_TEST_LANGUAGE") is { Length: > 0 } language)
             Backspace.Localization.Tr.Use(language);
+        // BACKSPACE_TEST_FONTS=bundled draws the text as on macOS and Linux
+        // (U445): a little wider than on Windows, so a line can break there only.
+        if (Environment.GetEnvironmentVariable("BACKSPACE_TEST_FONTS") == "bundled") Backspace.Views.BundledFonts.Override = true;
         var builder = AppBuilder.Configure<App>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions
             {

@@ -102,7 +102,11 @@ public sealed class E42_StreamingRestoreProgress : BackupE2EBase
         var animationDeadline = DateTime.UtcNow.AddSeconds(60);
         while (DateTime.UtcNow < animationDeadline && !run.IsCompleted && (offsets.Count < 40 || offsets.Max() - offsets.Min() <= 1))
         {
-            await Task.Delay(25, deadline.Token);
+            // Slept here, not awaited: a waited-for delay needs a free worker
+            // thread, and GitHub's loaded Windows machine gave this loop two
+            // frames in 20 seconds (26 December 2026). Pump runs what is due.
+            deadline.Token.ThrowIfCancellationRequested();
+            Thread.Sleep(25);
             // Eight animation ticks per frame: the animation clock moves only on a
             // tick, and one busy GitHub Windows run managed 5 frames in 19 seconds.
             held.Step("drawing", () => AvaloniaHeadlessPlatform.ForceRenderTimerTick(8));

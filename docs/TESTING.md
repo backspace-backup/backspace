@@ -782,7 +782,9 @@ English. English screens must not change at all for a translation: compare
 the screenshot tests' PNGs before and after a change, pixel for pixel. To
 look at a language, run the screenshot tests with
 `BACKSPACE_TEST_LANGUAGE=fr` (or `es`, `it`, `pt-BR`, `de`) and check the
-pictures for cut or overflowing text and English left over. To find English
+pictures for cut or overflowing text and English left over. With
+`BACKSPACE_TEST_FONTS=bundled` they are drawn in the font of macOS and Linux,
+a little wider than that of Windows. To find English
 left over without looking at every picture, set
 `BACKSPACE_TEST_UNTRANSLATED` to a file: every text the window shows without a
 translation is written there once. With a language set, the file lists what
