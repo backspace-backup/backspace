@@ -1072,6 +1072,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // security, unlike a delayed backup within the grace period").
         _neverBackedUp = !unread && NeverBackedUp(saved, status, _displayedRunStoredSomething, now);
         if (_neverBackedUp) StatusClass = "warn";
+        // "isn't set up yet" never stands in a green tile (U445).
+        if (IsSetupNeeded && StatusClass != "fail") StatusClass = "warn";
         OnPropertyChanged(nameof(MissedSchedule));
         OnPropertyChanged(nameof(ShowRunWarnLogs)); OnPropertyChanged(nameof(ShowRunActions));
         LastCompletedClass = stopped is null ? "" : StatusClass;

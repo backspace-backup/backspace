@@ -120,6 +120,7 @@ public sealed class S161_BackupsListAtItsEdges : ScenarioBase
                     Assert.Contains(vm.AffectedBackups, a => a.Name == "website"); // the cards' notice too
 
                     // Two need a destination set up. Left undone, they stay selected and say so.
+                    Assert.Equal(("ok", "ok"), (Row("scans").Card.StatusClass, Row("notes").Card.StatusClass));
                     var asked = new List<string>();
                     vm.DestinationSetupOverride = id => { asked.Add(id); return Task.CompletedTask; };
                     async Task RunThree()
@@ -141,7 +142,11 @@ public sealed class S161_BackupsListAtItsEdges : ScenarioBase
                     ServiceLocator.Config.Update(cfg => cfg.Backups.Single(b => b.Name == "client-1").Name = "client-one"); await ctx.Driver.PumpAsync(300);
                     Assert.All(new[] { "scans", "notes" }, n => Assert.Equal(("Needs setup", "warn", BackupGroup.Attention), (Row(n).LastRun, Row(n).LastRunTone, Row(n).Group)));
                     Assert.All(new[] { "scans", "notes" }, n => { Assert.Contains("Team Dropbox", Row(n).LastRunTooltip); Assert.Contains("Team Dropbox", Row(n).Card.LastRunLabel); });
-                    ctx.Snapshot(host, "still needs setup", "documents has ended and a setting was saved: scans and notes still say that they need setup.");
+                    // Never in a green tile on the card.
+                    Assert.All(new[] { "scans", "notes" }, n => Assert.Equal(("warn", "warn", false), (Row(n).Card.StatusClass, Row(n).Card.RunIconClass, Row(n).Card.ShowRunActions)));
+                    Row("scans").IsOpen = true; await ctx.Driver.PumpAsync(400);
+                    ctx.Snapshot(host, "still needs setup", "documents has ended and a setting was saved: scans and notes still say that they need setup, and the opened card says why in an orange tile.");
+                    Row("scans").IsOpen = false; await ctx.Driver.PumpAsync(200);
                     // Set up when asked, they all go.
                     vm.DestinationSetupOverride = id => ServiceLocator.Config.UpdateAsync(cfg =>
                     {
@@ -156,6 +161,7 @@ public sealed class S161_BackupsListAtItsEdges : ScenarioBase
                     Assert.Contains(engine.Calls, c => c.Contains("(notes,"));
                     for (var i = 0; i < 300 && vm.Cards.Any(c => c.IsRunning); i++) await ctx.Driver.PumpAsync(30);
                     Assert.NotEqual("Needs setup", Row("scans").LastRun);
+                    Assert.All(new[] { "scans", "notes" }, n => Assert.Equal("ok", Row(n).Card.StatusClass));
 
                     // Two conditions, each with its own backups.
                     var question = new RunConditionsWindow("client-20, client-21", false, new([ManualRunConditions.Condition.Battery, ManualRunConditions.Condition.Metered], false, ["Wasabi"])

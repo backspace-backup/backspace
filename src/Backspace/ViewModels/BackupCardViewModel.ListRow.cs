@@ -27,11 +27,11 @@ public sealed partial class BackupCardViewModel
     private string? _setupNeeded;
     /// <summary>One of its destinations was not ready when you ran it (U082).
     /// It says so until the destination is, also once the settings are read again.</summary>
-    internal void NeedsSetup(string what) { _setupNeeded = what; if (!IsRunning) LastRunLabel = what; }
+    internal void NeedsSetup(string what) { _setupNeeded = what; ApplyStoredRunState(Snapshot); }
     internal void IsSetUp()
     {
-        if (LastRunLabel == _setupNeeded && _lastRunAgeLabel is { } last) LastRunLabel = last;
         _setupNeeded = null;
+        ApplyStoredRunState(Snapshot);
     }
     internal bool WasNotSetUp => _setupNeeded is not null;
     internal bool IsSetupNeeded => _setupNeeded is not null && !IsRunning;
