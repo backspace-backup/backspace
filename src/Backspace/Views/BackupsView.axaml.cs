@@ -21,6 +21,12 @@ public partial class BackupsView : UserControl
         // subtree) across page-swaps through ViewLocator. Matches the
         // pattern already used in LogsView for OnVmPropertyChanged.
         DetachedFromVisualTree += OnDetachedFromVisualTree;
+        // With many backups to name, the pills wrap and leave the text room:
+        // seven of them squeezed it to one word a line (U445).
+        HealthNotice.SizeChanged += (_, e) => AffectedPills.MaxWidth = Math.Max(200, e.NewSize.Width * 0.62);
+        // In a small window the page's one line of explanation gives its room
+        // to the title and the Cards and List switch (U445).
+        SizeChanged += (_, e) => Subtitle.IsVisible = e.NewSize.Width - 64 >= BackupList.NarrowBelow;
     }
 
     private void OnDetachedFromVisualTree(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
@@ -61,6 +67,7 @@ public partial class BackupsView : UserControl
     private async void OnJumpToBackup(string backupId)
     {
         if (_wired is null || CardsList is null || CardsScroller is null) return;
+        if (_wired.IsList) { BackupsList.JumpTo(backupId); return; }
         var index = _wired.Cards.ToList().FindIndex(c => c.Id == backupId);
         if (index < 0) return;
         CardsList.ScrollIntoView(index);
@@ -91,16 +98,27 @@ public partial class BackupsView : UserControl
     private void OnPagePointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
         if (e.Handled) return;
-        if (CardsScroller is null || !CardsScroller.IsVisible) return;
+        var scroller = BackupsList.IsVisible ? BackupsList.Scroller : CardsScroller;
+        if (scroller is null || !scroller.IsVisible) return;
 
         // 50px per wheel notch matches Avalonia's built-in ScrollViewer
         // default — keeps the felt-feel identical to scrolling directly
         // over the cards.
         var delta = e.Delta.Y * 50;
-        var current = CardsScroller.Offset;
-        var maxY = Math.Max(0, CardsScroller.Extent.Height - CardsScroller.Viewport.Height);
+        var current = scroller.Offset;
+        var maxY = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height);
         var newY = Math.Clamp(current.Y - delta, 0, maxY);
-        CardsScroller.Offset = new Vector(current.X, newY);
+        scroller.Offset = new Vector(current.X, newY);
+        e.Handled = true;
+    }
+
+    /// <summary>Ctrl+F (Cmd+F on a Mac) goes to the list's search.</summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e.Key != Key.F || !BackupsList.IsVisible) return;
+        if (e.KeyModifiers != (Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control)) return;
+        BackupsList.FocusSearch();
         e.Handled = true;
     }
 }

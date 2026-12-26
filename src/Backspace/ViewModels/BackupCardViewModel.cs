@@ -1300,6 +1300,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         FailedCheck = state.Tone == "fail" ? state.Failed : null;
         var pendingChanged = _checksPending != state.Pending;
         _checksPending = state.Pending;
+        _checkState = state;
         VerifyLabel = state.Label; VerifyClass = state.Tone;
         VerifyIconClass = state.StoppedByYou ? "stopped" : state.Tone;
         CheckScopeLabel = state.Scope; VerifyDetails = state.Details;

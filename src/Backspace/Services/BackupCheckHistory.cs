@@ -16,6 +16,9 @@ public sealed record BackupCheckEntry(string RunId, DateTime When, BackupRunStat
     public TestRestoreOptions? Options { get; init; }
 }
 
+/// <summary>What a backup's checks say, in one word (U445).</summary>
+public enum CheckStanding { None, NotYet, Passed, Failed, Incomplete, Overdue }
+
 /// <param name="Kinds">One line per check of the backup, with its latest
 /// result: "Structure check + data sample · passed 2 d ago" (U179).</param>
 public sealed record BackupCheckState(string Label, string Tone, string Scope, string Details)
@@ -25,6 +28,11 @@ public sealed record BackupCheckState(string Label, string Tone, string Scope, s
     public string Completed { get; init; } = "";
     /// <summary>The tone of <see cref="Completed"/>, for its icon.</summary>
     public string CompletedTone { get; init; } = "";
+    /// <summary>What the label says, without the check's name, for a row of
+    /// the list of backups (U445).</summary>
+    public CheckStanding Standing { get; init; } = CheckStanding.NotYet;
+    /// <summary>When the check <see cref="Standing"/> speaks of ended.</summary>
+    public DateTime? StandingUtc { get; init; }
     /// <summary>The newest check was stopped by you: its line shows the stop icon.</summary>
     public bool StoppedByYou { get; init; }
     /// <summary>The failed check the tile shows (U281): what Retry runs again
@@ -256,7 +264,7 @@ public static class BackupCheckHistory
             return new("No checks yet: nothing backed up so far", "never", "",
                 Hover("This backup has not stored anything yet, so there is nothing to check. Its checks start after its first backup that succeeds.", kinds)) { Kinds = kinds };
         if (entries.Count == 0 && backup.Checks.Count == 0)
-            return new("No checks set up", "never", "", "Add checks in this backup's settings, under Checks.") { Kinds = kinds };
+            return new("No checks set up", "never", "", "Add checks in this backup's settings, under Checks.") { Kinds = kinds, Standing = CheckStanding.None };
         var latest = entries.Count > 0 ? entries[0] : null;
         // A failure stays until a later check that passes covers at least as
         // much (U282): the same check, or a deeper one of its family. A data
@@ -282,10 +290,10 @@ public static class BackupCheckHistory
         // latest results (Retry and View logs are on the tile itself).
         if (unresolved is not null)
             return new($"{DepthName(unresolved.Depth)} failed · {Ago(nowUtc, unresolved.When)}", "fail", unresolved.Scope,
-                Others(Explain(unresolved, "failed", nowUtc), k => Answers(k, unresolved.Depth))) { Kinds = kinds, Failed = unresolved };
+                Others(Explain(unresolved, "failed", nowUtc), k => Answers(k, unresolved.Depth))) { Kinds = kinds, Failed = unresolved, Standing = CheckStanding.Failed, StandingUtc = unresolved.When };
         if (latest is not null && latest.Status != BackupRunStatus.Success)
             return new($"{DepthName(latest.Depth)} incomplete · {ago}", "stale", latest.Scope,
-                Others(Explain(latest, "did not finish", nowUtc), k => Answers(k, latest.Depth))) { Kinds = kinds };
+                Others(Explain(latest, "did not finish", nowUtc), k => Answers(k, latest.Depth))) { Kinds = kinds, Standing = CheckStanding.Incomplete, StandingUtc = latest.When };
         // Green only once every check has passed at least once (U283, owner
         // 28 November 2026: "the user knows that green means it has been fully
         // checked at least once"). Each runs right after the first backup
@@ -320,13 +328,13 @@ public static class BackupCheckHistory
             if (overdue is not null && !quietSkip && !backup.IsQuietSkip(backup.LastRunStatus, false, nowUtc))
                 return new($"{BackupCheck.Name(overdue.Kind)} overdue · {ago}", "stale", latest.Scope,
                     Others($"The {BackupCheck.Name(overdue.Kind).ToLowerInvariant()} is due: another kind of check does not replace it.\n\nLatest check: "
-                        + Explain(latest, "passed", nowUtc), k => k == overdue.Kind || Answers(k, latest.Depth))) { Kinds = kinds };
+                        + Explain(latest, "passed", nowUtc), k => k == overdue.Kind || Answers(k, latest.Depth))) { Kinds = kinds, Standing = CheckStanding.Overdue };
         }
         var passedText = Explain(latest, "passed", nowUtc);
         if (setAside is not null)
             passedText += $"\n\nEarlier, the {DepthName(setAside.Depth).ToLowerInvariant()} failed {Ago(nowUtc, setAside.When)}. "
                 + "Every check this backup runs on its schedule has passed since, so the backup counts as healthy. Run that check again to see whether it now passes.";
-        return new($"{DepthName(latest.Depth)} passed · {ago}", "ok", latest.Scope, Others(passedText, k => Answers(k, latest.Depth))) { Kinds = kinds };
+        return new($"{DepthName(latest.Depth)} passed · {ago}", "ok", latest.Scope, Others(passedText, k => Answers(k, latest.Depth))) { Kinds = kinds, Standing = CheckStanding.Passed, StandingUtc = latest.When };
     }
 
     /// <summary>Whether a check that passed clears an earlier failure (U282):

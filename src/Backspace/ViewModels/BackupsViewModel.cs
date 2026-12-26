@@ -35,6 +35,34 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     public ObservableCollection<BackupCardViewModel> Cards { get; } = new();
     internal Func<Avalonia.Controls.Window?>? TestRestoreOwner { get; set; }
     [ObservableProperty] private bool _isEmpty;
+
+    // ---- cards or list (U445) ----
+
+    /// <summary>The same backups as <see cref="Cards"/>, one row each.</summary>
+    public BackupListViewModel List { get; }
+
+    private bool _isList;
+    /// <summary>The list shows instead of the cards; remembered for the next start.</summary>
+    public bool IsList
+    {
+        get => _isList;
+        set
+        {
+            if (_isList == value) return;
+            _isList = value;
+            List.Active = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsCards));
+            _ = RememberLayoutAsync(value ? BackupsLayout.List : BackupsLayout.Cards);
+        }
+    }
+    public bool IsCards { get => !IsList; set => IsList = !value; }
+
+    private static async Task RememberLayoutAsync(BackupsLayout layout)
+    {
+        try { await ServiceLocator.Config.UpdateAsync(cfg => cfg.Preferences.BackupsLayout = layout); }
+        catch (Exception ex) { _log.Warning(ex, "Could not save how Backups shows them"); }
+    }
     /// <summary>The saved-passwords banner (U153).</summary>
     public VaultBannerViewModel Vault { get; } = new();
 
@@ -180,6 +208,9 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         // Allowing or removing access in Settings updates the badge too.
         AdministratorAccess.PropertyChanged += OnAdministratorAccessChanged;
         _refreshDebouncer = new UiThreadDebouncer(Refresh);
+        List = new BackupListViewModel(Cards, RunSeveralAsync);
+        _isList = ServiceLocator.Config.Current.Preferences.BackupsLayout == BackupsLayout.List;
+        List.Active = _isList;
         _applyDebouncer = new UiThreadDebouncer(() => _ = ApproveChangesInFlowAsync(), 1500);
         _applyRetry.Tick += OnApplyRetry;
         // Changes saved while Backspace was closed, or not yet applied, go through on start.
@@ -351,6 +382,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         _applyDebouncer.Dispose();
         _applyRetry.Stop();
         _applyRetry.Tick -= OnApplyRetry;
+        List.Dispose();
         foreach (var c in Cards) { c.PropertyChanged -= OnCardCheckStateChanged; c.Dispose(); }
         Cards.Clear();
     }
@@ -529,6 +561,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         RecomputeHealth(cfg);
         RecomputeRunConflicts();
         OnTestRestoresChanged();
+        List.Update();
     }
 
     /// <summary>
@@ -838,6 +871,59 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         // The saved passwords must be open on this computer (U153): a new
         // computer asks for their password here, once.
         if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_Backups_BackspaceNeedsYourSavedPasswords"))) return;
+        if (!await DestinationsReadyAsync(card, [])) return;
+        // Its conditions not met: ask (U226).
+        if (await ConditionsChoiceAsync(card, checks: null) is not { } decision) return;
+        // Said in the log, so a run nobody remembers starting can be traced (U379).
+        _log.Information("Backup of {Name} started by hand on the Backups page", card.Name);
+        await StartBackupAsync(card, decision);
+    }
+
+    /// <summary>Run now for each backup selected in the list (U445). What must
+    /// be asked is asked first, one question at a time and once for all of
+    /// them; then all start, and those sharing a destination wait their turn.</summary>
+    internal async Task RunSeveralAsync(IReadOnlyList<BackupCardViewModel> cards)
+    {
+        if (cards.Count == 0) return;
+        if (cards.Count == 1) { await RunNow(cards[0]); return; }
+        if (await RefusedOnThisComputerAsync()) return;
+        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_Backups_BackspaceNeedsYourSavedPasswords"))) return;
+        var ready = new List<BackupCardViewModel>();
+        var asked = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var card in cards)
+            if (await DestinationsReadyAsync(card, asked)) ready.Add(card);
+        if (ready.Count == 0) return;
+        var config = ServiceLocator.Config.Current;
+        var each = ready.Select(c => ManualRunConditions.Assess(config.Backups.FirstOrDefault(b => b.Id == c.Id) ?? c.Snapshot, config.Destinations)).ToList();
+        var decision = ManualRunConditions.Decision.None;
+        if (each.Any(a => a.Unmet.Count > 0))
+        {
+            var held = each.Where(a => a.Unmet.Count > 0).ToList();
+            var all = new ManualRunConditions.Assessment(held.SelectMany(a => a.Unmet).Distinct().ToList(), held.All(a => a.LocalAlsoRuns),
+                held.SelectMany(a => a.NetworkDestinations).Distinct().ToList()) { Backups = held.Count };
+            var names = string.Join(", ", ready.Zip(each).Where(x => x.Second.Unmet.Count > 0).Select(x => x.First.Name));
+            if (await ManualRunConditions.AskAsync(names, false, all, TestRestoreOwner?.Invoke() ?? Owner()) is not { } answer) return;
+            decision = answer;
+        }
+        // One started meanwhile (its schedule's time came) is left alone.
+        foreach (var card in ready.Where(c => c.CanRunNow))
+        {
+            _log.Information("Backup of {Name} started by hand on the Backups page, with others", card.Name);
+            _ = StartWhenAllowedAsync(card, decision);
+        }
+
+        async Task StartWhenAllowedAsync(BackupCardViewModel card, ManualRunConditions.Decision chosen)
+        {
+            try { if (await UntilAllowedAsync(card, chosen, checks: null) is { } allowed) await StartBackupAsync(card, allowed); }
+            catch (Exception ex) { _log.Error(ex, "Run-now threw for {Name}", card.Snapshot.Name); }
+        }
+    }
+
+    /// <summary>Whether a backup's destinations can take it now; what is
+    /// missing is asked for.</summary>
+    /// <param name="asked">Destinations already opened for setup: not again.</param>
+    private async Task<bool> DestinationsReadyAsync(BackupCardViewModel card, HashSet<string> asked)
+    {
         // A destination without its sign-in or storage password (one added by
         // a script, for example) opens for setup instead of failing (U082).
         // With the background service set up, it runs this backup: a network
@@ -848,15 +934,10 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             if (ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == target.DestinationId) is not { } destination
                 || DestinationReadiness.Problem(destination, ServiceLocator.Secrets, serviceRuns) is not { } notReady) continue;
             card.LastRunLabel = notReady;
-            await EditDestinationByIdAsync(destination.Id, Tr.Format("Code_Backups_ToBackUpToFirst", destination.Name, DestinationReadiness.Steps(destination, ServiceLocator.Secrets, serviceRuns)));
-            return;
+            if (asked.Add(destination.Id)) await EditDestinationByIdAsync(destination.Id, Tr.Format("Code_Backups_ToBackUpToFirst", destination.Name, DestinationReadiness.Steps(destination, ServiceLocator.Secrets, serviceRuns)));
+            return false;
         }
-        if (!await DriveConfirmation.ConfirmAsync(card.Snapshot, Owner())) return;
-        // Its conditions not met: ask (U226).
-        if (await ConditionsChoiceAsync(card, checks: null) is not { } decision) return;
-        // Said in the log, so a run nobody remembers starting can be traced (U379).
-        _log.Information("Backup of {Name} started by hand on the Backups page", card.Name);
-        await StartBackupAsync(card, decision);
+        return await DriveConfirmation.ConfirmAsync(card.Snapshot, Owner());
     }
 
     /// <summary>A backup you started, its conditions decided (U226).</summary>
@@ -1254,15 +1335,20 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// <param name="checks">The checks Verify runs; null for a backup.</param>
     private async Task<ManualRunConditions.Decision?> ConditionsChoiceAsync(BackupCardViewModel card, IReadOnlyList<BackupCheck>? checks)
     {
-        ManualRunConditions.Assessment Assess() => ManualRunConditions.Assess(
-            ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == card.Id) ?? card.Snapshot, ServiceLocator.Config.Current.Destinations, checks);
-        var assessment = Assess();
+        var assessment = Assess(card, checks);
         if (assessment.Unmet.Count == 0) return ManualRunConditions.Decision.None;
         var decision = await ManualRunConditions.AskAsync(card.Snapshot.Name, checks is not null, assessment, TestRestoreOwner?.Invoke() ?? Owner());
-        if (decision is null) return null;
-        if (ManualRunConditions.Blocking(Assess(), decision).Count == 0) return decision;
-        return await WaitForConditionsAsync(card, decision, () => ManualRunConditions.Blocking(Assess(), decision), checks);
+        return decision is null ? null : await UntilAllowedAsync(card, decision, checks);
     }
+
+    private static ManualRunConditions.Assessment Assess(BackupCardViewModel card, IReadOnlyList<BackupCheck>? checks) => ManualRunConditions.Assess(
+        ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == card.Id) ?? card.Snapshot, ServiceLocator.Config.Current.Destinations, checks);
+
+    /// <summary>At once when <paramref name="decision"/> leaves nothing
+    /// holding it back, or after waiting for it.</summary>
+    private async Task<ManualRunConditions.Decision?> UntilAllowedAsync(BackupCardViewModel card, ManualRunConditions.Decision decision, IReadOnlyList<BackupCheck>? checks)
+        => ManualRunConditions.Blocking(Assess(card, checks), decision).Count == 0 ? decision
+            : await WaitForConditionsAsync(card, decision, () => ManualRunConditions.Blocking(Assess(card, checks), decision), checks);
 
     /// <summary>The run waits on its card ("Queued", why on hover) until
     /// nothing holds it back, or you click Run now anyway: the conditions it

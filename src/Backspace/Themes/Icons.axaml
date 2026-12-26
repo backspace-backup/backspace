@@ -200,4 +200,13 @@
   <!-- Google Drive: three-triangle folded sheet mark. -->
   <StreamGeometry x:Key="Icon.BrandGoogleDrive">M8 3h8l6 11-4 7H6L2 14zM8 3L2 14M16 3l6 11M10 14h12M6 21l4-7M18 21l-4-7</StreamGeometry>
 
+  <!-- The Backups page's list (U445): the Cards and List switch, its search,
+       a row's arrow when open, its Stop and its More. -->
+  <StreamGeometry x:Key="Icon.ChevronDown">M6 9l6 6 6-6</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Cards">M4 4h16v7H4zM4 14h16v6H4z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.List">M4 6h16M4 12h16M4 18h16</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Search">M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4</StreamGeometry>
+  <StreamGeometry x:Key="Icon.StopSquare">M6 6h12v12H6z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.More">M4 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM11 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM18 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0z</StreamGeometry>
+
 </ResourceDictionary>

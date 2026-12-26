@@ -10068,4 +10068,160 @@
   <data name="Shown_CloudFileBehavior_OnlineOnlySkippedReason" xml:space="preserve">
     <value>en ligne uniquement : conservé seulement dans le cloud, non téléchargé et absent de cette sauvegarde</value>
   </data>
+  <data name="Code_BackupList_RunningPercent" xml:space="preserve">
+    <value>En cours · {0} %</value>
+  </data>
+  <data name="Code_BackupList_CheckingPercent" xml:space="preserve">
+    <value>Vérification · {0} %</value>
+  </data>
+  <data name="Code_BackupList_Stopped" xml:space="preserve">
+    <value>Arrêtée · {0}</value>
+  </data>
+  <data name="Code_BackupList_Failed" xml:space="preserve">
+    <value>Échec · {0}</value>
+  </data>
+  <data name="Code_BackupList_Skipped" xml:space="preserve">
+    <value>Ignorée · {0}</value>
+  </data>
+  <data name="Code_BackupList_Warnings" xml:space="preserve">
+    <value>Avertissements · {0}</value>
+  </data>
+  <data name="Code_BackupList_Overdue" xml:space="preserve">
+    <value>En retard · {0}</value>
+  </data>
+  <data name="Code_BackupList_NoChecks" xml:space="preserve">
+    <value>Aucune vérification</value>
+  </data>
+  <data name="Code_BackupList_NotChecked" xml:space="preserve">
+    <value>Pas encore vérifiée</value>
+  </data>
+  <data name="Code_BackupList_Checked" xml:space="preserve">
+    <value>Vérifiée {0}</value>
+  </data>
+  <data name="Code_BackupList_Incomplete" xml:space="preserve">
+    <value>Incomplète · {0}</value>
+  </data>
+  <data name="Code_BackupList_CheckOverdue" xml:space="preserve">
+    <value>Vérification en retard</value>
+  </data>
+  <data name="Code_BackupList_ManualOnly" xml:space="preserve">
+    <value>Manuelle seulement</value>
+  </data>
+  <data name="Code_BackupList_RestoresOnly" xml:space="preserve">
+    <value>Pas sur cet ordinateur</value>
+  </data>
+  <data name="Code_BackupList_AllDestinations" xml:space="preserve">
+    <value>Toutes les destinations</value>
+  </data>
+  <data name="Code_BackupList_Selected_one" xml:space="preserve">
+    <value>{0} sélectionnée</value>
+  </data>
+  <data name="Code_BackupList_Selected_other" xml:space="preserve">
+    <value>{0} sélectionnées</value>
+  </data>
+  <data name="Code_BackupList_RunSelected" xml:space="preserve">
+    <value>Lancer ({0})</value>
+  </data>
+  <data name="Code_BackupList_CountAll" xml:space="preserve">
+    <value>Toutes</value>
+  </data>
+  <data name="Code_BackupList_CountFailed" xml:space="preserve">
+    <value>Échec</value>
+  </data>
+  <data name="Code_BackupList_CountAttention" xml:space="preserve">
+    <value>À vérifier</value>
+  </data>
+  <data name="Code_BackupList_CountRunning" xml:space="preserve">
+    <value>En cours</value>
+  </data>
+  <data name="Code_BackupList_CountNotRunYet" xml:space="preserve">
+    <value>Jamais lancées</value>
+  </data>
+  <data name="Code_BackupList_CountHealthy" xml:space="preserve">
+    <value>En bon état</value>
+  </data>
+  <data name="Code_BackupList_Backup" xml:space="preserve">
+    <value>Sauvegarde</value>
+  </data>
+  <data name="Code_BackupList_Health" xml:space="preserve">
+    <value>État</value>
+  </data>
+  <data name="Code_BackupList_Destination" xml:space="preserve">
+    <value>Destination</value>
+  </data>
+  <data name="Code_BackupList_NextRun" xml:space="preserve">
+    <value>Prochain lancement</value>
+  </data>
+  <data name="Code_BackupList_SortedUp" xml:space="preserve">
+    <value>{0}, tri croissant</value>
+  </data>
+  <data name="Code_BackupList_SortedDown" xml:space="preserve">
+    <value>{0}, tri décroissant</value>
+  </data>
+  <data name="Code_BackupList_MoveWhenNotSorted" xml:space="preserve">
+    <value>La liste est triée selon une colonne. Cliquez sur cette colonne jusqu’à ce que sa flèche disparaisse pour voir et changer votre propre ordre.</value>
+  </data>
+  <data name="Code_RunConditions_BackupsAreSetToWait_one" xml:space="preserve">
+    <value>{0} de ces sauvegardes est réglée pour attendre en ce moment</value>
+  </data>
+  <data name="Code_RunConditions_BackupsAreSetToWait_other" xml:space="preserve">
+    <value>{0} de ces sauvegardes sont réglées pour attendre en ce moment</value>
+  </data>
+  <data name="BackupList_Search" xml:space="preserve">
+    <value>Rechercher</value>
+  </data>
+  <data name="BackupList_SearchBackups" xml:space="preserve">
+    <value>Rechercher une sauvegarde</value>
+  </data>
+  <data name="BackupList_SearchTip" xml:space="preserve">
+    <value>Trouve une sauvegarde par son nom, une destination ou un dossier qu’elle sauvegarde.</value>
+  </data>
+  <data name="BackupList_ShowOneDestination" xml:space="preserve">
+    <value>Afficher les sauvegardes d’une destination</value>
+  </data>
+  <data name="BackupList_Select" xml:space="preserve">
+    <value>Sélectionner</value>
+  </data>
+  <data name="BackupList_SelectTip" xml:space="preserve">
+    <value>Choisissez plusieurs sauvegardes et lancez-les ensemble.</value>
+  </data>
+  <data name="BackupList_ShowByState" xml:space="preserve">
+    <value>Afficher par état</value>
+  </data>
+  <data name="BackupList_Done" xml:space="preserve">
+    <value>Terminé</value>
+  </data>
+  <data name="BackupList_SelectAllShown" xml:space="preserve">
+    <value>Sélectionner toutes les lignes</value>
+  </data>
+  <data name="BackupList_EditSettings" xml:space="preserve">
+    <value>Modifier les réglages de la sauvegarde</value>
+  </data>
+  <data name="BackupList_NoBackupMatches" xml:space="preserve">
+    <value>Aucune sauvegarde ne correspond.</value>
+  </data>
+  <data name="BackupList_ShowAll" xml:space="preserve">
+    <value>Tout afficher</value>
+  </data>
+  <data name="BackupsView_ShowBackupsAs" xml:space="preserve">
+    <value>Afficher les sauvegardes en</value>
+  </data>
+  <data name="BackupsView_Cards" xml:space="preserve">
+    <value>Cartes</value>
+  </data>
+  <data name="BackupsView_CardsTip" xml:space="preserve">
+    <value>Tout sur chaque sauvegarde, une carte par sauvegarde</value>
+  </data>
+  <data name="BackupsView_List" xml:space="preserve">
+    <value>Liste</value>
+  </data>
+  <data name="BackupsView_ListTip" xml:space="preserve">
+    <value>Une ligne par sauvegarde, pour en voir beaucoup</value>
+  </data>
+  <data name="Code_BackupList_Today" xml:space="preserve">
+    <value>Auj. {0}</value>
+  </data>
+  <data name="Code_BackupList_Weekly" xml:space="preserve">
+    <value>Hebdo.</value>
+  </data>
 </root>

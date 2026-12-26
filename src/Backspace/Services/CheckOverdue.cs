@@ -98,7 +98,7 @@ public static class CheckOverdue
         var list = kinds.Count == 1 ? what.ToLowerInvariant() : string.Join(", ", kinds.Select(k => k.ToLowerInvariant()));
         return new($"{what} overdue: waits for {drive}", "stale", "",
             $"The scheduled {list} of {since} could not reach {names}: {waiting[0].Reason}\n"
-            + (kinds.Count == 1 ? "It runs by itself" : "They run by themselves") + " right after the next backup there. Nothing else is needed.");
+            + (kinds.Count == 1 ? "It runs by itself" : "They run by themselves") + " right after the next backup there. Nothing else is needed.") { Standing = CheckStanding.Overdue };
     }
 
     private static string Key(string destinationName, string? storageName) => destinationName + "/" + (string.IsNullOrEmpty(storageName) ? "default" : storageName);

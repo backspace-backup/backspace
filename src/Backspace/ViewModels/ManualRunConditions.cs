@@ -30,7 +30,12 @@ internal static class ManualRunConditions
     /// <param name="LocalAlsoRuns">The run has destinations on this computer:
     /// they go on whatever the connection.</param>
     /// <param name="NetworkDestinations">Names of the destinations that need the network.</param>
-    internal sealed record Assessment(IReadOnlyList<Condition> Unmet, bool LocalAlsoRuns, IReadOnlyList<string> NetworkDestinations);
+    internal sealed record Assessment(IReadOnlyList<Condition> Unmet, bool LocalAlsoRuns, IReadOnlyList<string> NetworkDestinations)
+    {
+        /// <summary>How many backups the question is about: more than one when
+        /// several were started together from the list (U445).</summary>
+        internal int Backups { get; init; } = 1;
+    }
 
     /// <summary>The conditions ignored for this run, until it ends.</summary>
     internal sealed record Decision(bool WaiveBattery, bool WaiveMetered)

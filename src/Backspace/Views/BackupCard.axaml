@@ -4,7 +4,8 @@
              xmlns:vm="using:Backspace.ViewModels"
              xmlns:v="using:Backspace.Views"
              x:Class="Backspace.Views.BackupCard"
-             x:DataType="vm:BackupCardViewModel">
+             x:DataType="vm:BackupCardViewModel"
+             x:Name="Root">
 
   <UserControl.Styles>
     <!-- Status band (U035, 29 October 2026): every outcome tints its half,
@@ -61,10 +62,22 @@
       <Setter Property="CornerRadius" Value="10"/>
       <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTint}"/>
     </Style>
-    <!-- Set by style, not on the element, so the jump highlight can override it. -->
+    <!-- Set by style, not on the element, so the jump highlight and a row of
+         the list can override it. -->
     <Style Selector="Border#CardSurface">
+      <Setter Property="Margin" Value="0,0,0,14"/>
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.BgSurface}"/>
+      <Setter Property="BoxShadow" Value="0 1 2 0 #0F101828, 0 4 16 0 #0A101828"/>
       <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.CardBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <!-- Opened under its row in the list (U445): the row has its name, and
+         the table its frame. -->
+    <Style Selector="Border#CardSurface.in-row">
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BoxShadow" Value="none"/>
+      <Setter Property="BorderThickness" Value="0"/>
     </Style>
     <Style Selector="Border#CardSurface.jump-highlight">
       <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.Accent}"/>
@@ -74,13 +87,12 @@
 
   <!-- One activity entry; backup and integrity results share a compact status strip.
        Spacing tightened on 29 October 2026 so more than one card fits on screen (U030). -->
-  <Border x:Name="CardSurface" Margin="0,0,0,14"
-          Background="{DynamicResource BS.Brush.BgSurface}"
+  <Border x:Name="CardSurface"
+          Classes.in-row="{Binding #Root.IsInRow}"
           CornerRadius="14"
-          BoxShadow="0 1 2 0 #0F101828, 0 4 16 0 #0A101828"
           ClipToBounds="True">
     <Grid RowDefinitions="Auto,Auto,Auto,Auto">
-      <Border Grid.Row="0" Padding="20,16,20,12">
+      <Border Grid.Row="0" Padding="20,16,20,12" IsVisible="{Binding !#Root.IsInRow}">
         <Grid ColumnDefinitions="36,12,*">
         <Border Classes="card-tile" VerticalAlignment="Top" Margin="0,2,0,0">
           <PathIcon Data="{StaticResource Icon.Backup}" Width="18" Height="18" Foreground="{DynamicResource BS.Brush.Accent}"/>
@@ -93,7 +105,7 @@
             <Button Grid.Column="2" Name="ActivityHistoryButton" Classes="ghost subtle"
                     IsVisible="{Binding ShowActions}" VerticalAlignment="Center"
                     ToolTip.Tip="{l:Tr BackupCard_SeeBackupRunsChecksAnd}"
-                    Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).ShowActivityHistoryCommand}" CommandParameter="{Binding}">
+                    Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).ShowActivityHistoryCommand}" CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <PathIcon Data="{StaticResource Icon.Activity}" Width="14" Height="14"/>
                 <TextBlock Text="{l:Tr BackupCard_Activity}" VerticalAlignment="Center"/>
@@ -164,7 +176,7 @@
                           IsVisible="{Binding ShowRunActions}">
                 <Button Name="RunRetry" Classes="band-retry" Classes.fail="{Binding ShowRunFailLogs}"
                         IsEnabled="{Binding CanRunNow}" ToolTip.Tip="{Binding RetryRunTooltip}" ToolTip.ShowOnDisabled="True"
-                        Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).RunNowCommand}"
+                        Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).RunNowCommand}"
                         CommandParameter="{Binding}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{StaticResource Icon.Retry}" Width="12" Height="12"/>
@@ -232,7 +244,7 @@
               </StackPanel.IsVisible>
               <Button Name="CheckRetry" Classes="band-retry fail"
                       IsEnabled="{Binding CanRetryCheck}" ToolTip.Tip="{Binding RetryCheckTooltip}" ToolTip.ShowOnDisabled="True"
-                      Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).RetryCheckCommand}"
+                      Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).RetryCheckCommand}"
                       CommandParameter="{Binding}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <PathIcon Data="{StaticResource Icon.Retry}" Width="12" Height="12"/>
@@ -477,7 +489,7 @@
                     ToolTip.Tip="{Binding RunNowTooltip}"
                     ToolTip.ShowOnDisabled="True"
                     Margin="0,0,8,6"
-                    Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).RunNowCommand}"
+                    Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).RunNowCommand}"
                     CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12" Foreground="White"/>
@@ -488,7 +500,7 @@
                     IsVisible="{Binding CanRunAnyway}"
                     ToolTip.Tip="{Binding RunAnywayTip}"
                     Margin="0,0,8,6"
-                    Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).RunNowAnywayCommand}"
+                    Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).RunNowAnywayCommand}"
                     CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12" Foreground="White"/>
@@ -498,7 +510,7 @@
             <Button Classes="danger" Name="StopButton"
                     IsVisible="{Binding ShowsStop}"
                     Margin="0,0,8,6"
-                    Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).CancelRunCommand}"
+                    Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).CancelRunCommand}"
                     CommandParameter="{Binding}">
               <TextBlock Text="{l:Tr BackupCard_Stop}" VerticalAlignment="Center"/>
             </Button>
@@ -518,7 +530,7 @@
                     IsEnabled="{Binding CanUseSnapshots}"
                     ToolTip.Tip="{Binding RestoreFilesTooltip}"
                     ToolTip.ShowOnDisabled="True"
-                    Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).RestoreFilesCommand}"
+                    Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).RestoreFilesCommand}"
                     CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource Icon.Restore}" Width="13" Height="13"/>
@@ -527,7 +539,7 @@
             </Button>
             <Button Name="TestRestoreButton" Classes="ghost" HorizontalAlignment="Left" Margin="8,0,0,6"
                     IsEnabled="{Binding TestRestoreEnabled}" ToolTip.Tip="{Binding TestRestoreTooltip}" ToolTip.ShowOnDisabled="True"
-                    Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).TestRestoreCommand}" CommandParameter="{Binding}">
+                    Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).TestRestoreCommand}" CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <PathIcon Data="{StaticResource Icon.Check}" Width="14" Height="14"/>
                 <TextBlock Text="{Binding TestRestoreActionLabel}" VerticalAlignment="Center"/>
@@ -535,10 +547,21 @@
             </Button>
           </WrapPanel>
 
-          <Button Grid.Column="2" Name="MoreActionsButton" Classes="ghost subtle" VerticalAlignment="Top" Margin="0,0,0,6"
-                  Content="{l:Tr BackupCard_More}" Click="OnMoreActions" AutomationProperties.Name="{l:Tr BackupCard_MoreBackupActions}"
-                  ToolTip.ShowOnDisabled="True"
-                  ToolTip.Tip="{Binding MoreActionsTooltip}"/>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top" Margin="0,0,0,6">
+            <!-- Beside the name on a card; here when a row stands for it. -->
+            <Button Name="RowActivityButton" Classes="ghost subtle" IsVisible="{Binding #Root.IsInRow}"
+                    ToolTip.Tip="{l:Tr BackupCard_SeeBackupRunsChecksAnd}"
+                    Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).ShowActivityHistoryCommand}" CommandParameter="{Binding}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{StaticResource Icon.Activity}" Width="14" Height="14"/>
+                <TextBlock Text="{l:Tr BackupCard_Activity}" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Name="MoreActionsButton" Classes="ghost subtle"
+                    Content="{l:Tr BackupCard_More}" Click="OnMoreActions" AutomationProperties.Name="{l:Tr BackupCard_MoreBackupActions}"
+                    ToolTip.ShowOnDisabled="True"
+                    ToolTip.Tip="{Binding MoreActionsTooltip}"/>
+          </StackPanel>
 
           <!-- The mounted drive, from the click (U158): what the mount is
                doing, then the drive and Open in Explorer, or why it failed. -->
@@ -585,7 +608,7 @@
                        Margin="0,0,10,0" Text="{l:Tr BackupCard_NewFilterSuggestions}"/>
             <Button Classes="row-action" Content="{l:Tr BackupCard_Review}"
                     ToolTip.Tip="{l:Tr BackupCard_SeeWhatBackspaceNowSuggests}"
-                    Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).ReviewFilterSuggestionsCommand}"
+                    Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).ReviewFilterSuggestionsCommand}"
                     CommandParameter="{Binding}"/>
           </WrapPanel>
 
@@ -602,11 +625,11 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Button Classes="row-action" Content="{l:Tr BackupCard_KeepLonger}"
                       ToolTip.Tip="{l:Tr BackupCard_KeepIt6MoreMonths}"
-                      Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).KeepEarlierComputerLongerCommand}"
+                      Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).KeepEarlierComputerLongerCommand}"
                       CommandParameter="{Binding}"/>
               <Button Classes="row-action" Content="{l:Tr BackupCard_StopKeepingIt}"
                       ToolTip.Tip="{Binding EarlierComputerTooltip}"
-                      Command="{Binding $parent[ItemsControl].((vm:BackupsViewModel)DataContext).StopKeepingEarlierComputerCommand}"
+                      Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).StopKeepingEarlierComputerCommand}"
                       CommandParameter="{Binding}"/>
             </StackPanel>
           </Grid>

@@ -219,6 +219,21 @@ public sealed class BackupSchedule
         return Backspace.Localization.Tr.Format("Code_BackupSchedule_NextRun", Backspace.Localization.Tr.Shown(HumaniseAbsolute(next.Value, now)), Backspace.Localization.Tr.Shown(periodShort));
     }
 
+    /// <summary>The same in two parts for a row of the list of backups
+    /// (U445), when and how often: "Tonight 20:00" and "Daily". Any time
+    /// today before the evening is "Today 15:00" there: "This afternoon"
+    /// has no room.</summary>
+    internal (string When, string Period, DateTime? At) NextRunParts(DateTime now)
+    {
+        var next = ComputeNextFire(now);
+        if (next is not { } at) return (Backspace.Localization.Tr.Shown(DescribePeriod()), "", null);
+        var when = at.Date == now.Date && at.Hour < 18 ? Backspace.Localization.Tr.Format("Code_BackupList_Today", FormatLocalTime(at.TimeOfDay)) : Backspace.Localization.Tr.Shown(HumaniseAbsolute(at, now));
+        return (when, OneDayAWeek ? Backspace.Localization.Tr.Get("Code_BackupList_Weekly") : Backspace.Localization.Tr.Shown(DescribePeriodShort()), at);
+    }
+
+    // The day is in the time already: "Mon 01:36 · Weekly".
+    private bool OneDayAWeek => Frequency == ScheduleFrequency.Weekly && System.Numerics.BitOperations.PopCount((uint)WeeklyDaysBitmask) == 1;
+
     /// <summary>
     /// Period description with the time-of-day stripped — used inside
     /// the parentheses of <see cref="DescribeNextRun"/> where the

@@ -5,7 +5,44 @@
              xmlns:v="using:Backspace.Views"
              x:Class="Backspace.Views.BackupsView"
              x:DataType="vm:BackupsViewModel"
+             x:Name="Root"
              Background="{DynamicResource BS.Brush.BgBase}">
+  <UserControl.Styles>
+    <!-- Cards | List (U445): the chosen one is a raised chip, as the page
+         chosen in the sidebar. In a small window only their icons, whose
+         names are on hover: the title keeps its room in every language. -->
+    <Style Selector="RadioButton.layout-choice">
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="FontFamily" Value="{DynamicResource BS.Font.Body}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgSecondary}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="Chip" CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.layout-choice:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgPrimary}"/>
+    </Style>
+    <Style Selector="RadioButton.layout-choice:checked">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgPrimary}"/>
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.RaisedChip}"/>
+    </Style>
+    <Style Selector="RadioButton.layout-choice:checked /template/ Border#Chip">
+      <Setter Property="BoxShadow" Value="0 1 2 0 #14000000"/>
+    </Style>
+    <Style Selector="RadioButton.layout-choice:checked PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.Accent}"/>
+    </Style>
+  </UserControl.Styles>
   <!--
     Layout: header pinned at the top (page title, description, banner,
     toolbar) and the card list in its own scrolling region with a
@@ -28,8 +65,8 @@
     <StackPanel Grid.Row="0" Margin="32,4,32,0">
       <!-- The main action spans title and subtitle; the text wraps a short
            gap before it rather than running underneath (U040). -->
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel>
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <StackPanel VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <TextBlock Classes="page-title" Text="{l:Tr BackupsView_YourBackups}"/>
             <Border x:Name="BackupCountBadge" Classes="count-badge" IsVisible="{Binding !IsEmpty}"
@@ -37,10 +74,29 @@
               <TextBlock Text="{Binding Cards.Count}"/>
             </Border>
           </StackPanel>
-          <TextBlock Classes="page-subtitle"
+          <TextBlock x:Name="Subtitle" Classes="page-subtitle"
                      Text="{l:Tr BackupsView_EachBackupCopiesTheFolders}"/>
         </StackPanel>
-        <Button Grid.Column="1" Classes="primary header-action"
+        <Border Grid.Column="1" x:Name="LayoutSwitch" IsVisible="{Binding !IsEmpty}" VerticalAlignment="Center" Margin="20,0,0,0"
+                Padding="3" CornerRadius="11" Background="{DynamicResource BS.Brush.ButtonTonalHover}" AutomationProperties.Name="{l:Tr BackupsView_ShowBackupsAs}">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <RadioButton x:Name="CardsChoice" AutomationProperties.Name="{l:Tr BackupsView_Cards}" Classes="layout-choice" GroupName="backups-layout" IsChecked="{Binding IsCards, Mode=TwoWay}"
+                         ToolTip.Tip="{l:Tr BackupsView_CardsTip}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{StaticResource Icon.Cards}" Width="14" Height="14"/>
+                <TextBlock Text="{l:Tr BackupsView_Cards}" VerticalAlignment="Center" IsVisible="{Binding #Subtitle.IsVisible}"/>
+              </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="ListChoice" AutomationProperties.Name="{l:Tr BackupsView_List}" Classes="layout-choice" GroupName="backups-layout" IsChecked="{Binding IsList, Mode=TwoWay}"
+                         ToolTip.Tip="{l:Tr BackupsView_ListTip}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{StaticResource Icon.List}" Width="14" Height="14"/>
+                <TextBlock Text="{l:Tr BackupsView_List}" VerticalAlignment="Center" IsVisible="{Binding #Subtitle.IsVisible}"/>
+              </StackPanel>
+            </RadioButton>
+          </StackPanel>
+        </Border>
+        <Button Grid.Column="2" Classes="primary header-action"
                 IsVisible="{Binding !IsEmpty}" Command="{Binding AddNewCommand}">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White"/>
@@ -88,7 +144,14 @@
         </Grid>
       </Border>
 
-      <StackPanel IsVisible="{Binding !IsEmpty}" Spacing="8" Margin="0,12,0,12">
+      <StackPanel Spacing="8" Margin="0,12,0,12">
+        <!-- In the list the counts say it instead (U445). -->
+        <StackPanel.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="!IsEmpty"/>
+            <Binding Path="IsCards"/>
+          </MultiBinding>
+        </StackPanel.IsVisible>
         <!-- Health notice: message on the left, affected backups as pills on
              the right. Backup names appear only on the pills. -->
         <Border x:Name="HealthNotice" IsVisible="{Binding HasHealthBanner}" Classes="notice"
@@ -110,7 +173,7 @@
               <Run Text="   "/>
               <Run Text="{Binding HealthDetail, Converter={x:Static vm:KeepPhrasesTogether.To}}" Classes="notice-detail"/>
             </TextBlock>
-            <ItemsControl Grid.Column="4" ItemsSource="{Binding AffectedBackups}"
+            <ItemsControl Grid.Column="4" x:Name="AffectedPills" ItemsSource="{Binding AffectedBackups}"
                           IsVisible="{Binding AffectedBackups.Count}" VerticalAlignment="Center">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -173,10 +236,15 @@
          space. -->
     <ScrollViewer Grid.Row="1"
                   x:Name="CardsScroller"
-                  IsVisible="{Binding !IsEmpty}"
                   Margin="32,0,32,0"
                   HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Visible">
+      <ScrollViewer.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="!IsEmpty"/>
+          <Binding Path="IsCards"/>
+        </MultiBinding>
+      </ScrollViewer.IsVisible>
       <!-- Grid.IsSharedSizeScope lets every BackupCard's name column
            share a SharedSizeGroup so all cards' status columns line up
            at the same X — the user's exact ask: "The status column
@@ -203,6 +271,16 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </ScrollViewer>
+
+    <!-- One row each, for many backups (U445). -->
+    <v:BackupList Grid.Row="1" x:Name="BackupsList" Margin="32,14,32,0">
+      <v:BackupList.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="!IsEmpty"/>
+          <Binding Path="IsList"/>
+        </MultiBinding>
+      </v:BackupList.IsVisible>
+    </v:BackupList>
 
     <!-- Empty state — same copy as the (now-removed) Dashboard had. -->
     <Border Grid.Row="1"

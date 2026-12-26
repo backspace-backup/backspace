@@ -124,6 +124,7 @@
       <SolidColorBrush x:Key="BS.Brush.CardBorder"        Color="#0F000000"/>
       <SolidColorBrush x:Key="BS.Brush.ButtonTonal"       Color="#FFEEF0F3"/>
       <SolidColorBrush x:Key="BS.Brush.ButtonTonalHover"  Color="#FFE4E7EB"/>
+      <SolidColorBrush x:Key="BS.Brush.ListOpen"         Color="#FFF6F8FB"/> <!-- an open row and its card in the list of backups -->
       <SolidColorBrush x:Key="BS.Brush.ButtonTonalPressed" Color="#FFD9DDE2"/>
       <SolidColorBrush x:Key="BS.Brush.InkBg"             Color="#FF16181D"/>
       <SolidColorBrush x:Key="BS.Brush.InkBgHover"        Color="#FF2B2F37"/>
@@ -243,6 +244,7 @@
       <SolidColorBrush x:Key="BS.Brush.CardBorder"        Color="#0FFFFFFF"/>
       <SolidColorBrush x:Key="BS.Brush.ButtonTonal"       Color="#FF26282D"/>
       <SolidColorBrush x:Key="BS.Brush.ButtonTonalHover"  Color="#FF2F3238"/>
+      <SolidColorBrush x:Key="BS.Brush.ListOpen"         Color="#FF1F2125"/>
       <SolidColorBrush x:Key="BS.Brush.ButtonTonalPressed" Color="#FF383B42"/>
       <SolidColorBrush x:Key="BS.Brush.InkBg"             Color="#FFEDEEF0"/>
       <SolidColorBrush x:Key="BS.Brush.InkBgHover"        Color="#FFFFFFFF"/>

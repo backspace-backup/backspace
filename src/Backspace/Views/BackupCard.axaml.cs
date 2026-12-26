@@ -1,11 +1,8 @@
 using Avalonia.Controls;
-using Avalonia.Data;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Backspace.ViewModels;
 using System.Linq;
-using System.Windows.Input;
-using Backspace.Localization;
 
 namespace Backspace.Views;
 
@@ -15,6 +12,11 @@ public partial class BackupCard : UserControl
     // available width to the final path segments. Full text remains accessible.
     public static Avalonia.Media.TextTrimming SourcePathTrimming { get; } =
         new Avalonia.Media.TextLeadingPrefixTrimming("…", 12);
+
+    /// <summary>Opened under its row in the list of backups (U445): no name,
+    /// frame or shadow of its own.</summary>
+    public static readonly Avalonia.StyledProperty<bool> IsInRowProperty = Avalonia.AvaloniaProperty.Register<BackupCard, bool>(nameof(IsInRow));
+    public bool IsInRow { get => GetValue(IsInRowProperty); set => SetValue(IsInRowProperty, value); }
 
     public BackupCard()
     {
@@ -40,37 +42,10 @@ public partial class BackupCard : UserControl
     private void OnMoreActions(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || DataContext is not BackupCardViewModel card) return;
-        var backups = this.GetVisualAncestors().OfType<ItemsControl>()
-            .Select(c => c.DataContext).OfType<BackupsViewModel>().FirstOrDefault();
+        var backups = this.GetVisualAncestors().OfType<BackupsView>().FirstOrDefault()?.DataContext as BackupsViewModel;
         if (backups is null) return;
-        MenuItem Action(string label, ICommand command, object? parameter = null, string? enabledWhen = null, string? tooltip = null)
-        {
-            var item = new MenuItem { Header = label, Command = command, CommandParameter = parameter };
-            if (enabledWhen is not null) item.Bind(IsEnabledProperty, new Binding(enabledWhen) { Source = card });
-            if (tooltip is not null)
-            {
-                item.Bind(ToolTip.TipProperty, new Binding(tooltip) { Source = card });
-                ToolTip.SetShowOnDisabled(item, true);
-            }
-            return item;
-        }
-        // The order of Backups, which backups waiting for the same
-        // destination also follow (U304, U303). Allowed while one runs.
-        var up = new MenuItem { Header = Tr.Get("Code_BackupCard_MoveUp"), Command = backups.MoveUpCommand, CommandParameter = card, IsEnabled = backups.CanMove(card, -1) };
-        var down = new MenuItem { Header = Tr.Get("Code_BackupCard_MoveDown"), Command = backups.MoveDownCommand, CommandParameter = card, IsEnabled = backups.CanMove(card, +1) };
-        var menu = new MenuFlyout
-        {
-            Items =
-            {
-                // Always: read-only while the backup runs (U360, U361).
-                Action(Tr.Get("Code_BackupCard_EditBackupSettings"), backups.EditCommand, card, tooltip: nameof(BackupCardViewModel.EditTooltip)),
-                new Separator(),
-                up,
-                down,
-                new Separator(),
-                Action(Tr.Get("Code_BackupCard_RemoveBackup"), backups.DeleteCommand, card, enabledWhen: nameof(BackupCardViewModel.CanEditWhileIdle), tooltip: nameof(BackupCardViewModel.DeleteTooltip)),
-            },
-        };
+        // Opened under its row, the order it moves in may be hidden by a sorted column.
+        var menu = BackupMenu.ForCard(backups, card, ordered: !IsInRow || backups.List.SortedBy is null);
         button.Flyout = menu;
         menu.ShowAt(button);
     }

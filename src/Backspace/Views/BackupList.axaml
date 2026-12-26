@@ -1,0 +1,444 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Backspace.Localization"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Backspace.ViewModels"
+             xmlns:v="using:Backspace.Views"
+             x:Class="Backspace.Views.BackupList"
+             x:DataType="vm:BackupsViewModel"
+             x:Name="Root">
+  <!-- Backups as a list (U445): counts, search and selection above a table
+       with one row per backup. A click on a row opens its card beneath it. -->
+  <UserControl.Styles>
+    <!-- Counts -->
+    <Style Selector="ToggleButton.count">
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Margin" Value="0,0,5,6"/>
+      <Setter Property="CornerRadius" Value="999"/>
+      <Setter Property="FontFamily" Value="{DynamicResource BS.Font.Body}"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.BandIdleBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandIdleFg}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <!-- The ring marks the chosen count; its room is always there. -->
+          <Border Name="Ring" CornerRadius="{TemplateBinding CornerRadius}" BorderThickness="1.5" BorderBrush="{TemplateBinding BorderBrush}"
+                  Background="{TemplateBinding Background}">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              Padding="{TemplateBinding Padding}" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.count.Failed">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.BandFailBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandFailFg}"/>
+    </Style>
+    <Style Selector="ToggleButton.count.Attention">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.BandWarnBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandWarnFg}"/>
+    </Style>
+    <Style Selector="ToggleButton.count.Running">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTint}"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.AccentTintFg}"/>
+    </Style>
+    <Style Selector="ToggleButton.count.Healthy">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.BandOkBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandOkFg}"/>
+    </Style>
+    <Style Selector="ToggleButton.count:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.BorderEmphasized}"/>
+    </Style>
+    <Style Selector="ToggleButton.count:checked">
+      <Setter Property="BorderBrush" Value="{Binding $self.Foreground}"/>
+    </Style>
+
+    <!-- Search, destination and Select, 32 px like the counts -->
+    <Style Selector="TextBox.compact">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="9,0"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="MinHeight" Value="32"/>
+    </Style>
+    <Style Selector="ComboBox.compact">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="10,0,0,0"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="MinHeight" Value="32"/>
+    </Style>
+    <Style Selector="Button.compact">
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Padding" Value="14,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Grid#Tools">
+      <Setter Property="DockPanel.Dock" Value="Right"/>
+      <Setter Property="Margin" Value="10,0,0,6"/>
+      <Setter Property="VerticalAlignment" Value="Top"/>
+    </Style>
+    <Style Selector="TextBox#SearchBox">
+      <Setter Property="Width" Value="150"/>
+    </Style>
+    <!-- Under the counts when both don't fit on a line. -->
+    <Style Selector="v|BackupList.stacked Grid#Tools">
+      <Setter Property="DockPanel.Dock" Value="Bottom"/>
+      <Setter Property="Margin" Value="0,0,0,6"/>
+    </Style>
+    <Style Selector="v|BackupList.stacked TextBox#SearchBox">
+      <Setter Property="Width" Value="NaN"/>
+    </Style>
+
+    <!-- Column titles -->
+    <Style Selector="Button.column">
+      <Setter Property="Padding" Value="6,3"/>
+      <Setter Property="Margin" Value="2,0,0,0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.column:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.column:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.ButtonTonalHover}"/>
+    </Style>
+    <Style Selector="Button.column TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgSecondary}"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <!-- Rows -->
+    <Style Selector="Border.list-row">
+      <Setter Property="Height" Value="40"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.BorderSubtle}"/>
+      <Setter Property="BorderThickness" Value="0,1,0,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Border.list-row.open, Border.list-open">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.ListOpen}"/>
+    </Style>
+    <Style Selector="Border.list-row:pointerover">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.NeutralHover}"/>
+    </Style>
+    <Style Selector="Border.list-row.selected">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTint}"/>
+    </Style>
+    <Style Selector="Border.list-row.flash">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTint}"/>
+    </Style>
+    <Style Selector="Border.list-row TextBlock">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="Border.list-row TextBlock.quiet, Border.list-row v|FittingRow.quiet TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgSecondary}"/>
+    </Style>
+    <Style Selector="Border.list-row v|FittingRow.warn TextBlock, Border.list-row v|FittingRow.skipped TextBlock, Border.list-row v|FittingRow.stale TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandWarnFg}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Border.list-row v|FittingRow.fail TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandFailFg}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Border.list-row v|FittingRow.running TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.AccentTintFg}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <Style Selector="PathIcon.health-mark">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandWarnFg}"/>
+    </Style>
+    <Style Selector="PathIcon.health-mark.fail">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.Danger}"/>
+    </Style>
+
+    <!-- The name: the arrow points down at the open card -->
+    <Style Selector="ToggleButton.row-name">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="16,0,8,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" VerticalContentAlignment="Center"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.row-name PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgDim}"/>
+      <Setter Property="Data" Value="{StaticResource Icon.ChevronRight}"/>
+    </Style>
+    <Style Selector="ToggleButton.row-name PathIcon.down">
+      <Setter Property="Data" Value="{StaticResource Icon.ChevronDown}"/>
+    </Style>
+
+    <!-- Run, Restore files, Edit, More -->
+    <Style Selector="Button.row-icon">
+      <Setter Property="Width" Value="29"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="ToolTip.ShowOnDisabled" Value="True"/>
+    </Style>
+    <Style Selector="Button.row-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.row-icon:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.ButtonTonalPressed}"/>
+    </Style>
+    <Style Selector="Button.row-icon:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.row-icon PathIcon">
+      <Setter Property="Width" Value="15"/>
+      <Setter Property="Height" Value="15"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgSecondary}"/>
+    </Style>
+    <Style Selector="Button.row-icon.run PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.Accent}"/>
+    </Style>
+    <Style Selector="Button.row-icon.stop PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.Danger}"/>
+    </Style>
+    <Style Selector="Button.row-icon:disabled PathIcon">
+      <Setter Property="Opacity" Value="0.4"/>
+    </Style>
+
+    <Style Selector="ProgressBar.row-progress">
+      <Setter Property="Height" Value="2"/>
+      <Setter Property="MinHeight" Value="2"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.Accent}"/>
+      <Setter Property="VerticalAlignment" Value="Bottom"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.Resources>
+    <DataTemplate x:Key="Row" DataType="vm:BackupRowViewModel">
+      <StackPanel>
+        <Border Classes="list-row" Classes.open="{Binding IsOpen}" Classes.selected="{Binding IsSelected}" Tapped="OnRowTapped" ContextRequested="OnRowContextRequested">
+          <Panel>
+            <v:BackupColumns IsNarrow="{Binding #Root.IsNarrow}">
+              <Panel>
+                <ToggleButton Classes="row-name" IsChecked="{Binding IsOpen, Mode=TwoWay}" IsVisible="{Binding List.IsNotSelecting}" AutomationProperties.Name="{Binding Name}">
+                  <Grid ColumnDefinitions="14,10,*">
+                    <PathIcon Classes.down="{Binding IsOpen}" Width="13" Height="13"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Name}" FontWeight="SemiBold" ToolTip.Tip="{Binding Name}" l:ShownText.Keep="True"/>
+                  </Grid>
+                </ToggleButton>
+                <CheckBox Classes="tree-check" Margin="16,0,8,0" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsVisible="{Binding List.IsSelecting}" AutomationProperties.Name="{Binding Name}">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="-2,0,0,0" ToolTip.Tip="{Binding Name}" l:ShownText.Keep="True"/>
+                </CheckBox>
+              </Panel>
+              <Grid ColumnDefinitions="15,7,*,Auto" Margin="8,0" Background="Transparent" ToolTip.Tip="{Binding LastRunTooltip}">
+                <!-- Without its column, a failed or overdue check still shows. -->
+                <Border Grid.Column="3" Classes="health-mark" Background="Transparent" Padding="6,0,0,0" ToolTip.Tip="{Binding HealthTooltip}" AutomationProperties.Name="{Binding Health}">
+                  <Border.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="#Root.IsNarrow"/>
+                      <Binding Path="HealthNeedsAttention"/>
+                    </MultiBinding>
+                  </Border.IsVisible>
+                  <PathIcon Data="{StaticResource Icon.HeartPulse}" Classes="health-mark" Classes.fail="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=fail}" Width="15" Height="15"/>
+                </Border>
+                <PathIcon Classes="status-icon" Width="15" Height="15" v:RunningPulse.IsActive="{Binding Card.ShowsRunInLastBackup}"
+                          Classes.ok="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=ok}"
+                          Classes.warn="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=warn}"
+                          Classes.fail="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=fail}"
+                          Classes.skipped="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=skipped}"
+                          Classes.running="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=running}"
+                          Classes.stopped="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=stopped}"/>
+                <v:FittingRow Grid.Column="2"
+                              Classes.warn="{Binding LastRunTone, Converter={x:Static vm:Eq.To}, ConverterParameter=warn}"
+                              Classes.fail="{Binding LastRunTone, Converter={x:Static vm:Eq.To}, ConverterParameter=fail}"
+                              Classes.skipped="{Binding LastRunTone, Converter={x:Static vm:Eq.To}, ConverterParameter=skipped}"
+                              Classes.running="{Binding LastRunTone, Converter={x:Static vm:Eq.To}, ConverterParameter=running}">
+                  <TextBlock Text="{Binding LastRunState}"/><TextBlock Text="{Binding LastRunAge}"/>
+                </v:FittingRow>
+              </Grid>
+              <Grid ColumnDefinitions="15,7,*" Margin="8,0" Background="Transparent" ToolTip.Tip="{Binding HealthTooltip}" IsVisible="{Binding !#Root.IsNarrow}">
+                <PathIcon Classes="status-icon" Width="15" Height="15" v:RunningPulse.IsActive="{Binding Card.ShowsCheckProgress}"
+                          Classes.ok="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=ok}"
+                          Classes.fail="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=fail}"
+                          Classes.stale="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=stale}"
+                          Classes.never="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=never}"
+                          Classes.running="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=running}"/>
+                <v:FittingRow Grid.Column="2" Classes.quiet="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=never}"
+                              Classes.fail="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=fail}"
+                              Classes.stale="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=stale}"
+                              Classes.running="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=running}">
+                  <TextBlock Text="{Binding HealthState}"/><TextBlock Text="{Binding HealthAge}"/>
+                </v:FittingRow>
+              </Grid>
+              <Grid ColumnDefinitions="15,7,*" Margin="8,0" Background="Transparent" ToolTip.Tip="{Binding DestinationTooltip}" IsVisible="{Binding !#Root.IsNarrow}">
+                <PathIcon Data="{Binding DestinationKind, Converter={x:Static vm:DestinationKindIcon.To}}" Width="15" Height="15" Foreground="{DynamicResource BS.Brush.FgDim}"/>
+                <DockPanel Grid.Column="2" HorizontalAlignment="Left">
+                  <Border DockPanel.Dock="Right" Classes="more-badge" Background="{DynamicResource BS.Brush.ButtonTonal}" CornerRadius="999" Padding="7,1" Margin="7,0,0,0" VerticalAlignment="Center"
+                          IsVisible="{Binding MoreDestinations, Converter={x:Static vm:NotEmpty.To}}">
+                    <TextBlock Text="{Binding MoreDestinations}" FontSize="11.5" FontWeight="SemiBold"/>
+                  </Border>
+                  <TextBlock Classes="quiet" Text="{Binding Destination}" l:ShownText.Keep="True"/>
+                </DockPanel>
+              </Grid>
+              <v:FittingRow Classes="quiet" Margin="8,0" Background="Transparent" ToolTip.Tip="{Binding NextRunTooltip}">
+                <TextBlock Text="{Binding NextRun}"/><TextBlock Text="{Binding NextRunPeriod}"/>
+              </v:FittingRow>
+              <StackPanel Orientation="Horizontal" Spacing="1" HorizontalAlignment="Right" Margin="0,0,8,0">
+                <Button Classes="row-icon run" IsVisible="{Binding !Card.ShowsStop}" IsEnabled="{Binding Card.CanRunNow}"
+                        ToolTip.Tip="{Binding Card.RunNowTooltip}" AutomationProperties.Name="{l:Tr BackupCard_RunNow}"
+                        Command="{Binding $parent[v:BackupList].((vm:BackupsViewModel)DataContext).RunNowCommand}" CommandParameter="{Binding Card}">
+                  <PathIcon Data="{StaticResource Icon.Play}"/>
+                </Button>
+                <Button Classes="row-icon stop" IsVisible="{Binding Card.ShowsStop}"
+                        ToolTip.Tip="{l:Tr BackupCard_Stop}" AutomationProperties.Name="{l:Tr BackupCard_Stop}"
+                        Command="{Binding $parent[v:BackupList].((vm:BackupsViewModel)DataContext).CancelRunCommand}" CommandParameter="{Binding Card}">
+                  <PathIcon Data="{StaticResource Icon.StopSquare}"/>
+                </Button>
+                <Button Classes="row-icon" IsEnabled="{Binding Card.CanUseSnapshots}"
+                        ToolTip.Tip="{Binding Card.RestoreFilesTooltip}" AutomationProperties.Name="{l:Tr BackupCard_RestoreFiles}"
+                        Command="{Binding $parent[v:BackupList].((vm:BackupsViewModel)DataContext).RestoreFilesCommand}" CommandParameter="{Binding Card}">
+                  <PathIcon Data="{StaticResource Icon.Restore}"/>
+                </Button>
+                <Button Classes="row-icon" IsVisible="{Binding !#Root.IsNarrow}"
+                        ToolTip.Tip="{Binding Card.EditTooltip}" AutomationProperties.Name="{l:Tr BackupList_EditSettings}"
+                        Command="{Binding $parent[v:BackupList].((vm:BackupsViewModel)DataContext).EditCommand}" CommandParameter="{Binding Card}">
+                  <PathIcon Data="{StaticResource Icon.Edit}"/>
+                </Button>
+                <Button Classes="row-icon" Click="OnRowMore" ToolTip.Tip="{l:Tr BackupCard_MoreBackupActions}" AutomationProperties.Name="{l:Tr BackupCard_MoreBackupActions}">
+                  <PathIcon Data="{StaticResource Icon.More}"/>
+                </Button>
+              </StackPanel>
+            </v:BackupColumns>
+            <ProgressBar Classes="row-progress" Minimum="0" Maximum="100" Value="{Binding Progress}" IsVisible="{Binding ShowsProgress}"/>
+          </Panel>
+        </Border>
+        <ContentControl Content="{Binding OpenCard}" IsVisible="{Binding IsOpen}">
+          <ContentControl.ContentTemplate>
+            <DataTemplate DataType="vm:BackupCardViewModel">
+              <Border Classes="list-open" Padding="0,6,0,4"><v:BackupCard IsInRow="True"/></Border>
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Grid RowDefinitions="Auto,*">
+    <DockPanel Margin="0,0,0,6" IsVisible="{Binding List.IsNotSelecting}">
+      <Grid x:Name="Tools" ColumnDefinitions="*,Auto,Auto">
+        <TextBox x:Name="SearchBox" Classes="compact" Text="{Binding List.Search}" Watermark="{l:Tr BackupList_Search}"
+                 AutomationProperties.Name="{l:Tr BackupList_SearchBackups}" ToolTip.Tip="{l:Tr BackupList_SearchTip}" KeyDown="OnSearchKeyDown">
+          <TextBox.InnerLeftContent>
+            <PathIcon Data="{StaticResource Icon.Search}" Width="14" Height="14" Margin="0,0,7,0" Foreground="{DynamicResource BS.Brush.FgDim}"/>
+          </TextBox.InnerLeftContent>
+        </TextBox>
+        <ComboBox Grid.Column="1" x:Name="DestinationFilter" Classes="compact" MinWidth="152" MaxWidth="190" Margin="8,0,0,0"
+                  IsVisible="{Binding List.HasSeveralDestinations}" AutomationProperties.Name="{l:Tr BackupList_ShowOneDestination}"
+                  ItemsSource="{Binding List.Destinations}" SelectedItem="{Binding List.Destination}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate DataType="vm:BackupListViewModel+DestinationChoice">
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" l:ShownText.Keep="True"/>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button Grid.Column="2" x:Name="SelectButton" Classes="ghost compact" Margin="8,0,0,0" Command="{Binding List.SelectCommand}"
+                ToolTip.Tip="{l:Tr BackupList_SelectTip}">
+          <TextBlock Text="{l:Tr BackupList_Select}"/>
+        </Button>
+      </Grid>
+      <ItemsControl x:Name="CountsList" ItemsSource="{Binding List.Counts}" AutomationProperties.Name="{l:Tr BackupList_ShowByState}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:BackupCount">
+            <ToggleButton Classes="count" IsChecked="{Binding IsOn, Mode=TwoWay}" IsVisible="{Binding IsShown}" AutomationProperties.Name="{Binding SpokenLabel}"
+                          Classes.Failed="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Failed}"
+                          Classes.Attention="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Attention}"
+                          Classes.Running="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Running}"
+                          Classes.Healthy="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Healthy}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding Label}"/>
+                <TextBlock Text="{Binding Count}" FontWeight="Bold"/>
+              </StackPanel>
+            </ToggleButton>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </DockPanel>
+
+    <!-- Running several -->
+    <DockPanel Margin="0,0,0,12" IsVisible="{Binding List.IsSelecting}">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="RunSelectedButton" Classes="primary compact" Command="{Binding List.RunSelectedCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Data="{StaticResource Icon.Play}" Width="11" Height="11" Foreground="White"/>
+            <TextBlock Text="{Binding List.RunSelectedLabel}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="DoneSelectingButton" Classes="ghost compact" Command="{Binding List.StopSelectingCommand}" Content="{l:Tr BackupList_Done}"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="14">
+        <CheckBox x:Name="SelectAllBox" Classes="tree-check" Margin="17,0,0,0" IsChecked="{Binding List.AreAllSelected, Mode=OneWay}"
+                  Command="{Binding List.SelectAllShownCommand}" Content="{l:Tr BackupList_SelectAllShown}"/>
+        <TextBlock Text="{Binding List.SelectedLabel}" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+      </StackPanel>
+    </DockPanel>
+
+    <Border Grid.Row="1" x:Name="Table" VerticalAlignment="Top" Margin="0,0,0,14" ClipToBounds="False"
+            Background="{DynamicResource BS.Brush.BgSurface}" BorderBrush="{DynamicResource BS.Brush.CardBorder}" BorderThickness="1" CornerRadius="14"
+            BoxShadow="0 1 2 0 #0F101828, 0 4 16 0 #0A101828" IsVisible="{Binding !List.IsNoMatch}">
+      <Border CornerRadius="13" ClipToBounds="True">
+        <Grid RowDefinitions="32,*">
+          <v:BackupColumns x:Name="Header" IsNarrow="{Binding #Root.IsNarrow}" HorizontalAlignment="Left" Width="{Binding #RowsScroller.Viewport.Width}">
+            <Button Classes="column" Margin="34,0,0,0" DataContext="{Binding List.Columns[0]}" x:DataType="vm:BackupColumnHeader" Command="{Binding SortCommand}" AutomationProperties.Name="{Binding SpokenLabel}">
+              <TextBlock><Run Text="{Binding Label, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Arrow}"/></TextBlock>
+            </Button>
+            <Button Classes="column" DataContext="{Binding List.Columns[1]}" x:DataType="vm:BackupColumnHeader" Command="{Binding SortCommand}" AutomationProperties.Name="{Binding SpokenLabel}">
+              <TextBlock><Run Text="{Binding Label, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Arrow}"/></TextBlock>
+            </Button>
+            <Button Classes="column" DataContext="{Binding List.Columns[2]}" x:DataType="vm:BackupColumnHeader" Command="{Binding SortCommand}" AutomationProperties.Name="{Binding SpokenLabel}"
+                    IsVisible="{Binding !#Root.IsNarrow}">
+              <TextBlock><Run Text="{Binding Label, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Arrow}"/></TextBlock>
+            </Button>
+            <Button Classes="column" DataContext="{Binding List.Columns[3]}" x:DataType="vm:BackupColumnHeader" Command="{Binding SortCommand}" AutomationProperties.Name="{Binding SpokenLabel}"
+                    IsVisible="{Binding !#Root.IsNarrow}">
+              <TextBlock><Run Text="{Binding Label, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Arrow}"/></TextBlock>
+            </Button>
+            <Button Classes="column" DataContext="{Binding List.Columns[4]}" x:DataType="vm:BackupColumnHeader" Command="{Binding SortCommand}" AutomationProperties.Name="{Binding SpokenLabel}">
+              <TextBlock><Run Text="{Binding Label, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Arrow}"/></TextBlock>
+            </Button>
+          </v:BackupColumns>
+
+          <!-- Stays when the rows scroll under it; the first row's own line is beneath it. -->
+          <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource BS.Brush.BorderSubtle}"/>
+          <ScrollViewer Grid.Row="1" x:Name="RowsScroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <!-- Filled in code from List.Rows: see SyncRows. -->
+            <StackPanel x:Name="RowsList" Margin="0,-1,0,0" KeyDown="OnRowsKeyDown"/>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Border>
+
+    <StackPanel Grid.Row="1" x:Name="NoMatch" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,28" Spacing="8" IsVisible="{Binding List.IsNoMatch}">
+      <TextBlock Text="{l:Tr BackupList_NoBackupMatches}" Foreground="{DynamicResource BS.Brush.FgSecondary}" VerticalAlignment="Center"/>
+      <Button Classes="ghost compact" Command="{Binding List.ShowAllCommand}" Content="{l:Tr BackupList_ShowAll}"/>
+    </StackPanel>
+  </Grid>
+</UserControl>

@@ -32,7 +32,7 @@ internal sealed class RunConditionsWindow : Window
 
         var heading = new TextBlock
         {
-            Text = checks ? Tr.Format("Code_RunConditions_TheChecksOfAreSet", name) : Tr.Format("Code_RunConditions_IsSetToWaitRight", name),
+            Text = assessment.Backups > 1 ? Tr.Plural("Code_RunConditions_BackupsAreSetToWait", assessment.Backups) : checks ? Tr.Format("Code_RunConditions_TheChecksOfAreSet", name) : Tr.Format("Code_RunConditions_IsSetToWaitRight", name),
             TextWrapping = TextWrapping.Wrap,
         };
         heading.Classes.Add("card-title");

@@ -200,6 +200,10 @@ public sealed class AppPreferences
     /// Used from the next start.</summary>
     public string Language { get; set; } = "";
 
+    /// <summary>How Backups shows them (U445): cards, or a list with one row
+    /// per backup for many of them.</summary>
+    public BackupsLayout BackupsLayout { get; set; } = BackupsLayout.Cards;
+
     /// <summary>If false, app starts minimized to the tray on launch.</summary>
     public bool OpenToMainWindow { get; set; } = true;
 
@@ -233,6 +237,12 @@ public sealed class AppPreferences
     /// <summary>Legacy compatibility field; current portable storage is
     /// Backspace.config beside the executable. This field does not redirect it.</summary>
     public string? DataRootOverride { get; set; }
+}
+
+public enum BackupsLayout
+{
+    Cards,
+    List,
 }
 
 public enum AppTheme
