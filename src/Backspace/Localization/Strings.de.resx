@@ -10225,10 +10225,10 @@
     <value>vor {0}</value>
   </data>
   <data name="Code_BackupList_CheckFailed" xml:space="preserve">
-    <value>Prüfung fehlgeschlagen · {0}</value>
+    <value>Prüfung: Fehler · {0}</value>
   </data>
   <data name="Code_BackupList_CheckIncomplete" xml:space="preserve">
-    <value>Prüfung unvollständig · {0}</value>
+    <value>Teilweise geprüft · {0}</value>
   </data>
   <data name="Code_BackupList_SelectedBusy" xml:space="preserve">
     <value>{0} läuft bereits</value>

@@ -164,10 +164,12 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             // All fifteen fit in the usual window, none cut by its edge.
             var last = Line("virtual-machines");
             var scroller = Find<ScrollViewer>("RowsScroller");
-            Assert.True(last.TranslatePoint(new Point(0, last.Bounds.Height), scroller)!.Value.Y <= scroller.Bounds.Height + 0.5, "The fifteenth row is cut off.");
+            Assert.True(last.TranslatePoint(new Point(0, last.Bounds.Height), scroller)!.Value.Y <= scroller.Bounds.Height + 0.5, $"The fifteenth row is cut off (search {Find<TextBox>("SearchBox").Bounds.Width}, destinations {Find<ComboBox>("DestinationFilter").Bounds.Width}, page {list.IsNarrow} {Find<ItemsControl>("CountsList").Bounds.Width}).");
             Assert.Single(Find<ItemsControl>("CountsList").GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Where(b => b.IsVisible)
                 .Select(b => b.TranslatePoint(default, host)!.Value.Y).Distinct());
             ctx.Snapshot(host, "list", "Fifteen backups in the usual window: one row each, with the counts, search, destination filter and Select above; code-and-projects runs at 43%.");
+
+            var tableTop = Find<Border>("Table").TranslatePoint(default, host)!.Value.Y;
 
             // A click on a row opens its card beneath it; on another, that one instead.
             ClickAt(Line("accounting"), 0.45);
@@ -269,6 +271,8 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             ctx.Snapshot(host, "a failed one runs again", "Among the failed, accounting now runs: it stays in the list, and is counted both as Failed, its last result, and as Running.");
             ToggleButtonOf(BackupGroup.All).IsChecked = true; await ctx.Driver.PumpAsync(200);
             Assert.Equal("Queued", Row("documents").LastRun);
+            // Starting them moved nothing: the search gave its room to Queued.
+            Assert.Equal(tableTop, Find<Border>("Table").TranslatePoint(default, host)!.Value.Y);
             ctx.Snapshot(host, "two more started", "documents waits its turn (\"Queued\" with a clock: it shares Dropbox with code-and-projects) and accounting runs: Running 2, Queued 1.");
 
             // The keyboard: down and up between rows, on the same button.

@@ -10102,7 +10102,7 @@
     <value>Incompleta · {0}</value>
   </data>
   <data name="Code_BackupList_CheckOverdue" xml:space="preserve">
-    <value>Comprobación atrasada</value>
+    <value>Falta comprobarla</value>
   </data>
   <data name="Code_BackupList_ManualOnly" xml:space="preserve">
     <value>Solo manual</value>
@@ -10225,10 +10225,10 @@
     <value>hace {0}</value>
   </data>
   <data name="Code_BackupList_CheckFailed" xml:space="preserve">
-    <value>Comprobación fallida · {0}</value>
+    <value>Error al comprobar · {0}</value>
   </data>
   <data name="Code_BackupList_CheckIncomplete" xml:space="preserve">
-    <value>Comprobación incompleta · {0}</value>
+    <value>A medio comprobar · {0}</value>
   </data>
   <data name="Code_BackupList_SelectedBusy" xml:space="preserve">
     <value>{0} ya en marcha</value>

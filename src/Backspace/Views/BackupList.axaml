@@ -12,8 +12,8 @@
     <!-- Counts -->
     <Style Selector="ToggleButton.count">
       <Setter Property="Height" Value="32"/>
-      <Setter Property="Padding" Value="9,0"/>
-      <Setter Property="Margin" Value="0,0,4,6"/>
+      <Setter Property="Padding" Value="8,0"/>
+      <Setter Property="Margin" Value="0,0,3,6"/>
       <Setter Property="CornerRadius" Value="999"/>
       <Setter Property="FontFamily" Value="{DynamicResource BS.Font.Body}"/>
       <Setter Property="FontSize" Value="12.5"/>
@@ -32,6 +32,18 @@
           </Border>
         </ControlTemplate>
       </Setter>
+    </Style>
+    <Style Selector="StackPanel.count-words">
+      <Setter Property="Spacing" Value="5"/>
+    </Style>
+    <!-- In a small window all seven still fit on their line in English. -->
+    <Style Selector="v|BackupList.narrow ToggleButton.count">
+      <Setter Property="Padding" Value="7,0"/>
+      <Setter Property="Margin" Value="0,0,3,6"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="v|BackupList.narrow StackPanel.count-words">
+      <Setter Property="Spacing" Value="4"/>
     </Style>
     <Style Selector="ToggleButton.count.Failed">
       <Setter Property="Background" Value="{DynamicResource BS.Brush.BandFailBg}"/>
@@ -272,7 +284,7 @@
                 </CheckBox>
               </Panel>
               <Grid ColumnDefinitions="15,7,*" Margin="8,0" Background="Transparent" ToolTip.Tip="{Binding LastRunTooltip}">
-                <PathIcon Classes="status-icon" Width="15" Height="15" v:RunningPulse.IsActive="{Binding Card.ShowsRunInLastBackup}"
+                <PathIcon Classes="status-icon" Width="15" Height="15" v:RunningPulse.IsActive="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=running}"
                           Classes.ok="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=ok}"
                           Classes.warn="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=warn}"
                           Classes.fail="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=fail}"
@@ -289,7 +301,7 @@
                 </v:FittingRow>
               </Grid>
               <Grid ColumnDefinitions="15,7,*" Margin="8,0" Background="Transparent" ToolTip.Tip="{Binding HealthTooltip}" IsVisible="{Binding !#Root.IsNarrow}">
-                <PathIcon Classes="status-icon" Width="15" Height="15" v:RunningPulse.IsActive="{Binding Card.ShowsCheckProgress}"
+                <PathIcon Classes="status-icon" Width="15" Height="15" v:RunningPulse.IsActive="{Binding HealthIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=running}"
                           Classes.ok="{Binding HealthIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=ok}"
                           Classes.fail="{Binding HealthIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=fail}"
                           Classes.stale="{Binding HealthIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=stale}"
@@ -372,7 +384,7 @@
             </Button>
           </TextBox.InnerRightContent>
         </TextBox>
-        <ComboBox Grid.Column="1" x:Name="DestinationFilter" Classes="compact" MinWidth="152" MaxWidth="190" Margin="8,0,0,0"
+        <ComboBox Grid.Column="1" x:Name="DestinationFilter" Classes="compact" MinWidth="130" MaxWidth="180" Margin="8,0,0,0"
                   IsVisible="{Binding List.HasSeveralDestinations}" AutomationProperties.Name="{l:Tr BackupList_ShowOneDestination}"
                   ItemsSource="{Binding List.Destinations}" SelectedItem="{Binding List.Destination}">
           <ComboBox.ItemTemplate>
@@ -395,7 +407,7 @@
                           Classes.Attention="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Attention}"
                           Classes.Running="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Running}"
                           Classes.Healthy="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Healthy}">
-              <StackPanel Orientation="Horizontal" Spacing="6">
+              <StackPanel Classes="count-words" Orientation="Horizontal">
                 <TextBlock Text="{Binding Label}"/>
                 <TextBlock Text="{Binding Count}" FontWeight="Bold"/>
               </StackPanel>

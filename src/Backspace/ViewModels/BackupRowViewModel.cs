@@ -126,7 +126,7 @@ public sealed partial class BackupRowViewModel : ObservableObject, IDisposable
         if (List.IsNarrow && Card.StatusClass == "ok" && Card.RowCheckAlert is { } alert)
             (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (alert.Text, Card.RowHealthTooltip, alert.Failed ? "fail" : "warn", alert.Failed ? "fail" : "warn");
         else
-            (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (Card.RowLastRun, Card.RowLastRunTooltip, Card.StatusClass, Card.ShowsRunInLastBackup && Card.IsQueued ? "queued" : Card.RunIconClass);
+            (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (Card.RowLastRun, Card.RowLastRunTooltip, Card.StatusClass, Card.IsQueued && !Card.ShowsHealthActivity ? "queued" : Card.RunIconClass);
         Health = Card.RowHealth;
         HealthTooltip = Card.RowHealthTooltip;
         HealthTone = Card.ShowsHealthActivity ? "running" : Card.VerifyClass;

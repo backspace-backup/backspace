@@ -28,7 +28,8 @@ public partial class BackupList : UserControl
         {
             IsNarrow = e.NewSize.Width < NarrowBelow;
             if (_list is not null) _list.IsNarrow = IsNarrow;
-            Stack(resized: true);
+            Classes.Set("narrow", IsNarrow);
+            Stack();
         };
         AddHandler(GotFocusEvent, (_, e) => { if (LineAround(e.Source as Visual) is { } line) MakeTabStop(line); });
         // The counts come and go, and their words are longer in some languages.
@@ -196,30 +197,42 @@ public partial class BackupList : UserControl
     private Border? LineOf(int index) => _list is { } list && index >= 0 && index < list.Rows.Count && _made.TryGetValue(list.Rows[index], out var row)
         ? row.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("list-row")) : null;
 
-    private const double SearchAtLeast = 100, SearchAtMost = 180;
-    private bool _stacked;
+    private const double SearchAtLeast = 96, SearchAtMost = 180;
 
     /// <summary>Search, destination and Select go under the counts when the two
     /// don't fit side by side, rather than leaving one count on a line alone.
-    /// The search gives way first, and room is kept for the count a run adds:
-    /// starting one doesn't move the table.</summary>
-    /// <param name="resized">Only then do they come back beside the counts.</param>
-    private void Stack(bool resized = false)
+    /// Every count is reckoned with, shown or not: one that a run adds takes
+    /// room from the search and doesn't move the table.</summary>
+    private void Stack()
     {
         if (CountsList.ItemsPanelRoot is not { } counts || Bounds.Width <= 0 || _list is not { } list) return;
-        var chips = counts.Children.Sum(c => c.DesiredSize.Width);
-        if (chips <= 0) return;
-        var coming = list.Counts.Any(c => c is { Group: BackupGroup.Running or BackupGroup.Queued, IsShown: true }) ? 0 : 92;
-        var others = DestinationFilter.DesiredSize.Width + SelectButton.DesiredSize.Width + 12;
-        var room = Bounds.Width - chips - others;
-        if (room - coming < SearchAtLeast) { if (room < SearchAtLeast || resized || !_placed) _stacked = true; }
-        else if (resized || !_placed) _stacked = false;
-        _placed = true;
-        Classes.Set("stacked", _stacked);
-        var search = _stacked ? double.NaN : Math.Floor(Math.Clamp(room, SearchAtLeast, SearchAtMost));
+        var others = DestinationFilter.DesiredSize.Width + SelectButton.DesiredSize.Width + 10;
+        var stacked = IsNarrow || WidthOfEveryCount(list) + SearchAtLeast + others > Bounds.Width;
+        Classes.Set("stacked", stacked);
+        var room = Bounds.Width - counts.Children.Sum(c => c.DesiredSize.Width) - others;
+        var search = stacked ? double.NaN : Math.Floor(Math.Clamp(room, SearchAtLeast, SearchAtMost));
         if (!search.Equals(SearchBox.Width)) SearchBox.Width = search;
     }
-    private bool _placed;
+
+    private (string Counted, double Width) _everyCount = ("", 0);
+
+    private double WidthOfEveryCount(BackupListViewModel list)
+    {
+        // Only how many digits matters, and that rarely changes.
+        var counted = string.Join("|", list.Counts.Select(c => c.Label + new string('8', Math.Max(1, c.Count.ToString(System.Globalization.CultureInfo.CurrentCulture).Length))));
+        if (counted == _everyCount.Counted) return _everyCount.Width;
+        var probe = new TextBlock { FontSize = 12.5, FontWeight = Avalonia.Media.FontWeight.SemiBold, FontFamily = FontFamily };
+        if (this.TryFindResource("BS.Font.Body", ActualThemeVariant, out var font) && font is Avalonia.Media.FontFamily body) probe.FontFamily = body;
+        var width = 0d;
+        foreach (var text in counted.Split('|'))
+        {
+            probe.Text = text;
+            probe.Measure(Size.Infinity);
+            width += probe.DesiredSize.Width + 5 + 2 * 8 + 3 + 3; // between the two, padding, ring, margin
+        }
+        _everyCount = (counted, width);
+        return width;
+    }
 
     internal ScrollViewer Scroller => RowsScroller;
 

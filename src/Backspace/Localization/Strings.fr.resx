@@ -10102,7 +10102,7 @@
     <value>Incomplète · {0}</value>
   </data>
   <data name="Code_BackupList_CheckOverdue" xml:space="preserve">
-    <value>Vérification en retard</value>
+    <value>Vérif. en retard</value>
   </data>
   <data name="Code_BackupList_ManualOnly" xml:space="preserve">
     <value>Manuelle seulement</value>
@@ -10225,10 +10225,10 @@
     <value>il y a {0}</value>
   </data>
   <data name="Code_BackupList_CheckFailed" xml:space="preserve">
-    <value>Vérification échouée · {0}</value>
+    <value>Échec vérification · {0}</value>
   </data>
   <data name="Code_BackupList_CheckIncomplete" xml:space="preserve">
-    <value>Vérification incomplète · {0}</value>
+    <value>Vérifiée en partie · {0}</value>
   </data>
   <data name="Code_BackupList_SelectedBusy" xml:space="preserve">
     <value>{0} déjà en cours</value>

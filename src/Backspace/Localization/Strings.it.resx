@@ -10225,10 +10225,10 @@
     <value>{0} fa</value>
   </data>
   <data name="Code_BackupList_CheckFailed" xml:space="preserve">
-    <value>Verifica non riuscita · {0}</value>
+    <value>Verifica fallita · {0}</value>
   </data>
   <data name="Code_BackupList_CheckIncomplete" xml:space="preserve">
-    <value>Verifica incompleta · {0}</value>
+    <value>Verifica parziale · {0}</value>
   </data>
   <data name="Code_BackupList_SelectedBusy" xml:space="preserve">
     <value>{0} già in corso</value>

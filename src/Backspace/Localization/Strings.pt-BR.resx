@@ -10228,7 +10228,7 @@
     <value>Verificação falhou · {0}</value>
   </data>
   <data name="Code_BackupList_CheckIncomplete" xml:space="preserve">
-    <value>Verificação incompleta · {0}</value>
+    <value>Verificação parcial · {0}</value>
   </data>
   <data name="Code_BackupList_SelectedBusy" xml:space="preserve">
     <value>{0} já rodando</value>
