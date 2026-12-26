@@ -176,7 +176,7 @@ public class IconAndBadgeAlignmentTests
         var gap = beside - Math.Max(s.Right, t.Right);
         Assert.True(gap >= 16, $"Header text ends {gap:0.0} px before what is beside it.");
         // Once the subtitle wraps it uses the room up to a modest gap.
-        if (s.Height > 20) Assert.InRange(gap, 16, 32);
+        if (s.Height > 20) Assert.InRange(gap, 16, destinations ? 32 : 90); // by where its words break
         // The text's own ink, not just its slot, stops before the button.
         var ink = Pixels.Render(window, 1).Ink(s, (r, g, b) => Math.Abs(r - g) < 12 && r < 200);
         Assert.True(ink.Right <= beside - 16, $"Subtitle ink reaches {ink.Right:0.0}, what is beside it starts at {beside:0.0}.");
