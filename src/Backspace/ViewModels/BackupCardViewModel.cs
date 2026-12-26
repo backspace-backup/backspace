@@ -1086,7 +1086,10 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             Shown[Id] = end is DateTime shownEnd ? (status, shownEnd) : null;
             if (unread) Unread[Id] = true; else Unread.TryRemove(Id, out _);
         }
-        LastRunLabel = _lastRunAgeLabel = LastRunText();
+        _lastRunAgeLabel = LastRunText();
+        // The history is read again after every refresh: what a destination
+        // still needs stays said (U445).
+        LastRunLabel = IsSetupNeeded ? _setupNeeded! : _lastRunAgeLabel;
         _displayedRunId = shownRun?.Id;
         DisplayedRunEndUtc = end;
         DisplayedRunStatus = status;

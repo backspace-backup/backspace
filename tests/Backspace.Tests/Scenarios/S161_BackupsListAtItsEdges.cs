@@ -140,6 +140,8 @@ public sealed class S161_BackupsListAtItsEdges : ScenarioBase
                     for (var i = 0; i < 300 && vm.Cards.Any(c => c.IsRunning); i++) await ctx.Driver.PumpAsync(30);
                     ServiceLocator.Config.Update(cfg => cfg.Backups.Single(b => b.Name == "client-1").Name = "client-one"); await ctx.Driver.PumpAsync(300);
                     Assert.All(new[] { "scans", "notes" }, n => Assert.Equal(("Needs setup", "warn", BackupGroup.Attention), (Row(n).LastRun, Row(n).LastRunTone, Row(n).Group)));
+                    Assert.All(new[] { "scans", "notes" }, n => { Assert.Contains("Team Dropbox", Row(n).LastRunTooltip); Assert.Contains("Team Dropbox", Row(n).Card.LastRunLabel); });
+                    ctx.Snapshot(host, "still needs setup", "documents has ended and a setting was saved: scans and notes still say that they need setup.");
                     // Set up when asked, they all go.
                     vm.DestinationSetupOverride = id => ServiceLocator.Config.UpdateAsync(cfg =>
                     {
