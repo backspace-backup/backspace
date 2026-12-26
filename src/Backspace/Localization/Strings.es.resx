@@ -10287,4 +10287,37 @@
   <data name="Code_RunConditions_PausedMeanwhile" xml:space="preserve">
     <value> Si eso cambia mientras una se ejecuta, Backspace la pausa y le avisa para que pueda continuar de todos modos.</value>
   </data>
+  <data name="Code_BackupList_TipAll" xml:space="preserve">
+    <value>Todas tus copias</value>
+  </data>
+  <data name="Code_BackupList_TipFailed" xml:space="preserve">
+    <value>La última copia o una comprobación falló, aunque se esté repitiendo</value>
+  </data>
+  <data name="Code_BackupList_TipAttention" xml:space="preserve">
+    <value>La última copia tuvo advertencias, se omitió o está atrasada, una comprobación está atrasada, o falta un destino o hay que configurarlo</value>
+  </data>
+  <data name="Code_BackupList_TipRunning" xml:space="preserve">
+    <value>Hay una copia o comprobación en marcha</value>
+  </data>
+  <data name="Code_BackupList_TipQueued" xml:space="preserve">
+    <value>Espera su turno o una condición que elegiste, como la corriente eléctrica</value>
+  </data>
+  <data name="Code_BackupList_TipNotRunYet" xml:space="preserve">
+    <value>Aún no ha terminado ninguna copia</value>
+  </data>
+  <data name="Code_BackupList_TipHealthy" xml:space="preserve">
+    <value>La última copia salió bien y ninguna comprobación requiere atención</value>
+  </data>
+  <data name="Code_BackupList_NeedsSetup" xml:space="preserve">
+    <value>Por configurar</value>
+  </data>
+  <data name="Code_BackupList_NoDestination" xml:space="preserve">
+    <value>Sin destino</value>
+  </data>
+  <data name="Code_Health_ItHasNoDestination" xml:space="preserve">
+    <value>No tiene destino, así que no puede ejecutarse</value>
+  </data>
+  <data name="Code_RunConditions_EachWaits" xml:space="preserve">
+    <value>Cada una espera lo que necesita y luego se inicia sola; Detener cancela una.</value>
+  </data>
 </root>

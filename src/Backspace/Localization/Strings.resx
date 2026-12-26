@@ -10287,4 +10287,37 @@
   <data name="Code_RunConditions_PausedMeanwhile" xml:space="preserve">
     <value> If that changes while one runs, Backspace pauses it and tells you, so you can continue anyway.</value>
   </data>
+  <data name="Code_BackupList_TipAll" xml:space="preserve">
+    <value>All your backups</value>
+  </data>
+  <data name="Code_BackupList_TipFailed" xml:space="preserve">
+    <value>The last backup or a check failed, also while it runs again</value>
+  </data>
+  <data name="Code_BackupList_TipAttention" xml:space="preserve">
+    <value>The last backup had warnings, was skipped or is overdue, a check is overdue, or a destination is missing or needs setup</value>
+  </data>
+  <data name="Code_BackupList_TipRunning" xml:space="preserve">
+    <value>A backup or check is running now</value>
+  </data>
+  <data name="Code_BackupList_TipQueued" xml:space="preserve">
+    <value>Waiting for its turn, or for a condition you set, such as AC power</value>
+  </data>
+  <data name="Code_BackupList_TipNotRunYet" xml:space="preserve">
+    <value>No backup has finished yet</value>
+  </data>
+  <data name="Code_BackupList_TipHealthy" xml:space="preserve">
+    <value>The last backup went well and no check needs a look</value>
+  </data>
+  <data name="Code_BackupList_NeedsSetup" xml:space="preserve">
+    <value>Needs setup</value>
+  </data>
+  <data name="Code_BackupList_NoDestination" xml:space="preserve">
+    <value>No destination</value>
+  </data>
+  <data name="Code_Health_ItHasNoDestination" xml:space="preserve">
+    <value>It has no destination, so it can't run</value>
+  </data>
+  <data name="Code_RunConditions_EachWaits" xml:space="preserve">
+    <value>Each waits for what it needs, then starts by itself; Stop cancels one.</value>
+  </data>
 </root>

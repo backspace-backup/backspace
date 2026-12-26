@@ -10129,7 +10129,7 @@
     <value>Com falha</value>
   </data>
   <data name="Code_BackupList_CountAttention" xml:space="preserve">
-    <value>Requerem atenção</value>
+    <value>Atenção</value>
   </data>
   <data name="Code_BackupList_CountRunning" xml:space="preserve">
     <value>Rodando</value>
@@ -10286,5 +10286,38 @@
   </data>
   <data name="Code_RunConditions_PausedMeanwhile" xml:space="preserve">
     <value> Se isso mudar enquanto um roda, o Backspace o pausa e avisa, para você poder continuar mesmo assim.</value>
+  </data>
+  <data name="Code_BackupList_TipAll" xml:space="preserve">
+    <value>Todos os seus backups</value>
+  </data>
+  <data name="Code_BackupList_TipFailed" xml:space="preserve">
+    <value>O último backup ou uma verificação falhou, mesmo que esteja rodando de novo</value>
+  </data>
+  <data name="Code_BackupList_TipAttention" xml:space="preserve">
+    <value>O último backup teve avisos, foi ignorado ou está atrasado, uma verificação está atrasada, ou um destino falta ou precisa ser configurado</value>
+  </data>
+  <data name="Code_BackupList_TipRunning" xml:space="preserve">
+    <value>Um backup ou uma verificação está rodando agora</value>
+  </data>
+  <data name="Code_BackupList_TipQueued" xml:space="preserve">
+    <value>Aguarda a vez ou uma condição que você definiu, como a energia da tomada</value>
+  </data>
+  <data name="Code_BackupList_TipNotRunYet" xml:space="preserve">
+    <value>Nenhum backup terminou ainda</value>
+  </data>
+  <data name="Code_BackupList_TipHealthy" xml:space="preserve">
+    <value>O último backup deu certo e nenhuma verificação requer atenção</value>
+  </data>
+  <data name="Code_BackupList_NeedsSetup" xml:space="preserve">
+    <value>Falta configurar</value>
+  </data>
+  <data name="Code_BackupList_NoDestination" xml:space="preserve">
+    <value>Sem destino</value>
+  </data>
+  <data name="Code_Health_ItHasNoDestination" xml:space="preserve">
+    <value>Ele não tem destino, por isso não pode ser executado</value>
+  </data>
+  <data name="Code_RunConditions_EachWaits" xml:space="preserve">
+    <value>Cada um espera pelo que precisa e depois começa sozinho; Parar cancela um deles.</value>
   </data>
 </root>

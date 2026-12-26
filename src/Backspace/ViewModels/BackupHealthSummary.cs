@@ -13,8 +13,10 @@ namespace Backspace.ViewModels;
 /// <param name="ChecksPending">A check has not passed yet (U283).</param>
 /// <param name="CompletedStatus">While it runs, the result of its last completed run (U379).</param>
 /// <param name="HistoryUnread">Its history is still being read, or can't be: its last run is not known (U433).</param>
+/// <param name="NoDestination">Its last destination was removed: it can't run (U445).</param>
 internal sealed record CardHealth(string? CheckTone, BackupRunStatus RunStatus, DateTime? RunEndUtc, bool Missed, bool NeverBackedUp = false, bool ChecksPending = false,
-    bool FirstBackupUnfinished = false, BackupRunStatus? CompletedStatus = null, bool HistoryUnread = false);
+    bool FirstBackupUnfinished = false, BackupRunStatus? CompletedStatus = null, bool HistoryUnread = false,
+    bool NoDestination = false);
 
 /// <summary>A backup the banner names, with its pill's tone and why.</summary>
 internal sealed record HealthAffected(Backup Backup, string Tone, string Reason, bool Check = false);
@@ -38,6 +40,7 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
         var incompleteChecks = 0;
         var missedRuns = 0;
         var notBackedUp = 0;
+        var noDestination = 0;
         var reasons = new Dictionary<string, string>();
         var checks = new HashSet<string>();
         var loadingChecks = 0;
@@ -85,6 +88,13 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
                 checks.Add(b.Id);
                 reasons[b.Id] = Tr.Get("Code_Health_ItsRestoreCheckFailed");
                 if (mostRecent is null || verifiedAt > mostRecent) mostRecent = verifiedAt;
+            }
+            else if (facts.NoDestination && runStatus != BackupRunStatus.Failed)
+            {
+                // Its last backup may have gone well: there won't be another.
+                warned.Add(b);
+                noDestination++;
+                reasons[b.Id] = Tr.Get("Code_Health_ItHasNoDestination");
             }
             else if (checkTone == "stale" && runStatus != BackupRunStatus.Failed)
             {
@@ -160,9 +170,9 @@ internal sealed record BackupHealthSummary(string Class, string Headline, string
         {
             // Several kinds of problem, or a check: "N backups need attention"
             // and the pills, each saying why on hover (U199).
-            var warnedRuns = warned.Count - incompleteChecks - missedRuns - notBackedUp;
-            var kinds = (incompleteChecks > 0 ? 1 : 0) + (warnedRuns > 0 ? 1 : 0) + (skipped.Count > 0 ? 1 : 0) + (missedRuns > 0 ? 1 : 0) + (notBackedUp > 0 ? 1 : 0);
-            var generic = kinds > 1 || incompleteChecks > 0 || missedRuns > 0 || notBackedUp > 0;
+            var warnedRuns = warned.Count - incompleteChecks - missedRuns - notBackedUp - noDestination;
+            var kinds = (incompleteChecks > 0 ? 1 : 0) + (warnedRuns > 0 ? 1 : 0) + (skipped.Count > 0 ? 1 : 0) + (missedRuns > 0 ? 1 : 0) + (notBackedUp > 0 ? 1 : 0) + (noDestination > 0 ? 1 : 0);
+            var generic = kinds > 1 || incompleteChecks > 0 || missedRuns > 0 || notBackedUp > 0 || noDestination > 0;
             string headline;
             if (generic)
             {

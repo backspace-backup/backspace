@@ -51,7 +51,7 @@ public sealed class BackupCardHistoryResultTests
     public async System.Threading.Tasks.Task A_missed_run_stays_quiet_within_the_grace_period_and_warns_after_it()
     {
         var now = DateTime.UtcNow;
-        var backup = new Backup { Name = "local_c", LastRunStatus = BackupRunStatus.Success, Schedule = TestSchedules.DueInAnHour(), Enabled = true, SkipNotificationGraceDays = 7,
+        var backup = new Backup { Name = "local_c", Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, LastRunStatus = BackupRunStatus.Success, Schedule = TestSchedules.DueInAnHour(), Enabled = true, SkipNotificationGraceDays = 7,
             CreatedUtc = now, LastRunStartUtc = now.AddDays(-2).AddMinutes(-12), LastRunEndUtc = now.AddDays(-2).AddMinutes(-10), LastSuccessUtc = now.AddDays(-2).AddMinutes(-10), LastRunSummary = "Backup completed" };
         using var card = new BackupCardViewModel(backup, false, false) { UtcNow = () => now };
         await card.CheckHistoryRead.WaitAsync(TimeSpan.FromSeconds(10));
@@ -107,7 +107,7 @@ public sealed class BackupCardHistoryResultTests
         try
         {
             var now = DateTime.UtcNow;
-            var backup = new Backup { Name = "local_c", Enabled = true, CreatedUtc = now.AddDays(-30), Schedule = TestSchedules.DueInAnHour() };
+            var backup = new Backup { Name = "local_c", Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Enabled = true, CreatedUtc = now.AddDays(-30), Schedule = TestSchedules.DueInAnHour() };
             var logs = new Backspace.Services.LogStore();
             logs.AppendRun(new RunRecord { BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup, StartedUtc = now.AddHours(-3), EndedUtc = now.AddHours(-2),
                 Status = BackupRunStatus.Success, Summary = "Backup completed" });

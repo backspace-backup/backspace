@@ -12,8 +12,11 @@
     <!-- Counts -->
     <Style Selector="ToggleButton.count">
       <Setter Property="Height" Value="32"/>
-      <Setter Property="Padding" Value="8,0"/>
-      <Setter Property="Margin" Value="0,0,3,6"/>
+      <Setter Property="Padding" Value="7,0"/>
+      <Setter Property="Margin" Value="0,0,2,6"/>
+      <Setter Property="FocusAdorner">
+        <FocusAdornerTemplate><Border CornerRadius="999" Margin="0" BorderThickness="2" BorderBrush="{DynamicResource BS.Brush.FgPrimary}"/></FocusAdornerTemplate>
+      </Setter>
       <Setter Property="CornerRadius" Value="999"/>
       <Setter Property="FontFamily" Value="{DynamicResource BS.Font.Body}"/>
       <Setter Property="FontSize" Value="12.5"/>
@@ -34,16 +37,23 @@
       </Setter>
     </Style>
     <Style Selector="StackPanel.count-words">
-      <Setter Property="Spacing" Value="5"/>
+      <Setter Property="Spacing" Value="4"/>
     </Style>
-    <!-- In a small window all seven still fit on their line in English. -->
+    <!-- In a small window all seven still fit on their line: in English as
+         they are, in longer languages with an icon for Running and Queued. -->
     <Style Selector="v|BackupList.narrow ToggleButton.count">
-      <Setter Property="Padding" Value="7,0"/>
-      <Setter Property="Margin" Value="0,0,3,6"/>
       <Setter Property="FontSize" Value="12"/>
     </Style>
-    <Style Selector="v|BackupList.narrow StackPanel.count-words">
-      <Setter Property="Spacing" Value="4"/>
+    <Style Selector="PathIcon.count-icon">
+      <Setter Property="IsVisible" Value="False"/>
+      <Setter Property="Width" Value="13"/>
+      <Setter Property="Height" Value="13"/>
+    </Style>
+    <Style Selector="v|BackupList.icons ToggleButton.count.Running PathIcon.count-icon, v|BackupList.icons ToggleButton.count.Queued PathIcon.count-icon">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
+    <Style Selector="v|BackupList.icons ToggleButton.count.Running TextBlock.count-label, v|BackupList.icons ToggleButton.count.Queued TextBlock.count-label">
+      <Setter Property="IsVisible" Value="False"/>
     </Style>
     <Style Selector="ToggleButton.count.Failed">
       <Setter Property="Background" Value="{DynamicResource BS.Brush.BandFailBg}"/>
@@ -90,7 +100,7 @@
     </Style>
     <Style Selector="Grid#Tools">
       <Setter Property="DockPanel.Dock" Value="Right"/>
-      <Setter Property="Margin" Value="10,0,0,6"/>
+      <Setter Property="Margin" Value="8,0,0,6"/>
       <Setter Property="VerticalAlignment" Value="Top"/>
     </Style>
     <Style Selector="Button.clear">
@@ -116,6 +126,9 @@
     <Style Selector="Button.column">
       <Setter Property="Padding" Value="6,3"/>
       <Setter Property="Margin" Value="2,0,0,0"/>
+      <Setter Property="FocusAdorner">
+        <FocusAdornerTemplate><Border CornerRadius="6" Margin="0" BorderThickness="2" BorderBrush="{DynamicResource BS.Brush.FgPrimary}"/></FocusAdornerTemplate>
+      </Setter>
       <Setter Property="CornerRadius" Value="6"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -167,7 +180,7 @@
     <Style Selector="Border.list-row TextBlock.quiet, Border.list-row v|FittingRow.quiet TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgSecondary}"/>
     </Style>
-    <Style Selector="Border.list-row v|FittingRow.warn TextBlock, Border.list-row v|FittingRow.skipped TextBlock, Border.list-row v|FittingRow.stale TextBlock">
+    <Style Selector="Border.list-row TextBlock.missing, Border.list-row v|FittingRow.warn TextBlock, Border.list-row v|FittingRow.skipped TextBlock, Border.list-row v|FittingRow.stale TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BandWarnFg}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
@@ -201,6 +214,9 @@
       <Setter Property="HorizontalAlignment" Value="Stretch"/>
       <Setter Property="VerticalAlignment" Value="Stretch"/>
       <Setter Property="Padding" Value="16,0,8,0"/>
+      <Setter Property="FocusAdorner">
+        <FocusAdornerTemplate><Border CornerRadius="6" Margin="8,4,2,4" BorderThickness="2" BorderBrush="{DynamicResource BS.Brush.FgPrimary}"/></FocusAdornerTemplate>
+      </Setter>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Template">
@@ -223,6 +239,9 @@
     <Style Selector="Button.row-icon">
       <Setter Property="Width" Value="29"/>
       <Setter Property="Height" Value="30"/>
+      <Setter Property="FocusAdorner">
+        <FocusAdornerTemplate><Border CornerRadius="8" Margin="0" BorderThickness="2" BorderBrush="{DynamicResource BS.Brush.FgPrimary}"/></FocusAdornerTemplate>
+      </Setter>
       <Setter Property="MinHeight" Value="0"/>
       <Setter Property="Padding" Value="0"/>
       <Setter Property="CornerRadius" Value="8"/>
@@ -292,7 +311,7 @@
                           Classes.running="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=running}"
                           Classes.queued="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=queued}"
                           Classes.stopped="{Binding LastRunIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=stopped}"/>
-                <v:FittingRow Grid.Column="2"
+                <v:FittingRow Grid.Column="2" Classes="last-run" IsShort="{Binding #Root.IsLastRunShort}"
                               Classes.warn="{Binding LastRunTone, Converter={x:Static vm:Eq.To}, ConverterParameter=warn}"
                               Classes.fail="{Binding LastRunTone, Converter={x:Static vm:Eq.To}, ConverterParameter=fail}"
                               Classes.skipped="{Binding LastRunTone, Converter={x:Static vm:Eq.To}, ConverterParameter=skipped}"
@@ -309,7 +328,7 @@
                           Classes.running="{Binding HealthIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=running}"
                           Classes.queued="{Binding HealthIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=queued}"
                           Classes.none="{Binding HealthIcon, Converter={x:Static vm:Eq.To}, ConverterParameter=none}"/>
-                <v:FittingRow Grid.Column="2" Classes.quiet="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=never}"
+                <v:FittingRow Grid.Column="2" Classes="health" IsShort="{Binding #Root.IsHealthShort}" Classes.quiet="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=never}"
                               Classes.fail="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=fail}"
                               Classes.stale="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=stale}"
                               Classes.running="{Binding HealthTone, Converter={x:Static vm:Eq.To}, ConverterParameter=running}">
@@ -317,13 +336,14 @@
                 </v:FittingRow>
               </Grid>
               <Grid ColumnDefinitions="15,7,*" Margin="8,0" Background="Transparent" ToolTip.Tip="{Binding DestinationTooltip}" IsVisible="{Binding !#Root.IsNarrow}">
-                <PathIcon Data="{Binding DestinationKind, Converter={x:Static vm:DestinationKindIcon.To}}" Width="15" Height="15" Foreground="{DynamicResource BS.Brush.FgDim}"/>
+                <PathIcon Data="{Binding DestinationKind, Converter={x:Static vm:DestinationKindIcon.To}}" Width="15" Height="15" Foreground="{DynamicResource BS.Brush.FgDim}" IsVisible="{Binding !HasNoDestination}"/>
+                <PathIcon Classes="status-icon warn" Width="15" Height="15" IsVisible="{Binding HasNoDestination}"/>
                 <DockPanel Grid.Column="2" HorizontalAlignment="Left">
                   <Border DockPanel.Dock="Right" Classes="more-badge" CornerRadius="999" Padding="7,1" Margin="7,0,0,0" VerticalAlignment="Center"
                           IsVisible="{Binding MoreDestinations, Converter={x:Static vm:NotEmpty.To}}">
                     <TextBlock Text="{Binding MoreDestinations}" FontSize="11.5" FontWeight="SemiBold"/>
                   </Border>
-                  <TextBlock Classes="quiet" Text="{Binding Destination}" l:ShownText.Keep="True"/>
+                  <TextBlock Classes="quiet" Classes.missing="{Binding HasNoDestination}" Text="{Binding Destination}" l:ShownText.Keep="True"/>
                 </DockPanel>
               </Grid>
               <v:FittingRow Classes="quiet" Margin="8,0" Background="Transparent" ToolTip.Tip="{Binding NextRunTooltip}">
@@ -384,7 +404,7 @@
             </Button>
           </TextBox.InnerRightContent>
         </TextBox>
-        <ComboBox Grid.Column="1" x:Name="DestinationFilter" Classes="compact" MinWidth="130" MaxWidth="180" Margin="8,0,0,0"
+        <ComboBox Grid.Column="1" x:Name="DestinationFilter" Classes="compact" MinWidth="130" MaxWidth="180" Margin="6,0,0,0"
                   IsVisible="{Binding List.HasSeveralDestinations}" AutomationProperties.Name="{l:Tr BackupList_ShowOneDestination}"
                   ItemsSource="{Binding List.Destinations}" SelectedItem="{Binding List.Destination}">
           <ComboBox.ItemTemplate>
@@ -393,7 +413,7 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <Button Grid.Column="2" x:Name="SelectButton" Classes="ghost compact" Margin="8,0,0,0" Command="{Binding List.SelectCommand}" IsEnabled="{Binding List.IsNotSelecting}"
+        <Button Grid.Column="2" x:Name="SelectButton" Classes="ghost compact" Margin="6,0,0,0" Command="{Binding List.SelectCommand}" IsEnabled="{Binding List.IsNotSelecting}"
                 ToolTip.Tip="{l:Tr BackupList_SelectTip}">
           <TextBlock Text="{l:Tr BackupList_Select}"/>
         </Button>
@@ -402,13 +422,16 @@
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:BackupCount">
-            <ToggleButton Classes="count" IsChecked="{Binding IsOn, Mode=TwoWay}" IsVisible="{Binding IsShown}" AutomationProperties.Name="{Binding SpokenLabel}"
+            <ToggleButton Classes="count" IsChecked="{Binding IsOn, Mode=TwoWay}" IsVisible="{Binding IsShown}" AutomationProperties.Name="{Binding SpokenLabel}" ToolTip.Tip="{Binding Tip}"
+                          Classes.Queued="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Queued}"
                           Classes.Failed="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Failed}"
                           Classes.Attention="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Attention}"
                           Classes.Running="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Running}"
                           Classes.Healthy="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Healthy}">
               <StackPanel Classes="count-words" Orientation="Horizontal">
-                <TextBlock Text="{Binding Label}"/>
+                <PathIcon Classes="count-icon status-icon" Classes.running="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Running}"
+                          Classes.queued="{Binding Group, Converter={x:Static vm:Eq.To}, ConverterParameter=Queued}"/>
+                <TextBlock Classes="count-label" Text="{Binding Label}"/>
                 <TextBlock Text="{Binding Count}" FontWeight="Bold"/>
               </StackPanel>
             </ToggleButton>
@@ -428,11 +451,17 @@
         </Button>
         <Button x:Name="DoneSelectingButton" Classes="ghost compact" Command="{Binding List.StopSelectingCommand}" Content="{l:Tr BackupList_Done}"/>
       </StackPanel>
-      <StackPanel Orientation="Horizontal" Spacing="14">
-        <CheckBox x:Name="SelectAllBox" Classes="tree-check" Margin="17,0,0,0" IsChecked="{Binding List.AreAllSelected, Mode=OneWay}"
-                  Click="OnSelectAll" Content="{l:Tr BackupList_SelectAllShown}"/>
-        <TextBlock Text="{Binding List.SelectedLabel}" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-      </StackPanel>
+      <CheckBox x:Name="SelectAllBox" DockPanel.Dock="Left" Classes="tree-check" Margin="17,0,14,0" IsChecked="{Binding List.AreAllSelected, Mode=OneWay}"
+                Click="OnSelectAll" ToolTip.Tip="{l:Tr BackupList_SelectAllShown}" AutomationProperties.Name="{l:Tr BackupList_SelectAllShown}">
+        <Panel>
+          <TextBlock Text="{l:Tr BackupList_SelectAllShown}" IsVisible="{Binding !#Root.IsNarrow}"/>
+          <TextBlock Text="{Binding List.AllLabel}" IsVisible="{Binding #Root.IsNarrow}"/>
+        </Panel>
+      </CheckBox>
+      <Panel Margin="0,0,12,0" Background="Transparent" ToolTip.Tip="{Binding List.SelectedLabel}">
+        <TextBlock x:Name="SelectedText" Text="{Binding List.SelectedLabel}" IsVisible="{Binding !#Root.IsNarrow}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="ShortSelectedText" Text="{Binding List.ShortSelectedLabel}" IsVisible="{Binding #Root.IsNarrow}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+      </Panel>
     </DockPanel>
 
     <Border Grid.Row="2" x:Name="Table" VerticalAlignment="Top" Margin="0,0,0,14" ClipToBounds="False"

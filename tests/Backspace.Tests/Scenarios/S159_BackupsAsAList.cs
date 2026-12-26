@@ -201,7 +201,10 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             Assert.True(ToggleButtonOf(BackupGroup.All).IsChecked);
 
             // Search: names, destinations and folders, every word.
+            var searchWidth = Find<TextBox>("SearchBox").Bounds.Width;
+            Assert.True(searchWidth >= 130, $"the search has {searchWidth} px");
             ctx.Driver.EnterText(page, "SearchBox", "wasabi");
+            Assert.Equal(searchWidth, Find<TextBox>("SearchBox").Bounds.Width); // still, though fewer counts show
             Assert.Equal(["code-and-projects", "website", "databases"], Shown());
             Assert.Equal((3, 1, 1), (Count(BackupGroup.All), Count(BackupGroup.Failed), Count(BackupGroup.Running))); // of what the search leaves
             ctx.Driver.EnterText(page, "SearchBox", "office dumps");
@@ -267,6 +270,7 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             await Until(() => Card("documents").IsQueued, "documents waits for code-and-projects (same destination)");
             await ctx.Driver.PumpAsync(300);
             Assert.Equal(["accounting", "databases"], Shown());
+            Assert.Equal(searchWidth, Find<TextBox>("SearchBox").Bounds.Width);
             Assert.Equal((2, 2, 1), (Count(BackupGroup.Failed), Count(BackupGroup.Running), Count(BackupGroup.Queued)));
             ctx.Snapshot(host, "a failed one runs again", "Among the failed, accounting now runs: it stays in the list, and is counted both as Failed, its last result, and as Running.");
             ToggleButtonOf(BackupGroup.All).IsChecked = true; await ctx.Driver.PumpAsync(200);
@@ -285,16 +289,45 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             host.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None); ctx.Driver.Pump();
             Assert.False(Row("music-library").IsOpen);
             host.KeyPressQwerty(PhysicalKey.End, RawInputModifiers.None); ctx.Driver.Pump();
+            string? FocusedName() => host.FocusManager!.GetFocusedElement() is Control c ? Avalonia.Automation.AutomationProperties.GetName(c) : null;
             string? FocusedRow() => ((host.FocusManager!.GetFocusedElement() as Control)?.DataContext as BackupRowViewModel)?.Name;
             Assert.Equal("virtual-machines", FocusedRow());
             host.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None); ctx.Driver.Pump();
             Assert.Equal("Run virtual-machines now", Avalonia.Automation.AutomationProperties.GetName((Control)host.FocusManager!.GetFocusedElement()!));
+            // Up past rows where that button is off: documents is queued, so its
+            // Restore files is; code-and-projects runs.
+            Button Named(string label) => page.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == label);
+            Named("Restore files from photos").Focus(NavigationMethod.Tab);
+            host.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None); ctx.Driver.Pump();
+            Assert.Equal("documents", FocusedRow());
+            host.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None); ctx.Driver.Pump();
+            Assert.Equal("Restore files from photos", FocusedName()); // the button it kept to
+            // The rings of the focus, on a count, a name and a button.
+            foreach (var dark in new[] { false, true })
+            {
+                var light = host.RequestedThemeVariant;
+                if (dark) host.RequestedThemeVariant = ThemeVariant.Dark;
+                foreach (var (what, target) in new (string, Control)[] { ("count", ToggleButtonOf(BackupGroup.Attention)), ("name", Line("photos").GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().First(b => b.IsEffectivelyVisible)), ("button", Named("Restore files from photos")) })
+                {
+                    target.Focus(NavigationMethod.Tab); await ctx.Driver.PumpAsync(150);
+                    ctx.Snapshot(host, $"focus on a {what}{(dark ? " dark" : "")}", $"Reached by keyboard: a {what} with its ring.");
+                }
+                host.RequestedThemeVariant = light;
+            }
+            Row("virtual-machines"); Named("Run virtual-machines now").Focus(NavigationMethod.Tab); ctx.Driver.Pump();
             // Tab goes along the row, then out of the list: not through fifteen rows.
             for (var i = 0; i < 6 && FocusedRow() is not null; i++) { host.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None); ctx.Driver.Pump(); }
             Assert.Null(FocusedRow());
             host.KeyPressQwerty(PhysicalKey.F, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control); ctx.Driver.Pump();
             Assert.True(Find<TextBox>("SearchBox").IsFocused);
             Assert.StartsWith("photos. Last backup: 19h ago. Health: Checked 15h ago. Next run: Today", Row("photos").SpokenLabel);
+
+            // Run now makes way for Stop, which takes the focus on.
+            Named("Run virtual-machines now").Focus(NavigationMethod.Tab);
+            Card("virtual-machines").SetRunning(); await ctx.Driver.PumpAsync(150);
+            Assert.Equal("Stop virtual-machines", FocusedName());
+            Card("virtual-machines").EndQueuedWait(); await ctx.Driver.PumpAsync(150);
+            Assert.Equal("Run virtual-machines now", FocusedName());
 
             // A card opened far down comes into view; one opened under another
             // that closes stays where it was clicked.
@@ -357,6 +390,7 @@ public sealed class S159_BackupsAsAList : ScenarioBase
         }
         finally
         {
+            ServiceLocator.Config.Update(cfg => (cfg.Preferences.BackupsLayout, cfg.BackupsInSavedOrder) = (BackupsLayout.Cards, false)); // shared with the tests after this one
             release.TrySetResult();
             engine.HoldBackup = null;
             ctx.Driver.WaitFor(() => vm.Cards.All(c => !c.IsRunning), 20000);

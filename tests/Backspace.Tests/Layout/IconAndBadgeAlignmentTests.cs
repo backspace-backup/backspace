@@ -157,7 +157,7 @@ public class IconAndBadgeAlignmentTests
     [AvaloniaTheory]
     [InlineData(false, 1180)]
     [InlineData(true, 1180)]
-    [InlineData(false, 760)]
+    [InlineData(false, 860)] // narrower, Backups leaves its subtitle out (U445)
     [InlineData(true, 760)]
     public void Header_action_spans_title_and_subtitle(bool destinations, double width) => WithHeader(destinations, width, (view, window) =>
     {
@@ -171,13 +171,15 @@ public class IconAndBadgeAlignmentTests
 
         Assert.True(Math.Abs(a.Top - t.Top) <= 1, $"Action top {a.Top:0.0} vs title top {t.Top:0.0}.");
         Assert.True(Math.Abs(a.Bottom - s.Bottom) <= 1, $"Action bottom {a.Bottom:0.0} vs subtitle bottom {s.Bottom:0.0}.");
-        var gap = a.Left - Math.Max(s.Right, t.Right);
-        Assert.True(gap >= 16, $"Header text ends {gap:0.0} px before the action.");
+        // Backups has its Cards and List switch between them (U445).
+        var beside = view.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "LayoutSwitch" && b.IsEffectivelyVisible) is { } layout ? Box(layout).Left : a.Left;
+        var gap = beside - Math.Max(s.Right, t.Right);
+        Assert.True(gap >= 16, $"Header text ends {gap:0.0} px before what is beside it.");
         // Once the subtitle wraps it uses the room up to a modest gap.
         if (s.Height > 20) Assert.InRange(gap, 16, 32);
         // The text's own ink, not just its slot, stops before the button.
         var ink = Pixels.Render(window, 1).Ink(s, (r, g, b) => Math.Abs(r - g) < 12 && r < 200);
-        Assert.True(ink.Right <= a.Left - 16, $"Subtitle ink reaches {ink.Right:0.0}, button starts at {a.Left:0.0}.");
+        Assert.True(ink.Right <= beside - 16, $"Subtitle ink reaches {ink.Right:0.0}, what is beside it starts at {beside:0.0}.");
     });
 
     /// <summary>
@@ -203,11 +205,11 @@ public class IconAndBadgeAlignmentTests
                     // No quiet period: a skip shows at once (U269; within it, it stays quiet).
                     // The other two have automatic backups off, so no clock time
                     // ("Next: Tonight 19:58") makes the picture depend on when it runs (U310).
-                    cfg.Backups.Add(new Backup { Name = "zulu-music", LastRunStatus = BackupRunStatus.Skipped, SkipNotificationGraceDays = 0,
+                    cfg.Backups.Add(new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "zulu-music", LastRunStatus = BackupRunStatus.Skipped, SkipNotificationGraceDays = 0,
                         LastRunStartUtc = DateTime.UtcNow.AddHours(-21), LastRunEndUtc = DateTime.UtcNow.AddHours(-21) });
-                    cfg.Backups.Add(new Backup { Name = "documents", LastRunStatus = BackupRunStatus.Success, Enabled = false,
+                    cfg.Backups.Add(new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "documents", LastRunStatus = BackupRunStatus.Success, Enabled = false,
                         LastRunStartUtc = DateTime.UtcNow.AddHours(-22), LastRunEndUtc = DateTime.UtcNow.AddHours(-22) });
-                    cfg.Backups.Add(new Backup { Name = "photos", LastRunStatus = BackupRunStatus.Success, Enabled = false,
+                    cfg.Backups.Add(new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "photos", LastRunStatus = BackupRunStatus.Success, Enabled = false,
                         LastRunStartUtc = DateTime.UtcNow.AddHours(-23), LastRunEndUtc = DateTime.UtcNow.AddHours(-23) });
                 });
                 var vm = new BackupsViewModel();
@@ -238,7 +240,7 @@ public class IconAndBadgeAlignmentTests
             cfg.Destinations.Clear();
             // Auto-run off: "Next: Tonight 20:00" depends on the clock and
             // culture, so the baseline failed whenever CI ran after 20:00 UTC.
-            cfg.Backups.Add(new Backup { Name = "documents", Enabled = false });
+            cfg.Backups.Add(new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "documents", Enabled = false });
             cfg.Destinations.Add(new Destination { Name = "Backup drive", Kind = DestinationKind.LocalFolder, PathOrSubpath = @"D:\Backups" });
         });
         Control view = destinations
@@ -267,7 +269,7 @@ public class IconAndBadgeAlignmentTests
         ServiceLocator.Config.Update(cfg =>
         {
             cfg.Backups.Clear();
-            cfg.Backups.Add(new Backup { Name = "documents" });
+            cfg.Backups.Add(new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "documents" });
         });
         var vm = new BackupsViewModel();
         var view = new BackupsView { DataContext = vm };
@@ -315,9 +317,9 @@ public class IconAndBadgeAlignmentTests
         ServiceLocator.Config.Update(cfg =>
         {
             cfg.Backups.Clear();
-            cfg.Backups.Add(new Backup { Name = "zulu-music", LastRunStatus = BackupRunStatus.Skipped, SkipNotificationGraceDays = 0,
+            cfg.Backups.Add(new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "zulu-music", LastRunStatus = BackupRunStatus.Skipped, SkipNotificationGraceDays = 0,
                 LastRunStartUtc = DateTime.UtcNow.AddHours(-21), LastRunEndUtc = DateTime.UtcNow.AddHours(-21) });
-            cfg.Backups.Add(new Backup { Name = "documents", LastRunStatus = BackupRunStatus.Success, Schedule = TestSchedules.DueInAnHour(),
+            cfg.Backups.Add(new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "documents", LastRunStatus = BackupRunStatus.Success, Schedule = TestSchedules.DueInAnHour(),
                 LastRunStartUtc = DateTime.UtcNow.AddHours(-22), LastRunEndUtc = DateTime.UtcNow.AddHours(-22) });
         });
         var vm = new BackupsViewModel();

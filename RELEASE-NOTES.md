@@ -1,6 +1,7 @@
 ## What's new in 1.27.0
 
 - **Backups as a list.** With many backups, choose **List** beside **Add a backup**: one row each, with its last backup, health, destination and next run, and buttons to run, restore and edit. Search it, filter it by state or destination, sort it by any column, and select several to run at once. Click a row to open its card. Backspace remembers whether you use cards or the list. Thanks to ADMECA for the suggestion.
+- **A backup without a destination is pointed out.** After you removed the last destination of a backup, its card still looked fine although it could no longer run. The notice on Backups now says that it needs attention, as the tray menu already did.
 - **The notice above the cards stays readable when many backups need attention.** Its text was squeezed to a word a line by the names beside it.
 
 ### From 1.26.4

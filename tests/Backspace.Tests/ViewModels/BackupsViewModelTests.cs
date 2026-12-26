@@ -287,6 +287,7 @@ public class BackupsViewModelTests
         {
             cfg.Backups.Add(new Backup
             {
+                Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } },
                 Id = "id-skip",
                 Name = "multi-2-d4krr4",
                 SourcePaths = { @"C:\" },
@@ -297,6 +298,7 @@ public class BackupsViewModelTests
             });
             cfg.Backups.Add(new Backup
             {
+                Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } },
                 Id = "id-ok",
                 Name = "happy-path",
                 SourcePaths = { @"C:\" },
@@ -338,6 +340,7 @@ public class BackupsViewModelTests
         {
             cfg.Backups.Add(new Backup
             {
+                Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } },
                 Id = "id-ok",
                 Name = "happy",
                 SourcePaths = { @"C:\" },
@@ -367,7 +370,7 @@ public class BackupsViewModelTests
     public void HealthBanner_FailedTestRestoreStaysVisibleUntilAnotherTestPasses(BackupRunStatus status)
     {
         ResetConfig();
-        var backup = new Backup { Name = "Recovery concern", LastRunStatus = status,
+        var backup = new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "Recovery concern", LastRunStatus = status,
             LastRunEndUtc = DateTime.UtcNow, LastVerifyUtc = DateTime.UtcNow.AddMinutes(-10), LastVerifyPass = false };
         ServiceLocator.Config.Update(c => c.Backups.Add(backup));
         using var vm = new BackupsViewModel();
@@ -395,8 +398,8 @@ public class BackupsViewModelTests
     {
         ResetConfig();
         ServiceLocator.Config.Update(c => c.Backups.AddRange(new[] {
-            new Backup { Name = "local_d", LastRunStatus = BackupRunStatus.Failed, LastRunSummary = "1 error", LastRunEndUtc = DateTime.UtcNow.AddMinutes(-19) },
-            new Backup { Name = "local_c", LastRunStatus = BackupRunStatus.Running, LastRunStartUtc = DateTime.UtcNow.AddMinutes(-5) }
+            new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "local_d", LastRunStatus = BackupRunStatus.Failed, LastRunSummary = "1 error", LastRunEndUtc = DateTime.UtcNow.AddMinutes(-19) },
+            new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "local_c", LastRunStatus = BackupRunStatus.Running, LastRunStartUtc = DateTime.UtcNow.AddMinutes(-5) }
         }));
         using var vm = new BackupsViewModel();
         WaitForCheckHistory(vm);
@@ -411,9 +414,9 @@ public class BackupsViewModelTests
     {
         ResetConfig();
         ServiceLocator.Config.Update(c => c.Backups.AddRange(new[] {
-            new Backup { Name = "Both failed", LastRunStatus = BackupRunStatus.Failed, LastVerifyUtc = DateTime.UtcNow, LastVerifyPass = false },
-            new Backup { Name = "Test failed", LastRunStatus = BackupRunStatus.Success, LastVerifyUtc = DateTime.UtcNow, LastVerifyPass = false },
-            new Backup { Name = "Healthy", LastRunStatus = BackupRunStatus.Success, LastVerifyUtc = DateTime.UtcNow, LastVerifyPass = true }
+            new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "Both failed", LastRunStatus = BackupRunStatus.Failed, LastVerifyUtc = DateTime.UtcNow, LastVerifyPass = false },
+            new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "Test failed", LastRunStatus = BackupRunStatus.Success, LastVerifyUtc = DateTime.UtcNow, LastVerifyPass = false },
+            new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "Healthy", LastRunStatus = BackupRunStatus.Success, LastVerifyUtc = DateTime.UtcNow, LastVerifyPass = true }
         }));
         using var vm = new BackupsViewModel();
         WaitForCheckHistory(vm);
@@ -481,7 +484,7 @@ public class BackupsViewModelTests
     {
         var expectedTone = lastRun == BackupRunStatus.Failed ? "fail" : "warn";
         ResetConfig();
-        var backup = new Backup { Name = "Cancelled check " + Guid.NewGuid().ToString("N"),
+        var backup = new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "Cancelled check " + Guid.NewGuid().ToString("N"),
             LastRunStatus = lastRun, LastRunEndUtc = DateTime.UtcNow, Enabled = false,
             LastVerifyUtc = DateTime.UtcNow.AddMinutes(-10), LastVerifyPass = true };
         ServiceLocator.Config.Update(c => c.Backups.Add(backup));
@@ -526,7 +529,7 @@ public class BackupsViewModelTests
     public async System.Threading.Tasks.Task HealthBanner_OverdueCheckClearsAfterFreshRepositoryCheck()
     {
         ResetConfig();
-        var backup = new Backup { Name = "Overdue check " + Guid.NewGuid().ToString("N"),
+        var backup = new Backup { Targets = { new BackupTarget { DestinationId = "d", StorageName = "default" } }, Name = "Overdue check " + Guid.NewGuid().ToString("N"),
             LastRunStatus = BackupRunStatus.Success, LastRunEndUtc = DateTime.UtcNow, Enabled = true,
             Checks = { new BackupCheck { Kind = CheckKind.Structure, Schedule = new() { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 1, TimeOfDay = TimeSpan.Zero } } } };
         ServiceLocator.Config.Update(c => c.Backups.Add(backup));

@@ -31,7 +31,14 @@ public partial class BackupList : UserControl
             Classes.Set("narrow", IsNarrow);
             Stack();
         };
-        AddHandler(GotFocusEvent, (_, e) => { if (LineAround(e.Source as Visual) is { } line) MakeTabStop(line); });
+        AddHandler(GotFocusEvent, (_, e) =>
+        {
+            if (LineAround(e.Source as Visual) is not { } line) return;
+            MakeTabStop(line);
+            if (e.Source is not Button button) return;
+            (_focused, _focusedBy) = (button, e.NavigationMethod);
+            if (!_goingUpOrDown) _place = Stops(line).ToList().IndexOf(button);
+        });
         // The counts come and go, and their words are longer in some languages.
         CountsList.LayoutUpdated += (_, _) => Stack();
         // Only while on the page: the list outlives this view, which is made
@@ -66,6 +73,7 @@ public partial class BackupList : UserControl
         _list = list;
         if (_list is not null)
         {
+            _list.OnOpened();
             _list.Rows.CollectionChanged += OnRowsChanged;
             _list.RowOpening += OnRowOpening;
             _list.PropertyChanged += OnListChanged;
@@ -106,12 +114,18 @@ public partial class BackupList : UserControl
                 control = ((DataTemplate)Resources["Row"]!).Build(row)!;
                 control.DataContext = row;
                 _made[row] = control;
-                if (LineIn(control) is { } made) KeyboardNavigation.SetTabNavigation(made, KeyboardNavigationMode.None);
+                if (LineIn(control) is { } made)
+                {
+                    KeyboardNavigation.SetTabNavigation(made, KeyboardNavigationMode.None);
+                    foreach (var button in made.GetVisualDescendants().OfType<Button>()) button.PropertyChanged += OnButtonChanged;
+                    foreach (var text in made.GetVisualDescendants().OfType<FittingRow>()) text.NeedsShortChanged += QueueAges;
+                }
                 RowsList.Children.Insert(place, control);
             }
             else if (RowsList.Children.IndexOf(control) is var at && at != place) RowsList.Children.Move(at, place);
             place++;
         }
+        QueueAges();
         // The Tab key stops at one row; the arrows go to the others.
         if (_tabStop is null || !_tabStop.IsEffectivelyVisible || !RowsList.IsVisualAncestorOf(_tabStop))
             foreach (var row in rows)
@@ -144,6 +158,35 @@ public partial class BackupList : UserControl
     // ---- the keyboard ----
 
     private Border? _tabStop;
+    private Button? _focused;
+    private NavigationMethod _focusedBy;
+    /// <summary>The button Up and Down keep to, also past rows where it is off.</summary>
+    private int _place;
+    private bool _goingUpOrDown;
+
+    /// <summary>Focuses a row's button at a place, or the nearest one that can
+    /// be used now, the one before it first.</summary>
+    private static bool FocusAt(Visual line, int place, NavigationMethod method)
+    {
+        var stops = Stops(line).ToList();
+        foreach (var stop in stops.Select((b, i) => (Button: b, Away: Math.Abs(i - place) * 2 + (i > place ? 1 : 0))).OrderBy(x => x.Away))
+            if (stop.Button.IsEffectivelyEnabled && stop.Button.Focus(method)) return true;
+        return false;
+    }
+
+    /// <summary>Run now makes way for Stop, and back when the run ends: the
+    /// focus goes on to the one that takes its place.</summary>
+    private void OnButtonChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property != IsVisibleProperty || sender is not Button { IsVisible: false } gone || !ReferenceEquals(gone, _focused) || _list?.IsSelecting == true) return;
+        var (place, method) = (_place, _focusedBy);
+        Dispatcher.UIThread.Post(() =>
+        {
+            // Unless you went elsewhere meanwhile.
+            if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual now and not TopLevel && !ReferenceEquals(now, gone)) return;
+            if (LineAround(gone) is { IsEffectivelyVisible: true } line) FocusAt(line, place, method);
+        }, DispatcherPriority.Loaded);
+    }
 
     private void MakeTabStop(Border line)
     {
@@ -197,41 +240,72 @@ public partial class BackupList : UserControl
     private Border? LineOf(int index) => _list is { } list && index >= 0 && index < list.Rows.Count && _made.TryGetValue(list.Rows[index], out var row)
         ? row.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("list-row")) : null;
 
-    private const double SearchAtLeast = 96, SearchAtMost = 180;
+    private const double SearchAtLeast = 130, SearchAtMost = 180, CountsLine = 38;
 
     /// <summary>Search, destination and Select go under the counts when the two
     /// don't fit side by side, rather than leaving one count on a line alone.
-    /// Every count is reckoned with, shown or not: one that a run adds takes
-    /// room from the search and doesn't move the table.</summary>
+    /// Every count's room is kept, shown or not: a run that starts moves
+    /// nothing, and the search doesn't change while you type in it. Where not
+    /// even the counts fit on their line, Running and Queued are their icons.</summary>
     private void Stack()
     {
-        if (CountsList.ItemsPanelRoot is not { } counts || Bounds.Width <= 0 || _list is not { } list) return;
-        var others = DestinationFilter.DesiredSize.Width + SelectButton.DesiredSize.Width + 10;
-        var stacked = IsNarrow || WidthOfEveryCount(list) + SearchAtLeast + others > Bounds.Width;
+        if (CountsList.ItemsPanelRoot is null || Bounds.Width <= 0 || _list is not { } list) return;
+        var others = DestinationFilter.DesiredSize.Width + SelectButton.DesiredSize.Width + 8;
+        var words = WidthOfCounts(list, icons: false);
+        var room = Math.Floor(Bounds.Width - words - others);
+        var stacked = IsNarrow || room < SearchAtLeast;
+        var icons = stacked && words > Bounds.Width;
         Classes.Set("stacked", stacked);
-        var room = Bounds.Width - counts.Children.Sum(c => c.DesiredSize.Width) - others;
-        var search = stacked ? double.NaN : Math.Floor(Math.Clamp(room, SearchAtLeast, SearchAtMost));
+        Classes.Set("icons", icons);
+        var lines = icons && WidthOfCounts(list, icons: true) > Bounds.Width ? 2 : 1;
+        if (CountsList.MinHeight != lines * CountsLine) CountsList.MinHeight = lines * CountsLine;
+        var search = stacked ? double.NaN : Math.Min(room, SearchAtMost);
         if (!search.Equals(SearchBox.Width)) SearchBox.Width = search;
     }
 
-    private (string Counted, double Width) _everyCount = ("", 0);
+    private readonly Dictionary<bool, (string Of, double Width)> _countsWidth = new();
 
-    private double WidthOfEveryCount(BackupListViewModel list)
+    private double WidthOfCounts(BackupListViewModel list, bool icons)
     {
-        // Only how many digits matters, and that rarely changes.
-        var counted = string.Join("|", list.Counts.Select(c => c.Label + new string('8', Math.Max(1, c.Count.ToString(System.Globalization.CultureInfo.CurrentCulture).Length))));
-        if (counted == _everyCount.Counted) return _everyCount.Width;
-        var probe = new TextBlock { FontSize = 12.5, FontWeight = Avalonia.Media.FontWeight.SemiBold, FontFamily = FontFamily };
+        // Only how many digits each has matters, and that rarely changes.
+        var texts = list.Counts.Select(c => (Label: icons && c.HasIcon ? "" : c.Label, Digits: new string('8', c.OfAll.ToString(System.Globalization.CultureInfo.CurrentCulture).Length))).ToList();
+        var of = IsNarrow + string.Join("|", texts);
+        if (_countsWidth.TryGetValue(icons, out var known) && known.Of == of) return known.Width;
+        var probe = new TextBlock { FontSize = IsNarrow ? 12 : 12.5, FontWeight = Avalonia.Media.FontWeight.SemiBold, FontFamily = FontFamily };
         if (this.TryFindResource("BS.Font.Body", ActualThemeVariant, out var font) && font is Avalonia.Media.FontFamily body) probe.FontFamily = body;
-        var width = 0d;
-        foreach (var text in counted.Split('|'))
+        double Wide(string text, Avalonia.Media.FontWeight weight)
         {
-            probe.Text = text;
+            (probe.Text, probe.FontWeight) = (text, weight);
             probe.Measure(Size.Infinity);
-            width += probe.DesiredSize.Width + 5 + 2 * 8 + 3 + 3; // between the two, padding, ring, margin
+            return Math.Ceiling(probe.DesiredSize.Width);
         }
-        _everyCount = (counted, width);
+        var width = 0d;
+        for (var i = 0; i < texts.Count; i++)
+            width += (texts[i].Label.Length == 0 ? 13 : Wide(texts[i].Label, Avalonia.Media.FontWeight.SemiBold)) + Wide(texts[i].Digits, Avalonia.Media.FontWeight.Bold)
+                + 4 + 2 * 7 + 4 + 2; // between, padding, ring rounded up, margin
+        _countsWidth[icons] = (of, width);
         return width;
+    }
+
+    // ---- ages, short in a whole column when one row needs it ----
+
+    public static readonly StyledProperty<bool> IsLastRunShortProperty = AvaloniaProperty.Register<BackupList, bool>(nameof(IsLastRunShort));
+    public bool IsLastRunShort { get => GetValue(IsLastRunShortProperty); private set => SetValue(IsLastRunShortProperty, value); }
+    public static readonly StyledProperty<bool> IsHealthShortProperty = AvaloniaProperty.Register<BackupList, bool>(nameof(IsHealthShort));
+    public bool IsHealthShort { get => GetValue(IsHealthShortProperty); private set => SetValue(IsHealthShortProperty, value); }
+    private bool _agesQueued;
+
+    private void QueueAges()
+    {
+        if (_agesQueued) return;
+        _agesQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _agesQueued = false;
+            var shown = _made.Values.Where(c => c.IsVisible).SelectMany(c => c.GetVisualDescendants().OfType<FittingRow>()).Where(f => f.NeedsShort).ToList();
+            IsLastRunShort = shown.Any(f => f.Classes.Contains("last-run"));
+            IsHealthShort = shown.Any(f => f.Classes.Contains("health"));
+        }, DispatcherPriority.Loaded);
     }
 
     internal ScrollViewer Scroller => RowsScroller;
@@ -309,9 +383,11 @@ public partial class BackupList : UserControl
         }
         var next = e.Key switch { Key.Home => 0, Key.End => list.Rows.Count - 1, Key.Down => list.Rows.IndexOf(row) + 1, _ => list.Rows.IndexOf(row) - 1 };
         if (next < 0 || next >= list.Rows.Count) return;
-        if (LineOf(next) is { } target && Stops(target).ToList() is { Count: > 0 } stops)
+        if (LineOf(next) is { } target)
         {
-            stops[Math.Clamp(place, 0, stops.Count - 1)].Focus(NavigationMethod.Directional);
+            _goingUpOrDown = true;
+            try { FocusAt(target, _place, NavigationMethod.Directional); }
+            finally { _goingUpOrDown = false; }
             target.BringIntoView();
         }
         e.Handled = true;

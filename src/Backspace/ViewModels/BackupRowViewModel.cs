@@ -90,6 +90,7 @@ public sealed partial class BackupRowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _healthIcon = "never";
     [ObservableProperty] private string _destination = "";
     [ObservableProperty] private DestinationKind _destinationKind;
+    [ObservableProperty] private bool _hasNoDestination;
     /// <summary>"+1" when it backs up to more than the destination named.</summary>
     [ObservableProperty] private string _moreDestinations = "";
     [ObservableProperty] private string _destinationTooltip = "";
@@ -121,9 +122,17 @@ public sealed partial class BackupRowViewModel : ObservableObject, IDisposable
     {
         var before = (Name, (Group, Doing), LastRun, LastRunTone, Health, HealthTone, Destination, MoreDestinations, NextRunAt);
         Name = Card.Name;
-        // A good backup whose check failed doesn't look fine because the
-        // window is small.
-        if (List.IsNarrow && Card.StatusClass == "ok" && Card.RowCheckAlert is { } alert)
+        HasNoDestination = Card.HasNoDestination;
+        if (Card.IsSetupNeeded)
+            (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (Card.RowLastRun, Tr.Shown(Card.RowLastRunTooltip), "warn", "warn");
+        // Without a health or destination column, a small window says here what
+        // a check does now, and that a good backup's check failed or it has no
+        // destination any more.
+        else if (List.IsNarrow && Card.ShowsHealthActivity && !Card.ShowsRunInLastBackup)
+            (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (Card.RowHealth, Card.RowHealthTooltip, "running", Card.IsQueued ? "queued" : "running");
+        else if (List.IsNarrow && Card.StatusClass == "ok" && HasNoDestination)
+            (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (Tr.Get("Code_BackupList_NoDestination"), Tr.Get("Code_Health_ItHasNoDestination"), "warn", "warn");
+        else if (List.IsNarrow && Card.StatusClass == "ok" && Card.RowCheckAlert is { } alert)
             (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (alert.Text, Card.RowHealthTooltip, alert.Failed ? "fail" : "warn", alert.Failed ? "fail" : "warn");
         else
             (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (Card.RowLastRun, Card.RowLastRunTooltip, Card.StatusClass, Card.IsQueued && !Card.ShowsHealthActivity ? "queued" : Card.RunIconClass);
@@ -132,15 +141,15 @@ public sealed partial class BackupRowViewModel : ObservableObject, IDisposable
         HealthTone = Card.ShowsHealthActivity ? "running" : Card.VerifyClass;
         HealthIcon = Card.ShowsHealthActivity && Card.IsQueued ? "queued" : Card.RowHasNoChecks ? "none" : HealthTone;
         var first = Card.Destinations.FirstOrDefault();
-        Destination = first?.Name ?? "";
+        Destination = first?.Name ?? (HasNoDestination ? Tr.Get("Code_BackupList_NoDestination") : "");
         DestinationKind = first?.Kind ?? DestinationKind.LocalFolder;
         MoreDestinations = Card.Destinations.Count > 1 ? "+" + (Card.Destinations.Count - 1).ToString(System.Globalization.CultureInfo.CurrentCulture) : "";
-        DestinationTooltip = string.Join("\n", Card.Destinations.Select(d => d.DisplayLabel == d.Name ? d.Name : d.Name + " · " + d.DisplayLabel));
+        DestinationTooltip = HasNoDestination ? Tr.Get("Code_Health_ItHasNoDestination") : string.Join("\n", Card.Destinations.Select(d => d.DisplayLabel == d.Name ? d.Name : d.Name + " · " + d.DisplayLabel));
         var next = Card.RowNextRun;
         NextRunAt = next.At;
         NextRun = next.When;
         NextRunPeriod = next.Period.Length > 0 ? " · " + next.Period : "";
-        NextRunTooltip = Card.NextRunLabel;
+        NextRunTooltip = HasNoDestination ? Tr.Get("Code_Health_ItHasNoDestination") : Card.NextRunLabel;
         ShowsProgress = Card.IsBackingUp && !Card.IsQueued || Card.ShowsCheckProgress && Card.CheckProgressKnown;
         Progress = Card.ShowsCheckProgress ? Card.CheckPercent : Card.OverallPercent;
         Group = Card.RowGroup;

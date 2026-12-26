@@ -275,7 +275,12 @@ beside **Add a backup**: one row each, with its last backup, health,
 destination and next run, and buttons to run or stop it, restore its files and
 edit it. **More**, or a right click, has the rest. Backspace remembers the
 choice. In a small window, health and destination leave the rows; when a check
-failed or is overdue, the row says so in place of a good last backup.
+failed or is overdue, or one runs, the row says so in place of a good last
+backup.
+
+A backup whose last destination was removed can't run: its row says **No
+destination**, and it counts as Needs attention, also in the notice above the
+cards.
 
 - **Click a row** to open its card beneath it, with everything the card says
   and does. One is open at a time.
@@ -283,7 +288,8 @@ failed or is overdue, the row says so in place of a good last backup.
   Not run yet, No problems) show only those backups. A check that failed counts
   as Failed, one that is overdue as Needs attention. A failed backup that runs
   again counts as both Failed and Running until it ends. A backup you act on
-  stays in view until you choose another count.
+  stays in view until you choose another count or search. In a small window,
+  longer languages show Running and Queued as their icons.
 - **Search** finds backups by name, destination or folder. **All destinations**
   shows the backups of one destination. The counts follow both. `Ctrl+F`
   (`Cmd+F` on a Mac) goes to Search, `Escape` clears it.
@@ -291,7 +297,9 @@ failed or is overdue, the row says so in place of a good last backup.
   once more for your own order. Move up and Move down work in your own order.
 - **Select** runs several at once: tick them, or **Select all shown**, then
   **Run now**. You can search and filter in between: what you ticked stays
-  ticked, and the bar says how many of them aren't shown. If some may not run now, for example on battery, Backspace asks
+  ticked, and the bar says how many of them aren't shown. If one needs its
+  destination set up first, Backspace opens it; left undone, that backup says
+  **Needs setup** and stays ticked. If some may not run now, for example on battery, Backspace asks
   once for all of them. Backups sharing a destination still take turns.
 - **From the keyboard**, the arrow keys, Home and End go from row to row, Enter
   opens one, and the right arrow reaches its buttons.

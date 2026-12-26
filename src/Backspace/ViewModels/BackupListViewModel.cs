@@ -25,20 +25,20 @@ public enum BackupColumn { Name, LastRun, Health, Destination, NextRun }
 public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
 {
     private readonly IReadOnlyList<BackupCardViewModel> _cards;
-    /// <summary>False when none was started.</summary>
-    private readonly Func<IReadOnlyList<BackupCardViewModel>, Task<bool>> _run;
+    /// <summary>Runs these, and says which it started.</summary>
+    private readonly Func<IReadOnlyList<BackupCardViewModel>, Task<IReadOnlyCollection<BackupCardViewModel>>> _run;
     /// <summary>Every backup's row, by backup; <see cref="Rows"/> has those shown.</summary>
     private readonly Dictionary<string, BackupRowViewModel> _all = new(StringComparer.Ordinal);
     private bool _active;
     private bool _updating;
     private bool _queued;
 
-    internal BackupListViewModel(IReadOnlyList<BackupCardViewModel> cards, Func<IReadOnlyList<BackupCardViewModel>, Task<bool>> run)
+    internal BackupListViewModel(IReadOnlyList<BackupCardViewModel> cards, Func<IReadOnlyList<BackupCardViewModel>, Task<IReadOnlyCollection<BackupCardViewModel>>> run)
     {
         _cards = cards;
         _run = run;
         Counts = Enum.GetValues<BackupGroup>().Select(g => new BackupCount(this, g)).ToArray();
-        Counts[0].Show(0, on: true);
+        Counts[0].Show(0, on: true, 0);
         Columns = Enum.GetValues<BackupColumn>().Select(c => new BackupColumnHeader(this, c)).ToArray();
     }
 
@@ -79,7 +79,8 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
 
     private BackupGroup _group = BackupGroup.All;
     /// <summary>What the chosen count showed since it was chosen: running a
-    /// failed backup, or its end, doesn't take its row away under the pointer.</summary>
+    /// failed backup, or its end, doesn't take its row away under the pointer.
+    /// Until another count or search, or the page is opened again.</summary>
     private readonly HashSet<BackupRowViewModel> _kept = new();
     internal BackupGroup Group
     {
@@ -93,7 +94,10 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     internal bool InOwnOrder => SortedBy is null && !IsFiltered;
 
     [ObservableProperty] private string _search = "";
-    partial void OnSearchChanged(string value) => Update();
+    partial void OnSearchChanged(string value) { if (!_updating) _kept.Clear(); Update(); }
+
+    /// <summary>The page is opened again: only what the count has now.</summary>
+    internal void OnOpened() { _kept.Clear(); Update(); }
 
     /// <summary>"All destinations", then those the backups use, by name.</summary>
     public ObservableCollection<DestinationChoice> Destinations { get; } = new();
@@ -201,7 +205,7 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
             var words = Search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var found = every.Where(r => (Destination is not { Id.Length: > 0 } d || r.Card.Destinations.Any(x => x.Id == d.Id)) && r.Matches(words)).ToList();
             // The counts are of what the search and the destination leave.
-            foreach (var count in Counts) count.Show(found.Count(r => r.IsIn(count.Group)), count.Group == _group);
+            foreach (var count in Counts) count.Show(found.Count(r => r.IsIn(count.Group)), count.Group == _group, every.Count(r => r.IsIn(count.Group)));
             _kept.RemoveWhere(r => !_all.ContainsValue(r));
             _kept.UnionWith(every.Where(r => r.IsIn(_group)));
             var shown = Sorted(found.Where(_kept.Contains)).ToList();
@@ -275,6 +279,10 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     }
 
     [ObservableProperty] private string _selectedLabel = "";
+    /// <summary>Without those already running, for a small window: the button
+    /// says how many will start.</summary>
+    [ObservableProperty] private string _shortSelectedLabel = "";
+    public string AllLabel => Counts[0].Label;
     [ObservableProperty] private string _runSelectedLabel = "";
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RunSelectedCommand))]
@@ -296,6 +304,8 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
         var hidden = selected.Count - Rows.Count(r => r.IsSelected);
         SelectedLabel = Tr.Plural("Code_BackupList_Selected", selected.Count)
             + (busy > 0 ? " · " + Tr.Format("Code_BackupList_SelectedBusy", busy) : "")
+            + (hidden > 0 ? " · " + Tr.Format("Code_BackupList_SelectedHidden", hidden) : "");
+        ShortSelectedLabel = Tr.Plural("Code_BackupList_Selected", selected.Count)
             + (hidden > 0 ? " · " + Tr.Format("Code_BackupList_SelectedHidden", hidden) : "");
         RunSelectedLabel = ready == 0 ? Tr.Get("BackupCard_RunNow") : Tr.Format("Code_BackupList_RunSelected", ready);
         CanRunSelected = ready > 0;
@@ -324,8 +334,16 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     {
         var selected = Selected().Where(c => c.CanRunNow).ToHashSet();
         var inOrder = _cards.Where(selected.Contains).ToList();
-        // "Not now" keeps what was selected.
-        if (await _run(inOrder)) IsSelecting = false;
+        var started = await _run(inOrder);
+        // "Not now" keeps what was selected; a destination still not set up,
+        // the backups that need it.
+        if (started.Count == 0) return;
+        var left = inOrder.Except(started).ToHashSet();
+        if (left.Count == 0) { IsSelecting = false; return; }
+        _updating = true;
+        try { foreach (var row in _all.Values) row.IsSelected = left.Contains(row.Card); }
+        finally { _updating = false; }
+        OnSelectionChanged();
     }
 }
 
@@ -366,9 +384,27 @@ public sealed partial class BackupCount : ObservableObject
     /// <summary>A state no backup is in takes no room, unless it is chosen.</summary>
     public bool IsShown => Group == BackupGroup.All || Count > 0 || _isOn;
     public string SpokenLabel => Label + " " + Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
-
-    internal void Show(int count, bool on)
+    /// <summary>What it counts: a failed backup that runs again is in two.</summary>
+    public string Tip => Tr.Get(Group switch
     {
+        BackupGroup.Failed => "Code_BackupList_TipFailed",
+        BackupGroup.Attention => "Code_BackupList_TipAttention",
+        BackupGroup.Running => "Code_BackupList_TipRunning",
+        BackupGroup.Queued => "Code_BackupList_TipQueued",
+        BackupGroup.NotRunYet => "Code_BackupList_TipNotRunYet",
+        BackupGroup.Healthy => "Code_BackupList_TipHealthy",
+        _ => "Code_BackupList_TipAll",
+    });
+    /// <summary>Shown as its icon where all seven don't fit in words: what
+    /// the rows use for the same.</summary>
+    internal bool HasIcon => Group is BackupGroup.Running or BackupGroup.Queued;
+    /// <summary>Its count of all backups, whatever the search: the toolbar's
+    /// room doesn't change while you type.</summary>
+    internal int OfAll { get; private set; }
+
+    internal void Show(int count, bool on, int ofAll)
+    {
+        OfAll = ofAll;
         Count = count;
         _isOn = on;
         // Also when unchanged: All clicked while on would otherwise look off.

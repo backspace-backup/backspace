@@ -142,6 +142,7 @@ public sealed class S160_FiftyBackupsAsAList : ScenarioBase
         finally
         {
             Backspace.Localization.Tr.Use(chosen);
+            ServiceLocator.Config.Update(cfg => (cfg.Preferences.BackupsLayout, cfg.BackupsInSavedOrder) = (BackupsLayout.Cards, false)); // shared with the tests after this one
             (ManualRunConditions.OnBattery, ManualRunConditions.AskOverride, ManualRunConditions.Poll) = (battery, ask, poll);
         }
     }

@@ -38,7 +38,7 @@ internal sealed class RunConditionsWindow : Window
         heading.Classes.Add("card-title");
         var several = assessment.Backups > 1;
         // Which ones, on a line of their own (U445).
-        var which = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = several, Margin = new Thickness(0, -8, 0, 0) };
+        var which = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = several && assessment.Unmet.Count == 1, Margin = new Thickness(0, -8, 0, 0) };
         which.Classes.Add("body");
 
         CheckBox? battery = null, metered = null;
@@ -63,6 +63,13 @@ internal sealed class RunConditionsWindow : Window
             var detailText = new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap };
             detailText.Classes.Add("helper");
             var texts = new StackPanel { Spacing = 4, Children = { titleText, detailText } };
+            // Each condition with its own backups, when they wait for different things.
+            if (assessment.Unmet.Count > 1 && assessment.BackupsWaitingFor is { } waiting && waiting.TryGetValue(condition, out var theirs))
+            {
+                var named = new TextBlock { Text = theirs, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis };
+                named.Classes.Add("body");
+                texts.Children.Insert(1, named);
+            }
             if (anyway is not null)
             {
                 var box = new CheckBox { Content = anyway, Margin = new Thickness(0, 4, 0, 0) };
@@ -93,7 +100,7 @@ internal sealed class RunConditionsWindow : Window
             var awaited = Tr.List(blocking.Select(ManualRunConditions.Awaited).ToArray());
             note.Text = several
                 ? (blocking.Count == 0 ? Tr.Get("Code_RunConditions_TheyStartNow")
-                        : Tr.Format("Code_RunConditions_TheyWait", awaited))
+                        : blocking.Count > 1 ? Tr.Get("Code_RunConditions_EachWaits") : Tr.Format("Code_RunConditions_TheyWait", awaited))
                     + (waived ? Tr.Get("Code_RunConditions_WhatYouIgnoreForThem") : "")
                     + Tr.Get("Code_RunConditions_PausedMeanwhile")
                     + (blocking.Count > 0 && assessment.Others > 0 ? Tr.Plural("Code_RunConditions_TheOthersStart", assessment.Others) : "")

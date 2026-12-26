@@ -21,6 +21,15 @@ public sealed partial class BackupCardViewModel
         => text.Length > 0 && char.IsLower(text[0]) ? char.ToUpper(text[0], CultureInfo.CurrentUICulture) + text[1..] : text;
     private static string Percent(string key, double percent) => Tr.Format(key, Math.Floor(percent).ToString("0", CultureInfo.CurrentCulture));
 
+    /// <summary>Its last destination was removed: it can't run until it gets one.</summary>
+    internal bool HasNoDestination => Snapshot.Targets.Count == 0;
+
+    private string? _setupNeeded;
+    /// <summary>One of its destinations was not ready when you ran it (U082).</summary>
+    internal void NeedsSetup(string what) => LastRunLabel = _setupNeeded = what;
+    internal void IsSetUp() { if (IsSetupNeeded && _lastRunAgeLabel is { } last) LastRunLabel = last; _setupNeeded = null; }
+    internal bool IsSetupNeeded => _setupNeeded is not null && !IsRunning && LastRunLabel == _setupNeeded;
+
     /// <summary>"2h ago"; a word before it for anything but a good backup:
     /// "Failed · 1h ago", "Running · 43%".</summary>
     internal string RowLastRun
@@ -30,6 +39,7 @@ public sealed partial class BackupCardViewModel
             if (ShowsRunInLastBackup)
                 return IsQueued ? Tr.Get("Code_BackupCard_Queued3")
                     : OverallPercent >= 1 ? Percent("Code_BackupList_RunningPercent", OverallPercent) : Tr.Get("Code_BackupCard_Running");
+            if (IsSetupNeeded) return Tr.Get("Code_BackupList_NeedsSetup");
             // Something the card says instead of its last run: a destination
             // that needs its password, a stop being asked for.
             if (LastRunLabel != _lastRunAgeLabel) return LastRunLabel;
@@ -94,6 +104,7 @@ public sealed partial class BackupCardViewModel
         get
         {
             if (ComputerClaim.RestoreOnly) return (Tr.Get("Code_BackupList_RestoresOnly"), "", null);
+            if (HasNoDestination) return ("–", "", null); // its schedule passes it by
             if (!Snapshot.Enabled) return (Tr.Get("Code_BackupList_ManualOnly"), "", null);
             var next = Snapshot.Schedule.NextRunParts(DateTime.Now);
             return (Capital(next.When), next.Period, next.At);
@@ -115,6 +126,7 @@ public sealed partial class BackupCardViewModel
             return health.Affected.FirstOrDefault()?.Tone switch
             {
                 "fail" => BackupGroup.Failed,
+                _ when IsSetupNeeded => BackupGroup.Attention,
                 "warn" or "skipped" => BackupGroup.Attention,
                 "idle" => BackupGroup.NotRunYet,
                 _ => health.Class == "ok" ? BackupGroup.Healthy : BackupGroup.All,

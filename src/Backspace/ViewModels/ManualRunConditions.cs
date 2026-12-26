@@ -32,12 +32,12 @@ internal static class ManualRunConditions
     /// <param name="NetworkDestinations">Names of the destinations that need the network.</param>
     internal sealed record Assessment(IReadOnlyList<Condition> Unmet, bool LocalAlsoRuns, IReadOnlyList<string> NetworkDestinations)
     {
-        /// <summary>How many backups the question is about: more than one when
-        /// several were started together from the list (U445).</summary>
         /// <summary>How many backups it is about, when started together (U445).</summary>
         internal int Backups { get; init; } = 1;
         /// <summary>How many of those started with them have nothing to wait for.</summary>
         internal int Others { get; init; }
+        /// <summary>The names of those that wait for each condition.</summary>
+        internal IReadOnlyDictionary<Condition, string>? BackupsWaitingFor { get; init; }
     }
 
     /// <summary>The conditions ignored for this run, until it ends.</summary>

@@ -10287,4 +10287,37 @@
   <data name="Code_RunConditions_PausedMeanwhile" xml:space="preserve">
     <value> Ändert sich das während eines Laufs, pausiert Backspace ihn und sagt Bescheid, damit Sie trotzdem fortfahren können.</value>
   </data>
+  <data name="Code_BackupList_TipAll" xml:space="preserve">
+    <value>Alle Ihre Backups</value>
+  </data>
+  <data name="Code_BackupList_TipFailed" xml:space="preserve">
+    <value>Das letzte Backup oder eine Prüfung ist fehlgeschlagen, auch während es erneut läuft</value>
+  </data>
+  <data name="Code_BackupList_TipAttention" xml:space="preserve">
+    <value>Das letzte Backup hatte Warnungen, wurde übersprungen oder ist überfällig, eine Prüfung ist überfällig, oder ein Ziel fehlt oder ist nicht eingerichtet</value>
+  </data>
+  <data name="Code_BackupList_TipRunning" xml:space="preserve">
+    <value>Ein Backup oder eine Prüfung läuft gerade</value>
+  </data>
+  <data name="Code_BackupList_TipQueued" xml:space="preserve">
+    <value>Wartet, bis es an der Reihe ist oder eine von Ihnen gewählte Bedingung erfüllt ist, zum Beispiel Netzstrom</value>
+  </data>
+  <data name="Code_BackupList_TipNotRunYet" xml:space="preserve">
+    <value>Noch kein Backup abgeschlossen</value>
+  </data>
+  <data name="Code_BackupList_TipHealthy" xml:space="preserve">
+    <value>Das letzte Backup verlief gut und keine Prüfung braucht Ihre Aufmerksamkeit</value>
+  </data>
+  <data name="Code_BackupList_NeedsSetup" xml:space="preserve">
+    <value>Einrichten nötig</value>
+  </data>
+  <data name="Code_BackupList_NoDestination" xml:space="preserve">
+    <value>Kein Ziel</value>
+  </data>
+  <data name="Code_Health_ItHasNoDestination" xml:space="preserve">
+    <value>Es hat kein Ziel und kann deshalb nicht laufen</value>
+  </data>
+  <data name="Code_RunConditions_EachWaits" xml:space="preserve">
+    <value>Jedes wartet auf das, was es braucht, und startet dann von selbst; Stoppen bricht eines ab.</value>
+  </data>
 </root>

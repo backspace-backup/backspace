@@ -10287,4 +10287,37 @@
   <data name="Code_RunConditions_PausedMeanwhile" xml:space="preserve">
     <value> Si cela change pendant que l’une s’exécute, Backspace la met en pause et vous prévient, pour que vous puissiez continuer quand même.</value>
   </data>
+  <data name="Code_BackupList_TipAll" xml:space="preserve">
+    <value>Toutes vos sauvegardes</value>
+  </data>
+  <data name="Code_BackupList_TipFailed" xml:space="preserve">
+    <value>La dernière sauvegarde ou une vérification a échoué, même si elle est relancée</value>
+  </data>
+  <data name="Code_BackupList_TipAttention" xml:space="preserve">
+    <value>La dernière sauvegarde a des alertes, a été ignorée ou est en retard, une vérification est en retard, ou une destination manque ou reste à configurer</value>
+  </data>
+  <data name="Code_BackupList_TipRunning" xml:space="preserve">
+    <value>Une sauvegarde ou une vérification est en cours</value>
+  </data>
+  <data name="Code_BackupList_TipQueued" xml:space="preserve">
+    <value>Attend son tour, ou une condition que vous avez fixée, comme l’alimentation secteur</value>
+  </data>
+  <data name="Code_BackupList_TipNotRunYet" xml:space="preserve">
+    <value>Aucune sauvegarde n’est encore terminée</value>
+  </data>
+  <data name="Code_BackupList_TipHealthy" xml:space="preserve">
+    <value>La dernière sauvegarde s’est bien passée et aucune vérification n’est à revoir</value>
+  </data>
+  <data name="Code_BackupList_NeedsSetup" xml:space="preserve">
+    <value>À configurer</value>
+  </data>
+  <data name="Code_BackupList_NoDestination" xml:space="preserve">
+    <value>Pas de destination</value>
+  </data>
+  <data name="Code_Health_ItHasNoDestination" xml:space="preserve">
+    <value>Elle n’a pas de destination et ne peut donc pas démarrer</value>
+  </data>
+  <data name="Code_RunConditions_EachWaits" xml:space="preserve">
+    <value>Chacune attend ce qu’il lui faut, puis démarre d’elle-même ; Arrêter en annule une.</value>
+  </data>
 </root>

@@ -10287,4 +10287,37 @@
   <data name="Code_RunConditions_PausedMeanwhile" xml:space="preserve">
     <value> Se questo cambia mentre uno è in corso, Backspace lo mette in pausa e ti avvisa, così puoi continuare comunque.</value>
   </data>
+  <data name="Code_BackupList_TipAll" xml:space="preserve">
+    <value>Tutti i tuoi backup</value>
+  </data>
+  <data name="Code_BackupList_TipFailed" xml:space="preserve">
+    <value>L’ultimo backup o una verifica non è riuscito, anche se è di nuovo in corso</value>
+  </data>
+  <data name="Code_BackupList_TipAttention" xml:space="preserve">
+    <value>L’ultimo backup ha avvisi, è stato saltato o è in ritardo, una verifica è in ritardo, oppure una destinazione manca o va configurata</value>
+  </data>
+  <data name="Code_BackupList_TipRunning" xml:space="preserve">
+    <value>È in corso un backup o una verifica</value>
+  </data>
+  <data name="Code_BackupList_TipQueued" xml:space="preserve">
+    <value>Attende il suo turno o una condizione impostata da te, come l’alimentazione di rete</value>
+  </data>
+  <data name="Code_BackupList_TipNotRunYet" xml:space="preserve">
+    <value>Nessun backup è ancora stato completato</value>
+  </data>
+  <data name="Code_BackupList_TipHealthy" xml:space="preserve">
+    <value>L’ultimo backup è riuscito e nessuna verifica richiede attenzione</value>
+  </data>
+  <data name="Code_BackupList_NeedsSetup" xml:space="preserve">
+    <value>Da configurare</value>
+  </data>
+  <data name="Code_BackupList_NoDestination" xml:space="preserve">
+    <value>Senza destinazione</value>
+  </data>
+  <data name="Code_Health_ItHasNoDestination" xml:space="preserve">
+    <value>Non ha una destinazione, quindi non può essere eseguito</value>
+  </data>
+  <data name="Code_RunConditions_EachWaits" xml:space="preserve">
+    <value>Ognuno attende ciò che gli serve, poi parte da solo; Ferma ne annulla uno.</value>
+  </data>
 </root>

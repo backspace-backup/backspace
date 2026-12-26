@@ -1213,7 +1213,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     internal CardHealth Health => new(VerifyClass, DisplayedRunStatus, DisplayedRunEndUtc ?? Snapshot.LastRunEndUtc ?? _stoppedByYouAt, MissedSchedule, NotBackedUpYet, _checksPending,
         // Started, stored a source, but cut short (U344): not "hasn't run yet".
         FirstBackupUnfinished: _displayedRunStoredSomething && !RestorableRuns.FirstBackupDone(Snapshot, _checkRuns),
-        CompletedStatus: DisplayedRunStatus == BackupRunStatus.Running ? _completedRunStatus : null, HistoryUnread: _historyUnread);
+        CompletedStatus: DisplayedRunStatus == BackupRunStatus.Running ? _completedRunStatus : null, HistoryUnread: _historyUnread, NoDestination: HasNoDestination);
 
     /// <summary>A check has not passed yet (U283).</summary>
     private bool _checksPending;

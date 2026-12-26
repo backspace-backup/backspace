@@ -617,7 +617,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
 
     private CardHealth Health(Backup b) => Cards.FirstOrDefault(c => c.Id == b.Id) is { } card
         ? card.Health
-        : new(null, b.LastRunStatus, b.LastRunEndUtc, false);
+        : new(null, b.LastRunStatus, b.LastRunEndUtc, false, NoDestination: b.Targets.Count == 0);
 
     /// <summary>Raised by a click on an AffectedBackups chip — the view
     /// listens and scrolls the matching BackupCard into view. Routed
@@ -884,17 +884,17 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// <summary>Run now for each backup selected in the list (U445). What must
     /// be asked is asked first, one question at a time and once for all of
     /// them; then all start, and those sharing a destination wait their turn.</summary>
-    /// <returns>False when none was started.</returns>
-    internal async Task<bool> RunSeveralAsync(IReadOnlyList<BackupCardViewModel> cards)
+    /// <returns>Those started, or waiting for their conditions.</returns>
+    internal async Task<IReadOnlyCollection<BackupCardViewModel>> RunSeveralAsync(IReadOnlyList<BackupCardViewModel> cards)
     {
-        if (cards.Count == 0) return false;
-        if (await RefusedOnThisComputerAsync()) return false;
-        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_Backups_BackspaceNeedsYourSavedPasswords"))) return false;
+        if (cards.Count == 0) return [];
+        if (await RefusedOnThisComputerAsync()) return [];
+        if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_Backups_BackspaceNeedsYourSavedPasswords"))) return [];
         var ready = new List<BackupCardViewModel>();
         var asked = new HashSet<string>(StringComparer.Ordinal);
         foreach (var card in cards)
-            if (await DestinationsReadyAsync(card, asked)) ready.Add(card);
-        if (ready.Count == 0) return false;
+            if (await DestinationsReadyAsync(card, asked, goOn: true)) ready.Add(card);
+        if (ready.Count == 0) return [];
         var config = ServiceLocator.Config.Current;
         var each = ready.Select(c => ManualRunConditions.Assess(config.Backups.FirstOrDefault(b => b.Id == c.Id) ?? c.Snapshot, config.Destinations)).ToList();
         var decision = ManualRunConditions.Decision.None;
@@ -902,9 +902,14 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         {
             var held = each.Where(a => a.Unmet.Count > 0).ToList();
             var all = new ManualRunConditions.Assessment(held.SelectMany(a => a.Unmet).Distinct().ToList(), held.All(a => a.LocalAlsoRuns),
-                held.SelectMany(a => a.NetworkDestinations).Distinct().ToList()) { Backups = held.Count, Others = each.Count - held.Count };
-            var names = string.Join(", ", ready.Zip(each).Where(x => x.Second.Unmet.Count > 0).Select(x => x.First.Name));
-            if (await ManualRunConditions.AskAsync(names, false, all, TestRestoreOwner?.Invoke() ?? Owner()) is not { } answer) return false;
+                held.SelectMany(a => a.NetworkDestinations).Distinct().ToList()) 
+            {
+                Backups = held.Count, Others = each.Count - held.Count,
+                BackupsWaitingFor = held.SelectMany(a => a.Unmet).Distinct().ToDictionary(c => c, c => Named(a => a.Unmet.Contains(c))),
+            };
+            string Named(Func<ManualRunConditions.Assessment, bool> which) => string.Join(", ", ready.Zip(each).Where(x => which(x.Second)).Select(x => x.First.Name));
+            var names = Named(a => a.Unmet.Count > 0);
+            if (await ManualRunConditions.AskAsync(names, false, all, TestRestoreOwner?.Invoke() ?? Owner()) is not { } answer) return [];
             decision = answer;
         }
         // One started meanwhile (its schedule's time came) is left alone.
@@ -913,7 +918,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             _log.Information("Backup of {Name} started by hand on the Backups page, with others", card.Name);
             _ = StartWhenAllowedAsync(card, decision);
         }
-        return true;
+        return ready;
 
         async Task StartWhenAllowedAsync(BackupCardViewModel card, ManualRunConditions.Decision chosen)
         {
@@ -925,7 +930,8 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// <summary>Whether a backup's destinations can take it now; what is
     /// missing is asked for.</summary>
     /// <param name="asked">Destinations already opened for setup: not again.</param>
-    private async Task<bool> DestinationsReadyAsync(BackupCardViewModel card, HashSet<string> asked)
+    /// <param name="goOn">Goes on once the setup it opened is done.</param>
+    private async Task<bool> DestinationsReadyAsync(BackupCardViewModel card, HashSet<string> asked, bool goOn = false)
     {
         // A destination without its sign-in or storage password (one added by
         // a script, for example) opens for setup instead of failing (U082).
@@ -934,11 +940,13 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         var serviceRuns = DestinationEditorViewModel.BackgroundServiceActive();
         foreach (var target in card.Snapshot.Targets)
         {
-            if (ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == target.DestinationId) is not { } destination
-                || DestinationReadiness.Problem(destination, ServiceLocator.Secrets, serviceRuns) is not { } notReady) continue;
-            card.LastRunLabel = notReady;
+            Destination? Now() => ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == target.DestinationId);
+            string? Missing() => Now() is { } d ? DestinationReadiness.Problem(d, ServiceLocator.Secrets, serviceRuns) : null;
+            if (Now() is not { } destination || Missing() is not { } notReady) continue;
+            card.NeedsSetup(notReady);
             if (asked.Add(destination.Id)) await EditDestinationByIdAsync(destination.Id, Tr.Format("Code_Backups_ToBackUpToFirst", destination.Name, DestinationReadiness.Steps(destination, ServiceLocator.Secrets, serviceRuns)));
-            return false;
+            if (!goOn || Missing() is not null) return false;
+            card.IsSetUp();
         }
         return await DriveConfirmation.ConfirmAsync(card.Snapshot, Owner());
     }
@@ -1515,8 +1523,12 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// upsert (the editor returns a Destination instance, possibly
     /// with mutations on the working copy).
     /// </summary>
+    /// <summary>Stands in for the setup window in tests.</summary>
+    internal Func<string, Task>? DestinationSetupOverride;
+
     private async Task EditDestinationByIdAsync(string destinationId, string? setupNotice = null)
     {
+        if (DestinationSetupOverride is { } setup) { await setup(destinationId); return; }
         var owner = TestRestoreOwner?.Invoke() ?? Owner();
         if (owner is null) return;
         var dest = ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == destinationId);

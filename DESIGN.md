@@ -275,16 +275,19 @@ hover.
   and Select on the right. The counts replace the health notice; the chosen one
   has a ring in its own text colour. When the two don't fit side by side, the
   tools go under the counts as a full row; a count never stands alone on a line.
-  Every count's room is reckoned with, shown or not: the search gives way when
-  Running or Queued appears, so starting backups never moves the table.
+  Every count's room is kept, shown or not, so starting backups never moves the
+  table and the search keeps its width while you type. Where the counts don't
+  fit on their line in words, Running and Queued are the rows' icons.
 - The table is one white surface with a card's corner and shadow, a 32px
   header and 40px rows parted by hairlines, so fifteen backups fit the usual
   window. Text is 13px; only the name and what needs a look are semibold.
 - A row says what its card says, in fewer words, with the same icons and tones.
   A good result is ink with a green check, not green text; anything else names
   its state before its age ("Failed · 1h ago"). A second part that doesn't fit
-  is shortened or left out whole (`FittingRow`), never cut to "Failed · 1…".
+  is shortened, in the whole column when one row needs it, or left out whole (`FittingRow`), never cut to "Failed · 1…".
   `BackupListTextsTests` checks that the first part fits in every language.
+- The keyboard's focus is a 2px ring in the text colour with the corners of
+  what it surrounds; it follows Run now to Stop and back.
 - An open row holds the card itself without its name, frame and shadow, on a
   slightly tinted ground.
 
