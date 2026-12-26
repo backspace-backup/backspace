@@ -159,6 +159,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `ViewModels/SettingsViewModel.cs` | 8 | Sign-in start paths with case; Remove from this computer through `UnixPcRemoval` (U339) |
 | `ViewModels/SourceTreePickerViewModel.cs` | 1 | The folder list shows mounted drives and shares, not the system's own mounts (U438) |
 | `ViewModels/WindowsUpdateViewModel.cs` | 2 | Updates on all three; the macOS wording names the menu bar |
+| `Views/BackupsView.axaml.cs` | 1 | The list's search opens with Cmd+F on a Mac, Ctrl+F on Windows and Linux (U445) |
 | `Views/BundledFonts.cs` | 1 | Selawik and Cascadia Mono, bundled, instead of the system's fonts; Windows keeps Segoe UI Variable (U336) |
 | `Views/DisplayClock.cs` | 1 | Windows rendering fix; not needed |
 | `Views/FrameLoop.cs` | 2 | Windows rendering fix; not needed |
