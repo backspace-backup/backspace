@@ -77,8 +77,9 @@ brightened so the AA contrast against the dark base holds.
 ### Accents
 
 Five options, picked in Settings. The active accent drives primary
-buttons, the sidebar's selected-item highlight, status focus rings, and
-the taskbar icon.
+buttons, the sidebar's selected-item highlight, status focus rings,
+ticked boxes and the other standard controls (through the Fluent theme's
+palette, never the system's accent), and the taskbar icon.
 
 | Slug | Hex | Mood |
 |---|---|---|

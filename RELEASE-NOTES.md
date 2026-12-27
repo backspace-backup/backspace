@@ -1,4 +1,8 @@
-## What's new in 1.28.0
+## What's new in 1.28.1
+
+- **Ticked boxes take Backspace's colour.** They were drawn in your system's accent colour, whichever accent you chose under **Settings**. They now match the buttons, in light and dark windows, and change with the accent.
+
+### From 1.28.0
 
 - **The list's columns fit what your backups say.** Each column takes the room its words need, at any window size: ages, destinations and next runs are no longer cut beside an empty column, and the buttons stay inside the table. Under **Health**, a green tick and an age say when the last check passed.
 - **Filter the list from its column titles.** Click a title to sort by it or to choose what it shows: pick one or more destinations, how the last backup or check ended and how long ago, when the next run is and how often. Each choice says how many backups it has. The search is under **Backup**, and `Ctrl+F` (`Cmd+F` on a Mac) opens it.

@@ -51,6 +51,9 @@ public sealed class UiDriver : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         TrackWindow(window);
+        // As the app does when it starts: without it, ticked boxes were drawn in
+        // Windows' blue in every picture, which no one sees in Backspace (U446).
+        (Application.Current as App)?.ApplyAccentFromConfig();
         window.Show();
         window.UpdateLayout();
         Pump();

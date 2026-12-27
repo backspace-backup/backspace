@@ -7,6 +7,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Backspace.Models;
 using Backspace.Services;
 using Backspace.ViewModels;
@@ -49,20 +50,30 @@ public sealed class S108_StandardControlsTakeTheAccent : ScenarioBase
             ctx.Driver.Show(window);
             window.GetLogicalDescendants().OfType<TabControl>().First().SelectedIndex = 1;
             await ctx.Driver.PumpAsync(300);
-            var box = window.GetLogicalDescendants().OfType<CheckBox>().First(c => c.IsChecked == true && c.IsEffectivelyVisible);
+            var box = window.GetVisualDescendants().OfType<CheckBox>().First(c => c.IsChecked == true && c.IsEffectivelyVisible);
             Assert.True(box.TryFindResource("CheckBoxCheckBackgroundFillChecked", window.ActualThemeVariant, out var fill));
             var fillColor = Assert.IsAssignableFrom<ISolidColorBrush>(fill).Color;
             // Blue: the accent's family, not Windows' orange-red.
             Assert.True(fillColor.B > fillColor.R, $"The ticked box is {fillColor}, not the accent's blue.");
             ctx.Snapshot(window, "schedule with the app's accent",
                 "Edit «local_c» › Schedule: the ticked boxes and the Schedule tab's underline in Backspace's blue, whatever Windows' accent colour is.");
-            window.Close();
+            // The box as it is drawn, exactly in the accent: Windows' own blue is blue too (U446).
+            Color Drawn() => box.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "NormalRectangle") is { Background: ISolidColorBrush b } ? b.Color : throw new Xunit.Sdk.XunitException(string.Join(", ", box.GetVisualDescendants().Select(v => v.GetType().Name + " " + (v as Control)?.Name)));
+            Assert.Equal(Color.Parse("#0061FF"), Drawn());
+            window.RequestedThemeVariant = ThemeVariant.Dark; await ctx.Driver.PumpAsync(300);
+            Assert.Equal(Color.Parse("#3B82F6"), Drawn());
+            ctx.Snapshot(window, "the same in dark", "The ticked boxes in Backspace's blue for dark windows.");
+            window.RequestedThemeVariant = ThemeVariant.Light;
 
-            // Another accent in Settings: the standard controls follow.
+            // Another accent in Settings: the standard controls follow, also in an open window.
             ServiceLocator.Config.Update(c => c.Preferences.Accent = AccentColor.Emerald);
             Apply();
             await ctx.Driver.PumpAsync(100);
             Assert.Equal(Color.Parse("#059669"), SystemAccent(ThemeVariant.Light));
+            await ctx.Driver.PumpAsync(300);
+            Assert.Equal(Color.Parse("#059669"), Drawn());
+            ctx.Snapshot(window, "with the Emerald accent", "The same boxes in green once Emerald is chosen in Settings.");
+            window.Close();
         }
         finally
         {

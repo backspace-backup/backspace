@@ -415,6 +415,7 @@ public class ScreenshotTests
 
     private static void CaptureWindow(Window window, string name)
     {
+        (Application.Current as App)?.ApplyAccentFromConfig(); // as the app does when it starts (U446)
         window.Show();
         try
         {

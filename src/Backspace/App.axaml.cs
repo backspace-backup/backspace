@@ -997,6 +997,7 @@ public partial class App : Application
         {
             // The app's own resources are looked up before the Fluent theme's,
             // so these replace Windows' accent for every standard control.
+            var theme = Styles.OfType<Avalonia.Themes.Fluent.FluentTheme>().FirstOrDefault();
             var colors = new ResourceDictionary();
             foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark })
             {
@@ -1014,6 +1015,11 @@ public partial class App : Application
                     ["SystemAccentColorLight3"] = Shade(accent, variant == ThemeVariant.Dark ? 0.15 : 0.45),
                 };
                 colors.ThemeDictionaries[variant] = shades;
+                // The theme's own brushes (a ticked box's fill) look for the accent inside the
+                // theme and never reach the resources above: theirs is the theme's palette (U446).
+                if (theme is null) continue;
+                if (theme.Palettes.TryGetValue(variant, out var palette)) palette.Accent = accent;
+                else theme.Palettes[variant] = new Avalonia.Themes.Fluent.ColorPaletteResources { Accent = accent };
             }
             Resources.MergedDictionaries.Add(colors);
             if (_standardAccent is not null) Resources.MergedDictionaries.Remove(_standardAccent);

@@ -643,6 +643,7 @@ public class WebsiteScreenshotTests : IDisposable
 
     private static void CaptureWindow(Window window, string name)
     {
+        (Avalonia.Application.Current as App)?.ApplyAccentFromConfig(); // as the app does when it starts (U446)
         window.Show();
         try
         {
