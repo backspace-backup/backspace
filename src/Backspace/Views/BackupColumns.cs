@@ -13,7 +13,7 @@ namespace Backspace.Views;
 /// U447): each column gets what its own words need, whatever the backups say
 /// and the language. With room to spare all of them breathe, the names and
 /// destinations most; without, the longest names and destinations give way
-/// first, then the ages, and no column's first words.
+/// first, then the ages, then the longest first words, and a title last.
 /// </summary>
 public sealed class BackupColumnWidths
 {
@@ -63,6 +63,9 @@ public sealed class BackupColumnWidths
     /// a row's first words.</summary>
     internal double Needed => Enumerable.Range(0, Count).Sum(c => Floor(c, _whole, _least, _titles, NameLeast, DestinationLeast));
 
+    /// <summary>What each column needs, for the tests.</summary>
+    internal IReadOnlyList<double> Whole => _whole;
+
     private static double Floor(int c, IReadOnlyList<double> whole, IReadOnlyList<double> least, IReadOnlyList<double>? titles, double name, double destination)
         => Math.Min(whole[c], Math.Max(titles?[c] ?? 0, c == Name ? name : c == Destination ? destination : least[c]));
 
@@ -86,7 +89,7 @@ public sealed class BackupColumnWidths
             return widths;
         }
         var missing = -spare;
-        void Give(double name, double destination, params int[] columns)
+        void Give(IReadOnlyList<double> least, double name, double destination, params int[] columns)
         {
             // The longest first, down to the next longest: a short one keeps all its words.
             while (missing > 0.01)
@@ -101,9 +104,11 @@ public sealed class BackupColumnWidths
                 foreach (var c in top) { widths[c] -= each; missing -= each; }
             }
         }
-        Give(NameWell, DestinationWell, Name, Destination);
-        foreach (var column in new[] { NextRun, Health, LastRun }) Give(0, 0, column);
-        Give(NameLeast, DestinationLeast, Name, Destination);
+        Give(least, NameWell, DestinationWell, Name, Destination);
+        foreach (var column in new[] { NextRun, Health, LastRun }) Give(least, 0, 0, column);
+        Give(least, NameLeast, DestinationLeast, Name, Destination);
+        // A long sentence in a small window ends in "…", before any title does.
+        Give(new double[Count], NameLeast, DestinationLeast, LastRun, Health, NextRun);
         // Not even that: every column but the buttons gives a part.
         if (missing > 0.01)
         {
@@ -176,10 +181,14 @@ public sealed class BackupColumns : Panel
     {
         if (Widths is not { } shared) return default;
         var width = double.IsInfinity(available.Width) ? 900 : available.Width;
+        var reading = _row is ViewModels.BackupRowViewModel { Card.RowIsReading: true };
         for (var i = 0; i < Children.Count && i < BackupColumnWidths.Count; i++)
         {
             if (!Children[i].IsVisible) continue;
             Children[i].Measure(new Size(double.PositiveInfinity, available.Height));
+            // What a row says while its history is read ("Reading its history…")
+            // is gone in a moment: a column that grew for it stayed too wide.
+            if (reading && i is BackupColumnWidths.LastRun or BackupColumnWidths.Health) continue;
             var whole = Children[i].DesiredSize.Width;
             var after = Children[i] as FittingRow ?? (Children[i] as Panel)?.Children.OfType<FittingRow>().FirstOrDefault();
             shared.Needs(this, i, whole, whole - (after?.AfterFirst ?? 0));

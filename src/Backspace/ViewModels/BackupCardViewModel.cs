@@ -1295,8 +1295,9 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 : CheckOverdue.Shown(state, Snapshot, waiting);
         state = BackupCheckHistory.WithStopByYou(state, Snapshot.Id, _checkRuns);
         // A fresh card has not yet ruled out a newer failure in saved history.
-        // Known warnings can be shown immediately, but success must wait.
-        if (!_checkHistoryLoaded && state.Tone is "ok" or "never")
+        // Known warnings can be shown immediately, but success must wait. So
+        // must a check that seems not to have run: no result was read yet (U447).
+        if (!_checkHistoryLoaded && (state.Tone is "ok" or "never" || state.Tone == "stale" && _checkEntries.Count == 0 && state.Standing != CheckStanding.None))
         {
             VerifyLabel = Tr.Get("Code_BackupCard_ReadingCheckHistory"); VerifyClass = "loading"; VerifyIconClass = "loading"; CheckCompletedClass = "";
             CheckScopeLabel = ""; CheckCompletedLabel = ""; VerifyDetails = Tr.Get("Code_BackupCard_CheckingTheSavedResultsBefore");

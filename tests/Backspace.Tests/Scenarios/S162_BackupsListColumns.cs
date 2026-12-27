@@ -65,7 +65,13 @@ public sealed class S162_BackupsListColumns : ScenarioBase
                 {
                     var page = host.GetVisualDescendants().OfType<BackupList>().Single();
                     T Find<T>(string name) where T : Control => page.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
-                    for (var i = 0; i < 300 && !main.Backups.Cards.All(c => c.VerifyClass != "loading" && !c.HistoryUnread); i++) await ctx.Driver.PumpAsync(30);
+                    for (var i = 0; i < 300 && !main.Backups.Cards.All(c => !c.RowIsReading); i++) await ctx.Driver.PumpAsync(30);
+                    // What the rows said while they were read ("Reading its history…") widened nothing:
+                    // a sentence takes 60 px more; a few may stay from before the text's style applied.
+                    await ctx.Driver.PumpAsync(120);
+                    var before = page.Widths.Whole.ToArray();
+                    page.Widths.Reset(); await ctx.Driver.PumpAsync(120);
+                    Assert.True(before.Zip(page.Widths.Whole).All(w => Math.Abs(w.First - w.Second) <= 8), $"{language}: {string.Join(", ", before)} while read, {string.Join(", ", page.Widths.Whole)} needed; {string.Join(" | ", main.Backups.List.Rows.Select(r => r.LastRun + ", " + r.Health + ", " + r.NextRun + r.NextRunPeriod))}");
                     // From the smallest window to a wide one.
                     foreach (var width in new[] { 920, 1020, 1060, 1100, 1180, 1280, 1500, 1900 })
                     {

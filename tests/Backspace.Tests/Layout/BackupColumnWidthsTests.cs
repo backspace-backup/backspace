@@ -42,6 +42,16 @@ public class BackupColumnWidthsTests
         => Assert.Equal(136, BackupColumnWidths.Share(654, Whole, Least, [136, 100, 80, 100, 100, 0])[0], 1);
 
     [Fact]
+    public void A_long_sentence_gives_way_before_any_title()
+    {
+        // The smallest window, in French: "Contrôle de la structure pas encore exécuté" under Last backup.
+        double[] titles = [152, 184, 0, 0, 176, 0];
+        var widths = BackupColumnWidths.Share(620, [156, 260, 0, 0, 180, 100], [156, 260, 0, 0, 90, 100], titles);
+        Assert.Equal(620, widths.Sum(), 1);
+        Assert.All(widths.Zip(titles), x => Assert.True(x.First >= x.Second - 0.01));
+    }
+
+    [Fact]
     public void A_column_that_is_not_shown_takes_nothing()
     {
         var widths = BackupColumnWidths.Share(640, [150, 150, 0, 0, 170, 98], [150, 90, 0, 0, 110, 98]);

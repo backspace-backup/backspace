@@ -51,6 +51,11 @@ public static class HeadlessApp
             })
             .UseSkia();
 
+        // Text not given a font too, as Program does (U336): GitHub's Linux
+        // drew it in its own, which the app never shows (U447).
+        if (Backspace.Views.BundledFonts.Used)
+            builder = builder.With(new Avalonia.Media.FontManagerOptions { DefaultFamilyName = Backspace.Views.BundledFonts.Text });
+
         // Per-test isolation clears Avalonia's UI dispatcher, and the next
         // thread to read Dispatcher.UIThread becomes the UI thread. A
         // background continuation left by an earlier test can win that race

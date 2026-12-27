@@ -36,6 +36,10 @@ public sealed partial class BackupCardViewModel
     internal bool WasNotSetUp => _setupNeeded is not null;
     internal bool IsSetupNeeded => _setupNeeded is not null && !IsRunning;
 
+    /// <summary>What it says of its last backup or its checks will change in a
+    /// moment: its saved history is being read.</summary>
+    internal bool RowIsReading => VerifyClass == "loading" || _historyUnread && !_checkHistoryReadFailed;
+
     /// <summary>"2h ago"; a word before it for anything but a good backup:
     /// "Failed · 1h ago", "Running · 43%".</summary>
     internal string RowLastRun
