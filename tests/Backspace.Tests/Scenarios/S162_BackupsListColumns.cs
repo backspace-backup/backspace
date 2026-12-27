@@ -70,8 +70,15 @@ public sealed class S162_BackupsListColumns : ScenarioBase
                     // a sentence takes 60 px more; a few may stay from before the text's style applied.
                     await ctx.Driver.PumpAsync(120);
                     var before = page.Widths.Whole.ToArray();
-                    page.Widths.Reset(); await ctx.Driver.PumpAsync(120);
-                    Assert.True(before.Zip(page.Widths.Whole).All(w => Math.Abs(w.First - w.Second) <= 8), $"{language}: {string.Join(", ", before)} while read, {string.Join(", ", page.Widths.Whole)} needed; {string.Join(" | ", main.Backups.List.Rows.Select(r => r.LastRun + ", " + r.Health + ", " + r.NextRun + r.NextRunPeriod))}");
+                    bool Same() => before.Zip(page.Widths.Whole).All(w => Math.Abs(w.First - w.Second) <= 8);
+                    for (var i = 0; i < 3 && (i == 0 || !Same()); i++)
+                    {
+                        // Read again in this language: a file watcher from an earlier test carries that
+                        // test's English into the rows it refreshes (the app has one language per run).
+                        foreach (var row in main.Backups.List.Rows) row.Refresh();
+                        page.Widths.Reset(); await ctx.Driver.PumpAsync(120);
+                    }
+                    Assert.True(Same(), $"{language}: {string.Join(", ", before)} while read, {string.Join(", ", page.Widths.Whole)} needed; {string.Join(" | ", main.Backups.List.Rows.Select(r => r.LastRun + ", " + r.Health + ", " + r.NextRun + r.NextRunPeriod))}");
                     // From the smallest window to a wide one.
                     foreach (var width in new[] { 920, 1020, 1060, 1100, 1180, 1280, 1500, 1900 })
                     {

@@ -68,7 +68,14 @@ public sealed class S154_ClosedWindowGivesMemoryBack : ScenarioBase
             Assert.False(host.ReleaseWhenIdle());
 
             // The memory itself goes back to the system.
+            // Up to three times: in the whole suite, work left by other tests can
+            // take memory at the same moment (GitHub's Windows machine, 26 December 2026).
             var (committedBefore, committedAfter, before, after) = Relieve();
+            for (var again = 0; again < 2 && committedBefore - committedAfter < 128L * 1024 * 1024; again++)
+            {
+                await ctx.Driver.PumpAsync(500);
+                (committedBefore, committedAfter, before, after) = Relieve();
+            }
             ctx.Report.RecordNote("Memory given back",
                 $".NET heap committed {committedBefore / (1024 * 1024)} MB with 256 MB of finished work, {committedAfter / (1024 * 1024)} MB after; " +
                 $"process memory in RAM {before / (1024 * 1024)} MB before, {after / (1024 * 1024)} MB after.");

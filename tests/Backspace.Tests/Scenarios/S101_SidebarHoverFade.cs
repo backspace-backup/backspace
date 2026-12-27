@@ -75,8 +75,17 @@ public sealed class S101_SidebarHoverFade : ScenarioBase
                 while (DateTime.UtcNow < restDeadline && surface.Background is ISolidColorBrush { Color.A: > 0 })
                 { AvaloniaHeadlessPlatform.ForceRenderTimerTick(); ctx.Driver.Pump(); await Task.Delay(10); }
                 restedAt.Add(surface.Background is ISolidColorBrush rest ? rest.Color.A.ToString() : "none");
+                // Every colour the surface takes, from the moment the pointer
+                // moves: MouseMove itself plays frames until nothing is left to
+                // do, so on some computers the whole fade ran inside it and the
+                // samples after it saw only the end.
+                var taken = new List<Color>();
+                void Took(object? sender, AvaloniaPropertyChangedEventArgs e)
+                { if (e.Property == Border.BackgroundProperty && e.NewValue is ISolidColorBrush b) taken.Add(b.Color); }
+                surface.PropertyChanged += Took;
                 host.MouseMove(row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), host)!.Value);
-                frames = new List<Color>();
+                surface.PropertyChanged -= Took;
+                frames = taken;
                 firstFrames = new List<string>();
                 var hoveredAt = System.Diagnostics.Stopwatch.StartNew();
                 var deadline = DateTime.UtcNow.AddSeconds(1);
