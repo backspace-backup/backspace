@@ -433,6 +433,20 @@ public class ScreenshotTests
             }
             window.UpdateLayout();
             ScreenshotDiffTests.SettleInitialTransitions(window);
+            // Backups reads its saved history in the background: on a busy
+            // GitHub machine the shot caught "Reading its history…", whose
+            // card is shorter (run 52073393014, 27 December 2026).
+            var reading = false;
+            until = DateTime.UtcNow.AddSeconds(15);
+            while (DateTime.UtcNow < until && System.Linq.Enumerable.Any(
+                       Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window),
+                       v => v is TextBlock { IsEffectivelyVisible: true, Text: { } text } && text.StartsWith("Reading ", StringComparison.Ordinal)))
+            {
+                reading = true;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                System.Threading.Thread.Sleep(20);
+            }
+            if (reading) ScreenshotDiffTests.SettleInitialTransitions(window);
             ScreenshotDiffTests.FreezeDemoScheduleLabels(window);
 
             Directory.CreateDirectory(OutputDir);
