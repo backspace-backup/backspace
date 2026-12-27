@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
@@ -77,6 +78,14 @@ public sealed class S162_BackupsListColumns : ScenarioBase
 
                         // The titles: whole, in order, none over the next.
                         var titles = Find<BackupColumns>("Header").Children.Where(c => c.IsVisible).ToList();
+                        // What it looked like, and whether it is still so a moment later.
+                        string State() => $"narrow {page.IsNarrow}, page {page.Bounds.Width:0}, needs {page.Widths.Needed:0}: " + string.Join(" | ", Find<BackupColumns>("Header").Children.Select(c =>
+                            $"{c.IsVisible} {c.Bounds.Width:0} of {Whole(c):0} valid {c.IsMeasureValid}/{c.IsArrangeValid} " + string.Join("+", c.GetVisualDescendants().OfType<StackPanel>().First().Children.Select(p => $"{(p as TextBlock)?.Text ?? p.GetType().Name}{(p.IsVisible ? "" : " hidden")} {p.Bounds.Width:0}"))));
+                        if (Enumerable.Range(0, titles.Count).Any(i => titles[i].Bounds.Width + 0.6 < Whole(titles[i])))
+                        {
+                            var first = State(); await ctx.Driver.PumpAsync(2000);
+                            Assert.Fail($"{where}: a title is cut. {first} — two seconds later: {State()}");
+                        }
                         for (var i = 0; i < titles.Count; i++)
                         {
                             Assert.True(titles[i].Bounds.Width + 0.6 >= Whole(titles[i]), $"{where}: title {i} has {titles[i].Bounds.Width:0} of {Whole(titles[i]):0} px");

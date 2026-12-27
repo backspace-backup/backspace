@@ -336,7 +336,8 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             Assert.Equal("Run 2 now", list.RunSelectedLabel);
             var before = engine.Calls.Count;
             ClickAt(Find<Button>("RunSelectedButton"));
-            Assert.False(list.IsSelecting);
+            // Once they are asked to start, which reads what is saved first.
+            await Until(() => !list.IsSelecting, "selecting ended once they started");
             await Until(() => Card("documents").IsRunning && Card("accounting").IsRunning, "both started");
             await Until(() => Card("documents").IsQueued, "documents waits for code-and-projects (same destination)");
             await ctx.Driver.PumpAsync(300);

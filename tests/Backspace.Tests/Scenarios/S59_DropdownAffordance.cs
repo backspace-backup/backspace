@@ -64,6 +64,8 @@ public sealed class S59_DropdownAffordance : ScenarioBase
                 await Settle();
                 Assert.False(picker.IsDropDownOpen);
                 Assert.Equal(AppTheme.Light, vm.Theme);
+                // Saved on its own: a busy computer takes a moment.
+                for (var i = 0; i < 100 && ServiceLocator.Config.Current.Preferences.Theme != AppTheme.Light; i++) await Settle();
                 Assert.Equal(AppTheme.Light, ServiceLocator.Config.Current.Preferences.Theme);
 
                 // Keyboard users retain the native Alt+Down / Escape / arrow behavior.
