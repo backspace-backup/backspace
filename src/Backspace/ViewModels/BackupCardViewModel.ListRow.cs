@@ -88,6 +88,34 @@ public sealed partial class BackupCardViewModel
         }
     }
 
+    /// <summary>The same under the title Health: a check that passed is its
+    /// green tick and its age, "3h ago" (U447).</summary>
+    internal string RowHealthShort => !ShowsHealthActivity && VerifyClass != "loading" && _checkState is { Standing: CheckStanding.Passed, StandingUtc: { } at } && !(_checkHistoryReadFailed && !_checkHistoryLoaded)
+        ? Capital(Ago(at)) : RowHealth;
+
+    /// <summary>How its last backup ended, for the filter, also while it runs
+    /// again; empty while that isn't known.</summary>
+    internal string RowResult => WasNotSetUp ? "setup" : _stoppedByYouAt is not null ? "stopped" : _historyUnread ? "" : _lastRun is not { } last || _neverBackedUp ? "never" : last.Status switch
+    {
+        BackupRunStatus.Failed => "fail",
+        BackupRunStatus.Skipped => "skipped",
+        BackupRunStatus.Warning => "warn",
+        _ => _missed ? "missed" : "ok",
+    };
+    /// <summary>When that was.</summary>
+    internal DateTime RowLastEndedAt => _stoppedByYouAt ?? _lastRun?.When ?? DateTime.MinValue;
+
+    /// <summary>What its checks say, for the filter.</summary>
+    internal string RowCheckResult => VerifyClass == "loading" || _checkState is not { } state ? "" : state.Standing switch
+    {
+        CheckStanding.None => "none",
+        CheckStanding.Passed => "ok",
+        CheckStanding.Failed => "fail",
+        CheckStanding.Incomplete => "incomplete",
+        CheckStanding.Overdue => "overdue",
+        _ => "never",
+    };
+
     internal bool RowHasNoChecks => !ShowsHealthActivity && VerifyClass != "loading" && _checkState is { Standing: CheckStanding.None };
 
     /// <summary>"Check failed · 23h ago": what a row without a health column

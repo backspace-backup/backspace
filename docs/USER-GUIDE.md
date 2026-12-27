@@ -273,7 +273,8 @@ operation.
 **Backups** shows a card for each backup. With many of them, choose **List**
 beside **Add a backup**: one row each, with its last backup, health,
 destination and next run, and buttons to run or stop it, restore its files and
-edit it. **More**, or a right click, has the rest. Backspace remembers the
+edit it. **More**, or a right click, has the rest. Under **Health**, a green
+tick and an age say when the last check passed. Backspace remembers the
 choice. In a small window, health and destination leave the rows; when a check
 failed or is overdue, or one runs, the row says so in place of a good last
 backup.
@@ -289,12 +290,20 @@ cards.
   as Failed, one that is overdue as Needs attention. A failed backup that runs
   again counts as both Failed and Running until it ends. A backup you act on
   stays in view until you choose another count or search. In a small window,
-  longer languages show Running and Queued as their icons.
-- **Search** finds backups by name, destination or folder. **All destinations**
-  shows the backups of one destination. The counts follow both. `Ctrl+F`
-  (`Cmd+F` on a Mac) goes to Search, `Escape` clears it.
-- **Click a column's title** to sort by it, again for the other way round, and
-  once more for your own order. Move up and Move down work in your own order.
+  longer languages show some counts as their icons.
+- **Click a column's title** to sort by it and to choose what it shows:
+  - **Backup** has the search, which finds backups by name, destination or
+    folder. `Ctrl+F` (`Cmd+F` on a Mac) opens it from anywhere on the page.
+  - **Last backup** and **Health** filter by result and by age, for example
+    those last made over 7 days ago.
+  - **Destination** shows the backups of any of the destinations you pick.
+  - **Next run** filters by when and how often: weekly, manual only.
+
+  Each choice says how many backups it has with the other filters as they are.
+  A title that filters is tinted, and **Clear filters** appears beside
+  **Select**. In a small window, the filters of the two hidden columns are
+  under **Backup** and **Last backup**. Click the chosen sorting again for your
+  own order; Move up and Move down work in your own order.
 - **Select** runs several at once: tick them, or **Select all shown**, then
   **Run now**. You can search and filter in between: what you ticked stays
   ticked, and the bar says how many of them aren't shown. If one needs its

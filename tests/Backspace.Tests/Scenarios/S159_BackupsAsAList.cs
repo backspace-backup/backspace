@@ -21,9 +21,9 @@ namespace Backspace.Tests.Scenarios;
 
 /// <summary>
 /// U445, GitHub issue 3: someone with 15 to 50 backups scrolls through cards.
-/// Backups can show them as a list, one row each, with counts, search, a
-/// destination filter, sorting, and running several at once; a row opens its
-/// card beneath it. The choice is remembered.
+/// Backups can show them as a list, one row each, with counts, sorting,
+/// search and filters under the column titles (U449), and running several at
+/// once; a row opens its card beneath it. The choice is remembered.
 /// </summary>
 [Collection(ScenarioCollection.Name)]
 public sealed class S159_BackupsAsAList : ScenarioBase
@@ -126,6 +126,27 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             BackupRowViewModel Row(string name) => list.Rows.Single(r => r.Name == name);
             BackupCardViewModel Card(string name) => vm.Cards.Single(c => c.Name == name);
             string[] Shown() => list.Rows.Select(r => r.Name).ToArray();
+            var listView = Find<BackupList>("BackupsList");
+            Button Title(BackupColumn c) => (Button)Find<BackupColumns>("Header").Children[(int)c];
+            // A click on a column title, and what it opens.
+            async Task<BackupColumnMenu> Open(BackupColumn c)
+            {
+                ClickAt(Title(c)); await ctx.Driver.PumpAsync(250);
+                Assert.True(listView.OpenMenu is not null, $"{c}'s title opened nothing");
+                var (at, corner) = (listView.OpenMenu!.TranslatePoint(default, host)!.Value, Title(c).TranslatePoint(new Point(Title(c).Bounds.Width, Title(c).Bounds.Height), host)!.Value);
+                Assert.True(c == BackupColumn.Name ? at.X >= corner.X : at.Y >= corner.Y - 1, $"{c}'s menu covers its title");
+                Assert.True(at.Y + listView.OpenMenu.Bounds.Height <= host.Height, $"{c}'s menu goes on below the window");
+                // The names stay in view while you search them.
+                if (c == BackupColumn.Name && !list.IsNoMatch)
+                    foreach (var shown in Find<StackPanel>("RowsList").GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.DataContext is BackupRowViewModel r && t.Text == r.Name))
+                        Assert.True(shown.TranslatePoint(new Point(shown.Bounds.Width, 0), host)!.Value.X <= at.X, $"the search covers {shown.Text}");
+                return listView.OpenMenu!;
+            }
+            async Task CloseMenu() { listView.OpenMenu?.Close!(); await ctx.Driver.PumpAsync(150); Assert.Null(listView.OpenMenu); }
+            Avalonia.Controls.Primitives.ToggleButton Choice(BackupColumnMenu menu, string label) => menu.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+                .Single(b => b.IsEffectivelyVisible && b.DataContext is BackupFilterOption o && o.Label == label);
+            string[] Choices(BackupColumnMenu menu) => menu.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+                .Where(b => b.IsEffectivelyVisible && b.DataContext is BackupFilterOption).Select(b => ((BackupFilterOption)b.DataContext!).Label).ToArray();
             int Count(BackupGroup g) => list.Counts.Single(c => c.Group == g).Count;
 
             await Until(() => vm.Cards.All(c => c.VerifyClass != "loading" && !c.HistoryUnread), "every history was read");
@@ -154,7 +175,7 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             Assert.Equal((15, 2, 2, 1, 1, 10), (Count(BackupGroup.All), Count(BackupGroup.Failed), Count(BackupGroup.Attention), Count(BackupGroup.Running), Count(BackupGroup.NotRunYet), Count(BackupGroup.Healthy)));
             Assert.Equal("Running · 43%", Row("code-and-projects").LastRun);
             Assert.Equal("2h ago", Row("documents").LastRun);
-            Assert.Equal("Checked 3h ago", Row("documents").Health);
+            Assert.Equal("3h ago", Row("documents").Health);
             Assert.Equal(("Dropbox", "+1"), (Row("documents").Destination, Row("documents").MoreDestinations));
             Assert.Equal("Warnings · 5h ago", Row("music-library").LastRun);
             Assert.Equal("Failed · 1h ago", Row("accounting").LastRun);
@@ -168,10 +189,12 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             // All fifteen fit in the usual window, none cut by its edge.
             var last = Line("virtual-machines");
             var scroller = Find<ScrollViewer>("RowsScroller");
-            Assert.True(last.TranslatePoint(new Point(0, last.Bounds.Height), scroller)!.Value.Y <= scroller.Bounds.Height + 0.5, $"The fifteenth row is cut off (search {Find<TextBox>("SearchBox").Bounds.Width}, destinations {Find<ComboBox>("DestinationFilter").Bounds.Width}, page {list.IsNarrow} {Find<ItemsControl>("CountsList").Bounds.Width}).");
+            Assert.True(last.TranslatePoint(new Point(0, last.Bounds.Height), scroller)!.Value.Y <= scroller.Bounds.Height + 0.5, $"The fifteenth row is cut off.");
+            // Select shares the counts' line (U448).
+            Assert.Equal(Find<Button>("SelectButton").TranslatePoint(default, host)!.Value.Y, Find<ItemsControl>("CountsList").TranslatePoint(default, host)!.Value.Y, 1.0);
             Assert.Single(Find<ItemsControl>("CountsList").GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Where(b => b.IsVisible)
                 .Select(b => b.TranslatePoint(default, host)!.Value.Y).Distinct());
-            ctx.Snapshot(host, "list", "Fifteen backups in the usual window: one row each, with the counts, search, destination filter and Select above; code-and-projects runs at 43%.");
+            ctx.Snapshot(host, "list", "Fifteen backups in the usual window: one row each, with the counts and Select above; code-and-projects runs at 43%.");
 
             var tableTop = Find<Border>("Table").TranslatePoint(default, host)!.Value.Y;
 
@@ -205,46 +228,90 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             Assert.True(ToggleButtonOf(BackupGroup.All).IsChecked);
 
             // Search: names, destinations and folders, every word.
-            var searchWidth = Find<TextBox>("SearchBox").Bounds.Width;
-            Assert.True(searchWidth >= 130, $"the search has {searchWidth} px");
-            ctx.Driver.EnterText(page, "SearchBox", "wasabi");
-            Assert.Equal(searchWidth, Find<TextBox>("SearchBox").Bounds.Width); // still, though fewer counts show
+            var menu = await Open(BackupColumn.Name);
+            ctx.Driver.EnterText(menu, "SearchBox", "wasabi"); await ctx.Driver.PumpAsync(150);
+            Assert.Equal("3 of 15 shown", menu.FindControl<TextBlock>("ShownText")!.Text);
+            ctx.Snapshot(host, "searching", "A click on Backup opens its menu beside the names: the search, which finds names, destinations and folders, and sorting. The list follows as you type.");
             Assert.Equal(["code-and-projects", "website", "databases"], Shown());
             Assert.Equal((3, 1, 1), (Count(BackupGroup.All), Count(BackupGroup.Failed), Count(BackupGroup.Running))); // of what the search leaves
-            ctx.Driver.EnterText(page, "SearchBox", "office dumps");
+            ctx.Driver.EnterText(menu, "SearchBox", "office dumps");
             Assert.Equal(["databases"], Shown());
-            ctx.Driver.EnterText(page, "SearchBox", "nothing like it");
+            ctx.Driver.EnterText(menu, "SearchBox", "nothing like it");
             Assert.True(list.IsNoMatch);
+            await CloseMenu();
+            Assert.True(Title(BackupColumn.Name).IsEffectivelyVisible); // the titles stay: they say what hides the backups
+            Assert.True(list.Columns[0].IsFiltered);
             await ctx.Driver.PumpAsync(200);
-            ctx.Snapshot(host, "nothing matches", "A search nothing matches: \"No backup matches.\" with Show all.");
-            ClickAt(Find<Button>("ClearSearchButton"));
-            Assert.False(list.IsNoMatch);
-            list.ShowAllCommand.Execute(null); ctx.Driver.Pump();
-            Assert.Equal((15, ""), (list.Rows.Count, Find<TextBox>("SearchBox").Text));
+            ctx.Snapshot(host, "nothing matches", "A search nothing matches: \"No backup matches.\" with Show all, under the titles; Backup's is tinted, and Clear filters is beside Select.");
+            ClickAt(Find<Button>("ClearFiltersButton"));
+            Assert.Equal((15, "", false), (list.Rows.Count, list.Search, list.HasFilters));
+            Assert.False(Find<Button>("ClearFiltersButton").IsVisible);
 
-            // One destination.
-            Find<ComboBox>("DestinationFilter").SelectedItem = list.Destinations.Single(d => d.Name == "My Passport"); ctx.Driver.Pump();
+            // Destinations: any of those picked, with how many backups each has.
+            menu = await Open(BackupColumn.Destination);
+            Assert.Equal(["Dropbox", "Google Drive", "My Passport", "Office NAS", "Wasabi"], Choices(menu));
+            ClickAt(Choice(menu, "My Passport")); await ctx.Driver.PumpAsync(100);
             Assert.Equal(["documents", "photos", "office-share", "video-projects", "family-videos"], Shown());
-            Find<ComboBox>("DestinationFilter").SelectedIndex = 0; ctx.Driver.Pump();
+            ClickAt(Choice(menu, "Wasabi")); await ctx.Driver.PumpAsync(200);
+            Assert.Equal(["code-and-projects", "documents", "photos", "office-share", "website", "databases", "video-projects", "family-videos"], Shown());
+            Assert.Equal((3, 5), (((BackupFilterOption)Choice(menu, "Wasabi").DataContext!).Count, ((BackupFilterOption)Choice(menu, "My Passport").DataContext!).Count));
+            Assert.Equal("Shows only: My Passport, Wasabi", list.Columns[3].Tip);
+            ctx.Snapshot(host, "destinations picked", "Destination's menu: a tile for each destination with its icon and how many backups it has; My Passport and Wasabi are picked, and the list behind shows the backups in either.");
+            // With another column: only what is in both; each says how many it would show.
+            await CloseMenu();
+            menu = await Open(BackupColumn.LastRun);
+            Assert.Equal(["Failed", "Warnings", "Skipped", "Never run", "Successful", "Last 24 hours", "Last 7 days"], Choices(menu));
+            Assert.Equal((0, 1), (((BackupFilterOption)Choice(menu, "Failed").DataContext!).Count, ((BackupFilterOption)Choice(menu, "Skipped").DataContext!).Count));
+            ClickAt(Choice(menu, "Skipped")); await ctx.Driver.PumpAsync(200);
+            Assert.Equal(["office-share"], Shown());
+            ctx.Snapshot(host, "last backup filtered", "Last backup's menu: sorting, how it ended with the icons of the rows, and when. Skipped is ticked: of the backups on My Passport and Wasabi, only office-share was.");
+            ClickAt(Choice(menu, "Skipped")); ClickAt(Choice(menu, "Last 24 hours")); await ctx.Driver.PumpAsync(100);
+            Assert.DoesNotContain("video-projects", Shown());
+            ClickAt(Choice(menu, "Last 7 days")); await ctx.Driver.PumpAsync(100); // one of them at a time
+            Assert.Contains("video-projects", Shown());
+            Assert.False(((BackupFilterOption)Choice(menu, "Last 24 hours").DataContext!).IsOn);
+            // Clear filter clears this column's only.
+            ClickAt(menu.FindControl<Button>("ClearColumnButton")!); await ctx.Driver.PumpAsync(100);
+            Assert.Equal((8, false, true), (list.Rows.Count, list.Columns[1].IsFiltered, list.Columns[3].IsFiltered));
+            // Escape closes it, and only it.
+            host.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None); await ctx.Driver.PumpAsync(150);
+            Assert.Null(listView.OpenMenu);
+            Assert.Equal(8, list.Rows.Count);
+            ClickAt(Find<Button>("ClearFiltersButton")); await ctx.Driver.PumpAsync(100);
+            Assert.Equal(15, list.Rows.Count);
+            menu = await Open(BackupColumn.Health);
+            Assert.Equal(["Failed", "No checks set up", "Passed", "Last 24 hours"], Choices(menu).Take(4));
+            ClickAt(Choice(menu, "No checks set up")); await ctx.Driver.PumpAsync(100);
+            Assert.Equal(["video-projects", "virtual-machines"], Shown());
+            ctx.Snapshot(host, "health filtered", "Health's menu: what the checks say and when the last one was; the two backups without checks.");
+            await CloseMenu(); list.ClearFiltersCommand.Execute(null);
+            menu = await Open(BackupColumn.NextRun);
+            Assert.Contains("Manual only", Choices(menu));
+            Assert.Contains("Weekly", Choices(menu));
+            ClickAt(Choice(menu, "Weekly")); await ctx.Driver.PumpAsync(100);
+            Assert.Equal(["scans", "family-videos", "virtual-machines"], Shown());
+            ctx.Snapshot(host, "next run filtered", "Next run's menu: when, and how often in the rows' own words; the weekly ones.");
+            await CloseMenu(); list.ClearFiltersCommand.Execute(null); ctx.Driver.Pump();
 
             // A column: up, down, then the backups' own order.
             var own = Shown();
-            void Sort(BackupColumn column) { ClickAt(Find<BackupColumns>("Header").Children[(int)column]); }
-            Sort(BackupColumn.Name);
+            async Task Sort(BackupColumn column, string which) { var m = await Open(column); ClickAt(m.FindControl<Avalonia.Controls.Primitives.ToggleButton>(which)!); await CloseMenu(); }
+            await Sort(BackupColumn.Name, "SortFirst");
             Assert.Equal(own.Order(StringComparer.CurrentCultureIgnoreCase), Shown());
             Assert.Equal("↑", list.Columns[0].Arrow);
-            Sort(BackupColumn.Name);
+            await Sort(BackupColumn.Name, "SortLast");
             Assert.Equal(own.OrderDescending(StringComparer.CurrentCultureIgnoreCase), Shown());
-            Sort(BackupColumn.Name);
+            await Sort(BackupColumn.Name, "SortLast");
             Assert.Equal(own, Shown());
-            Sort(BackupColumn.LastRun);
+            await Sort(BackupColumn.LastRun, "SortFirst");
             Assert.Equal(["code-and-projects", "notes", "website"], Shown()[..3]);
             Assert.Equal("virtual-machines", Shown()[^1]);
-            Sort(BackupColumn.Health);
+            await Sort(BackupColumn.Health, "SortFirst");
             Assert.Equal("databases", Shown()[0]);
             await ctx.Driver.PumpAsync(200);
             ctx.Snapshot(host, "sorted by health", "Sorted by Health, the worst first: databases, whose check failed, is at the top; an arrow marks the column.");
-            Sort(BackupColumn.Health); Sort(BackupColumn.Health);
+            await Sort(BackupColumn.Health, "SortFirst");
+            Assert.Equal(own, Shown());
 
             // Several at once: a click on a row ticks it.
             ClickAt(Find<Button>("SelectButton"));
@@ -257,13 +324,13 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             await ctx.Driver.PumpAsync(200);
             ctx.Snapshot(host, "selecting", "Three rows ticked: \"3 selected · 1 already running\" and \"Run 2 now\"; the counts and the search stay.");
             // A search hides a ticked row; it stays ticked.
-            ctx.Driver.EnterText(page, "SearchBox", "documents");
+            list.Search = "documents"; ctx.Driver.Pump();
             Assert.Equal("3 selected · 1 already running · 2 not shown", list.SelectedLabel);
             ClickAt(Find<CheckBox>("SelectAllBox"), 0.05);
             Assert.False(Find<CheckBox>("SelectAllBox").IsChecked);
             ClickAt(Find<CheckBox>("SelectAllBox"), 0.05);
             Assert.True(Find<CheckBox>("SelectAllBox").IsChecked);
-            ctx.Driver.EnterText(page, "SearchBox", "");
+            list.Search = ""; ctx.Driver.Pump();
             // The failed one is started from among the failed: it stays there.
             ToggleButtonOf(BackupGroup.Failed).IsChecked = true; ctx.Driver.Pump();
             Assert.Equal("Run 2 now", list.RunSelectedLabel);
@@ -274,12 +341,11 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             await Until(() => Card("documents").IsQueued, "documents waits for code-and-projects (same destination)");
             await ctx.Driver.PumpAsync(300);
             Assert.Equal(["accounting", "databases"], Shown());
-            Assert.Equal(searchWidth, Find<TextBox>("SearchBox").Bounds.Width);
             Assert.Equal((2, 2, 1), (Count(BackupGroup.Failed), Count(BackupGroup.Running), Count(BackupGroup.Queued)));
             ctx.Snapshot(host, "a failed one runs again", "Among the failed, accounting now runs: it stays in the list, and is counted both as Failed, its last result, and as Running.");
             ToggleButtonOf(BackupGroup.All).IsChecked = true; await ctx.Driver.PumpAsync(200);
             Assert.Equal("Queued", Row("documents").LastRun);
-            // Starting them moved nothing: the search gave its room to Queued.
+            // Starting them moved nothing.
             Assert.Equal(tableTop, Find<Border>("Table").TranslatePoint(default, host)!.Value.Y);
             ctx.Snapshot(host, "two more started", "documents waits its turn (\"Queued\" with a clock: it shares Dropbox with code-and-projects) and accounting runs: Running 2, Queued 1.");
 
@@ -323,7 +389,10 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             for (var i = 0; i < 6 && FocusedRow() is not null; i++) { host.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None); ctx.Driver.Pump(); }
             Assert.Null(FocusedRow());
             host.KeyPressQwerty(PhysicalKey.F, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control); ctx.Driver.Pump();
-            Assert.True(Find<TextBox>("SearchBox").IsFocused);
+            await ctx.Driver.PumpAsync(200);
+            Assert.True(listView.OpenMenu!.FindControl<TextBox>("SearchBox")!.IsFocused);
+            await CloseMenu();
+            Assert.True(Title(BackupColumn.Name).IsFocused);
             Assert.StartsWith("photos. Last backup: 19h ago. Health: Checked 15h ago. Next run: Today", Row("photos").SpokenLabel);
 
             // Run now makes way for Stop, which takes the focus on.
@@ -362,7 +431,15 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             Assert.True(Find<BackupList>("BackupsList").IsNarrow);
             Assert.Equal(("Check failed · 23h ago", "fail"), (Row("databases").LastRun, Row("databases").LastRunTone));
             Assert.Equal("20h ago", Row("mail-archive").LastRun);
-            ctx.Snapshot(host, "smallest width", "The smallest window: health and destination leave the rows, but databases, backed up well, says that its check failed; the counts and the tools have a line each.");
+            ctx.Snapshot(host, "smallest width", "The smallest window: health and destination leave the rows, but databases, backed up well, says that its check failed; Select is still on the counts' line.");
+            menu = await Open(BackupColumn.LastRun); // the health filter has moved here
+            Assert.Contains("No checks set up", Choices(menu));
+            ctx.Snapshot(host, "last backup menu smallest", "The smallest window: Last backup's menu also filters by health, which has no column here.");
+            await CloseMenu();
+            menu = await Open(BackupColumn.Name);
+            Assert.Contains("Office NAS", Choices(menu));
+            ctx.Snapshot(host, "name menu smallest", "The smallest window: Backup's menu has the search and the destinations.");
+            await CloseMenu();
             host.Width = 1280; host.Height = 820; await ctx.Driver.PumpAsync(200);
 
             ThemeVariant? theme = host.RequestedThemeVariant;

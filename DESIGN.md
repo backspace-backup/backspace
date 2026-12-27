@@ -271,17 +271,27 @@ main action, cards by default. The chosen side is a raised chip, as the page
 chosen in the sidebar; in a small window only the icons remain, their names on
 hover.
 
-- One toolbar row, 32px high: counts as pills on the left, search, destination
-  and Select on the right. The counts replace the health notice; the chosen one
-  has a ring in its own text colour. When the two don't fit side by side, the
-  tools go under the counts as a full row; a count never stands alone on a line.
-  Every count's room is kept, shown or not, so starting backups never moves the
-  table and the search keeps its width while you type. Where the counts don't
-  fit on their line in words, Running and Queued are the rows' icons.
-- The table is one white surface with a card's corner and shadow, a 32px
-  header and 40px rows parted by hairlines, so fifteen backups fit the usual
+- One row above the table, 32px high: counts as pills on the left, Select on
+  the right, and Clear filters beside it while a column filters (U448). The
+  counts replace the health notice; the chosen one has a ring in its own text
+  colour. Where the words don't fit, Select becomes its icon, then Running and
+  Queued the rows' icons, then Not run yet. Starting backups never moves the
+  table.
+- The columns get what their words need, measured (U447): room to spare goes to
+  all of them, the names and destinations most; without, the longest name or
+  destination gives way first, then what follows a dot. A title or a button is
+  never cut. Health and destination leave the rows only when the rest would be.
+- The titles stand on a slightly tinted 38px ground. Each has a small arrow
+  that says it can be clicked, replaced by the sorting's arrow or a funnel; a
+  title that filters has the accent's tint. Its menu (U449) opens under it, the
+  name's beside the names it searches: sorting as a two-part switch, then what
+  the column can be filtered by, as rows with the table's own icons, tiles for
+  destinations, chips for times. It offers only what tells the backups apart,
+  with how many each would show, and stays open while you choose.
+- The table is one white surface with a card's corner and shadow and 40px rows parted by hairlines, so fifteen backups fit the usual
   window. Text is 13px; only the name and what needs a look are semibold.
 - A row says what its card says, in fewer words, with the same icons and tones.
+  Under Health a check that passed is a green tick and its age.
   A good result is ink with a green check, not green text; anything else names
   its state before its age ("Failed · 1h ago"). A second part that doesn't fit
   is shortened, in the whole column when one row needs it, or left out whole (`FittingRow`), never cut to "Failed · 1…".

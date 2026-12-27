@@ -51,7 +51,9 @@ public sealed partial class BackupRowViewModel : ObservableObject, IDisposable
     public string RestoreName => Tr.Format("Code_BackupList_RestoreOf", Name);
     public string EditName => Tr.Format("Code_BackupList_EditOf", Name);
     public string MoreName => Tr.Format("Code_BackupList_MoreOf", Name);
-    public string SpokenLabel => Tr.Format("Code_BackupList_RowSpoken", Name, LastRun, Health, NextRun + NextRunPeriod);
+    public string SpokenLabel => Tr.Format("Code_BackupList_RowSpoken", Name, LastRun, Card.RowHealth, NextRun + NextRunPeriod);
+    /// <summary>How often it runs, in the row's words; "Manual only" for one that doesn't.</summary>
+    internal string ScheduleWord => HasNoDestination ? "" : NextRunPeriod.Length > 0 ? NextRunPeriod[" · ".Length..] : NextRun;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LastRunState), nameof(LastRunAge), nameof(LastRunShortAge), nameof(SpokenLabel))]
     private string _lastRun = "";
@@ -136,7 +138,7 @@ public sealed partial class BackupRowViewModel : ObservableObject, IDisposable
             (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (alert.Text, Card.RowHealthTooltip, alert.Failed ? "fail" : "warn", alert.Failed ? "fail" : "warn");
         else
             (LastRun, LastRunTooltip, LastRunTone, LastRunIcon) = (Card.RowLastRun, Card.RowLastRunTooltip, Card.StatusClass, Card.IsQueued && !Card.ShowsHealthActivity ? "queued" : Card.RunIconClass);
-        Health = Card.RowHealth;
+        Health = Card.RowHealthShort;
         HealthTooltip = Card.RowHealthTooltip;
         HealthTone = Card.ShowsHealthActivity ? "running" : Card.VerifyClass;
         HealthIcon = Card.ShowsHealthActivity && Card.IsQueued ? "queued" : Card.RowHasNoChecks ? "none" : HealthTone;

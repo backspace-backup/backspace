@@ -91,8 +91,8 @@ public sealed class S160_FiftyBackupsAsAList : ScenarioBase
                     Console.WriteLine($"S160: fifty cards shown in {cards} ms, fifty rows in {clock.ElapsedMilliseconds} ms");
                     clock.Restart(); list.Search = "client-49"; ctx.Driver.Pump(); var found = clock.ElapsedMilliseconds;
                     clock.Restart(); list.Search = ""; ctx.Driver.Pump(); var all = clock.ElapsedMilliseconds;
-                    clock.Restart(); list.SortBy(BackupColumn.LastRun); ctx.Driver.Pump(); var sorted = clock.ElapsedMilliseconds;
-                    list.SortBy(BackupColumn.LastRun); list.SortBy(BackupColumn.LastRun); ctx.Driver.Pump();
+                    clock.Restart(); list.Sort(BackupColumn.LastRun); ctx.Driver.Pump(); var sorted = clock.ElapsedMilliseconds;
+                    list.Sort(null); ctx.Driver.Pump();
                     Console.WriteLine($"S160: one found in {found} ms, all again in {all} ms, sorted in {sorted} ms");
                     var scroller = rows.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "RowsScroller");
                     scroller.Offset = new Vector(0, scroller.Extent.Height); await ctx.Driver.PumpAsync(200);

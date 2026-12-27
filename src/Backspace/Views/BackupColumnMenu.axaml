@@ -1,0 +1,255 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Backspace.Localization"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Backspace.ViewModels"
+             x:Class="Backspace.Views.BackupColumnMenu"
+             x:DataType="vm:BackupColumnHeader">
+  <!-- What a column title of the backups list opens (U449): search under the
+       name, sorting, and what the column can be filtered by. It stays open
+       while you choose; the list behind it follows at once. -->
+  <UserControl.Styles>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgSecondary}"/>
+      <Setter Property="Margin" Value="2,0,0,6"/>
+    </Style>
+
+    <!-- Every choice: a flat button that takes the accent's tint when chosen. -->
+    <Style Selector="ToggleButton.choice">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Padding" Value="8,0"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="FontFamily" Value="{DynamicResource BS.Font.Body}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgPrimary}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusAdorner">
+        <FocusAdornerTemplate><Border CornerRadius="8" Margin="0" BorderThickness="2" BorderBrush="{DynamicResource BS.Brush.FgPrimary}"/></FocusAdornerTemplate>
+      </Setter>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.choice:pointerover">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.NeutralHover}"/>
+    </Style>
+    <Style Selector="ToggleButton.choice:checked">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTint}"/>
+    </Style>
+    <Style Selector="ToggleButton.choice:checked:pointerover">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.AccentTintHover}"/>
+    </Style>
+
+    <!-- Sort: two halves of one switch -->
+    <Style Selector="ToggleButton.sort">
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgSecondary}"/>
+    </Style>
+    <Style Selector="ToggleButton.sort:pointerover">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgPrimary}"/>
+    </Style>
+    <Style Selector="ToggleButton.sort:checked, ToggleButton.sort:checked:pointerover">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.RaisedChip}"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgPrimary}"/>
+    </Style>
+    <Style Selector="ToggleButton.sort TextBlock.arrow">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgDim}"/>
+    </Style>
+    <Style Selector="ToggleButton.sort:checked TextBlock.arrow">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.Accent}"/>
+    </Style>
+
+    <Style Selector="ToggleButton.row">
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Margin" Value="0,0,0,1"/>
+    </Style>
+    <Style Selector="ToggleButton.tile">
+      <Setter Property="Height" Value="48"/>
+      <Setter Property="Margin" Value="0,0,0,4"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.BorderSubtle}"/>
+    </Style>
+    <Style Selector="ToggleButton.tile:checked">
+      <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.Accent}"/>
+    </Style>
+    <Style Selector="ToggleButton.tile Border.kind">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.ButtonTonal}"/>
+    </Style>
+    <Style Selector="ToggleButton.tile:checked Border.kind">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.BgSurface}"/>
+    </Style>
+    <Style Selector="ToggleButton.tile Border.kind PathIcon.glyph">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgSecondary}"/>
+    </Style>
+    <Style Selector="ToggleButton.tile:checked Border.kind PathIcon.glyph">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.Accent}"/>
+    </Style>
+    <Style Selector="ToggleButton.chip">
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Margin" Value="0,0,6,6"/>
+      <Setter Property="CornerRadius" Value="999"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.ButtonTonal}"/>
+    </Style>
+    <Style Selector="ToggleButton.chip:checked">
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.AccentTintFg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.Accent}"/>
+    </Style>
+    <Style Selector="TextBlock.count">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgDim}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="ToggleButton.choice.none StackPanel.words, ToggleButton.choice.none Grid.words">
+      <Setter Property="Opacity" Value="0.5"/>
+    </Style>
+
+    <!-- The mark of a chosen one, where several can be. -->
+    <Style Selector="Border.mark">
+      <Setter Property="Width" Value="18"/>
+      <Setter Property="Height" Value="18"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.BorderEmphasized}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.mark PathIcon">
+      <Setter Property="IsVisible" Value="False"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.BgSurface}"/>
+    </Style>
+    <Style Selector="ToggleButton.choice:checked Border.mark">
+      <Setter Property="Background" Value="{DynamicResource BS.Brush.Accent}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.Accent}"/>
+    </Style>
+    <Style Selector="ToggleButton.choice:checked Border.mark PathIcon">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
+
+    <Style Selector="PathIcon.status-icon.none">
+      <Setter Property="Data" Value="{DynamicResource Icon.Dash}"/>
+      <Setter Property="Foreground" Value="{DynamicResource BS.Brush.FgDim}"/>
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Width="296">
+    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BS.Brush.BorderSubtle}" BorderThickness="0,1,0,0" Padding="14,8,8,8">
+      <DockPanel>
+        <Button x:Name="ClearColumnButton" DockPanel.Dock="Right" Classes="ghost" MinHeight="0" Height="28" Padding="12,0" FontSize="12.5" VerticalContentAlignment="Center"
+                Command="{Binding ClearCommand}" IsEnabled="{Binding IsFiltered}" Click="OnClear" Content="{l:Tr BackupList_Clear}"/>
+        <TextBlock x:Name="ShownText" Classes="count" Text="{Binding ShownLabel}" AutomationProperties.LiveSetting="Polite"/>
+      </DockPanel>
+    </Border>
+    <ScrollViewer x:Name="Choices" MaxHeight="470" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="12,12,12,12" Spacing="14">
+        <TextBox x:Name="SearchBox" IsVisible="{Binding HasSearch}" Text="{Binding List.Search}" Watermark="{l:Tr BackupList_Search}" FontSize="13" Padding="9,0" Height="34" MinHeight="34"
+                 AutomationProperties.Name="{l:Tr BackupList_SearchBackups}" ToolTip.Tip="{l:Tr BackupList_SearchTip}" KeyDown="OnSearchKeyDown">
+          <TextBox.InnerLeftContent>
+            <PathIcon Data="{StaticResource Icon.Search}" Width="14" Height="14" Margin="0,0,7,0" Foreground="{DynamicResource BS.Brush.FgDim}"/>
+          </TextBox.InnerLeftContent>
+        </TextBox>
+        <StackPanel>
+          <TextBlock Classes="section" Text="{l:Tr BackupList_Sort}"/>
+          <Border CornerRadius="9" Padding="2" Background="{DynamicResource BS.Brush.ButtonTonal}">
+            <Grid ColumnDefinitions="*,*">
+              <ToggleButton x:Name="SortFirst" Classes="choice sort" IsChecked="{Binding IsFirst}" AutomationProperties.Name="{Binding FirstLabel}">
+                <StackPanel Orientation="Horizontal" Spacing="5"><TextBlock Classes="arrow" Text="↑"/><TextBlock Text="{Binding FirstLabel}"/></StackPanel>
+              </ToggleButton>
+              <ToggleButton x:Name="SortLast" Grid.Column="1" Classes="choice sort" IsChecked="{Binding IsLast}" AutomationProperties.Name="{Binding LastLabel}">
+                <StackPanel Orientation="Horizontal" Spacing="5"><TextBlock Classes="arrow" Text="↓"/><TextBlock Text="{Binding LastLabel}"/></StackPanel>
+              </ToggleButton>
+            </Grid>
+          </Border>
+        </StackPanel>
+        <ItemsControl x:Name="FiltersList" ItemsSource="{Binding Filters}" IsVisible="{Binding ShowsFilters}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.Styles>
+            <Style Selector="ItemsControl > ContentPresenter" x:DataType="vm:BackupFilter"><Setter Property="IsVisible" Value="{Binding IsShown, FallbackValue=True}"/></Style>
+          </ItemsControl.Styles>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:BackupFilter">
+              <StackPanel>
+                <TextBlock Classes="section" Text="{Binding Title}"/>
+                <StackPanel IsVisible="{Binding Look, Converter={x:Static vm:Eq.To}, ConverterParameter=Rows}">
+                  <ItemsControl ItemsSource="{Binding Options}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:BackupFilterOption">
+                        <ToggleButton Classes="choice row" Classes.none="{Binding HasNone}" IsChecked="{Binding IsOn}" AutomationProperties.Name="{Binding SpokenLabel}">
+                          <Grid ColumnDefinitions="Auto,*,Auto,10,Auto">
+                            <StackPanel Classes="words" Orientation="Horizontal" Spacing="9">
+                              <PathIcon Classes="status-icon" Width="15" Height="15" IsVisible="{Binding Icon, Converter={x:Static vm:NotEmpty.To}}"
+                                        Classes.ok="{Binding Icon, Converter={x:Static vm:Eq.To}, ConverterParameter=ok}" Classes.warn="{Binding Icon, Converter={x:Static vm:Eq.To}, ConverterParameter=warn}"
+                                        Classes.fail="{Binding Icon, Converter={x:Static vm:Eq.To}, ConverterParameter=fail}" Classes.skipped="{Binding Icon, Converter={x:Static vm:Eq.To}, ConverterParameter=skipped}"
+                                        Classes.stopped="{Binding Icon, Converter={x:Static vm:Eq.To}, ConverterParameter=stopped}" Classes.idle="{Binding Icon, Converter={x:Static vm:Eq.To}, ConverterParameter=idle}"
+                                        Classes.stale="{Binding Icon, Converter={x:Static vm:Eq.To}, ConverterParameter=stale}" Classes.never="{Binding Icon, Converter={x:Static vm:Eq.To}, ConverterParameter=never}"
+                                        Classes.none="{Binding Icon, Converter={x:Static vm:Eq.To}, ConverterParameter=none}"/>
+                              <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Classes="count" Text="{Binding Count}"/>
+                            <Border Grid.Column="4" Classes="mark"><PathIcon Data="{StaticResource Icon.Check}" Width="11" Height="11"/></Border>
+                          </Grid>
+                        </ToggleButton>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding Look, Converter={x:Static vm:Eq.To}, ConverterParameter=Tiles}">
+                  <ItemsControl ItemsSource="{Binding Options}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:BackupFilterOption">
+                        <ToggleButton Classes="choice tile" Classes.none="{Binding HasNone}" IsChecked="{Binding IsOn}" AutomationProperties.Name="{Binding SpokenLabel}" ToolTip.Tip="{Binding Tip}">
+                          <Grid ColumnDefinitions="Auto,*,10,Auto">
+                            <Border Classes="kind" Width="32" Height="32" CornerRadius="8">
+                              <Panel>
+                                <PathIcon Classes="glyph" Data="{Binding Kind, Converter={x:Static vm:DestinationKindIcon.To}}" Width="16" Height="16" IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                <PathIcon Classes="status-icon warn" Width="16" Height="16" IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.IsNull}}"/>
+                              </Panel>
+                            </Border>
+                            <Grid Classes="words" Grid.Column="1" RowDefinitions="Auto,Auto" Margin="10,0,0,0" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" l:ShownText.Keep="True"/>
+                              <TextBlock Grid.Row="1" Classes="count" Text="{Binding CountLabel}"/>
+                            </Grid>
+                            <Border Grid.Column="3" Classes="mark"><PathIcon Data="{StaticResource Icon.Check}" Width="11" Height="11"/></Border>
+                          </Grid>
+                        </ToggleButton>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding Look, Converter={x:Static vm:Eq.To}, ConverterParameter=Chips}" Margin="0,0,0,-6">
+                  <ItemsControl ItemsSource="{Binding Options}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:BackupFilterOption">
+                        <ToggleButton Classes="choice chip" Classes.none="{Binding HasNone}" IsChecked="{Binding IsOn}" AutomationProperties.Name="{Binding SpokenLabel}">
+                          <StackPanel Classes="words" Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding Label}"/><TextBlock Classes="count" Text="{Binding Count}"/></StackPanel>
+                        </ToggleButton>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

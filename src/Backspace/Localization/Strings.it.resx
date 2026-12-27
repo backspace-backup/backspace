@@ -10110,9 +10110,6 @@
   <data name="Code_BackupList_RestoresOnly" xml:space="preserve">
     <value>Non su questo computer</value>
   </data>
-  <data name="Code_BackupList_AllDestinations" xml:space="preserve">
-    <value>Tutte le destinazioni</value>
-  </data>
   <data name="Code_BackupList_Selected_one" xml:space="preserve">
     <value>{0} selezionato</value>
   </data>
@@ -10175,9 +10172,6 @@
   </data>
   <data name="BackupList_SearchTip" xml:space="preserve">
     <value>Trova un backup dal nome, da una destinazione o da una cartella che salva.</value>
-  </data>
-  <data name="BackupList_ShowOneDestination" xml:space="preserve">
-    <value>Mostra i backup di una destinazione</value>
   </data>
   <data name="BackupList_Select" xml:space="preserve">
     <value>Seleziona</value>
@@ -10254,21 +10248,6 @@
   <data name="Code_BackupList_RowSpoken" xml:space="preserve">
     <value>{0}. Ultimo backup: {1}. Stato: {2}. Prossimo: {3}.</value>
   </data>
-  <data name="Code_BackupList_SortNames" xml:space="preserve">
-    <value>Ordina: dalla A alla Z</value>
-  </data>
-  <data name="Code_BackupList_SortNewest" xml:space="preserve">
-    <value>Ordina: prima i più recenti</value>
-  </data>
-  <data name="Code_BackupList_SortWorst" xml:space="preserve">
-    <value>Ordina: prima i problemi</value>
-  </data>
-  <data name="Code_BackupList_SortSoonest" xml:space="preserve">
-    <value>Ordina: prima i più vicini</value>
-  </data>
-  <data name="BackupList_ClearSearch" xml:space="preserve">
-    <value>Cancella la ricerca</value>
-  </data>
   <data name="Code_RunConditions_TheyStartNow" xml:space="preserve">
     <value>Partono ora.</value>
   </data>
@@ -10319,5 +10298,92 @@
   </data>
   <data name="Code_RunConditions_EachWaits" xml:space="preserve">
     <value>Ognuno attende ciò che gli serve, poi parte da solo; Ferma ne annulla uno.</value>
+  </data>
+  <data name="Code_BackupList_AToZ" xml:space="preserve">
+    <value>Dalla A alla Z</value>
+  </data>
+  <data name="Code_BackupList_ZToA" xml:space="preserve">
+    <value>Dalla Z alla A</value>
+  </data>
+  <data name="Code_BackupList_NewestFirst" xml:space="preserve">
+    <value>Più recenti</value>
+  </data>
+  <data name="Code_BackupList_OldestFirst" xml:space="preserve">
+    <value>Meno recenti</value>
+  </data>
+  <data name="Code_BackupList_ProblemsFirst" xml:space="preserve">
+    <value>Prima i problemi</value>
+  </data>
+  <data name="Code_BackupList_ProblemsLast" xml:space="preserve">
+    <value>Problemi in fondo</value>
+  </data>
+  <data name="Code_BackupList_SoonestFirst" xml:space="preserve">
+    <value>Più vicini</value>
+  </data>
+  <data name="Code_BackupList_LatestFirst" xml:space="preserve">
+    <value>Più lontani</value>
+  </data>
+  <data name="Code_BackupList_SortAndFilter" xml:space="preserve">
+    <value>Ordina e filtra</value>
+  </data>
+  <data name="Code_BackupList_ShowsOnly" xml:space="preserve">
+    <value>Mostra solo: {0}</value>
+  </data>
+  <data name="Code_BackupList_ShownOf" xml:space="preserve">
+    <value>{0} di {1} mostrati</value>
+  </data>
+  <data name="Code_BackupList_Backups_one" xml:space="preserve">
+    <value>{0} backup</value>
+  </data>
+  <data name="Code_BackupList_Backups_other" xml:space="preserve">
+    <value>{0} backup</value>
+  </data>
+  <data name="Code_BackupList_Result" xml:space="preserve">
+    <value>Risultato</value>
+  </data>
+  <data name="Code_BackupList_Successful" xml:space="preserve">
+    <value>Riuscito</value>
+  </data>
+  <data name="Code_BackupList_Passed" xml:space="preserve">
+    <value>Superata</value>
+  </data>
+  <data name="Code_BackupList_LastCheck" xml:space="preserve">
+    <value>Ultima verifica</value>
+  </data>
+  <data name="Code_BackupList_Schedule" xml:space="preserve">
+    <value>Pianificazione</value>
+  </data>
+  <data name="Code_BackupList_Last24Hours" xml:space="preserve">
+    <value>Ultime 24 ore</value>
+  </data>
+  <data name="Code_BackupList_Last7Days" xml:space="preserve">
+    <value>Ultimi 7 giorni</value>
+  </data>
+  <data name="Code_BackupList_Over7DaysAgo" xml:space="preserve">
+    <value>Più di 7 giorni fa</value>
+  </data>
+  <data name="Code_BackupList_Over30DaysAgo" xml:space="preserve">
+    <value>Più di 30 giorni fa</value>
+  </data>
+  <data name="Code_BackupList_Next24Hours" xml:space="preserve">
+    <value>Prossime 24 ore</value>
+  </data>
+  <data name="Code_BackupList_Next7Days" xml:space="preserve">
+    <value>Prossimi 7 giorni</value>
+  </data>
+  <data name="Code_BackupList_InOver7Days" xml:space="preserve">
+    <value>Tra più di 7 giorni</value>
+  </data>
+  <data name="BackupList_Sort" xml:space="preserve">
+    <value>Ordina</value>
+  </data>
+  <data name="BackupList_Clear" xml:space="preserve">
+    <value>Rimuovi filtro</value>
+  </data>
+  <data name="BackupList_ClearFilters" xml:space="preserve">
+    <value>Rimuovi filtri</value>
+  </data>
+  <data name="Code_BackupList_When" xml:space="preserve">
+    <value>Quando</value>
   </data>
 </root>

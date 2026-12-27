@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml.Templates;
@@ -15,21 +16,31 @@ namespace Backspace.Views;
 /// <summary>Backups as a list, one row each (U445).</summary>
 public partial class BackupList : UserControl
 {
-    /// <summary>Below this width the health and destination columns leave.</summary>
-    internal const double NarrowBelow = 780;
+    /// <summary>Below this width the health and destination columns leave; also
+    /// above it, where what the backups say needs more (U447).</summary>
+    internal const double NarrowBelow = 720;
+    private double _wideNeeds;
 
     public static readonly StyledProperty<bool> IsNarrowProperty = AvaloniaProperty.Register<BackupList, bool>(nameof(IsNarrow));
     public bool IsNarrow { get => GetValue(IsNarrowProperty); private set => SetValue(IsNarrowProperty, value); }
+
+    /// <summary>What each column needs, shared by the titles and the rows (U447).</summary>
+    public BackupColumnWidths Widths { get; } = new();
 
     public BackupList()
     {
         InitializeComponent();
         SizeChanged += (_, e) =>
         {
-            IsNarrow = e.NewSize.Width < NarrowBelow;
-            if (_list is not null) _list.IsNarrow = IsNarrow;
-            Classes.Set("narrow", IsNarrow);
+            SetNarrow(e.NewSize.Width < Math.Max(NarrowBelow, _wideNeeds));
             Stack();
+        };
+        // Before the page is drawn: the rows have said what they need.
+        Header.LayoutUpdated += (_, _) =>
+        {
+            if (IsNarrow || Bounds.Width <= 0 || Widths.Needed <= Bounds.Width) return;
+            _wideNeeds = Widths.Needed;
+            SetNarrow(true);
         };
         AddHandler(GotFocusEvent, (_, e) =>
         {
@@ -46,6 +57,16 @@ public partial class BackupList : UserControl
         DataContextChanged += (_, _) => { if (_attached) Follow((DataContext as BackupsViewModel)?.List); };
         AttachedToVisualTree += (_, _) => { _attached = true; Follow((DataContext as BackupsViewModel)?.List); };
         DetachedFromVisualTree += (_, _) => { _attached = false; Follow(null); };
+    }
+
+    private void SetNarrow(bool narrow)
+    {
+        if (narrow == IsNarrow) return;
+        IsNarrow = narrow;
+        Widths.Reset();
+        if (_list is not null) _list.IsNarrow = narrow;
+        Classes.Set("narrow", narrow);
+        Stack();
     }
 
     // ---- rows ----
@@ -71,6 +92,8 @@ public partial class BackupList : UserControl
             _list.PropertyChanged -= OnListChanged;
         }
         _list = list;
+        Widths.Reset();
+        _wideNeeds = 0;
         if (_list is not null)
         {
             _list.OnOpened();
@@ -202,6 +225,7 @@ public partial class BackupList : UserControl
     /// <summary>The focus follows the buttons that come and go with selecting.</summary>
     private void OnListChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(BackupListViewModel.HasFilters)) Stack();
         if (e.PropertyName != nameof(BackupListViewModel.IsSelecting) || !IsVisible) return;
         var within = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual focused && this.IsVisualAncestorOf(focused);
         if (!within) return;
@@ -231,54 +255,89 @@ public partial class BackupList : UserControl
         SelectAllBox.SetCurrentValue(Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty, list.AreAllSelected);
     }
 
-    private void OnClearSearch(object? sender, RoutedEventArgs e)
+    /// <summary>The button leaves with the filters it cleared.</summary>
+    private void OnClearFilters(object? sender, RoutedEventArgs e) => SelectButton.Focus();
+
+    // ---- the column titles ----
+
+    private void OnColumnTitle(object? sender, RoutedEventArgs e)
     {
-        if (_list is not null) _list.Search = "";
-        SearchBox.Focus();
+        if (sender is Button title) OpenColumn(title, NavigationMethod.Unspecified);
+    }
+
+    /// <summary>The open menu, for its tests and the search's shortcut.</summary>
+    internal BackupColumnMenu? OpenMenu { get; private set; }
+
+    private void OpenColumn(Button title, NavigationMethod method)
+    {
+        if (title.Content is not BackupColumnHeader header) return;
+        var menu = new BackupColumnMenu { DataContext = header };
+        var flyout = new Flyout { Content = menu, Placement = PlacementMode.BottomEdgeAlignedLeft, VerticalOffset = 4, FlyoutPresenterClasses = { "column-menu" } };
+        // The search opens beside the names, not over what it finds.
+        if (header.HasSearch) (flyout.Placement, flyout.VerticalOffset, flyout.HorizontalOffset) = (PlacementMode.RightEdgeAlignedTop, 0, Math.Max(4, Header.Children[1].Bounds.X - title.Bounds.Right));
+        if (TopLevel.GetTopLevel(this) is { } window && title.TranslatePoint(new Point(0, header.HasSearch ? 0 : title.Bounds.Height), window) is { } top)
+            menu.FitIn(window.ClientSize.Height - top.Y - 14);
+        menu.Close = flyout.Hide;
+        flyout.Opened += (_, _) => { OpenMenu = menu; title.Classes.Add("opened"); menu.FocusFirst(method); };
+        flyout.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(OpenMenu, menu)) OpenMenu = null;
+            title.Classes.Remove("opened");
+            title.Focus(); // not the row or button that had it before
+        };
+        flyout.ShowAt(title);
     }
 
     private Border? LineOf(int index) => _list is { } list && index >= 0 && index < list.Rows.Count && _made.TryGetValue(list.Rows[index], out var row)
         ? row.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("list-row")) : null;
 
-    private const double SearchAtLeast = 130, SearchAtMost = 180, CountsLine = 38;
+    private const double CountsLine = 38;
 
-    /// <summary>Search, destination and Select go under the counts when the two
-    /// don't fit side by side, rather than leaving one count on a line alone.
+    /// <summary>The counts and Select share one line (U448). Where their words
+    /// don't fit, Select is its icon, then Running and Queued are theirs.
     /// Every count's room is kept, shown or not: a run that starts moves
-    /// nothing, and the search doesn't change while you type in it. Where not
-    /// even the counts fit on their line, Running and Queued are their icons.</summary>
+    /// nothing.</summary>
     private void Stack()
     {
         if (CountsList.ItemsPanelRoot is null || Bounds.Width <= 0 || _list is not { } list) return;
-        var others = DestinationFilter.DesiredSize.Width + SelectButton.DesiredSize.Width + 8;
-        var words = WidthOfCounts(list, icons: false);
-        var room = Math.Floor(Bounds.Width - words - others);
-        var stacked = IsNarrow || room < SearchAtLeast;
-        var icons = stacked && words > Bounds.Width;
-        Classes.Set("stacked", stacked);
-        Classes.Set("icons", icons);
-        var lines = icons && WidthOfCounts(list, icons: true) > Bounds.Width ? 2 : 1;
+        var toolIcons = WidthOfCounts(list, 0) + WidthOfTools(list, icons: false) > Bounds.Width;
+        var room = Bounds.Width - WidthOfTools(list, toolIcons);
+        var icons = Enumerable.Range(0, 3).FirstOrDefault(i => WidthOfCounts(list, i) <= room, 2);
+        Classes.Set("tool-icons", toolIcons);
+        Classes.Set("icons", icons >= 1);
+        Classes.Set("more-icons", icons >= 2);
+        var lines = WidthOfCounts(list, 2) > room ? 2 : 1;
         if (CountsList.MinHeight != lines * CountsLine) CountsList.MinHeight = lines * CountsLine;
-        var search = stacked ? double.NaN : Math.Min(room, SearchAtMost);
-        if (!search.Equals(SearchBox.Width)) SearchBox.Width = search;
     }
 
-    private readonly Dictionary<bool, (string Of, double Width)> _countsWidth = new();
-
-    private double WidthOfCounts(BackupListViewModel list, bool icons)
+    private double WidthOfTools(BackupListViewModel list, bool icons)
     {
-        // Only how many digits each has matters, and that rarely changes.
-        var texts = list.Counts.Select(c => (Label: icons && c.HasIcon ? "" : c.Label, Digits: new string('8', c.OfAll.ToString(System.Globalization.CultureInfo.CurrentCulture).Length))).ToList();
+        double Of(string key) => icons ? 32 : Math.Ceiling(TextWidth(Backspace.Localization.Tr.Get(key), 12.5, Avalonia.Media.FontWeight.SemiBold)) + 30;
+        return 8 + Of("BackupList_Select") + (list.HasFilters ? 6 + Of("BackupList_ClearFilters") : 0);
+    }
+
+    private readonly Dictionary<(string, double, Avalonia.Media.FontWeight), double> _textWidths = new();
+    private double TextWidth(string text, double size, Avalonia.Media.FontWeight weight)
+    {
+        if (_textWidths.TryGetValue((text, size, weight), out var known)) return known;
+        var probe = new TextBlock { Text = text, FontSize = size, FontWeight = weight, FontFamily = FontFamily };
+        if (this.TryFindResource("BS.Font.Body", ActualThemeVariant, out var font) && font is Avalonia.Media.FontFamily body) probe.FontFamily = body;
+        probe.Measure(Size.Infinity);
+        return _textWidths[(text, size, weight)] = probe.DesiredSize.Width;
+    }
+
+    private readonly Dictionary<int, (string Of, double Width)> _countsWidth = new();
+
+    /// <param name="icons">0 for words, 1 with Running and Queued as icons,
+    /// 2 also Not run yet.</param>
+    private double WidthOfCounts(BackupListViewModel list, int icons)
+    {
+        // Those there are, and those a run brings. Only how many digits each
+        // has matters, and that rarely changes.
+        var texts = list.Counts.Where(c => c.OfAll > 0 || c.IconFrom == 1).Select(c => (Label: icons >= c.IconFrom ? "" : c.Label, Digits: new string('8', c.OfAll.ToString(System.Globalization.CultureInfo.CurrentCulture).Length))).ToList();
         var of = IsNarrow + string.Join("|", texts);
         if (_countsWidth.TryGetValue(icons, out var known) && known.Of == of) return known.Width;
-        var probe = new TextBlock { FontSize = IsNarrow ? 12 : 12.5, FontWeight = Avalonia.Media.FontWeight.SemiBold, FontFamily = FontFamily };
-        if (this.TryFindResource("BS.Font.Body", ActualThemeVariant, out var font) && font is Avalonia.Media.FontFamily body) probe.FontFamily = body;
-        double Wide(string text, Avalonia.Media.FontWeight weight)
-        {
-            (probe.Text, probe.FontWeight) = (text, weight);
-            probe.Measure(Size.Infinity);
-            return Math.Ceiling(probe.DesiredSize.Width);
-        }
+        double Wide(string text, Avalonia.Media.FontWeight weight) => Math.Ceiling(TextWidth(text, IsNarrow ? 12 : 12.5, weight));
         var width = 0d;
         for (var i = 0; i < texts.Count; i++)
             width += (texts[i].Label.Length == 0 ? 13 : Wide(texts[i].Label, Avalonia.Media.FontWeight.SemiBold)) + Wide(texts[i].Digits, Avalonia.Media.FontWeight.Bold)
@@ -349,17 +408,10 @@ public partial class BackupList : UserControl
         menu.Closed += (_, _) => line?.Classes.Remove("menu");
     }
 
-    private void OnSearchKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Escape || DataContext is not BackupsViewModel { List: { Search.Length: > 0 } list }) return;
-        list.Search = "";
-        e.Handled = true;
-    }
-
     internal void FocusSearch()
     {
-        SearchBox.Focus();
-        SearchBox.SelectAll();
+        if (OpenMenu is { DataContext: BackupColumnHeader { HasSearch: true } } menu) menu.FocusFirst(NavigationMethod.Unspecified);
+        else if (Header.Children[0] is Button name) OpenColumn(name, NavigationMethod.Unspecified);
     }
 
     /// <summary>Up and Down go to the row above or below, on the same button,

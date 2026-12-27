@@ -17,8 +17,8 @@ public enum BackupColumn { Name, LastRun, Health, Destination, NextRun }
 
 /// <summary>
 /// The list of backups (U445, asked for in GitHub issue 3 by someone with 15
-/// to 50 of them): one row per backup, with the counts, search, destination
-/// filter, sorting and selection above it. It shows the same cards as the
+/// to 50 of them): one row per backup, with the counts and selection above it,
+/// and sorting, search and filters under its column titles (U449). It shows the same cards as the
 /// Backups page, in the order they are in there until a column is sorted.
 /// Its rows exist only while the list shows.
 /// </summary>
@@ -40,6 +40,8 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
         Counts = Enum.GetValues<BackupGroup>().Select(g => new BackupCount(this, g)).ToArray();
         Counts[0].Show(0, on: true, 0);
         Columns = Enum.GetValues<BackupColumn>().Select(c => new BackupColumnHeader(this, c)).ToArray();
+        _filters = MakeFilters();
+        PlaceFilters();
     }
 
     public ObservableCollection<BackupRowViewModel> Rows { get; } = new();
@@ -89,7 +91,9 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>Whether something hides some of the backups.</summary>
-    private bool IsFiltered => _group != BackupGroup.All || Search.Trim().Length > 0 || Destination is { Id.Length: > 0 };
+    private bool IsFiltered => _group != BackupGroup.All || HasFilters;
+    /// <summary>Whether a column title's search or filters do.</summary>
+    public bool HasFilters => Search.Trim().Length > 0 || _filters.Values.Any(f => f.IsOn);
     /// <summary>All backups, in their own order: a move up or down shows.</summary>
     internal bool InOwnOrder => SortedBy is null && !IsFiltered;
 
@@ -97,20 +101,79 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     partial void OnSearchChanged(string value) { if (!_updating) _kept.Clear(); Update(); }
 
     /// <summary>The page is opened again: only what the count has now.</summary>
-    internal void OnOpened() { _kept.Clear(); Update(); }
+    internal void OnOpened() { _kept.Clear(); _passed.Clear(); Update(); }
 
-    /// <summary>"All destinations", then those the backups use, by name.</summary>
-    public ObservableCollection<DestinationChoice> Destinations { get; } = new();
-    [ObservableProperty] private DestinationChoice? _destination;
-    partial void OnDestinationChanged(DestinationChoice? value) { if (!_updating) Update(); }
-    /// <summary>With one destination there is nothing to choose.</summary>
-    [ObservableProperty] private bool _hasSeveralDestinations;
+    // ---- what each column filters by ----
 
-    /// <summary>One entry of the destination filter; no <paramref name="Id"/>
-    /// for all of them.</summary>
-    public sealed record DestinationChoice(string Id, string Name, DestinationKind? Kind)
+    internal enum FilterKind { Result, LastRunWhen, Health, HealthWhen, Destination, NextRunWhen, Schedule }
+    private readonly IReadOnlyDictionary<FilterKind, BackupFilter> _filters;
+    /// <summary>As <see cref="_kept"/>, for the columns' filters: a failed
+    /// backup that runs again stays among those that failed.</summary>
+    private readonly HashSet<BackupRowViewModel> _passed = new();
+    internal BackupFilter Filter(FilterKind kind) => _filters[kind];
+
+    internal void OnFilterChanged() { _passed.Clear(); _kept.Clear(); Update(); }
+
+    private Dictionary<FilterKind, BackupFilter> MakeFilters()
     {
-        public override string ToString() => Name;
+        // "Failed · {0}": the word the rows use, without its age.
+        static string Word(string key) => Tr.Get("Code_BackupList_" + key).Split(" · ")[0];
+        static DateTime Now() => DateTime.UtcNow;
+        BackupFilter.Choice[] results = [new("fail", Word("Failed"), "fail"), new("warn", Word("Warnings"), "warn"), new("skipped", Word("Skipped"), "skipped"), new("missed", Word("Overdue"), "warn"),
+            new("setup", Tr.Get("Code_BackupList_NeedsSetup"), "warn"), new("stopped", Word("Stopped"), "stopped"), new("never", Tr.Get("Code_BackupCard_NeverRun"), "idle"), new("ok", Tr.Get("Code_BackupList_Successful"), "ok")];
+        BackupFilter.Choice[] checks = [new("fail", Word("Failed"), "fail"), new("overdue", Tr.Get("Code_BackupList_CheckOverdue"), "stale"), new("incomplete", Word("Incomplete"), "stale"),
+            new("never", Tr.Get("Code_BackupList_NotChecked"), "never"), new("none", Tr.Get("Code_BackupList_NoChecks"), "none"), new("ok", Tr.Get("Code_BackupList_Passed"), "ok")];
+        BackupFilter.Choice[] ages = [new("1", Tr.Get("Code_BackupList_Last24Hours")), new("7", Tr.Get("Code_BackupList_Last7Days")), new("7+", Tr.Get("Code_BackupList_Over7DaysAgo")), new("30+", Tr.Get("Code_BackupList_Over30DaysAgo"))];
+        BackupFilter.Choice[] times = [new("1", Tr.Get("Code_BackupList_Next24Hours")), new("7", Tr.Get("Code_BackupList_Next7Days")), new("7+", Tr.Get("Code_BackupList_InOver7Days"))];
+        static IEnumerable<string> Age(DateTime at)
+        {
+            if (at == DateTime.MinValue) yield break;
+            var days = (Now() - at).TotalDays;
+            if (days <= 1) yield return "1";
+            yield return days <= 7 ? "7" : "7+";
+            if (days > 30) yield return "30+";
+        }
+        static IEnumerable<string> Until(DateTime? at)
+        {
+            if (at is not { } next) yield break;
+            var days = (next - DateTime.Now).TotalDays;
+            if (days <= 1) yield return "1";
+            yield return days <= 7 ? "7" : "7+";
+        }
+        BackupFilter New(string title, BackupFilterLook look, Func<IReadOnlyList<BackupRowViewModel>, IEnumerable<BackupFilter.Choice>> choices, Func<BackupRowViewModel, IEnumerable<string>> keys) => new(this, title, look, choices, keys);
+        return new()
+        {
+            [FilterKind.Result] = New("Code_BackupList_Result", BackupFilterLook.Rows, _ => results, r => r.Card.RowResult is { Length: > 0 } k ? [k] : []),
+            [FilterKind.LastRunWhen] = New("Code_BackupList_When", BackupFilterLook.Chips, _ => ages, r => Age(r.Card.RowLastEndedAt)),
+            [FilterKind.Health] = New("Code_BackupList_Health", BackupFilterLook.Rows, _ => checks, r => r.Card.RowCheckResult is { Length: > 0 } k ? [k] : []),
+            [FilterKind.HealthWhen] = New("Code_BackupList_LastCheck", BackupFilterLook.Chips, _ => ages, r => Age(r.Card.RowHealthAt)),
+            [FilterKind.Destination] = New("Code_BackupList_Destination", BackupFilterLook.Tiles, UsedDestinations,
+                r => r.HasNoDestination ? [""] : r.Card.Destinations.Select(d => d.Id).Where(id => id.Length > 0)),
+            [FilterKind.NextRunWhen] = New("Code_BackupList_When", BackupFilterLook.Chips, _ => times, r => Until(r.NextRunAt)),
+            // As the rows word it: "Daily", "Every 4h", "Manual only".
+            [FilterKind.Schedule] = New("Code_BackupList_Schedule", BackupFilterLook.Rows, rows => rows.Select(r => r.ScheduleWord).Where(w => w.Length > 0).Distinct().OrderByDescending(w => rows.Count(r => r.ScheduleWord == w)).Select(w => new BackupFilter.Choice(w, w)),
+                r => r.ScheduleWord.Length > 0 ? [r.ScheduleWord] : []),
+        };
+    }
+
+    private static IEnumerable<BackupFilter.Choice> UsedDestinations(IReadOnlyList<BackupRowViewModel> rows)
+        => rows.SelectMany(r => r.Card.Destinations).Where(d => d.Id.Length > 0).DistinctBy(d => d.Id).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(d => new BackupFilter.Choice(d.Id, d.Name, Tip: d.DisplayLabel == d.Name ? d.Name : d.Name + "\n" + d.DisplayLabel, Kind: d.Kind))
+            .Append(new("", Tr.Get("Code_BackupList_NoDestination"), "warn"));
+
+    /// <summary>Each under its column; in a small window health and destination
+    /// have none, and are under the last backup's and the name's.</summary>
+    private void PlaceFilters()
+    {
+        FilterKind[][] places = IsNarrow
+            ? [[FilterKind.Destination], [FilterKind.Result, FilterKind.LastRunWhen, FilterKind.Health], [], [], [FilterKind.NextRunWhen, FilterKind.Schedule]]
+            : [[], [FilterKind.Result, FilterKind.LastRunWhen], [FilterKind.Health, FilterKind.HealthWhen], [FilterKind.Destination], [FilterKind.NextRunWhen, FilterKind.Schedule]];
+        foreach (var header in Columns)
+        {
+            header.Filters.Clear();
+            foreach (var kind in places[(int)header.Column]) header.Filters.Add(_filters[kind]);
+            header.Refresh();
+        }
     }
 
     [ObservableProperty] private bool _isNoMatch;
@@ -119,11 +182,17 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     private void ShowAll()
     {
         _group = BackupGroup.All;
-        _kept.Clear();
+        ClearFilters();
+    }
+
+    /// <summary>What the column titles hold back; the chosen count stays.</summary>
+    [RelayCommand]
+    private void ClearFilters()
+    {
         _updating = true;
-        try { Search = ""; Destination = Destinations.FirstOrDefault(); }
+        try { Search = ""; foreach (var filter in _filters.Values) filter.Clear(); }
         finally { _updating = false; }
-        Update();
+        OnFilterChanged();
     }
 
     // ---- sorting ----
@@ -133,11 +202,10 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
     internal BackupColumn? SortedBy { get; private set; }
     internal bool Descending { get; private set; }
 
-    /// <summary>A click on a column: up, down, then the backups' own order.</summary>
-    internal void SortBy(BackupColumn column)
+    /// <summary>By a column, or in the backups' own order.</summary>
+    internal void Sort(BackupColumn? column, bool descending = false)
     {
-        (SortedBy, Descending) = SortedBy != column ? (column, false) : !Descending ? (column, true) : ((BackupColumn?)null, false);
-        foreach (var header in Columns) header.Show(SortedBy == header.Column ? Descending ? "↓" : "↑" : "");
+        (SortedBy, Descending) = (column, column is not null && descending);
         Update();
     }
 
@@ -154,8 +222,8 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
             if (value && SortedBy is BackupColumn.Health or BackupColumn.Destination)
             {
                 (SortedBy, Descending) = (null, false);
-                foreach (var header in Columns) header.Show("");
             }
+            PlaceFilters();
             foreach (var row in _all.Values) row.Refresh();
             Update();
         }
@@ -200,11 +268,17 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
             foreach (var gone in _all.Where(r => !present.Contains(r.Key) || !_cards.Contains(r.Value.Card)).ToList()) { gone.Value.Dispose(); _all.Remove(gone.Key); }
             var every = _cards.Select(c => _all.TryGetValue(c.Id, out var row) ? row : _all[c.Id] = new BackupRowViewModel(c, this)).ToList();
 
-            UpdateDestinations(every);
-
             var words = Search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var found = every.Where(r => (Destination is not { Id.Length: > 0 } d || r.Card.Destinations.Any(x => x.Id == d.Id)) && r.Matches(words)).ToList();
-            // The counts are of what the search and the destination leave.
+            _passed.RemoveWhere(r => !_all.ContainsValue(r));
+            var filters = _filters.Values.ToList();
+            foreach (var filter in filters) filter.Offer(every);
+            var matching = every.Where(r => r.Matches(words)).ToHashSet();
+            var failing = every.ToDictionary(r => r, r => filters.Where(f => !f.Passes(r)).ToList());
+            foreach (var filter in filters)
+                filter.Show(every.Where(r => matching.Contains(r) && r.IsIn(_group) && failing[r].All(f => ReferenceEquals(f, filter))).ToHashSet());
+            _passed.UnionWith(every.Where(r => failing[r].Count == 0));
+            var found = every.Where(r => _passed.Contains(r) && matching.Contains(r)).ToList();
+            // The counts are of what the search and the filters leave.
             foreach (var count in Counts) count.Show(found.Count(r => r.IsIn(count.Group)), count.Group == _group, every.Count(r => r.IsIn(count.Group)));
             _kept.RemoveWhere(r => !_all.ContainsValue(r));
             _kept.UnionWith(every.Where(r => r.IsIn(_group)));
@@ -212,6 +286,8 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
             Show(shown);
             foreach (var hidden in every.Except(shown)) hidden.IsOpen = false;
             IsNoMatch = shown.Count == 0 && every.Count > 0;
+            foreach (var header in Columns) header.Refresh();
+            OnPropertyChanged(nameof(HasFilters));
         }
         finally { _updating = false; }
         OnSelectionChanged();
@@ -231,19 +307,6 @@ public sealed partial class BackupListViewModel : ViewModelBase, IDisposable
             if (at < 0) Rows.Insert(i, rows[i]);
             else Rows.Move(at, i);
         }
-    }
-
-    private void UpdateDestinations(IReadOnlyList<BackupRowViewModel> rows)
-    {
-        var used = rows.SelectMany(r => r.Card.Destinations).Where(d => d.Id.Length > 0).DistinctBy(d => d.Id)
-            .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).Select(d => new DestinationChoice(d.Id, d.Name, d.Kind));
-        List<DestinationChoice> wanted = [new("", Tr.Get("Code_BackupList_AllDestinations"), null), .. used];
-        HasSeveralDestinations = wanted.Count > 2;
-        if (Destinations.SequenceEqual(wanted)) return;
-        var chosen = Destination?.Id;
-        Destinations.Clear();
-        foreach (var choice in wanted) Destinations.Add(choice);
-        Destination = Destinations.FirstOrDefault(d => d.Id == chosen) ?? Destinations[0];
     }
 
     /// <summary>A row opens, before the page has moved: the page keeps it where
@@ -397,7 +460,7 @@ public sealed partial class BackupCount : ObservableObject
     });
     /// <summary>Shown as its icon where all seven don't fit in words: what
     /// the rows use for the same.</summary>
-    internal bool HasIcon => Group is BackupGroup.Running or BackupGroup.Queued;
+    internal int IconFrom => Group switch { BackupGroup.Running or BackupGroup.Queued => 1, BackupGroup.NotRunYet => 2, _ => int.MaxValue };
     /// <summary>Its count of all backups, whatever the search: the toolbar's
     /// room doesn't change while you type.</summary>
     internal int OfAll { get; private set; }
@@ -411,45 +474,4 @@ public sealed partial class BackupCount : ObservableObject
         OnPropertyChanged(nameof(IsOn));
         OnPropertyChanged(nameof(IsShown));
     }
-}
-
-/// <summary>A column's title, clicked to sort by it.</summary>
-public sealed partial class BackupColumnHeader : ObservableObject
-{
-    private readonly BackupListViewModel _list;
-    public BackupColumn Column { get; }
-    public string Label { get; }
-
-    internal BackupColumnHeader(BackupListViewModel list, BackupColumn column)
-    {
-        _list = list;
-        Column = column;
-        Label = Tr.Get(column switch
-        {
-            BackupColumn.LastRun => "BackupCard_LastBackup",
-            BackupColumn.Health => "Code_BackupList_Health",
-            BackupColumn.Destination => "Code_BackupList_Destination",
-            BackupColumn.NextRun => "Code_BackupList_NextRun",
-            _ => "Code_BackupList_Backup",
-        });
-    }
-
-    /// <summary>"↑" or "↓" on the sorted column.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SpokenLabel), nameof(IsSorted))]
-    private string _arrow = "";
-    public bool IsSorted => Arrow.Length > 0;
-    /// <summary>What its first click does: "Sort: newest first".</summary>
-    public string Tip => Tr.Get(Column switch
-    {
-        BackupColumn.LastRun => "Code_BackupList_SortNewest",
-        BackupColumn.Health => "Code_BackupList_SortWorst",
-        BackupColumn.NextRun => "Code_BackupList_SortSoonest",
-        _ => "Code_BackupList_SortNames",
-    });
-    public string SpokenLabel => Arrow.Length == 0 ? Label : Tr.Format(Arrow == "↑" ? "Code_BackupList_SortedUp" : "Code_BackupList_SortedDown", Label);
-
-    internal void Show(string arrow) => Arrow = arrow;
-
-    [RelayCommand] private void Sort() => _list.SortBy(Column);
 }

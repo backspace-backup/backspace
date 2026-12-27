@@ -19,6 +19,9 @@ public sealed class FittingRow : Panel
     public static readonly StyledProperty<bool> IsShortProperty = AvaloniaProperty.Register<FittingRow, bool>(nameof(IsShort));
     public bool IsShort { get => GetValue(IsShortProperty); set => SetValue(IsShortProperty, value); }
 
+    /// <summary>What the longest version takes after the first part.</summary>
+    internal double AfterFirst { get; private set; }
+
     /// <summary>Whether it only has room for a shorter version than the longest.</summary>
     internal bool NeedsShort { get; private set; }
     internal event Action? NeedsShortChanged;
@@ -37,6 +40,7 @@ public sealed class FittingRow : Panel
             else rest = Math.Max(rest, Children[i].DesiredSize.Width);
             height = Math.Max(height, Children[i].DesiredSize.Height);
         }
+        AfterFirst = rest;
         return new Size(Math.Min(first + rest, available.Width), height);
     }
 

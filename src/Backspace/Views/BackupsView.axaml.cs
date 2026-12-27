@@ -26,7 +26,7 @@ public partial class BackupsView : UserControl
         HealthNotice.SizeChanged += (_, e) => AffectedPills.MaxWidth = Math.Max(200, e.NewSize.Width * 0.62);
         // In a small window the page's one line of explanation gives its room
         // to the title and the Cards and List switch (U445).
-        SizeChanged += (_, e) => Subtitle.IsVisible = e.NewSize.Width - 64 >= BackupList.NarrowBelow;
+        SizeChanged += (_, e) => Subtitle.IsVisible = e.NewSize.Width >= 844;
     }
 
     private void OnDetachedFromVisualTree(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)

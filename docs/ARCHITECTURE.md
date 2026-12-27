@@ -957,7 +957,8 @@ Backspace/                          ← repo root (folder name may vary locally)
 │   ├── ViewModels/                  — one per view + dialog, MVVM (CommunityToolkit.Mvvm)
 │   ├── Views/                       — Avalonia .axaml + code-behind (Backups as cards: BackupCard;
 │   │                                  as a list, U445: BackupList over BackupListViewModel, whose rows
-│   │                                  wrap the same BackupCardViewModels and exist only while it shows)
+│   │                                  wrap the same BackupCardViewModels and exist only while it shows;
+│   │                                  BackupColumnMenu over BackupColumnHeader and BackupFilter, U449)
 │   ├── Themes/                      — Theme.axaml + Accent_*.axaml + Controls.axaml + Icons.axaml
 │   ├── Assets/                      — embedded icons and fonts (Manrope for headings),
 │   │                                  restic(.exe) + rclone(.exe)

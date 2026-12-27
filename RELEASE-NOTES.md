@@ -1,4 +1,10 @@
-## What's new in 1.27.0
+## What's new in 1.28.0
+
+- **The list's columns fit what your backups say.** Each column takes the room its words need, at any window size: ages, destinations and next runs are no longer cut beside an empty column, and the buttons stay inside the table. Under **Health**, a green tick and an age say when the last check passed.
+- **Filter the list from its column titles.** Click a title to sort by it or to choose what it shows: pick one or more destinations, how the last backup or check ended and how long ago, when the next run is and how often. Each choice says how many backups it has. The search is under **Backup**, and `Ctrl+F` (`Cmd+F` on a Mac) opens it.
+- **Select is on the same line as the counts,** so the list starts higher.
+
+### From 1.27.0
 
 - **Backups as a list.** With many backups, choose **List** beside **Add a backup**: one row each, with its last backup, health, destination and next run, and buttons to run, restore and edit. Search it, filter it by state or destination, sort it by any column, and select several to run at once. Click a row to open its card. Backspace remembers whether you use cards or the list. Thanks to ADMECA for the suggestion.
 - **A backup without a destination is pointed out.** After you removed the last destination of a backup, its card still looked fine although it could no longer run. The notice on Backups now says that it needs attention, as the tray menu already did.

@@ -109,10 +109,10 @@ public sealed class S161_BackupsListAtItsEdges : ScenarioBase
                     Row("laptop-settings").Card.SetQueuedReason("Waiting"); ctx.Driver.Pump();
                     Assert.Equal(("Queued", "queued"), (Row("laptop-settings").LastRun, Row("laptop-settings").LastRunIcon));
                     Assert.Equal(("No destination", "warn", BackupGroup.Attention), (Row("website").LastRun, Row("website").LastRunTone, Row("website").Group));
-                    list.SortBy(BackupColumn.LastRun); // photos, website, … first
+                    list.Sort(BackupColumn.LastRun); // photos, website, … first
                     await ctx.Driver.PumpAsync(300);
                     ctx.Snapshot(host, "no destination smallest", "The smallest window: website says it has no destination, laptop-settings that its check waits.");
-                    list.SortBy(BackupColumn.LastRun); list.SortBy(BackupColumn.LastRun);
+                    list.Sort(null);
                     foreach (var name in new[] { "photos", "documents", "laptop-settings" }) Row(name).Card.EndQueuedWait();
                     host.Width = 1280; host.Height = 820; await ctx.Driver.PumpAsync(300);
                     Assert.Equal(("42m ago", "No destination"), (Row("website").LastRun, Row("website").Destination));
