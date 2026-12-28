@@ -39,6 +39,10 @@ internal static class TestSetup
         // otherwise burn ~85s per cell × N cells before surfacing.
         Environment.SetEnvironmentVariable("BACKSPACE_FAST_RETRIES", "1");
 
+        // Every Backspace of a session shares the limit on backups at once: the
+        // suite's processes, run side by side, took each other's places.
+        RepositoryAccess.TotalScope = Environment.ProcessId + "-";
+
         // Run records in tests carry fixed dates, many long past: they stay,
         // as before "Keep logs for" applied to run logs (U390). The retention
         // tests set their own days.

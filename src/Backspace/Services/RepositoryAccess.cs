@@ -116,7 +116,10 @@ internal sealed class RepositoryAccess : IDisposable
     internal const int WaitingSlots = 8;
     /// <summary>How often a running check looks for a backup waiting (U267).</summary>
     internal static TimeSpan GiveWayPoll = TimeSpan.FromSeconds(2);
-    internal static string TotalName(int slot) => $@"Local\Backspace-Backups-{slot}";
+    internal static string TotalName(int slot) => $@"Local\Backspace-Backups-{TotalScope}{slot}";
+    /// <summary>Set by the tests only: every Backspace of a session shares the
+    /// total, and test processes run side by side took each other's places.</summary>
+    internal static string TotalScope = "";
 
     /// <summary>"Queued: 2 backups already running".</summary>
     internal static string TotalReason(int limit) => limit == 1 ? "1 backup already running" : $"{limit} backups already running";
