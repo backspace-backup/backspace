@@ -241,6 +241,7 @@ public class EditorInteractionTests
         {
             // Pre-mark the OAuth token as validated so Save's OAuth gate
             // doesn't refuse the save (this test is about naming, not auth).
+            Kind = DestinationKind.DropboxAppScoped,
             LastTokenValidatedUtc = System.DateTime.UtcNow,
         };
         using var vm = new DestinationEditorViewModel(working, isNew: true)

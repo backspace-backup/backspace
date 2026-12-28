@@ -73,10 +73,10 @@ public sealed class S92_MountFeedback : ScenarioBase
         ctx.Snapshot(host, "mounted-with-open-in-explorer", "Mounted: the card names drive Z: with Open in Explorer, and the button offers Unmount.");
 
         // A backup starting meanwhile adds a snapshot; the drive stays and can still be unmounted.
-        card.IsRunning = true; ctx.Driver.Pump();
+        card.SetRun(CardRun.Running); ctx.Driver.Pump();
         Assert.True(card.CanMountOrUnmount);
         Assert.True(Button(host, "Unmount").IsEnabled);
-        card.IsRunning = false; ctx.Driver.Pump();
+        card.SetRun(CardRun.None); ctx.Driver.Pump();
 
         Click(host, "Unmount"); ctx.Driver.Pump();
         await WaitAsync(ctx, () => card.MountedDrive is null);

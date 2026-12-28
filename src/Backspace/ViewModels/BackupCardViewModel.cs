@@ -142,7 +142,30 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// glance without parsing the value text.
     /// </summary>
     [ObservableProperty] private string _nextRunClass = "scheduled";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsBackingUp))] private bool _isRunning;
+    private CardRun _run;
+    /// <summary>A run is registered: going, or queued (<see cref="IsQueued"/>).</summary>
+    public bool IsRunning => _run != CardRun.None;
+
+    /// <summary>The one place this card starts, queues or ends a run (U461):
+    /// queued and running were set apart, and a check that ended while queued
+    /// left "Queued" on a card where nothing ran.</summary>
+    internal void SetRun(CardRun run)
+    {
+        var was = _run;
+        if (was == run) return;
+        _run = run;
+        if (run != CardRun.Queued) QueuedReason = "";
+        if (was == CardRun.Queued || run == CardRun.Queued)
+        {
+            OnPropertyChanged(nameof(IsQueued));
+            QueuedChanged(run == CardRun.Queued);
+        }
+        if (was == CardRun.None || run == CardRun.None)
+        {
+            OnPropertyChanged(nameof(IsRunning)); OnPropertyChanged(nameof(IsBackingUp));
+            RunningChanged(run != CardRun.None);
+        }
+    }
     /// <summary>What the running operation is: "backup", "check" or
     /// "prune" (a check run through the background service, U183).</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsBackingUp), nameof(RunningLabel))] private string _runningOperation = "backup";
@@ -268,7 +291,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// states the backup is actually in. Set by
     /// <see cref="SetQueuedReason"/>; cleared by it once the gate
     /// releases.</summary>
-    [ObservableProperty] private bool _isQueued;
+    public bool IsQueued => _run == CardRun.Queued;
     [ObservableProperty] private double _overallPercent;
     /// <summary>
     /// Phase chip text shown next to the Overall progress bar while
@@ -518,7 +541,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// indicator. Mutually-exclusive within IsRunning=true.</summary>
     public bool IsActuallyRunning => IsRunning && !IsQueued;
 
-    partial void OnIsRunningChanged(bool value)
+    private void RunningChanged(bool value)
     {
         if (!value) _serviceError = null; // the next run starts with no stale "not responding"
         OnPropertyChanged(nameof(CanEditWhileIdle));
@@ -542,7 +565,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         if (!value) { RunStartedUtc = null; RunningActivityStep = ""; RunningActivityWhere = ""; RunningActivityPercent = -1; }
         UpdateElapsedTimer();
     }
-    partial void OnIsQueuedChanged(bool value)
+    private void QueuedChanged(bool value)
     {
         OnPropertyChanged(nameof(LastRunDetail));
         // The time running leaves out the time spent queued (U156).
@@ -1065,8 +1088,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         // A quiet skip ran at its time: the slots count from it.
         (_missedSlot, _missedQuietUntil) = status is BackupRunStatus.Success or BackupRunStatus.Warning && end is { } completedAt
             ? MissedNow(saved, completedAt, now) : default;
-        _missed = _missedSlot is not null && _missedQuietUntil is null;
-        if (_missed) StatusClass = "warn";
+        if (IsMissed) StatusClass = "warn";
         // Never backed up a day after it was made: orange, whatever the grace
         // period (U257, owner 28 November 2026: "zero backup means zero
         // security, unlike a delayed backup within the grace period").
@@ -1182,7 +1204,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     }
 
     private DateTime? _stoppedByYouAt;
-    private bool _missed;
+    private bool IsMissed => _missedSlot is not null && _missedQuietUntil is null;
     private bool _neverBackedUp;
 
     /// <summary>How long a new backup may go without its first backup before
@@ -1211,7 +1233,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// <summary>The latest run is skipped but shown quietly (U269).</summary>
     internal bool QuietSkip => _quiet is not null;
     /// <summary>A scheduled time passed without a run (U265); not while it runs or waits its turn.</summary>
-    internal bool MissedSchedule => _missed && !ReplacedByRun;
+    internal bool MissedSchedule => IsMissed && !ReplacedByRun;
 
     /// <summary>What the Backups tab's banner reads from this card (U258).</summary>
     // A run you stopped is activity too: "Last activity: never" read wrong after one (U344).
@@ -1332,8 +1354,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             ?? DateTime.UtcNow;
         OnPropertyChanged(nameof(RunningLabel));
         var wasChecking = IsChecking;
-        IsRunning = true;
-        IsQueued = false;
+        SetRun(CardRun.Running);
         // A check shows under Backup health (U197): Last backup keeps the
         // last backup's result, read again with the history (the backup
         // before it may have just ended, in the same background job).
@@ -1362,7 +1383,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     {
         if (!IsRunning) return; // shouldn't happen — orchestrator only fires after RunStarted
         var queued = !string.IsNullOrEmpty(reason);
-        IsQueued = queued;
+        SetRun(queued ? CardRun.Queued : CardRun.Running);
         QueuedReason = queued ? reason : "";
         // The card says just "Queued"; why is on hover (7 November 2026).
         // A check says it under Backup health (U197).
@@ -1373,10 +1394,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     /// it started (U226): the card shows its last result again.</summary>
     public void EndQueuedWait()
     {
-        IsQueued = false;
-        QueuedReason = "";
         RunningActivity = "";
-        IsRunning = false;
+        SetRun(CardRun.None);
         ApplyStoredRunState(Snapshot);
         ApplyVerifyState(Snapshot);
     }
@@ -1420,9 +1439,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         if (r.BackupId != Id || r.EndedUtc is null || r.EndedUtc < r.StartedUtc
             || r.Status is BackupRunStatus.Running or BackupRunStatus.NeverRun) return;
         _checkRuns = _checkRuns.Where(previous => previous.Id != r.Id).Append(r).ToArray();
-        IsRunning = false;
+        SetRun(CardRun.None);
         ApplyStoredRunState(Snapshot);
-        IsQueued = false;
         OverallPercent = 0;
         WholeDetail = "";
         // Clear the phase chip alongside the bars so a finished run
@@ -1579,7 +1597,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         }
         else if (IsRunning && RunningOperation == "check" && !ServiceLocator.Orchestrator.IsRunning(Id))
         {
-            IsRunning = false;
+            SetRun(CardRun.None);
             RunningActivity = "";
             RunningOperation = "backup";
             ApplyStoredRunState(Snapshot);
@@ -1620,6 +1638,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
         if (ServiceRunPhases.MayBeGoing(activity.State))
         {
             BackgroundRunId = activity.RunId;
+            _awaitingBackgroundResult = false; // of the run before: this one brings its own
             // A backup's checks run once its own work is over, in the same
             // job: the card then says which check runs, not the backup's 100%.
             SetRunning(activity.StartedUtc, activity.Operation is "check" or "prune" ? activity.Operation
@@ -1708,8 +1727,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             if (!Snapshot.SourceLastSizeBytes.ContainsKey(line.Path) && ServiceMeasuredSizes.For(Id, line.Path) is > 0 and var measured)
                 line.ShowMeasured(measured);
         if (latest is not null) { Apply(latest); _awaitingBackgroundResult = false; return; }
-        IsRunning = false;
-        IsQueued = false;
+        SetRun(CardRun.None);
         OverallPercent = 0;
         ApplyStoredRunState(Snapshot);
     }

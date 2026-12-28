@@ -44,6 +44,8 @@ public sealed class S62_WindowsUpdates : ScenarioBase
         card.BringIntoView(); await Settle();
         ctx.Snapshot(window, "available-update-light", "App updates (U253): one line with the version, when it was checked and a Release notes link, Check now beside it; the new version in one card with Skip and Download and restart beside its name and what changed shown below; the check frequency last. GitHub response is simulated.");
         Click(updates.SkipVersionCommand); await Settle();
+        // Saved off the window's thread: a busy computer takes longer than a settle.
+        for (var i = 0; i < 100 && ServiceLocator.Config.Current.Preferences.SkippedUpdateVersion.Length == 0; i++) await Settle();
         Assert.Equal("99.0.0", ServiceLocator.Config.Current.Preferences.SkippedUpdateVersion);
         Assert.Contains("Skipped version", updates.Status);
         Assert.True(updates.HasUpdate); // Skipping notifications must not remove manual installation.

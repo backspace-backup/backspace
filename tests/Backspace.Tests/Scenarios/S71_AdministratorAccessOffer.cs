@@ -106,7 +106,7 @@ public sealed class S71_AdministratorAccessOffer : ScenarioBase
 
                 backend.AfterApply = new(BackgroundBackupState.Ready, "Backups also run on schedule when nobody is signed in.", true);
                 allow.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                for (var n = 0; n < 100 && vm.NeedsAdministratorAccess; n++) await ctx.Driver.PumpAsync(20);
+                for (var n = 0; n < 100 && (vm.NeedsAdministratorAccess || mainVm.AdministratorAccess.IsBusy); n++) await ctx.Driver.PumpAsync(20);
                 Assert.Equal(2, backend.ApplyCalls);
                 Assert.False(vm.NeedsAdministratorAccess);
                 Assert.False(badge.IsVisible);

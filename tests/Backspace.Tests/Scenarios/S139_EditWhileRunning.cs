@@ -109,7 +109,7 @@ public sealed class S139_EditWhileRunning : ScenarioBase
 
         // ---- 2. The run ends: the window unlocks by itself ----
         run.Dispose();
-        card.IsRunning = false;
+        card.SetRun(CardRun.None);
         for (var n = 0; n < 150 && vm.IsViewOnly; n++) await ctx.Driver.PumpAsync(20);
         Assert.False(vm.IsViewOnly);
         Assert.Equal("Edit FTP", vm.Header.Text);

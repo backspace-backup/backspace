@@ -140,10 +140,10 @@ public sealed class S54_EditorialMinimumWidth : ScenarioBase
             var edit = menu.Items.OfType<MenuItem>().Single(i => i.Header is "Edit backup settings");
             var remove = menu.Items.OfType<MenuItem>().Single(i => i.Header is "Remove backup…");
             Assert.NotNull(edit.Command); Assert.NotNull(remove.Command);
-            cardVm.IsRunning = true; ctx.Driver.Pump();
+            cardVm.SetRun(CardRun.Running); ctx.Driver.Pump();
             Assert.True(edit.IsEnabled);
             Assert.False(remove.IsEnabled);
-            cardVm.IsRunning = false; ctx.Driver.Pump();
+            cardVm.SetRun(CardRun.None); ctx.Driver.Pump();
             Assert.True(edit.IsEnabled); Assert.True(remove.IsEnabled);
             menu.Hide();
 

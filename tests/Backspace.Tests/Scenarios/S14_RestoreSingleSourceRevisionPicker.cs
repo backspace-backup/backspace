@@ -53,28 +53,28 @@ public sealed class S14_RestoreSingleSourceRevisionPicker : ScenarioBase
         ctx.Driver.Show(host);
 
         // 1: Loading spinner — Revisions empty + LoadingRevisions=true.
-        vm.LoadingRevisions = true;
+        vm.Reading = RestoreReading.Revisions;
         vm.CurrentStep = RestoreViewModel.Step.PickRevision;
         ctx.Driver.Pump();
         ctx.Snapshot(host, "revisions loading",
             "Indeterminate progress bar visible; 'Looking this up…' label.");
 
         // 2: Empty result — finished loading, zero revisions.
-        vm.LoadingRevisions = false;
+        vm.Reading = RestoreReading.None;
         ctx.Driver.Pump();
         ctx.Snapshot(host, "revisions empty hint",
             "'No revisions yet — run the backup once first' empty-state callout.");
 
         // 3: Full list — 5 synthetic revisions, latest selected by default.
-        // Toggle LoadingRevisions on→off around the Add calls so the
-        // OnLoadingRevisionsChanged partial fires the ShowNoRevisionsHint
+        // Read the revisions around the Add calls so that ending it
+        // fires the ShowNoRevisionsHint
         // notification chain, which is what the bound IsVisible
         // ultimately reads alongside the ListBox's own item template.
-        vm.LoadingRevisions = true;
+        vm.Reading = RestoreReading.Revisions;
         for (int i = 5; i >= 1; i--)
             vm.Revisions.Add(new RevisionSummary(i,
                 DateTime.UtcNow.AddDays(-(6 - i)), FileCount: 1234 + i * 12, TotalBytes: 1024L * 1024 * (12 + i)));
-        vm.LoadingRevisions = false;
+        vm.Reading = RestoreReading.None;
         vm.SelectedRevision = vm.Revisions[0];
         ctx.Driver.Pump();
         ctx.Snapshot(host, "revisions list 5 rows",

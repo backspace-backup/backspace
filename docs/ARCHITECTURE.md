@@ -634,6 +634,32 @@ A cleanup or a destination waiting for the network is not a state of its own:
 `ScheduleSlotTests` and the restore-check, update and restore tests walk every
 state and move.
 
+**The screens' states** (U461). Five screens kept several flags that could
+contradict each other. Each now has one state, in `ScreenStates.cs` with the
+moves it allows; every `IsBusy`, `IsRunning` or `CanX` is read from it and
+never set on its own.
+- App updates (`UpdateStep`, moved by `WindowsUpdateViewModel.Move`): idle,
+  checking, downloading, restarting, waiting for work to finish. No check
+  starts while an update waits: it would forget that update. `Finish` is the
+  one way back to idle, and lets the work stopped for the update go on unless
+  Backspace is restarting.
+- A cloud sign-in in the destination editor (`SignInStep`, `MoveSignIn`):
+  none, signing in, checking, connected, failed. Connected only after a check,
+  for the service chosen: a new token is unchecked from its first moment, and
+  choosing another service asks to sign in again.
+- The Administrator access card (`AccessStep`, `Begin` and `End`): idle,
+  setting up, removing, applying changes, installing blksnap. One step at a
+  time; settings saved meanwhile are applied when it ends, and a refresh
+  leaves what the step says alone.
+- A backup's card (`CardRun`, `SetRun`): none, queued, running.
+- The restore window (`RestoreRun`, `MoveRun`): none, running, cancelling,
+  keeping. Cancel is refused from the moment the files are being kept, so the
+  window, the card and the history give the same ending (`EndedAs`). What it
+  reads is apart (`RestoreReading`): revisions, files or the choice, ended
+  only by whoever began it, so a "Loading" never outlives its reading.
+`ScreenStatesTests` holds the allowed moves of each and replays what went
+wrong before.
+
 A check is one record. A restore check run by a check run
 (`TestRestoreService.RunScheduledAsync` with `checkRun`, saved in its journal
 as `CheckRun`) saves no record of its own and is not listed apart while it

@@ -80,12 +80,12 @@ public sealed class S147_RevisionPickerLayout : ScenarioBase
 
         // After Next, while the revision's files are read, the button is
         // greyed: it now says why, beside it.
-        vm.LoadingFiles = true;
+        vm.Reading = RestoreReading.Files;
         await ctx.Driver.PumpAsync(100);
         var loading = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Loading files…" && t.IsEffectivelyVisible);
         Assert.True(Bottom(loading) <= window.Bounds.Height);
         ctx.Snapshot(window, "reading the revision's files", "After Next, while the revision's files are read: Loading files… beside the buttons.");
-        vm.LoadingFiles = false;
+        vm.Reading = RestoreReading.None;
         window.Close();
     }
 }

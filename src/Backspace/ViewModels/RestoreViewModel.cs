@@ -280,7 +280,46 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     private bool CanBringBack(RevisionSummary revision) => !MultiSourceMode && revision.NotReadItems.Count > 0
         && Revisions.Any(r => r.Number < revision.Number);
 
-    [ObservableProperty] private bool _loadingRevisions;
+    /// <summary>What is being read now (U461): one thing, ended only by
+    /// whoever started it, so a spinner never outlives its reading.</summary>
+    public RestoreReading Reading
+    {
+        get => _reading;
+        internal set
+        {
+            if (!SetProperty(ref _reading, value)) return;
+            OnPropertyChanged(nameof(LoadingRevisions));
+            OnPropertyChanged(nameof(LoadingFiles));
+            OnPropertyChanged(nameof(PreparingChoice));
+            OnPropertyChanged(nameof(CanContinueMultiSource));
+            OnPropertyChanged(nameof(ShowNoRevisionsHint));
+        }
+    }
+    private RestoreReading _reading;
+    private object? _reader;
+    public bool LoadingRevisions => Reading == RestoreReading.Revisions;
+
+    private object BeginReading(RestoreReading what)
+    {
+        var reader = _reader = new object();
+        Reading = what;
+        return reader;
+    }
+
+    private void EndReading(object reader)
+    {
+        if (!ReferenceEquals(_reader, reader)) return; // another took over
+        _reader = null;
+        Reading = RestoreReading.None;
+    }
+
+    /// <summary>The list of revisions is no longer wanted: its reading stops
+    /// and shows nothing any more.</summary>
+    private void StopReadingRevisions()
+    {
+        try { _revisionLoadCts?.Cancel(); } catch { }
+        if (LoadingRevisions) { _reader = null; Reading = RestoreReading.None; }
+    }
 
     /// <summary>
     /// Multi-source restore summary — one read-only row per picked
@@ -314,10 +353,10 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
     // Step 4: the revision's tree, ticked and searched (U405).
     [ObservableProperty] private RestoreTree? _fileTree;
-    [ObservableProperty] private bool _loadingFiles;
+    public bool LoadingFiles => Reading == RestoreReading.Files;
     /// <summary>Next waits for the rest of the revision to be read, to know
     /// exactly what the ticks cover.</summary>
-    [ObservableProperty] private bool _preparingChoice;
+    public bool PreparingChoice => Reading == RestoreReading.Choice;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RestoreWhatLabel))] private int _selectedFilesCount;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RestoreWhatLabel))] private long _selectedFilesBytes;
     /// <summary>What the ticks came to when Next was pressed.</summary>
@@ -402,7 +441,25 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private int _failedCount;
     [ObservableProperty] private int _inFlightCount;
     [ObservableProperty] private string _progressLog = "";
-    [ObservableProperty] private bool _isRunning;
+    private int _run; // a RestoreRun; Cancel may come from another thread
+    internal RestoreRun Run => (RestoreRun)Volatile.Read(ref _run);
+    public bool IsRunning => Run != RestoreRun.None;
+
+    /// <summary>The one place the restore under way changes its state (U461).
+    /// False, and nothing changes, when it can't: a cancel once its files are
+    /// being kept, for one.</summary>
+    internal bool MoveRun(RestoreRun to)
+    {
+        while (true)
+        {
+            var from = Run;
+            if (!RestoreRuns.Allowed(from, to)) return false;
+            if (Interlocked.CompareExchange(ref _run, (int)to, (int)from) != (int)from) continue;
+            if (from == RestoreRun.None || to == RestoreRun.None) RunningChanged(to != RestoreRun.None);
+            else OnRestoreControlChanged();
+            return true;
+        }
+    }
 
     // Step 7 (summary)
     [ObservableProperty] private bool _anyFailures;
@@ -416,16 +473,15 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     // Internal
     private CancellationTokenSource? _cts;
     private RestoreControl? _control;
-    private bool _cancelRequested;
     public string PauseLabel => _control?.State == RestoreControlState.Paused ? Tr.Get("Code_Restore_Resume") : _control?.State == RestoreControlState.Pausing ? Tr.Get("Code_Restore_Pausing") : Tr.Get("Code_Restore_Pause");
-    public bool CanTogglePause => IsRunning && !_cancelRequested && _control?.State is RestoreControlState.Running or RestoreControlState.Paused;
-    public bool CanCancelRestore => IsRunning && !_cancelRequested;
+    public bool CanTogglePause => Run == RestoreRun.Running && _control?.State is RestoreControlState.Running or RestoreControlState.Paused;
+    public bool CanCancelRestore => Run == RestoreRun.Running;
     public bool IsRestorePaused => _control?.State == RestoreControlState.Paused;
-    public string CancelLabel => _cancelRequested ? Tr.Get("Code_Restore_Cancelling") : Tr.Get("Code_Restore_Cancel");
+    public string CancelLabel => Run == RestoreRun.Cancelling ? Tr.Get("Code_Restore_Cancelling") : Tr.Get("Code_Restore_Cancel");
     public string RestoreProgressExplanation => IsRestorePaused
         ? Tr.Get("Code_Restore_TheTransferIsPausedResume")
         : Tr.Get("Code_Restore_BackspaceIsRestoringYourSelection");
-    public string RestorePhaseLabel => _cancelRequested ? Tr.Get("Code_Restore_Cancelling") : _control?.State switch
+    public string RestorePhaseLabel => Run == RestoreRun.Cancelling ? Tr.Get("Code_Restore_Cancelling") : Run == RestoreRun.Keeping ? Tr.Get("Code_Restore_Finishing") : _control?.State switch
     {
         RestoreControlState.Paused => Tr.Get("Code_Restore_Paused"),
         RestoreControlState.Pausing => Tr.Get("Code_Restore_Pausing"),
@@ -624,6 +680,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             SelectedDestination = null;
             SelectedSourcePath = null;
             SelectedRevision = null;
+            StopReadingRevisions();
             Revisions.Clear();
             StopReading();
             CurrentStep = Step.PickBackup;
@@ -777,7 +834,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         await RunRequestAsync(new RestoreRequest
         {
             Control = StartRestoreControl(),
-            CancelOperation = () => _cts?.Cancel(),
+            CancelOperation = CancelRun,
             SessionOwner = this,
             Backup = item.Backup,
             SourcePath = item.SourcePath,
@@ -1107,7 +1164,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         // instant the user lands on the revision step (the actual
         // load runs on the dispatcher below and would otherwise have
         // a brief gap where the step is shown but Loading=false).
-        LoadingRevisions = true;
+        StopReadingRevisions();
+        LoadError = null; // of the list read before
+        var reader = BeginReading(RestoreReading.Revisions);
         if (MultiSourceMode)
         {
             MultiSourceRevisions.Clear();
@@ -1136,9 +1195,19 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         // posts the work back to the UI thread.
         _ = Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            if (!await EnsureDestinationReadyAsync(ct)) return;
-            if (MultiSourceMode) await LoadMultiSourceLatestRevisionsAsync(ct);
-            else                 await LoadRevisionsAsync(ct);
+            try
+            {
+                if (!await EnsureDestinationReadyAsync(ct)) return;
+                if (MultiSourceMode) await LoadMultiSourceLatestRevisionsAsync(ct);
+                else                 await LoadRevisionsAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Lost before (U461): the page said Loading for ever.
+                AppLogger.For<RestoreViewModel>().Warning(ex, "The revisions could not be read");
+                if (!ct.IsCancellationRequested) LoadError = Tr.Format("Code_Restore_SomethingWentWrongWhileReading", Tr.Shown(ex.Message));
+            }
+            finally { EndReading(reader); }
         });
     }
 
@@ -1160,7 +1229,6 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (saved is not null) SelectedDestination = saved;
         if ((saved ?? destination) is var now && DestinationReadiness.Steps(now, ServiceLocator.Secrets) is { } left)
         {
-            LoadingRevisions = false;
             LoadError = Tr.Format("Code_Restore_IsntSetUpOnThis", now.Name, left);
             return false;
         }
@@ -1258,7 +1326,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         var storageName = SelectedStorageName;
         var sources = CheckedSourcePaths.ToArray();
         if (backup is null || destination is null || ct.IsCancellationRequested) return;
-        LoadingRevisions = true;
+        var reader = BeginReading(RestoreReading.Revisions);
         LoadError = null;
         LoadTrouble = null;
         MultiSourceRevisions.Clear();
@@ -1322,11 +1390,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         catch (OperationCanceledException) { }
         finally
         {
-            // Only flip Loading off if we're still the active session.
-            // A cancelled load means EnterAfterDestinationAsync fired
-            // a successor that's already set Loading=true; clearing it
-            // here would race with the successor.
-            if (!ct.IsCancellationRequested) LoadingRevisions = false;
+            EndReading(reader);
         }
     }
 
@@ -1373,7 +1437,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     private async Task NextFromFilesAsync()
     {
         if (FileTree is not { HasSelection: true } tree || PreparingChoice) return;
-        PreparingChoice = true;
+        var reader = BeginReading(RestoreReading.Choice);
         try
         {
             if (await tree.ChooseAsync() is not { } choice || FileTree != tree || CurrentStep != Step.PickFiles) return;
@@ -1384,7 +1448,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(nameof(RestoreWhatLabel));
             CurrentStep = Step.PickTarget;
         }
-        finally { PreparingChoice = false; }
+        finally { EndReading(reader); }
     }
 
     [RelayCommand]
@@ -1470,7 +1534,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         await RunRequestAsync(new RestoreRequest
         {
             Control = StartRestoreControl(),
-            CancelOperation = () => _cts?.Cancel(),
+            CancelOperation = CancelRun,
             SessionOwner = this,
             Backup = capturedBackup,
             SourcePath = capturedSourcePath,
@@ -1516,7 +1580,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         _cts = new CancellationTokenSource();
         _restoreRunStartedUtc = DateTime.UtcNow;
         BeginInFlightRestoreRun();
-        IsRunning = true;
+        MoveRun(RestoreRun.Running);
         var engine = new RestoreEngine(ServiceLocator.Config, ServiceLocator.Engine, ServiceLocator.Secrets);
         engine.Log += OnEngineLog;
         engine.Progress += OnEngineProgress;
@@ -1526,7 +1590,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         IDisposable? restoreLease = null;
         try
         {
-            restoreLease = await ServiceLocator.Maintenance.AcquireReadAsync(_cts.Token, _cts.Cancel);
+            restoreLease = await ServiceLocator.Maintenance.AcquireReadAsync(_cts.Token, CancelRun);
             _currentRequest.MaintenanceLeaseHeld = true;
             _currentOutcome = await engine.RunAsync(_currentRequest, _cts.Token);
         }
@@ -1592,7 +1656,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                     _currentOutcome.ErrorMessage = ex.Message;
                 }
             }
-            IsRunning = false;
+            MoveRun(RestoreRun.None);
         }
 
         await ShowResultAsync();
@@ -1694,7 +1758,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         _cts = new CancellationTokenSource();
         _restoreRunStartedUtc = DateTime.UtcNow;
         BeginInFlightRestoreRun();
-        IsRunning = true;
+        MoveRun(RestoreRun.Running);
         StartRestoreControl();
         var engine = new RestoreEngine(ServiceLocator.Config, ServiceLocator.Engine, ServiceLocator.Secrets);
         engine.Log += OnEngineLog;
@@ -1710,7 +1774,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         IDisposable? restoreLease = null;
         try
         {
-            restoreLease = await ServiceLocator.Maintenance.AcquireReadAsync(_cts.Token, _cts.Cancel);
+            restoreLease = await ServiceLocator.Maintenance.AcquireReadAsync(_cts.Token, CancelRun);
             // Snapshot the per-source revision picks the user made in
             // the wizard's PickRevision step. The user can pick any
             // revision per source (previously hard-coded to "latest"
@@ -1803,7 +1867,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 _currentRequest = new RestoreRequest
                 {
                     Control = _control,
-                    CancelOperation = () => _cts?.Cancel(),
+                    CancelOperation = CancelRun,
                     MaintenanceLeaseHeld = true,
                     SessionOwner = this,
                     Backup = capturedBackup,
@@ -1916,7 +1980,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             // FileFailed / FileRestored unsubscribe removed.
             await FinishRestoreControlAsync();
             restoreLease?.Dispose();
-            IsRunning = false;
+            MoveRun(RestoreRun.None);
         }
 
         await ShowResultAsync();
@@ -1952,7 +2016,15 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void Cancel()
     {
-        _cancelRequested = true; OnRestoreControlChanged();
+        CancelRun();
+    }
+
+    /// <summary>Cancel, from here or wherever this restore is listed. Too late
+    /// once its files are being kept: the window said the restore was complete
+    /// and its record that it was stopped (U461).</summary>
+    private void CancelRun()
+    {
+        if (!MoveRun(RestoreRun.Cancelling)) return;
         try { _cts?.Cancel(); } catch { }
     }
 
@@ -1967,7 +2039,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     private RestoreControl StartRestoreControl()
     {
         if (_control is not null) _control.Changed -= OnRestoreControlChanged;
-        _control = new RestoreControl(); _cancelRequested = false;
+        _control = new RestoreControl();
         _currentOutcome = null;
         _control.Changed += OnRestoreControlChanged;
         OnRestoreControlChanged();
@@ -1982,8 +2054,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(RestoreProgressExplanation));
     });
 
-    partial void OnIsRunningChanged(bool value)
+    private void RunningChanged(bool value)
     {
+        OnPropertyChanged(nameof(IsRunning));
         if (!value) StagingFolder = null;
         OnPropertyChanged(nameof(HasStagingFolder));
         OpenStagingFolderCommand.NotifyCanExecuteChanged();
@@ -1995,7 +2068,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         if (_control is null) return;
         try
         {
-            var cancelled = _cts?.IsCancellationRequested == true || _currentOutcome?.TerminalStatus == RestoreTerminalStatus.Cancelled;
+            // From here the files stay (or go, once cancelled): decided once.
+            MoveRun(RestoreRun.Keeping);
+            var cancelled = Run == RestoreRun.Cancelling || _cts?.IsCancellationRequested == true || _currentOutcome?.TerminalStatus == RestoreTerminalStatus.Cancelled;
             await Task.Run(() => _control.Complete(cancelled));
             if (cancelled || _control.RollbackRequired)
             {
@@ -2035,7 +2110,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         // that listing's result — cancel any in-flight load so a
         // late completion can't stomp the destination/source picker
         // they're rewinding into.
-        try { _revisionLoadCts?.Cancel(); } catch { }
+        StopReadingRevisions();
 
         CurrentStep = CurrentStep switch
         {
@@ -2086,6 +2161,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         SelectedSourcePath = null;
         SourcesForBackup.Clear();
         MultiSourceMode = false;
+        StopReadingRevisions();
         StopReading();
         _treeChoice = null;
         SelectedFilesCount = 0;
@@ -2151,15 +2227,6 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty] private string? _loadError;
 
-    /// <summary>Re-fire the derived "should I show the empty hint?"
-    /// property whenever any of its inputs change. Without these the
-    /// placeholder/listbox visibility wouldn't toggle as state moves
-    /// between loading → error → loaded-empty → loaded-with-data.</summary>
-    partial void OnLoadingRevisionsChanged(bool value)
-    {
-        OnPropertyChanged(nameof(CanContinueMultiSource));
-        OnPropertyChanged(nameof(ShowNoRevisionsHint));
-    }
     partial void OnLoadErrorChanged(string? value)
     {
         // Every error has its own button, or none.
@@ -2178,7 +2245,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
 
     private async Task LoadRevisionsAsync(CancellationToken ct = default)
     {
-        if (SelectedBackup is null || SelectedDestination is null) return;
+        if (SelectedBackup is null || SelectedDestination is null || ct.IsCancellationRequested) return;
         var source = SelectedSourcePath ?? SelectedBackup.SourcePaths.FirstOrDefault();
         if (string.IsNullOrEmpty(source))
         {
@@ -2189,7 +2256,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         // (a change in the settings while the wizard is open).
         var previousSelection = SelectedRevision;
         var (backup, destination, storage) = (SelectedBackup, SelectedDestination, SelectedStorageName);
-        LoadingRevisions = true;
+        var reader = BeginReading(RestoreReading.Revisions);
         LoadError = null;
         LoadTrouble = null;
         Revisions.Clear();
@@ -2244,14 +2311,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         catch (OperationCanceledException) { return; }
         finally
         {
-            // Same successor-race guard as the multi-source loader —
-            // see LoadMultiSourceLatestRevisionsAsync.
-            if (!ct.IsCancellationRequested)
-            {
-                LoadingRevisions = false;
-                OnPropertyChanged(nameof(HasRevisions));
-                OnPropertyChanged(nameof(ShowNoRevisionsHint));
-            }
+            EndReading(reader);
+            OnPropertyChanged(nameof(HasRevisions));
+            OnPropertyChanged(nameof(ShowNoRevisionsHint));
         }
     }
 
@@ -2318,7 +2380,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             LoadError = Tr.Get("Code_Restore_ThisBackupHasNoSource");
             return false;
         }
-        LoadingFiles = true;
+        var reader = BeginReading(RestoreReading.Files);
         LoadError = null;
         _treeChoice = null;
         try
@@ -2353,7 +2415,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             ShowTrouble(await Task.Run(() => ExplainReading(destination, ex)), null, NextFromRevisionAsync);
             return false;
         }
-        finally { LoadingFiles = false; }
+        finally { EndReading(reader); }
     }
 
     private static DestinationTrouble ExplainReading(Destination destination, Exception ex)
@@ -2690,14 +2752,17 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         catch { /* tracker mutations should never break the wizard */ }
     }
 
+    /// <summary>How the restore ended: the one answer its summary and its
+    /// record both give (U461).</summary>
+    private RestoreTerminalStatus EndedAs => _currentOutcome?.TerminalStatus ??
+        (_cts?.IsCancellationRequested == true ? RestoreTerminalStatus.Cancelled : RestoreTerminalStatus.Error);
+
     private BackupRunStatus ClassifyRestoreStatus()
     {
-        if (_currentOutcome is null) return _cts?.IsCancellationRequested == true ? BackupRunStatus.Skipped : BackupRunStatus.Failed;
-        if (_cts is { IsCancellationRequested: true }) return BackupRunStatus.Skipped;
         // Map RestoreTerminalStatus → BackupRunStatus. Same semantics
         // restic itself reports — Success = clean exit, Warning =
         // exit 1 with some files restored, Error = catastrophic, etc.
-        return _currentOutcome.TerminalStatus switch
+        return EndedAs switch
         {
             RestoreTerminalStatus.Success   => BackupRunStatus.Success,
             RestoreTerminalStatus.Warning   => BackupRunStatus.Warning,
@@ -2749,7 +2814,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     private async Task<DestinationTrouble?> FailureAsync()
     {
         var outcome = _currentOutcome;
-        if (outcome is null ? _cts?.IsCancellationRequested == true : outcome.TerminalStatus != RestoreTerminalStatus.Error) return null;
+        if (EndedAs != RestoreTerminalStatus.Error) return null;
         var text = outcome?.ErrorMessage ?? "";
         var again = new DestinationTrouble(text, TroubleAction.TryAgain, Away: false);
         if ((_currentRequest is { } request && !MultiSourceMode ? request.Destination : SelectedDestination) is not { } destination) return again;
@@ -2791,8 +2856,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     internal void BuildSummary(DestinationTrouble? trouble)
     {
         RestoreTrouble = trouble;
-        var status = _currentOutcome?.TerminalStatus ??
-            (_cts?.IsCancellationRequested == true ? RestoreTerminalStatus.Cancelled : RestoreTerminalStatus.Error);
+        var status = EndedAs;
         SummaryHeading = status switch
         {
             RestoreTerminalStatus.Success => Tr.Get("Code_Restore_RestoreComplete"),

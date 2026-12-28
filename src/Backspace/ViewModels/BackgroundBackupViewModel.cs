@@ -66,13 +66,53 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     internal bool Lost { get; private set; }
     /// <summary>Access is off and one Windows approval would turn it on.</summary>
     public bool CanOffer => Supported && !IsOn && HasAction && ActionText == RunAllTheTime;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanApply)), NotifyPropertyChangedFor(nameof(NeedsAttention)), NotifyCanExecuteChangedFor(nameof(ApplyCommand)), NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
-    private bool _isBusy;
+    /// <summary>What the card does now (U461). Only <see cref="Begin"/> and
+    /// <see cref="End"/> change it.</summary>
+    public AccessStep Step
+    {
+        get => _step;
+        private set
+        {
+            if (!SetProperty(ref _step, value)) return;
+            OnPropertyChanged(nameof(IsBusy));
+            OnPropertyChanged(nameof(CanApply));
+            OnPropertyChanged(nameof(NeedsAttention));
+            ApplyCommand.NotifyCanExecuteChanged();
+            RemoveCommand.NotifyCanExecuteChanged();
+            InstallSnapshotModuleCommand.NotifyCanExecuteChanged();
+        }
+    }
+    private AccessStep _step;
+    public bool IsBusy => Step != AccessStep.Idle;
+    private TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>False when another step is under way: one at a time.</summary>
+    private bool Begin(AccessStep step)
+    {
+        if (!AccessSteps.Allowed(Step, step))
+        {
+            AppLogger.For<BackgroundBackupViewModel>().Information("Administrator access is {Step}: {Next} does not start", Step, step);
+            return false;
+        }
+        // What was being read before this step says nothing about it.
+        ++_generation;
+        _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Step = step;
+        return true;
+    }
+
+    private void End()
+    {
+        Step = AccessStep.Idle;
+        _ended.TrySetResult();
+    }
+
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanApply)), NotifyCanExecuteChangedFor(nameof(ApplyCommand))]
     private bool _hasAction;
     public bool CanApply => HasAction && !IsBusy;
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RemoveCommand))] private bool _canRemove;
     private bool CanRemoveNow => CanRemove && !IsBusy;
+    private bool CanInstallModuleNow => CanInstallSnapshotModule && !IsBusy;
 
     public BackgroundBackupViewModel() : this(DefaultSetup()) { }
     internal BackgroundBackupViewModel(IBackgroundBackupSetup setup) => _setup = setup;
@@ -96,6 +136,9 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     [RelayCommand]
     public async Task RefreshAsync()
     {
+        // The step under way says what it does, and looks when it ends: the
+        // status before it came back over "Setting up" (U461).
+        if (IsBusy) return;
         var generation = ++_generation;
         try
         {
@@ -125,7 +168,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
             if (state.State == BackgroundBackupState.Ready) Error = "";
             CanRemove = state.CanRemove;
             ShareSignInNotice = IsOn && ServiceLocator.Config.IsLoaded ? NetworkSharePath.ServiceSignInNotice(ServiceLocator.Config.Current) : "";
-            if (!_installingModule) await RefreshSnapshotModuleAsync();
+            await RefreshSnapshotModuleAsync();
             HasAction = state.State is BackgroundBackupState.Off or BackgroundBackupState.SetupPending
                 || (state.State == BackgroundBackupState.ChangesPending && !applying);
             ActionText = state.State switch
@@ -150,8 +193,6 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
             ActionHint = "";
         }
     }
-
-    private bool _installingModule;
 
     internal static string MokSteps(string password) =>
         Tr.Format("Code_BackgroundBackup_RestartTheComputerToFinish", password);
@@ -179,10 +220,11 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
         catch (Exception ex) { AppLogger.For<BackgroundBackupViewModel>().Warning(ex, "Checking blksnap failed"); SnapshotModuleOffer = ""; CanInstallSnapshotModule = false; }
     }
 
-    [RelayCommand(CanExecute = nameof(CanInstallSnapshotModule))]
+    [RelayCommand(CanExecute = nameof(CanInstallModuleNow))]
     private async Task InstallSnapshotModuleAsync()
     {
-        _installingModule = true; CanInstallSnapshotModule = false; IsBusy = true; Error = "";
+        if (!Begin(AccessStep.InstallingModule)) return;
+        CanInstallSnapshotModule = false; Error = "";
         SnapshotModuleOffer = Tr.Get("Code_BackgroundBackup_InstallingBlksnapEnterYourPassword");
         try
         {
@@ -199,7 +241,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
         }
         finally
         {
-            _installingModule = false; IsBusy = false;
+            End();
             var shown = SnapshotModuleOffer;
             await RefreshAsync();
             if (shown.Length > 0 && SnapshotModuleOffer.Length == 0) SnapshotModuleOffer = shown;
@@ -211,26 +253,45 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
     /// earlier version, which lacks that task, asks Windows once.</summary>
     internal Task ApplyChangesQuietlyAsync()
     {
-        // Saving, a debounced change and Try again can overlap: they share one attempt.
-        if (_quiet is { IsCompleted: false }) return _quiet;
+        // Saving, a debounced change and Try again can overlap: they share one
+        // attempt, which looks once more for what was saved after it began.
+        if (_quiet is { IsCompleted: false }) { _askedAgain = true; return _quiet; }
         return _quiet = ApplyChangesQuietlyCoreAsync();
     }
     private Task? _quiet;
+    private bool _askedAgain;
 
     /// <summary>Asks the setup itself, not this view's last refresh, which can
     /// lag behind a save, whether saved changes are waiting; applies them if so.</summary>
     internal async Task ApplyPendingChangesAsync()
     {
-        BackgroundBackupStatus state;
-        try { state = await _setup.InspectAsync(); }
-        catch (Exception) { return; }
-        if (state.State == BackgroundBackupState.ChangesPending) await ApplyChangesQuietlyAsync();
+        if (await ChangesWaitAsync()) await ApplyChangesQuietlyAsync();
+    }
+
+    private async Task<bool> ChangesWaitAsync()
+    {
+        try { return (await _setup.InspectAsync()).State == BackgroundBackupState.ChangesPending; }
+        catch (Exception) { return false; }
     }
 
     private async Task ApplyChangesQuietlyCoreAsync()
     {
-        if (IsBusy) { AppLogger.For<BackgroundBackupViewModel>().Information("Applying saved settings waits for the current access step"); return; }
-        IsBusy = true; ++_generation;
+        do
+        {
+            _askedAgain = false;
+            // Saved during a setup or a removal: applied once it ends, unless
+            // it took them along. Nothing did, and the card went on saying
+            // "Applying your latest changes" (U461).
+            var waited = IsBusy;
+            while (IsBusy) await _ended.Task;
+            if (waited && !await ChangesWaitAsync()) { await RefreshAsync(); return; }
+            await ApplyChangesOnceAsync();
+        } while (_askedAgain && await ChangesWaitAsync());
+    }
+
+    private async Task ApplyChangesOnceAsync()
+    {
+        if (!Begin(AccessStep.ApplyingChanges)) return;
         var outcome = new QuietApplyOutcome(QuietApplyResult.Failed);
         try
         {
@@ -239,7 +300,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
                 ? outcome.Reason ?? Tr.Get("Code_BackgroundBackup_YourSavedSettingsAreKept") : null;
         }
         catch (Exception ex) { _applyFailure = ex.Message; AppLogger.For<BackgroundBackupViewModel>().Warning(ex, "Applying saved settings to the background service failed"); }
-        finally { LastQuietResult = outcome.Result; IsBusy = false; await RefreshAsync(); }
+        finally { LastQuietResult = outcome.Result; End(); await RefreshAsync(); }
         AppLogger.For<BackgroundBackupViewModel>().Information("Applying saved settings to the background service: {Result} {Reason}", outcome.Result, outcome.Reason ?? "");
         if (outcome.Result == QuietApplyResult.NeedsApproval) await ElevatedApplyAsync();
     }
@@ -253,26 +314,30 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
 
     private async Task ElevatedApplyAsync()
     {
+        if (!Begin(AccessStep.SettingUp)) return;
+        LastApplyCancelled = false;
         // The service gets this computer's key to the saved passwords: they
         // must be open here first (U153). Without a vault nothing is asked.
         if (!await VaultGate.EnsureReadableAsync(Tr.Get("Code_BackgroundBackup_TheBackgroundServiceUsesYour")))
         {
             Error = Tr.Get("Code_BackgroundBackup_AdministratorAccessWasntSetUp");
+            End();
             return;
         }
-        IsBusy = true; Error = ""; ActionHint = ""; LastApplyCancelled = false; ++_generation;
+        Error = ""; ActionHint = "";
         Title = Tr.Get("Code_BackgroundBackup_SettingUp");
         Detail = Tr.Format("Code_BackgroundBackup_ToContinue", PromptStep);
         try { await _setup.ApplyAsync(); }
         catch (OperationCanceledException ex) { Error = ex.Message; LastApplyCancelled = true; }
         catch (Exception ex) { Error = ex.Message; }
-        finally { IsBusy = false; await RefreshAsync(); }
+        finally { End(); await RefreshAsync(); }
     }
 
     [RelayCommand(CanExecute = nameof(CanRemoveNow))]
     private async Task RemoveAsync()
     {
-        IsBusy = true; Error = ""; ++_generation;
+        if (!Begin(AccessStep.Removing)) return;
+        Error = ""; LastApplyCancelled = false;
         Title = Tr.Get("Code_BackgroundBackup_RemovingAccess");
         Detail = Tr.Format("Code_BackgroundBackup_YourBackupsHistoryAndSign2", PromptStep);
         string? failure = null;
@@ -280,7 +345,7 @@ public sealed partial class BackgroundBackupViewModel : ViewModelBase
         catch (Exception ex) { failure = ex.Message; }
         finally
         {
-            IsBusy = false;
+            End();
             await RefreshAsync();
             // Access still on after a cancelled or failed removal: the status
             // reads as before, and the reason stays visible.

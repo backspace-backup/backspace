@@ -1583,7 +1583,8 @@ update downloads, then Backspace restarts into it once no backup, check,
 cleanup or restore runs (here or in the background service), no backup is
 mounted and its window is closed, and reopens in the tray (the menu bar on
 macOS). It works the same on Windows, macOS and Linux. While it waits,
-App updates says what it waits for and offers **Restart now**.
+App updates says what it waits for and offers **Restart now**; checking for
+updates and skipping the version wait until it has restarted or you cancel.
 
 When work runs as you install an update, Backspace asks: **Restart when done**
 (the default), **Stop it and restart now**, or **Not now**. Stopping
@@ -1594,7 +1595,8 @@ background service stops too, as the update itself would stop it). With
 **Restart when done**, once what it waited for has ended, work that started
 meanwhile (a data check after the backup, another scheduled backup) is
 interrupted the same way instead of waited for. **Cancel the restart** lets
-everything go on, the background service included. A skipped
+everything go on, the background service included, and so does Backspace by
+itself if it can't restart. A skipped
 version isn't installed. With the option off, or after a check you start, read
 the release notes, skip a version, or download and restart when you're ready. Installation waits for
 active work, verifies the complete Windows bundle and keeps the portable

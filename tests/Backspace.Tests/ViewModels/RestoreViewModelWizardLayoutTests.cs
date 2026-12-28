@@ -151,7 +151,7 @@ public class RestoreViewModelWizardLayoutTests
         vm.CurrentStep = RestoreViewModel.Step.PickRevision;
         switch (condition)
         {
-            case "loading": vm.LoadingRevisions = true; break;
+            case "loading": vm.Reading = RestoreReading.Revisions; break;
             case "partial": vm.MultiSourceRevisions.RemoveAt(1); break;
             case "failed": vm.MultiSourceRevisions[1] = MultiSourceRevisionRow.Failed(@"C:\src1"); break;
             case "empty": vm.MultiSourceRevisions[1] = MultiSourceRevisionRow.Empty(@"C:\src1"); break;

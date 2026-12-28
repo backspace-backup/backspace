@@ -79,6 +79,8 @@ public sealed class S140_EarlierComputerOnTheCard : ScenarioBase
 
             // Keep longer: 6 more months.
             Assert.True(ctx.Driver.ClickButton(Line(), "Keep longer"));
+            // Saved off the window's thread: a busy computer takes longer.
+            for (var n = 0; n < 500 && ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).EarlierComputers.Single().KeepUntilUtc == entry.KeepUntilUtc; n++) await ctx.Driver.PumpAsync(20);
             await ctx.Driver.PumpAsync(300);
             var longer = ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).EarlierComputers.Single().KeepUntilUtc;
             Assert.Equal(entry.KeepUntilUtc.AddMonths(6), longer);

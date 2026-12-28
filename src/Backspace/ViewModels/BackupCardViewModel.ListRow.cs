@@ -63,7 +63,7 @@ public sealed partial class BackupCardViewModel
                 BackupRunStatus.Failed => Tr.Format("Code_BackupList_Failed", ago),
                 BackupRunStatus.Skipped => Tr.Format("Code_BackupList_Skipped", ago),
                 BackupRunStatus.Warning => Tr.Format("Code_BackupList_Warnings", ago),
-                _ when _missed => Tr.Format("Code_BackupList_Overdue", ago),
+                _ when IsMissed => Tr.Format("Code_BackupList_Overdue", ago),
                 _ => Capital(ago),
             };
         }
@@ -104,7 +104,7 @@ public sealed partial class BackupCardViewModel
         BackupRunStatus.Failed => "fail",
         BackupRunStatus.Skipped => "skipped",
         BackupRunStatus.Warning => "warn",
-        _ => _missed ? "missed" : "ok",
+        _ => IsMissed ? "missed" : "ok",
     };
     /// <summary>When that was.</summary>
     internal DateTime RowLastEndedAt => _stoppedByYouAt ?? _lastRun?.When ?? DateTime.MinValue;

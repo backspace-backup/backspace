@@ -115,15 +115,14 @@ public sealed class S117_HealthAfterAWakeWithoutNetwork : ScenarioBase
 
         // local_d's data check queued behind local_c's backup.
         var d = Card(localD);
-        d.RunningActivity = "Data check (1 GiB sample) (1 of 2)";
-        d.QueuedReason = "waiting for local_c (same destination) before cleanup and checks";
-        d.IsQueued = true;
+        d.RunningOperation = "check"; d.RunningActivity = "Data check (1 GiB sample) (1 of 2)";
+        d.SetRun(CardRun.Queued); d.QueuedReason = "waiting for local_c (same destination) before cleanup and checks";
         var tip = d.CheckTooltip;
         Assert.StartsWith("Data check (1 GiB sample) (1 of 2)\nQueued: waiting for local_c (same destination) before cleanup and checks\n", tip);
         Assert.DoesNotContain("Running for", tip);
         Assert.Contains("Its latest result: passed 1d ago", tip);
         Assert.DoesNotContain("Restore check failed", tip);
-        d.IsQueued = false; d.RunningActivity = ""; d.QueuedReason = "";
+        d.SetRun(CardRun.None); d.RunningActivity = ""; d.RunningOperation = "backup";
         await ctx.Driver.PumpAsync(100);
 
         ctx.Snapshot(host, "health-after-a-wake-without-network",

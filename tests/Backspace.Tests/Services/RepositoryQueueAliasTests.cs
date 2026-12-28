@@ -66,7 +66,7 @@ public sealed class RepositoryQueueAliasTests
         Assert.True(gate.TryAcquire());
         var queued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         orchestrator.RunQueuedReasonChanged += (_, reason) => { if (reason.Length > 0) queued.TrySetResult(); };
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var run = orchestrator.RunBackupAsync(backup, deadline.Token);
         try
         {

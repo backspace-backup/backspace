@@ -1,4 +1,14 @@
-## What's new in 1.28.3
+## What's new in 1.28.4
+
+- **Backups stopped for an update go on if the update can't restart Backspace.** They stayed on hold until you started Backspace again. The same goes if you cancel while they are being stopped, and **Cancel** now works at that moment.
+- **An update waiting for your backups to finish keeps waiting.** A check for updates made it forget the update, and one failed try ended the wait although the page still said it was waiting.
+- **Cloud sign-ins belong to the service you chose.** If you signed in to one service and then chose another, Backspace still said you were connected and could save the wrong sign-in. It now asks you to sign in to the new one. A new token also no longer counts as connected before it has been checked.
+- **Settings saved while administrator access is being set up are applied once it ends.** The page could say "Applying your latest changes" without end.
+- **A restore's result reads the same everywhere.** If you pressed **Cancel** just as the restore finished, the window said it was complete and the history that it was stopped. Cancel now switches off once the files are being kept.
+- **Restore no longer shows "Loading" without end** when a destination can't be made ready or you go back a step. It says what went wrong.
+- **"Queued" no longer stays on a card** when nothing is running.
+
+### From 1.28.3
 
 - **You are told when a restored file is older than you'd expect.** When a file is brought back from an earlier revision and its newest copy there can't be read, Backspace takes the one before it. The restore then ends with **Restore needs attention** and an orange box names each such file, with the revision and date it came from. Before, only the log said so. A revision whose folder can't be read is no longer passed over in silence either.
 - **What couldn't be brought back is named, with the reason:** in no earlier revision, no copy that can be read, already in the target folder, or refused by the disk. The restore's card and **Activity & logs** say it too.

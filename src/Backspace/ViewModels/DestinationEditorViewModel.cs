@@ -108,19 +108,45 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     [ObservableProperty] private string _oAuthTokenInput = "";
     [ObservableProperty] private string _authStatus = "";
     [ObservableProperty] private bool _hasOAuthTokenStored;
-    [ObservableProperty] private bool _authBusy;
-    [ObservableProperty] private bool _authOk;
+    /// <summary>Where the sign-in is (U461); everything below reads it. Only
+    /// <see cref="MoveSignIn"/> changes it.</summary>
+    public SignInStep SignIn
+    {
+        get => _signIn;
+        private set
+        {
+            if (!SetProperty(ref _signIn, value)) return;
+            OnPropertyChanged(nameof(AuthBusy));
+            OnPropertyChanged(nameof(AuthOk));
+            OnPropertyChanged(nameof(IsAuthError));
+            OnPropertyChanged(nameof(IsAuthVerifying));
+            OnPropertyChanged(nameof(IsAuthSuccess));
+            OnPropertyChanged(nameof(HasAuthStatus));
+            OnSignInChanged(value);
+        }
+    }
+    private SignInStep _signIn;
+    public bool AuthBusy => SignIn is SignInStep.SigningIn or SignInStep.Checking;
+    /// <summary>The token here was checked, for the service chosen.</summary>
+    public bool AuthOk => SignIn == SignInStep.Connected;
+
+    private void MoveSignIn(SignInStep to, string status)
+    {
+        AuthStatus = status;
+        if (SignIn == to) return;
+        if (!SignInSteps.Allowed(SignIn, to)) { AppLogger.For<DestinationEditorViewModel>().Warning("The sign-in is {Step}: {Next} is not possible", SignIn, to); return; }
+        SignIn = to;
+    }
 
     /// <summary>
     /// True when an auth verification has finished (not in flight) and
-    /// failed (AuthOk == false) and there's a status message to surface.
+    /// failed and there's a status message to surface.
     /// Drives the red-highlight + error-tone styling on the OAuth token
     /// field and its status caption — earlier the failure rendered as
     /// passive grey, which made "Couldn't verify…" look like an info
     /// hint rather than an error the user needs to fix.
     /// </summary>
-    public bool IsAuthError =>
-        !AuthOk && !AuthBusy && !string.IsNullOrEmpty(AuthStatus);
+    public bool IsAuthError => SignIn == SignInStep.Failed && !string.IsNullOrEmpty(AuthStatus);
 
     /// <summary>
     /// True while a token verification is currently in flight. Drives a
@@ -145,7 +171,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// saved destinations it tells the user the token is on file so
     /// they don't need to re-paste just to edit other fields.</summary>
     public string TokenInputWatermark =>
-        Working.LastTokenValidatedUtc is not null
+        _signedInKind is not null && _signedInKind == Kind
             ? Tr.Get("Code_DestinationEditor_TokenOnFilePasteA")
             : Tr.Get("Code_DestinationEditor_PasteTheTokenFromThe");
 
@@ -202,26 +228,17 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         OnPropertyChanged(nameof(S3HttpWarning));
     }
 
-    partial void OnAuthOkChanged(bool value)
+    private void OnSignInChanged(SignInStep value)
     {
-        OnPropertyChanged(nameof(IsAuthError));
-        OnPropertyChanged(nameof(IsAuthSuccess));
-        OnPropertyChanged(nameof(HasAuthStatus));
         // When the user fixes a previously-invalid token (auth flips
         // back to true), clear the validation summary banner so they
         // can see the form is good to save without having to click
         // Save first to dismiss the stale error.
-        if (value && !string.IsNullOrEmpty(SummaryError))
+        if (value == SignInStep.Connected && !string.IsNullOrEmpty(SummaryError))
         {
             SummaryError = null;
             OnPropertyChanged(nameof(HasAnyError));
         }
-    }
-    partial void OnAuthBusyChanged(bool value)
-    {
-        OnPropertyChanged(nameof(IsAuthError));
-        OnPropertyChanged(nameof(IsAuthVerifying));
-        OnPropertyChanged(nameof(HasAuthStatus));
     }
     partial void OnAuthStatusChanged(string value)
     {
@@ -271,6 +288,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     private readonly string? _originalCloudAccountEmail;
     private readonly bool _originalEncrypted;
     private readonly string? _originalPath;
+    /// <summary>The service the saved sign-in is for: null for a new destination.</summary>
+    private readonly DestinationKind? _signedInKind;
     private static string LegacyCloudConnectionMessage =>
         Tr.Get("Code_DestinationEditor_ThisDestinationUsesAnOlder");
     private bool HasLegacyCloudConnection => Kind is { } kind
@@ -543,22 +562,36 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         // initial state as healthy — the user hasn't typed anything new
         // yet, so flagging IsAuthError red on open looks like an
         // accusation. Only flip to error if the user actually pastes a
-        // new token AND validation fails. AuthOk is the "we currently
-        // have credentials we trust" flag the IsAuthError computation
-        // negates against.
-        _authOk = working.LastTokenValidatedUtc is not null;
+        // new token AND validation fails.
+        _signedInKind = working.LastTokenValidatedUtc is not null ? working.Kind : null;
+        SignIn = working.LastTokenValidatedUtc is not null ? SignInStep.Connected : SignInStep.None;
         _authStatus = working.LastTokenValidatedUtc is DateTime d
             ? Tr.Format("Code_DestinationEditor_SavedLastValidated", d.ToLocalTime())
             : "";
         if (HasLegacyCloudConnection)
         {
-            _authOk = false;
+            SignIn = SignInStep.Failed;
             _authStatus = LegacyCloudConnectionMessage;
         }
     }
 
-    partial void OnKindChanged(DestinationKind? value)
+    partial void OnKindChanged(DestinationKind? oldValue, DestinationKind? newValue)
     {
+        // A sign-in is for one service (U461): it stayed Connected after
+        // another was chosen, and Save gave it the other's sign-in.
+        if (oldValue != newValue && (SignIn != SignInStep.None || newValue is not null && newValue == _signedInKind))
+        {
+            try { _oauthCts?.Cancel(); } catch { }
+            if (OAuthTokenInput.Length > 0) OAuthTokenInput = "";
+            if (HasLegacyCloudConnection) MoveSignIn(SignInStep.Failed, LegacyCloudConnectionMessage);
+            else if (newValue is not null && newValue == _signedInKind)
+            {
+                AuthStatus = Tr.Format("Code_DestinationEditor_SavedLastValidated", Working.LastTokenValidatedUtc!.Value.ToLocalTime());
+                SignIn = SignInStep.Connected; // As when the editor opened: checked then.
+            }
+            else MoveSignIn(SignInStep.None, "");
+        }
+        var value = newValue;
         // Persist onto Working so NeedsOAuth / BuildStorageUrl etc. pick
         // it up. When the user clears the selection we leave Working.Kind
         // alone (it can't take null) — the Save path refuses if Kind is
@@ -581,6 +614,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         OnPropertyChanged(nameof(ShowEncryptionRecommendedBadge));
         OnPropertyChanged(nameof(OAuthScopeExplanation));
         OnPropertyChanged(nameof(OAuthConnectButtonText));
+        OnPropertyChanged(nameof(TokenInputWatermark));
         OnPropertyChanged(nameof(ShowLocateMovedRepository));
         RefreshSuggestedName();
         // Switching to ExternalDrive on a destination that already
@@ -1036,15 +1070,13 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     {
         if (Kind is null)
         {
-            AuthStatus = Tr.Get("Code_DestinationEditor_PickADestinationTypeFirst");
-            AuthOk = false;
+            MoveSignIn(SignInStep.Failed, Tr.Get("Code_DestinationEditor_PickADestinationTypeFirst"));
             return;
         }
 
         if (HasLegacyCloudConnection)
         {
-            AuthStatus = LegacyCloudConnectionMessage;
-            AuthOk = false;
+            MoveSignIn(SignInStep.Failed, LegacyCloudConnectionMessage);
             return;
         }
 
@@ -1052,8 +1084,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         // password before the browser opens, not after (U153).
         if (!await VaultGate.EnsureWritableAsync(Tr.Get("Code_DestinationEditor_BackspaceSavesThisCloudSign")))
         {
-            AuthStatus = Tr.Get("Code_DestinationEditor_SignInWasntStartedYour");
-            AuthOk = false;
+            MoveSignIn(SignInStep.Failed, Tr.Get("Code_DestinationEditor_SignInWasntStartedYour"));
             return;
         }
 
@@ -1065,16 +1096,14 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         }
         catch (Exception)
         {
-            AuthStatus = Tr.Get("Code_DestinationEditor_TheSavedCloudAppCredentials");
-            AuthOk = false;
+            MoveSignIn(SignInStep.Failed, Tr.Get("Code_DestinationEditor_TheSavedCloudAppCredentials"));
             return;
         }
         if (provider is null)
         {
-            AuthStatus = Kind == DestinationKind.DropboxFullAccess
+            MoveSignIn(SignInStep.Failed, Kind == DestinationKind.DropboxFullAccess
                 ? Tr.Get("Code_DestinationEditor_FullDropboxAccessIsntWired")
-                : Tr.Get("Code_DestinationEditor_OAuthSignInIsntWired");
-            AuthOk = false;
+                : Tr.Get("Code_DestinationEditor_OAuthSignInIsntWired"));
             return;
         }
 
@@ -1090,10 +1119,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             try { prev.Dispose(); } catch { }
         }
 
-        AuthBusy = true;
-        AuthOk = false;
-        AuthStatus = Tr.Get("Code_DestinationEditor_OpeningYourBrowserForSign");
-        bool flowSucceeded = false;
+        MoveSignIn(SignInStep.SigningIn, Tr.Get("Code_DestinationEditor_OpeningYourBrowserForSign"));
         using var oauthCts = new CancellationTokenSource();
         _oauthCts = oauthCts;
         try
@@ -1103,37 +1129,35 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             oauthCts.Token.ThrowIfCancellationRequested();
             if (!result.Succeeded)
             {
-                AuthStatus = result.Message;
+                EndSigningIn(result.Message);
                 return;
             }
 
-            flowSucceeded = true;
             // OAuthTokenInput is two-way bound; setting it fires
             // OnOAuthTokenInputChanged which runs the auth probe
-            // automatically. AuthBusy stays true until that
-            // probe finishes, so the UI shows "Checking..." right
-            // through to "Connected".
+            // automatically, through to "Connected".
             if (OAuthTokenInput == result.TokenJson)
+            {
+                MoveSignIn(SignInStep.Checking, Tr.Get("Code_DestinationEditor_CheckingTheConnectedAccount"));
                 await RunValidationAsync(result.TokenJson!, oauthCts.Token);
+            }
             else
                 OAuthTokenInput = result.TokenJson!;
         }
-        catch (OperationCanceledException) when (oauthCts.IsCancellationRequested) { AuthStatus = Tr.Get("Code_DestinationEditor_SignInCancelled"); }
+        catch (OperationCanceledException) when (oauthCts.IsCancellationRequested) { EndSigningIn(Tr.Get("Code_DestinationEditor_SignInCancelled")); }
         catch (Exception ex)
         {
             AppLogger.For<DestinationEditorViewModel>().Error(ex, "OAuth flow threw for {Kind}", Kind);
-            AuthStatus = Tr.Format("Code_DestinationEditor_SignInFailed", Tr.Shown(ex.Message));
+            EndSigningIn(Tr.Format("Code_DestinationEditor_SignInFailed", Tr.Shown(ex.Message)));
         }
         finally
         {
-            // The probe (kicked by the OAuthTokenInput setter on
-            // success) owns AuthBusy from here. Any non-success
-            // exit must clear it ourselves — otherwise a failed
-            // sign-in when the input already had a stale value
-            // leaves the spinner stuck.
-            if (!flowSucceeded || oauthCts.IsCancellationRequested) AuthBusy = false;
             if (ReferenceEquals(_oauthCts, oauthCts)) _oauthCts = null;
         }
+
+        // The browser's part ended without a token. Not when something took
+        // over meanwhile: a token pasted, another service chosen.
+        void EndSigningIn(string why) { if (SignIn == SignInStep.SigningIn && ReferenceEquals(_oauthCts, oauthCts)) MoveSignIn(SignInStep.Failed, why); }
     }
 
     /// <summary>
@@ -1166,11 +1190,14 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             Working.CloudAppFolderOnly = _originalCloudAppFolderOnly;
             Working.CloudAccountId = _originalCloudAccountId;
             Working.CloudAccountEmail = _originalCloudAccountEmail;
-            AuthStatus = HasLegacyCloudConnection ? LegacyCloudConnectionMessage : "";
-            AuthOk = false;
-            AuthBusy = false;
+            if (HasLegacyCloudConnection) MoveSignIn(SignInStep.Failed, LegacyCloudConnectionMessage);
+            else MoveSignIn(SignInStep.None, "");
             return;
         }
+
+        // From this moment, not once its check starts: Save took a new token
+        // for the one checked before it (U461).
+        MoveSignIn(SignInStep.Checking, Tr.Get("Code_DestinationEditor_CheckingTheConnectedAccount"));
 
         var cts = new CancellationTokenSource();
         _validationCts = cts;
@@ -1183,10 +1210,6 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         {
             // Small debounce so paste-in-chunks doesn't fire N probes.
             await Task.Delay(400, ct);
-
-            AuthBusy = true;
-            AuthOk = false;
-            AuthStatus = Tr.Get("Code_DestinationEditor_CheckingTheConnectedAccount");
 
             if (Kind is { } cloudKind && Services.OAuth.CloudFolderAccess.AppliesTo(cloudKind))
             {
@@ -1235,8 +1258,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
 
             if (ct.IsCancellationRequested) return;
 
-            AuthStatus = otherAccount is null ? result.Message : result.Message + " " + otherAccount;
-            AuthOk = result.Healthy;
+            MoveSignIn(result.Healthy ? SignInStep.Connected : SignInStep.Failed, otherAccount is null ? result.Message : result.Message + " " + otherAccount);
             if (result.Healthy && Kind is { } verifiedKind && Services.OAuth.CloudFolderAccess.AppliesTo(verifiedKind))
                 Working.CloudAppFolderOnly = true;
             HasOAuthTokenStored = result.Healthy;
@@ -1247,12 +1269,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         }
         catch (Exception ex)
         {
-            AuthStatus = Tr.Format("Code_DestinationEditor_CouldntVerify", Tr.Shown(ex.Message));
-            AuthOk = false;
-        }
-        finally
-        {
-            if (!ct.IsCancellationRequested) AuthBusy = false;
+            if (!ct.IsCancellationRequested) MoveSignIn(SignInStep.Failed, Tr.Format("Code_DestinationEditor_CouldntVerify", Tr.Shown(ex.Message)));
         }
     }
 
@@ -1276,8 +1293,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         // Manual "Validate again" button. Runs the same probe synchronously.
         if (string.IsNullOrWhiteSpace(OAuthTokenInput))
         {
-            AuthStatus = Tr.Get("Code_DestinationEditor_PasteATokenFromThe");
-            AuthOk = false;
+            MoveSignIn(SignInStep.Failed, Tr.Get("Code_DestinationEditor_PasteATokenFromThe"));
             return;
         }
         // Same cancel-and-dispose pattern as OnOAuthTokenInputChanged so
@@ -1291,6 +1307,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         }
         var cts = new CancellationTokenSource();
         _validationCts = cts;
+        MoveSignIn(SignInStep.Checking, Tr.Get("Code_DestinationEditor_CheckingTheConnectedAccount"));
         await RunValidationAsync(OAuthTokenInput.Trim(), cts.Token);
     }
 
@@ -1557,10 +1574,10 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             // already-authenticated destination is fine even with an
             // empty input (the previously-validated token is kept) —
             // detected via LastTokenValidatedUtc on the working copy.
-            var hasPersistedToken = Working.LastTokenValidatedUtc is not null;
+            var hasPersistedToken = _signedInKind is not null && _signedInKind == Kind;
             if (string.IsNullOrWhiteSpace(OAuthTokenInput) && !hasPersistedToken)
             {
-                AuthStatus = Tr.Get("Code_DestinationEditor_ClickConnectAndFinishSigning");
+                if (!AuthBusy) MoveSignIn(SignInStep.Failed, Tr.Get("Code_DestinationEditor_ClickConnectAndFinishSigning"));
                 errors.Add(Tr.Get("Code_DestinationEditor_CloudDestinationsNeedAVerified"));
             }
             else if (!string.IsNullOrWhiteSpace(OAuthTokenInput) && !AuthOk)
@@ -1577,7 +1594,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 }
                 else
                 {
-                    AuthStatus = Tr.Get("Code_DestinationEditor_TokenCouldntBeVerifiedFix");
+                    MoveSignIn(SignInStep.Failed, Tr.Get("Code_DestinationEditor_TokenCouldntBeVerifiedFix"));
                     errors.Add(Tr.Get("Code_DestinationEditor_OAuthTokenIsNotVerified"));
                 }
             }

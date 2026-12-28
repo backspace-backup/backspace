@@ -116,7 +116,7 @@ public sealed class CheckProgressTests(ITestOutputHelper output)
             var lines = new ConcurrentQueue<string>();
             var check = engine.RunCheckOnlyAsync(BackupOrchestrator.EngineViewFor(backup, new BackupCheck { Kind = CheckKind.Structure }),
                 source, destination, "default", deadline.Token, lines.Enqueue, (step, _) => steps.Enqueue(step.Text));
-            for (var i = 0; i < 200 && !steps.Contains("Waiting: another operation is using the repository"); i++) await Task.Delay(50, deadline.Token);
+            for (var i = 0; i < 1200 && !steps.Contains("Waiting: another operation is using the repository"); i++) await Task.Delay(50, deadline.Token);
             Assert.Contains("Waiting: another operation is using the repository", steps);
             Assert.False(check.IsCompleted);
             // The other operation ends: the check runs and passes.

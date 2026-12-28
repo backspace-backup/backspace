@@ -381,6 +381,8 @@ public sealed class S94_RecommendationUpdates : ScenarioBase
         Click(ctx, reviewing, "Save");
         for (var n = 0; n < 100 && main.OwnedWindows.OfType<BackupEditorWindow>().Any(); n++) await ctx.Driver.PumpAsync(20);
         await ctx.Driver.PumpAsync(300);
+        // Saved off the window's thread: a busy computer takes longer.
+        for (var n = 0; n < 500 && !ServiceLocator.Config.Current.Backups.Single(b => b.Id == advancedBackup.Id).IgnoredRecommendationChanges.Contains("*.crdownload"); n++) await ctx.Driver.PumpAsync(20);
         var stored = ServiceLocator.Config.Current.Backups.Single(b => b.Id == advancedBackup.Id);
         Assert.Contains("*.crdownload", stored.IgnoredRecommendationChanges);
         Assert.DoesNotContain("*.crdownload", stored.FiltersText.Split('\n'));

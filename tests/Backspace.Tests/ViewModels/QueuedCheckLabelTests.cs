@@ -16,7 +16,7 @@ public sealed class QueuedCheckLabelTests
     {
         using var card = new BackupCardViewModel(new Backup { Name = "local_d" }, true, false);
         card.RunningOperation = "check";
-        card.IsRunning = true;
+        card.SetRun(CardRun.Running);
         card.RunningActivity = "Data check (1 GiB sample)";
         card.SetQueuedReason("waiting for local_c (same destination) before cleanup and checks");
         Assert.Equal("Data check · queued", card.CheckRunLabel);
