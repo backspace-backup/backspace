@@ -187,7 +187,7 @@ checks, alerts and every other detail.
 
 ## Status
 
-Each release's code runs the full test suite (about 2,300 tests) and a real
+Each release's code runs the full test suite (about 3,000 tests) and a real
 20,000-file backup and restore with every file compared. While releases are
 fast-tracked, these may finish just after a release is published; any failure
 is fixed in the next one. Live backups and restores on Dropbox, OneDrive and
