@@ -35,6 +35,23 @@ public sealed class UiStallSnapshotTests
         Assert.True(UiStallWatchdog.SleptThrough(49_114_000));
     }
 
+    /// <summary>U462: about 120 lines in a week said the window had not
+    /// responded; most of those times it had answered at once and the
+    /// detector itself woke late.</summary>
+    [Fact]
+    public void Only_a_question_left_unanswered_counts_as_silence()
+    {
+        var silence = new UiStallWatchdog.Silence();
+        // Hidden: asked, answered at once, looked at again 9 s later.
+        Assert.Equal(0, silence.After(asked: 100_000, lastBeat: 100_002, now: 109_000));
+        // A real freeze is counted from the first question it left unanswered.
+        Assert.Equal(1_000, silence.After(109_000, 100_002, 110_000));
+        Assert.Equal(9_000, silence.After(117_000, 100_002, 118_000));
+        // It answers, late: over, and the next one starts afresh.
+        Assert.Equal(0, silence.After(118_000, 118_400, 119_000));
+        Assert.Equal(1_000, silence.After(119_000, 118_400, 120_000));
+    }
+
     [Fact]
     public void No_snapshot_library_ships_any_more()
     {

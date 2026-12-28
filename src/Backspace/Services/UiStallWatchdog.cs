@@ -78,11 +78,12 @@ internal static class UiStallWatchdog
     {
         var reported = false;
         var answered = Activity.Now(); // as the window last answered
+        var silence = new Silence();
         while (true)
         {
             // Asks the window's thread to note the time; a blocked thread can't.
-            Dispatcher.UIThread.Post(() => Interlocked.Exchange(ref _lastBeat, Environment.TickCount64), DispatcherPriority.Send);
             var slept = Environment.TickCount64;
+            Dispatcher.UIThread.Post(() => Interlocked.Exchange(ref _lastBeat, Environment.TickCount64), DispatcherPriority.Send);
             // Nobody waits for a window that isn't shown: looked at less often,
             // so the process sleeps.
             var pause = BackgroundServiceActivity.WindowShown || reported ? 1000 : 5000;
@@ -92,10 +93,11 @@ internal static class UiStallWatchdog
             if (SleptThrough(Environment.TickCount64 - slept - pause))
             {
                 Interlocked.Exchange(ref _lastBeat, Environment.TickCount64);
+                silence = new();
                 reported = false;
                 continue;
             }
-            var silent = TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref _lastBeat));
+            var silent = TimeSpan.FromMilliseconds(silence.After(slept, Interlocked.Read(ref _lastBeat), Environment.TickCount64));
             if (silent < StallAfter)
             {
                 var now = Activity.Now();
@@ -108,8 +110,24 @@ internal static class UiStallWatchdog
             Interlocked.Exchange(ref _stalledFor, (long)silent.TotalMilliseconds);
             if (reported) continue;
             reported = true;
-            AppLogger.For(nameof(UiStallWatchdog)).Warning("The window has not responded for {Seconds:F0} s (it was {Doing}). Backspace used {Activity}",
-                silent.TotalSeconds, Volatile.Read(ref _doing) ?? "not in a step that says what it does", Activity.Now().Since(answered));
+            AppLogger.For(nameof(UiStallWatchdog)).Warning("The window{Hidden} has not responded for {Seconds:F0} s (it was {Doing}). Backspace used {Activity}",
+                BackgroundServiceActivity.WindowShown ? "" : ", which is not shown,", silent.TotalSeconds, Volatile.Read(ref _doing) ?? "not in a step that says what it does", Activity.Now().Since(answered));
+        }
+    }
+
+    /// <summary>How long the window has left a question unanswered. Only that
+    /// counts (U462): this thread waking late, or looking every 5 s while the
+    /// window is hidden, was taken for silence of a window that had answered.</summary>
+    internal struct Silence
+    {
+        private long? _since;
+
+        /// <param name="asked">When it was last asked.</param>
+        /// <param name="lastBeat">When it last answered.</param>
+        internal long After(long asked, long lastBeat, long now)
+        {
+            if (lastBeat >= asked) { _since = null; return 0; }
+            return now - (_since ??= asked);
         }
     }
 

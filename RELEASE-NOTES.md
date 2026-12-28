@@ -1,4 +1,8 @@
-## What's new in 1.28.4
+## What's new in 1.28.5
+
+- **The log no longer says the window stopped responding when it had not.** While the window was hidden, Backspace could take its own late look for a freeze and note it in its log. Only a window that leaves a question unanswered counts now, and the log says whether the window was open.
+
+### From 1.28.4
 
 - **Backups stopped for an update go on if the update can't restart Backspace.** They stayed on hold until you started Backspace again. The same goes if you cancel while they are being stopped, and **Cancel** now works at that moment.
 - **An update waiting for your backups to finish keeps waiting.** A check for updates made it forget the update, and one failed try ended the wait although the page still said it was waiting.
