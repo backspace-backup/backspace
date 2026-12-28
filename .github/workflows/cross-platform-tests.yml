@@ -27,7 +27,9 @@ permissions:
 
 concurrency:
   group: cross-platform-${{ github.ref }}
-  cancel-in-progress: true
+  # The weekly run waits for one under way: it stopped the Mac tests of a
+  # release that had waited hours for a machine (28 December 2026).
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
   test:
