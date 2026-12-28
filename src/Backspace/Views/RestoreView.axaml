@@ -1122,6 +1122,16 @@
               <StackPanel Spacing="10">
                 <TextBlock Classes="body" TextWrapping="Wrap" IsVisible="{Binding IsStepProgress}"
                            Text="{Binding RestoreProgressExplanation}"/>
+                <!-- U460: an older version than expected, or one that did not come back, by name. -->
+                <Border x:Name="RestoreSummaryWarning" CornerRadius="8" Padding="12,8" Background="{DynamicResource BS.Brush.WarnTint}">
+                  <Border.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="IsStepSummary"/>
+                      <Binding Path="HasSummaryWarning"/>
+                    </MultiBinding>
+                  </Border.IsVisible>
+                  <SelectableTextBlock Text="{Binding SummaryWarning}" TextWrapping="Wrap" Foreground="{DynamicResource BS.Brush.WarnTintFg}"/>
+                </Border>
                 <TextBlock x:Name="RestoreSummaryDetails" Classes="body" TextWrapping="Wrap"
                            IsVisible="{Binding IsStepSummary}" Text="{Binding SummaryDetails}"/>
               </StackPanel>

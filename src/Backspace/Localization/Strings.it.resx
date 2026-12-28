@@ -10386,4 +10386,55 @@
   <data name="Code_BackupList_When" xml:space="preserve">
     <value>Quando</value>
   </data>
+  <data name="Code_Restore_OlderCopies" xml:space="preserve">
+    <value>È stata ripristinata una versione più vecchia, perché non è stato possibile leggere una copia più recente:</value>
+  </data>
+  <data name="Code_Restore_OlderCopy" xml:space="preserve">
+    <value>• {0}: dalla revisione #{1} ({2:d MMM yyyy, HH:mm}), non dalla #{3}</value>
+  </data>
+  <data name="Code_Restore_NotBroughtBack" xml:space="preserve">
+    <value>Non recuperati da revisioni precedenti:</value>
+  </data>
+  <data name="Code_Restore_NotBroughtBackItem" xml:space="preserve">
+    <value>• {0}: {1}</value>
+  </data>
+  <data name="Code_Restore_NotBackNotFound" xml:space="preserve">
+    <value>non è in nessuna</value>
+  </data>
+  <data name="Code_Restore_NotBackUnreadable" xml:space="preserve">
+    <value>nessuna copia può essere letta</value>
+  </data>
+  <data name="Code_Restore_NotBackAlreadyThere" xml:space="preserve">
+    <value>già nella cartella di destinazione, lasciato com’è</value>
+  </data>
+  <data name="Code_Restore_NotBackRefused" xml:space="preserve">
+    <value>non è stato possibile metterlo nella cartella di destinazione. {0}</value>
+  </data>
+  <data name="Code_Restore_NotBackStopped" xml:space="preserve">
+    <value>la ricerca si è interrotta. {0}</value>
+  </data>
+  <data name="Shown_RestoreEngine_OlderCopies" xml:space="preserve">
+    <value>È stata ripristinata una versione più vecchia, perché non è stato possibile leggere una copia più recente: {0}.</value>
+  </data>
+  <data name="Shown_RestoreEngine_NotBroughtBack" xml:space="preserve">
+    <value>Non recuperati da revisioni precedenti: {0}.</value>
+  </data>
+  <data name="Shown_NamesAndMore" xml:space="preserve">
+    <value>{0} e altri {1:N0}</value>
+  </data>
+  <data name="Shown_NOlderThanExpected" xml:space="preserve">
+    <value>{0} più vecchio/i del previsto</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
+    <value>{0:N0} file ripristinati. {1:N0} non ripristinati: {2}. Ciò che era già presente è rimasto com’è.</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestoredOne" xml:space="preserve">
+    <value>1 file ripristinato. {0:N0} non ripristinati: {1}. Ciò che era già presente è rimasto com’è.</value>
+  </data>
+  <data name="Shown_ResticEngine_FolderDetails" xml:space="preserve">
+    <value>Tutti i file sono stati ripristinati. Non è stato possibile impostare la data o le autorizzazioni di alcune cartelle che li contengono: {0}.</value>
+  </data>
+  <data name="Shown_ResticEngine_FolderDetailsOne" xml:space="preserve">
+    <value>Tutti i file sono stati ripristinati. Non è stato possibile impostare la data o le autorizzazioni di una cartella che li contiene: {0}.</value>
+  </data>
 </root>

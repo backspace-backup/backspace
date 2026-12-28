@@ -10386,4 +10386,55 @@
   <data name="Code_BackupList_When" xml:space="preserve">
     <value>Wann</value>
   </data>
+  <data name="Code_Restore_OlderCopies" xml:space="preserve">
+    <value>Eine ältere Version wurde wiederhergestellt, weil eine neuere Kopie nicht gelesen werden konnte:</value>
+  </data>
+  <data name="Code_Restore_OlderCopy" xml:space="preserve">
+    <value>• {0}: aus Revision #{1} ({2:d MMM yyyy, HH:mm}), nicht aus #{3}</value>
+  </data>
+  <data name="Code_Restore_NotBroughtBack" xml:space="preserve">
+    <value>Nicht aus früheren Revisionen zurückgeholt:</value>
+  </data>
+  <data name="Code_Restore_NotBroughtBackItem" xml:space="preserve">
+    <value>• {0}: {1}</value>
+  </data>
+  <data name="Code_Restore_NotBackNotFound" xml:space="preserve">
+    <value>in keiner davon vorhanden</value>
+  </data>
+  <data name="Code_Restore_NotBackUnreadable" xml:space="preserve">
+    <value>keine Kopie davon ist lesbar</value>
+  </data>
+  <data name="Code_Restore_NotBackAlreadyThere" xml:space="preserve">
+    <value>bereits im Zielordner, unverändert gelassen</value>
+  </data>
+  <data name="Code_Restore_NotBackRefused" xml:space="preserve">
+    <value>konnte nicht im Zielordner abgelegt werden. {0}</value>
+  </data>
+  <data name="Code_Restore_NotBackStopped" xml:space="preserve">
+    <value>die Suche wurde abgebrochen. {0}</value>
+  </data>
+  <data name="Shown_RestoreEngine_OlderCopies" xml:space="preserve">
+    <value>Eine ältere Version wurde wiederhergestellt, weil eine neuere Kopie nicht gelesen werden konnte: {0}.</value>
+  </data>
+  <data name="Shown_RestoreEngine_NotBroughtBack" xml:space="preserve">
+    <value>Nicht aus früheren Revisionen zurückgeholt: {0}.</value>
+  </data>
+  <data name="Shown_NamesAndMore" xml:space="preserve">
+    <value>{0} und {1:N0} weitere</value>
+  </data>
+  <data name="Shown_NOlderThanExpected" xml:space="preserve">
+    <value>{0} älter als erwartet</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
+    <value>{0:N0} Dateien wiederhergestellt. {1:N0} konnten nicht wiederhergestellt werden: {2}. Bereits Vorhandenes blieb unverändert.</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestoredOne" xml:space="preserve">
+    <value>1 Datei wiederhergestellt. {0:N0} konnten nicht wiederhergestellt werden: {1}. Bereits Vorhandenes blieb unverändert.</value>
+  </data>
+  <data name="Shown_ResticEngine_FolderDetails" xml:space="preserve">
+    <value>Alle Dateien wurden wiederhergestellt. Datum oder Berechtigungen einiger übergeordneter Ordner konnten nicht gesetzt werden: {0}.</value>
+  </data>
+  <data name="Shown_ResticEngine_FolderDetailsOne" xml:space="preserve">
+    <value>Alle Dateien wurden wiederhergestellt. Datum oder Berechtigungen eines übergeordneten Ordners konnten nicht gesetzt werden: {0}.</value>
+  </data>
 </root>

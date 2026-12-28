@@ -10386,4 +10386,55 @@
   <data name="Code_BackupList_When" xml:space="preserve">
     <value>Quando</value>
   </data>
+  <data name="Code_Restore_OlderCopies" xml:space="preserve">
+    <value>Uma versão mais antiga foi restaurada, porque uma cópia mais recente não pôde ser lida:</value>
+  </data>
+  <data name="Code_Restore_OlderCopy" xml:space="preserve">
+    <value>• {0}: da revisão #{1} ({2:d MMM yyyy, HH:mm}), não da #{3}</value>
+  </data>
+  <data name="Code_Restore_NotBroughtBack" xml:space="preserve">
+    <value>Não recuperados de revisões anteriores:</value>
+  </data>
+  <data name="Code_Restore_NotBroughtBackItem" xml:space="preserve">
+    <value>• {0}: {1}</value>
+  </data>
+  <data name="Code_Restore_NotBackNotFound" xml:space="preserve">
+    <value>não está em nenhuma</value>
+  </data>
+  <data name="Code_Restore_NotBackUnreadable" xml:space="preserve">
+    <value>nenhuma cópia pode ser lida</value>
+  </data>
+  <data name="Code_Restore_NotBackAlreadyThere" xml:space="preserve">
+    <value>já está na pasta de destino, mantido como está</value>
+  </data>
+  <data name="Code_Restore_NotBackRefused" xml:space="preserve">
+    <value>não pôde ser colocado na pasta de destino. {0}</value>
+  </data>
+  <data name="Code_Restore_NotBackStopped" xml:space="preserve">
+    <value>a busca parou. {0}</value>
+  </data>
+  <data name="Shown_RestoreEngine_OlderCopies" xml:space="preserve">
+    <value>Uma versão mais antiga foi restaurada, porque uma cópia mais recente não pôde ser lida: {0}.</value>
+  </data>
+  <data name="Shown_RestoreEngine_NotBroughtBack" xml:space="preserve">
+    <value>Não recuperados de revisões anteriores: {0}.</value>
+  </data>
+  <data name="Shown_NamesAndMore" xml:space="preserve">
+    <value>{0} e mais {1:N0}</value>
+  </data>
+  <data name="Shown_NOlderThanExpected" xml:space="preserve">
+    <value>{0} mais antigo(s) que o esperado</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
+    <value>{0:N0} arquivos restaurados. {1:N0} não puderam ser restaurados: {2}. O que já estava lá foi mantido como está.</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestoredOne" xml:space="preserve">
+    <value>1 arquivo restaurado. {0:N0} não puderam ser restaurados: {1}. O que já estava lá foi mantido como está.</value>
+  </data>
+  <data name="Shown_ResticEngine_FolderDetails" xml:space="preserve">
+    <value>Todos os arquivos foram restaurados. Não foi possível definir a data ou as permissões de algumas pastas acima deles: {0}.</value>
+  </data>
+  <data name="Shown_ResticEngine_FolderDetailsOne" xml:space="preserve">
+    <value>Todos os arquivos foram restaurados. Não foi possível definir a data ou as permissões de uma pasta acima deles: {0}.</value>
+  </data>
 </root>

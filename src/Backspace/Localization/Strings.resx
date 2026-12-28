@@ -10386,4 +10386,55 @@
   <data name="Code_BackupList_When" xml:space="preserve">
     <value>When</value>
   </data>
+  <data name="Code_Restore_OlderCopies" xml:space="preserve">
+    <value>An older version was restored, because a newer copy could not be read:</value>
+  </data>
+  <data name="Code_Restore_OlderCopy" xml:space="preserve">
+    <value>• {0}: from revision #{1} ({2:d MMM yyyy, HH:mm}), not #{3}</value>
+  </data>
+  <data name="Code_Restore_NotBroughtBack" xml:space="preserve">
+    <value>Not brought back from earlier revisions:</value>
+  </data>
+  <data name="Code_Restore_NotBroughtBackItem" xml:space="preserve">
+    <value>• {0}: {1}</value>
+  </data>
+  <data name="Code_Restore_NotBackNotFound" xml:space="preserve">
+    <value>not in any of them</value>
+  </data>
+  <data name="Code_Restore_NotBackUnreadable" xml:space="preserve">
+    <value>no copy of it can be read</value>
+  </data>
+  <data name="Code_Restore_NotBackAlreadyThere" xml:space="preserve">
+    <value>already in the target folder, left as it is</value>
+  </data>
+  <data name="Code_Restore_NotBackRefused" xml:space="preserve">
+    <value>could not be put in the target folder. {0}</value>
+  </data>
+  <data name="Code_Restore_NotBackStopped" xml:space="preserve">
+    <value>the search stopped. {0}</value>
+  </data>
+  <data name="Shown_RestoreEngine_OlderCopies" xml:space="preserve">
+    <value>An older version was restored, because a newer copy could not be read: {0}.</value>
+  </data>
+  <data name="Shown_RestoreEngine_NotBroughtBack" xml:space="preserve">
+    <value>Not brought back from earlier revisions: {0}.</value>
+  </data>
+  <data name="Shown_NamesAndMore" xml:space="preserve">
+    <value>{0} and {1:N0} more</value>
+  </data>
+  <data name="Shown_NOlderThanExpected" xml:space="preserve">
+    <value>{0} older than expected</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
+    <value>Restored {0:N0} files. {1:N0} could not be restored: {2}. Anything already there was left as it is.</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestoredOne" xml:space="preserve">
+    <value>Restored 1 file. {0:N0} could not be restored: {1}. Anything already there was left as it is.</value>
+  </data>
+  <data name="Shown_ResticEngine_FolderDetails" xml:space="preserve">
+    <value>Every file was restored. The date or permissions of some folders above them could not be set: {0}.</value>
+  </data>
+  <data name="Shown_ResticEngine_FolderDetailsOne" xml:space="preserve">
+    <value>Every file was restored. The date or permissions of a folder above them could not be set: {0}.</value>
+  </data>
 </root>

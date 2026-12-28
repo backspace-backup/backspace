@@ -175,7 +175,8 @@ public interface IBackupEngine
     /// <paramref name="dirRelativePath"/> is source-relative, with
     /// forward slashes and no leading slash; "" means the source
     /// root. Returns null when the path doesn't exist or isn't a
-    /// directory in the snapshot.</summary>
+    /// directory in the snapshot, or could not be read: only then
+    /// <paramref name="onUnreadable"/> is called first (U460).</summary>
     Task<IReadOnlyList<RevisionDirEntry>?> ListSnapshotDirectoryAsync(
         Backup backup,
         string sourcePath,
@@ -183,7 +184,7 @@ public interface IBackupEngine
         string storageName,
         int revision,
         string dirRelativePath,
-        CancellationToken ct, string? expectedSnapshotId = null);
+        CancellationToken ct, string? expectedSnapshotId = null, Action? onUnreadable = null);
 
     /// <summary>Bulk recursive snapshot tree — returns EVERY file and
     /// directory in the snapshot in one call. This is the fast-path

@@ -78,8 +78,9 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
             f => f.Path == "second.txt");
 
         // One folder at a time (the mounted drive's fallback): its children only.
+        var unreadable = 0;
         Task<IReadOnlyList<RevisionDirEntry>?> Folder(string path) =>
-            rig.Engine.ListSnapshotDirectoryAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, path, default, first);
+            rig.Engine.ListSnapshotDirectoryAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, path, default, first, () => unreadable++);
         // Sorted as Explorer-like listings were, ignoring case ("D" before "[").
         var top = await Folder("");
         Assert.Equal(new[] { ("kept.txt", false), ("nested", true), ("selectedd.txt", false), ("selected[draft].txt", false) },
@@ -89,6 +90,7 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         // Not there, or not a folder: "no such folder", never a guess.
         Assert.Null(await Folder("missing"));
         Assert.Null(await Folder("kept.txt"));
+        Assert.Equal(0, unreadable);
 
         // One file's bytes, as the mounted drive copies it out.
         using var bytes = new MemoryStream();
@@ -97,6 +99,12 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         Assert.Equal("unicode and brackets", Encoding.UTF8.GetString(bytes.ToArray()));
         // Everything after the first list read the snapshot it knew.
         Assert.Single(rig.Commands, IsList);
+
+        // A folder that can't be read is said, never taken for a missing one (U460).
+        var config = Path.Combine(rig.Repository.Uri, "config");
+        File.Move(config, config + ".away");
+        Assert.Null(await Folder("nested"));
+        Assert.Equal(1, unreadable);
     }
 
     [Fact]

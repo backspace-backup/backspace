@@ -183,7 +183,7 @@ public sealed class RestoreEngine
             if (session is not null)
             {
                 ServiceLocator.ActiveRestores.UpdateProgress(session, outcome.TotalFiles, outcome.RestoredCount, outcome.TotalBytes, outcome.BytesRestored);
-                ServiceLocator.ActiveRestores.FinishTransfer(session, outcome.TerminalStatus, outcome.ErrorMessage);
+                ServiceLocator.ActiveRestores.FinishTransfer(session, outcome.TerminalStatus, outcome.ResultMessage);
             }
         }
 
@@ -197,7 +197,9 @@ public sealed class RestoreEngine
     /// older copy never replaces anything already there. A copy that can't be
     /// read (its stored data is damaged) is said in the log and the search goes
     /// on in older revisions: for a folder, for its files that are missing
-    /// (U452, U453, GitHub issue #4). Pause holds the
+    /// (U452, U453, GitHub issue #4). What then comes from an older revision
+    /// than it should, and what does not come back, is a warning that names it
+    /// (U460). Pause holds the
     /// search between revisions and stops a copy being restored, as it does
     /// the restore itself; progress says how many revisions were looked in.
     /// A search or restore that fails is said in the log and leaves the
@@ -225,9 +227,11 @@ public sealed class RestoreEngine
         // What is still looked for, each path with the item it is for: the item
         // itself, or files of a folder an earlier revision gave only in part.
         var remaining = wanted.Select(path => (Item: path, Path: path)).ToList();
-        var given = new HashSet<string>(StringComparer.Ordinal);      // something was put in place for it
-        var refused = new HashSet<string>(StringComparer.Ordinal);    // could not be put in place
-        var unreadable = new HashSet<string>(StringComparer.Ordinal); // found, but its copy can't be read
+        var given = new HashSet<string>(StringComparer.Ordinal);   // something was put in place for it
+        var refused = new HashSet<string>(StringComparer.Ordinal); // could not be put in place
+        // Paths whose copy, or the folder it would be in, can't be read, and
+        // the newest revision where that is so.
+        var unreadable = new Dictionary<string, int>(StringComparer.Ordinal);
         try
         {
             foreach (var revision in earlier)
@@ -235,14 +239,15 @@ public sealed class RestoreEngine
                 if (remaining.Count == 0) break;
                 if (control is not null) await control.WaitWhilePausedAsync(ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
-                var found = await FindInAsync(request, revision, remaining.Select(r => r.Path).Distinct(StringComparer.Ordinal).ToList(), ct).ConfigureAwait(false);
+                var (found, unlisted) = await FindInAsync(request, revision, remaining.Select(r => r.Path).Distinct(StringComparer.Ordinal).ToList(), ct).ConfigureAwait(false);
                 outcome.RevisionsSearched++;
                 Progress?.Invoke(outcome.Snapshot());
+                foreach (var path in unlisted) unreadable.TryAdd(path, revision.Number);
+                if (unlisted.Count > 0) Log?.Invoke($"[restore] revision #{revision.Number}: the folder of {unlisted.Count} item(s) could not be read there; looking in the revisions before it");
                 if (found.Count == 0) continue;
                 var itemOf = remaining.ToLookup(r => r.Path, r => r.Item, StringComparer.Ordinal);
                 var foundPaths = found.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-                remaining.RemoveAll(r => foundPaths.Contains(r.Path));
-                var when = revision.CreatedUtc.ToLocalTime();
+                var when = revision.CreatedUtc.ToLocalTime().ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture);
                 RestoreOpResult result;
                 control?.BeginPart();
                 try
@@ -259,6 +264,7 @@ public sealed class RestoreEngine
                 }
                 control?.ContinueNextBatch();
                 if (result.Status is RestoreTerminalStatus.Cancelled) throw new OperationCanceledException(ct);
+                remaining.RemoveAll(r => foundPaths.Contains(r.Path));
                 // Not the copies in this revision but the place restored to: an
                 // older copy would not go there either.
                 if (result.Status is RestoreTerminalStatus.Error && result.NotRestored is null)
@@ -266,6 +272,7 @@ public sealed class RestoreEngine
                     foreach (var (path, _) in found)
                     {
                         refused.UnionWith(itemOf[path]);
+                        outcome.NotBroughtBack.Add(new(path, NotBackReason.Refused, result.ErrorMessage));
                         Log?.Invoke($"[restore] {path}: in revision #{revision.Number}, but it could not be restored: {result.ErrorMessage}");
                     }
                     continue;
@@ -275,17 +282,23 @@ public sealed class RestoreEngine
                 {
                     var put = result.PutBack?.Contains(path) == true;
                     if (put) given.UnionWith(itemOf[path]);
+                    var newer = unreadable.GetValueOrDefault(path);
+                    if (put && newer > 0) outcome.OlderCopies.Add(new(path, revision.Number, revision.CreatedUtc, newer));
                     if (missing.TryGetValue(path, out var parts))
                     {
                         // Its files that came back stay; the rest is looked for.
                         foreach (var item in itemOf[path]) remaining.AddRange(parts.Select(part => (item, part)));
-                        unreadable.UnionWith(parts);
+                        foreach (var part in parts) unreadable.TryAdd(part, revision.Number);
                         Log?.Invoke($"[restore] {path}: in revision #{revision.Number}, but "
                             + (put ? $"{parts.Count} file(s) or folder(s) of it" : "its copy") + " could not be read there; looking in the revisions before it");
                     }
-                    else Log?.Invoke(put
-                        ? $"[restore] {path}: brought back from revision #{revision.Number} ({when.ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture)})"
-                        : $"[restore] {path}: in revision #{revision.Number}, but already there: left as it is");
+                    else if (put) Log?.Invoke($"[restore] {path}: brought back from revision #{revision.Number} ({when})"
+                        + (newer > 0 ? $", an older version than expected: it could not be read in revision #{newer}" : ""));
+                    else
+                    {
+                        outcome.NotBroughtBack.Add(new(path, NotBackReason.AlreadyThere));
+                        Log?.Invoke($"[restore] {path}: in revision #{revision.Number}, but already there: left as it is");
+                    }
                 }
                 if (result.Status is RestoreTerminalStatus.Warning && missing.Count == 0 && result.PutBack?.Count > 0)
                 {
@@ -298,20 +311,28 @@ public sealed class RestoreEngine
                 outcome.BroughtBack = back;
                 Progress?.Invoke(outcome.Snapshot());
             }
-            foreach (var (_, path) in remaining)
-                Log?.Invoke(unreadable.Contains(path)
-                    ? $"[restore] {path}: none of its copies in the {earlier.Count} revision(s) before #{request.Revision} could be read"
+            foreach (var path in remaining.Select(r => r.Path).Distinct(StringComparer.Ordinal))
+            {
+                var damaged = unreadable.ContainsKey(path);
+                outcome.NotBroughtBack.Add(new(path, damaged ? NotBackReason.Unreadable : NotBackReason.NotFound));
+                Log?.Invoke(damaged
+                    ? $"[restore] {path}: no copy of it in the {earlier.Count} revision(s) before #{request.Revision} could be read"
                     : $"[restore] {path}: not in the {earlier.Count} revision(s) before #{request.Revision}");
+            }
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             _log.Warning(ex, "Bringing back what revision {Revision} lacks failed", request.Revision);
             Log?.Invoke($"[restore] looking for what revision #{request.Revision} lacks stopped: {ex.Message}");
+            foreach (var path in remaining.Select(r => r.Path).Distinct(StringComparer.Ordinal))
+                outcome.NotBroughtBack.Add(new(path, NotBackReason.Stopped, ex.Message));
         }
+        outcome.OlderCopies.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
+        outcome.NotBroughtBack.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
         var notBack = outcome.BringBackAsked - outcome.BroughtBack;
         outcome.FailedCount += notBack;
-        if (notBack > 0 && outcome.TerminalStatus == RestoreTerminalStatus.Success)
+        if ((notBack > 0 || outcome.OlderCopies.Count > 0) && outcome.TerminalStatus == RestoreTerminalStatus.Success)
             outcome.TerminalStatus = RestoreTerminalStatus.Warning;
         Progress?.Invoke(outcome.Snapshot());
     }
@@ -363,11 +384,13 @@ public sealed class RestoreEngine
     /// each reading the repository's index, for each of them).</summary>
     internal const int FoldersListedOneByOne = 8;
 
-    /// <summary>Which of <paramref name="wanted"/> <paramref name="revision"/> has.</summary>
-    private async Task<List<(string Path, bool IsDirectory)>> FindInAsync(RestoreRequest request, RevisionSummary revision,
+    /// <summary>Which of <paramref name="wanted"/> <paramref name="revision"/>
+    /// has, and those it may have, in a folder that can't be read there.</summary>
+    private async Task<(List<(string Path, bool IsDirectory)> Found, List<string> Unlisted)> FindInAsync(RestoreRequest request, RevisionSummary revision,
         List<string> wanted, CancellationToken ct)
     {
         var found = new List<(string Path, bool IsDirectory)>();
+        var unlisted = new List<string>();
         var folders = wanted.GroupBy(ParentOf, StringComparer.Ordinal).ToList();
         if (folders.Count > FoldersListedOneByOne
             && await _engine.ListSnapshotTreeAsync(request.Backup, request.SourcePath, request.Destination, request.StorageName,
@@ -379,19 +402,20 @@ public sealed class RestoreEngine
                 if (asked.Contains(node.Path)) directories[node.Path] = node.IsDirectory;
             foreach (var path in wanted)
                 if (directories.TryGetValue(path, out var isDirectory)) found.Add((path, isDirectory));
-            return found;
+            return (found, unlisted);
         }
         foreach (var folder in folders)
         {
             var entries = await _engine.ListSnapshotDirectoryAsync(request.Backup, request.SourcePath, request.Destination,
-                request.StorageName, revision.Number, folder.Key, ct, revision.SnapshotId).ConfigureAwait(false);
+                request.StorageName, revision.Number, folder.Key, ct, revision.SnapshotId,
+                onUnreadable: () => unlisted.AddRange(folder)).ConfigureAwait(false);
             if (entries is null) continue;
             var names = new Dictionary<string, bool>(StringComparer.Ordinal);
             foreach (var entry in entries) names[entry.Name] = entry.IsDirectory;
             foreach (var path in folder)
                 if (names.TryGetValue(NameOf(path), out var isDirectory)) found.Add((path, isDirectory));
         }
-        return found;
+        return (found, unlisted);
     }
 
     private static string ParentOf(string path)
@@ -468,6 +492,17 @@ public sealed class RestoreRequest
     public IReadOnlyList<RevisionSummary> EarlierRevisions { get; init; } = Array.Empty<RevisionSummary>();
 }
 
+/// <summary>Brought back from an older revision than it should have been:
+/// it could not be read in <paramref name="Newer"/>, the newest one before the
+/// revision restored that has it, or may have it (U460). <paramref name="Source"/>
+/// is set when several sources are restored.</summary>
+public sealed record OlderCopy(string Path, int Revision, DateTime CreatedUtc, int Newer, string? Source = null);
+
+public enum NotBackReason { NotFound, Unreadable, AlreadyThere, Refused, Stopped }
+
+/// <summary>Asked for from earlier revisions and not brought back, and why.</summary>
+public sealed record NotBroughtBack(string Path, NotBackReason Reason, string? Detail = null, string? Source = null);
+
 public sealed class RestoreOutcome
 {
     public int RevisionNumber { get; init; }
@@ -501,6 +536,27 @@ public sealed class RestoreOutcome
     /// revisions, and how many of them came back (U403).</summary>
     public int BringBackAsked { get; set; }
     public int BroughtBack { get; set; }
+    /// <summary>What the person must know of them (U460): older versions than
+    /// expected, and what did not come back.</summary>
+    public List<OlderCopy> OlderCopies { get; init; } = [];
+    public List<NotBroughtBack> NotBroughtBack { get; init; } = [];
+    /// <summary><see cref="ErrorMessage"/> and those two, short, for the restore's card.</summary>
+    internal string? ResultMessage
+    {
+        get
+        {
+            static string Names(IEnumerable<string> paths, int count) => string.Join(", ", paths.Take(5).Select(p => p.Replace('/', System.IO.Path.DirectorySeparatorChar)))
+                + (count > 5 ? $" and {count - 5:N0} more" : "");
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(ErrorMessage)) parts.Add(ErrorMessage);
+            if (TerminalStatus is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning)
+            {
+                if (OlderCopies.Count > 0) parts.Add($"An older version was restored, because a newer copy could not be read: {Names(OlderCopies.Select(c => c.Path), OlderCopies.Count)}.");
+                if (NotBroughtBack.Count > 0) parts.Add($"Not brought back from earlier revisions: {Names(NotBroughtBack.Select(c => c.Path), NotBroughtBack.Count)}.");
+            }
+            return parts.Count == 0 ? ErrorMessage : string.Join("\n", parts);
+        }
+    }
     /// <summary>While they are looked for: how many earlier revisions were
     /// looked in, of how many.</summary>
     public int RevisionsSearched { get; set; }

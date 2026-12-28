@@ -409,6 +409,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private string _summaryLine = "";
     [ObservableProperty] private string _summaryHeading = Tr.Get("Code_Restore_RestoreComplete");
     [ObservableProperty] private string _summaryDetails = "";
+    /// <summary>Shown in its own box above the details (U460).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSummaryWarning))] private string _summaryWarning = "";
+    public bool HasSummaryWarning => SummaryWarning.Length > 0;
 
     // Internal
     private CancellationTokenSource? _cts;
@@ -1832,6 +1835,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 try
                 {
                     lastOutcome = await engine.RunAsync(_currentRequest, _cts.Token);
+                    // Named with their source: two may have a file of the same name.
+                    for (var i = 0; i < lastOutcome.OlderCopies.Count; i++) lastOutcome.OlderCopies[i] = lastOutcome.OlderCopies[i] with { Source = src };
+                    for (var i = 0; i < lastOutcome.NotBroughtBack.Count; i++) lastOutcome.NotBroughtBack[i] = lastOutcome.NotBroughtBack[i] with { Source = src };
                     sourceOutcomes.Add(lastOutcome);
                 }
                 catch (OperationCanceledException) { break; }
@@ -1875,6 +1881,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 BytesRestored = sourceOutcomes.Sum(o => o.BytesRestored),
                 BringBackAsked = sourceOutcomes.Sum(o => o.BringBackAsked),
                 BroughtBack = sourceOutcomes.Sum(o => o.BroughtBack),
+                OlderCopies = sourceOutcomes.SelectMany(o => o.OlderCopies).ToList(),
+                NotBroughtBack = sourceOutcomes.SelectMany(o => o.NotBroughtBack).ToList(),
                 TerminalStatus = _cts.IsCancellationRequested ? RestoreTerminalStatus.Cancelled :
                     problem ? (restored > 0 ? RestoreTerminalStatus.Warning : RestoreTerminalStatus.Error) :
                     sourceOutcomes.Count == 0 ? RestoreTerminalStatus.Error : RestoreTerminalStatus.Success,
@@ -2706,9 +2714,11 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         var fail = _currentOutcome.FailedCount;
         var dur  = (DateTime.UtcNow - _restoreRunStartedUtc).TotalSeconds;
         var durText = dur < 60 ? $"in {dur:F0}s" : $"in {dur / 60:F1}m";
+        var older = _currentOutcome.TerminalStatus is RestoreTerminalStatus.Warning && _currentOutcome.OlderCopies.Count is > 0 and var count
+            ? $"{count:N0} older than expected · " : "";
         return fail == 0
-            ? $"{ok:N0} restored · {durText}"
-            : $"{ok:N0} restored · {fail:N0} not restored · {durText}";
+            ? $"{ok:N0} restored · {older}{durText}"
+            : $"{ok:N0} restored · {fail:N0} not restored · {older}{durText}";
     }
 
     /// <summary>The result is shown at once; its log and record are saved
@@ -2791,6 +2801,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             _ => Tr.Get("Code_Restore_RestoreFailed"),
         };
         AnyFailures = status != RestoreTerminalStatus.Success;
+        SummaryWarning = status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning && _currentOutcome is { } result
+            ? BringBackWarning(result) : "";
         if (_currentOutcome is null)
         {
             SummaryLine = Tr.Get("Code_Restore_NoCompletedRestoreResultSee");
@@ -2812,12 +2824,14 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             : status switch
             {
                 RestoreTerminalStatus.Success => Tr.Get("Code_Restore_TheRestoreFinishedSuccessfullyOpen"),
+                // The warning above it names what is wrong.
+                RestoreTerminalStatus.Warning when SummaryWarning.Length > 0 => "",
                 RestoreTerminalStatus.Warning => Tr.Get("Code_Restore_SomeSelectedFilesWereNot"),
                 RestoreTerminalStatus.Cancelled => Tr.Get("Code_Restore_TheRestoreWasCancelledFiles"),
                 _ => Tr.Get("Code_Restore_TheRestoreStoppedBecauseOf"),
             };
         if (_currentOutcome.BringBackAsked > 0)
-            SummaryDetails += "\n" + (MultiSourceMode
+            SummaryDetails += (SummaryDetails.Length > 0 ? "\n" : "") + (MultiSourceMode
                 ? Tr.Format("Code_Restore_BroughtBackSummaryMany", _currentOutcome.BroughtBack, _currentOutcome.BringBackAsked)
                 : Tr.Format("Code_Restore_BroughtBackSummary", _currentOutcome.BroughtBack,
                     _currentOutcome.BringBackAsked, _currentOutcome.RevisionNumber));
@@ -2827,6 +2841,40 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
         // its final explanation visible immediately rather than waiting for
         // the log's normal 150 ms batching timer.
         ProgressLog = MaterializeProgressLog();
+    }
+
+    /// <summary>What came back from an older revision than the person would
+    /// expect, and what did not come back and why, eight of each by name (U460);
+    /// "" when there is neither. The log names them all.</summary>
+    internal static string BringBackWarning(RestoreOutcome outcome)
+    {
+        const int Named = 8;
+        static string Name(string path, string? source)
+        {
+            var separator = source is null ? Path.DirectorySeparatorChar : source.Contains('\\') ? '\\' : '/';
+            path = path.Replace('/', separator);
+            return source is null ? path : source.TrimEnd('/', '\\') + separator + path;
+        }
+        var lines = new List<string>();
+        void Add<T>(string title, IReadOnlyList<T> items, Func<T, string> line)
+        {
+            if (items.Count == 0) return;
+            if (lines.Count > 0) lines.Add("");
+            lines.Add(Tr.Get(title));
+            lines.AddRange(items.Take(Named).Select(line));
+            if (items.Count > Named) lines.Add(Tr.Format("Code_Restore_AndMoreNotRead", items.Count - Named));
+        }
+        Add("Code_Restore_OlderCopies", outcome.OlderCopies, c =>
+            Tr.Format("Code_Restore_OlderCopy", Name(c.Path, c.Source), c.Revision, c.CreatedUtc.ToLocalTime(), c.Newer));
+        Add("Code_Restore_NotBroughtBack", outcome.NotBroughtBack, c => Tr.Format("Code_Restore_NotBroughtBackItem", Name(c.Path, c.Source), c.Reason switch
+        {
+            NotBackReason.NotFound => Tr.Get("Code_Restore_NotBackNotFound"),
+            NotBackReason.Unreadable => Tr.Get("Code_Restore_NotBackUnreadable"),
+            NotBackReason.AlreadyThere => Tr.Get("Code_Restore_NotBackAlreadyThere"),
+            NotBackReason.Refused => Tr.Format("Code_Restore_NotBackRefused", Tr.Shown(c.Detail)),
+            _ => Tr.Format("Code_Restore_NotBackStopped", Tr.Shown(c.Detail)),
+        }));
+        return string.Join("\n", lines);
     }
 
     private static Avalonia.Controls.Window? OwnerWindow()

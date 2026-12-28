@@ -146,6 +146,10 @@ public class BringBackMissingTests
         Assert.Contains("[restore] docs/a.txt: brought back from revision #3 (3 Dec 2026, ", string.Join("\n", log));
         Assert.Contains("[restore] top.txt: in revision #2, but already there: left as it is", log);
         Assert.Contains("[restore] gone.txt: not in the 4 revision(s) before #5", log);
+        // Each is the newest copy there is: no older version than expected.
+        Assert.Empty(outcome.OlderCopies);
+        Assert.Equal(new NotBroughtBack[] { new("gone.txt", NotBackReason.NotFound), new("top.txt", NotBackReason.AlreadyThere) }, outcome.NotBroughtBack);
+        Assert.Equal("Not brought back from earlier revisions: gone.txt, top.txt.", outcome.ResultMessage);
     }
 
     /// <summary>U452 and U453 (GitHub issue #4, findings 1 and 2): of ten
@@ -181,7 +185,12 @@ public class BringBackMissingTests
         Assert.Equal((1, "/f8.txt"), (fake.Restores[2].Revision, Assert.Single(fake.Restores[2].Patterns)));
         Assert.Contains("[restore] f8.txt: in revision #4, but its copy could not be read there; looking in the revisions before it", log);
         Assert.Contains("[restore] f8.txt: brought back from revision #1 (", string.Join("\n", log));
-        Assert.Contains("[restore] f9.txt: none of its copies in the 4 revision(s) before #5 could be read", log);
+        Assert.Contains("), an older version than expected: it could not be read in revision #4", string.Join("\n", log));
+        Assert.Contains("[restore] f9.txt: no copy of it in the 4 revision(s) before #5 could be read", log);
+        // U460: both are named as older than expected, against the newest
+        // revision that has them (f8 is damaged in #2 too); f0 to f6 are not.
+        Assert.Equal(new[] { ("f7.txt", 2, 4), ("f8.txt", 1, 4) }, outcome.OlderCopies.Select(c => (c.Path, c.Revision, c.Newer)));
+        Assert.Equal(new NotBroughtBack("f9.txt", NotBackReason.Unreadable), Assert.Single(outcome.NotBroughtBack));
     }
 
     [Fact]
@@ -196,7 +205,11 @@ public class BringBackMissingTests
         var outcome = new RestoreOutcome();
         await new RestoreEngine(null!, engine, null!).BringBackMissingAsync(Request(3, ["/photos"], Revisions(3)), outcome, CancellationToken.None);
         Assert.Equal(new[] { "/photos/b.jpg", "/photos/may/a.jpg" }, fake.Restores[1].Patterns.Order());
-        Assert.Equal((1, 1, RestoreTerminalStatus.Success), (outcome.BringBackAsked, outcome.BroughtBack, outcome.TerminalStatus));
+        // Whole again, and still a warning: two of its files are older (U460).
+        Assert.Equal((1, 1, RestoreTerminalStatus.Warning), (outcome.BringBackAsked, outcome.BroughtBack, outcome.TerminalStatus));
+        Assert.Equal(0, outcome.FailedCount);
+        Assert.Equal(new[] { ("photos/b.jpg", 1, 2), ("photos/may/a.jpg", 1, 2) }, outcome.OlderCopies.Select(c => (c.Path, c.Revision, c.Newer)));
+        Assert.Empty(outcome.NotBroughtBack);
 
         // One of them is in no older revision: the folder is not back whole.
         fake.Folders.Remove((1, "photos"));
@@ -228,9 +241,73 @@ public class BringBackMissingTests
         Assert.Single(fake.Restores);
         Assert.Equal((4, 3, 1, RestoreTerminalStatus.Warning), (outcome.TotalFiles, outcome.RestoredCount, outcome.FailedCount, outcome.TerminalStatus));
         Assert.False(control.RollbackRequired);
+        Assert.Equal(new NotBroughtBack("a.txt", NotBackReason.Refused, "The disk is full."), Assert.Single(outcome.NotBroughtBack));
         // Outside that part, a failure still takes everything back.
         control.Failed();
         Assert.True(control.RollbackRequired);
+    }
+
+    /// <summary>U460: the folder can't be read in revision 3, which was taken
+    /// for not having the file: an older one came back without a word.</summary>
+    [Fact]
+    public async Task A_copy_from_before_a_revision_that_cannot_be_read_is_a_warning()
+    {
+        var engine = DispatchProxy.Create<IBackupEngine, Earlier>();
+        var fake = (Earlier)(object)engine;
+        fake.Unlisted.Add((3, "docs"));
+        fake.Folders[(2, "docs")] = new[] { new RevisionDirEntry("a.txt", false, 1, DateTime.UtcNow) };
+        var outcome = new RestoreOutcome();
+        await new RestoreEngine(null!, engine, null!).BringBackMissingAsync(Request(4, ["/docs/a.txt", "/docs/b.txt"], Revisions(4)), outcome, CancellationToken.None);
+        Assert.Equal(("docs/a.txt", 2, 3), outcome.OlderCopies.Select(c => (c.Path, c.Revision, c.Newer)).Single());
+        Assert.Equal(new NotBroughtBack("docs/b.txt", NotBackReason.Unreadable), Assert.Single(outcome.NotBroughtBack));
+        Assert.Equal(RestoreTerminalStatus.Warning, outcome.TerminalStatus);
+
+        // The search itself stops: what was not settled is named, with why.
+        fake.Fails = "The network name is no longer available.";
+        outcome = new RestoreOutcome { ErrorMessage = "Restored 3 files." };
+        await new RestoreEngine(null!, engine, null!).BringBackMissingAsync(Request(3, ["/docs/a.txt"], Revisions(3)), outcome, CancellationToken.None);
+        Assert.Equal(new NotBroughtBack("docs/a.txt", NotBackReason.Stopped, fake.Fails), Assert.Single(outcome.NotBroughtBack));
+        Assert.Equal("Restored 3 files.\nNot brought back from earlier revisions: docs" + System.IO.Path.DirectorySeparatorChar + "a.txt.", outcome.ResultMessage);
+        // Taken back whole: only why, not what no longer matters.
+        outcome.TerminalStatus = RestoreTerminalStatus.Error;
+        Assert.Equal("Restored 3 files.", outcome.ResultMessage);
+    }
+
+    /// <summary>U460: the window's warning, in every language, with a source's
+    /// path when several are restored, and eight names at most.</summary>
+    [AvaloniaTheory]
+    [InlineData("en")] [InlineData("fr")] [InlineData("es")] [InlineData("it")] [InlineData("pt-BR")] [InlineData("de")]
+    public void The_warning_names_each_file_and_why(string language)
+    {
+        var was = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(language);
+            var outcome = new RestoreOutcome { TerminalStatus = RestoreTerminalStatus.Warning };
+            Assert.Equal("", RestoreViewModel.BringBackWarning(outcome));
+            for (var i = 0; i < 10; i++) outcome.OlderCopies.Add(new("docs/f" + i + ".txt", 2, DateTime.UtcNow, 3, i == 0 ? @"C:\Users\me" : i == 1 ? "/home/me/" : null));
+            foreach (var reason in Enum.GetValues<NotBackReason>()) outcome.NotBroughtBack.Add(new(reason + ".txt", reason, "ENOSPC"));
+            var lines = RestoreViewModel.BringBackWarning(outcome).Split('\n');
+            Assert.Equal(1 + 8 + 1 + 1 + 1 + 5, lines.Length); // title, eight, more, blank, title, five
+            Assert.StartsWith(@"• C:\Users\me\docs\f0.txt", lines[1]);
+            Assert.StartsWith("• /home/me/docs/f1.txt", lines[2]);
+            Assert.All(lines[1..9], l => { Assert.Contains("#2 (", l); Assert.EndsWith("#3", l); });
+            Assert.Contains("2", lines[9]);
+            Assert.Equal(2, lines[12..].Count(l => l.EndsWith("ENOSPC"))); // refused and stopped say why
+            Assert.Equal(5, lines[12..].Select(l => l[(l.IndexOf(".txt") + 4)..]).Distinct().Count());
+            if (language == "en") return;
+            // The card's and the history's English is shown translated.
+            foreach (var english in new[] { outcome.ResultMessage!.Split('\n')[0], outcome.ResultMessage!.Split('\n')[1], "3 older than expected",
+                "Restored 1 file. 1 could not be restored: budget.xlsx. Anything already there was left as it is.",
+                "Restored 12 files. 7 could not be restored: a, b, c, d, e and 2 more. Anything already there was left as it is." })
+            {
+                var shown = Backspace.Localization.Tr.Shown(english);
+                Assert.NotEqual(english, shown);
+                Assert.DoesNotContain("restored", shown);
+                Assert.DoesNotContain(" more", shown);
+            }
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = was; }
     }
 
     private static RevisionSummary[] Revisions(int count) => Enumerable.Range(1, count)
@@ -346,6 +423,10 @@ public class BringBackMissingTests
         public HashSet<string> AlreadyThere = new();
         /// <summary>What a revision has and can't give: files, also in folders asked for.</summary>
         public Dictionary<int, string[]> Damaged = new();
+        /// <summary>Folders that can't be read there.</summary>
+        public HashSet<(int, string)> Unlisted = new();
+        /// <summary>Listing throws this.</summary>
+        public string? Fails;
         /// <summary>The place restored to refuses everything.</summary>
         public string? Refused;
         public List<(int Revision, string Folder)> Listed = new();
@@ -358,6 +439,8 @@ public class BringBackMissingTests
             {
                 var (revision, folder) = ((int)args![4]!, (string)args[5]!);
                 Listed.Add((revision, folder));
+                if (Fails is { } why) throw new System.IO.IOException(why);
+                if (Unlisted.Contains((revision, folder))) ((Action?)args[8])?.Invoke();
                 return Task.FromResult<IReadOnlyList<RevisionDirEntry>?>(Folders.TryGetValue((revision, folder), out var entries) ? entries : null);
             }
             if (method.Name == nameof(IBackupEngine.ListSnapshotTreeAsync))

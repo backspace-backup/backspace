@@ -1193,7 +1193,13 @@ tick them alone, without anything the revision holds. Such an older copy
 never replaces a file already there. While it looks, the restore says how many
 earlier revisions it has looked in, and **Pause** holds the search too. The
 summary says how many came back, and the restore's log says which revision
-each came from, or that none of them had it. Restoring several sources at once restores every
+each came from, or that none of them had it. If the newest of those copies can't
+be read, because its stored data is damaged, Backspace takes the one before
+it, and tells you: the restore ends with **Restore needs attention**, and an
+orange box names each file that is older than you'd expect, with the revision
+and date it came from. The same box names what did not come back, and why: in
+no earlier revision, no copy that can be read, already in the target folder,
+or the reason the disk gave. Restoring several sources at once restores every
 file of each source's revision, without a list of files; a source whose
 revision lacks some offers, under it, to **Also bring back, from earlier
 revisions,** what its backup couldn't read, unticked, and ticked it brings back

@@ -108,7 +108,10 @@ public sealed class E92_OneDamagedFileInARestore : BackupE2EBase
             var outcome = await restore.RunAsync(Back(target, control), ct);
             control?.Complete(cancelled: false);
             Assert.True(outcome.BroughtBack == 2, string.Join("\n", log));
-            Assert.Equal((3, 3, 0, RestoreTerminalStatus.Success), (outcome.TotalFiles, outcome.RestoredCount, outcome.FailedCount, outcome.TerminalStatus));
+            // All back, and a warning: budget.xlsx is not the version of #3 (U460).
+            Assert.Equal((3, 3, 0, RestoreTerminalStatus.Warning), (outcome.TotalFiles, outcome.RestoredCount, outcome.FailedCount, outcome.TerminalStatus));
+            Assert.Equal(("budget.xlsx", 2, 3), outcome.OlderCopies.Select(c => (c.Path, c.Revision, c.Newer)).Single());
+            Assert.Empty(outcome.NotBroughtBack);
             Assert.Equal(good, File.ReadAllBytes(Path.Combine(target, "letter.docx")));
             Assert.Equal(old, File.ReadAllBytes(Path.Combine(target, "budget.xlsx")));
             Assert.Equal("today", File.ReadAllText(Path.Combine(target, "today.txt")));

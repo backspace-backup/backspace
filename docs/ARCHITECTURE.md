@@ -755,7 +755,11 @@ folder), never a list of files; `Paths` turns them into the fewest paths to
 restore. Search runs over the nodes read so far in slices on the UI thread,
 reporting how many it has searched; what it finds is placed in a tree of its own (`RestoreTree.Found`: each result under the folders it is in), and each slice inserts only the rows that arrived, so the rows shown stay put. What the revision lacks (`NotReadItems`
 absent from the tree; read from the revision's own file first, U421) shows in its nearest folder, ticked it goes to
-`RestoreRequest.BringBack`. The reading and its tree are kept while the
+`RestoreRequest.BringBack`. What comes from an older revision than it should
+(its copy, or its folder, can't be read in a newer one: `onUnreadable` of
+`ListSnapshotDirectoryAsync`) and what does not come back are
+`RestoreOutcome.OlderCopies` and `NotBroughtBack`: either makes the restore a
+warning, named in the window, on its card and in the history (U460). The reading and its tree are kept while the
 revision stays chosen, so Back and Next keep the ticks.
 
 `IBackupEngine.RestoreFilesAsync` reports the `.backspace-restore-*` staging

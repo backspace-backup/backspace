@@ -276,7 +276,7 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
 
     public Task<IReadOnlyList<RevisionDirEntry>?> ListSnapshotDirectoryAsync(
         Backup backup, string sourcePath, Destination destination, string storageName,
-        int revision, string dirRelativePath, CancellationToken ct, string? expectedSnapshotId = null)
+        int revision, string dirRelativePath, CancellationToken ct, string? expectedSnapshotId = null, Action? onUnreadable = null)
     {
         Calls.Enqueue($"ListSnapshotDirectory({backup.Name},{sourcePath},r{revision},'{dirRelativePath}')");
         var revDir = RevisionDir(backup, sourcePath, destination, revision);

@@ -1,4 +1,10 @@
-## What's new in 1.28.2
+## What's new in 1.28.3
+
+- **You are told when a restored file is older than you'd expect.** When a file is brought back from an earlier revision and its newest copy there can't be read, Backspace takes the one before it. The restore then ends with **Restore needs attention** and an orange box names each such file, with the revision and date it came from. Before, only the log said so. A revision whose folder can't be read is no longer passed over in silence either.
+- **What couldn't be brought back is named, with the reason:** in no earlier revision, no copy that can be read, already in the target folder, or refused by the disk. The restore's card and **Activity & logs** say it too.
+- **The sentences added in 1.28.2 about damaged files are translated,** as is an older one about folders whose date or permissions could not be set.
+
+### From 1.28.2
 
 - **One damaged file no longer stops a whole restore.** When the stored data of one file was damaged, nothing was put back, although all the others were fine. They are now restored, the damaged ones are named, and whatever is in their place stays.
 - **Files brought back from earlier revisions are counted one by one.** If only some of them could be restored, Backspace could say that all were. A copy that can't be read is now looked for in the revisions before it, and a problem with one of them no longer undoes the rest of the restore.

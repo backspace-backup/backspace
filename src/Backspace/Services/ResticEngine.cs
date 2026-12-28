@@ -445,7 +445,7 @@ public sealed partial class ResticEngine : IBackupEngine
 
     public async Task<IReadOnlyList<RevisionDirEntry>?> ListSnapshotDirectoryAsync(
         Backup backup, string sourcePath, Destination destination, string storageName,
-        int revision, string dirRelativePath, CancellationToken ct, string? expectedSnapshotId = null)
+        int revision, string dirRelativePath, CancellationToken ct, string? expectedSnapshotId = null, Action? onUnreadable = null)
     {
         await new CloudDestinationPreflight(_secrets).CheckAsync(destination, ct).ConfigureAwait(false);
         var snapshot = await ResolveSnapshotIdAsync(
@@ -469,6 +469,8 @@ public sealed partial class ResticEngine : IBackupEngine
             || folder != "/" && !listing.Nodes.Any(node => node.Path.Length == 0 && node.IsDirectory))
         {
             _log.Debug("restic ls {Snap} {Folder} exited {Code}: {Err}", snapshot.SnapshotId[..8], folder, result.ExitCode, result.Output);
+            // A folder that isn't there ends without an error and names nothing.
+            if (result.ExitCode != 0 || result.HadErrors || !listing.IsComplete) onUnreadable?.Invoke();
             return null;
         }
         var children = listing.Nodes.Where(node => node.Path.Length > 0 && !node.Path.Contains('/'))
