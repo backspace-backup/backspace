@@ -113,9 +113,28 @@ internal sealed class RestoreOutputTransaction
     internal void Rollback()
     {
         if (_finished) return;
+        var errors = Undo(0, 0);
+        if (errors.Count > 0)
+            throw new IOException("Restore was cancelled, but some files need attention. Recovery copies are kept in "
+                + string.Join(", ", _roots.Values) + ". " + string.Join(" ", errors));
+        _finished = true;
+    }
+
+    /// <summary>How much was put in place so far, for <see cref="RollbackTo"/>.</summary>
+    internal (int Items, int Folders) Mark() => (_entries.Count, _createdDirectories.Count);
+
+    /// <summary>Takes back only what was put in place since <paramref name="mark"/>
+    /// (U459). Returns what could not be taken back: it stays, and is tried
+    /// again if the whole restore is.</summary>
+    internal IReadOnlyList<string> RollbackTo((int Items, int Folders) mark) => _finished ? [] : Undo(mark.Items, mark.Folders);
+
+    private List<string> Undo(int items, int folders)
+    {
         var errors = new List<string>();
-        foreach (var entry in _entries.AsEnumerable().Reverse())
+        var taken = new List<int>();
+        for (var index = _entries.Count - 1; index >= items; index--)
         {
+            var entry = _entries[index];
             try
             {
                 ResticEngine.ValidateRestoreTarget(Path.GetDirectoryName(entry.Destination)!);
@@ -137,16 +156,23 @@ internal sealed class RestoreOutputTransaction
                     if (Exists(entry.Destination)) throw new IOException("Another item now occupies " + entry.Destination + "; the original was preserved.");
                     MoveForRecovery(entry.Original, entry.Destination, entry.Root, directory: false);
                 }
+                taken.Add(index);
             }
             catch (Exception ex) { errors.Add(ex.Message); }
         }
-        if (errors.Count > 0)
-            throw new IOException("Restore was cancelled, but some files need attention. Recovery copies are kept in "
-                + string.Join(", ", _roots.Values) + ". " + string.Join(" ", errors));
-        CleanupRoots();
-        foreach (var dir in _createdDirectories.AsEnumerable().Reverse())
+        // Highest first: the numbers of those left stay right.
+        if (items > 0 || folders > 0) foreach (var index in taken) _entries.RemoveAt(index);
+        if (errors.Count > 0) return errors;
+        // The folder with the originals is gone before the folders made for the
+        // restore: it can be in one of them.
+        if (items == 0 && folders == 0) CleanupRoots();
+        for (var index = _createdDirectories.Count - 1; index >= folders; index--)
+        {
+            var dir = _createdDirectories[index];
             try { if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) OwnFolder.Delete(dir, recursive: false); } catch { }
-        _finished = true;
+            _createdDirectories.RemoveAt(index);
+        }
+        return errors;
     }
 
     private void CleanupRoots()
@@ -202,18 +228,21 @@ internal sealed class RestoreOutputTransaction
 
     private void PublishItem(string source, string destination, string folder, string root, bool directory)
     {
-        // On Windows the move itself checks where the open folder really is.
-        if (!OperatingSystem.IsWindows()) ResticEngine.ValidateRestoreTarget(folder);
+        // The move itself refuses a folder that is, or is below, a link.
         MoveItem(source, destination, root, directory);
     }
 
-    /// <summary>Moves by handle on Windows: never through a folder swapped
-    /// for a link after the restore began (U152).</summary>
+    /// <summary>Moves through open folders, never through one swapped for a
+    /// link after the restore began (U152; macOS and Linux: U455).</summary>
     private void MoveItem(string source, string destination, string root, bool directory)
     {
 #if WINDOWS
         Platform.Windows.HandleRename.Move(source, destination, root, _locations[root]);
 #else
+        if (!OperatingSystem.IsWindows() && Platform.Unix.UnixLinkSafe.Move(source, destination)) return;
+        // Another disk mounted inside the restore folder: copied there, by
+        // name, once its folder has been checked for links again.
+        ResticEngine.ValidateRestoreTarget(Path.GetDirectoryName(destination)!);
         if (directory) Directory.Move(source, destination); else File.Move(source, destination);
 #endif
     }

@@ -129,7 +129,25 @@ public sealed class RestoreControl
         }
     }
 
-    internal void Failed() => RollbackRequired = true;
+    /// <summary>What was put in place can't stay: all of it, or, while an
+    /// optional part is under way, only that part.</summary>
+    internal void Failed() { if (_part is null) RollbackRequired = true; else _partFailed = true; }
+
+    private (int Items, int Folders)? _part;
+    private bool _partFailed;
+
+    /// <summary>What follows is an optional part of the restore, such as the
+    /// files brought back from an earlier revision: a failure takes back only
+    /// that part, not what the restore already did (U459).</summary>
+    internal void BeginPart() { _part = Output.Mark(); _partFailed = false; }
+
+    /// <summary>Ends the part. Returns what of a failed one could not be taken back.</summary>
+    internal IReadOnlyList<string> EndPart()
+    {
+        if (_part is not { } mark) return [];
+        _part = null;
+        return _partFailed ? Output.RollbackTo(mark) : [];
+    }
 
     internal void ReleaseVerifiedBatch()
     {

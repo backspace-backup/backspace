@@ -347,7 +347,9 @@ sealed with AES-GCM; header and vault are authenticated with it). The copy is
 locked like the backups beside it (owner, 10 December 2026: never a password
 the person doesn't already need): with a key derived from that destination's
 storage password (PBKDF2-SHA256, salt in the header), or, for a destination
-without one, from the copy's id, which only detects damage. The copy is named
+without one, from the copy's id, which only detects damage. When the backups
+have a password that isn't among the saved ones, no copy is written and the
+one there stays (U456). The copy is named
 after the folder's settings id (`Backspace.config/settings-copy-id`, made on
 first use, put back by recovery), so a computer that takes over writes the
 file the old one reads. After a run,
@@ -775,7 +777,9 @@ that folder's permissions.
 finish. Cancellation rolls back those publications, including earlier sources;
 their registry sessions do not report completion before that finalization.
 Rollback checks each file's size and date before removing output (not its
-contents, which were read again in full for it until U438). A concurrent user edit
+contents, which were read again in full for it until U438: a program that
+changes a file restored moments earlier and keeps both its size and its date
+isn't noticed, U454). A concurrent user edit
 is preserved alongside recovery copies and reported as an error. Each move of an
 original has a flushed path map under `.backspace-undo-*`; a crash can leave that
 folder for manual recovery. This is not automatic crash recovery. The
@@ -812,7 +816,11 @@ goes into are opened without following a link, both must really be inside the
 restore folder as it was when publishing began, and the item is renamed
 relative to the open folder; nothing is copied across drives. A folder swapped
 for a link can then neither carry the owner's files out of their profile nor
-put a planted file into it. Snapshot listings leave out links: restic's
+put a planted file into it. macOS and Linux do the same with `UnixLinkSafe`
+(U455): each folder on the way is opened from the one above it, refusing
+links, and items are moved and temporary copies deleted by name in the open
+folder. Only a file for another disk mounted inside the restore folder is
+copied by its path, after a last check for links; folders are made by path. Snapshot listings leave out links: restic's
 listing doesn't say where a link leads, and creating one to another computer
 (`\\server\share`) makes Windows sign in there, so none is offered for a test
 restore, the mounted drive or a single-file restore; restoring its folder still

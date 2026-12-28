@@ -170,8 +170,10 @@ public sealed class S149_BringBackPauseAndProgress : ScenarioBase
                 case nameof(IBackupEngine.ListSnapshotDirectoryAsync):
                     return Listing((int)args![4]!, (string)args[5]!, (CancellationToken)args[6]!);
                 case nameof(IBackupEngine.RestoreFilesAsync):
-                    var patterns = ((IReadOnlyList<string>)args![5]!).Count;
-                    return Task.FromResult(new RestoreOpResult(patterns, patterns, 0, 0, RestoreTerminalStatus.Success, null));
+                    var asked = (IReadOnlyList<string>)args![5]!;
+                    var patterns = asked.Count;
+                    return Task.FromResult(new RestoreOpResult(patterns, patterns, 0, 0, RestoreTerminalStatus.Success, null)
+                        { NotRestored = [], PutBack = asked.Select(p => p.Trim('/')).ToHashSet() });
                 default:
                     throw new InvalidOperationException("Unexpected engine operation: " + method.Name);
             }

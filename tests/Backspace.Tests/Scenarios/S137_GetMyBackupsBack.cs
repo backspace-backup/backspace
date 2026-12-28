@@ -79,6 +79,17 @@ public sealed class S137_GetMyBackupsBack : ScenarioBase
             // An unchanged copy isn't written again.
             Assert.Equal(SettingsRecoveryCopyWriter.Outcome.Unchanged,
                 await SettingsRecoveryCopyWriter.UpdateAsync(dest, ServiceLocator.Config.Current, ServiceLocator.Secrets, default));
+            // U456 (GitHub issue #4, finding 5): the backups have a password
+            // that isn't among the saved passwords. The copy was written
+            // without one; now the locked one stays as it is.
+            var locked = File.ReadAllBytes(copyPath);
+            foreach (var missing in new[] { "dest:no-such-entry", null })
+            {
+                var unknown = new Destination { Id = dest.Id, Name = dest.Name, Kind = dest.Kind, PathOrSubpath = storage, Encrypted = true, StoragePasswordRef = missing };
+                Assert.Equal(SettingsRecoveryCopyWriter.Outcome.PasswordMissing,
+                    await SettingsRecoveryCopyWriter.UpdateAsync(unknown, ServiceLocator.Config.Current, ServiceLocator.Secrets, default));
+                Assert.Equal(locked, File.ReadAllBytes(copyPath));
+            }
             // A folder that isn't a backup storage gets none.
             var notStorage = new Destination { Name = "Elsewhere", Kind = DestinationKind.LocalFolder, PathOrSubpath = ctx.MakeLocalDestination("empty") };
             Assert.Equal(SettingsRecoveryCopyWriter.Outcome.NotABackupStorage,

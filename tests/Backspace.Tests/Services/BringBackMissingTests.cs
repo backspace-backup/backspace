@@ -148,6 +148,94 @@ public class BringBackMissingTests
         Assert.Contains("[restore] gone.txt: not in the 4 revision(s) before #5", log);
     }
 
+    /// <summary>U452 and U453 (GitHub issue #4, findings 1 and 2): of ten
+    /// files found in revision 4, three could not be read there. Ten were
+    /// counted as brought back, and none was looked for in older revisions.</summary>
+    [Fact]
+    public async Task Only_what_came_back_is_counted_and_a_copy_that_cannot_be_read_is_looked_for_in_older_revisions()
+    {
+        var engine = DispatchProxy.Create<IBackupEngine, Earlier>();
+        var fake = (Earlier)(object)engine;
+        var names = Enumerable.Range(0, 10).Select(i => "f" + i + ".txt").ToArray();
+        fake.Folders[(4, "")] = names.Select(n => new RevisionDirEntry(n, false, 1, DateTime.UtcNow)).ToArray();
+        fake.Damaged[4] = ["f7.txt", "f8.txt", "f9.txt"];
+        // Revision 3 lacks them, 2 has two of them and one is damaged there
+        // too, 1 has that one whole. f9.txt is nowhere else.
+        fake.Folders[(2, "")] = names[7..9].Select(n => new RevisionDirEntry(n, false, 1, DateTime.UtcNow)).ToArray();
+        fake.Damaged[2] = ["f8.txt"];
+        fake.Folders[(1, "")] = names[7..9].Select(n => new RevisionDirEntry(n, false, 1, DateTime.UtcNow)).ToArray();
+        var outcome = new RestoreOutcome();
+        var restore = new RestoreEngine(null!, engine, null!);
+        var log = new List<string>();
+        var back = new List<int>();
+        restore.Log += log.Add;
+        restore.Progress += p => back.Add(p.Restored);
+        await restore.BringBackMissingAsync(Request(5, names.Select(n => "/" + n).ToArray(), Revisions(5)), outcome, CancellationToken.None);
+
+        Assert.Equal((10, 9), (outcome.BringBackAsked, outcome.BroughtBack));
+        Assert.Equal((10, 9, 1), (outcome.TotalFiles, outcome.RestoredCount, outcome.FailedCount));
+        Assert.Equal(RestoreTerminalStatus.Warning, outcome.TerminalStatus);
+        Assert.Contains(7, back); // after revision 4, seven, never ten
+        Assert.DoesNotContain(10, back);
+        Assert.Equal(new[] { "/f7.txt", "/f8.txt" }, fake.Restores[1].Patterns);
+        Assert.Equal((1, "/f8.txt"), (fake.Restores[2].Revision, Assert.Single(fake.Restores[2].Patterns)));
+        Assert.Contains("[restore] f8.txt: in revision #4, but its copy could not be read there; looking in the revisions before it", log);
+        Assert.Contains("[restore] f8.txt: brought back from revision #1 (", string.Join("\n", log));
+        Assert.Contains("[restore] f9.txt: none of its copies in the 4 revision(s) before #5 could be read", log);
+    }
+
+    [Fact]
+    public async Task What_a_folder_lacks_comes_from_an_older_revision()
+    {
+        var engine = DispatchProxy.Create<IBackupEngine, Earlier>();
+        var fake = (Earlier)(object)engine;
+        fake.Folders[(2, "")] = new[] { new RevisionDirEntry("photos", true, 0, DateTime.UtcNow) };
+        fake.Damaged[2] = ["photos/may/a.jpg", "photos/b.jpg"];
+        fake.Folders[(1, "photos/may")] = new[] { new RevisionDirEntry("a.jpg", false, 1, DateTime.UtcNow) };
+        fake.Folders[(1, "photos")] = new[] { new RevisionDirEntry("b.jpg", false, 1, DateTime.UtcNow) };
+        var outcome = new RestoreOutcome();
+        await new RestoreEngine(null!, engine, null!).BringBackMissingAsync(Request(3, ["/photos"], Revisions(3)), outcome, CancellationToken.None);
+        Assert.Equal(new[] { "/photos/b.jpg", "/photos/may/a.jpg" }, fake.Restores[1].Patterns.Order());
+        Assert.Equal((1, 1, RestoreTerminalStatus.Success), (outcome.BringBackAsked, outcome.BroughtBack, outcome.TerminalStatus));
+
+        // One of them is in no older revision: the folder is not back whole.
+        fake.Folders.Remove((1, "photos"));
+        outcome = new RestoreOutcome();
+        await new RestoreEngine(null!, engine, null!).BringBackMissingAsync(Request(3, ["/photos"], Revisions(3)), outcome, CancellationToken.None);
+        Assert.Equal((1, 0, RestoreTerminalStatus.Warning), (outcome.BringBackAsked, outcome.BroughtBack, outcome.TerminalStatus));
+
+        // The folder and a file of it both asked for.
+        outcome = new RestoreOutcome();
+        fake.Folders[(2, "photos/may")] = new[] { new RevisionDirEntry("a.jpg", false, 1, DateTime.UtcNow) };
+        fake.Damaged[2] = ["photos/may/a.jpg"];
+        await new RestoreEngine(null!, engine, null!).BringBackMissingAsync(Request(3, ["/photos", "/photos/may/a.jpg"], Revisions(3)), outcome, CancellationToken.None);
+        Assert.Equal((2, 2), (outcome.BringBackAsked, outcome.BroughtBack));
+    }
+
+    /// <summary>A place that takes no files refuses an older copy too: the
+    /// newest one is not replaced by an older one for that. And what the
+    /// restore already did stays (U459).</summary>
+    [Fact]
+    public async Task A_refusing_place_ends_the_search_for_the_item_and_leaves_the_restore()
+    {
+        var engine = DispatchProxy.Create<IBackupEngine, Earlier>();
+        var fake = (Earlier)(object)engine;
+        fake.Folders[(2, "")] = fake.Folders[(1, "")] = new[] { new RevisionDirEntry("a.txt", false, 1, DateTime.UtcNow) };
+        fake.Refused = "The disk is full.";
+        var control = new RestoreControl();
+        var outcome = new RestoreOutcome { TotalFiles = 3, RestoredCount = 3 };
+        await new RestoreEngine(null!, engine, null!).BringBackMissingAsync(Request(3, ["/a.txt"], Revisions(3), control), outcome, CancellationToken.None);
+        Assert.Single(fake.Restores);
+        Assert.Equal((4, 3, 1, RestoreTerminalStatus.Warning), (outcome.TotalFiles, outcome.RestoredCount, outcome.FailedCount, outcome.TerminalStatus));
+        Assert.False(control.RollbackRequired);
+        // Outside that part, a failure still takes everything back.
+        control.Failed();
+        Assert.True(control.RollbackRequired);
+    }
+
+    private static RevisionSummary[] Revisions(int count) => Enumerable.Range(1, count)
+        .Select(n => new RevisionSummary(n, DateTime.UtcNow.AddDays(n - count), 1, 1) { SnapshotId = "s" + n }).ToArray();
+
     [Fact]
     public async Task Every_earlier_revision_is_searched_and_progress_says_how_far()
     {
@@ -256,6 +344,10 @@ public class BringBackMissingTests
         public Dictionary<(int, string), RevisionDirEntry[]> Folders = new();
         public Dictionary<int, RevisionTreeNode[]> Trees = new();
         public HashSet<string> AlreadyThere = new();
+        /// <summary>What a revision has and can't give: files, also in folders asked for.</summary>
+        public Dictionary<int, string[]> Damaged = new();
+        /// <summary>The place restored to refuses everything.</summary>
+        public string? Refused;
         public List<(int Revision, string Folder)> Listed = new();
         public List<(int Revision, string? SnapshotId, string[] Patterns, string[]? Leaves, bool Overwrite, string Target)> Restores = new();
         public List<RestoreControl?> Controls = new();
@@ -275,9 +367,19 @@ public class BringBackMissingTests
                 var patterns = ((IReadOnlyList<string>)args![5]!).ToArray();
                 Restores.Add(((int)args[4]!, (string?)args[10], patterns, ((IReadOnlyList<string>?)args[9])?.ToArray(), (bool)args[11]!, (string)args[6]!));
                 Controls.Add(args.OfType<RestoreControl>().FirstOrDefault());
-                var restored = patterns.Count(p => !AlreadyThere.Contains(p));
-                return Task.FromResult(new RestoreOpResult(patterns.Length, restored, 0, 0,
-                    restored == patterns.Length ? RestoreTerminalStatus.Success : RestoreTerminalStatus.Warning, null));
+                if (Refused is { } reason)
+                {
+                    Controls[^1]?.Failed();
+                    return Task.FromResult(new RestoreOpResult(patterns.Length, 0, 0, 0, RestoreTerminalStatus.Error, reason));
+                }
+                var damaged = Damaged.GetValueOrDefault((int)args[4]!, []);
+                // As the engine: a folder's damaged files are named, the folder is restored.
+                var names = patterns.Select(p => p.Trim('/')).ToArray();
+                var putBack = names.Where(p => !AlreadyThere.Contains("/" + p) && !damaged.Contains(p)).ToHashSet();
+                return Task.FromResult(new RestoreOpResult(patterns.Length, putBack.Count, 0, 0,
+                    putBack.Count == 0 && damaged.Length > 0 ? RestoreTerminalStatus.Error
+                    : putBack.Count == patterns.Length && damaged.Length == 0 ? RestoreTerminalStatus.Success : RestoreTerminalStatus.Warning, null)
+                    { NotRestored = damaged, PutBack = putBack });
             }
             throw new InvalidOperationException("Unexpected engine operation: " + method.Name);
         }

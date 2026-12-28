@@ -310,6 +310,14 @@ public sealed record RestoreOpResult(
     /// <summary>The end of restic's own output when the restore failed: tells
     /// whether its destination was the reason (U367).</summary>
     public string? Diagnostics { get; init; }
+    /// <summary>What of the items asked for the revision could not give (its
+    /// stored data is damaged, say): paths in the source, a file, a folder, or
+    /// files of a folder asked for. Null when the restore failed for another
+    /// reason, such as the place restored to.</summary>
+    public IReadOnlyList<string>? NotRestored { get; init; }
+    /// <summary>The items asked for that something was put in place for, when
+    /// what was already there stays; the others were there already.</summary>
+    public IReadOnlySet<string>? PutBack { get; init; }
 }
 
 /// <summary>Streamed mid-restore progress update — fired by the engine

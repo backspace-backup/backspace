@@ -194,7 +194,10 @@ public sealed class RestoreEngine
     /// unable to read it, as picked in the list of files (U403; never by
     /// default): each item is looked for in every revision before it, newest
     /// first, and the newest copy found is restored beside the rest. That
-    /// older copy never replaces anything already there. Pause holds the
+    /// older copy never replaces anything already there. A copy that can't be
+    /// read (its stored data is damaged) is said in the log and the search goes
+    /// on in older revisions: for a folder, for its files that are missing
+    /// (U452, U453, GitHub issue #4). Pause holds the
     /// search between revisions and stops a copy being restored, as it does
     /// the restore itself; progress says how many revisions were looked in.
     /// A search or restore that fails is said in the log and leaves the
@@ -219,7 +222,12 @@ public sealed class RestoreEngine
         outcome.RevisionsToSearch = earlier.Count;
         Progress?.Invoke(outcome.Snapshot());
         Log?.Invoke($"[restore] looking for {wanted.Count} item(s) revision #{request.Revision} lacks in the {earlier.Count} revision(s) before it");
-        var remaining = new List<string>(wanted);
+        // What is still looked for, each path with the item it is for: the item
+        // itself, or files of a folder an earlier revision gave only in part.
+        var remaining = wanted.Select(path => (Item: path, Path: path)).ToList();
+        var given = new HashSet<string>(StringComparer.Ordinal);      // something was put in place for it
+        var refused = new HashSet<string>(StringComparer.Ordinal);    // could not be put in place
+        var unreadable = new HashSet<string>(StringComparer.Ordinal); // found, but its copy can't be read
         try
         {
             foreach (var revision in earlier)
@@ -227,40 +235,73 @@ public sealed class RestoreEngine
                 if (remaining.Count == 0) break;
                 if (control is not null) await control.WaitWhilePausedAsync(ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
-                var found = await FindInAsync(request, revision, remaining, ct).ConfigureAwait(false);
+                var found = await FindInAsync(request, revision, remaining.Select(r => r.Path).Distinct(StringComparer.Ordinal).ToList(), ct).ConfigureAwait(false);
                 outcome.RevisionsSearched++;
                 Progress?.Invoke(outcome.Snapshot());
                 if (found.Count == 0) continue;
+                var itemOf = remaining.ToLookup(r => r.Path, r => r.Item, StringComparer.Ordinal);
                 var foundPaths = found.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-                remaining.RemoveAll(foundPaths.Contains);
+                remaining.RemoveAll(r => foundPaths.Contains(r.Path));
                 var when = revision.CreatedUtc.ToLocalTime();
-                var result = await _engine.RestoreFilesAsync(request.Backup, request.SourcePath, request.Destination, request.StorageName,
-                    revision.Number, found.Select(f => "/" + f.Path).ToList(), request.TargetPath, onProgress: null, ct,
-                    expectedLeaves: found.All(f => !f.IsDirectory) ? found.Select(f => f.Path).ToList() : null,
-                    expectedSnapshotId: revision.SnapshotId, overwrite: false, preserveStructure: request.PreserveStructure,
-                    control: control, folderPermissions: request.FolderPermissions);
+                RestoreOpResult result;
+                control?.BeginPart();
+                try
+                {
+                    result = await _engine.RestoreFilesAsync(request.Backup, request.SourcePath, request.Destination, request.StorageName,
+                        revision.Number, found.Select(f => "/" + f.Path).ToList(), request.TargetPath, onProgress: null, ct,
+                        expectedLeaves: found.All(f => !f.IsDirectory) ? found.Select(f => f.Path).ToList() : null,
+                        expectedSnapshotId: revision.SnapshotId, overwrite: false, preserveStructure: request.PreserveStructure,
+                        control: control, folderPermissions: request.FolderPermissions);
+                }
+                finally
+                {
+                    foreach (var left in control?.EndPart() ?? []) Log?.Invoke($"[restore] {left}");
+                }
                 control?.ContinueNextBatch();
                 if (result.Status is RestoreTerminalStatus.Cancelled) throw new OperationCanceledException(ct);
-                if (result.Status is RestoreTerminalStatus.Error)
+                // Not the copies in this revision but the place restored to: an
+                // older copy would not go there either.
+                if (result.Status is RestoreTerminalStatus.Error && result.NotRestored is null)
                 {
                     foreach (var (path, _) in found)
+                    {
+                        refused.UnionWith(itemOf[path]);
                         Log?.Invoke($"[restore] {path}: in revision #{revision.Number}, but it could not be restored: {result.ErrorMessage}");
+                    }
                     continue;
                 }
-                if (result.FilesRestored == 0)
-                {
-                    foreach (var (path, _) in found)
-                        Log?.Invoke($"[restore] {path}: in revision #{revision.Number}, but already there: left as it is");
-                    continue;
-                }
-                outcome.BroughtBack += found.Count;
-                outcome.RestoredCount += found.Count;
-                Progress?.Invoke(outcome.Snapshot());
+                var missing = MissingOf(foundPaths, result.NotRestored ?? []);
                 foreach (var (path, _) in found)
-                    Log?.Invoke($"[restore] {path}: brought back from revision #{revision.Number} ({when.ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture)})");
+                {
+                    var put = result.PutBack?.Contains(path) == true;
+                    if (put) given.UnionWith(itemOf[path]);
+                    if (missing.TryGetValue(path, out var parts))
+                    {
+                        // Its files that came back stay; the rest is looked for.
+                        foreach (var item in itemOf[path]) remaining.AddRange(parts.Select(part => (item, part)));
+                        unreadable.UnionWith(parts);
+                        Log?.Invoke($"[restore] {path}: in revision #{revision.Number}, but "
+                            + (put ? $"{parts.Count} file(s) or folder(s) of it" : "its copy") + " could not be read there; looking in the revisions before it");
+                    }
+                    else Log?.Invoke(put
+                        ? $"[restore] {path}: brought back from revision #{revision.Number} ({when.ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture)})"
+                        : $"[restore] {path}: in revision #{revision.Number}, but already there: left as it is");
+                }
+                if (result.Status is RestoreTerminalStatus.Warning && missing.Count == 0 && result.PutBack?.Count > 0)
+                {
+                    outcome.ErrorMessage ??= result.ErrorMessage;
+                    if (outcome.TerminalStatus == RestoreTerminalStatus.Success) outcome.TerminalStatus = RestoreTerminalStatus.Warning;
+                }
+                var open = remaining.Select(r => r.Item).ToHashSet(StringComparer.Ordinal);
+                var back = given.Count(item => !open.Contains(item) && !refused.Contains(item));
+                outcome.RestoredCount += back - outcome.BroughtBack;
+                outcome.BroughtBack = back;
+                Progress?.Invoke(outcome.Snapshot());
             }
-            foreach (var path in remaining)
-                Log?.Invoke($"[restore] {path}: not in the {earlier.Count} revision(s) before #{request.Revision}");
+            foreach (var (_, path) in remaining)
+                Log?.Invoke(unreadable.Contains(path)
+                    ? $"[restore] {path}: none of its copies in the {earlier.Count} revision(s) before #{request.Revision} could be read"
+                    : $"[restore] {path}: not in the {earlier.Count} revision(s) before #{request.Revision}");
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -273,6 +314,31 @@ public sealed class RestoreEngine
         if (notBack > 0 && outcome.TerminalStatus == RestoreTerminalStatus.Success)
             outcome.TerminalStatus = RestoreTerminalStatus.Warning;
         Progress?.Invoke(outcome.Snapshot());
+    }
+
+    /// <summary>What each of <paramref name="found"/> lacks after a restore that
+    /// could not give <paramref name="notRestored"/>: itself, or, for a folder,
+    /// the paths in it. Those that lack nothing are left out.</summary>
+    internal static Dictionary<string, List<string>> MissingOf(IReadOnlySet<string> found, IReadOnlyList<string> notRestored)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var missing = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (notRestored.Count == 0) return missing;
+        var not = notRestored.Select(p => p.Trim('/')).ToHashSet(comparer);
+        foreach (var item in found)
+            for (var path = item; path.Length > 0; path = ParentOf(path))
+                if (not.Contains(path)) { missing[item] = [item]; break; }
+        var items = new Dictionary<string, string>(comparer);
+        foreach (var item in found) items.TryAdd(item, item);
+        foreach (var part in not)
+            for (var path = ParentOf(part); path.Length > 0; path = ParentOf(path))
+                if (items.TryGetValue(path, out var item))
+                {
+                    if (!missing.TryGetValue(item, out var parts)) missing[item] = parts = [];
+                    if (parts is not [var whole, ..] || whole != item) parts.Add(part);
+                    break;
+                }
+        return missing;
     }
 
     /// <summary>Of the items a revision lacks (<paramref name="notRead"/>,

@@ -95,6 +95,39 @@ public sealed class RestoreControlTests
         Assert.Empty(Directory.GetDirectories(target));
     }
 
+    /// <summary>U459: files brought back from an earlier revision could not be
+    /// put in place, and the whole restore was undone with them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFailedOptionalPartIsTakenBackAlone_AndACancelStillTakesBackAll(bool cancelled)
+    {
+        using var space = new TempWorkspace("optional-part");
+        var target = space.Sub("target"); var stage = space.Sub("staged");
+        File.WriteAllText(Path.Combine(target, "same.txt"), "ORIGINAL");
+        foreach (var name in new[] { "same.txt", "first.txt", "second.txt", "third.txt" }) File.WriteAllText(Path.Combine(stage, name), "RESTORED");
+        var control = new RestoreControl();
+        void Publish(string name, string folder) => control.Output.Publish(Path.Combine(stage, name), Path.Combine(target, folder, name), target, true, TestContext.Current.CancellationToken);
+        Publish("same.txt", ""); Publish("first.txt", "kept");
+        control.BeginPart();
+        Publish("second.txt", "brought back");
+        Assert.True(File.Exists(Path.Combine(target, "brought back", "second.txt")));
+        control.Failed();
+        Assert.Empty(control.EndPart());
+        Assert.False(control.RollbackRequired);
+        Assert.False(Directory.Exists(Path.Combine(target, "brought back")));
+        Assert.Equal("RESTORED", File.ReadAllText(Path.Combine(target, "same.txt")));
+        // A part that goes well stays, and goes with the rest when cancelled.
+        control.BeginPart();
+        Publish("third.txt", "kept");
+        Assert.Empty(control.EndPart());
+        control.Complete(cancelled);
+        Assert.Equal(cancelled ? "ORIGINAL" : "RESTORED", File.ReadAllText(Path.Combine(target, "same.txt")));
+        Assert.Equal(!cancelled, File.Exists(Path.Combine(target, "kept", "first.txt")));
+        Assert.Equal(!cancelled, File.Exists(Path.Combine(target, "kept", "third.txt")));
+        Assert.Equal(cancelled ? 0 : 1, Directory.GetDirectories(target).Length); // the undo folder is gone
+    }
+
     [Theory]
     [InlineData("EDITED BY ANOTHER PROGRAM")]
     [InlineData("MODIFIED")] // as long as the restored file

@@ -38,7 +38,7 @@ internal static class SettingsRecoveryCopyWriter
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> s_gates = new(StringComparer.Ordinal);
     internal static TimeSpan Limit { get; set; } = TimeSpan.FromMinutes(2);
 
-    internal enum Outcome { Written, Unchanged, NotABackupStorage, Locked, TakenOverElsewhere, Failed }
+    internal enum Outcome { Written, Unchanged, NotABackupStorage, Locked, TakenOverElsewhere, Failed, PasswordMissing }
 
     /// <summary>The destinations a run reached: a part that ended well.</summary>
     internal static IReadOnlyList<Destination> Reached(Backup backup, RunRecord result, AppConfig config)
@@ -80,6 +80,14 @@ internal static class SettingsRecoveryCopyWriter
             place = SettingsRecoveryStorage.For(destination, secrets, config.RcloneOAuthApps);
         }
         catch (VaultLockedException) { return Outcome.Locked; }
+        // Backups with a password whose password isn't here: the copy would be
+        // readable by anyone who can open the destination (U456, GitHub issue
+        // #4). The one there stays as it is.
+        if (password is null && (destination.Encrypted || !string.IsNullOrEmpty(destination.StoragePasswordRef)))
+        {
+            Log.Warning("Settings copy not updated at {Destination}: the password of its backups is not among the saved passwords", destination.Name);
+            return Outcome.PasswordMissing;
+        }
         if (place.Folder is { } folder && !SettingsRecoveryStorage.IsStorageFolder(folder)) return Outcome.NotABackupStorage;
         var portable = ComputerClaim.PortableRoot(AppPaths.ConfigRoot);
         var settingsId = SettingsRecoveryCopy.SettingsId(portable);

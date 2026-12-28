@@ -514,9 +514,17 @@ are published to the target after a successful or explicitly partial
 terminal result. Unrelated existing target files are never swept.
 Incomplete staged files are not published. Target junctions and linked
 ancestors are rejected before staging. Publication moves completed files
-one at a time: if cancellation or a disk error occurs during that phase,
-already copied files remain and the result reports the copied count. There
-is no transaction or rollback spanning all restored files.
+one at a time; cancellation or a disk error during that phase takes back what
+was moved (`RestoreOutputTransaction`).
+
+When restic can't restore some files (their stored data is damaged), it names
+each in an error and goes on, then prints its summary and exits with 1. The
+summary comes only when every file it did not name is whole, so those are
+published, the named ones are said, and what is in their place stays (U458:
+one damaged file made a whole restore put nothing back). Without the summary,
+or with an error that names no item, nothing is published. The errors are
+collected as they arrive (`RestoreErrors`): the kept end of the output may no
+longer hold them all.
 
 Every restore runs one owned bundled restic process (U175):
 `restore <id>:/<source>`, the selection in

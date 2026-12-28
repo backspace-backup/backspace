@@ -954,6 +954,8 @@ public sealed partial class ResticEngine : IBackupEngine
         var total = exact?.Count ?? 0;
         long totalBytes = 0;
         string captured = "";
+        IReadOnlyList<string>? notRestored = null;
+        var putBack = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         // The progress card names the staging folder while output arrives
         // there (U154). A UI callback never interferes with the restore.
         var stagingReported = false;
@@ -979,6 +981,7 @@ public sealed partial class ResticEngine : IBackupEngine
             // The caller's repository lease and the staging folder therefore
             // remain owned during cancellation, including a failed kill.
             StreamingRestoreProcess.Result result;
+            RestoreErrors said;
             var countedDirectories = 0;
             var countedAt = long.MinValue / 2;
             var countEvery = 5000L;
@@ -986,10 +989,12 @@ public sealed partial class ResticEngine : IBackupEngine
             {
                 if (control is not null) await control.WaitWhilePausedAsync(ct).ConfigureAwait(false);
                 using var transfer = control?.TransferCancellation(ct);
+                var heard = said = new RestoreErrors();
                 try
                 {
                     result = await StreamingRestoreProcess.RunAsync(start, line =>
                     {
+                        heard.Accept(line);
                         if (!TryParseRestoreProgress(line, out var update)) return;
                         if (exact is not null)
                         {
@@ -1079,6 +1084,20 @@ public sealed partial class ResticEngine : IBackupEngine
                 error = FolderDetailsMessage(folders);
                 foldersOnly = true;
             }
+            // Some files could not be restored (their stored data is damaged,
+            // say): restic names each one and goes on. Its final summary means
+            // that it finished all the others, so those are put in place
+            // instead of nothing at all (U458).
+            var partly = false;
+            if (status == RestoreTerminalStatus.Error)
+            {
+                notRestored = includes;
+                if (!result.Cancelled && result.ExitCode == 1 && reportedTotal >= 0 && said.AllNamed(result.ErrorCount))
+                {
+                    var whole = leaves.Where(path => !said.IsDamaged(OutputRelative(path))).ToArray();
+                    if (whole.Length > 0) { leaves = whole; partly = true; status = RestoreTerminalStatus.Warning; }
+                }
+            }
             if (status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning)
             {
                 if (control is not null)
@@ -1094,11 +1113,18 @@ public sealed partial class ResticEngine : IBackupEngine
                     var relative = OutputRelative(path);
                     return exact?.Contains(relative) ?? chosen(relative);
                 }).ToArray();
+                // What was asked for and is not there, or not whole.
+                bool Staged(string relative) { var path = JoinLiteral(staging, relative.Replace('/', Path.DirectorySeparatorChar)); return File.Exists(path) || Directory.Exists(path) || new FileInfo(path).LinkTarget is not null; }
+                var lacking = exact is not null && output.Length == exact.Count ? []
+                    : (exact ?? (IEnumerable<string>)includes).Where(relative => relative.Length > 0 && !Staged(relative)).ToList();
+                notRestored = said.Damaged.Where(relative => partly || !Staged(relative)).Where(relative => exact?.Contains(relative) ?? chosen(relative))
+                    .Concat(lacking).Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToList();
                 // Restic counts directories in its summary. The browser counts
                 // files, so a confirmed whole-tree success must compare the
                 // published leaves with the requested leaves, not directories.
                 if (exact is null && (total == 0 || status == RestoreTerminalStatus.Success || foldersOnly))
                     total = output.Length;
+                if (exact is null && partly) total = output.Length + notRestored.Count;
                 var plainFolders = new HashSet<string>(StringComparer.Ordinal);
                 var destinations = output.Select(path => SafeRestorePath(targetPath,
                     preserveStructure ? OutputRelative(path) : Path.GetFileName(path), plainFolders)).ToArray();
@@ -1108,7 +1134,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 // A whole-folder restore must also preserve ordinary empty
                 // directories. Exact leaf selections must not create extra
                 // unselected folders. Only confirmed success publishes them.
-                var directoryDestinations = exact is null && preserveStructure && (status == RestoreTerminalStatus.Success || foldersOnly)
+                var directoryDestinations = exact is null && preserveStructure && (status == RestoreTerminalStatus.Success || foldersOnly || partly)
                     ? EnumerateRestoreDirectories(staging).Where(path =>
                     {
                         var relative = OutputRelative(path);
@@ -1120,7 +1146,20 @@ public sealed partial class ResticEngine : IBackupEngine
                     ValidateRestoreTarget(directory);
                     if (File.Exists(directory)) throw new IOException($"A file already occupies the folder {directory}. Restore to another folder. No files were replaced.");
                 }
-                foreach (var directory in directoryDestinations) { ct.ThrowIfCancellationRequested(); publication.CreateDirectory(directory); }
+                // Which of the items asked for something was put in place for:
+                // only where what is there stays, to tell those left alone.
+                var asItem = overwrite || includeFile is null ? null : new HashSet<string>(includes, pathComparer);
+                void PutBack(string relative)
+                {
+                    for (var item = relative; asItem is not null && item.Length > 0; item = item.LastIndexOf('/') is > 0 and var at ? item[..at] : "")
+                        if (asItem.TryGetValue(item, out var asked)) putBack.Add(asked);
+                }
+                foreach (var directory in directoryDestinations)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (asItem is not null && !Directory.Exists(directory)) PutBack(RelativeLiteral(targetPath, directory));
+                    publication.CreateDirectory(directory);
+                }
                 var skipped = 0;
                 // A link is restored as it was, wherever it is restored to, as
                 // other backup programs do (owner, 17 December 2026, U407).
@@ -1137,14 +1176,17 @@ public sealed partial class ResticEngine : IBackupEngine
                     var item = new FileInfo(path);
                     var length = (item.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0 ? item.Length : 0;
                     publication.Publish(path, destinationPath, working, overwrite, ct);
+                    PutBack(OutputRelative(path));
                     restoredBytes += length;
                     restored++;
                 }
                 ct.ThrowIfCancellationRequested();
+                if (partly && restored + skipped == 0) { status = RestoreTerminalStatus.Error; partly = false; }
+                if (partly) error = NotRestoredMessage(restored, notRestored);
                 if (skipped > 0)
                 {
                     status = RestoreTerminalStatus.Warning;
-                    error = $"Restored {restored} file(s). Left {skipped} existing item(s) unchanged because replacing existing files is turned off.";
+                    error = (partly ? error + " " : "") + $"Restored {restored} file(s). Left {skipped} existing item(s) unchanged because replacing existing files is turned off.";
                 }
                 if (status == RestoreTerminalStatus.Success && (errors > 0 || restored < total))
                 {
@@ -1169,6 +1211,8 @@ public sealed partial class ResticEngine : IBackupEngine
         {
             status = RestoreTerminalStatus.Error;
             error = ex.Message;
+            // Not the saved copies: the place restored to.
+            notRestored = null;
             control?.Failed();
         }
         finally
@@ -1220,7 +1264,8 @@ public sealed partial class ResticEngine : IBackupEngine
         onProgress?.Invoke(new RestoreProgressUpdate(total, restored, Math.Max(totalBytes, restoredBytes), restoredBytes,
             total == 0 ? 0 : (double)restored / total));
         return new RestoreOpResult(total, restored, Math.Max(totalBytes, restoredBytes), restoredBytes, status, error)
-            { Diagnostics = status == RestoreTerminalStatus.Error ? captured[Math.Max(0, captured.Length - 16_000)..] : null };
+            { Diagnostics = status == RestoreTerminalStatus.Error ? captured[Math.Max(0, captured.Length - 16_000)..] : null,
+              NotRestored = notRestored, PutBack = putBack };
     }
 
     /// <summary>restic's restore of <paramref name="snapshot"/>
@@ -1332,6 +1377,52 @@ public sealed partial class ResticEngine : IBackupEngine
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
         }
         return folders.Count == errorCount ? folders : [];
+    }
+
+    /// <summary>What a restore's errors are about, taken line by line as restic
+    /// writes them: the end of its output, which is all that is kept, may no
+    /// longer name every file.</summary>
+    internal sealed class RestoreErrors
+    {
+        private readonly object _gate = new();
+        /// <summary>Each item an error names; true while every one of its errors
+        /// is about its dates or permissions, set once its contents are whole.</summary>
+        private readonly Dictionary<string, bool> _items = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        private int _named;
+
+        internal void Accept(string line)
+        {
+            if (!line.Contains("\"error\"", StringComparison.Ordinal)) return;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                if (root.ValueKind != System.Text.Json.JsonValueKind.Object || !root.TryGetProperty("message_type", out var type)
+                    || type.GetString() != "error" || !root.TryGetProperty("item", out var item)) return;
+                var relative = NormalizeRestoreRelativePath(item.GetString() ?? "");
+                if (relative.Length == 0) return;
+                var message = root.TryGetProperty("error", out var error) && error.TryGetProperty("message", out var text) ? text.GetString() ?? "" : "";
+                var detail = message.StartsWith("error restoring ", StringComparison.Ordinal);
+                lock (_gate)
+                {
+                    _named++;
+                    _items[relative] = detail && _items.GetValueOrDefault(relative, true);
+                }
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or ArgumentException or IOException) { }
+        }
+
+        /// <summary>Whether every one of <paramref name="errors"/> errors named its item.</summary>
+        internal bool AllNamed(int errors) { lock (_gate) return errors > 0 && _named == errors; }
+        internal bool IsDamaged(string relative) { lock (_gate) return _items.TryGetValue(relative, out var detail) && !detail; }
+        internal IReadOnlyList<string> Damaged { get { lock (_gate) return _items.Where(item => !item.Value).Select(item => item.Key).ToList(); } }
+    }
+
+    internal static string NotRestoredMessage(int restored, IReadOnlyList<string> items)
+    {
+        var names = string.Join(", ", items.Take(5).Select(item => item.Replace('/', Path.DirectorySeparatorChar)))
+            + (items.Count > 5 ? $" and {items.Count - 5:N0} more" : "");
+        return $"Restored {restored:N0} {(restored == 1 ? "file" : "files")}. {items.Count:N0} could not be restored: {names}. Anything already there was left as it is.";
     }
 
     internal static string FolderDetailsMessage(IReadOnlyList<string> folders)
@@ -1581,7 +1672,9 @@ public sealed partial class ResticEngine : IBackupEngine
             // deletion elsewhere (U152).
             Platform.Windows.SafeTreeDelete.Delete(root);
 #else
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            // The same on macOS and Linux (U455).
+            if (OperatingSystem.IsWindows()) { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+            else Platform.Unix.UnixLinkSafe.DeleteTree(root);
 #endif
         }, root, FileWaitReason.Cleanup, ct, directoryCleanup: true); }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)

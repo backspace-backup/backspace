@@ -1,4 +1,13 @@
-## What's new in 1.28.1
+## What's new in 1.28.2
+
+- **One damaged file no longer stops a whole restore.** When the stored data of one file was damaged, nothing was put back, although all the others were fine. They are now restored, the damaged ones are named, and whatever is in their place stays.
+- **Files brought back from earlier revisions are counted one by one.** If only some of them could be restored, Backspace could say that all were. A copy that can't be read is now looked for in the revisions before it, and a problem with one of them no longer undoes the rest of the restore.
+- **The copy of your settings kept with your backups is never written unlocked by mistake.** If the backups' password is missing from the saved passwords, the copy already there is left as it is.
+- **macOS and Linux: a restore can't be led to another folder.** As on Windows, a folder replaced by a link while files are being put back is now refused.
+
+Thanks to ADMECA for the careful review that found these.
+
+### From 1.28.1
 
 - **Ticked boxes take Backspace's colour.** They were drawn in your system's accent colour, whichever accent you chose under **Settings**. They now match the buttons, in light and dark windows, and change with the accent.
 
