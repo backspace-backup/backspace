@@ -1055,7 +1055,12 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>What the source sizes leave out: this backup's exclusions
     /// as currently edited, and files kept only in the cloud (U123).</summary>
-    private SourceSizeRules SizeRules() => new(FiltersText, ExcludeCloudFiles);
+    private SourceSizeRules SizeRules() => new(WithOwnStorage(FiltersText), ExcludeCloudFiles);
+
+    /// <summary>The rules as the backup will use them: its own storage inside
+    /// one of its folders is left out too (U463).</summary>
+    private string WithOwnStorage(string? rules)
+        => OwnStorage.With(rules, SourcePaths, Targets.Select(t => new BackupTarget { DestinationId = t.DestinationId }));
 
     [RelayCommand]
     private void AddTarget()

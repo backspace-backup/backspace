@@ -584,7 +584,7 @@ public sealed class BackupVerifier
             throw new IOException("Verification does not follow a linked source folder: " + sourceRoot);
         var known = snapshot.Select(f => SnapshotPaths.Slashes(f.Path)).ToHashSet(
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        var rules = SavingsEstimator.ParseRules(backup.FiltersText);
+        var rules = SavingsEstimator.ParseRules(OwnStorage.Filters(backup));
         // The folders the snapshot has: those above a file it holds.
         var knownFolders = new HashSet<string>(known.Comparer) { "" };
         foreach (var path in known)
@@ -853,9 +853,19 @@ public sealed class BackupVerifier
         try
         {
             var batchBytes = BatchBytesFor(FreeBytes(verifyRoot));
-            foreach (var batch in VerificationBatches(files.Where(f => f.Special is null && !done.Contains(f.Path)), batchBytes))
+            var again = false;
+            foreach (var round in NameRounds(files.Where(f => f.Special is null && !done.Contains(f.Path))))
+            foreach (var batch in VerificationBatches(round, batchBytes))
             {
                 ct.ThrowIfCancellationRequested();
+                // The next round's files take the same places as the one's
+                // before it, which are compared and removed first.
+                if (again && ReferenceEquals(batch.FirstOrDefault(), round[0]) && comparing is not null)
+                {
+                    var earlier = comparing; comparing = null; await earlier;
+                    if (context?.Control is { } held) await Task.Run(held.ReleaseVerifiedBatch).ConfigureAwait(false);
+                }
+                again = true;
                 if (context?.Control is not null)
                 {
                     context.Control.ContinueNextBatch();
@@ -1108,6 +1118,23 @@ public sealed class BackupVerifier
         return n == 0 ? null
             : $"{n:N0} {(n == 1 ? "file was" : "files were")} not compared with today's originals: changed since the backup, gone, or kept from being read by another program. "
               + "Recovered with the size the backup recorded, so not failures; the log lists them with their dates and sizes.";
+    }
+
+    /// <summary>The files in rounds in which no two names differ only in upper
+    /// and lower case: this system would recover them as one file (a snapshot
+    /// from Linux, a Mac or a case-sensitive Windows folder), and the check
+    /// would find neither whole (U463). One round, nearly always.</summary>
+    internal static IReadOnlyList<IReadOnlyList<RevisionFile>> NameRounds(IEnumerable<RevisionFile> files)
+    {
+        var rounds = new List<List<RevisionFile>>();
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            ref var round = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(seen, ResticEngine.Folded(SnapshotPaths.Slashes(file.Path)), out _);
+            if (rounds.Count == round) rounds.Add([]);
+            rounds[round++].Add(file);
+        }
+        return rounds;
     }
 
     internal static IEnumerable<RevisionFile[]> VerificationBatches(IEnumerable<RevisionFile> files, long limit = MaxBatchBytes)

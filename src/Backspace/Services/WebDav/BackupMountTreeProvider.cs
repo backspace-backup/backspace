@@ -77,6 +77,8 @@ public sealed class BackupMountTreeProvider : ISnapshotTreeProvider, IDisposable
     /// <summary>How many revisions the drive shows.</summary>
     public int RevisionCount => _sources.Sum(s => s.Revisions.Count);
 
+    public bool NamesDifferOnlyInCase => _sources.Any(s => s.Revisions.Any(r => r.Tree.NamesDifferOnlyInCase));
+
     /// <summary>Before the drive appears: reads every chosen revision's whole
     /// tree, one after the other (each listing already shares its folders out
     /// between several restic processes). <paramref name="progress"/> hears

@@ -58,25 +58,38 @@ public sealed class SnapshotTree
 
         /// <summary>Index of the first child named after <paramref name="marker"/>
         /// in enumeration order, for resuming a directory listing.</summary>
-        public int IndexAfter(string marker)
-        {
-            int lo = 0, hi = _children.Length;
-            while (lo < hi)
-            {
-                var mid = (lo + hi) >>> 1;
-                if (IgnoringCase(_children[mid].Name, marker) <= 0) lo = mid + 1; else hi = mid;
-            }
-            return lo;
-        }
+        public int IndexAfter(string marker) => SnapshotTree.IndexAfter(_children.Length, i => _children[i].Name, marker);
 
-        internal void Seal()
+        /// <summary>True when two of its items differ only in upper and lower case.</summary>
+        internal bool Seal()
         {
-            if (Building is null) return;
+            if (Building is null) return false;
             var array = Building.ToArray();
             Array.Sort(array, (a, b) => Compare(a.Name, b.Name));
             _children = array;
             Building = null;
+            for (var i = 1; i < array.Length; i++)
+                if (IgnoringCase(array[i - 1].Name, array[i].Name) == 0) return true;
+            return false;
         }
+    }
+
+    /// <summary>Of names in <see cref="Compare"/>'s order, the first after
+    /// <paramref name="marker"/>: after that very name (README and readme are
+    /// two), or after its spellings when it is not one of them.</summary>
+    internal static int IndexAfter(int count, Func<int, string> name, string marker)
+    {
+        int First(Comparison<string> compare)
+        {
+            int lo = 0, hi = count;
+            while (lo < hi)
+            {
+                var mid = (lo + hi) >>> 1;
+                if (compare(name(mid), marker) <= 0) lo = mid + 1; else hi = mid;
+            }
+            return lo;
+        }
+        return First(Compare) is > 0 and var exact && name(exact - 1) == marker ? exact : First(IgnoringCase);
     }
 
     /// <summary>Windows' enumeration and look-up order for this read-only volume.</summary>
@@ -92,6 +105,9 @@ public sealed class SnapshotTree
     public int FileCount { get; }
     public int DirectoryCount { get; }
     public long TotalBytes { get; }
+    /// <summary>Some folder holds two items whose names differ only in upper
+    /// and lower case (from macOS or Linux, or a case-sensitive Windows folder).</summary>
+    public bool NamesDifferOnlyInCase { get; private init; }
 
     /// <summary>The node at a source-relative path (on Windows with either slash), or null.</summary>
     public Node? Find(string relativePath)
@@ -147,7 +163,8 @@ public sealed class SnapshotTree
             files++;
             bytes += entry.SizeBytes;
         }
-        foreach (var directory in directories.Values) directory.Seal();
-        return new SnapshotTree(root, files, directories.Count - 1, bytes);
+        var alike = false;
+        foreach (var directory in directories.Values) alike |= directory.Seal();
+        return new SnapshotTree(root, files, directories.Count - 1, bytes) { NamesDifferOnlyInCase = alike };
     }
 }

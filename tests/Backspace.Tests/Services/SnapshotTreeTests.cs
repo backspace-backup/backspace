@@ -39,6 +39,14 @@ public sealed class SnapshotTreeTests
         Assert.Null(tree.Find("readme.txt/inside"));
         Assert.Same(tree.Root, tree.Find(""));
         var photos = tree.Find("Photos/2026")!;
+        Assert.False(tree.NamesDifferOnlyInCase);
+        var alike = SnapshotTree.Build([new RevisionTreeNode("d/readme", false, 1, DateTime.UtcNow), new RevisionTreeNode("d/README", false, 2, DateTime.UtcNow), new RevisionTreeNode("d/z", false, 3, DateTime.UtcNow)]);
+        Assert.True(alike.NamesDifferOnlyInCase);
+        // A listing cut between the two goes on with the second one.
+        var d = alike.Find("d")!;
+        Assert.Equal(["README", "readme", "z"], d.Children.Select(c => c.Name));
+        Assert.Equal([1, 2, 2, 3], new[] { "README", "readme", "Readme", "z" }.Select(d.IndexAfter));
+        Assert.Equal((2, 1), (alike.Find("d/README")!.SizeBytes, alike.Find("d/readme")!.SizeBytes));
         Assert.Equal(1, photos.IndexAfter("a.jpg"));
         Assert.Equal(2, photos.IndexAfter("B.JPG"));
         Assert.Equal(0, photos.IndexAfter("0"));
@@ -61,8 +69,10 @@ public sealed class SnapshotTreeTests
         Assert.Null(tree.Find("src/other.txt"));
         // A name typed in another case still finds one of them.
         Assert.Equal("a.txt", tree.Find("src/A.TXT")!.Name);
-        // A listing resumed after one of the three continues after them all.
-        Assert.Equal("Z.txt", tree.Find("src")!.Children[tree.Find("src")!.IndexAfter("Makefile")].Name);
+        // A listing resumed after one of the three continues with the next of
+        // them: they are separate files on such a drive (U463).
+        Assert.Equal("makefile", tree.Find("src")!.Children[tree.Find("src")!.IndexAfter("Makefile")].Name);
+        Assert.Equal("Z.txt", tree.Find("src")!.Children[tree.Find("src")!.IndexAfter("makefile")].Name);
     }
 
     [Fact]

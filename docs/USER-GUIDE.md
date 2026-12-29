@@ -69,6 +69,11 @@ that name wherever it is mounted. While it isn't plugged in, its backups are
 skipped and say so; nothing is written to a folder of that name on the
 computer's own disk.
 
+A destination folder may be inside a folder you back up (all of `D:\` to
+`D:\Backups`): the backup leaves its own storage out, and its log says so. A
+copy on the same drive is lost with the drive, though: keep another one
+elsewhere.
+
 Every password field has an eye that shows what you typed or pasted.
 
 Backspace never starts a backup over on the wrong drive or network share. The
@@ -266,7 +271,9 @@ keeps and deletes the stored data only they used. It also runs a full prune
 after a backup that follows one cut short, and at least once a week, which
 deletes data no snapshot uses, such as the first copy of what an interrupted
 backup sent again. While it runs, the storage can't be used by another
-operation.
+operation: a backup that starts meanwhile, on this computer or another one,
+waits for it, up to three hours. A cleanup with its own schedule whose drive
+was not connected runs right after the next backup there.
 
 ### Many backups: the list
 
@@ -1304,6 +1311,12 @@ download, while the rest of the drive stays responsive. Copying a large folder o
 one by one: **Restore files** is faster for that. To see another revision,
 **Unmount** and mount again.
 
+Two files whose names differ only in upper and lower case (`README` and
+`readme`, from Linux or a case-sensitive folder) can't be in one folder on
+Windows and most Macs. A restore of both leaves them out and names them;
+restore each on its own, to a different folder. On the mounted drive each
+opens as itself.
+
 While a snapshot is mounted, and while a restore or a restore check runs,
 Backspace changes nothing in that backup's storage: cleanup after a backup
 waits ("Cleanup waits: a snapshot of this backup is mounted as a drive") and
@@ -1567,7 +1580,9 @@ however old. So is what a cleanup keeps whatever the policy says: the latest
 complete backup while newer ones missed files, the latest one with files while
 a folder is empty, and an earlier computer's last backup until **Stop keeping
 it**. Backups stored elsewhere, and the same backups on other
-destinations, keep all their revisions.
+destinations, keep all their revisions. Prune also frees what a backup that
+failed or was stopped part-way had stored, for example because the destination
+was full.
 
 "Erase destination" and Prune sit behind a type-to-confirm dialog.
 

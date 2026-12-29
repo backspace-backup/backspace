@@ -326,6 +326,17 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
                     }
                 });
         }
+        // Refused before anything was erased (a snapshot is mounted): the
+        // destination stays, with what it stores. It was taken out of the
+        // settings, leaving its data behind (review, 28 December 2026, U463).
+        catch (MaintenanceRefusedException ex)
+        {
+            _log.Information("Destination not removed: name={Name}: {Reason}", dest.Name, ex.Message);
+            await DestructiveConfirmWindow.ShowInfoAsync(owner,
+                title: Tr.Format("Code_Destinations_NotRemoved", dest.Name),
+                subtitle: Tr.Shown(ex.Message));
+            return;
+        }
         catch (Exception ex)
         {
             // The maintenance Acquire / dialog itself threw before
@@ -524,7 +535,8 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
         foreach (var (storage, (backup, removed)) in repositories)
         {
             ct.ThrowIfCancellationRequested();
-            try { await StorageCleaner.FreeSpaceAsync(engine, backup, dest, storage, removed, ct, progress); }
+            try { await StorageCleaner.FreeSpaceAsync(engine, backup, dest, storage, removed, ct, progress,
+                backups.Where(b => b.Targets.Any(t => t.DestinationId == dest.Id && t.StorageName == storage))); }
             catch (Exception ex) when (ex is not OperationCanceledException) { failures.Add($"«{backup.Name}»: {ex.Message}"); }
         }
         return failures;

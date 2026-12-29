@@ -533,11 +533,11 @@ public sealed class WinFspSnapshotFs : FileSystemBase
             for (var i = 0; i < leaves.Length; i++) leaves[i] = LeafFor(entries[i]);
             var sorted = true;
             for (var i = 1; i < leaves.Length && sorted; i++)
-                sorted = string.Compare(leaves[i - 1], leaves[i], StringComparison.OrdinalIgnoreCase) <= 0;
+                sorted = WebDav.SnapshotTree.Compare(leaves[i - 1], leaves[i]) <= 0;
             if (!sorted)
             {
                 var copy = entries.ToArray();
-                Array.Sort(leaves, copy, StringComparer.OrdinalIgnoreCase);
+                Array.Sort(leaves, copy, Comparer<string>.Create(WebDav.SnapshotTree.Compare));
                 entries = copy;
             }
             _leaves = leaves;
@@ -545,16 +545,7 @@ public sealed class WinFspSnapshotFs : FileSystemBase
         }
 
         /// <summary>Index of the first entry named after <paramref name="marker"/>.</summary>
-        public int IndexAfter(string marker)
-        {
-            int lo = 0, hi = _leaves.Length;
-            while (lo < hi)
-            {
-                var mid = (lo + hi) >>> 1;
-                if (string.Compare(_leaves[mid], marker, StringComparison.OrdinalIgnoreCase) <= 0) lo = mid + 1; else hi = mid;
-            }
-            return lo;
-        }
+        public int IndexAfter(string marker) => WebDav.SnapshotTree.IndexAfter(_leaves.Length, i => _leaves[i], marker);
     }
 
     /// <summary>One-shot enumerator over a directory's children.

@@ -181,10 +181,10 @@ public sealed partial class ResticEngine : IBackupEngine
     /// <summary>The size a backup of <paramref name="sourcePath"/> is
     /// expected to read: the last backup's, or the estimate counted with its
     /// rules, or 0 when neither is known (U124).</summary>
-    internal static long ExpectedBytes(Backup backup, string sourcePath)
+    internal static long ExpectedBytes(Backup backup, string sourcePath, Destination? running = null)
     {
         if (backup.SourceLastSizeBytes.TryGetValue(sourcePath, out var last) && last > 0) return last;
-        return ServiceLocator.SizeProbe?.TryGetCached(sourcePath, SourceSizeRules.For(backup))
+        return ServiceLocator.SizeProbe?.TryGetCached(sourcePath, SourceSizeRules.For(backup, running))
             is { Completed: true, Approximate: false, Bytes: > 0 } estimate ? estimate.Bytes : 0;
     }
 
@@ -194,15 +194,15 @@ public sealed partial class ResticEngine : IBackupEngine
     /// so the card stayed at 0% with 84 GB done while restic was still
     /// counting). Counting C:\ with its rules takes about 4 s; restic's own
     /// count, on the shadow copy and while it backs up, takes many minutes.</summary>
-    internal static Func<long> ExpectedSize(Backup backup, string sourcePath, CancellationToken ct)
+    internal static Func<long> ExpectedSize(Backup backup, string sourcePath, CancellationToken ct, Destination? running = null)
     {
-        var known = ExpectedBytes(backup, sourcePath);
+        var known = ExpectedBytes(backup, sourcePath, running);
         if (known > 0 || !Directory.Exists(sourcePath)) return () => known;
         // A count made in the last minutes (for the app) is reused rather
         // than counting the same folder again; otherwise it is counted now
         // (seconds) and kept for the app. Never an old figure (U129).
         var counted = Task.Run(() => new SizeEstimateCache(AppPaths.ConfigRoot)
-            .CountOrReuse(sourcePath, SourceSizeRules.For(backup), SizeEstimateCache.FreshFor, TimeSpan.FromMinutes(3), ct)?.Bytes ?? 0, ct);
+            .CountOrReuse(sourcePath, SourceSizeRules.For(backup, running), SizeEstimateCache.FreshFor, TimeSpan.FromMinutes(3), ct)?.Bytes ?? 0, ct);
         return () => counted.IsCompletedSuccessfully ? counted.Result : 0;
     }
 
@@ -219,6 +219,8 @@ public sealed partial class ResticEngine : IBackupEngine
         static string N(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         yield return $"[setup] {N(rules)} exclusion rule{(rules == 1 ? "" : "s")} loaded"
             + (!Services.Platform.PlatformInfo.IsLinux && backup.ExcludeCloudFiles ? "; files kept only in the cloud are skipped." : ".");
+        foreach (var storage in OwnStorage.Folders(backup, destination).Where(f => PickerExclusions.IsStrictlyUnder(f, sourcePath)))
+            yield return $"[setup] {storage} is left out: this backup is stored there.";
         if (Services.Platform.PlatformInfo.IsWindows)
             yield return backup.UseVss
                 ? "[setup] Shadow copy on: open and locked files are read from a snapshot of the drive."
@@ -724,7 +726,7 @@ public sealed partial class ResticEngine : IBackupEngine
     /// read-only WinFSP volume that presents an everyone-read SD.
     /// Lower-case field names match restic's JSON shape verbatim.</summary>
     internal sealed class SnapshotTreeListing(string rootBound, string snapshotId, IProgress<int>? progress = null,
-        Action<IReadOnlyList<RevisionTreeNode>>? onNodes = null)
+        Action<IReadOnlyList<RevisionTreeNode>>? onNodes = null, bool links = false)
     {
         private readonly List<RevisionTreeNode> _nodes = new(2048);
         /// <summary>Entries read since <c>onNodes</c> last heard (U405).</summary>
@@ -777,7 +779,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 // leads, so none is offered for a test restore, the mounted
                 // drive or a single-file restore. Restoring its folder still
                 // brings it back.
-                if (parsed.type == "symlink") return;
+                if (parsed.type == "symlink" && !links) return;
                 var directory = parsed.type == "dir";
                 // A source that is not a folder has no file under it to offer.
                 if (relative.Length == 0 && !directory) return;
@@ -953,7 +955,7 @@ public sealed partial class ResticEngine : IBackupEngine
         string? error = null;
         int restored = 0;
         long restoredBytes = 0;
-        var total = exact?.Count ?? 0;
+        var total = expectedLeaves?.Select(NormalizeRestoreRelativePath).Distinct(StringComparer.Ordinal).Count() ?? 0;
         long totalBytes = 0;
         string captured = "";
         IReadOnlyList<string>? notRestored = null;
@@ -1077,6 +1079,16 @@ public sealed partial class ResticEngine : IBackupEngine
             // junctions My Music, My Pictures and My Videos in Documents).
             if (status == RestoreTerminalStatus.Warning && LinksNotMade(captured) is { Count: > 0 } links)
                 (error, notWritten) = (LinksNotMadeMessage(links), said.NotWritten);
+            // More came than there is here: names differing only in upper and
+            // lower case (from Linux, a Mac or a case-sensitive Windows folder)
+            // are one file in this folder, a mix of both contents, and restic
+            // says nothing of it (review, 28 December 2026, U463).
+            // The folders above what was chosen are not in restic's count.
+            var countedFolders = includeFile is null || !Directory.Exists(staging) ? stagedDirectories
+                : EnumerateRestoreDirectories(staging).Count(folder => chosen(OutputRelative(folder)));
+            var oneFile = status == RestoreTerminalStatus.Cancelled ? []
+                : await SharedNamesAsync(snapshot.Restic, snapshot.Repository, snapshot.SnapshotId, srcPrefix, leaves.Select(OutputRelative).ToList(),
+                    chosen, (long)reportedTotal - leaves.Length - countedFolders > said.Damaged.Count, ct).ConfigureAwait(false);
             // Every byte came down and the only errors are about folders that
             // are there (their date, attributes or permissions): the files are
             // whole, and are put in place (U432: a restore of 632 files, 2.4 GB,
@@ -1115,6 +1127,16 @@ public sealed partial class ResticEngine : IBackupEngine
                         if (said.Damaged.All(notWritten.ContainsKey)) notRestored = null;
                     }
                 }
+            }
+            if (oneFile.Count > 0 && status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning)
+            {
+                var shared = oneFile.ToHashSet(StringComparer.Ordinal);
+                var fold = shared.Select(Folded).ToHashSet(StringComparer.Ordinal);
+                leaves = leaves.Where(path => !fold.Contains(Folded(OutputRelative(path)))).ToArray();
+                notWritten = notWritten.Where(item => !shared.Contains(item.Key))
+                    .Concat(shared.Select(item => KeyValuePair.Create(item, OneFileHere))).ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
+                partly = true;
+                status = RestoreTerminalStatus.Warning;
             }
             if (status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning)
             {
@@ -1199,7 +1221,12 @@ public sealed partial class ResticEngine : IBackupEngine
                     restored++;
                 }
                 ct.ThrowIfCancellationRequested();
-                if (partly && restored + skipped == 0) { status = RestoreTerminalStatus.Error; partly = false; }
+                if (partly && restored + skipped == 0)
+                {
+                    status = RestoreTerminalStatus.Error;
+                    partly = false;
+                    if (oneFile.Count > 0) error = NotRestoredMessage(0, notRestored.Concat(notWritten.Keys).ToList(), notWritten);
+                }
                 if (partly) error = NotRestoredMessage(restored, notRestored.Concat(notWritten.Keys).ToList(), notWritten);
                 if (skipped > 0)
                 {
@@ -1472,6 +1499,46 @@ public sealed partial class ResticEngine : IBackupEngine
             if (new FileInfo(path) is { LinkTarget: null } && (File.GetLastWriteTimeUtc(path) == mark || sizes.Count > 0 && sizes.Contains(new FileInfo(path).Length)))
                 same.Add(path);
         return same;
+    }
+
+    /// <summary>Why two names differing only in upper and lower case are not restored.</summary>
+    internal const string OneFileHere = "the folder restored to can't hold names that differ only in upper and lower case. Each can be restored on its own";
+
+    /// <summary>A name as a system that ignores case, and how accents are
+    /// written (macOS), sees it.</summary>
+    internal static string Folded(string path) => (FilterTranslator.IgnoresCase ? path : path.Normalize(System.Text.NormalizationForm.FormC)).ToUpperInvariant();
+
+    /// <summary>The chosen files that share one name in the temporary folder
+    /// with another: this system took their names for the same. Where it told
+    /// them apart (each is there by its own name), only Windows' own folders,
+    /// which ignore case, would join them later. The snapshot is listed only
+    /// when <paramref name="fewer"/> files are there than restic restored.</summary>
+    private async Task<IReadOnlyList<string>> SharedNamesAsync(string restic, ResticRepository repository, string snapshotId, string srcPrefix,
+        IReadOnlyList<string> staged, Func<string, bool> chosen, bool fewer, CancellationToken ct)
+    {
+        IEnumerable<string> names = FilterTranslator.IgnoresCase && staged.Distinct(StringComparer.OrdinalIgnoreCase).Count() < staged.Count ? staged : [];
+        if (fewer)
+        {
+            var rootBound = "/" + srcPrefix;
+            var listing = new SnapshotTreeListing(rootBound, snapshotId, links: true);
+            var start = ResticRunner.StartInfo(new ResticCommand(restic, repository, ["ls", "--json", "--no-lock", "--recursive"], ["--", snapshotId, rootBound]));
+            var result = await StreamingRestoreProcess.RunAsync(start, listing.Accept, ct, operationName: "snapshot listing", includeStandardOutput: false, maximumLine: StreamingRestoreProcess.SnapshotListingLineCharacters).ConfigureAwait(false);
+            if (result.Cancelled || result.ExitCode != 0 || !listing.IsComplete)
+                throw new IOException("Backspace could not check which files share a name in this folder. No files were replaced.");
+            names = listing.Nodes.Where(node => node.Path.Length > 0 && (node.IsDirectory || chosen(node.Path))).Select(node => node.IsDirectory ? node.Path + "/" : node.Path);
+        }
+        return SharedNames(names, staged);
+    }
+
+    /// <summary>Of <paramref name="names"/> (a folder's ends in <c>/</c>), the
+    /// files another one shares its place with.</summary>
+    internal static IReadOnlyList<string> SharedNames(IEnumerable<string> names, IReadOnlyCollection<string> staged)
+    {
+        var there = staged.ToHashSet(StringComparer.Ordinal);
+        return names.GroupBy(name => Folded(name.TrimEnd('/')), StringComparer.Ordinal)
+            .Where(group => group.Count() > 1 && group.Any(name => !name.EndsWith('/'))
+                && (FilterTranslator.IgnoresCase || group.Any(name => !name.EndsWith('/') && !there.Contains(name))))
+            .SelectMany(group => group.Where(name => !name.EndsWith('/'))).ToList();
     }
 
     /// <param name="notWritten">Those of <paramref name="items"/> that could not

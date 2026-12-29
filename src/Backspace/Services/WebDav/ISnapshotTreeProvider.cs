@@ -38,6 +38,10 @@ public interface ISnapshotTreeProvider
     /// the file (engine-backed restore) do so here; latency lives in
     /// the GET handler, not the PROPFIND listing.</summary>
     Task<Stream> OpenAsync(string relativePath, CancellationToken ct);
+
+    /// <summary>Some folder read so far holds two items whose names differ
+    /// only in upper and lower case.</summary>
+    bool NamesDifferOnlyInCase => false;
 }
 
 /// <summary>One entry exposed through WebDAV. Paths use forward

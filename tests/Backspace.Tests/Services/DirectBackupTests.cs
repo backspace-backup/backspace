@@ -480,6 +480,198 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         }, () => held?.Dispose());
     }
 
+    /// <summary>A folder with README and readme, when this system can hold
+    /// both: Linux does, Windows once told so for the folder.</summary>
+    private static (byte[] Upper, byte[] Lower)? TwoNames(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        if (OperatingSystem.IsWindows())
+        {
+            using var fsutil = Process.Start(new ProcessStartInfo("fsutil.exe") { ArgumentList = { "file", "setCaseSensitiveInfo", folder, "enable" }, CreateNoWindow = true, UseShellExecute = false })!;
+            fsutil.WaitForExit();
+        }
+        var (upper, lower) = (RandomNumberGenerator.GetBytes(300_000), RandomNumberGenerator.GetBytes(500_000));
+        File.WriteAllBytes(Path.Combine(folder, "README"), upper);
+        File.WriteAllBytes(Path.Combine(folder, "readme"), lower);
+        return Directory.GetFiles(folder).Length == 2 ? (upper, lower) : null;
+    }
+
+    /// <summary>Restored where the two are one name, they became one file with
+    /// both contents mixed, and the restore said it had succeeded (review, 28
+    /// December 2026, U463).</summary>
+    [Fact]
+    public async Task Names_that_differ_only_in_case_are_never_restored_as_one_file()
+    {
+        await using var rig = new Rig("case-names");
+        if (TwoNames(Path.Combine(rig.Source, "docs")) is not var (upper, lower)) { Assert.Skip("This disk can't hold README and readme in one folder."); return; }
+        File.WriteAllText(Path.Combine(rig.Source, "docs", "other.txt"), "other");
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+
+        // Everything, where a README of today is.
+        var target = rig.Workspace.Sub("everything");
+        Directory.CreateDirectory(Path.Combine(target, "docs"));
+        File.WriteAllText(Path.Combine(target, "docs", "README"), "today's");
+        var all = await rig.Engine.RestoreFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, ["/"], target, null, CancellationToken.None);
+        Assert.Equal("other", File.ReadAllText(Path.Combine(target, "docs", "other.txt")));
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.Equal(RestoreTerminalStatus.Success, all.Status);
+            Assert.Equal(upper, File.ReadAllBytes(Path.Combine(target, "docs", "README")));
+            Assert.Equal(lower, File.ReadAllBytes(Path.Combine(target, "docs", "readme")));
+        }
+        else
+        {
+            Assert.Equal(RestoreTerminalStatus.Warning, all.Status);
+            Assert.Equal((21, 23), (all.FilesRestored, all.TotalFiles));
+            Assert.Contains("README", all.ErrorMessage);
+            Assert.Contains("differ only in upper and lower case", all.ErrorMessage);
+            Assert.Equal(["docs/README", "docs/readme"], all.NotWritten.Keys.Order(StringComparer.Ordinal));
+            Assert.Equal("today's", File.ReadAllText(Path.Combine(target, "docs", "README")));
+        }
+
+        // Only those two, chosen by name: nothing put in place, and why.
+        var two = await rig.Engine.RestoreFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, ["/docs/README", "/docs/readme"],
+            rig.Workspace.Sub("two"), null, CancellationToken.None, expectedLeaves: ["docs/README", "docs/readme"]);
+        Assert.Equal(OperatingSystem.IsLinux() ? RestoreTerminalStatus.Success : RestoreTerminalStatus.Error, two.Status);
+        Assert.Equal(2, two.TotalFiles);
+        if (!OperatingSystem.IsLinux()) Assert.Contains("differ only in upper and lower case", two.ErrorMessage);
+
+        // Each on its own, whole.
+        foreach (var (name, contents) in new[] { ("README", upper), ("readme", lower) })
+        {
+            var place = rig.Workspace.Sub("one-" + contents.Length);
+            var one = await rig.Engine.RestoreFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, ["/docs/" + name], place, null,
+                CancellationToken.None, expectedLeaves: ["docs/" + name]);
+            Assert.Equal((RestoreTerminalStatus.Success, 1), (one.Status, one.FilesRestored));
+            Assert.Equal(contents, File.ReadAllBytes(Path.Combine(place, "docs", name)));
+        }
+    }
+
+    /// <summary>A restore check recovered the two at one place and called both
+    /// damaged (U463).</summary>
+    [Fact]
+    public async Task A_restore_check_passes_with_names_that_differ_only_in_case()
+    {
+        await using var rig = new Rig("case-check");
+        if (TwoNames(Path.Combine(rig.Source, "docs")) is null) { Assert.Skip("This disk can't hold README and readme in one folder."); return; }
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        var config = new ConfigStore(); config.Load();
+        config.Update(c => { c.Backups.Add(rig.Backup); c.Destinations.Add(rig.Destination); });
+        var outcome = await new BackupVerifier(config, new RestoreEngine(config, rig.Engine, rig.Secrets), new RevisionBrowser(rig.Engine, rig.Secrets), rig.Engine)
+            .VerifyAsync(rig.Backup, CancellationToken.None);
+        Assert.True(outcome.OverallPass, outcome.Summary + "\n" + string.Join("\n", outcome.Files.Where(f => f.Status != FileVerifyStatus.OK).Select(f => f.Path + ": " + f.Status + " " + f.Detail)));
+        Assert.Equal(["docs/README", "docs/readme"], outcome.Files.Select(f => f.Path).Where(p => p.StartsWith("docs/", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Which_files_share_one_name()
+    {
+        // Listed because fewer files are there: README took readme's place.
+        Assert.Equal(["a/README", "a/readme"], ResticEngine.SharedNames(["a/", "a/README", "a/readme", "a/other"], ["a/README", "a/other"]));
+        // The folders' names differ, and so the files' in them; two folders alone are simply joined.
+        Assert.Equal(["Docs/x", "docs/x"], ResticEngine.SharedNames(["Docs/", "docs/", "Docs/x", "docs/x", "docs/y"], ["Docs/x", "Docs/y"]));
+        Assert.Equal(["b"], ResticEngine.SharedNames(["B/", "b", "B/c"], ["B/c"]));
+        Assert.Empty(ResticEngine.SharedNames(["a/x", "b/x", "x"], ["a/x", "b/x", "x"]));
+        if (!OperatingSystem.IsWindows())
+        {
+            // Told apart here: both are there by their own names.
+            Assert.Empty(ResticEngine.SharedNames(["README", "readme"], ["README", "readme"]));
+            // The same letter written in two ways is one name to macOS.
+            Assert.Equal(2, ResticEngine.SharedNames(["caf\u00e9", "cafe\u0301"], ["caf\u00e9"]).Count);
+        }
+    }
+
+    /// <summary>A drive backed up to a folder on that drive: each run read the
+    /// storage it was writing and stored it again (U463).</summary>
+    [Fact]
+    public async Task A_backup_never_backs_up_its_own_storage()
+    {
+        await using var rig = new Rig("own-storage", inline: true);
+        rig.Destination.PathOrSubpath = Path.Combine(rig.Source, "Back [ups] $x");
+        // Not the storage: a folder whose name starts the same, and another's storage.
+        foreach (var folder in new[] { "Back [ups] $xy", "Elsewhere" })
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(rig.Source, folder)).FullName, "kept.txt"), folder);
+        rig.Backup.FiltersText = "*.tmp\n!*.txt\n";
+        for (var i = 0; i < 3; i++) Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        var listed = await rig.Engine.ListSnapshotFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, CancellationToken.None);
+        Assert.Equal(22, listed.Count);
+        Assert.Contains(listed, f => f.Path == "Back [ups] $xy/kept.txt");
+        Assert.DoesNotContain(listed, f => f.Path.StartsWith("Back [ups] $x/", StringComparison.Ordinal));
+        var snapshots = await rig.Engine.ListSnapshotsAsync(rig.Backup, rig.Source, rig.Destination, "default", CancellationToken.None);
+        Assert.All(await Task.WhenAll(snapshots.Select(s => rig.Engine.ListSnapshotFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", s.Number, CancellationToken.None))),
+            files => Assert.Equal(22, files.Count));
+        Assert.Contains(rig.Log, l => l.Contains(rig.Destination.PathOrSubpath) && l.EndsWith("is left out: this backup is stored there.", StringComparison.Ordinal));
+        // Counted the same way, restic's file as written, and a storage elsewhere adds nothing.
+        var rules = FilterTranslator.CompileRules(OwnStorage.Filters(rig.Backup, rig.Destination));
+        Assert.True(FilterTranslator.Evaluate(rules, FilterTranslator.ResticPath(Path.Combine(rig.Destination.PathOrSubpath, "config"))).Excluded);
+        Assert.False(FilterTranslator.Evaluate(rules, FilterTranslator.ResticPath(rig.Destination.PathOrSubpath + "y")).Excluded);
+        Assert.Equal("*.tmp\n!*.txt\n", File.ReadAllText(ResticEngine.ExcludeFilePath(rig.PlanId)));
+        rig.Destination.PathOrSubpath = rig.Workspace.Sub("repo");
+        Assert.Equal("*.tmp\n!*.txt\n", OwnStorage.Filters(rig.Backup, rig.Destination));
+        Assert.Empty(OwnStorage.Arguments(rig.Backup, rig.Destination));
+    }
+
+    /// <summary>What a backup cut short had stored is part of no revision:
+    /// Prune found nothing to remove and left it (U463).</summary>
+    [Fact]
+    public async Task Prune_frees_what_a_backup_cut_short_left()
+    {
+        await using var rig = new Rig("left-behind");
+        await rig.BackUpAsync();
+        long Size() => new DirectoryInfo(rig.Destination.PathOrSubpath!).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => { try { return f.Length; } catch (IOException) { return 0; } });
+        var before = Size();
+        // Nothing left behind: nothing to do.
+        rig.Forget();
+        await StorageCleaner.FreeSpaceAsync(rig.Engine, rig.Backup, rig.Destination, "default", false, CancellationToken.None, null);
+        Assert.Empty(rig.Ran("prune"));
+        for (var i = 0; i < 10; i++) File.WriteAllBytes(Path.Combine(rig.Source, $"big{i}.bin"), RandomNumberGenerator.GetBytes(20_000_000));
+        rig.Backup.BandwidthLimitKBps = 40_000;
+        using (var stop = new CancellationTokenSource())
+        {
+            var run = rig.BackUpAsync(stop.Token);
+            while (!run.IsCompleted && Size() < before + 40_000_000) await Task.Delay(20);
+            stop.Cancel();
+            try { await run; } catch (OperationCanceledException) { }
+        }
+        rig.Backup.BandwidthLimitKBps = 0;
+        Assert.True(Size() > before + 20_000_000, "the backup was cut short too early or too late: " + Size());
+        var kept = await rig.Engine.PruneToLatestAsync(rig.Backup, rig.Source, rig.Destination, "default", CancellationToken.None);
+        Assert.Equal(0, kept.SnapshotsRemoved);
+        await StorageCleaner.FreeSpaceAsync(rig.Engine, rig.Backup, rig.Destination, "default", false, CancellationToken.None, null);
+        Assert.InRange(Size(), 1, before + 5_000_000);
+        // Once is enough.
+        rig.Forget();
+        await StorageCleaner.FreeSpaceAsync(rig.Engine, rig.Backup, rig.Destination, "default", false, CancellationToken.None, null);
+        Assert.Empty(rig.Ran("prune"));
+    }
+
+    /// <summary>Another computer checking the same storage has it to itself:
+    /// the backup failed at once (U463). It waits now, and says so.</summary>
+    [Fact]
+    public async Task A_backup_waits_while_another_computer_checks_the_storage()
+    {
+        await using var rig = new Rig("waits-for-check");
+        File.WriteAllBytes(Path.Combine(rig.Source, "data.bin"), RandomNumberGenerator.GetBytes(40_000_000));
+        await rig.BackUpAsync();
+        var previous = ResticEngine.LockWaitInterval;
+        ResticEngine.LockWaitInterval = TimeSpan.FromSeconds(1);
+        using var stop = new CancellationTokenSource();
+        var check = ResticRunner.RunAsync(new ResticCommand(AppPaths.ResticBinary, rig.Repository, ["check", "--read-data", "--no-cache", "--limit-download", "300"]), null, null, stop.Token);
+        try
+        {
+            var locks = Path.Combine(rig.Destination.PathOrSubpath!, "locks");
+            for (var i = 0; i < 400 && !check.IsCompleted && !Directory.EnumerateFiles(locks).Any(); i++) await Task.Delay(50);
+            var backup = rig.BackUpAsync();
+            for (var i = 0; i < 1200 && !backup.IsCompleted && !rig.Log.Any(l => l.Contains("in use by another operation", StringComparison.Ordinal)); i++) await Task.Delay(50);
+            Assert.False(backup.IsCompleted);
+            Assert.False(check.IsCompleted);
+            stop.Cancel();
+            try { await check; } catch (OperationCanceledException) { }
+            Assert.Equal(BackupRunStatus.Success, (await backup).Status);
+        }
+        finally { ResticEngine.LockWaitInterval = previous; stop.Cancel(); }
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         public readonly TempWorkspace Workspace;

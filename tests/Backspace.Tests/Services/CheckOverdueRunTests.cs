@@ -66,4 +66,44 @@ public sealed class CheckOverdueRunTests
         Assert.Equal(BackupRunStatus.Success, (await orchestrator.RunBackupAsync(ServiceLocator.Config.Current.Backups.Single(), CancellationToken.None)).Status);
         Assert.Equal(3, Checks());
     }
+    /// <summary>A cleanup with its own schedule that found the drive missing
+    /// says it runs after the next backup there. It never did (U463).</summary>
+    [Fact]
+    public async Task A_cleanup_that_found_the_drive_missing_runs_after_the_next_backup_there_once()
+    {
+        if (!OperatingSystem.IsWindows()) return; // Drive letters are Windows-only.
+        if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
+        ServiceLocator.Config.Update(cfg => { cfg.Backups.Clear(); cfg.Destinations.Clear(); });
+        using var ws = new TempWorkspace("cleanup-overdue");
+        var src = ws.Sub("src");
+        SyntheticFileTree.Generate(src, seed: 21, targetBytes: 50_000);
+        var used = DriveInfo.GetDrives().Select(d => char.ToUpperInvariant(d.Name[0])).ToHashSet();
+        var absent = Enumerable.Range('G', 20).Select(c => (char)c).Last(c => !used.Contains(c)).ToString();
+        var dest = new Destination { Name = "Passport", Kind = DestinationKind.LocalFolder, PathOrSubpath = ws.Sub("storage"), Encrypted = false };
+        var backup = new Backup { Name = "OverdueCleanup", SourcePaths = { src }, PruneSchedule = new BackupSchedule(), KeepPolicy = "1",
+            UseVss = false, VssDisabledAcknowledged = true, AbortOnMeteredNetwork = false, Threads = 1 };
+        backup.Targets.Add(new BackupTarget { DestinationId = dest.Id, StorageName = "default" });
+        ServiceLocator.Config.Update(cfg => { cfg.Destinations.Add(dest); cfg.Backups.Add(backup); });
+        var orchestrator = ServiceLocator.Orchestrator;
+        Backup Now() => ServiceLocator.Config.Current.Backups.Single();
+        int Cleanups() => ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Count(r => r.Kind == RunKind.Prune);
+
+        // Backups alone never clean up: its schedule does.
+        for (var i = 0; i < 2; i++) Assert.Equal(BackupRunStatus.Success, (await orchestrator.RunBackupAsync(Now(), CancellationToken.None)).Status);
+        Assert.Equal(0, Cleanups());
+
+        ServiceLocator.Config.Update(cfg => cfg.Destinations.Single().ExpectedDriveLetter = absent);
+        var missed = await orchestrator.RunPruneAsync(Now(), CancellationToken.None);
+        Assert.True(Assert.Single(missed.Cells).DestinationUnavailable);
+        await orchestrator.RunBackupAsync(Now(), CancellationToken.None);
+        Assert.Equal(1, Cleanups());
+
+        ServiceLocator.Config.Update(cfg => cfg.Destinations.Single().ExpectedDriveLetter = null);
+        Assert.Equal(BackupRunStatus.Success, (await orchestrator.RunBackupAsync(Now(), CancellationToken.None)).Status);
+        Assert.Equal(2, Cleanups());
+        Assert.False(ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Where(r => r.Kind == RunKind.Prune).MaxBy(r => r.StartedUtc)!.Cells.Single().DestinationUnavailable);
+        // Once: its schedule goes on from there.
+        Assert.Equal(BackupRunStatus.Success, (await orchestrator.RunBackupAsync(Now(), CancellationToken.None)).Status);
+        Assert.Equal(2, Cleanups());
+    }
 }

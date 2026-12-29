@@ -296,7 +296,7 @@ public sealed class StorageCleaner
                         removed |= await EraseSnapshotsViaEngineAsync(owner.Backup, destination, owner.Storage,
                             report, ct, teeProgress, chunkPercent);
                     }
-                    await FreeSpaceAsync(_engine, repository.First().Backup, destination, repository.Key, removed, ct, teeProgress);
+                    await FreeSpaceAsync(_engine, repository.First().Backup, destination, repository.Key, removed, ct, teeProgress, repository.Select(o => o.Backup).ToList());
                 }
                 chunkPercent?.Report(100);
                 report.Notes.Add(owners.Length == 0
@@ -372,11 +372,17 @@ public sealed class StorageCleaner
     /// (U438: once per source, each reading the whole repository's index).
     /// Also when nothing was removed now but an earlier removal's space was
     /// never freed (the destination went away in between): trying again said
-    /// "nothing to remove" and left the space used.</summary>
+    /// "nothing to remove" and left the space used. And also when the latest
+    /// backup of one of <paramref name="backups"/> failed or was stopped
+    /// part-way, often because the destination was full: what it had stored is
+    /// part of no revision (review, 28 December 2026, U463).</summary>
     internal static async Task FreeSpaceAsync(IBackupEngine engine, Backup backup, Destination destination, string storageName,
-        bool removed, CancellationToken ct, IProgress<string>? progress)
+        bool removed, CancellationToken ct, IProgress<string>? progress, IEnumerable<Backup>? backups = null)
     {
-        if (!removed && !MaintenanceRecords.SpaceToFree(ResticEngine.MakeRepoId(destination, storageName), ct)) return;
+        var repoId = ResticEngine.MakeRepoId(destination, storageName);
+        if (!removed && !MaintenanceRecords.SpaceToFree(repoId, ct)
+            && !(backups ?? [backup]).SelectMany(b => b.SourcePaths.Select(s => ResticEngine.MakePlanId(b, s, destination, storageName)))
+                .Any(plan => MaintenanceRecords.LeftDataBehind(plan, repoId, ct))) return;
         progress?.Report("Freeing space no remaining snapshot needs…");
         await engine.PruneExhaustiveAsync(backup, destination, storageName, ct);
     }

@@ -60,9 +60,9 @@ public sealed partial class ResticEngine
         var previous = await ChooseParentAsync(restic, repoId, repository, planId, sourcePath, previousUnfinished, ct, lineSink).ConfigureAwait(false);
         foreach (var setup in SetupLines(backup, sourcePath, destination, previous)) Announce(setup, lineSink);
         // What this backup will read, compared with the last one's listing (U144).
-        var changes = ChangePlanner.Start(ChangePlanStore.ForOwner(), planId, sourcePath, SourceSizeRules.For(backup), previous?.Id, ct);
+        var changes = ChangePlanner.Start(ChangePlanStore.ForOwner(), planId, sourcePath, SourceSizeRules.For(backup, destination), previous?.Id, ct);
         var resticProcess = 0;
-        var liveProgress = new BackupLiveProgress(ExpectedSize(backup, sourcePath, ct),
+        var liveProgress = new BackupLiveProgress(ExpectedSize(backup, sourcePath, ct, destination),
             SentBytesMeter(destination, () => Volatile.Read(ref resticProcess)), changes);
         // The background service's shadow copy, shared with the backups that
         // start with this one (U382); otherwise restic makes its own below.
@@ -91,7 +91,7 @@ public sealed partial class ResticEngine
             : (null, null);
         using var unixSnapshotHeld = unixSnapshot;
         var resticStarted = DateTime.UtcNow;
-        var (terminalStatus, details, summary, engine) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,
+        var (terminalStatus, details, summary, engine) = await RunDirectBackupAsync(restic, repoId, repository, backup, destination, sourcePath, planId,
             previous?.Id, liveProgress, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink, sharedCopy?.Flags ?? unixSnapshot?.Flags).ConfigureAwait(false);
         snapshotTurn?.Dispose();
         unixSnapshot?.Dispose();
@@ -130,14 +130,14 @@ public sealed partial class ResticEngine
             await Task.Delay(ShadowCopyRetryDelay, ct).ConfigureAwait(false);
             using var retryTurn = await VssSnapshotGate.AcquireAsync(backup.Name, reason =>
                 { if (reason.Length > 0) RepositoryAccess.Waiting(reason); else RepositoryAccess.NotWaiting(); }, ct).ConfigureAwait(false);
-            var again = new BackupLiveProgress(ExpectedSize(backup, sourcePath, ct),
+            var again = new BackupLiveProgress(ExpectedSize(backup, sourcePath, ct, destination),
                 SentBytesMeter(destination, () => Volatile.Read(ref resticProcess)), changes)
                 { FirstBackup = previous is null };
             if (previous is null) ResumeFirstBackup(again, planId, ct);
             again.Reading = () => retryTurn.Dispose();
             again.HeldBack = () => retryTurn.Dispose();
             resticStarted = DateTime.UtcNow;
-            (terminalStatus, details, summary, engine) = await RunDirectBackupAsync(restic, repoId, repository, backup, sourcePath, planId,
+            (terminalStatus, details, summary, engine) = await RunDirectBackupAsync(restic, repoId, repository, backup, destination, sourcePath, planId,
                 previous?.Id, again, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink).ConfigureAwait(false);
             retryTurn.Dispose();
             liveProgress = again;
@@ -412,12 +412,13 @@ public sealed partial class ResticEngine
     }
 
     private async Task<(string Status, string Details, ResticBackupSummary? Summary, ResticResult Engine)> RunDirectBackupAsync(string restic, string repoId,
-        ResticRepository repository, Backup backup, string sourcePath, string planId, string? parentId, BackupLiveProgress liveProgress,
+        ResticRepository repository, Backup backup, Destination destination, string sourcePath, string planId, string? parentId, BackupLiveProgress liveProgress,
         Action<int> onStarted, CancellationToken ct, Action<string>? lineSink, IEnumerable<string>? snapshotFlags = null)
     {
         // A shadow copy given (U382): restic reads it and makes none itself.
         var snapshotList = snapshotFlags?.ToList();
         var trailing = BackupTrailing(backup, planId, parentId, ownShadowCopy: snapshotList is null || !snapshotList.Contains("--snapshot-map"));
+        trailing.AddRange(OwnStorage.Arguments(backup, destination));
         snapshotFlags = snapshotList;
         if (snapshotFlags is not null) trailing.InsertRange(0, snapshotFlags);
         var command = new ResticCommand(restic, repository, BackupArguments(sourcePath), trailing) { ProgressFps = 2 };
@@ -431,6 +432,7 @@ public sealed partial class ResticEngine
         var running = 0;
         var filesNamed = 0L;
         var metDevice = 0;
+        var waited = false;
         EngineStalledException? stall = null;
         var shadowCopyLost = 0;
         var stopWhenShadowCopyLost = backup.UseVss && Platform.PlatformInfo.IsWindows;
@@ -492,8 +494,18 @@ public sealed partial class ResticEngine
             {
                 Interlocked.Exchange(ref movedAt, DateTime.UtcNow.Ticks);
                 Volatile.Write(ref running, 1);
+                if (waited) { waited = false; RepositoryAccess.NotWaiting(); }
                 onStarted(pid);
-            }, heldBack: () => liveProgress.HeldBack?.Invoke()).ConfigureAwait(false);
+            }, heldBack: () => liveProgress.HeldBack?.Invoke(),
+            // Another computer checking or cleaning the same storage (U463):
+            // waited for, as a check or cleanup waits for a backup, instead of
+            // failing. Not a backup that is stuck.
+            waitWhileLocked: LockWaitLimit, waiting: () =>
+            {
+                Volatile.Write(ref running, 0);
+                waited = true;
+                RepositoryAccess.Waiting(RepositoryAccess.EngineRepositoryReason);
+            }).ConfigureAwait(false);
         }
         finally
         {
@@ -728,7 +740,8 @@ public sealed partial class ResticEngine
     /// removes stale locks only (never <c>--remove-all</c>), and one more try;
     /// a live lock survives and the second refusal stands.
     /// <para>With <paramref name="waitWhileLocked"/> (checks and cleanup, which
-    /// need the repository alone), a live lock is waited out instead: another
+    /// need the repository alone, and backups, which wait for those), a live
+    /// lock is waited out instead: another
     /// operation is using the repository (a restore, a test restore, a backup,
     /// perhaps on another computer), so the command tries again each minute, up
     /// to that long (U215: a check failed while a test restore was reading).
@@ -755,13 +768,18 @@ public sealed partial class ResticEngine
                 continue;
             }
             if (waitWhileLocked is not { } limit || DateTime.UtcNow - started >= limit) return result;
+            // A lock left by a computer that went down counts as left behind
+            // only half an hour later: looked at again now and then (U463).
+            if (attempt % 10 == 0)
+                await RunResticOnceAsync(repoId, new ResticCommand(command.Binary, command.Repository, ["unlock"]) { OutputToTranscript = true },
+                    lineSink, ct, null, null, gated, heldBack).ConfigureAwait(false);
             Announce("[backspace] The repository is in use by another operation (a restore, a backup or a check, perhaps on another computer); trying again in a minute.", lineSink);
             waiting?.Invoke();
             await Task.Delay(LockWaitInterval, ct).ConfigureAwait(false);
         }
     }
 
-    /// <summary>How long a check or cleanup waits for a repository in use,
+    /// <summary>How long a backup, check or cleanup waits for a repository in use,
     /// and how often it tries again (U215).</summary>
     internal static TimeSpan LockWaitLimit = TimeSpan.FromHours(3);
     internal static TimeSpan LockWaitInterval = TimeSpan.FromMinutes(1);

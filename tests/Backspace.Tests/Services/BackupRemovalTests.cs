@@ -64,7 +64,12 @@ public class BackupRemovalTests
             await engine.BackupPruneCheckAsync(other, source, dest, "default", CancellationToken.None);
             History(logs, mine); History(logs, other);
 
+            // Its mounted drive is let go first: it holds the storage (U463).
+            var unmounted = new System.Collections.Generic.List<string>();
+            void Unmounted(string id) => unmounted.Add(id);
+            if (ServiceLocator.SnapshotMounts is { } mounts) mounts.Changed += Unmounted;
             var outcome = await removal.RemoveAsync(mine, null, null, CancellationToken.None);
+            if (ServiceLocator.SnapshotMounts is { } same) { same.Changed -= Unmounted; Assert.Equal(new[] { mine.Id }, unmounted); }
 
             Assert.Equal(new[] { "Drive" }, outcome.Erased);
             Assert.Empty(outcome.Deferred);

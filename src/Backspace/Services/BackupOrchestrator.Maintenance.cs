@@ -187,14 +187,16 @@ public sealed partial class BackupOrchestrator
     /// and the background service alike: the checks that run after each
     /// backup, then scheduled checks that waited for a destination this
     /// backup reached (U174) or never ran, did not finish, failed or are
-    /// overdue (U266, U283), one after another (U179). Only destinations
+    /// overdue (U266, U283), one after another (U179), then a scheduled
+    /// cleanup that waited for one (U463). Only destinations
     /// the backup reached, with every part there succeeded or warned.</summary>
     private async Task RunChecksAfterBackupAsync(Backup backup, RunRecord backupRun, CancellationToken ct)
     {
         if (ct.IsCancellationRequested) return;
         try
         {
-            if (_config.Current.Backups.FirstOrDefault(b => b.Id == backup.Id) is not { } current || current.Checks.Count == 0) return;
+            if (_config.Current.Backups.FirstOrDefault(b => b.Id == backup.Id) is not { } current
+                || current.Checks.Count == 0 && current.PruneSchedule is null) return;
             var destinations = _config.Current.Destinations;
             var reached = CheckOverdue.Reached(current, backupRun, destinations);
             if (reached.Count == 0) return;
@@ -229,6 +231,19 @@ public sealed partial class BackupOrchestrator
                 _log.Information("Running {Check} of {Backup} after its backup: {Destinations}", check.Title, current.Name,
                     string.Join(", ", targets.Select(t => destinations.FirstOrDefault(d => d.Id == t.DestinationId)?.Name ?? t.DestinationId)));
                 await RunCheckAsync(current, check, ct, targets).ConfigureAwait(false);
+            }
+            // Its own scheduled cleanup, missed because the destination was away (U463).
+            if (current.PruneSchedule is not null && !ct.IsCancellationRequested)
+            {
+                history ??= _logs.LoadHistoryByBackupId(current.Id);
+                var missed = CheckOverdue.CleanupWaiting(current, history, destinations).Where(t => reached.Any(r => SameTarget(r, t))).ToList();
+                if (missed.Count > 0)
+                {
+                    _progress.ReportActivity(current.Id, "Cleanup");
+                    _log.Information("Running the cleanup of {Backup} after its backup: it waited for {Destinations}", current.Name,
+                        string.Join(", ", missed.Select(t => destinations.FirstOrDefault(d => d.Id == t.DestinationId)?.Name ?? t.DestinationId)));
+                    await RunStandaloneMaintenanceAsync(current, RunKind.Prune, null, ct, missed).ConfigureAwait(false);
+                }
             }
         }
         catch (OperationCanceledException) { }

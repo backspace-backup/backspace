@@ -7,6 +7,11 @@ using System.Threading.Tasks;
 
 namespace Backspace.Services;
 
+/// <summary>An exclusive operation was refused before anything started: a
+/// snapshot is mounted, Backspace is closing, or an earlier operation left the
+/// storage in doubt. Nothing was changed.</summary>
+public sealed class MaintenanceRefusedException(string message) : InvalidOperationException(message);
+
 /// <summary>Lifetime reader/writer gate for repository operations. Readers keep a
 /// lease until their daemon work has stopped. An exclusive file handle also gates
 /// other Backspace processes using this portable configuration directory.</summary>
@@ -51,7 +56,7 @@ public sealed class MaintenanceCoordinator
     private void ThrowIfShuttingDown()
     {
         if (_shutdownRequested)
-            throw new InvalidOperationException("Backspace is closing. New work cannot start until quitting is cancelled.");
+            throw new MaintenanceRefusedException("Backspace is closing. New work cannot start until quitting is cancelled.");
     }
 
     /// <summary>Compatibility preflight. Actual work must hold AcquireReadAsync.</summary>
@@ -144,12 +149,12 @@ public sealed class MaintenanceCoordinator
             lock (_sync)
             {
                 ThrowIfShuttingDown();
-                if (_unsafeReason is not null) throw new InvalidOperationException(_unsafeReason);
+                if (_unsafeReason is not null) throw new MaintenanceRefusedException(_unsafeReason);
                 // A mounted snapshot reads the storage for as long as it is
                 // mounted, between engine calls too: refuse rather than wait
                 // for an unmount that may never come (U159).
                 mounts = SnapshotReaders.TryBeginChangeAnywhere(out var mounted)
-                    ?? throw new InvalidOperationException(SnapshotReaders.Refusal(reason, mounted));
+                    ?? throw new MaintenanceRefusedException(SnapshotReaders.Refusal(reason, mounted));
                 _active = true;
                 CurrentReason = reason;
             }

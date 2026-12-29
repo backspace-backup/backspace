@@ -104,6 +104,30 @@ public sealed class E82_DestinationPruneEveryBackup : BackupE2EBase
                     Assert.Fail("Prune reported a failure: " + failure.FindControl<TextBlock>("SubtitleBlock")!.Text);
                 await ctx.Driver.PumpAsync(200);
             }
+
+            // Delete while a snapshot of any destination is mounted: refused,
+            // and the destination stays with its backups (U463).
+            using (await SnapshotReaders.HoldAsync(passport, "default", SnapshotReaders.Kind.Mount, null, ct))
+            {
+                Assert.True(ctx.Driver.ClickButton(window, "Delete"));
+                ctx.Driver.Pump();
+                var confirm = window.OwnedWindows.OfType<DestructiveConfirmWindow>().Single();
+                Assert.True(ctx.Driver.EnterText(confirm, "ConfirmInput", "OK"));
+                ctx.Driver.ClickByName(confirm, "ProceedButton");
+                DestructiveConfirmWindow? said = null;
+                while ((said = window.OwnedWindows.OfType<DestructiveConfirmWindow>().FirstOrDefault(w => w != confirm)) is null)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await ctx.Driver.PumpAsync(100);
+                }
+                ctx.Snapshot(said, "4-delete-refused", "Delete while a snapshot is mounted: «Google Drive - backups» was not removed, and why. Nothing was changed.");
+                Assert.Contains("was not removed", said.FindControl<TextBlock>("TitleBlock")!.Text);
+                Assert.Contains("mounted as a drive", said.FindControl<TextBlock>("SubtitleBlock")!.Text);
+                said.Close();
+                while (vm.DeleteCommand.IsRunning) await ctx.Driver.PumpAsync(50);
+            }
+            Assert.Contains(ServiceLocator.Config.Current.Destinations, d => d.Id == drive.Id);
+            Assert.Contains(ServiceLocator.Config.Current.Backups.Single(b => b.Id == localC.Id).Targets, t => t.DestinationId == drive.Id);
         }
         finally { DestinationsViewModel.OwnerForTests = null; window.Close(); }
 

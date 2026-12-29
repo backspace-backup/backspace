@@ -77,6 +77,14 @@ internal static class MaintenanceRecords
         return started is { } s && (finished is not { } f || f < s);
     }
 
+    /// <summary>True when this plan's latest backup did not finish and no full
+    /// prune of the repository has run since: what it had stored takes space
+    /// that no snapshot uses (review, 28 December 2026, U463).</summary>
+    internal static bool LeftDataBehind(string planId, string repoId, CancellationToken ct = default)
+        => PreviousBackupUnfinished(planId, ct)
+            && ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p.LastBackupStartedUtc : null).Max() is { } started
+            && (LastFullPrune(repoId, ct) is not { } pruned || started > pruned);
+
     /// <summary>The snapshot this plan's latest finished backup made, as
     /// remembered (owner's answer of 10 November 2026 to U175's question 4):
     /// the next backup's parent once restic confirms it is still this plan's

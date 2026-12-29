@@ -54,6 +54,22 @@ public static class CheckOverdue
         return waiting;
     }
 
+    /// <summary>The destinations whose latest cleanup, with a schedule of its
+    /// own, could not reach them: it runs after the next backup there, as it
+    /// says (review, 28 December 2026, U463: it never did, and a drive
+    /// plugged in only now and then kept every revision).</summary>
+    public static IReadOnlyList<BackupTarget> CleanupWaiting(Backup backup, IEnumerable<RunRecord> history, IEnumerable<Destination> destinations)
+    {
+        if (backup.PruneSchedule is null) return Array.Empty<BackupTarget>();
+        var latest = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (var run in history.Where(r => r.BackupId == backup.Id && r.Kind == RunKind.Prune && r.EndedUtc is not null).OrderBy(r => r.StartedUtc))
+            foreach (var place in run.Cells.GroupBy(c => Key(c.DestinationName, c.StorageName), StringComparer.OrdinalIgnoreCase))
+                latest[place.Key] = place.Any(c => c.DestinationUnavailable);
+        var all = destinations.ToList();
+        return BackupOrchestrator.DistinctTargets(backup.Targets).Where(t => all.FirstOrDefault(d => d.Id == t.DestinationId) is { } destination
+            && latest.GetValueOrDefault(Key(destination.Name, t.StorageName))).ToList();
+    }
+
     /// <summary>The destinations this finished backup run reached: every one
     /// of its parts there succeeded (or warned). A failed, stopped or skipped
     /// backup reaches none, and so does one cut short after a source (by you,

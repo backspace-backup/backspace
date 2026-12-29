@@ -379,6 +379,9 @@ again every second.
 A mounted snapshot and every restore hold their destination through
 `SnapshotReaders` (U159): cleanup, snapshot removal, prune and password changes
 check it in the engine, so the background service obeys the window's mount.
+`MaintenanceCoordinator.AcquireAsync` refuses while anything is mounted, with
+`MaintenanceRefusedException`: nothing was started, so nothing may be changed
+because of it (U463: the destination left the settings and its data stayed).
 Restic's own repository lock does not cover this: listings run with
 `--no-lock`, and a mount reads only now and then, so a prune between two reads
 could remove what the drive shows.
@@ -547,6 +550,17 @@ there (`RestoreOpResult.NotWritten`), not about the saved copy: no older
 revision is tried in its stead. On macOS and Linux restic's second pass makes
 the other names of a file (hard links) from the first one, without an error
 when that one is incomplete: they are left out too (`SameFilesAs`).
+
+**README and readme** (from Linux, a Mac or a case-sensitive Windows folder)
+are one file where names ignore case: restic writes both there, one over the
+other, and reports success (U463). Fewer files in the staging folder than
+restic counted is the only sign: the snapshot is then listed
+(`SharedNamesAsync`), and the files that share a name are left out and named;
+each restores whole on its own. restic counts folders too, but not those above
+what was chosen. A restore check recovers them in separate rounds
+(`BackupVerifier.NameRounds`), and the WinFsp drive is made case-sensitive for
+such a snapshot only (`CaseSensitiveSearch`): on one that is, Windows finds
+nothing when a search spells a name in another case.
 
 Every restore runs one owned bundled restic process (U175):
 `restore <id>:/<source>`, the selection in

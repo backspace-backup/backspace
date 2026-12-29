@@ -94,6 +94,17 @@ public sealed class VerifierBoundaryTests
         Assert.NotNull(outcome.FatalError);
     }
 
+    /// <summary>Recovered at the same place, README and readme would be one
+    /// file here and neither whole (U463): checked one after the other.</summary>
+    [Fact]
+    public void Names_that_differ_only_in_case_are_checked_in_separate_rounds()
+    {
+        RevisionFile File(string path) => new(path, 1, DateTime.UtcNow);
+        var rounds = BackupVerifier.NameRounds([File("a/README"), File("a/x"), File("a/readme"), File("A/Readme"), File("b/readme")]);
+        Assert.Equal(["a/README a/x b/readme", "a/readme", "A/Readme"], rounds.Select(r => string.Join(' ', r.Select(f => f.Path))));
+        Assert.Empty(BackupVerifier.NameRounds([]));
+    }
+
     [Fact]
     public async Task Two_storage_targets_on_one_destination_are_both_verified_and_second_failure_is_visible()
     {

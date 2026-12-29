@@ -79,6 +79,7 @@ public sealed class EngineBackedSnapshotTreeProvider : ISnapshotTreeProvider, ID
     /// <summary>The snapshot's tree once read; null before, or when the
     /// engine can't list whole trees.</summary>
     public SnapshotTree? Tree => Volatile.Read(ref _tree);
+    public bool NamesDifferOnlyInCase => Tree?.NamesDifferOnlyInCase == true;
 
     /// <summary>Files (not folders) read so far by the listing in progress,
     /// for progress (U166). Never goes backwards within one listing.</summary>

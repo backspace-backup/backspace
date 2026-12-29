@@ -84,6 +84,13 @@ public sealed class BackupRemoval
         // Its Healthchecks.io check goes too, if Backspace made it (U209).
         if (ServiceLocator.Healthcheck is { } monitoring) await monitoring.RemoveCheckOfAsync(copy, ct).ConfigureAwait(false);
 
+        // Its own mounted drive holds the storage, and its card, with Unmount
+        // on it, is gone: the erase would wait for as long as Backspace is open
+        // (review, 28 December 2026, U463).
+        if (ServiceLocator.SnapshotMounts is { } mounts)
+            try { await mounts.UnmountAsync(copy.Id, ct).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _log.Warning(ex, "Could not unmount {Name} before erasing it", copy.Name); }
+
         var erased = new List<string>();
         var deferred = new List<string>();
         foreach (var target in targets)

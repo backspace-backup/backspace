@@ -1171,7 +1171,8 @@ only those files has no vault, and the first save asks for a password.
    connected, share offline) and marks that part `DestinationUnavailable`.
    `CheckOverdue.cs` reads the history: when a destination's latest check part
    has that mark, `RunBackupAsync` runs the check for that destination once,
-   right after a backup whose parts there all succeeded (U174). No state is
+   right after a backup whose parts there all succeeded (U174), and a cleanup
+   with its own schedule the same way (`CleanupWaiting`, U463). No state is
    saved besides the history.
    Healthy tasks do not run an unconditional unlock first. A lock failure
    (restic's exit code 11) can try one normal stale-lock removal
@@ -1689,7 +1690,10 @@ only those files has no vault, and the first save asks for a password.
   (`FilterTranslator.ExcludeFileFlag`); no rule is ever a command-line
   argument. Never rewrite, bind or append rules on the way: restic expands
   `$NAME` in a file but not in an argument, and the owner's rules must work
-  with restic alone. Left out, the size estimates, the change listing
+  with restic alone. The one thing Backspace leaves out itself is the storage
+  of the backup's own destinations inside its sources (`OwnStorage`, U463): an
+  `--iexclude` (or `--exclude`) of its own, and the same rule before the text
+  where Backspace counts. Left out, the size estimates, the change listing
   and test-restore completeness read the same text with
   `FilterTranslator.CompileRules`/`Evaluate`, restic's matching on full paths
   (`C:/…`, `?:` for any drive, last match wins); E57 checks them against

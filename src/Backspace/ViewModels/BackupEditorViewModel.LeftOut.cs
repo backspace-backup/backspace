@@ -142,7 +142,7 @@ public sealed partial class BackupEditorViewModel
         try
         {
             var result = await ServiceLocator.LeftOut.AnalyzeAsync(
-                new LeftOutRequest(sources, rules, saved, ExcludeCloudFiles), counters, ct);
+                new LeftOutRequest(sources, WithOwnStorage(rules), saved is null ? null : WithOwnStorage(saved), ExcludeCloudFiles), counters, ct);
             _leftOutRulesRun = Norm(rules);
             _leftOutRoots = sources.Select(s => { try { return TreeWalk.Root(s); } catch (Exception) { return s; } }).ToList();
             LeftOutResult = result;

@@ -33,7 +33,7 @@ public sealed class ShutdownAdmissionTests
             coordinator.ReleaseEngineOwnershipAfterStop();
             using var released = new FileStream(gate, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             Assert.True(coordinator.IsBlocked);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => coordinator.AcquireReadAsync(default));
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => coordinator.AcquireReadAsync(default));
         }
         finally
         {
@@ -55,13 +55,13 @@ public sealed class ShutdownAdmissionTests
             Assert.False(coordinator.TryBeginShutdown(out var duplicate));
             Assert.Null(duplicate);
             Assert.True(coordinator.HasReaders);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => coordinator.AcquireReadAsync(default));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => coordinator.AcquireAsync("must not start"));
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => coordinator.AcquireReadAsync(default));
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => coordinator.AcquireAsync("must not start"));
             Assert.False(coordinator.IsActive);
             Assert.True(coordinator.HasReaders);
             reader.Dispose();
             Assert.False(coordinator.HasReaders);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => coordinator.AcquireReadAsync(default));
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => coordinator.AcquireReadAsync(default));
         }
         Assert.False(coordinator.IsShuttingDown);
         using var resumed = await coordinator.AcquireReadAsync(default);
@@ -81,11 +81,11 @@ public sealed class ShutdownAdmissionTests
         Assert.True(coordinator.TryBeginShutdown(out var shutdown));
         using (shutdown)
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => queuedReader.WaitAsync(timeout.Token));
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => queuedReader.WaitAsync(timeout.Token));
             Assert.True(coordinator.IsActive);
             Assert.False(queuedWriter.IsCompleted);
             existingWriter.Dispose();
-            await Assert.ThrowsAsync<InvalidOperationException>(() => queuedWriter.WaitAsync(timeout.Token));
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => queuedWriter.WaitAsync(timeout.Token));
             Assert.False(coordinator.IsActive);
         }
         using var resumedWriter = await coordinator.AcquireAsync("quit cancelled", ct: timeout.Token);

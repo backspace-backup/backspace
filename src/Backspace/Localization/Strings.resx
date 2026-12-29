@@ -3912,6 +3912,9 @@
   <data name="Code_Destinations_RemovedFromBackspaceButCleanup" xml:space="preserve">
     <value>Removed from Backspace, but cleanup is partial</value>
   </data>
+  <data name="Code_Destinations_NotRemoved" xml:space="preserve">
+    <value>«{0}» was not removed</value>
+  </data>
   <data name="Code_Destinations_Removed" xml:space="preserve">
     <value>«{0}» removed</value>
   </data>

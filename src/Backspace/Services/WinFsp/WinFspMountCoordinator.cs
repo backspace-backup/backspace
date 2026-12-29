@@ -165,7 +165,11 @@ public sealed class WinFspMountCoordinator : IAsyncDisposable
                 // descriptor and file contents for as long as the drive is
                 // mounted, instead of asking again every second (U158).
                 FileInfoTimeout = uint.MaxValue,
-                CaseSensitiveSearch = false,
+                // README and readme in one folder: Windows opened whichever it
+                // had met first for both (review, 28 December 2026, U463). Only
+                // for such a snapshot: a search for a name in another case finds
+                // nothing on such a drive, though opening the file still works.
+                CaseSensitiveSearch = _provider.NamesDifferOnlyInCase,
                 CasePreservedNames = true,
                 UnicodeOnDisk = true,
                 PersistentAcls = false,
