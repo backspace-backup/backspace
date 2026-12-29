@@ -127,6 +127,33 @@ public sealed class WindowsUpdateTests
         return WindowsUpdatePackage.Extract(archive, root, work, "Backspace.exe", "99.0.0", default);
     }
 
+    /// <summary>The names browsers and Explorer give a second copy (U463).</summary>
+    [Theory]
+    [InlineData("Backspace (1).exe", true)]
+    [InlineData("Backspace - Copy.exe", true)]
+    [InlineData("Sauvegardes d'été & co.exe", true)]
+    [InlineData("..\\Backspace.exe", false)]
+    [InlineData("C:Backspace.exe", false)]
+    [InlineData("Backspace (1).txt", false)]
+    [InlineData(".exe", false)]
+    public void A_renamed_copy_is_updated_under_its_own_name(string name, bool accepted)
+    {
+        PlatformTest.WindowsOnly("the Linux and macOS names have their own rule");
+        using var ws = new TempWorkspace();
+        var root = ws.Sub("portable");
+        var work = WindowsUpdatePackage.CreateWorkDirectory(root);
+        var download = Path.Combine(work, "download.exe");
+        File.WriteAllBytes(download, "MZnew Backspace"u8.ToArray());
+        if (!accepted) { Assert.Throws<InvalidDataException>(() => WindowsUpdatePackage.Stage(download, root, work, name, "99.0.0")); return; }
+        File.WriteAllText(Path.Combine(root, name), "MZold");
+        File.WriteAllText(Path.Combine(root, "Backspace.exe"), "another copy");
+        string? launched = null;
+        WindowsUpdatePackage.Install(WindowsUpdatePackage.Stage(download, root, work, name, "99.0.0"), path => launched = path);
+        Assert.Equal(Path.Combine(root, name), launched);
+        Assert.Equal("MZnew Backspace", File.ReadAllText(Path.Combine(root, name)));
+        Assert.Equal("another copy", File.ReadAllText(Path.Combine(root, "Backspace.exe")));
+    }
+
     [Fact]
     public void Complete_bundle_replacement_preserves_settings_unrelated_files_and_previous_version()
     {

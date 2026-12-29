@@ -128,6 +128,12 @@ internal static class WindowsUpdatePackage
             || name.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)
             || name is "Backspace.deps.json" or "Backspace.runtimeconfig.json");
 
+    /// <summary>The name of the running program on Windows, as the person or
+    /// their browser has it: "Backspace (1).exe", a second download, was offered
+    /// each update, fetched it and refused it (review, 29 December 2026, U463).</summary>
+    internal static bool IsWindowsProgram(string name) => name.Length > 4 && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+        && name.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) < 0 && !name.Any(char.IsControl);
+
     /// <summary>The name of the running program on Linux, or its .app on macOS:
     /// one plain name, no folder.</summary>
     internal static bool IsUnixProgram(string name) => Regex.IsMatch(name, @"^[A-Za-z0-9_. ()-]+$") && name is not "." and not ".."
@@ -544,8 +550,8 @@ internal static class WindowsUpdatePackage
             : WindowsUpdateRuntime.UpdatesFolder(root);
         if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(plan.Work)), parent, StringComparison.OrdinalIgnoreCase)
             || !Guid.TryParseExact(Path.GetFileName(plan.Work), "N", out _)
-            || !(IsProgramFile(plan.ExeName) && plan.ExeName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !OperatingSystem.IsWindows() && IsUnixProgram(plan.ExeName))
-            || plan.Files.Any(f => !(IsProgramFile(f.Name) || !OperatingSystem.IsWindows() && IsUnixProgram(f.Name)))
+            || !(IsWindowsProgram(plan.ExeName) || !OperatingSystem.IsWindows() && IsUnixProgram(plan.ExeName))
+            || plan.Files.Any(f => !(IsProgramFile(f.Name) || f.Name == plan.ExeName || !OperatingSystem.IsWindows() && IsUnixProgram(f.Name)))
             || plan.Files.Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != plan.Files.Count)
             throw new InvalidDataException("The update location or file list is invalid.");
         RejectReparse(root); RejectReparse(parent); RejectReparse(plan.Work);

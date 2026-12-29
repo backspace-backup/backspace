@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace Backspace.Services.Platform.Windows;
@@ -20,7 +21,7 @@ namespace Backspace.Services.Platform.Windows;
 internal static class CliConsole
 {
     private const int AttachParentProcess = -1;
-    private const int StdOutput = -11, StdError = -12;
+    private const int StdInput = -10, StdOutput = -11, StdError = -12;
     private const uint FileTypeDisk = 1, FileTypePipe = 3;
 
     internal static bool IsCommand(string[] args) => args.Length > 0
@@ -39,7 +40,13 @@ internal static class CliConsole
             var outRedirected = Redirected(StdOutput);
             var errorRedirected = Redirected(StdError);
             if (outRedirected && errorRedirected) return;
+            // Attaching puts the console in place of all three, also of the
+            // file or the pipe Command Prompt gave: "--status > file" left the
+            // file empty, and a password piped in was lost (review, 29 December
+            // 2026, U463). Each of those is put back.
+            var given = new[] { StdInput, StdOutput, StdError }.Where(Redirected).Select(which => (which, handle: GetStdHandle(which))).ToArray();
             if (!AttachConsole(AttachParentProcess)) return;
+            foreach (var (which, handle) in given) SetStdHandle(which, handle);
             // The console as standard output and error: .NET then writes to
             // it as to any console (Unicode included). Nothing has read the
             // standard handles before this point.

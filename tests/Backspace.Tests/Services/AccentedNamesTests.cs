@@ -67,6 +67,24 @@ public sealed class AccentedNamesTests
         AsOnMacOS(false, () => Assert.Same(rules, AccentedNames.InRules(rules)));
     }
 
+    /// <summary>Unticked in the folder list, then added by its path with its
+    /// accents written otherwise: its own backup must hold its files.</summary>
+    [Fact]
+    public void An_unticked_folder_added_as_a_source_is_not_left_out_however_it_is_written()
+    {
+        var folder = OperatingSystem.IsWindows() ? @"C:\Photos\Été" : "/Photos/Été";
+        var filters = PickerExclusions.With("*.tmp\n", [Apart(folder)]);
+        bool LeftOut(string source) => FilterTranslator.Evaluate(FilterTranslator.CompileRules(PickerExclusions.For(filters, source)), FilterTranslator.ResticPath(Path.Combine(source, "a.jpg"))).Excluded;
+        AsOnMacOS(true, () =>
+        {
+            Assert.False(LeftOut(folder));
+            Assert.False(LeftOut(Apart(folder)));
+            Assert.False(LeftOut(Path.Combine(folder, "2024")));
+            var parent = Path.GetDirectoryName(folder)!;
+            Assert.True(FilterTranslator.Evaluate(FilterTranslator.CompileRules(PickerExclusions.For(filters, parent)), FilterTranslator.ResticPath(Path.Combine(folder, "a.jpg"))).Excluded);
+        });
+    }
+
     /// <summary>The source saved one way, its folder on the disk named the other,
     /// and the right-click giving either.</summary>
     [AvaloniaTheory]

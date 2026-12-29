@@ -105,8 +105,11 @@ public static class PickerExclusions
         var lines = filters.Split('\n');
         var (start, end) = Find(lines);
         var above = new HashSet<int>();
+        // On a Mac, however the accents of either are written (U463).
+        static string Written(string path) => AccentedNames.Joined ? AccentedNames.OneWay(path) : path;
+        source = Written(source);
         for (var i = start + 1; start >= 0 && i < end; i++)
-            if (PathOf(lines[i]) is { } folder && (IsStrictlyUnder(source, folder)
+            if (PathOf(lines[i]) is { } unticked && Written(unticked) is var folder && (IsStrictlyUnder(source, folder)
                 || DownloadsRelocation.PathComparer.Equals(Path.TrimEndingDirectorySeparator(folder), Path.TrimEndingDirectorySeparator(source))))
                 above.Add(i);
         return above;
