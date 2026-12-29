@@ -247,7 +247,7 @@ public sealed partial class BackupOrchestrator
                         final.Cells.Add(new CellOutcome
                         {
                             SourcePath = sourcePath, DestinationName = dest.Name, StorageName = target.StorageName, DestinationId = dest.Id,
-                            Status = BackupRunStatus.Success, Summary = AlreadyBackedUp(doneAt, DateTime.UtcNow),
+                            Status = BackupRunStatus.Success, Summary = AlreadyBackedUp(doneAt, DateTime.UtcNow), BackedUpUtc = doneAt,
                         });
                         _progress.ReportCellEnded(backup.Id, sourcePath, dest.Name, success: true);
                         continue;
@@ -489,6 +489,8 @@ public sealed partial class BackupOrchestrator
                         cellOutcome = await RunCellWithRetryAsync(backup, sourcePath, dest, target, cellStop?.Token ?? linked.Token, lineHandler);
                         if (string.IsNullOrEmpty(cellOutcome.LogPath))
                             cellOutcome.LogPath = cellLogPath;
+                        // Which destination, whatever it is named later (BackupTiming.LastComplete).
+                        if (cellOutcome.Status is BackupRunStatus.Success or BackupRunStatus.Warning) cellOutcome.DestinationId ??= dest.Id;
                         if (cellStop is { IsCancellationRequested: true } && !linked.IsCancellationRequested)
                         {
                             cellOutcome.Status = BackupRunStatus.Skipped;

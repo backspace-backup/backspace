@@ -39,6 +39,12 @@ public class BackupRemovalTests
         // A backup that ran keeps its erase, even if the destination later lost its sign-in.
         Assert.False(BackupRemoval.NothingStored(new Backup { LastSuccessUtc = DateTime.UtcNow, LastRunStatus = BackupRunStatus.Success }, imported));
         Assert.False(BackupRemoval.NothingStored(new Backup { LastRunStatus = BackupRunStatus.Failed }, imported));
+        // Nor is one the background service backed up, which only the history says (U463).
+        using var tmp = new TempWorkspace("nothing-stored");
+        var logs = new LogStore(tmp.Sub("engine-logs"));
+        Assert.True(BackupRemoval.NothingStored(never, imported, logs));
+        History(logs, never);
+        Assert.False(BackupRemoval.NothingStored(never, imported, logs));
         // A destination that is set up is always erased normally.
         var local = new Destination { Name = "Drive", Kind = DestinationKind.LocalFolder, PathOrSubpath = @"D:\Backups", Encrypted = false };
         Assert.False(BackupRemoval.NothingStored(never, local));

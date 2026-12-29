@@ -22,13 +22,14 @@ internal static class OtherComputerFlow
     {
         // Away from the window's thread: it looks whether each source is on this
         // computer, and one on a share that is away takes a while to answer (U438).
-        var (other, moves) = await Task.Run(() =>
+        var (other, moves, lastBackup) = await Task.Run(() =>
         {
             var found = atStart ? ComputerClaim.ClaimIfUnclaimed() : ComputerClaim.OtherComputer();
-            return (found, found is null ? [] : SourceRemap.Suggest(ServiceLocator.Config.Current, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+            return (found, found is null ? [] : SourceRemap.Suggest(ServiceLocator.Config.Current, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
+                found is null ? null : EarlierComputers.LastBackup(ServiceLocator.Config.Current, ServiceLocator.Logs));
         });
         if (other is null) return Outcome.NotAsked;
-        var window = new OtherComputerWindow(other, moves, ServiceLocator.Config.Current);
+        var window = new OtherComputerWindow(other, moves, ServiceLocator.Config.Current, lastBackupUtc: lastBackup);
         if (await window.AskAsync(owner) != OtherComputerWindow.Choice.TakeOver)
         {
             Log.Information("Restore only on this computer: {Other} backs up from these settings", other);
@@ -69,9 +70,10 @@ internal static class OtherComputerFlow
         var changed = 0;
         // The other computer's backups are kept for a while, including those
         // of folders not on this computer (U355, U367).
+        var ran = EarlierComputers.Ran(ServiceLocator.Config.Current, ServiceLocator.Logs);
         ServiceLocator.Config.Update(c =>
         {
-            EarlierComputers.RecordTakeOver(c, other, decisions, DateTime.UtcNow);
+            EarlierComputers.RecordTakeOver(c, other, decisions, DateTime.UtcNow, ran);
             changed = SourceRemap.Apply(c, decisions);
         });
         ComputerClaim.ClaimHere();

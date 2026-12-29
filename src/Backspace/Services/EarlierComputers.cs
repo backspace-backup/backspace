@@ -44,12 +44,14 @@ internal static class EarlierComputers
 
     /// <summary>Notes, for each backup that ran before, the computer that ran
     /// it and its folders that are not on this computer, kept until
-    /// <see cref="KeepMonths"/> from now. A backup that never ran has nothing to keep.</summary>
-    internal static void RecordTakeOver(AppConfig config, string computer, IReadOnlyList<SourceRemap.Decision> decisions, DateTime nowUtc)
+    /// <see cref="KeepMonths"/> from now. A backup that never ran has nothing
+    /// to keep: <paramref name="ran"/> tells those of the background service,
+    /// which these settings say nothing about (<see cref="Ran"/>).</summary>
+    internal static void RecordTakeOver(AppConfig config, string computer, IReadOnlyList<SourceRemap.Decision> decisions, DateTime nowUtc, IReadOnlySet<string>? ran = null)
     {
         foreach (var backup in config.Backups)
         {
-            if (backup.LastRunEndUtc is null && backup.LastSuccessUtc is null) continue;
+            if (backup.LastRunEndUtc is null && backup.LastSuccessUtc is null && ran?.Contains(backup.Id) != true) continue;
             var folders = decisions
                 .Where(d => d.Move.BackupId == backup.Id && d.Choice is SourceRemap.Choice.UseFound or SourceRemap.Choice.Stop
                     && !(d.Choice == SourceRemap.Choice.UseFound && d.Move.To is null))
@@ -64,6 +66,31 @@ internal static class EarlierComputers
                 Folders = folders,
             });
         }
+    }
+
+    /// <summary>The backups that stored something, by the run history too:
+    /// what the Windows service backed up is only there. Without it, taking
+    /// over a computer whose service ran the backups noted nothing, and the
+    /// next cleanup removed its backups of every folder replaced here
+    /// (review, 29 December 2026, U463). One whose history can't be read counts.</summary>
+    internal static IReadOnlySet<string> Ran(AppConfig config, LogStore logs)
+        => config.Backups.Where(b => RestorableRuns.Any(b, logs)).Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>When the computer that backs up last finished a backup, from
+    /// the settings and the run history; null when nothing says so.</summary>
+    internal static DateTime? LastBackup(AppConfig config, LogStore logs)
+    {
+        var last = config.Backups.Max(b => b.LastRunEndUtc);
+        foreach (var backup in config.Backups)
+        {
+            try
+            {
+                var ended = logs.LoadHistoryByBackupId(backup.Id).Where(RestorableRuns.StoredSomething).Max(r => r.EndedUtc);
+                if (last is null || ended > last) last = ended;
+            }
+            catch (Exception ex) { AppLogger.For(nameof(EarlierComputers)).Warning(ex, "Run history unavailable for {Backup}", backup.Name); }
+        }
+        return last;
     }
 
     /// <summary>The entries still kept at <paramref name="nowUtc"/>.</summary>

@@ -101,7 +101,9 @@ public sealed class ScheduleNetworkConditionsTests : IDisposable
     }
 
     /// <summary>U463: the night's cloud part, made up for in the morning, or a
-    /// Run now without the USB drive, is no backup of the other destination.</summary>
+    /// Run now without the USB drive, is no backup of the other destination;
+    /// neither is one made before a source or a destination was added, or the
+    /// part a resumed run found done the evening before.</summary>
     [Theory]
     [InlineData("cloud alone", true)]
     [InlineData("drive unplugged", true)]
@@ -109,13 +111,22 @@ public sealed class ScheduleNetworkConditionsTests : IDisposable
     [InlineData("each on its own", false)]
     [InlineData("renamed since", false)]
     [InlineData("before runs named destinations", false)]
+    [InlineData("saved by 1.28.5, both", false)]
+    [InlineData("saved by 1.28.5, cloud alone", true)]
+    [InlineData("a source added since", true)]
+    [InlineData("a destination replaced since", true)]
+    [InlineData("one part done the evening before", true)]
+    [InlineData("one part done that morning", false)]
     public async Task The_evening_is_passed_over_only_when_every_destination_was_backed_up_that_day(string morning, bool runs)
     {
         var backup = Daily(_drive, _cloud);
+        backup.SourcePaths = [@"C:\Documents"];
         var history = new List<RunRecord>();
+        var named = !morning.StartsWith("saved by", StringComparison.Ordinal);
         void Ran(DateTime at, params (string Name, BackupRunStatus Status)[] cells) => history.Add(new RunRecord { BackupId = backup.Id, Kind = RunKind.Backup,
             StartedUtc = at, EndedUtc = at.AddMinutes(20), Status = cells.All(c => c.Status == BackupRunStatus.Success) ? BackupRunStatus.Success : BackupRunStatus.Warning,
-            Cells = cells.Select(c => new CellOutcome { SourcePath = "Documents", DestinationName = c.Name, Status = c.Status, Summary = c.Status == BackupRunStatus.Skipped ? "No drive with that label is mounted" : "" }).ToList() });
+            Cells = cells.Select(c => new CellOutcome { SourcePath = backup.SourcePaths[0], DestinationName = c.Name, Status = c.Status,
+                DestinationId = !named || c.Status == BackupRunStatus.Skipped ? null : c.Name == "Cloud" ? _cloud.Id : _drive.Id, Summary = c.Status == BackupRunStatus.Skipped ? "No drive with that label is mounted" : "" }).ToList() });
         const BackupRunStatus ok = BackupRunStatus.Success;
         Ran(Local(4, 20, 1), ("Drive", ok), ("Cloud", ok));
         switch (morning)
@@ -125,6 +136,12 @@ public sealed class ScheduleNetworkConditionsTests : IDisposable
             case "both": Ran(Local(5, 9), ("Drive", ok), ("Cloud", BackupRunStatus.Warning)); break;
             case "each on its own": Ran(Local(5, 9), ("Drive", ok)); Ran(Local(5, 10), ("Cloud", ok)); break;
             case "renamed since": Ran(Local(5, 9), ("USB drive", ok), ("Cloud", ok)); break;
+            case "saved by 1.28.5, both": Ran(Local(5, 9), ("Drive", ok), ("Cloud", ok)); break;
+            case "saved by 1.28.5, cloud alone": Ran(Local(5, 9), ("Cloud", ok)); break;
+            case "a source added since": Ran(Local(5, 9), ("Drive", ok), ("Cloud", ok)); backup.SourcePaths.Add(@"C:\Pictures"); break;
+            case "a destination replaced since": Ran(Local(5, 9), ("Drive", ok), ("Cloud", ok)); history[^1].Cells[0].DestinationId = "the drive before"; break;
+            case "one part done the evening before": Ran(Local(5, 9), ("Drive", ok), ("Cloud", ok)); history[^1].Cells[0].BackedUpUtc = Local(4, 20, 30); break;
+            case "one part done that morning": Ran(Local(5, 10), ("Drive", ok), ("Cloud", ok)); history[^1].Cells[0].BackedUpUtc = Local(5, 9, 30); break;
             default: Ran(Local(5, 9)); break;
         }
         Assert.All(history, r => Assert.True(r.Complete));

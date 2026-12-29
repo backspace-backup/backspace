@@ -308,7 +308,8 @@ add, edit, move and remove, and `DesktopSchedule` sets up no sign-in start.
 account's profile folder (`C:\Users\name`, `/Users/name`, `/home/name`); the
 person decides per folder (use the counterpart, keep, stop) and rules under a
 replaced folder follow it. Taking over records an `EarlierComputer` on each
-backup that ran (`EarlierComputers`, U355, U367): kept 6 months, it protects
+backup that ran, by the settings or the run history, which alone has the
+Windows service's runs (`EarlierComputers.Ran`, U355, U367, U463): kept 6 months, it protects
 the latest snapshot of each plan made before the takeover from the retention
 forget (dry run, then forget by ID, as for the last complete snapshot), keeps
 the plans of the old computer's folders that are not here out of the source
@@ -482,8 +483,11 @@ is passed over (`SchedulePlanner.Advance`) when an entry answering the check
 time before it. `BackupTiming.RanRecently` does the same for a scheduled
 backup (U400): its time is passed over when a complete run of it (a catch-up
 after the window opened, say) started less than half the gap to the following
-time before it, for every destination it has (`LastComplete`): a run for the
-cloud alone, or without an unplugged drive, stands for that destination only (U463); a run that goes on after an interruption (`ResumeDue`) is never
+time before it, for every source at every destination it has (`LastComplete`,
+by `CellOutcome.DestinationId`): a run for the cloud alone, without an
+unplugged drive, or made before a source or destination was added stands only
+for what it backed up, and a part a resumed run found done counts from
+`BackedUpUtc` (U463); a run that goes on after an interruption (`ResumeDue`) is never
 passed over. The service wakes its loop when a worker ends, the window on
 `BackupOrchestrator.RunEnded`.
 

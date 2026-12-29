@@ -54,6 +54,11 @@ public sealed class ResumeSkipsFinishedSourcesTests
         Assert.Equal(BackupRunStatus.Success, skipped.Status);
         Assert.StartsWith("Already backed up at ", skipped.Summary);
         Assert.Equal(2, resumed.Cells.Count);
+        // Every source counts from when it was backed up, not from this run's start (U463).
+        Assert.True(skipped.BackedUpUtc < resumed.StartedUtc);
+        Assert.Null(resumed.Cells.Single(x => x.SourcePath == d).BackedUpUtc);
+        Assert.All(resumed.Cells, x => Assert.False(string.IsNullOrEmpty(x.DestinationId)));
+        Assert.Equal(skipped.BackedUpUtc, BackupTiming.LastComplete(config.Current.Backups.Single(), [resumed]));
         // The pass is complete: nothing is continued any more.
         Assert.Null(BackupOrchestrator.ContinuedPass(config.Current.Backups.Single(), DateTime.UtcNow));
 

@@ -175,7 +175,7 @@ public sealed class BackupRemoval
         // without its sign-in or password), stored nothing
         // there. Erasing tried to create the repository and was retried
         // forever (U096).
-        if (NothingStored(backup, destination))
+        if (NothingStored(backup, destination, _logs))
             _log.Information("Nothing to erase for {Backup} at {Destination}: it never ran there", backup.Name, destination.Name);
         else if (!LooksReachable(destination)) error = NotConnected(destination);
         else
@@ -204,9 +204,13 @@ public sealed class BackupRemoval
         return error;
     }
 
-    internal static bool NothingStored(Backup backup, Destination destination)
+    /// <summary>By the run history too: what the background service backed up
+    /// is only there, and its erase was dropped with the backups still at a
+    /// destination that had lost its sign-in (review, 29 December 2026, U463).</summary>
+    internal static bool NothingStored(Backup backup, Destination destination, LogStore? logs = null)
         => backup.LastSuccessUtc is null && backup.LastRunStatus == BackupRunStatus.NeverRun
-           && DestinationReadiness.Problem(destination, ServiceLocator.Secrets) is not null;
+           && DestinationReadiness.Problem(destination, ServiceLocator.Secrets) is not null
+           && (logs is null || !RestorableRuns.Any(backup, logs));
 
     private static string NotConnected(Destination destination) => $"«{destination.Name}» is not connected.";
 

@@ -325,10 +325,17 @@ public sealed class CellOutcome
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool CleanupRan { get; set; }
 
-    /// <summary>The destination's id, for a part waiting for the network
-    /// (U226) or whose cleanup waited or ran (U414).</summary>
+    /// <summary>The destination's id: for a part that backed up, one waiting
+    /// for the network (U226) or whose cleanup waited or ran (U414). Records
+    /// saved before 1.28.6 have it for the last two only.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? DestinationId { get; set; }
+
+    /// <summary>When this part was really backed up, for one a run that went
+    /// on found done by the run cut short (U314): that run's own start is
+    /// later (U463).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? BackedUpUtc { get; set; }
 
     /// <summary>Short one-line summary for this cell; surfaced in notifications and the tile.</summary>
     public string Summary { get; set; } = "";

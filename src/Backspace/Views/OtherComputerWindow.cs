@@ -38,12 +38,12 @@ internal sealed class OtherComputerWindow : Window
     internal IReadOnlyList<SourceRemap.Decision> Decisions { get; private set; } = [];
 
     internal OtherComputerWindow(string otherComputer, IReadOnlyList<SourceRemap.Move> missingFolders, Models.AppConfig? config = null, bool takeOverOnly = false,
-        string? thisComputer = null, DateTime? nowUtc = null)
+        string? thisComputer = null, DateTime? nowUtc = null, DateTime? lastBackupUtc = null)
     {
         _other = otherComputer;
         _moves = missingFolders;
         _config = config;
-        _lastBackupUtc = LastBackup(config);
+        _lastBackupUtc = lastBackupUtc ?? LastBackup(config);
         _sameName = string.Equals((thisComputer ?? ComputerClaim.ThisName()).Trim(), otherComputer.Trim(), StringComparison.OrdinalIgnoreCase);
         _now = nowUtc ?? DateTime.UtcNow;
         Title = "Backspace";
@@ -99,7 +99,8 @@ internal sealed class OtherComputerWindow : Window
 
     private readonly DateTime _now;
 
-    /// <summary>When the computer that backs up last finished a backup.</summary>
+    /// <summary>When the computer that backs up last finished a backup, as
+    /// the settings alone say (<see cref="EarlierComputers.LastBackup"/> also reads the history).</summary>
     private static DateTime? LastBackup(Models.AppConfig? config)
         => config?.Backups.Select(b => b.LastRunEndUtc).Where(t => t is not null).Max();
 

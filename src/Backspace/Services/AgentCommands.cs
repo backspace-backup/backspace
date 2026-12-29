@@ -205,7 +205,8 @@ internal static class AgentCommands
                 ["sources"] = new JsonArray(b.SourcePaths.Select(s => (JsonNode)JsonValue.Create(s)!).ToArray()),
                 ["destinations"] = new JsonArray(b.Targets.Select(t => (JsonNode)JsonValue.Create(DestinationName(t.DestinationId))!).ToArray()),
                 ["lastBackup"] = lastBackup is null ? null : Run(lastBackup),
-                ["lastSuccessUtc"] = b.LastSuccessUtc,
+                // The service's runs are in the history only.
+                ["lastSuccessUtc"] = history.Where(r => r.Complete).Select(r => r.EndedUtc).Append(b.LastSuccessUtc).Max(),
                 ["lastCheck"] = b.LastVerifyUtc is null ? null : new JsonObject { ["utc"] = b.LastVerifyUtc, ["passed"] = b.LastVerifyPass, ["summary"] = b.LastVerifySummary },
                 ["runningSinceUtc"] = running?.StartedUtc,
                 ["pausedUntilUtc"] = b.Schedule.PausedUntilUtc,

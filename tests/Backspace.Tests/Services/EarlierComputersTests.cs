@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text.Json;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Tests.TestHelpers;
 using Xunit;
 
 namespace Backspace.Tests.Services;
@@ -51,6 +52,31 @@ public class EarlierComputersTests
         // Saved and read back with the settings.
         var copy = JsonSerializer.Deserialize<Backup>(JsonSerializer.Serialize(ran))!;
         Assert.Equal(entry.KeepUntilUtc, Assert.Single(copy.EarlierComputers).KeepUntilUtc);
+    }
+
+    /// <summary>U463: the Windows service records its runs in the history, not
+    /// in these settings. Its backups are kept too, and the window says when
+    /// it last backed up; a backup with no run anywhere still has nothing.</summary>
+    [Fact]
+    public void Taking_over_keeps_what_the_background_service_backed_up()
+    {
+        using var tmp = new TempWorkspace("take-over");
+        var logs = new LogStore(tmp.Sub("logs"));
+        var (config, ran, never) = Setup();
+        ran.LastSuccessUtc = null;
+        Assert.Null(EarlierComputers.LastBackup(config, logs));
+        Assert.Empty(EarlierComputers.Ran(config, logs));
+        var ended = Now.AddDays(-1);
+        logs.AppendRun(new RunRecord { BackupId = ran.Id, BackupName = ran.Name, Kind = RunKind.Backup, StartedUtc = ended.AddMinutes(-5), EndedUtc = ended, Status = BackupRunStatus.Success });
+        Assert.Equal(ended, EarlierComputers.LastBackup(config, logs));
+        var decisions = new[] { D(ran, P("old", "Pictures"), null, SourceRemap.Choice.Stop) };
+        EarlierComputers.RecordTakeOver(config, "STUDY-PC", decisions, Now, EarlierComputers.Ran(config, logs));
+        SourceRemap.Apply(config, decisions);
+        Assert.Equal(P("old", "Pictures"), Assert.Single(EarlierComputers.OldFolders(ran, Now)).Path);
+        Assert.Empty(never.EarlierComputers);
+        // The cleanup after the first backup here leaves the old computer's Pictures.
+        var kept = ResticEngine.PlanSources([new ResticEngine.SourceLabel("old-pictures", P("old", "Pictures"), ["c1"])], ran, new Destination { Name = "Disk" }, "default");
+        Assert.Empty(kept.Remove);
     }
 
     [Fact]

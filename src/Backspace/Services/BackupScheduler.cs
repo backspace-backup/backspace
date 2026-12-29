@@ -248,28 +248,42 @@ internal static class BackupTiming
         return LastComplete(backup, history) is { } started && schedule.PassedOver(dueUtc, started) ? started : null;
     }
 
-    /// <summary>Since when every destination of the backup has one: the start
-    /// of the oldest of their latest complete backups, or null. A run for the
-    /// cloud alone, after a night offline, or one without the drive that was
-    /// unplugged, stood for the whole backup: the evening's was passed over and
-    /// the other destination went two days without one (review, 29 December
-    /// 2026, U463). Runs name their destinations; those saved before they did
-    /// count for all.</summary>
+    /// <summary>Since when every source is at every destination of the backup:
+    /// the start of the oldest of their latest backups by a complete run, or
+    /// null when one has none. A run for the cloud alone, after a night
+    /// offline, one without the drive that was unplugged, or one made before a
+    /// source or destination was added, stood for the whole backup: the
+    /// evening's was passed over and the rest went two days without one. A
+    /// part a resumed run found done counts from when it was backed up
+    /// (review, 29 December 2026, U463). Runs saved before 1.28.6 don't say
+    /// which destination a part went to: they count when they reached as many
+    /// as the backup has. Those without parts count for all.</summary>
     internal static DateTime? LastComplete(Backup backup, IEnumerable<RunRecord> history)
     {
         DateTime? everywhere = null;
-        var each = new Dictionary<(string, string), DateTime>();
-        var destinations = backup.Targets.Select(t => Backup.TargetKey(t.DestinationId, t.StorageName)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var latest = new Dictionary<string, Dictionary<string, DateTime>>(DownloadsRelocation.PathComparer);
+        foreach (var source in backup.SourcePaths) latest[source] = new(StringComparer.OrdinalIgnoreCase);
+        var destinations = backup.Targets.Select(t => Backup.TargetKey(t.DestinationId, t.StorageName)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         foreach (var run in history.Where(r => r.BackupId == backup.Id && r.Complete))
         {
-            if (run.Cells.Count == 0 || destinations == 0) { if (!(everywhere >= run.StartedUtc)) everywhere = run.StartedUtc; continue; }
-            foreach (var cells in run.Cells.GroupBy(c => (c.DestinationName, c.StorageName.ToLowerInvariant())))
-                if (cells.All(c => c.Status is BackupRunStatus.Success or BackupRunStatus.Warning) && !(each.TryGetValue(cells.Key, out var known) && known >= run.StartedUtc))
-                    each[cells.Key] = run.StartedUtc;
+            if (run.Cells.Count == 0 || destinations.Count == 0) { if (!(everywhere >= run.StartedUtc)) everywhere = run.StartedUtc; continue; }
+            var done = run.Cells.Where(c => c.Status is BackupRunStatus.Success or BackupRunStatus.Warning).ToList();
+            var reachedAll = done.Select(c => (c.DestinationName, c.StorageName.ToLowerInvariant())).Distinct().Count() >= destinations.Count;
+            foreach (var part in done)
+            {
+                if (!latest.TryGetValue(part.SourcePath, out var at)) continue;
+                var when = part.BackedUpUtc ?? run.StartedUtc;
+                IEnumerable<string> to = part.DestinationId is { Length: > 0 } id ? [Backup.TargetKey(id, part.StorageName)] : reachedAll ? destinations : [];
+                foreach (var destination in to)
+                    if (!(at.TryGetValue(destination, out var known) && known >= when)) at[destination] = when;
+            }
         }
-        // The latest names: a destination renamed since has an older one too.
-        var latest = each.Values.OrderDescending().Take(destinations).ToList();
-        return latest.Count == destinations && destinations > 0 && !(everywhere >= latest[^1]) ? latest[^1] : everywhere;
+        if (destinations.Count == 0 || latest.Count == 0) return everywhere;
+        DateTime? oldest = DateTime.MaxValue;
+        foreach (var at in latest.Values)
+            foreach (var destination in destinations)
+                oldest = at.TryGetValue(destination, out var when) ? when < oldest ? when : oldest : null;
+        return oldest is { } since && !(everywhere >= since) ? since : everywhere;
     }
 }
 
