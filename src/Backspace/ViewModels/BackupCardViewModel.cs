@@ -1137,7 +1137,8 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             completedAt = _checkRuns.Where(r => r.BackupId == saved.Id && r.Complete).Max(r => r.EndedUtc) ?? saved.CreatedUtc;
         // The settings' own last run counts when the history has none.
         var ran = BackupTiming.LastComplete(saved, _checkRuns);
-        if (saved.LastRunStatus is BackupRunStatus.Success or BackupRunStatus.Warning && saved.LastRunStartUtc is { } savedStart && savedStart - now <= TimeSpan.FromHours(1) && !(ran >= savedStart)) ran = savedStart;
+        if (saved.LastRunStatus is BackupRunStatus.Success or BackupRunStatus.Warning && saved.LastRunStartUtc is { } savedStart && savedStart - now <= TimeSpan.FromHours(1) && !(ran >= savedStart)
+            && !_checkRuns.Any(r => r.BackupId == saved.Id && r.Kind == RunKind.Backup && r.StartedUtc >= savedStart.AddSeconds(-1))) ran = savedStart;
         if (saved.Schedule.MissedSlotUtc(MissedFrom(completedAt), now, ran) is not { } slot) return default;
         // From the last completed backup, not from when this backup was made
         // or its settings changed: only a backup keeps files safe.

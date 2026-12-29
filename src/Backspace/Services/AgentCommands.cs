@@ -431,6 +431,9 @@ internal static class AgentCommands
         string text;
         try { text = File.ReadAllText(file); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new Refused(Exit.Usage, $"Can't read {file}: {ex.Message}"); }
+        // Saved in Windows' own code page, its accents became other characters
+        // in the names and paths, as a success (U463).
+        if (text.Contains('\uFFFD')) throw new Refused(Exit.Rejected, $"{file} isn't UTF-8, so its accents would be saved as other characters. Save it as UTF-8.");
         try { return JsonNode.Parse(text) as JsonObject ?? throw new Refused(Exit.Rejected, $"{file} must hold one JSON object."); }
         catch (JsonException ex) { throw new Refused(Exit.Rejected, $"{file} is not valid JSON: {ex.Message}"); }
     }

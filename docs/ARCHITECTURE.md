@@ -482,7 +482,8 @@ is passed over (`SchedulePlanner.Advance`) when an entry answering the check
 time before it. `BackupTiming.RanRecently` does the same for a scheduled
 backup (U400): its time is passed over when a complete run of it (a catch-up
 after the window opened, say) started less than half the gap to the following
-time before it; a run that goes on after an interruption (`ResumeDue`) is never
+time before it, for every destination it has (`LastComplete`): a run for the
+cloud alone, or without an unplugged drive, stands for that destination only (U463); a run that goes on after an interruption (`ResumeDue`) is never
 passed over. The service wakes its loop when a worker ends, the window on
 `BackupOrchestrator.RunEnded`.
 

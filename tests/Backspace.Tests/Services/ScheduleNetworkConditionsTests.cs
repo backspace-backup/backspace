@@ -100,6 +100,46 @@ public sealed class ScheduleNetworkConditionsTests : IDisposable
         Assert.Equal(4, _runs.Count(p => p.OnlyTargets is null));
     }
 
+    /// <summary>U463: the night's cloud part, made up for in the morning, or a
+    /// Run now without the USB drive, is no backup of the other destination.</summary>
+    [Theory]
+    [InlineData("cloud alone", true)]
+    [InlineData("drive unplugged", true)]
+    [InlineData("both", false)]
+    [InlineData("each on its own", false)]
+    [InlineData("renamed since", false)]
+    [InlineData("before runs named destinations", false)]
+    public async Task The_evening_is_passed_over_only_when_every_destination_was_backed_up_that_day(string morning, bool runs)
+    {
+        var backup = Daily(_drive, _cloud);
+        var history = new List<RunRecord>();
+        void Ran(DateTime at, params (string Name, BackupRunStatus Status)[] cells) => history.Add(new RunRecord { BackupId = backup.Id, Kind = RunKind.Backup,
+            StartedUtc = at, EndedUtc = at.AddMinutes(20), Status = cells.All(c => c.Status == BackupRunStatus.Success) ? BackupRunStatus.Success : BackupRunStatus.Warning,
+            Cells = cells.Select(c => new CellOutcome { SourcePath = "Documents", DestinationName = c.Name, Status = c.Status, Summary = c.Status == BackupRunStatus.Skipped ? "No drive with that label is mounted" : "" }).ToList() });
+        const BackupRunStatus ok = BackupRunStatus.Success;
+        Ran(Local(4, 20, 1), ("Drive", ok), ("Cloud", ok));
+        switch (morning)
+        {
+            case "cloud alone": Ran(Local(5, 9), ("Cloud", ok)); break;
+            case "drive unplugged": Ran(Local(5, 9), ("Drive", BackupRunStatus.Skipped), ("Cloud", ok)); break;
+            case "both": Ran(Local(5, 9), ("Drive", ok), ("Cloud", BackupRunStatus.Warning)); break;
+            case "each on its own": Ran(Local(5, 9), ("Drive", ok)); Ran(Local(5, 10), ("Cloud", ok)); break;
+            case "renamed since": Ran(Local(5, 9), ("USB drive", ok), ("Cloud", ok)); break;
+            default: Ran(Local(5, 9)); break;
+        }
+        Assert.All(history, r => Assert.True(r.Complete));
+        _now = Local(5, 12);
+        var loop = new ScheduleLoop(new(_state,
+            () => SchedulePlan.From(new AppConfig { Backups = [backup], Destinations = [_drive, _cloud] }),
+            (plan, ct) => { _runs.Add(plan); return System.Threading.Tasks.Task.FromResult(true); },
+            _ => null, () => false, () => _now, TimeSpan.FromDays(1), TimeSpan.FromMilliseconds(20), History: _ => history));
+        await loop.TickAsync(default); // next: 20:00
+        _now = Local(5, 20, 1);
+        await loop.TickAsync(default);
+        Assert.Equal(runs ? 1 : 0, _runs.Count(p => p.Kind == ScheduledTaskKind.Backup));
+        Assert.All(_runs, p => Assert.Null(p.OnlyTargets));
+    }
+
     [Fact]
     public async Task A_destination_that_could_not_be_reached_is_tried_again_after_a_network_change_or_a_day_never_in_a_loop()
     {

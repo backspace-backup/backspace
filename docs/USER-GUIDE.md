@@ -217,7 +217,7 @@ or for a skipped run from **Reset**): the tile keeps showing the last backup in
 green, its hover says what was skipped or missed and until when it stays quiet,
 and neither a notification, the banner nor the tray warns. A scheduled time
 that Backspace passes over because the backup ran shortly before it (less than
-half its period: 12 hours for a daily backup) was not missed. A check
+half its period: 12 hours for a daily backup), to every destination, was not missed. A check
 falling due meanwhile is not flagged either, nor one that waits for the drive
 while every check has passed (its hover says it waits). A check that could not
 reach its destination at all (no network, a name that did not resolve) found

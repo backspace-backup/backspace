@@ -248,9 +248,29 @@ internal static class BackupTiming
         return LastComplete(backup, history) is { } started && schedule.PassedOver(dueUtc, started) ? started : null;
     }
 
-    /// <summary>When the backup's last complete run started, or null.</summary>
+    /// <summary>Since when every destination of the backup has one: the start
+    /// of the oldest of their latest complete backups, or null. A run for the
+    /// cloud alone, after a night offline, or one without the drive that was
+    /// unplugged, stood for the whole backup: the evening's was passed over and
+    /// the other destination went two days without one (review, 29 December
+    /// 2026, U463). Runs name their destinations; those saved before they did
+    /// count for all.</summary>
     internal static DateTime? LastComplete(Backup backup, IEnumerable<RunRecord> history)
-        => history.Where(r => r.BackupId == backup.Id && r.Complete).Max(r => (DateTime?)r.StartedUtc);
+    {
+        DateTime? everywhere = null;
+        var each = new Dictionary<(string, string), DateTime>();
+        var destinations = backup.Targets.Select(t => Backup.TargetKey(t.DestinationId, t.StorageName)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        foreach (var run in history.Where(r => r.BackupId == backup.Id && r.Complete))
+        {
+            if (run.Cells.Count == 0 || destinations == 0) { if (!(everywhere >= run.StartedUtc)) everywhere = run.StartedUtc; continue; }
+            foreach (var cells in run.Cells.GroupBy(c => (c.DestinationName, c.StorageName.ToLowerInvariant())))
+                if (cells.All(c => c.Status is BackupRunStatus.Success or BackupRunStatus.Warning) && !(each.TryGetValue(cells.Key, out var known) && known >= run.StartedUtc))
+                    each[cells.Key] = run.StartedUtc;
+        }
+        // The latest names: a destination renamed since has an older one too.
+        var latest = each.Values.OrderDescending().Take(destinations).ToList();
+        return latest.Count == destinations && destinations > 0 && !(everywhere >= latest[^1]) ? latest[^1] : everywhere;
+    }
 }
 
 /// <summary>The computer's time zone as it is now: .NET keeps the one it first
