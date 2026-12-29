@@ -365,7 +365,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 CreatedUtc: DateTimeOffset.FromUnixTimeMilliseconds(s.UnixTimeMs).UtcDateTime,
                 // Known from restic 0.17's snapshot summary; 0 when unknown.
                 FileCount: (int)Math.Min(int.MaxValue, s.TotalFiles),
-                TotalBytes: s.TotalBytes) { SnapshotId = s.Id, Hostname = s.Hostname, NotRead = (int)Math.Min(int.MaxValue, s.Errors),
+                TotalBytes: s.TotalBytes) { SnapshotId = s.Id, Hostname = s.Hostname, NotRead = (int)Math.Min(int.MaxValue, s.Errors), NamesNotRead = s.NamesErrors,
                     EarlierFolder = folder == sourcePath ? null : folder,
                     MadeOn = several && s.Hostname is { Length: > 0 } host && !SameHost(host, here) ? host : null,
                     NotReadItems = NotReadInSource(folder, s.ErrorItems),

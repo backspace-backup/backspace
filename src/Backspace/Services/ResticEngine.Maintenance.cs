@@ -370,6 +370,22 @@ public sealed partial class ResticEngine
         /// Empty for a snapshot made before, and for one made since .20, which
         /// names them in <see cref="NotReadFileName"/> instead (U421).</summary>
         public IReadOnlyList<string> ErrorItems { get; init; } = [];
+        /// <summary>Made by a restic that names every item its backup could
+        /// not read (0.19.1-backspace.16 and later): what it doesn't name, it
+        /// did not miss.</summary>
+        public bool NamesErrors { get; init; }
+    }
+
+    /// <summary>The build of Backspace's restic that wrote a snapshot, from
+    /// its <c>program_version</c> ("restic 0.19.1-backspace.22"); 0 for another.</summary>
+    internal static int BackspaceBuild(string? programVersion)
+    {
+        const string Mark = "-backspace.";
+        var at = programVersion?.IndexOf(Mark, StringComparison.Ordinal) ?? -1;
+        if (at < 0) return 0;
+        var digits = programVersion!.AsSpan(at + Mark.Length);
+        var end = digits.IndexOfAnyExceptInRange('0', '9');
+        return int.TryParse(end < 0 ? digits : digits[..end], out var build) ? build : 0;
     }
 
     /// <summary>The file at the top of a snapshot that names what its backup
@@ -446,7 +462,7 @@ public sealed partial class ResticEngine
                     errorItems = items.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.String)
                         .Select(i => i.GetString()!).Where(i => i.Length > 0).ToArray();
             }
-            snapshots.Add(new PlanSnapshot(id, time.ToUnixTimeMilliseconds(), files, bytes, Strings(snapshot, "paths"), Text(snapshot, "hostname")) { Errors = errors, ErrorItems = errorItems, Tags = Strings(snapshot, "tags") });
+            snapshots.Add(new PlanSnapshot(id, time.ToUnixTimeMilliseconds(), files, bytes, Strings(snapshot, "paths"), Text(snapshot, "hostname")) { Errors = errors, ErrorItems = errorItems, Tags = Strings(snapshot, "tags"), NamesErrors = BackspaceBuild(Text(snapshot, "program_version")) >= 16 });
         }
         return snapshots;
     }

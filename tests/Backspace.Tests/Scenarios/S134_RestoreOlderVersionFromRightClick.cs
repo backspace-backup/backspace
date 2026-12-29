@@ -98,6 +98,29 @@ public sealed class S134_RestoreOlderVersionFromRightClick : ScenarioBase
         Assert.Contains("19 B", item.Versions[0].Detail);
         Assert.Equal(HumanFormat.When(second), item.Versions[0].WhenLabel);
         Assert.Equal(HumanFormat.When(first), item.Versions[1].WhenLabel);
+
+        // U463: the network drops while the versions are read. The two backups
+        // that couldn't be read stay listed as such; with none read, that is
+        // the message, not "no backup holds this file".
+        var engine = (Backspace.Tests.TestHelpers.InMemoryBackupEngine)ServiceLocator.Engine;
+        engine.Unreadable = revision => revision > 1;
+        await item.LoadAsync();
+        Assert.Null(item.LoadError);
+        Assert.Equal(new[] { 3, 2, 1 }, item.Versions.Select(v => v.Revision.Number));
+        Assert.Equal(new[] { true, true, false }, item.Versions.Select(v => v.Unread));
+        Assert.Equal(1, item.SelectedVersion!.Revision.Number);
+        engine.Unreadable = _ => true;
+        await item.LoadAsync();
+        await ctx.Driver.PumpAsync(200);
+        Assert.NotNull(item.LoadError);
+        Assert.NotNull(item.LoadErrorAction);
+        Assert.Empty(item.Versions);
+        Assert.False(item.ShowNoVersions);
+        ctx.Snapshot(window, "no version could be read", "The network dropped while the versions were read: Backspace says it couldn't read the backups on Backup disk, with Try again, not that no backup holds the file.");
+        engine.Unreadable = _ => false;
+        await item.LoadAsync();
+        await ctx.Driver.PumpAsync(200);
+        Assert.Equal(2, item.Versions.Count);
         Assert.Contains("11 B", item.Versions[1].Detail);
         // The newest version that differs from the current file is picked.
         Assert.Same(item.Versions[0], item.SelectedVersion);

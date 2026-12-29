@@ -114,6 +114,22 @@ internal static class RunChanges
         return changes;
     }
 
+    /// <summary>Whether a file ("Documents/a.docx") is none of
+    /// <paramref name="items"/> ("/Documents", a file or a folder; "/" is the
+    /// whole source), nor inside one.</summary>
+    private static Predicate<string> NotAmong(IReadOnlyList<string> items)
+    {
+        var named = items.Select(i => i.Trim('/')).ToHashSet(DownloadsRelocation.PathComparer);
+        return file =>
+        {
+            for (var path = file.Trim('/'); ; path = path[..Math.Max(0, path.LastIndexOf('/'))])
+            {
+                if (named.Contains(path)) return false;
+                if (path.Length == 0) return true;
+            }
+        };
+    }
+
     internal sealed record Result(string SnapshotId, DateTime CreatedUtc, string? PreviousId, DateTime? PreviousUtc, List<ChangedFile> Files);
 
     /// <summary>Reads the two snapshots' file lists and compares them. Null
@@ -149,13 +165,30 @@ internal static class RunChanges
         bool Incomplete(RevisionSummary s) => incomplete is not null && s.SnapshotId is { } id
             && incomplete.Any(p => string.Equals(id, p, StringComparison.OrdinalIgnoreCase)
                 || p.Length >= 8 && id.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+        // Looked for only while a file is missing, and only the files missed
+        // are kept: a backup that never can read one folder had the file list
+        // of every backup read and held in memory (review, 29 December 2026, U463).
         var older = new List<RevisionFile>();
+        HashSet<string>? sought = null;
         for (var i = index + 1; i + 1 < snapshots.Count && Incomplete(snapshots[i]); i++)
         {
+            if (sought is null)
+            {
+                var had = before!.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+                sought = after.Select(f => f.Path).Where(p => !had.Contains(p)).ToHashSet(StringComparer.Ordinal);
+            }
+            // What that backup lacks for another reason was not there: new.
+            if (sought.Count > 0 && snapshots[i].NamesNotRead)
+            {
+                var missed = snapshots[i].NotRead == 0 ? [] : await snapshots[i].NotReadItemsAsync(ct).ConfigureAwait(false);
+                // Counted but not named: the list couldn't be read, so any may be.
+                if (missed.Count > 0 || snapshots[i].NotRead == 0) sought.RemoveWhere(NotAmong(missed));
+            }
+            if (sought.Count == 0) break;
             progress?.Report("The backup before could not read every file: reading an earlier backup's file list…");
             var earlier = await engine.ListSnapshotFilesAsync(backup, sourcePath, destination, storageName, snapshots[i + 1].Number, ct, snapshots[i + 1].SnapshotId).ConfigureAwait(false);
-            // Older first, so the newer versions win.
-            older.InsertRange(0, earlier);
+            // The newest version of each is the one compared with.
+            older.AddRange(earlier.Where(f => sought.Remove(f.Path)));
         }
         progress?.Report("Comparing…");
         var files = await Task.Run(() => Compare(before, after, older.Count > 0 ? older : null), ct).ConfigureAwait(false);

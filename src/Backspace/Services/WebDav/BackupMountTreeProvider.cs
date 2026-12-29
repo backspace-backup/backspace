@@ -108,7 +108,10 @@ public sealed class BackupMountTreeProvider : ISnapshotTreeProvider, IDisposable
                 await Task.WhenAny(reading, Task.Delay(250, ct)).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
             }
-            await reading.ConfigureAwait(false);
+            // Its tree can't be listed whole: folder by folder then, unless
+            // the destination is out of reach, which is said instead of
+            // mounting a drive with nothing in it (U463).
+            if (await reading.ConfigureAwait(false) is null) await view.Tree.ListAsync("", ct).ConfigureAwait(false);
             progress?.Report(Reading(complete: true));
         }
         return all.Count;

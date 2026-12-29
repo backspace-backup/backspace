@@ -76,6 +76,25 @@ public class EngineBackedSnapshotTreeProviderTests : IDisposable
         Assert.NotEmpty((await provider.ListAsync("", CancellationToken.None))!);
     }
 
+    /// <summary>U463: a folder that couldn't be read during a short outage was
+    /// remembered as "no such folder", and the drive stayed empty.</summary>
+    [Fact]
+    public async Task A_folder_that_could_not_be_read_is_asked_again()
+    {
+        using var provider = new EngineBackedSnapshotTreeProvider(_engine, _backup, _backup.SourcePaths[0], _destination, "default", 1, _cacheDir);
+        _engine.Unreadable = _ => true;
+        await Assert.ThrowsAsync<IOException>(() => provider.ListAsync("", CancellationToken.None));
+        // Mounting then is refused rather than showing an empty drive.
+        var revision = (await _engine.ListSnapshotsAsync(_backup, _backup.SourcePaths[0], _destination, "default", CancellationToken.None))[0];
+        using (var mount = new BackupMountTreeProvider(_engine, _backup, _destination, "default", Path.Combine(_tmpRoot, "mount-cache"),
+            new MountSelection([new MountSelection.Source(_backup.SourcePaths[0], [revision])])))
+            await Assert.ThrowsAsync<IOException>(() => mount.PrepareAsync(null, CancellationToken.None));
+        _engine.Unreadable = _ => false;
+        Assert.NotEmpty((await provider.ListAsync("", CancellationToken.None))!);
+        // One that really isn't there still is no error.
+        Assert.Null(await provider.ListAsync("nowhere", CancellationToken.None));
+    }
+
     [Fact]
     public async Task ListAsync_Root_EnumeratesTopLevelChildren()
     {

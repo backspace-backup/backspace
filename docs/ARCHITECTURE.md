@@ -1764,6 +1764,14 @@ only those files has no vault, and the first save asks for a password.
   (`KeepRule`: `!` plus the escaped full path, appended last so it wins) and
   the rule links (`RuleHighlightRequested`, which the window turns into a
   selection on the Rules tab).
+- What this backup added compares a run's snapshot with the one before
+  (`RunChanges`). When that one could not read every file, it looks for the
+  files missing from it in earlier ones (U297), only as long as one may have
+  been missed: a revision that names what it lacks (`RevisionSummary.NamesNotRead`)
+  ends the search for any other file (U463).
+- A `null` from `ListSnapshotDirectoryAsync` is "no such folder" only when
+  `onUnreadable` was not called: the older versions of a file and a mounted
+  drive treat the other as an error (U463).
 - Exclude this folder (U178), in What this backup added
   (`RunChangesViewModel`): `FolderExclusion.Rule` writes the opened folder as
   `RecommendedFilters.FolderLine` writes a cloud folder (glob characters

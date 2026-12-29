@@ -216,6 +216,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
             SelectDefault();
             var (parent, name) = Split(RelativePath);
             var done = 0;
+            Exception? failure = null;
             using var gate = new SemaphoreSlim(4);
             await Task.WhenAll(rows.Select(async row =>
             {
@@ -223,8 +224,13 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
                 try
                 {
                     if (RelativePath.Length == 0) { await Dispatcher.UIThread.InvokeAsync(row.SetWhole); return; }
+                    // A folder that couldn't be read is not one without the
+                    // file: "no backup holds this file" was said when the
+                    // network dropped (review, 29 December 2026, U463).
+                    var unreadable = false;
                     var listing = await engine.ListSnapshotDirectoryAsync(Backup, SourcePath, destination, storage,
-                        row.Revision.Number, parent, ct, row.Revision.SnapshotId);
+                        row.Revision.Number, parent, ct, row.Revision.SnapshotId, () => unreadable = true);
+                    if (listing is null && unreadable) throw new IOException("The backup engine could not list this folder. Open Activity & logs for details.");
                     var entry = listing?.FirstOrDefault(e => e.Name == name)
                         ?? listing?.FirstOrDefault(e => string.Equals(e.Name, name, DownloadsRelocation.PathComparison));
                     await Dispatcher.UIThread.InvokeAsync(() => row.Set(entry, Current));
@@ -233,6 +239,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
                 catch (Exception ex)
                 {
                     AppLogger.For<ItemVersionsViewModel>().Warning(ex, "Reading {Item} in backup #{Number} failed", RelativePath, row.Revision.Number);
+                    failure ??= ex;
                     await Dispatcher.UIThread.InvokeAsync(() => row.Unreadable());
                 }
                 finally
@@ -243,6 +250,12 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
                 }
             }));
             if (ct.IsCancellationRequested) return;
+            if (failure is not null && rows.All(r => r.Unread))
+            {
+                Versions.Clear();
+                SelectedVersion = null;
+                throw failure;
+            }
             Fold();
             SelectDefault();
         }
@@ -313,7 +326,8 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
     {
         if (_userPicked && SelectedVersion is not null) return;
         _choosing = true;
-        try { SelectedVersion = Versions.FirstOrDefault(v => !v.Missing && !v.SameAsCurrent) ?? Versions.FirstOrDefault(v => !v.Missing); }
+        try { SelectedVersion = Versions.FirstOrDefault(v => !v.Missing && !v.Unread && !v.SameAsCurrent)
+            ?? Versions.FirstOrDefault(v => !v.Missing && !v.Unread) ?? Versions.FirstOrDefault(v => !v.Missing); }
         finally { _choosing = false; }
     }
 
@@ -406,7 +420,10 @@ public sealed partial class ItemVersionRow : ObservableObject
         Refresh();
     }
 
-    internal void Unreadable() { Known = true; Detail = Tr.Get("Code_ItemVersions_CouldntBeRead"); }
+    /// <summary>That backup couldn't be read: whether it holds the item isn't known.</summary>
+    public bool Unread { get; private set; }
+
+    internal void Unreadable() { Known = true; Unread = true; Detail = Tr.Get("Code_ItemVersions_CouldntBeRead"); }
 
     internal bool SameContentAs(ItemVersionRow other) =>
         Known && other.Known && Size is not null && Size == other.Size && ModifiedUtc is not null && ModifiedUtc == other.ModifiedUtc;

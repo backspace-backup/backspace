@@ -3,7 +3,9 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -109,6 +111,22 @@ public sealed class S89_FilesABackupAdded : ScenarioBase
         Assert.Equal(new[] { "Documents", "Photos", "Projects", "Videos" }, vm.Current!.Children.Select(c => c.Name).OrderBy(n => n));
         ctx.Snapshot(window, "map of the changes",
             "What this backup added: the source's folders as boxes sized by the bytes added (Videos 2.4 MB, Photos 2.3 MB, Projects 1.0 MB, Documents 25 KB), Photos showing its 2026 folder inside; the largest files on the right, holiday.mp4 first; '19 new · 1 changed · 5.7 MB of files (5.6 MB uploaded)'; holiday.mp4 shows (2.4 MB uploaded) after its size.");
+
+        // The pointer over a box outlines it without drawing the map again (U463).
+        var map = window.GetVisualDescendants().OfType<ChangeTreemap>().Single();
+        Assert.Null(map.Outlined);
+        window.UpdateLayout();
+        var drawn = map.Drawn;
+        window.MouseMove(map.TranslatePoint(new Point(map.Bounds.Width * 0.25, map.Bounds.Height * 0.25), window)!.Value);
+        await ctx.Driver.PumpAsync(100);
+        var outlined = map.Outlined;
+        Assert.NotNull(outlined);
+        Assert.NotEqual("", vm.HoverText);
+        window.MouseMove(map.TranslatePoint(new Point(map.Bounds.Width * 0.9, map.Bounds.Height * 0.9), window)!.Value);
+        await ctx.Driver.PumpAsync(100);
+        Assert.NotEqual(outlined, map.Outlined);
+        Assert.Equal(drawn, map.Drawn);
+        ctx.Snapshot(window, "a box under the pointer", "The box under the pointer, at the bottom right of the map, has a dark outline.");
 
         // Clicking a folder opens it; Up goes back.
         vm.Open(vm.Current.Children.Single(c => c.Name == "Projects"));

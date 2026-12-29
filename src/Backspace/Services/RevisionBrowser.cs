@@ -116,6 +116,9 @@ public readonly record struct RevisionSummary(int Number, DateTime CreatedUtc, i
     /// without part of their contents. Recorded in the revision itself, so
     /// any computer sees it; 0 for a revision made before 1.13.0.</summary>
     public int NotRead { get; init; }
+    /// <summary>It names every item its backup could not read: any other
+    /// that it lacks was not there. False for a revision made before 1.15.0.</summary>
+    public bool NamesNotRead { get; init; }
     /// <summary>Which they are, as paths in the source ("/Documents/report.docx",
     /// "/" for the source itself), each once, every one since restic
     /// 0.19.1-backspace.16, the first 1000 before (U403). Empty for

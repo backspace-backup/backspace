@@ -288,9 +288,14 @@ public sealed class EngineBackedSnapshotTreeProvider : ISnapshotTreeProvider, ID
 
     private async Task<IReadOnlyList<WebDavEntry>?> FetchDirAsync(string normalizedKey, CancellationToken ct)
     {
+        var unreadable = false;
         var children = await WithReadLeaseAsync(token => _engine.ListSnapshotDirectoryAsync(
-            _backup, _sourcePath, _destination, _storageName, _revision, normalizedKey, token, _snapshotId), ct)
+            _backup, _sourcePath, _destination, _storageName, _revision, normalizedKey, token, _snapshotId, () => unreadable = true), ct)
             .ConfigureAwait(false);
+        // Not "no such folder", which is remembered as long as the drive is
+        // mounted: after a short outage it stayed empty (review, 29 December
+        // 2026, U463). An error is asked again.
+        if (children is null && unreadable) throw new IOException("The backup engine could not list this folder. Open Activity & logs for details.");
         if (children is null) return null;
         var prefix = normalizedKey.Length == 0 ? "" : normalizedKey + "/";
         return children.Select(c => new WebDavEntry(prefix + c.Name, c.IsDirectory, c.SizeBytes, c.ModifiedUtc)).ToList();

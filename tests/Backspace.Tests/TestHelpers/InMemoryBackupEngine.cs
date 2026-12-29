@@ -47,6 +47,8 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
     public ConcurrentQueue<string> Calls { get; } = new();
     /// <summary>When set, a whole-tree listing waits for it (a slow listing).</summary>
     public ManualResetEventSlim? ListSnapshotTreeGate { get; set; }
+    /// <summary>These revisions' lists can't be read, as with no network (U463).</summary>
+    public Func<int, bool> Unreadable { get; set; } = _ => false;
     /// <summary>When set, each backup awaits it before finishing (a long
     /// backup the test ends when it chooses), U156.</summary>
     public Func<Backup, CancellationToken, Task>? HoldBackup { get; set; }
@@ -258,6 +260,7 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
     {
         Calls.Enqueue($"ListSnapshotTree({backup.Name},{sourcePath},r{revision})");
         if (ListSnapshotTreeGate is { } gate) gate.Wait(ct);
+        if (Unreadable(revision)) return Task.FromResult<IReadOnlyList<RevisionTreeNode>?>(null);
         var revDir = RevisionDir(backup, sourcePath, destination, revision);
         if (!Directory.Exists(revDir))
             return Task.FromResult<IReadOnlyList<RevisionTreeNode>?>(null);
@@ -284,6 +287,7 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
         int revision, string dirRelativePath, CancellationToken ct, string? expectedSnapshotId = null, Action? onUnreadable = null)
     {
         Calls.Enqueue($"ListSnapshotDirectory({backup.Name},{sourcePath},r{revision},'{dirRelativePath}')");
+        if (Unreadable(revision)) { onUnreadable?.Invoke(); return Task.FromResult<IReadOnlyList<RevisionDirEntry>?>(null); }
         var revDir = RevisionDir(backup, sourcePath, destination, revision);
         if (!Directory.Exists(revDir))
             return Task.FromResult<IReadOnlyList<RevisionDirEntry>?>(null);
