@@ -57,11 +57,11 @@ public sealed class SourceSizeRulesTests
         Assert.Equal(6, everything.FileCount);
 
         var backup = new Backup { FiltersText = Rules(root), ExcludeCloudFiles = true };
-        var held = await probe.GetOrComputeAsync(root, CancellationToken.None, rules: SourceSizeRules.For(backup));
+        var held = await probe.GetOrComputeAsync(root, CancellationToken.None, rules: SourceSizeRules.For(backup, root));
         Assert.Equal(1_205, held.Bytes);
         Assert.Equal(3, held.FileCount);
         // Each set of rules has its own result; the rule-less one is untouched.
-        Assert.Equal(1_205, probe.TryGetCached(root, SourceSizeRules.For(backup))!.Value.Bytes);
+        Assert.Equal(1_205, probe.TryGetCached(root, SourceSizeRules.For(backup, root))!.Value.Bytes);
         Assert.Equal(601_205, probe.TryGetCached(root)!.Value.Bytes);
         // Edited rules are counted again, not served from the earlier result.
         var fewer = await probe.GetOrComputeAsync(root, CancellationToken.None, rules: new SourceSizeRules("cache/", true));

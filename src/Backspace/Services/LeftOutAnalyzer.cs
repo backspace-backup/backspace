@@ -51,6 +51,9 @@ public sealed class LeftOutAnalyzer
             && Normalized(saved) != Normalized(request.Filters);
         var savedRules = compare ? FilterTranslator.CompileRules(request.SavedFilters) : null;
         var matched = new bool[rules.Count];
+        // As each source has them: an unticked folder that is a source of its
+        // own is left out of the others only (U463).
+        var (sourceRules, sourceSavedRules) = (rules, savedRules);
         var items = new ConcurrentBag<LeftOutItem>();
         var backIn = new ConcurrentBag<BackInItem>();
         var unreadable = new ConcurrentBag<string>();
@@ -71,8 +74,8 @@ public sealed class LeftOutAnalyzer
                 return (folder, mark);
             }
             var path = FilterTranslator.ResticPath(entry.FullPath);
-            var decided = FilterTranslator.Decide(rules, path, matched);
-            var savedOut = savedRules is not null && mark.BackIn is null && FilterTranslator.Evaluate(savedRules, path).Excluded;
+            var decided = FilterTranslator.Decide(sourceRules, path, matched);
+            var savedOut = savedRules is not null && mark.BackIn is null && FilterTranslator.Evaluate(sourceSavedRules!, path).Excluded;
             if (decided >= 0 && !rules[decided].Negated)
             {
                 var item = new LeftOutItem(entry.FullPath, folder, entry.IsLink && !cloud, decided, rules[decided].Glob,
@@ -106,6 +109,10 @@ public sealed class LeftOutAnalyzer
             try { root = TreeWalk.Root(source); }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { unreadable.Add(source); continue; }
             if (!Directory.Exists(root)) { unreadable.Add(root); continue; }
+            var above = PickerExclusions.LinesAbove(request.Filters, source);
+            sourceRules = above.Count == 0 ? rules
+                : rules.Select((rule, i) => i < lines.Count && above.Contains(lines[i]) ? MatchesNothing : rule).ToList();
+            sourceSavedRules = savedRules is null ? null : FilterTranslator.CompileRules(PickerExclusions.For(request.SavedFilters, source));
             // Restic decides on the backed-up folder itself too.
             var (descend, mark) = Visit(new TreeWalk.Entry(root, true, 0, false), Plain);
             if (!descend) continue;
@@ -131,6 +138,8 @@ public sealed class LeftOutAnalyzer
             byRule, unused, unreadable.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList(),
             Volatile.Read(ref counters.CloudOnlySkipped), Volatile.Read(ref counters.Files), Volatile.Read(ref counters.Folders), compare);
     }
+
+    private static readonly Rule MatchesNothing = FilterTranslator.CompileRules("\u0001nothing\u0001").Single();
 
     private static string? SavedRule(IReadOnlyList<Rule> rules, string path) => FilterTranslator.Evaluate(rules, path).Rule;
 

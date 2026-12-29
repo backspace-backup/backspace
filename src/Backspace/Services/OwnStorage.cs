@@ -28,11 +28,12 @@ internal static class OwnStorage
         => Rules(backup.SourcePaths, Destinations(backup.Targets, running).Concat(WhereItIsNow(running)))
             .SelectMany(rule => new[] { FilterTranslator.IgnoresCase ? "--iexclude" : "--exclude", rule.Replace("$$", "$") });
 
-    /// <summary>What the backup leaves out, for the size estimates, the change
-    /// listing and the restore checks: the rules for its own storage, when there
-    /// are any, then its Filters text. Never what restic's file holds.</summary>
-    internal static string Filters(Backup backup, Destination? running = null)
-        => With(backup.FiltersText, backup.SourcePaths, backup.Targets, running);
+    /// <summary>What the backup leaves out of <paramref name="source"/>, for the
+    /// size estimates, the change listing and the restore checks: the rules for
+    /// its own storage, when there are any, then its Filters text as that source
+    /// has it (<see cref="PickerExclusions.For"/>).</summary>
+    internal static string Filters(Backup backup, string source, Destination? running = null)
+        => With(PickerExclusions.For(backup.FiltersText, source), backup.SourcePaths, backup.Targets, running);
 
     internal static string With(string? filters, IEnumerable<string> sources, IEnumerable<BackupTarget> targets, Destination? running = null)
         => Rules(sources, Destinations(targets, running)) is { Count: > 0 } rules

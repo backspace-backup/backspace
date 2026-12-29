@@ -640,14 +640,53 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
             files => Assert.Equal(22 + mine.Length, files.Count));
         Assert.Contains(rig.Log, l => l.Contains(rig.Destination.PathOrSubpath) && l.EndsWith("what it stores there is left out.", StringComparison.Ordinal));
         // Counted the same way, restic's file as written, and a storage elsewhere adds nothing.
-        var rules = FilterTranslator.CompileRules(OwnStorage.Filters(rig.Backup, rig.Destination));
+        var rules = FilterTranslator.CompileRules(OwnStorage.Filters(rig.Backup, rig.Source, rig.Destination));
         Assert.True(FilterTranslator.Evaluate(rules, FilterTranslator.ResticPath(Path.Combine(rig.Destination.PathOrSubpath, "config"))).Excluded);
         Assert.False(FilterTranslator.Evaluate(rules, FilterTranslator.ResticPath(rig.Destination.PathOrSubpath + "y")).Excluded);
         Assert.False(FilterTranslator.Evaluate(rules, FilterTranslator.ResticPath(Path.Combine(rig.Destination.PathOrSubpath, "photo.jpg"))).Excluded);
         Assert.Equal("*.tmp\n!*.txt\n", File.ReadAllText(ResticEngine.ExcludeFilePath(rig.PlanId)));
         rig.Destination.PathOrSubpath = rig.Workspace.Sub("repo");
-        Assert.Equal("*.tmp\n!*.txt\n", OwnStorage.Filters(rig.Backup, rig.Destination));
+        Assert.Equal("*.tmp\n!*.txt\n", OwnStorage.Filters(rig.Backup, rig.Source, rig.Destination));
         Assert.Empty(OwnStorage.Arguments(rig.Backup, rig.Destination));
+    }
+
+    /// <summary>A folder unticked under its drive, then added by its path
+    /// (U463): it was backed up without a single file, as a success. It is
+    /// left out of the drive's backup only, and a folder deeper in it too.</summary>
+    [Fact]
+    public async Task An_unticked_folder_added_as_a_source_of_its_own_is_backed_up()
+    {
+        await using var rig = new Rig("unticked-added", inline: true);
+        var photos = Path.Combine(rig.Source, "Photos");
+        var deep = Path.Combine(photos, "2024");
+        Directory.CreateDirectory(deep);
+        File.WriteAllText(Path.Combine(photos, "a.jpg"), "a");
+        File.WriteAllText(Path.Combine(deep, "b.jpg"), "b");
+        File.WriteAllText(Path.Combine(deep, "b.tmp"), "left out by a rule of the person's");
+        rig.Backup.SourcePaths = [rig.Source, photos, deep];
+        rig.Backup.FiltersText = PickerExclusions.Prune(PickerExclusions.With("*.tmp\n", [photos]), rig.Backup.SourcePaths);
+        async Task<string[]> Saved(string source)
+        {
+            Assert.Equal(BackupRunStatus.Success, (await rig.Engine.BackupPruneCheckAsync(rig.Backup, source, rig.Destination, "default", CancellationToken.None, rig.Log.Enqueue)).Status);
+            return (await rig.Engine.ListSnapshotFilesAsync(rig.Backup, source, rig.Destination, "default", 1, CancellationToken.None)).Select(f => f.Path).Order(StringComparer.Ordinal).ToArray();
+        }
+        Assert.Equal(["2024/b.jpg", "a.jpg"], await Saved(photos));
+        Assert.Equal(["b.jpg"], await Saved(deep));
+        var whole = await Saved(rig.Source);
+        Assert.Equal(20, whole.Length);
+        Assert.DoesNotContain(whole, f => f.StartsWith("Photos", StringComparison.Ordinal));
+        // The size, the restore check and the editor's list count the same way.
+        Assert.False(FilterTranslator.Evaluate(FilterTranslator.CompileRules(OwnStorage.Filters(rig.Backup, photos)), FilterTranslator.ResticPath(Path.Combine(photos, "a.jpg"))).Excluded);
+        Assert.True(FilterTranslator.Evaluate(FilterTranslator.CompileRules(OwnStorage.Filters(rig.Backup, rig.Source)), FilterTranslator.ResticPath(Path.Combine(photos, "a.jpg"))).Excluded);
+        var out1 = LeftOutAnalyzer.Analyze(new LeftOutRequest([photos], rig.Backup.FiltersText, rig.Backup.FiltersText, false), new LeftOutCounters(), CancellationToken.None);
+        Assert.Equal(Path.Combine(deep, "b.tmp"), Assert.Single(out1.Items).Path);
+        var out2 = LeftOutAnalyzer.Analyze(new LeftOutRequest([rig.Source], rig.Backup.FiltersText, null, false), new LeftOutCounters(), CancellationToken.None);
+        Assert.Equal(photos, Assert.Single(out2.Items).Path);
+        // Otherwise the text is the person's, unchanged; so is a rule of their own outside the block.
+        Assert.Same(rig.Backup.FiltersText, PickerExclusions.For(rig.Backup.FiltersText, rig.Source));
+        var own = PickerExclusions.Rule(photos) + "\n";
+        Assert.Same(own, PickerExclusions.For(own, photos));
+        Assert.Equal(rig.Backup.FiltersText.Split('\n').Length, PickerExclusions.For(rig.Backup.FiltersText, photos).Split('\n').Length);
     }
 
     /// <summary>Stored in the source itself, not in a folder of it.</summary>

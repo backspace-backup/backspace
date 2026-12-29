@@ -82,6 +82,36 @@ public static class PickerExclusions
     public static List<string> Read(string? filters)
         => BlockLines(filters).Select(PathOf).OfType<string>().ToList();
 
+    /// <summary><paramref name="filters"/> for a backup of <paramref name="source"/>:
+    /// without the unticked folders that are that source or hold it, each line
+    /// left empty so the others keep their place. D:\Photos unticked under
+    /// D:\ and added as a source of its own is left out of D:\ only: the
+    /// backup's rules apply to each of its sources, and it was backed up
+    /// without a single file, as a success (review, 28 December 2026, U463).
+    /// The person's own rules are never touched.</summary>
+    public static string For(string? filters, string source)
+    {
+        var dropped = LinesAbove(filters, source);
+        if (dropped.Count == 0) return filters ?? "";
+        var lines = filters!.Split('\n');
+        foreach (var i in dropped) lines[i] = lines[i].EndsWith('\r') ? "\r" : "";
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>The lines <see cref="For"/> leaves empty.</summary>
+    internal static HashSet<int> LinesAbove(string? filters, string source)
+    {
+        if (string.IsNullOrEmpty(filters) || !filters.Contains(Header, StringComparison.Ordinal)) return [];
+        var lines = filters.Split('\n');
+        var (start, end) = Find(lines);
+        var above = new HashSet<int>();
+        for (var i = start + 1; start >= 0 && i < end; i++)
+            if (PathOf(lines[i]) is { } folder && (IsStrictlyUnder(source, folder)
+                || DownloadsRelocation.PathComparer.Equals(Path.TrimEndingDirectorySeparator(folder), Path.TrimEndingDirectorySeparator(source))))
+                above.Add(i);
+        return above;
+    }
+
     /// <summary>The folders left out inside <paramref name="source"/>.</summary>
     public static List<string> Inside(string? filters, string source)
         => Read(filters).Where(p => IsStrictlyUnder(p, source)).ToList();

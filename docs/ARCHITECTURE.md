@@ -1690,7 +1690,10 @@ only those files has no vault, and the first save asks for a password.
   (`FilterTranslator.ExcludeFileFlag`); no rule is ever a command-line
   argument. Never rewrite, bind or append rules on the way: restic expands
   `$NAME` in a file but not in an argument, and the owner's rules must work
-  with restic alone. The one thing Backspace leaves out itself is what it
+  with restic alone. One exception: lines Backspace wrote itself for folders
+  unticked in the folder list are left empty for a source that is such a folder
+  or lies in one (`PickerExclusions.For`, U463), or it would be backed up empty.
+  The one thing Backspace leaves out itself is what it
   stores in the backup's own destinations inside its sources (`OwnStorage`,
   U463): restic's own files and the settings copy, never the folder as a whole,
   which may hold the person's files too. An `--iexclude` (or `--exclude`) each,

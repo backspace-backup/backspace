@@ -2786,6 +2786,10 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             BuildSummary(await FailureAsync());
             var saved = PersistRestoreRunRecordAsync(RunKind.Restore);
             CurrentStep = Step.Summary;
+            // Its page stays for as long as the window: the revision's whole
+            // list stayed with it, 200 MB for a million files (U463). Only a
+            // restore that failed goes back to it.
+            if (RestoreTrouble is null) StopReading();
             await saved;
         }
         finally { EndInFlightRestoreRun(running); }

@@ -125,7 +125,7 @@ public sealed partial class BackupOrchestrator
                 // with one size missing, every source weighed the same, and a
                 // backup of C:\ (141 GB) and D:\ (839 GB) said 50% once C:\ was done.
                 if (backup.SourceLastSizeBytes.TryGetValue(src, out var measured) && measured > 0) { weights[src] = measured; continue; }
-                var cached = ServiceLocator.SizeProbe.TryGetCached(src, SourceSizeRules.For(backup));
+                var cached = ServiceLocator.SizeProbe.TryGetCached(src, SourceSizeRules.For(backup, src));
                 if (cached is { Bytes: > 0 } r) weights[src] = r.Bytes;
             }
             _progress.RegisterRunCells(backup.Id, sources, plannedDestNames, weights);
@@ -136,10 +136,10 @@ public sealed partial class BackupOrchestrator
             // seconds for a drive, as the backup counts its running source.
             // Its files are counted too, for the whole backup's files line
             // (U324): the count the card shows, else counted now.
-            var rules = SourceSizeRules.For(backup);
             foreach (var src in sources)
             {
                 var path = src;
+                var rules = SourceSizeRules.For(backup, src);
                 _ = Task.Run(() =>
                 {
                     try

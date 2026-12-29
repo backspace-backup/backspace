@@ -110,7 +110,7 @@ public sealed class CodeAuditTests
         using var workspace = new TempWorkspace("audit-size");
         var folder = workspace.Sub("source");
         File.WriteAllBytes(Path.Combine(folder, "a.bin"), new byte[1000]);
-        var rules = SourceSizeRules.For(new Backup { SourcePaths = { folder } });
+        var rules = SourceSizeRules.For(new Backup { SourcePaths = { folder } }, folder);
         var probe = new SourceSizeProbe();
         Assert.Equal(1000, (await probe.GetOrComputeAsync(folder, CancellationToken.None, rules: rules)).Bytes);
         probe.UpdateCachedBytes(folder, 50_000);

@@ -184,7 +184,7 @@ public sealed partial class ResticEngine : IBackupEngine
     internal static long ExpectedBytes(Backup backup, string sourcePath, Destination? running = null)
     {
         if (backup.SourceLastSizeBytes.TryGetValue(sourcePath, out var last) && last > 0) return last;
-        return ServiceLocator.SizeProbe?.TryGetCached(sourcePath, SourceSizeRules.For(backup, running))
+        return ServiceLocator.SizeProbe?.TryGetCached(sourcePath, SourceSizeRules.For(backup, sourcePath, running))
             is { Completed: true, Approximate: false, Bytes: > 0 } estimate ? estimate.Bytes : 0;
     }
 
@@ -202,7 +202,7 @@ public sealed partial class ResticEngine : IBackupEngine
         // than counting the same folder again; otherwise it is counted now
         // (seconds) and kept for the app. Never an old figure (U129).
         var counted = Task.Run(() => new SizeEstimateCache(AppPaths.ConfigRoot)
-            .CountOrReuse(sourcePath, SourceSizeRules.For(backup, running), SizeEstimateCache.FreshFor, TimeSpan.FromMinutes(3), ct)?.Bytes ?? 0, ct);
+            .CountOrReuse(sourcePath, SourceSizeRules.For(backup, sourcePath, running), SizeEstimateCache.FreshFor, TimeSpan.FromMinutes(3), ct)?.Bytes ?? 0, ct);
         return () => counted.IsCompletedSuccessfully ? counted.Result : 0;
     }
 
@@ -2508,7 +2508,8 @@ public sealed partial class ResticEngine : IBackupEngine
     /// work folder (<see cref="EngineWorkPaths"/>), beside its other files.</summary>
     internal static string ExcludeFilePath(string planId) => Path.Combine(EngineWorkPaths.Root, "filters", planId + ".txt");
 
-    /// <summary>Writes the backup's Filters text, unchanged, as the plan's
+    /// <summary>Writes the backup's Filters text, unchanged but for unticked
+    /// folders that hold this source (<see cref="PickerExclusions.For"/>), as the plan's
     /// exclude file, which restic reads at the start of each run. Unchanged
     /// contents are not rewritten.</summary>
     internal static string WriteExcludeFile(string planId, string? filtersText, CancellationToken ct = default)

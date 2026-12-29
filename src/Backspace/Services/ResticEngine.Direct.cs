@@ -43,7 +43,7 @@ public sealed partial class ResticEngine
         var repoId = MakeRepoId(destination, storageName);
         var planId = MakePlanId(backup, sourcePath, destination, storageName);
         // Before every use of the plan: restic reads it when it starts.
-        WriteExcludeFile(planId, backup.FiltersText, ct);
+        WriteExcludeFile(planId, PickerExclusions.For(backup.FiltersText, sourcePath), ct);
         await new RcloneConfigBuilder(_secrets).EnsureDriveIdentityAsync(destination, ct, ServiceLocator.Config).ConfigureAwait(false);
         await new CloudDestinationPreflight(_secrets).CheckAsync(destination, ct).ConfigureAwait(false);
         await RecoverChangedPasswordAsync(restic, destination, ct).ConfigureAwait(false);
@@ -60,7 +60,7 @@ public sealed partial class ResticEngine
         var previous = await ChooseParentAsync(restic, repoId, repository, planId, sourcePath, previousUnfinished, ct, lineSink).ConfigureAwait(false);
         foreach (var setup in SetupLines(backup, sourcePath, destination, previous)) Announce(setup, lineSink);
         // What this backup will read, compared with the last one's listing (U144).
-        var changes = ChangePlanner.Start(ChangePlanStore.ForOwner(), planId, sourcePath, SourceSizeRules.For(backup, destination), previous?.Id, ct);
+        var changes = ChangePlanner.Start(ChangePlanStore.ForOwner(), planId, sourcePath, SourceSizeRules.For(backup, sourcePath, destination), previous?.Id, ct);
         var resticProcess = 0;
         var liveProgress = new BackupLiveProgress(ExpectedSize(backup, sourcePath, ct, destination),
             SentBytesMeter(destination, () => Volatile.Read(ref resticProcess)), changes);

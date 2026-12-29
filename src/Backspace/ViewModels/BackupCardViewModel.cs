@@ -1433,7 +1433,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
             if (b.SourceLastSizeBytes.TryGetValue(line.Path, out var bytes) && bytes > 0) line.ShowMeasured(bytes);
             // A backup the background service ran keeps its size there.
             else if (ServiceMeasuredSizes.For(b.Id, line.Path) is > 0 and var measured) line.ShowMeasured(measured);
-            else line.ShowEstimate(SourceSizeRules.For(b));
+            else line.ShowEstimate(SourceSizeRules.For(b, line.Path));
         }
     }
 

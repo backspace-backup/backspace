@@ -808,7 +808,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // After the rules are loaded (and a new backup's recommendations applied).
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            foreach (var chip in SourceChips.Where(c => !c.SizeReady)) _ = chip.StartSizeProbeAsync(SizeRules());
+            foreach (var chip in SourceChips.Where(c => !c.SizeReady)) _ = chip.StartSizeProbeAsync(SizeRules(chip.Path));
         });
         // 0 means "auto-tune per destination kind" — UI shows this as
         // "Auto" via a placeholder rather than coercing to 4.
@@ -1050,12 +1050,12 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // Kick off the async size probe — UI shows "estimating…" until
         // the probe completes (or times out, in which case we display
         // the partial number with a "~" prefix).
-        if (measure) _ = chip.StartSizeProbeAsync(SizeRules());
+        if (measure) _ = chip.StartSizeProbeAsync(SizeRules(path));
     }
 
     /// <summary>What the source sizes leave out: this backup's exclusions
     /// as currently edited, and files kept only in the cloud (U123).</summary>
-    private SourceSizeRules SizeRules() => new(WithOwnStorage(FiltersText), ExcludeCloudFiles);
+    private SourceSizeRules SizeRules(string source) => new(WithOwnStorage(PickerExclusions.For(FiltersText, source)), ExcludeCloudFiles);
 
     /// <summary>The rules as the backup will use them: its own storage inside
     /// one of its folders is left out too (U463).</summary>

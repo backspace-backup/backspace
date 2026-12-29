@@ -97,6 +97,8 @@ public sealed class E46_RestoreOptionsThroughUi : BackupE2EBase
         ctx.Snapshot(window, "restore-options-off", "Both options are off. Files should go directly into the selected folder, while existing files stay unchanged. Below, Keep the files' permissions is unticked by default for another folder, with what it means.");
         await PressButton(vm.NextFromTargetCommand);
         await Until(() => vm.CurrentStep == RestoreViewModel.Step.Summary);
+        // The page may stay for as long as the window: the list does not (U463).
+        Assert.Null(vm.FileTree);
         Assert.Equal("USER ORIGINAL", File.ReadAllText(Path.Combine(target, "keep.txt")));
         Assert.Equal("RECOVERED VERSION 2", File.ReadAllText(Path.Combine(target, "missing.txt")));
         Assert.False(Directory.Exists(Path.Combine(target, "notes")));

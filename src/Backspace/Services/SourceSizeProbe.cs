@@ -270,7 +270,8 @@ public sealed record SourceSizeRules(string? FiltersText, bool SkipCloudOnly)
     /// apply, and cloud placeholders are not counted.</summary>
     public static SourceSizeRules None { get; } = new(null, false);
 
-    public static SourceSizeRules For(Models.Backup backup, Models.Destination? running = null) => new(OwnStorage.Filters(backup, running), backup.ExcludeCloudFiles);
+    public static SourceSizeRules For(Models.Backup backup, string source, Models.Destination? running = null)
+        => new(OwnStorage.Filters(backup, source, running), backup.ExcludeCloudFiles);
 
     internal bool HasRules => !string.IsNullOrWhiteSpace(FiltersText);
 

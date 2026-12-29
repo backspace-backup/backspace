@@ -584,7 +584,7 @@ public sealed class BackupVerifier
             throw new IOException("Verification does not follow a linked source folder: " + sourceRoot);
         var known = snapshot.Select(f => SnapshotPaths.Slashes(f.Path)).ToHashSet(
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        var rules = SavingsEstimator.ParseRules(OwnStorage.Filters(backup));
+        var rules = SavingsEstimator.ParseRules(OwnStorage.Filters(backup, sourceRoot));
         // The folders the snapshot has: those above a file it holds.
         var knownFolders = new HashSet<string>(known.Comparer) { "" };
         foreach (var path in known)
