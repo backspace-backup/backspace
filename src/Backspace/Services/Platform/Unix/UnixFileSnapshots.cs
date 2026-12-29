@@ -550,6 +550,8 @@ internal static class UnixFileSnapshots
             /// <summary>Reads one made for another backup.</summary>
             internal bool Shared;
             internal int Count;
+            /// <summary>Nested subvolumes read as they are, being too many.</summary>
+            internal int Live;
             internal readonly Dictionary<string, string?> Made = new(StringComparer.Ordinal);
             internal string Next() => Id + "-" + (++Count).ToString(CultureInfo.InvariantCulture);
         }
@@ -633,7 +635,16 @@ internal static class UnixFileSnapshots
             {
                 var at = Join(source, Below(inner.MountPoint, real));
                 if (Pseudo(inner.Type)) { maps.Add([at, inner.MountPoint]); continue; }
-                var innerRoot = LinuxRoot(inner, inner.MountPoint, c);
+                Root? innerRoot;
+                // One that can't be snapshotted (mounted read-only, say) is read
+                // as it is: this disk, and every one after it, was an empty
+                // folder in the backup (review, 28 December 2026, U463).
+                try { innerRoot = LinuxRoot(inner, inner.MountPoint, c); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    innerRoot = null;
+                    c.Errors.Add($"The snapshot of {inner.MountPoint} failed, so its files are read as they are: {ex.Message}");
+                }
                 maps.Add([at, innerRoot is { } ir ? Join(ir.Snapshot, Below(inner.MountPoint, ir.Live)) : inner.MountPoint]);
                 foreach (var (live, snapshot) in innerRoot?.Nested ?? [])
                     if (Under(live, inner.MountPoint)) maps.Add([Join(source, Below(live, real)), snapshot]);
@@ -695,13 +706,17 @@ internal static class UnixFileSnapshots
             catch { Abandon(made, c); throw; }
         }
 
+        internal const int MostNested = 100;
+
         private string BtrfsSnapshot(string subvolume, string folder, Context c, List<(string, string)> nested, int depth)
         {
             var target = Path.Combine(folder, _prefix + "-" + c.Next());
             Check(Cmd("btrfs", "subvolume", "snapshot", "-r", subvolume, target), "btrfs subvolume snapshot");
             c.Undo.Push(("btrfs " + target, () => Cmd("btrfs", "subvolume", "delete", target)));
-            // A subvolume inside it is an empty folder in the snapshot: snapshotted too.
-            if (depth < 8 && nested.Count < 100)
+            // A subvolume inside it is an empty folder in the snapshot:
+            // snapshotted too, or read as it is where that isn't possible (a
+            // great many of them, or one that fails): its files were missing
+            // from the backup, and nothing said so (U463).
             {
                 var self = Cmd("btrfs", "subvolume", "show", subvolume);
                 var children = Cmd("btrfs", "subvolume", "list", "-o", subvolume);
@@ -714,10 +729,17 @@ internal static class UnixFileSnapshots
                         var relative = selfPath.Length == 0 ? child : child.StartsWith(selfPath + "/", StringComparison.Ordinal) ? child[(selfPath.Length + 1)..] : null;
                         if (relative is null || relative == BtrfsFolder || relative.StartsWith(BtrfsFolder + "/", StringComparison.Ordinal)) continue;
                         var live = subvolume.TrimEnd('/') + "/" + relative;
-                        if (!Directory.Exists(live) || nested.Count >= 100) continue;
-                        nested.Add((live, BtrfsSnapshot(live, folder, c, nested, depth + 1)));
+                        if (!Directory.Exists(live)) continue;
+                        var from = live;
+                        if (depth < 8 && nested.Count < MostNested)
+                            try { from = BtrfsSnapshot(live, folder, c, nested, depth + 1); }
+                            catch (IOException ex) { c.Errors.Add($"The snapshot of {live} failed, so its files are read as they are: {ex.Message}"); }
+                        else if (c.Live++ == 0)
+                            c.Notes.Add($"{subvolume} holds more than {MostNested} subvolumes: the rest, {live} first, are read as they are.");
+                        nested.Add((live, from));
                     }
                 }
+                else c.Errors.Add($"The subvolumes inside {subvolume} couldn't be listed, so their files may be missing from this backup: {(self.Code != 0 ? self : children).Output.Trim()}");
             }
             return target;
         }

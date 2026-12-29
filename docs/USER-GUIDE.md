@@ -70,9 +70,9 @@ skipped and say so; nothing is written to a folder of that name on the
 computer's own disk.
 
 A destination folder may be inside a folder you back up (all of `D:\` to
-`D:\Backups`): the backup leaves its own storage out, and its log says so. A
-copy on the same drive is lost with the drive, though: keep another one
-elsewhere.
+`D:\Backups`): the backup leaves out what it stores there, and its log says so.
+Your own files in that folder are backed up. A copy on the same drive is lost
+with the drive, though: keep another one elsewhere.
 
 Every password field has an eye that shows what you typed or pasted.
 

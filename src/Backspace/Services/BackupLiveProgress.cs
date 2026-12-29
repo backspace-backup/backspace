@@ -28,6 +28,9 @@ internal sealed class BackupLiveProgress
     /// <summary>The backup's start before restic reports (U252); restic's
     /// first status ends it.</summary>
     internal BackupPreparation? Preparation { get; set; }
+
+    /// <summary>The source went away while restic read it (U463).</summary>
+    internal volatile bool SourceGone;
     /// <summary>A progress line at most this often, on the card and in the
     /// log (owner, 29 November 2026: "it shows a line every 5s, this is too
     /// much, 10s should be sufficient").</summary>

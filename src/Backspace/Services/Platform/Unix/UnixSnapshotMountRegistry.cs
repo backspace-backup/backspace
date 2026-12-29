@@ -44,8 +44,29 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
         public string Folder { get; } = folder;
         public string Description { get; } = description;
         public bool ThroughFuse => fuse is not null;
+        private readonly CancellationTokenSource _closing = new();
+
+        /// <summary>Ends once the folder is no longer mounted: true when it was
+        /// ejected (in Finder or Files, or by its server ending), false when
+        /// Backspace unmounts it.</summary>
+        public async Task<bool> EjectedAsync()
+        {
+            try
+            {
+                var ended = fuse?.Ended ?? rclone?.WaitForExitAsync(_closing.Token);
+                if (!OperatingSystem.IsMacOS()) await (ended ?? Task.Delay(Timeout.Infinite, _closing.Token)).WaitAsync(_closing.Token).ConfigureAwait(false);
+                // macOS's WebDAV client is no process of ours: looked at in the
+                // kernel's list, which asks nothing of the mount itself.
+                else while (ended is not { IsCompleted: true } && IsMountPoint(Folder))
+                    await Task.Delay(EjectLook, _closing.Token).ConfigureAwait(false);
+                return !_closing.IsCancellationRequested;
+            }
+            catch (OperationCanceledException) { return false; }
+        }
+
         public async ValueTask DisposeAsync()
         {
+            _closing.Cancel();
             if (fuse is not null) await Task.Run(fuse.Dispose).ConfigureAwait(false);
             else
             {
@@ -66,6 +87,32 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
     }
 
     private readonly ConcurrentDictionary<string, Mounted> _byBackupId = new();
+
+    /// <summary>How often a Mac's list of mounts is looked at while a backup is
+    /// open as a folder.</summary>
+    internal static TimeSpan EjectLook = TimeSpan.FromSeconds(10);
+
+    /// <summary>A folder ejected in Finder or Files stayed open here: the
+    /// backup's card said so, and cleanups waited for it until Backspace quit
+    /// (review, 28 December 2026, U463).</summary>
+    private async Task ForgetWhenEjectedAsync(string backupId, Mounted mount)
+    {
+        try
+        {
+            if (!await mount.EjectedAsync().ConfigureAwait(false)) return;
+            await _gate.WaitAsync(_shutdown.Token).ConfigureAwait(false);
+            try
+            {
+                if (!_byBackupId.TryRemove(new(backupId, mount))) return;
+                _log.Information("{Folder} was ejected", mount.Folder);
+                await mount.DisposeAsync().ConfigureAwait(false);
+            }
+            finally { _gate.Release(); }
+            Changed?.Invoke(backupId);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { _log.Warning(ex, "Closing the ejected {Folder} failed", mount.Folder); }
+    }
     private readonly ConcurrentDictionary<string, string> _progress = new();
     private readonly ConcurrentDictionary<string, int> _percent = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -309,6 +356,7 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
             }
             var mount = new Mounted(folder, server, fuse, provider, readers, rclone, selection.Describe(), cache);
             _byBackupId[backup.Id] = mount;
+            _ = ForgetWhenEjectedAsync(backup.Id, mount);
             _log.Information("Mounted {Backup} at {Folder} through {Route}", backup.Name, folder, fuse is not null ? "FUSE (" + fuse.LibraryPath + ")" : "WebDAV");
             if (OpenFileManager) OpenFolder(folder);
             return MountResult.Ok(folder);

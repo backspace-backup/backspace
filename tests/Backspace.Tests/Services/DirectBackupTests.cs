@@ -453,6 +453,35 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.True(said.IsDamaged("plan.docx"));
     }
 
+    /// <summary>restic can't link a second name to a file that did not come
+    /// back: what is wrong with that file is what is wrong with it. Damaged
+    /// data was reported as a folder that refused the second name (Linux, U463).</summary>
+    [Fact]
+    public void A_name_that_could_not_be_linked_has_its_files_reason()
+    {
+        const string place = "/home/a b/.backspace-restore-1";
+        static string Line(string item, string text) => System.Text.Json.JsonSerializer.Serialize(new { message_type = "error", error = new { message = text }, item = "/" + item });
+        var link = Line("d/b.bin", $"link {place}/d/a one.bin {place}/d/b.bin: no such file or directory");
+        var damaged = new ResticEngine.RestoreErrors(".backspace-restore-1");
+        damaged.Accept(link);
+        damaged.Accept(Line("d/a one.bin", "ciphertext verification failed"));
+        Assert.Empty(damaged.NotWritten);
+        Assert.Equal(["d/a one.bin", "d/b.bin"], damaged.Damaged.Order(StringComparer.Ordinal));
+        var refused = new ResticEngine.RestoreErrors(".backspace-restore-1");
+        refused.Accept(Line("d/a one.bin", $"open {place}/d/a one.bin: permission denied"));
+        refused.Accept(link);
+        Assert.Equal("permission denied", refused.NotWritten["d/b.bin"]);
+        // Linked to an incomplete file without an error: the same.
+        refused.AddDamaged(["d/c.bin"], ["d/a one.bin"]);
+        Assert.Equal("permission denied", refused.NotWritten["d/c.bin"]);
+        damaged.AddDamaged(["d/c.bin"], ["d/a one.bin"]);
+        Assert.Empty(damaged.NotWritten);
+        // A link refused for itself is about the place.
+        var itself = new ResticEngine.RestoreErrors(".backspace-restore-1");
+        itself.Accept(Line("d/b.bin", $"link {place}/d/a.bin {place}/d/b.bin: operation not permitted"));
+        Assert.Equal("operation not permitted", itself.NotWritten["d/b.bin"]);
+    }
+
     [Fact]
     public void Other_names_of_an_incomplete_file_are_found()
     {
@@ -591,24 +620,104 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         // Not the storage: a folder whose name starts the same, and another's storage.
         foreach (var folder in new[] { "Back [ups] $xy", "Elsewhere" })
             File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(rig.Source, folder)).FullName, "kept.txt"), folder);
+        // The person's own files beside it, and in folders named as restic's (U463).
+        var mine = new[] { "photo.jpg", "config.txt", "data/notes/list.txt", "data/abc/x.txt", "keys/house.txt", "index/a.txt", "Holidays/1.jpg" };
+        foreach (var own in mine)
+        {
+            var at = Path.Combine(rig.Destination.PathOrSubpath, own);
+            Directory.CreateDirectory(Path.GetDirectoryName(at)!);
+            File.WriteAllText(at, own);
+        }
+        File.WriteAllText(Path.Combine(rig.Destination.PathOrSubpath, "backspace-settings-0123456789ab.bin"), "the settings copy");
         rig.Backup.FiltersText = "*.tmp\n!*.txt\n";
         for (var i = 0; i < 3; i++) Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
         var listed = await rig.Engine.ListSnapshotFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, CancellationToken.None);
-        Assert.Equal(22, listed.Count);
+        Assert.Equal(22 + mine.Length, listed.Count);
         Assert.Contains(listed, f => f.Path == "Back [ups] $xy/kept.txt");
-        Assert.DoesNotContain(listed, f => f.Path.StartsWith("Back [ups] $x/", StringComparison.Ordinal));
+        Assert.Equal(mine.Order(StringComparer.Ordinal), listed.Where(f => f.Path.StartsWith("Back [ups] $x/", StringComparison.Ordinal)).Select(f => f.Path["Back [ups] $x/".Length..]).Order(StringComparer.Ordinal));
         var snapshots = await rig.Engine.ListSnapshotsAsync(rig.Backup, rig.Source, rig.Destination, "default", CancellationToken.None);
         Assert.All(await Task.WhenAll(snapshots.Select(s => rig.Engine.ListSnapshotFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", s.Number, CancellationToken.None))),
-            files => Assert.Equal(22, files.Count));
-        Assert.Contains(rig.Log, l => l.Contains(rig.Destination.PathOrSubpath) && l.EndsWith("is left out: this backup is stored there.", StringComparison.Ordinal));
+            files => Assert.Equal(22 + mine.Length, files.Count));
+        Assert.Contains(rig.Log, l => l.Contains(rig.Destination.PathOrSubpath) && l.EndsWith("what it stores there is left out.", StringComparison.Ordinal));
         // Counted the same way, restic's file as written, and a storage elsewhere adds nothing.
         var rules = FilterTranslator.CompileRules(OwnStorage.Filters(rig.Backup, rig.Destination));
         Assert.True(FilterTranslator.Evaluate(rules, FilterTranslator.ResticPath(Path.Combine(rig.Destination.PathOrSubpath, "config"))).Excluded);
         Assert.False(FilterTranslator.Evaluate(rules, FilterTranslator.ResticPath(rig.Destination.PathOrSubpath + "y")).Excluded);
+        Assert.False(FilterTranslator.Evaluate(rules, FilterTranslator.ResticPath(Path.Combine(rig.Destination.PathOrSubpath, "photo.jpg"))).Excluded);
         Assert.Equal("*.tmp\n!*.txt\n", File.ReadAllText(ResticEngine.ExcludeFilePath(rig.PlanId)));
         rig.Destination.PathOrSubpath = rig.Workspace.Sub("repo");
         Assert.Equal("*.tmp\n!*.txt\n", OwnStorage.Filters(rig.Backup, rig.Destination));
         Assert.Empty(OwnStorage.Arguments(rig.Backup, rig.Destination));
+    }
+
+    /// <summary>Stored in the source itself, not in a folder of it.</summary>
+    [Fact]
+    public async Task A_backup_stored_in_its_own_source_holds_the_files_and_not_the_storage()
+    {
+        await using var rig = new Rig("own-source", inline: true);
+        rig.Destination.PathOrSubpath = rig.Source;
+        for (var i = 0; i < 3; i++) Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        Assert.Equal(20, (await rig.Engine.ListSnapshotFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, CancellationToken.None)).Count);
+        // A drive as a whole, and a share.
+        string[] Rules(string source, string storage) => OwnStorage.With("", [source], [new BackupTarget { DestinationId = "d" }],
+            new Destination { Id = "d", Kind = DestinationKind.LocalFolder, PathOrSubpath = storage }).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains(OperatingSystem.IsWindows() ? "Z:/data/[0-9a-f][0-9a-f]/" : "/data/[0-9a-f][0-9a-f]/", OperatingSystem.IsWindows() ? Rules("Z:\\", "z:\\") : Rules("/", "/"));
+        if (OperatingSystem.IsWindows()) Assert.Contains("nas/share/Back/config", Rules(@"\\nas\share", @"\\nas\share\Back"));
+        Assert.Empty(Rules(Path.Combine(rig.Source, "photos"), rig.Source));
+    }
+
+    /// <summary>A drive unplugged while it is read (U463): restic passes over
+    /// what it no longer finds and ends without an error. The backup was a
+    /// complete one, and the cleanup removed the full one before it.</summary>
+    [Fact]
+    public async Task A_source_that_goes_while_it_is_read_is_said_and_never_costs_the_last_backup()
+    {
+        PlatformTest.WindowsOnly("a junction stands in for the drive");
+        await using var rig = new Rig("unplugged", inline: true);
+        rig.Backup.KeepPolicy = "1";
+        var data = Path.Combine(rig.Workspace.Sub("drive"), "data");
+        for (var d = 0; d < 60; d++)
+        {
+            var dir = Directory.CreateDirectory(Path.Combine(data, $"d{d:000}")).FullName;
+            for (var f = 0; f < 60; f++) File.WriteAllText(Path.Combine(dir, $"f{f}.txt"), d + " " + f);
+        }
+        var link = Path.Combine(rig.Workspace.Root, "X");
+        void Connect() { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{Path.GetDirectoryName(data)}\"") { CreateNoWindow = true, UseShellExecute = false })!; p.WaitForExit(); }
+        var source = Path.Combine(link, "data");
+        rig.Backup.SourcePaths = [source];
+        Task<RunRecord> Go() => rig.Engine.BackupPruneCheckAsync(rig.Backup, source, rig.Destination, "default", CancellationToken.None, rig.Log.Enqueue);
+        Connect();
+        try
+        {
+            Assert.Equal(BackupRunStatus.Success, (await Go()).Status);
+            var full = Assert.Single(await SnapshotsAsync(rig)).Id;
+            // Twice: the second time, the one before is itself short of files.
+            for (var round = 0; round < 2; round++)
+            {
+                rig.Forget();
+                var going = Go();
+                while (!going.IsCompleted && !rig.Log.Any(l => l.StartsWith("[progress]", StringComparison.Ordinal) && l.Contains(" files", StringComparison.Ordinal))) await Task.Delay(5);
+                Directory.Delete(link);
+                var run = await going;
+                output.WriteLine($"{(run.EndedUtc - run.StartedUtc)?.TotalSeconds:F1} s {run.Status} {run.Summary}");
+                if (run.Status != BackupRunStatus.Failed) // restic had not started, or named a file it lost
+                {
+                    Assert.Equal(BackupRunStatus.Warning, run.Status);
+                    Assert.Contains("was disconnected or moved while it was being backed up", Assert.Single(run.Warnings));
+                }
+                Assert.Contains(await SnapshotsAsync(rig), s => s.Id == full);
+                Connect();
+            }
+            // Back: the next backup is complete, and the only one kept.
+            Assert.Equal(BackupRunStatus.Success, (await Go()).Status);
+            Assert.DoesNotContain(await SnapshotsAsync(rig), s => s.Id == full);
+        }
+        finally { if (Directory.Exists(link)) Directory.Delete(link); }
+        // A folder a drive was mounted at is empty without it; one with nothing read is not that.
+        var empty = rig.Workspace.Sub("mountpoint");
+        Assert.True(ResticEngine.SourceGone(empty, filesRead: true));
+        Assert.False(ResticEngine.SourceGone(empty, filesRead: false));
+        Assert.False(ResticEngine.SourceGone(rig.Source, filesRead: true));
     }
 
     /// <summary>What a backup cut short had stored is part of no revision:

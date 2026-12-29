@@ -219,8 +219,8 @@ public sealed partial class ResticEngine : IBackupEngine
         static string N(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         yield return $"[setup] {N(rules)} exclusion rule{(rules == 1 ? "" : "s")} loaded"
             + (!Services.Platform.PlatformInfo.IsLinux && backup.ExcludeCloudFiles ? "; files kept only in the cloud are skipped." : ".");
-        foreach (var storage in OwnStorage.Folders(backup, destination).Where(f => PickerExclusions.IsStrictlyUnder(f, sourcePath)))
-            yield return $"[setup] {storage} is left out: this backup is stored there.";
+        foreach (var storage in OwnStorage.Folders(backup, destination).Where(f => OwnStorage.Within(f, sourcePath)))
+            yield return $"[setup] This backup is stored in {storage}: what it stores there is left out.";
         if (Services.Platform.PlatformInfo.IsWindows)
             yield return backup.UseVss
                 ? "[setup] Shadow copy on: open and locked files are read from a snapshot of the drive."
@@ -1113,11 +1113,11 @@ public sealed partial class ResticEngine : IBackupEngine
                 notRestored = includes;
                 if (!result.Cancelled && result.ExitCode == 1 && reportedTotal >= 0 && said.AllNamed(result.ErrorCount))
                 {
-                    notWritten = said.NotWritten;
                     // Another name of an incomplete file (a hard link) is as
                     // incomplete, and restic says nothing of it (U463).
                     var alsoIncomplete = SameFilesAs(incomplete, leaves);
-                    said.AddDamaged(alsoIncomplete.Select(OutputRelative));
+                    said.AddDamaged(alsoIncomplete.Select(OutputRelative), incomplete.Select(OutputRelative).ToList());
+                    notWritten = said.NotWritten;
                     var whole = leaves.Except(incomplete).Except(alsoIncomplete).ToArray();
                     if (whole.Length > 0) { leaves = whole; partly = true; status = RestoreTerminalStatus.Warning; }
                     else if (notWritten.Count > 0)
@@ -1438,6 +1438,8 @@ public sealed partial class ResticEngine : IBackupEngine
         /// <summary>Those that could not be written, and why.</summary>
         private readonly Dictionary<string, string> _notWritten = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         private readonly HashSet<string> _unreadable = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        /// <summary>Names that could not be linked to their file, which did not come back.</summary>
+        private readonly Dictionary<string, string> _links = new(StringComparer.Ordinal);
         private int _named;
 
         internal void Accept(string line)
@@ -1460,7 +1462,8 @@ public sealed partial class ResticEngine : IBackupEngine
                     _named++;
                     _items[relative] = detail && _items.GetValueOrDefault(relative, true);
                     if (detail) return;
-                    if (place is not null && message.Contains(place, StringComparison.Ordinal))
+                    if (LinkedTo(message) is { } first) _links[relative] = first;
+                    else if (place is not null && message.Contains(place, StringComparison.Ordinal))
                         _notWritten.TryAdd(relative, message.LastIndexOf(": ", StringComparison.Ordinal) is > 0 and var at ? message[(at + 2)..].Trim() : message);
                     else _unreadable.Add(relative);
                 }
@@ -1471,12 +1474,43 @@ public sealed partial class ResticEngine : IBackupEngine
         /// <summary>Whether every one of <paramref name="errors"/> errors named its item.</summary>
         internal bool AllNamed(int errors) { lock (_gate) return errors > 0 && _named == errors; }
         internal bool IsDamaged(string relative) { lock (_gate) return _items.TryGetValue(relative, out var detail) && !detail; }
-        internal void AddDamaged(IEnumerable<string> items) { lock (_gate) foreach (var item in items) _items[item] = false; }
+        /// <summary>Other names of the files in <paramref name="incomplete"/>: not
+        /// written either when that is what is wrong with every one of those.</summary>
+        internal void AddDamaged(IEnumerable<string> items, IReadOnlyCollection<string> incomplete)
+        {
+            lock (_gate)
+            {
+                var reason = incomplete.Count > 0 && incomplete.All(i => _notWritten.ContainsKey(i) && !_unreadable.Contains(i)) ? _notWritten[incomplete.First()] : null;
+                foreach (var item in items) { _items[item] = false; if (reason is not null) _notWritten.TryAdd(item, reason); }
+            }
+        }
+
+        /// <summary>The file another name (a hard link) could not be linked to, in
+        /// Go's "link &lt;file&gt; &lt;name&gt;: no such file or directory": that file did
+        /// not come back, so what is wrong with it is what is wrong with this one.</summary>
+        private string? LinkedTo(string message)
+        {
+            if (place is null || !message.EndsWith(": no such file or directory", StringComparison.Ordinal)) return null;
+            var at = message.IndexOf(place + "/", StringComparison.Ordinal);
+            var link = at < 0 ? -1 : message.LastIndexOf("link ", at, StringComparison.Ordinal);
+            if (link < 0) return null;
+            var second = message.IndexOf(" " + message[(link + 5)..at] + place + "/", at, StringComparison.Ordinal);
+            return second < 0 ? null : message[(at + place.Length + 1)..second];
+        }
         /// <summary>Items that could not be written where they go, and why; not
         /// one whose saved copy could not be read either.</summary>
         internal IReadOnlyDictionary<string, string> NotWritten
         {
-            get { lock (_gate) return _notWritten.Where(item => !_unreadable.Contains(item.Key)).ToDictionary(item => item.Key, item => item.Value, _notWritten.Comparer); }
+            get
+            {
+                lock (_gate)
+                {
+                    var written = _notWritten.Where(item => !_unreadable.Contains(item.Key)).ToDictionary(item => item.Key, item => item.Value, _notWritten.Comparer);
+                    foreach (var (name, first) in _links)
+                        if (written.TryGetValue(first, out var reason) && !_unreadable.Contains(name)) written.TryAdd(name, reason);
+                    return written;
+                }
+            }
         }
         internal IReadOnlyList<string> Damaged { get { lock (_gate) return _items.Where(item => !item.Value).Select(item => item.Key).ToList(); } }
     }

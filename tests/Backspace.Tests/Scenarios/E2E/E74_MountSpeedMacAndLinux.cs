@@ -274,10 +274,44 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
         var after = await fixture.Engine.RunPruneOnlyAsync(backup, source, destination, "default", ct);
         Assert.Equal(BackupRunStatus.Success, after.Status);
 
-        Stage("cleanup after unmount done; the large copy");
+        Stage("cleanup after unmount done; ejecting");
+        await AnEjectedFolderIsForgottenAsync(backup, destination, ct);
+        Stage("ejected; the large copy");
         await CopyALargeFileOutAsync(ctx, fixture, system, ct);
         if (_fuse) await WebDavStillWorksAsync(ctx, backup, ct);
         Stage("done");
+    }
+
+    /// <summary>Ejected in the file manager rather than in Backspace (U463):
+    /// its card says so, cleanups go on, and it can be opened again.</summary>
+    private static async Task AnEjectedFolderIsForgottenAsync(Backup backup, Destination destination, CancellationToken ct)
+    {
+        var look = UnixSnapshotMountRegistry.EjectLook;
+        UnixSnapshotMountRegistry.EjectLook = TimeSpan.FromSeconds(1);
+        var registry = new UnixSnapshotMountRegistry { OpenFileManager = false };
+        var said = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        try
+        {
+            for (var round = 0; round < 2; round++)
+            {
+                var mounted = await registry.MountForAsync(backup, ct);
+                Assert.True(mounted.Succeeded, mounted.Message);
+                Assert.Null(SnapshotReaders.TryBeginChange(destination, "default", out _));
+                // Mounted is not ejected.
+                await Task.Delay(1500, ct);
+                Assert.True(registry.HasMounts);
+                registry.Changed += said.Enqueue;
+                UnixSnapshotMountRegistry.Unmount(mounted.DriveLetter!);
+                for (var i = 0; i < 300 && (registry.HasMounts || said.IsEmpty); i++) await Task.Delay(100, ct);
+                registry.Changed -= said.Enqueue;
+                Assert.False(registry.HasMounts);
+                Assert.Contains(backup.Id, said);
+                using var change = SnapshotReaders.TryBeginChange(destination, "default", out var inUse);
+                Assert.True(change is not null, "still in use: " + inUse);
+                said.Clear();
+            }
+        }
+        finally { UnixSnapshotMountRegistry.EjectLook = look; await registry.DisposeAllAsync(); }
     }
 
     /// <summary>Where FUSE can't be used (FUSE-T declined on a Mac), the
@@ -289,6 +323,7 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
         var registry = new UnixSnapshotMountRegistry { OpenFileManager = false };
         try
         {
+            await AnEjectedFolderIsForgottenAsync(backup, ServiceLocator.Config.Current.Destinations.First(d => d.Id == backup.Targets[0].DestinationId), ct);
             var mounted = await registry.MountForAsync(backup, ct);
             Assert.True(mounted.Succeeded, mounted.Message);
             Assert.False(registry.ThroughFuse(backup.Id));

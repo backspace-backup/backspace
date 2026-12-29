@@ -51,12 +51,15 @@ public sealed class S153_RunHistoryRetention : ScenarioBase
         ctx.Snapshot(host, "keep run history for", "Settings → Logs & diagnostics: under Keep logs for and Detail level, \"KEEP RUN HISTORY FOR\" shows 365 days, with the note that this is the short list of runs, not the logs, and what is always kept.");
 
         // Changed, it is saved at once, held between 30 days and 10 years.
+        async Task SavedAsync(int expected)
+        {
+            for (var i = 0; i < 200 && ServiceLocator.Config.Current.Logging.HistoryRetentionDays != expected; i++) await ctx.Driver.PumpAsync(50);
+            Assert.Equal(expected, ServiceLocator.Config.Current.Logging.HistoryRetentionDays);
+        }
         days.Value = 730;
-        await ctx.Driver.PumpAsync(150);
-        Assert.Equal(730, ServiceLocator.Config.Current.Logging.HistoryRetentionDays);
+        await SavedAsync(730);
         main.Settings.HistoryRetentionDays = 5;
-        await ctx.Driver.PumpAsync(150);
-        Assert.Equal(LoggingSettings.MinimumHistoryRetentionDays, ServiceLocator.Config.Current.Logging.HistoryRetentionDays);
+        await SavedAsync(LoggingSettings.MinimumHistoryRetentionDays);
         main.Settings.HistoryRetentionDays = 365;
         await ctx.Driver.PumpAsync(150);
 

@@ -145,6 +145,8 @@ public sealed class VerifierBoundaryTests
         if (relative.StartsWith('\\')) PlatformTest.WindowsOnly("\\\\server paths");
         // And "C:" is an ordinary folder name, inside the restore.
         if (relative.StartsWith("C:", StringComparison.Ordinal)) PlatformTest.WindowsOnly("drive letters");
+        // And a name may hold a line break (a Mac's "Icon\r", U463).
+        if (relative.Contains('\n')) PlatformTest.WindowsOnly("names that can't hold a line break");
         using var workspace = new TempWorkspace();
         var source = workspace.Sub("source");
         var restored = workspace.Sub("restored");

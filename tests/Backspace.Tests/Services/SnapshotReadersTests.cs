@@ -127,7 +127,7 @@ public sealed class SnapshotReadersTests
         var destination = NewDestination();
         using (var mount = await SnapshotReaders.HoldAsync(destination, "default", SnapshotReaders.Kind.Mount, null, CancellationToken.None))
         {
-            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            var refused = await Assert.ThrowsAsync<MaintenanceRefusedException>(() =>
                 ServiceLocator.Maintenance.AcquireAsync("Deleting «Photos» from «Drive»"));
             Assert.Equal("Deleting «Photos» from «Drive» has to wait: a snapshot of a backup is mounted as a drive. Unmount the drive or let the restore finish, then try again. Nothing was changed.",
                 refused.Message);

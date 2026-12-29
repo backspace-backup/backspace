@@ -92,7 +92,8 @@ public sealed partial class ResticEngine
         using var unixSnapshotHeld = unixSnapshot;
         var resticStarted = DateTime.UtcNow;
         var (terminalStatus, details, summary, engine) = await RunDirectBackupAsync(restic, repoId, repository, backup, destination, sourcePath, planId,
-            previous?.Id, liveProgress, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink, sharedCopy?.Flags ?? unixSnapshot?.Flags).ConfigureAwait(false);
+            previous?.Id, liveProgress, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink, sharedCopy?.Flags ?? unixSnapshot?.Flags,
+            readsLive: ReadsLive(backup, sourcePath, unixSnapshot?.Snapshotted == true)).ConfigureAwait(false);
         snapshotTurn?.Dispose();
         unixSnapshot?.Dispose();
         // Let go now: a backup starting later never gets one Windows deleted.
@@ -148,16 +149,28 @@ public sealed partial class ResticEngine
         // disk not connected under it, a folder moved away. As a success it was
         // the latest complete backup, and the cleanup removed the real ones one
         // after another (review, 28 December 2026, U463).
-        string? lastWithFiles = null;
+        string? lastWithFiles = null, sourceProblem = null;
         if (summary is { TotalFilesProcessed: 0 }
             && await LastWithFilesAsync(restic, repoId, repository, planId, previous?.Id, ct, lineSink).ConfigureAwait(false) is { } before)
         {
             lastWithFiles = before.Id;
             if (terminalStatus == TerminalStatus.Success)
             {
-                (terminalStatus, details) = (TerminalStatus.Warning, EmptySourceText(sourcePath, before.Files));
+                (terminalStatus, details) = (TerminalStatus.Warning, sourceProblem = EmptySourceText(sourcePath, before.Files));
                 Announce("[backspace] " + details, lineSink);
             }
+        }
+        // Gone while it was read (a drive unplugged, a share dropped): restic
+        // passes over what it no longer finds and ends without an error, so a
+        // few files were the latest complete backup, and the cleanup removed
+        // the full one (review, 28 December 2026, U463).
+        else if (summary is not null && liveProgress.SourceGone && terminalStatus is TerminalStatus.Success or TerminalStatus.Warning)
+        {
+            lastWithFiles = (await LastWithFilesAsync(restic, repoId, repository, planId, previous?.Id, ct, lineSink).ConfigureAwait(false))?.Id;
+            sourceProblem = SourceGoneText(sourcePath, lastWithFiles is not null);
+            details = terminalStatus == TerminalStatus.Warning ? sourceProblem + " " + details : sourceProblem;
+            terminalStatus = TerminalStatus.Warning;
+            Announce("[backspace] " + sourceProblem, lineSink);
         }
         var snapshotId = summary?.SnapshotId;
         var status = StatusFromTerminal(terminalStatus);
@@ -316,7 +329,7 @@ public sealed partial class ResticEngine
         return new RunRecord
         {
             Warnings = status == BackupRunStatus.Failed ? new()
-                : new[] { snapshotWarning, details.StartsWith(UnsavedDevicesStart, StringComparison.Ordinal) || details.Contains(EmptySourceEnd, StringComparison.Ordinal) ? details : null }.OfType<string>().ToList(),
+                : new[] { snapshotWarning, sourceProblem ?? (details.StartsWith(UnsavedDevicesStart, StringComparison.Ordinal) ? details : null) }.OfType<string>().ToList(),
             BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup,
             StartedUtc = started, EndedUtc = DateTime.UtcNow, Status = status,
             FilesNew = stats?.New ?? 0, FilesModified = stats?.Changed ?? 0, BytesUploaded = stats?.Added ?? 0,
@@ -413,7 +426,7 @@ public sealed partial class ResticEngine
 
     private async Task<(string Status, string Details, ResticBackupSummary? Summary, ResticResult Engine)> RunDirectBackupAsync(string restic, string repoId,
         ResticRepository repository, Backup backup, Destination destination, string sourcePath, string planId, string? parentId, BackupLiveProgress liveProgress,
-        Action<int> onStarted, CancellationToken ct, Action<string>? lineSink, IEnumerable<string>? snapshotFlags = null)
+        Action<int> onStarted, CancellationToken ct, Action<string>? lineSink, IEnumerable<string>? snapshotFlags = null, bool readsLive = false)
     {
         // A shadow copy given (U382): restic reads it and makes none itself.
         var snapshotList = snapshotFlags?.ToList();
@@ -431,6 +444,7 @@ public sealed partial class ResticEngine
         var movedAt = DateTime.UtcNow.Ticks;
         var running = 0;
         var filesNamed = 0L;
+        var filesRead = 0;
         var metDevice = 0;
         var waited = false;
         EngineStalledException? stall = null;
@@ -441,11 +455,15 @@ public sealed partial class ResticEngine
         var watch = Task.Run(async () =>
         {
             var step = TimeSpan.FromMilliseconds(Math.Clamp(ProgressStallLimit.TotalMilliseconds / 4, 25, 5000));
+            var looking = Task.CompletedTask;
             while (true)
             {
                 try { await Task.Delay(step, watchEnd.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
                 if (ct.IsCancellationRequested || Volatile.Read(ref running) == 0) continue;
+                // On its own: a share that stopped answering holds this for a while.
+                if (readsLive && !liveProgress.SourceGone && looking.IsCompleted)
+                    looking = Task.Run(() => { if (SourceGone(sourcePath, Volatile.Read(ref filesRead) == 1)) liveProgress.SourceGone = true; });
                 if (DateTime.UtcNow - new DateTime(Interlocked.Read(ref movedAt), DateTimeKind.Utc) < ProgressStallLimit) continue;
                 stall = Stalled(lineSink, $"The backup made no progress for {Minutes(ProgressStallLimit)}, so Backspace stopped it.");
                 stop.Cancel();
@@ -479,6 +497,7 @@ public sealed partial class ResticEngine
                 if (line.MessageType == "status")
                 {
                     var sample = BackupLiveProgress.FromResticStatus(line.Json);
+                    if (sample.FilesDone > 0) Volatile.Write(ref filesRead, 1);
                     if (sample != lastSample) { lastSample = sample; Interlocked.Exchange(ref movedAt, DateTime.UtcNow.Ticks); }
                     liveProgress.Preparation?.Finished();
                     if (liveProgress.NextStatus(sample, DateTime.UtcNow) is { } progressLine)
@@ -514,6 +533,7 @@ public sealed partial class ResticEngine
             liveProgress.NamedFiles = Interlocked.Read(ref filesNamed);
         }
         if (stall is not null && !ct.IsCancellationRequested) throw stall;
+        if (readsLive && summary is { } read && SourceGone(sourcePath, read.TotalFilesProcessed > 0)) liveProgress.SourceGone = true;
         // Stopped because the shadow copy went (U402): no snapshot is saved,
         // the caller backs up again from a new one.
         if (Volatile.Read(ref shadowCopyLost) == 1 && !ct.IsCancellationRequested && !(summary?.SnapshotId is not null && result.ExitCode is 0 or 3))
@@ -997,8 +1017,9 @@ public sealed partial class ResticEngine
     private async Task<(string Id, long Files)?> LastWithFilesAsync(string restic, string repoId, ResticRepository repository, string planId, string? previousId,
         CancellationToken ct, Action<string>? lineSink)
     {
-        // Newest first.
-        var known = new[] { MaintenanceRecords.RememberedSnapshot(planId, ct), MaintenanceRecords.LastWithFiles(planId, ct),
+        // The one kept already, while the source stays empty or gone: the backups
+        // since then hold part of it at most. Then newest first.
+        var known = new[] { MaintenanceRecords.LastWithFiles(planId, ct), MaintenanceRecords.RememberedSnapshot(planId, ct),
             MaintenanceRecords.LastCompleteSnapshot(planId, ct), previousId }.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         if (known.Count == 0) return null;
         var files = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -1016,6 +1037,35 @@ public sealed partial class ResticEngine
     }
 
     private const string EmptySourceEnd = "Cleanup keeps the last backup that has them.";
+
+    /// <summary>Whether restic reads the source itself, not a snapshot of it,
+    /// so that it can go while it is read. On Windows with shadow copies on,
+    /// only a network share is (U402).</summary>
+    private static bool ReadsLive(Backup backup, string sourcePath, bool snapshotted)
+        => Platform.PlatformInfo.IsWindows ? !backup.UseVss || OnNetwork(sourcePath) : !snapshotted;
+
+    private static bool OnNetwork(string path)
+    {
+        try { return path.StartsWith(@"\\", StringComparison.Ordinal) || Path.GetPathRoot(path) is { Length: > 0 } root && new DriveInfo(root).DriveType == DriveType.Network; }
+        catch (Exception ex) when (ex is ArgumentException or IOException) { return false; }
+    }
+
+    /// <summary>The source is no longer there, or is an empty folder though
+    /// files were read from it (macOS and Linux: the folder a drive was
+    /// mounted at).</summary>
+    internal static bool SourceGone(string sourcePath, bool filesRead)
+    {
+        try
+        {
+            if (!Directory.Exists(sourcePath)) return !File.Exists(sourcePath);
+            return filesRead && !Directory.EnumerateFileSystemEntries(sourcePath).Any();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    internal static string SourceGoneText(string sourcePath, bool earlierKept)
+        => $"{sourcePath} was disconnected or moved while it was being backed up, so this backup may miss files. Check that it is back, then back up again."
+            + (earlierKept ? " Cleanup keeps the last backup made before that." : "");
 
     internal static string EmptySourceText(string sourcePath, long before)
         => $"{sourcePath} holds no file to back up, and the backup before had {before:N0} {(before == 1 ? "file" : "files")}. If it is on another disk, or its files were moved, "

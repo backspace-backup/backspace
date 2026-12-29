@@ -17,8 +17,9 @@ namespace Backspace.Services.Platform.Unix;
 /// <item>macOS: the console user's login window, started at each sign-in;
 /// the session is over when it is gone or was started again.</item>
 /// </list>
-/// The computer's start time is part of the identity, so a restart ends
-/// every pause.
+/// Which start of the computer it is (the system's own identifier for it) is
+/// part of the identity, so a restart ends every pause. Not the start's time:
+/// that changes whenever the clock is set (U463).
 /// </summary>
 internal sealed class UnixSessionReader : IInteractiveSessionReader
 {
@@ -29,12 +30,12 @@ internal sealed class UnixSessionReader : IInteractiveSessionReader
 
     public string AccountId => Environment.UserName;
 
-    public uint? BootId() => BootTime() is { } boot ? (uint)(boot & 0xFFFFFFFF) : null;
+    public uint? BootId() => BootSession() is { } boot ? (uint)(boot & 0xFFFFFFFF) : null;
 
     public InteractiveSessionIdentity? Current()
     {
         if (OperatingSystem.IsLinux())
-            return LinuxSession(Path.Combine(ProcRoot, "self", "sessionid")) is { } id && BootTime() is { } boot
+            return LinuxSession(Path.Combine(ProcRoot, "self", "sessionid")) is { } id && BootSession() is { } boot
                 ? new((int)id, boot, AccountId) : null;
         if (OperatingSystem.IsMacOS())
             return MacLoginWindow() is { } login ? new(login.Pid, login.Started, AccountId) : null;
@@ -45,7 +46,7 @@ internal sealed class UnixSessionReader : IInteractiveSessionReader
     {
         if (OperatingSystem.IsLinux())
         {
-            if (BootTime() is not { } boot) return null;
+            if (BootSession() is not { } boot) return null;
             foreach (var process in SafeDirectories(ProcRoot))
                 if (int.TryParse(Path.GetFileName(process), out _)
                     && LinuxSession(Path.Combine(process, "sessionid")) is { } id && (int)id == sessionId)
@@ -73,6 +74,25 @@ internal sealed class UnixSessionReader : IInteractiveSessionReader
         try { return Directory.GetDirectories(root); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
+
+    /// <summary>Which start of the computer this is: the random identifier
+    /// Linux and macOS give each one. When it was, on a system without: that
+    /// moves with the clock (a Linux computer with no clock of its own sets it
+    /// minutes after it starts), and Quit's pause ended there (U463).</summary>
+    internal static long? BootSession()
+    {
+        try
+        {
+            var id = OperatingSystem.IsLinux() ? File.ReadAllText(Path.Combine(ProcRoot, "sys", "kernel", "random", "boot_id"))
+                : OperatingSystem.IsMacOS() ? Run("/usr/sbin/sysctl", "-n", "kern.bootsessionuuid") : null;
+            if (ParseBootSession(id) is { } session) return session;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return BootTime();
+    }
+
+    internal static long? ParseBootSession(string? text)
+        => Guid.TryParse(text?.Trim(), out var id) && id != Guid.Empty ? BitConverter.ToInt64(id.ToByteArray()) & long.MaxValue : null;
 
     /// <summary>Seconds since 1970 when the computer started.</summary>
     internal static long? BootTime()

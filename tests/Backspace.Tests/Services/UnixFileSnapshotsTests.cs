@@ -237,6 +237,54 @@ public sealed class UnixFileSnapshotsTests
         finally { unmount(); }
     }
 
+    /// <summary>U463: a disk inside the source that can't be snapshotted
+    /// (mounted read-only) was an empty folder in the backup, and so was every
+    /// disk after it; and so were subvolumes past the first 100. They are read
+    /// as they are, and the disk's failure is said.</summary>
+    [Fact]
+    public async Task Linux_what_cannot_be_snapshotted_inside_a_source_is_read_as_it_is()
+    {
+        if (!OperatingSystem.IsLinux() || !CanSudo) Assert.Skip("Linux runners with passwordless sudo only.");
+        using var ws = new TempWorkspace("u463-inner");
+        var source = Path.Combine(ws.Root, "data");
+        var unmount = MountBtrfs(Path.Combine(ws.Root, "disk.img"), source);
+        // Before it in the list of mounts, by name's length, and after it.
+        var (readOnly, after) = (Path.Combine(source, "ro"), Path.Combine(source, "after"));
+        Action? unmountReadOnly = null, unmountAfter = null;
+        try
+        {
+            unmountReadOnly = MountBtrfs(Path.Combine(ws.Root, "ro.img"), readOnly);
+            File.WriteAllText(Path.Combine(readOnly, "old.txt"), "old");
+            var image = Path.Combine(ws.Root, "ro.img");
+            var again = Sudo($"set -e; umount {Q(readOnly)}; mount -o loop,ro {Q(image)} {Q(readOnly)}");
+            Assert.True(again.Code == 0, again.Output);
+            unmountAfter = MountBtrfs(Path.Combine(ws.Root, "after.img"), after);
+            File.WriteAllText(Path.Combine(after, "late.txt"), "late");
+            const int many = UnixFileSnapshots.Helper.MostNested + 5;
+            var made = Sudo($"cd {Q(source)}; for i in $(seq 1 {many}); do btrfs subvolume create sub$i > /dev/null && echo $i > sub$i/f.txt || exit 1; done");
+            Assert.True(made.Code == 0, made.Output);
+            using var helper = new RootHelper(Path.Combine(ws.Root, "app"));
+            using var session = await UnixFileSnapshots.OpenAsync(helper.Program, source, TestContext.Current.CancellationToken);
+            string Target(string path) => session.Maps.Single(m => m.Source == path).Target;
+            Assert.Contains(readOnly, Assert.Single(session.Errors));
+            Assert.Equal(readOnly, Target(readOnly));
+            Assert.Equal("old", File.ReadAllText(Path.Combine(Target(readOnly), "old.txt")));
+            Assert.NotEqual(after, Target(after));
+            Assert.Equal("late", File.ReadAllText(Path.Combine(Target(after), "late.txt")));
+            Assert.NotEqual(source, Target(source));
+            var live = 0;
+            for (var i = 1; i <= many; i++)
+            {
+                var sub = Path.Combine(source, "sub" + i);
+                Assert.Equal(i.ToString(System.Globalization.CultureInfo.InvariantCulture), File.ReadAllText(Path.Combine(Target(sub), "f.txt")).Trim());
+                if (Target(sub) == sub) live++;
+            }
+            Assert.Equal(5, live);
+            Assert.Single(session.Notes, n => n.Contains("subvolumes", StringComparison.Ordinal));
+        }
+        finally { unmountAfter?.Invoke(); unmountReadOnly?.Invoke(); unmount(); }
+    }
+
     /// <summary>U382: two backups of one filesystem starting together read one
     /// snapshot, dated when it was made, which goes when the last lets it go.</summary>
     [Fact]

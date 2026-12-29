@@ -211,11 +211,11 @@ public sealed class UnixServiceActivityTests
         Assert.Contains(rig.Engine.Calls, c => c.StartsWith("RunCheckOnly(Documents", StringComparison.Ordinal));
 
         // Not a plain success: what its record says, as without the service (U463).
-        Directory.Delete(rig.Backup.SourcePaths[0], recursive: true);
+        rig.Engine.HoldBackup = (_, _) => throw new InvalidOperationException("not this time");
         code = await UnixServiceActivity.RunFromCommandLineAsync("Documents", "backup", new StringWriter(), Token);
         var record = ServiceActivity.ForBackup(await UnixServiceActivity.ReadAsync(Token), rig.Backup.Id)!.Progress!.Result!;
-        Assert.NotEqual(BackupRunStatus.Success, record.Status);
-        Assert.Equal(record.Status == BackupRunStatus.Failed ? 1 : 0, code);
+        Assert.Equal((BackupRunStatus.Failed, 1), (record.Status, code));
+        rig.Engine.HoldBackup = null;
 
         // A name that matches nothing: 2, and nothing runs.
         var calls = rig.Engine.Calls.Count;

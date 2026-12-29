@@ -183,6 +183,20 @@ public sealed class UnixBackgroundServiceTests
         Assert.Null(UnixSessionReader.ParseMacLoginWindow(table, "502"));
     }
 
+    /// <summary>The start's time moves when the clock is set, and Quit's
+    /// pause ended there (U463).</summary>
+    [Fact]
+    public void Which_start_of_the_computer_it_is_does_not_depend_on_the_clock()
+    {
+        var one = UnixSessionReader.ParseBootSession("6b7f0a52-6a4e-4b1c-9f8f-3a1f0c9d2e11\n");
+        Assert.NotNull(one);
+        Assert.Equal(one, UnixSessionReader.ParseBootSession("6B7F0A52-6A4E-4B1C-9F8F-3A1F0C9D2E11"));
+        Assert.NotEqual(one, UnixSessionReader.ParseBootSession("7b7f0a52-6a4e-4b1c-9f8f-3a1f0c9d2e11"));
+        Assert.Null(UnixSessionReader.ParseBootSession(""));
+        Assert.Null(UnixSessionReader.ParseBootSession(null));
+        if (!OperatingSystem.IsWindows()) Assert.NotEqual(UnixSessionReader.BootTime(), UnixSessionReader.BootSession());
+    }
+
     [Fact]
     public void Session_reader_finds_this_session_again()
     {

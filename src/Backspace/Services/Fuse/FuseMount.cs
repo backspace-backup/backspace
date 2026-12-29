@@ -64,6 +64,10 @@ internal sealed class FuseMount : IDisposable
     private IntPtr _fuse;
     private Thread? _loop;
     private readonly ManualResetEventSlim _loopEnded = new();
+    private readonly System.Threading.Tasks.TaskCompletionSource _ended = new(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>Finished once nothing serves the folder any more: disposed, or
+    /// ejected in the file manager.</summary>
+    internal System.Threading.Tasks.Task Ended => _ended.Task;
     // The loop thread frees libfuse's file system under this lock, and
     // fuse_exit is only called under it while not yet freed.
     private readonly object _nativeGate = new();
@@ -212,6 +216,7 @@ internal sealed class FuseMount : IDisposable
                 _freed = true;
                 ReleaseMacSlot();
                 _loopEnded.Set();
+                _ended.TrySetResult();
             }
         }
     }

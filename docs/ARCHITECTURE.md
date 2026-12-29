@@ -1690,10 +1690,11 @@ only those files has no vault, and the first save asks for a password.
   (`FilterTranslator.ExcludeFileFlag`); no rule is ever a command-line
   argument. Never rewrite, bind or append rules on the way: restic expands
   `$NAME` in a file but not in an argument, and the owner's rules must work
-  with restic alone. The one thing Backspace leaves out itself is the storage
-  of the backup's own destinations inside its sources (`OwnStorage`, U463): an
-  `--iexclude` (or `--exclude`) of its own, and the same rule before the text
-  where Backspace counts. Left out, the size estimates, the change listing
+  with restic alone. The one thing Backspace leaves out itself is what it
+  stores in the backup's own destinations inside its sources (`OwnStorage`,
+  U463): restic's own files and the settings copy, never the folder as a whole,
+  which may hold the person's files too. An `--iexclude` (or `--exclude`) each,
+  and the same rules before the text where Backspace counts. Left out, the size estimates, the change listing
   and test-restore completeness read the same text with
   `FilterTranslator.CompileRules`/`Evaluate`, restic's matching on full paths
   (`C:/…`, `?:` for any drive, last match wins); E57 checks them against
