@@ -9,14 +9,17 @@ ended it. os.FindProcess opens such a process without error, so restic
 counted its lock as held, and `restic unlock` kept it until the handle
 closed or the lock was 30 minutes old. Ask the process for its exit code
 instead: one that has ended no longer holds the lock.
+
+A process this account may not open (a restic running as the system, or as
+another user) exists all the same: its lock is held, not stale.
 ---
- internal/restic/lock_windows.go      | 26 ++++++++++++++++++++-----
- internal/restic/lock_windows_test.go | 29 ++++++++++++++++++++++++++++
- 2 files changed, 50 insertions(+), 5 deletions(-)
+ internal/restic/lock_windows.go      | 30 ++++++++++++++++++++++-----
+ internal/restic/lock_windows_test.go | 40 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 65 insertions(+), 5 deletions(-)
  create mode 100644 internal/restic/lock_windows_test.go
 
 diff --git a/internal/restic/lock_windows.go b/internal/restic/lock_windows.go
-index 3cd7c3517..653ebee44 100644
+index 3cd7c35..c14062b 100644
 --- a/internal/restic/lock_windows.go
 +++ b/internal/restic/lock_windows.go
 @@ -1,10 +1,10 @@
@@ -31,7 +34,7 @@ index 3cd7c3517..653ebee44 100644
  )
  
  // UidGidInt always returns 0 on Windows, since uid isn't numbers
-@@ -12,17 +12,33 @@ func UidGidInt(_ *user.User) (uid, gid uint32, err error) {
+@@ -12,17 +12,37 @@ func UidGidInt(_ *user.User) (uid, gid uint32, err error) {
  	return 0, 0, nil
  }
  
@@ -48,6 +51,10 @@ index 3cd7c3517..653ebee44 100644
  func (l *Lock) processExists() bool {
 -	proc, err := os.FindProcess(l.PID)
 +	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(l.PID))
++	if err == windows.ERROR_ACCESS_DENIED {
++		// Another account's process: it exists, this one may not ask about it.
++		return true
++	}
  	if err != nil {
  		debug.Log("error searching for process %d: %v\n", l.PID, err)
  		return false
@@ -71,10 +78,10 @@ index 3cd7c3517..653ebee44 100644
  }
 diff --git a/internal/restic/lock_windows_test.go b/internal/restic/lock_windows_test.go
 new file mode 100644
-index 000000000..36e001331
+index 0000000..6b620ec
 --- /dev/null
 +++ b/internal/restic/lock_windows_test.go
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,40 @@
 +package restic_test
 +
 +import (
@@ -103,6 +110,17 @@ index 000000000..36e001331
 +	rtest.OK(t, cmd.Wait())
 +
 +	rtest.Assert(t, lock.Stale(), "the lock of a process that has ended is not stale while a handle to it is open")
++}
++
++// A process this account may not open is still a process: a lock held by a
++// restic running as the system or another user is not stale.
++func TestLockProcessOfAnotherAccountIsNotStale(t *testing.T) {
++	hostname, err := os.Hostname()
++	rtest.OK(t, err)
++
++	// 4 is the Windows kernel's own process, which always runs.
++	lock := restic.Lock{Time: time.Now(), PID: 4, Hostname: hostname}
++	rtest.Assert(t, !lock.Stale(), "the lock of a running process that may not be opened is stale")
 +}
 -- 
 2.50.1.windows.1

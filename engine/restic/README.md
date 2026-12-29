@@ -180,8 +180,12 @@ it), and restic only checked that the process could be opened: a restic that
 Backspace had to end (a cancelled restore that did not stop within three
 seconds) kept its lock through `restic unlock`, and the cleanup after it was
 refused as locked. restic now asks for the process's exit code: one that has
-ended holds no lock. Its test: a process that has ended, with a handle to it
-still open, leaves a stale lock (it fails without the change). Proposed
+ended holds no lock. Since 0.19.1-backspace.22 (U463, 28 December 2026), a
+process this account may not open counts as running: restic took "access
+denied" for "no such process", so the window could remove the lock of a backup
+the background service was making as the system. Its tests: a process that has
+ended, with a handle to it still open, leaves a stale lock, and the kernel's
+own process does not (each fails without the change). Proposed
 upstream as restic PR #22271 (13 December 2026).
 
 `0010-backup-record-in-the-snapshot-which-items-could-not-be-read.patch`
