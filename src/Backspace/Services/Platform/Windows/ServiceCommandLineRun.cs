@@ -131,7 +131,7 @@ internal static class ServiceCommandLineRun
                 await output.WriteLineAsync($"=== {backup.Name} :: {operation} ===").ConfigureAwait(false);
                 var code = await ServiceScheduledRun.RunApprovedAsync(root, binding, revision, backup.Id,
                     operation, stop.Token, output.WriteLine, commandLine: true).ConfigureAwait(false);
-                if (code != 0) result = code;
+                result = Math.Max(result, code);
             }
             return result;
         }

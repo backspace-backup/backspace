@@ -95,6 +95,12 @@ public static class ServiceRunPhases
     /// <summary>How a worker's exit ends its run.</summary>
     public static ServiceRunPhase EndOf(int exitCode) => exitCode == 0 ? ServiceRunPhase.Completed : ServiceRunPhase.Failed;
 
+    /// <summary>What the command line returns for a run that ended, in the
+    /// service or not: 0 done, with warnings or with nothing to do too; 1 it
+    /// failed or was stopped (as Backspace --help lists them, U463).</summary>
+    public static int CommandLineCode(RunRecord record) =>
+        record.Status == BackupRunStatus.Failed || record.StoppedByYou ? 1 : 0;
+
     /// <summary>How a run's saved record ends it: failed only when the record
     /// says the run failed.</summary>
     public static ServiceRunPhase EndOf(RunRecord record) =>

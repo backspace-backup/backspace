@@ -213,6 +213,18 @@ public sealed class E80_AgentCommandLine : BackupE2EBase
         Assert.Equal("to-the-bank.txt", Path.GetFileName(Assert.Single(restored)));
         Assert.Equal("Dear bank,", File.ReadAllText(restored[0]));
 
+        // A destination that can't be read may hold a newer snapshot: said.
+        ServiceLocator.Config.Update(c =>
+        {
+            c.Destinations.Add(new Destination { Id = "agent-away", Name = "Agent away", Kind = DestinationKind.LocalFolder, PathOrSubpath = Path.Combine(ctx.RootDir, "not connected") });
+            c.Backups.Single(b => b.Id == backup.Id).Targets.Insert(0, new BackupTarget { DestinationId = "agent-away", StorageName = "away" });
+        });
+        var partly = await Command("", "--restore", "Agent documents", "--to", ctx.MakeRestoreTarget("partly"), "--path", "letters/to-the-bank.txt");
+        Assert.Equal(0, partly.Code);
+        Assert.Equal("Agent folder", partly.Json["destination"]!.GetValue<string>());
+        Assert.Equal("Agent away", Assert.Single(partly.Json["unreadDestinations"]!.AsArray())!["name"]!.GetValue<string>());
+        Assert.Empty(single.Json["unreadDestinations"]!.AsArray());
+
         var missing = await Command("", "--history", "No such backup");
         Assert.Equal(AgentCommands.Exit.Usage, missing.Code);
         Assert.Contains("No backup named", missing.Json["error"]!.GetValue<string>());

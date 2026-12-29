@@ -43,6 +43,25 @@ public sealed class CommandLineTranscriptTests
         }, printed);
     }
 
+    /// <summary>What a script gets: through the service, a run with warnings
+    /// or nothing to do returned 4 ("could not run"), and a failed one too (U463).</summary>
+    [Theory]
+    [InlineData(BackupRunStatus.Success, false, 0)]
+    [InlineData(BackupRunStatus.Warning, false, 0)]
+    [InlineData(BackupRunStatus.Skipped, false, 0)]
+    [InlineData(BackupRunStatus.Failed, false, 1)]
+    [InlineData(BackupRunStatus.Skipped, true, 1)]
+    public void The_command_line_returns_what_the_run_came_to(BackupRunStatus status, bool stopped, int code)
+    {
+        var started = DateTime.UtcNow;
+        var transcript = new CommandLineTranscript("b1", started, _ => { });
+        ServiceActivity.Snapshot Activity(RunRecord? result) => new(1, Guid.NewGuid().ToString("N"), "failed", "b1", "backup", started,
+            new("b1", 0, "", [], [], result, TranscriptTail: "", TranscriptEnd: 0));
+        var record = new RunRecord { BackupId = "b1", Status = status, StoppedByYou = stopped, StartedUtc = started };
+        Assert.Equal(code, ServiceRunPhases.CommandLineCode(transcript.Result(Activity(record))!));
+        Assert.Null(transcript.Result(Activity(null))); // no record: the service could not run it (4)
+    }
+
     [Fact]
     public void A_run_that_ended_before_the_command_is_not_printed()
     {

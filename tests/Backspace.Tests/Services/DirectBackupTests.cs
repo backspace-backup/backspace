@@ -202,6 +202,181 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
 
     // ---- real restic ----
 
+    /// <summary>The source is there, and empty (its disk is not connected, or
+    /// its files were moved): said, and the last real backup stays whatever
+    /// the retention rules say (U463: with "keep 3" the third empty backup
+    /// removed it).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_emptied_source_is_said_and_never_costs_the_last_backup_with_files(bool completeKnown)
+    {
+        await using var rig = new Rig("emptied" + completeKnown, inline: true);
+        rig.Backup.KeepPolicy = "2";
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        var real = MaintenanceRecords.LastCompleteSnapshot(rig.PlanId)!;
+        // Backups that never read every file leave no complete one on record.
+        if (!completeKnown) MaintenanceRecords.CompleteForgotten(rig.PlanId);
+        var files = Directory.GetFiles(rig.Source).ToDictionary(f => f, File.ReadAllBytes);
+        foreach (var f in files.Keys) File.Delete(f);
+        for (var i = 0; i < 3; i++)
+        {
+            var run = await rig.BackUpAsync();
+            output.WriteLine(run.Summary);
+            Assert.Equal(BackupRunStatus.Warning, run.Status);
+            Assert.Contains($"holds no file to back up, and the backup before had {files.Count} files.", Assert.Single(run.Warnings));
+        }
+        var kept = await SnapshotsAsync(rig);
+        Assert.Contains(kept, s => s.Id == real);
+        Assert.Equal(3, kept.Count);
+        // Back: an ordinary backup, compared with the real one.
+        foreach (var (path, bytes) in files) File.WriteAllBytes(path, bytes);
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        Assert.NotEqual(real, MaintenanceRecords.LastCompleteSnapshot(rig.PlanId));
+    }
+
+    [Fact]
+    public async Task A_source_that_was_always_empty_is_nothing_to_warn_about()
+    {
+        await using var rig = new Rig("alwaysempty");
+        foreach (var f in Directory.GetFiles(rig.Source)) File.Delete(f);
+        for (var i = 0; i < 2; i++) Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+    }
+
+    /// <summary>One file can't be written during a restore (held by another
+    /// program here; a full disk does the same). restic says so, and still
+    /// counts it as restored: the incomplete copy replaced the good original
+    /// (U463).</summary>
+    [Fact]
+    public async Task A_file_a_restore_could_not_write_never_replaces_the_one_there()
+    {
+        PlatformTest.WindowsOnly("a file held by another program can't be written");
+        await using var rig = new Rig("writefail");
+        File.WriteAllText(Path.Combine(rig.Source, "plan.docx"), "SAVED VERSION IN THE BACKUP");
+        File.WriteAllText(Path.Combine(rig.Source, "letter.docx"), "saved letter");
+        await rig.BackUpAsync();
+        foreach (var only in new[] { false, true })
+        {
+            var target = rig.Workspace.Sub("target" + only);
+            File.WriteAllText(Path.Combine(target, "plan.docx"), "MY GOOD ORIGINAL");
+            File.WriteAllText(Path.Combine(target, "letter.docx"), "an older letter");
+            var refuse = RefuseWriting(target, "plan.docx");
+            rig.Engine.RestoreStarted += refuse.Start;
+            var result = await rig.Engine.RestoreFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, [only ? "plan.docx" : "/"], target, null, CancellationToken.None);
+            rig.Engine.RestoreStarted -= refuse.Start;
+            refuse.End();
+            output.WriteLine($"{result.Status}: {result.FilesRestored}/{result.TotalFiles}: {result.ErrorMessage}");
+            Assert.Equal("MY GOOD ORIGINAL", File.ReadAllText(Path.Combine(target, "plan.docx")));
+            Assert.Equal(only ? RestoreTerminalStatus.Error : RestoreTerminalStatus.Warning, result.Status);
+            Assert.Equal(only ? "an older letter" : "saved letter", File.ReadAllText(Path.Combine(target, "letter.docx")));
+            Assert.Equal("plan.docx", Assert.Single(result.NotWritten).Key);
+            Assert.Empty(result.NotRestored ?? []); // its saved copy is whole
+            Assert.Contains("1 could not be restored: plan.docx. Reason: " + result.NotWritten.Values.Single().TrimEnd('.'), result.ErrorMessage);
+        }
+    }
+
+    /// <summary>The place refuses the newest version: no older one is put
+    /// there in its stead (U463).</summary>
+    [Fact]
+    public async Task A_file_that_cannot_be_written_is_not_brought_back_from_an_older_revision()
+    {
+        PlatformTest.WindowsOnly("a file held by another program can't be written");
+        await using var rig = new Rig("refuse");
+        rig.Backup.KeepPolicy = "10";
+        var file = Path.Combine(rig.Source, "plan.docx");
+        File.WriteAllText(file, "OLD"); await rig.BackUpAsync();
+        File.WriteAllText(file, "NEWEST VERSION"); File.WriteAllText(Path.Combine(rig.Source, "letter.docx"), "letter"); await rig.BackUpAsync();
+        File.Delete(file); File.Delete(Path.Combine(rig.Source, "letter.docx")); File.WriteAllText(Path.Combine(rig.Source, "today.txt"), "today"); await rig.BackUpAsync();
+        var revisions = await rig.Engine.ListSnapshotsAsync(rig.Backup, rig.Source, rig.Destination, "default", CancellationToken.None);
+        var target = rig.Workspace.Sub("target");
+        var refuse = RefuseWriting(target, "plan.docx");
+        rig.Engine.RestoreStarted += refuse.Start;
+        var engine = new RestoreEngine(null!, rig.Engine, rig.Secrets);
+        engine.Log += output.WriteLine;
+        var outcome = new RestoreOutcome { TerminalStatus = RestoreTerminalStatus.Success };
+        await engine.BringBackMissingAsync(new RestoreRequest { Backup = rig.Backup, SourcePath = rig.Source, Destination = rig.Destination, StorageName = "default",
+            Revision = revisions.Max(r => r.Number), TargetPath = target, BringBack = ["/plan.docx", "/letter.docx"], EarlierRevisions = revisions, Overwrite = false }, outcome, CancellationToken.None);
+        refuse.End();
+        Assert.False(File.Exists(Path.Combine(target, "plan.docx")));
+        Assert.Equal("letter", File.ReadAllText(Path.Combine(target, "letter.docx")));
+        Assert.Empty(outcome.OlderCopies);
+        var not = Assert.Single(outcome.NotBroughtBack);
+        Assert.Equal(("plan.docx", NotBackReason.Refused), (not.Path, not.Reason));
+        Assert.False(string.IsNullOrWhiteSpace(not.Detail));
+        Assert.Equal((1, RestoreTerminalStatus.Warning), (outcome.BroughtBack, outcome.TerminalStatus));
+    }
+
+    /// <summary>Two names of one file (a hard link) whose saved data is
+    /// damaged: restic reports the first and links the second to what it has
+    /// of it, saying nothing (U463).</summary>
+    [Fact]
+    public async Task Another_name_of_a_file_that_came_back_incomplete_never_replaces_the_one_there()
+    {
+        await using var rig = new Rig("hardlink");
+        // In a part of the backup of its own: whole.
+        File.WriteAllText(Path.Combine(rig.Source, "letter.docx"), "saved letter");
+        await rig.BackUpAsync();
+        var bytes = new byte[9_000_000]; new Random(5).NextBytes(bytes);
+        var first = Path.Combine(rig.Source, "a.bin");
+        File.WriteAllBytes(first, bytes);
+        PlatformTest.HardLink(first, Path.Combine(rig.Source, "b.bin"));
+        await rig.BackUpAsync();
+        var data = Path.Combine(rig.Destination.PathOrSubpath!, "data");
+        var pack = new DirectoryInfo(data).EnumerateFiles("*", SearchOption.AllDirectories).MaxBy(f => f.Length)!.FullName;
+        PlatformTest.Overwrite(pack, new byte[4096]);
+        var target = rig.Workspace.Sub("target");
+        foreach (var name in new[] { "a.bin", "b.bin" }) File.WriteAllText(Path.Combine(target, name), "MY GOOD ORIGINAL");
+        var result = await rig.Engine.RestoreFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", 2, ["/"], target, null, CancellationToken.None);
+        output.WriteLine($"{result.Status}: {result.FilesRestored}/{result.TotalFiles}: {result.ErrorMessage}");
+        foreach (var name in new[] { "a.bin", "b.bin" }) Assert.Equal("MY GOOD ORIGINAL", File.ReadAllText(Path.Combine(target, name)));
+        Assert.Equal("saved letter", File.ReadAllText(Path.Combine(target, "letter.docx")));
+        Assert.Equal(new[] { "a.bin", "b.bin" }, result.NotRestored!.Order());
+    }
+
+    [Theory]
+    [InlineData(@"write \\?\D:\Files\.backspace-restore-1\plan.docx: There is not enough space on the disk.", "There is not enough space on the disk.")]
+    [InlineData("write /home/x/.backspace-restore-1/plan.docx: no space left on device", "no space left on device")]
+    [InlineData("ciphertext verification failed", null)]
+    public void A_restore_error_is_about_the_place_only_when_it_names_the_temporary_folder(string message, string? reason)
+    {
+        var said = new ResticEngine.RestoreErrors(".backspace-restore-1");
+        string Line(string text) => System.Text.Json.JsonSerializer.Serialize(new { message_type = "error", error = new { message = text }, item = "/plan.docx" });
+        said.Accept(Line(message));
+        Assert.True(said.IsDamaged("plan.docx"));
+        Assert.Equal(reason, said.NotWritten.GetValueOrDefault("plan.docx"));
+        // Its saved copy can't be read either: that is the reason then.
+        said.Accept(Line("ciphertext verification failed"));
+        Assert.Empty(said.NotWritten);
+        Assert.True(said.IsDamaged("plan.docx"));
+    }
+
+    [Fact]
+    public void Other_names_of_an_incomplete_file_are_found()
+    {
+        using var ws = new TempWorkspace("samefile");
+        string At(string name) => Path.Combine(ws.Sub("staging"), name);
+        foreach (var name in new[] { "a", "same size" }) File.WriteAllText(At(name), "x" + name[..1]);
+        PlatformTest.HardLink(At("a"), At("b"));
+        var all = new[] { At("a"), At("b"), At("same size") };
+        Assert.Equal(new[] { At("b") }, ResticEngine.SameFilesAs([At("a")], all));
+        Assert.Empty(ResticEngine.SameFilesAs([At("same size")], all));
+        Assert.Empty(ResticEngine.SameFilesAs([], all));
+    }
+
+    /// <summary>While restic restores into <paramref name="target"/>, a file of
+    /// this name in its temporary folder that it cannot write.</summary>
+    private static (Action<IReadOnlyList<string>, IReadOnlyList<string>?> Start, Action End) RefuseWriting(string target, string name)
+    {
+        FileStream? held = null;
+        return ((_, _) =>
+        {
+            if (held is not null) return;
+            var path = Path.Combine(Directory.GetDirectories(target, ".backspace-restore-*").Single(), name);
+            held = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete);
+            held.Write("PARTIAL"u8); held.Flush();
+        }, () => held?.Dispose());
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         public readonly TempWorkspace Workspace;

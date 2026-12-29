@@ -45,6 +45,7 @@ internal static class ServiceScheduledRun
         ServiceRegistration.EnsureRunning(controller, StartTimeout, commandLine ? [SystemServiceLifetime.ForCommand] : []);
         // The command line prints what the run does (U180).
         var transcript = commandLine && status is not null ? new CommandLineTranscript(backupId, DateTime.UtcNow, status) : null;
+        Backspace.Models.RunRecord? result = null;
         async Task ShowProgressAsync(bool finished, CancellationToken token)
         {
             if (transcript is null) return;
@@ -52,12 +53,12 @@ internal static class ServiceScheduledRun
             {
                 var activity = await ServiceActivity.ReadAsync(binding, token).ConfigureAwait(false);
                 transcript.Show(activity);
-                if (finished) transcript.ShowSummary(activity);
+                if (finished) { transcript.ShowSummary(activity); result = transcript.Result(activity); }
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
             { AppLogger.For(nameof(ServiceScheduledRun)).Debug(ex, "The command line could not read the run's progress"); }
         }
-        string? finishedLine = null;
+        Response? ended = null;
         // A monitor with nothing to wait for (no service before) asks now (U224).
         BackgroundServiceActivity.Poke();
         // Event based (U224): the first look reads the activity, each later one
@@ -82,13 +83,16 @@ internal static class ServiceScheduledRun
             return JsonSerializer.Deserialize<Response>(bytes, ServiceRunAuthorization.Tolerant)
                 ?? throw new InvalidDataException("The backup service returned an empty status.");
         }, delay: NextChangeAsync,
-            cancellation, outcome => finishedLine = (
-            outcome.State == "paused" ? "Automatic backups are paused for this Windows session. Nothing was started."
-            : outcome.ExitCode == 0 ? $"Command finished. See Activity & logs for the {ServiceCommandLineRun.Noun(operation)} result."
-            : "The operation did not finish successfully. See Activity & logs for details."), queued).ConfigureAwait(false);
-        // What it did, then how it ended.
+            cancellation, outcome => ended = outcome, queued).ConfigureAwait(false);
+        // What it did, then how it ended. The worker's exit code says only
+        // whether the run was a plain success; a script is told what its record
+        // says, as when the run is not the service's (U463).
         await ShowProgressAsync(true, CancellationToken.None).ConfigureAwait(false);
-        if (finishedLine is not null) status?.Invoke(finishedLine);
+        if (ended?.State != "paused" && result is not null) code = Backspace.Models.ServiceRunPhases.CommandLineCode(result);
+        if (ended is not null)
+            status?.Invoke(ended.State == "paused" ? "Automatic backups are paused for this Windows session. Nothing was started."
+                : code == 0 ? $"Command finished. See Activity & logs for the {ServiceCommandLineRun.Noun(operation)} result."
+                : "The operation did not finish successfully. See Activity & logs for details.");
         return code;
     }
 

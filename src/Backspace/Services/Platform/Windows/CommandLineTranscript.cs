@@ -46,6 +46,9 @@ internal sealed class CommandLineTranscript(string backupId, DateTime startedUtc
             write("=> " + line);
     }
 
+    /// <summary>The finished run's record, or null when it left none.</summary>
+    internal Backspace.Models.RunRecord? Result(ServiceActivity.Snapshot? activity) => Ours(activity)?.Progress?.Result;
+
     private ServiceActivity.Snapshot? Ours(ServiceActivity.Snapshot? activity)
     {
         var run = ServiceActivity.ForBackup(activity, backupId);

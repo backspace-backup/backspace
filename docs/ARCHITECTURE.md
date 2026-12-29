@@ -1917,6 +1917,10 @@ A mount that starts while a change holds the destination waits and says so.
 - `Backspace --version`
 - `Backspace --help | -h | /?`
 
+The exit code of `--run`, `--run-all`, `--check` and `--prune` comes from the
+run's record (`ServiceRunPhases.CommandLineCode`), in the service or not; the
+service's worker exit code only says whether it was a plain success (U463).
+
 On Windows the binary is `Backspace.exe`; on Unix it's `Backspace`.
 
 Build and test commands live in [README.md § Building from source](../README.md#building-from-source) and

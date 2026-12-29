@@ -316,13 +316,20 @@ internal static class AgentCommands
         // the newest: a destination that has missed its last backups may be
         // listed first.
         Exception? last = null;
+        // Said in the answer: the newest snapshot may be at one of them (U463).
+        var unread = new JsonArray();
         var found = new List<(Destination Destination, string StorageName, RevisionSummary Revision)>();
         foreach (var target in backup.Targets)
         {
             var from = DestinationOf(target);
             IReadOnlyList<RevisionSummary> revisions;
             try { revisions = await ServiceLocator.Revisions.ListHistoryAsync(backup, source, from, target.StorageName, ct).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { last = ex; continue; }
+            catch (Exception ex) when (ex is not OperationCanceledException) 
+            {
+                last = ex;
+                unread.Add(new JsonObject { ["name"] = from.Name, ["error"] = ex.Message });
+                continue;
+            }
             var chosen = options.Snapshot is null or "latest"
                 ? revisions.OrderByDescending(r => r.CreatedUtc).Cast<RevisionSummary?>().FirstOrDefault()
                 : revisions.Cast<RevisionSummary?>().FirstOrDefault(r => r!.Value.SnapshotId is { } id
@@ -344,6 +351,7 @@ internal static class AgentCommands
                 ["destination"] = destination.Name,
                 ["snapshot"] = revision.SnapshotId,
                 ["snapshotCreatedUtc"] = revision.CreatedUtc,
+                ["unreadDestinations"] = unread,
                 ["to"] = to,
                 ["status"] = outcome.TerminalStatus.ToString(),
                 ["filesRestored"] = outcome.RestoredCount,

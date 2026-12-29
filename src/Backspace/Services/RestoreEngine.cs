@@ -278,10 +278,24 @@ public sealed class RestoreEngine
                     continue;
                 }
                 var missing = MissingOf(foundPaths, result.NotRestored ?? []);
+                // Not written there (disk full, say, U463): an older copy
+                // would not be either, so none is looked for.
+                var notWritten = MissingOf(foundPaths, result.NotWritten.Keys.ToList());
                 foreach (var (path, _) in found)
                 {
                     var put = result.PutBack?.Contains(path) == true;
                     if (put) given.UnionWith(itemOf[path]);
+                    if (notWritten.TryGetValue(path, out var stopped))
+                    {
+                        refused.UnionWith(itemOf[path]);
+                        foreach (var part in stopped)
+                        {
+                            var reason = result.NotWritten.GetValueOrDefault(part) ?? result.NotWritten.Values.First();
+                            outcome.NotBroughtBack.Add(new(part, NotBackReason.Refused, reason));
+                            Log?.Invoke($"[restore] {part}: in revision #{revision.Number}, but it could not be written: {reason}");
+                        }
+                        if (!put && !missing.ContainsKey(path) || stopped is [var all] && all == path) { missing.Remove(path); continue; }
+                    }
                     var newer = unreadable.GetValueOrDefault(path);
                     if (put && newer > 0) outcome.OlderCopies.Add(new(path, revision.Number, revision.CreatedUtc, newer));
                     if (missing.TryGetValue(path, out var parts))

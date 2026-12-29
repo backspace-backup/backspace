@@ -21,9 +21,21 @@ internal static class PlatformTest
     internal static void LinkFolder(string link, string target)
     {
         if (!OperatingSystem.IsWindows()) { Directory.CreateSymbolicLink(link, target); return; }
-        var start = new ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true,
+        Run("cmd.exe", "/c", "mklink", "/J", link, target);
+    }
+
+    /// <summary>A second name for a file (a hard link).</summary>
+    internal static void HardLink(string existing, string link)
+    {
+        if (OperatingSystem.IsWindows()) Run("cmd.exe", "/c", "mklink", "/H", link, existing);
+        else Run("ln", existing, link);
+    }
+
+    private static void Run(string program, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(program) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in new[] { "/c", "mklink", "/J", link, target }) start.ArgumentList.Add(a);
+        foreach (var a in arguments) start.ArgumentList.Add(a);
         using var process = Process.Start(start)!;
         process.WaitForExit();
         Assert.Equal(0, process.ExitCode);

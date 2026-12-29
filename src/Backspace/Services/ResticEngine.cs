@@ -957,6 +957,7 @@ public sealed partial class ResticEngine : IBackupEngine
         long totalBytes = 0;
         string captured = "";
         IReadOnlyList<string>? notRestored = null;
+        IReadOnlyDictionary<string, string> notWritten = new Dictionary<string, string>();
         var putBack = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         // The progress card names the staging folder while output arrives
         // there (U154). A UI callback never interferes with the restore.
@@ -991,7 +992,7 @@ public sealed partial class ResticEngine : IBackupEngine
             {
                 if (control is not null) await control.WaitWhilePausedAsync(ct).ConfigureAwait(false);
                 using var transfer = control?.TransferCancellation(ct);
-                var heard = said = new RestoreErrors();
+                var heard = said = new RestoreErrors(Path.GetFileName(staging));
                 try
                 {
                     result = await StreamingRestoreProcess.RunAsync(start, line =>
@@ -1062,8 +1063,12 @@ public sealed partial class ResticEngine : IBackupEngine
             // summary. An incomplete/preallocated file never replaces originals.
             var completedLeaves = ParseCompletedRestoreLeaves(captured);
             var stagedDirectories = Directory.Exists(staging) ? CountRestoreDirectories(staging) : 0;
+            // Its counts include a file it could not write (disk full, held by
+            // another program), which stays there incomplete: one an error names
+            // is never put in place (U463).
+            var incomplete = leaves.Where(path => said.IsDamaged(OutputRelative(path))).ToArray();
             var allOutputConfirmed = completedFiles == leaves.Length + stagedDirectories &&
-                completedBytes >= 0 && completedBytes == totalBytes;
+                completedBytes >= 0 && completedBytes == totalBytes && incomplete.Length == 0;
             if (status == RestoreTerminalStatus.Error && reportedTotal >= 0 && leaves.Length > 0 &&
                 (allOutputConfirmed || leaves.All(path => completedLeaves.Contains(SnapshotPaths.Slashes(Path.GetRelativePath(staging, path))))))
                 status = RestoreTerminalStatus.Warning;
@@ -1071,7 +1076,7 @@ public sealed partial class ResticEngine : IBackupEngine
             // of "could not finish" (owner's server, 16 December 2026: the
             // junctions My Music, My Pictures and My Videos in Documents).
             if (status == RestoreTerminalStatus.Warning && LinksNotMade(captured) is { Count: > 0 } links)
-                error = LinksNotMadeMessage(links);
+                (error, notWritten) = (LinksNotMadeMessage(links), said.NotWritten);
             // Every byte came down and the only errors are about folders that
             // are there (their date, attributes or permissions): the files are
             // whole, and are put in place (U432: a restore of 632 files, 2.4 GB,
@@ -1096,8 +1101,19 @@ public sealed partial class ResticEngine : IBackupEngine
                 notRestored = includes;
                 if (!result.Cancelled && result.ExitCode == 1 && reportedTotal >= 0 && said.AllNamed(result.ErrorCount))
                 {
-                    var whole = leaves.Where(path => !said.IsDamaged(OutputRelative(path))).ToArray();
+                    notWritten = said.NotWritten;
+                    // Another name of an incomplete file (a hard link) is as
+                    // incomplete, and restic says nothing of it (U463).
+                    var alsoIncomplete = SameFilesAs(incomplete, leaves);
+                    said.AddDamaged(alsoIncomplete.Select(OutputRelative));
+                    var whole = leaves.Except(incomplete).Except(alsoIncomplete).ToArray();
                     if (whole.Length > 0) { leaves = whole; partly = true; status = RestoreTerminalStatus.Warning; }
+                    else if (notWritten.Count > 0)
+                    {
+                        error = NotRestoredMessage(0, said.Damaged, notWritten);
+                        // Only the place restored to: the saved copies may well be whole.
+                        if (said.Damaged.All(notWritten.ContainsKey)) notRestored = null;
+                    }
                 }
             }
             if (status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning)
@@ -1120,13 +1136,13 @@ public sealed partial class ResticEngine : IBackupEngine
                 var lacking = exact is not null && output.Length == exact.Count ? []
                     : (exact ?? (IEnumerable<string>)includes).Where(relative => relative.Length > 0 && !Staged(relative)).ToList();
                 notRestored = said.Damaged.Where(relative => partly || !Staged(relative)).Where(relative => exact?.Contains(relative) ?? chosen(relative))
-                    .Concat(lacking).Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToList();
+                    .Concat(lacking).Where(relative => !notWritten.ContainsKey(relative)).Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToList();
                 // Restic counts directories in its summary. The browser counts
                 // files, so a confirmed whole-tree success must compare the
                 // published leaves with the requested leaves, not directories.
                 if (exact is null && (total == 0 || status == RestoreTerminalStatus.Success || foldersOnly))
                     total = output.Length;
-                if (exact is null && partly) total = output.Length + notRestored.Count;
+                if (exact is null && partly) total = output.Length + notRestored.Count + notWritten.Count;
                 var plainFolders = new HashSet<string>(StringComparer.Ordinal);
                 var destinations = output.Select(path => SafeRestorePath(targetPath,
                     preserveStructure ? OutputRelative(path) : Path.GetFileName(path), plainFolders)).ToArray();
@@ -1184,7 +1200,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 }
                 ct.ThrowIfCancellationRequested();
                 if (partly && restored + skipped == 0) { status = RestoreTerminalStatus.Error; partly = false; }
-                if (partly) error = NotRestoredMessage(restored, notRestored);
+                if (partly) error = NotRestoredMessage(restored, notRestored.Concat(notWritten.Keys).ToList(), notWritten);
                 if (skipped > 0)
                 {
                     status = RestoreTerminalStatus.Warning;
@@ -1267,7 +1283,7 @@ public sealed partial class ResticEngine : IBackupEngine
             total == 0 ? 0 : (double)restored / total));
         return new RestoreOpResult(total, restored, Math.Max(totalBytes, restoredBytes), restoredBytes, status, error)
             { Diagnostics = status == RestoreTerminalStatus.Error ? captured[Math.Max(0, captured.Length - 16_000)..] : null,
-              NotRestored = notRestored, PutBack = putBack };
+              NotRestored = notRestored, NotWritten = notWritten, PutBack = putBack };
     }
 
     /// <summary>restic's restore of <paramref name="snapshot"/>
@@ -1384,12 +1400,17 @@ public sealed partial class ResticEngine : IBackupEngine
     /// <summary>What a restore's errors are about, taken line by line as restic
     /// writes them: the end of its output, which is all that is kept, may no
     /// longer name every file.</summary>
-    internal sealed class RestoreErrors
+    /// <param name="place">The temporary folder's name: an error that names it
+    /// is about writing there, not about the saved copy.</param>
+    internal sealed class RestoreErrors(string? place = null)
     {
         private readonly object _gate = new();
         /// <summary>Each item an error names; true while every one of its errors
         /// is about its dates or permissions, set once its contents are whole.</summary>
         private readonly Dictionary<string, bool> _items = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        /// <summary>Those that could not be written, and why.</summary>
+        private readonly Dictionary<string, string> _notWritten = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        private readonly HashSet<string> _unreadable = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         private int _named;
 
         internal void Accept(string line)
@@ -1409,6 +1430,10 @@ public sealed partial class ResticEngine : IBackupEngine
                 {
                     _named++;
                     _items[relative] = detail && _items.GetValueOrDefault(relative, true);
+                    if (detail) return;
+                    if (place is not null && message.Contains(place, StringComparison.Ordinal))
+                        _notWritten.TryAdd(relative, message.LastIndexOf(": ", StringComparison.Ordinal) is > 0 and var at ? message[(at + 2)..].Trim() : message);
+                    else _unreadable.Add(relative);
                 }
             }
             catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or ArgumentException or IOException) { }
@@ -1417,14 +1442,45 @@ public sealed partial class ResticEngine : IBackupEngine
         /// <summary>Whether every one of <paramref name="errors"/> errors named its item.</summary>
         internal bool AllNamed(int errors) { lock (_gate) return errors > 0 && _named == errors; }
         internal bool IsDamaged(string relative) { lock (_gate) return _items.TryGetValue(relative, out var detail) && !detail; }
+        internal void AddDamaged(IEnumerable<string> items) { lock (_gate) foreach (var item in items) _items[item] = false; }
+        /// <summary>Items that could not be written where they go, and why; not
+        /// one whose saved copy could not be read either.</summary>
+        internal IReadOnlyDictionary<string, string> NotWritten
+        {
+            get { lock (_gate) return _notWritten.Where(item => !_unreadable.Contains(item.Key)).ToDictionary(item => item.Key, item => item.Value, _notWritten.Comparer); }
+        }
         internal IReadOnlyList<string> Damaged { get { lock (_gate) return _items.Where(item => !item.Value).Select(item => item.Key).ToList(); } }
     }
 
-    internal static string NotRestoredMessage(int restored, IReadOnlyList<string> items)
+    /// <summary>Which of <paramref name="files"/> are other names (hard links)
+    /// of the files in <paramref name="incomplete"/>, all in the temporary folder:
+    /// a date given to the incomplete one is then theirs too. One that takes no
+    /// date rules out every file of its size.</summary>
+    internal static HashSet<string> SameFilesAs(IReadOnlyCollection<string> incomplete, IEnumerable<string> files)
+    {
+        var same = new HashSet<string>(StringComparer.Ordinal);
+        var plain = incomplete.Where(path => new FileInfo(path) is { Exists: true, LinkTarget: null }).ToList();
+        if (plain.Count == 0) return same;
+        var mark = new DateTime(1985, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(Random.Shared.Next(1, 100_000_000));
+        var sizes = new HashSet<long>();
+        foreach (var path in plain)
+            try { File.SetLastWriteTimeUtc(path, mark); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { sizes.Add(new FileInfo(path).Length); }
+        foreach (var path in files.Except(incomplete))
+            if (new FileInfo(path) is { LinkTarget: null } && (File.GetLastWriteTimeUtc(path) == mark || sizes.Count > 0 && sizes.Contains(new FileInfo(path).Length)))
+                same.Add(path);
+        return same;
+    }
+
+    /// <param name="notWritten">Those of <paramref name="items"/> that could not
+    /// be written there, and why.</param>
+    internal static string NotRestoredMessage(int restored, IReadOnlyList<string> items, IReadOnlyDictionary<string, string>? notWritten = null)
     {
         var names = string.Join(", ", items.Take(5).Select(item => item.Replace('/', Path.DirectorySeparatorChar)))
             + (items.Count > 5 ? $" and {items.Count - 5:N0} more" : "");
-        return $"Restored {restored:N0} {(restored == 1 ? "file" : "files")}. {items.Count:N0} could not be restored: {names}. Anything already there was left as it is.";
+        return $"Restored {restored:N0} {(restored == 1 ? "file" : "files")}. {items.Count:N0} could not be restored: {names}."
+            + (notWritten is { Count: > 0 } ? $" {(notWritten.Count == items.Count ? "Reason" : $"{notWritten.Count:N0} of them could not be written there")}: {notWritten.Values.First().TrimEnd('.')}." : "")
+            + " Anything already there was left as it is.";
     }
 
     internal static string FolderDetailsMessage(IReadOnlyList<string> folders)

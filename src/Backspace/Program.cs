@@ -540,7 +540,7 @@ internal static class Program
                 Console.WriteLine($"{b.Name}: {r.Status} - {r.Summary}");
                 // Why, when it isn't a plain success (found with U195).
                 foreach (var line in r.Errors.Concat(r.Warnings)) Console.WriteLine("  " + line);
-                if (r.Status == Models.BackupRunStatus.Failed) exit = 1;
+                exit = Math.Max(exit, Models.ServiceRunPhases.CommandLineCode(r));
             }
             catch (OperationCanceledException)
             {
@@ -601,7 +601,7 @@ internal static class Program
             };
             Console.WriteLine($"{backup.Name}: {record.Status} - {record.Summary}");
             foreach (var line in record.Errors.Concat(record.Warnings)) Console.WriteLine("  " + line);
-            return record.Status == Models.BackupRunStatus.Failed ? 1 : 0;
+            return Models.ServiceRunPhases.CommandLineCode(record);
         }
         catch (OperationCanceledException)
         {
@@ -681,7 +681,7 @@ internal static class Program
         Console.WriteLine($"  {bin} --add-destination <file.json>   Adds a folder, drive, network share or S3 destination;");
         Console.WriteLine("                             passwords come on standard input: {\"storagePassword\": \"...\"}.");
         Console.WriteLine($"  {bin} --add-backup <file.json>        Adds a backup and registers its schedule.");
-        Console.WriteLine("Exit codes: 0 done; 1 the run or restore failed; 2 wrong arguments or no such backup;");
+        Console.WriteLine("Exit codes: 0 done, with or without warnings; 1 the run or restore failed; 2 wrong arguments or no such backup;");
         Console.WriteLine("  3 settings unreadable or from another version; 4 saved passwords unavailable, or the");
         Console.WriteLine("  background service could not run it; 5 the JSON given was refused (nothing saved).");
         Console.WriteLine();

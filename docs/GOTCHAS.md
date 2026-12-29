@@ -538,6 +538,16 @@ or with an error that names no item, nothing is published. The errors are
 collected as they arrive (`RestoreErrors`): the kept end of the output may no
 longer hold them all.
 
+restic's counts say nothing about an error: a file it could not write (disk
+full, held by another program) is in `files_restored` and `bytes_restored`,
+and stays in the staging folder incomplete. No file an error names is ever
+published, whatever the counts (U463: an incomplete file replaced a good
+original). An error whose text names the staging folder is about writing
+there (`RestoreOpResult.NotWritten`), not about the saved copy: no older
+revision is tried in its stead. On macOS and Linux restic's second pass makes
+the other names of a file (hard links) from the first one, without an error
+when that one is incomplete: they are left out too (`SameFilesAs`).
+
 Every restore runs one owned bundled restic process (U175):
 `restore <id>:/<source>`, the selection in
 an include file with each opening bracket escaped, none for the whole source,

@@ -165,6 +165,10 @@ internal static class MaintenanceRecords
             plan.LastCompleteSnapshotId = snapshotId;
         }, ct);
 
+    /// <summary>For tests: as if no backup had read every file yet.</summary>
+    internal static void CompleteForgotten(string planId, CancellationToken ct = default)
+        => Update(file => { var plan = Plan(file, planId); (plan.LastCompleteUtc, plan.LastCompleteSnapshotId) = (null, null); }, ct);
+
     /// <summary>The snapshot of this plan's latest backup that read every
     /// file, as remembered, or null.</summary>
     internal static string? LastCompleteSnapshot(string planId, CancellationToken ct = default)

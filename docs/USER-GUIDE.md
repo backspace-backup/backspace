@@ -341,13 +341,17 @@ A policy the editor refuses (two rules with the same age, a `0:m` rule that
 is not the oldest, `0:0`) deletes nothing: the cleanup keeps every backup and
 says why in the log.
 
-Two more rules apply to every policy:
+Three more rules apply to every policy:
 
 - **A backup that could not read every file never replaces a complete one.**
   While the latest backups ended with warnings (a file in use, a shadow copy
   Windows deleted), the cleanup also keeps the latest backup that read every
   file, whatever the policy says: one extra backup at most. Once a backup
   reads every file again, the policy applies as usual.
+- **Neither does one of a folder that has become empty.** When a source is
+  there but holds no file, and its backup before had some (its disk isn't
+  connected, or the files were moved), the backup ends with a warning and
+  the cleanup keeps the last backup that has the files.
 - **A folder removed from a backup loses its backups at the next run.** Its
   backups at each destination are removed by the next backup there (the
   storage is freed by the next cleanup). A folder re-added with another
@@ -1995,7 +1999,9 @@ Backspace --add-backup <file.json>      # a backup, and what runs it on schedule
   the same path in full, such as `C:\Users\me\letters\to-the-bank.txt`) and
   can be repeated. The target must be outside the backup's sources and empty,
   unless you add `--overwrite`. On Windows, restored files take the permissions of the
-  folder they go to, not the ones saved with them.
+  folder they go to, not the ones saved with them. The answer names the
+  destination and the snapshot used, and `unreadDestinations` lists those that
+  couldn't be read: a newer snapshot may be there.
 - **Running** a backup or a check uses `--run` and `--check` above. They
   return once it has ended.
 - **Waiting for the answer.** Every command returns once its work has ended.
@@ -2007,8 +2013,9 @@ Backspace --add-backup <file.json>      # a backup, and what runs it on schedule
   `Backspace --status > status.json`. Assigning it directly
   (`$status = Backspace --status`) does not wait.
 
-Exit codes, for these and the commands above: **0** done; **1** the backup,
-check or restore ran and failed; **2** wrong arguments, or no backup of that
+Exit codes, for these and the commands above: **0** done (a backup or check
+with warnings too, or one with nothing to do); **1** the backup, check, cleanup
+or restore ran and failed, or was stopped; **2** wrong arguments, or no backup of that
 name; **3** the settings can't be read or come from another version; **4** the
 saved passwords are unavailable, or the background service couldn't run it;
 **5** the JSON given was refused, and nothing was saved.

@@ -316,6 +316,9 @@ public sealed record RestoreOpResult(
     /// files of a folder asked for. Null when the restore failed for another
     /// reason, such as the place restored to.</summary>
     public IReadOnlyList<string>? NotRestored { get; init; }
+    /// <summary>What could not be written where it goes (disk full, a file held
+    /// by another program), and why (U463): the saved copies may be whole.</summary>
+    public IReadOnlyDictionary<string, string> NotWritten { get; init; } = new Dictionary<string, string>();
     /// <summary>The items asked for that something was put in place for, when
     /// what was already there stays; the others were there already.</summary>
     public IReadOnlySet<string>? PutBack { get; init; }

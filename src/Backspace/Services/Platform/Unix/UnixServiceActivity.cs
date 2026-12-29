@@ -139,7 +139,7 @@ internal static class UnixServiceActivity
                     {
                         var result = mine?.Progress?.Result;
                         await output.WriteLineAsync(result?.Summary ?? "The run ended; see Activity & logs for its outcome.").ConfigureAwait(false);
-                        if (result is null || !(result.Status == BackupRunStatus.Success || result.NotRecorded)) code = 4;
+                        code = Math.Max(code, result is null ? 4 : ServiceRunPhases.CommandLineCode(result));
                         break;
                     }
                     try { activity = await WaitAsync(activity.Sequence, stateOnly: false, stop.Token).ConfigureAwait(false); }

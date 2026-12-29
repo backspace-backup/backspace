@@ -273,6 +273,46 @@ public sealed class CodeAuditTests
         finally { Environment.SetEnvironmentVariable(ComputerClaim.TestVariable, before); }
     }
 
+    /// <summary>Just written, and held by Dropbox at once: known without
+    /// reading it back. Not known yet: the window goes on, and is told.</summary>
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task The_window_never_waits_for_the_computer_file()
+    {
+        using var workspace = new TempWorkspace("audit-claim-window");
+        var root = Environment.GetEnvironmentVariable("BACKSPACE_CONFIG_ROOT");
+        var before = Environment.GetEnvironmentVariable(ComputerClaim.TestVariable);
+        Environment.SetEnvironmentVariable("BACKSPACE_CONFIG_ROOT", workspace.Sub("one"));
+        Environment.SetEnvironmentVariable(ComputerClaim.TestVariable, "one|First");
+        var told = 0;
+        void Told() => Interlocked.Increment(ref told);
+        ComputerClaim.Changed += Told;
+        try
+        {
+            ComputerClaim.ClaimHere();
+            FileStream Hold() => new(ComputerClaim.PathOf(), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            using (Hold())
+            {
+                Environment.SetEnvironmentVariable(ComputerClaim.TestVariable, "two|Second");
+                Assert.Equal("First", await Task.Run(() => ComputerClaim.OtherComputer()).WaitAsync(TimeSpan.FromSeconds(5)));
+            }
+            // Another folder, never read here.
+            var saved = File.ReadAllText(ComputerClaim.PathOf());
+            Environment.SetEnvironmentVariable("BACKSPACE_CONFIG_ROOT", workspace.Sub("two"));
+            File.WriteAllText(ComputerClaim.PathOf(), saved);
+            told = 0;
+            using (Hold()) { Assert.Null(ComputerClaim.OtherComputer()); Assert.Equal(0, told); }
+            for (var i = 0; i < 100 && Volatile.Read(ref told) == 0; i++) await Task.Delay(100);
+            Assert.True(told > 0);
+            Assert.Equal("First", ComputerClaim.OtherComputer());
+        }
+        finally
+        {
+            ComputerClaim.Changed -= Told;
+            Environment.SetEnvironmentVariable("BACKSPACE_CONFIG_ROOT", root);
+            Environment.SetEnvironmentVariable(ComputerClaim.TestVariable, before);
+        }
+    }
+
     /// <summary>After a long time without a backup the cleanup waits three
     /// days, for a clock that was wrong; with a drive connected every five
     /// weeks it waited every time, and never ran.</summary>

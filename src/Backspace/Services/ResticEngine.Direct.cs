@@ -144,6 +144,16 @@ public sealed partial class ResticEngine
             shadowCopyTries++;
         }
         if (summary is not null) Announce(BackupLiveProgress.RecapOf(summary), lineSink);
+        // The folder is there and empty, where the backup before had files: a
+        // disk not connected under it, a folder moved away. As a success it was
+        // the latest complete backup, and the cleanup removed the real ones one
+        // after another (review, 28 December 2026, U463).
+        if (terminalStatus == TerminalStatus.Success && summary is { TotalFilesProcessed: 0 }
+            && await FilesBeforeAsync(restic, repoId, repository, planId, previous?.Id, ct, lineSink).ConfigureAwait(false) is > 0 and var before)
+        {
+            (terminalStatus, details) = (TerminalStatus.Warning, EmptySourceText(sourcePath, before));
+            Announce("[backspace] " + details, lineSink);
+        }
         var snapshotId = summary?.SnapshotId;
         var status = StatusFromTerminal(terminalStatus);
         var saved = status is BackupRunStatus.Success or BackupRunStatus.Warning && IsValidSnapshotId(snapshotId);
@@ -301,7 +311,7 @@ public sealed partial class ResticEngine
         return new RunRecord
         {
             Warnings = status == BackupRunStatus.Failed ? new()
-                : new[] { snapshotWarning, details.StartsWith(UnsavedDevicesStart, StringComparison.Ordinal) ? details : null }.OfType<string>().ToList(),
+                : new[] { snapshotWarning, details.StartsWith(UnsavedDevicesStart, StringComparison.Ordinal) || details.Contains(EmptySourceEnd, StringComparison.Ordinal) ? details : null }.OfType<string>().ToList(),
             BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup,
             StartedUtc = started, EndedUtc = DateTime.UtcNow, Status = status,
             FilesNew = stats?.New ?? 0, FilesModified = stats?.Changed ?? 0, BytesUploaded = stats?.Added ?? 0,
@@ -958,6 +968,33 @@ public sealed partial class ResticEngine
         if (!answered) return (null, "could not be read");
         return (found, problem);
     }
+
+    /// <summary>How many files the latest complete backup of this plan holds;
+    /// with none on record, the previous backup, which is kept from then on as
+    /// a complete one is. Null when that can't be told.</summary>
+    private async Task<long?> FilesBeforeAsync(string restic, string repoId, ResticRepository repository, string planId, string? previousId,
+        CancellationToken ct, Action<string>? lineSink)
+    {
+        var complete = MaintenanceRecords.LastCompleteSnapshot(planId, ct);
+        if ((complete ?? previousId) is not { } id) return null;
+        long? files = null;
+        await RunResticAsync(repoId, new ResticCommand(restic, repository, ["snapshots", "--json", "--no-lock"], [id]) { MaximumLine = 64 << 20 }, lineSink, ct, onLine: line =>
+        {
+            if (line.StandardError || line.Json.ValueKind != JsonValueKind.Array) return;
+            foreach (var snapshot in line.Json.EnumerateArray())
+                if (snapshot.ValueKind == JsonValueKind.Object && Text(snapshot, "id") == id && snapshot.TryGetProperty("summary", out var made)
+                    && made.ValueKind == JsonValueKind.Object && made.TryGetProperty("total_files_processed", out var count) && count.TryGetInt64(out var n))
+                    files = n;
+        }, gated: false, lockRecovery: false).ConfigureAwait(false);
+        if (complete is null && files > 0) MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, id, CancellationToken.None);
+        return files;
+    }
+
+    private const string EmptySourceEnd = "Cleanup keeps the last backup that has them.";
+
+    internal static string EmptySourceText(string sourcePath, long before)
+        => $"{sourcePath} holds no file to back up, and the backup before had {before:N0} {(before == 1 ? "file" : "files")}. If it is on another disk, or its files were moved, "
+            + "check that they are back. " + EmptySourceEnd;
 
     /// <summary>The host name restic writes into a snapshot.</summary>
     internal static string ThisHost()

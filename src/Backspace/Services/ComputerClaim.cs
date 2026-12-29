@@ -85,7 +85,16 @@ internal static class ComputerClaim
             // before it was ever read here: waited for, as the settings are
             // (U135). Read as "no computer named yet", a second computer took
             // the backups over without asking (U463).
-            var text = configRoot is null && cache.Path == path ? File.ReadAllText(path) : FileAccessRetry.Get(() => File.ReadAllText(path), path);
+            // The window never waits: it shows no computer named, reads again
+            // away from its thread, and is told. Nothing runs meanwhile that the
+            // check before each run (away from the window) would refuse.
+            string text;
+            try { text = File.ReadAllText(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !(configRoot is null && cache.Path == path))
+            {
+                if (OnWindowThread) { ReadLater(); return null; }
+                text = FileAccessRetry.Get(() => File.ReadAllText(path), path);
+            }
             var claim = JsonSerializer.Deserialize<Claim>(text);
             claim = claim is { Id.Length: > 0 } ? claim : null;
             if (configRoot is null) s_cache = (path, info.LastWriteTimeUtc, info.Length, claim);
@@ -98,6 +107,32 @@ internal static class ComputerClaim
             // one names none.
             return configRoot is null && s_cache.Path == path ? s_cache.Claim : ex is JsonException ? null : Unknown;
         }
+    }
+
+    private static bool OnWindowThread => Avalonia.Application.Current is not null && Avalonia.Threading.Dispatcher.UIThread.CheckAccess();
+    private static int s_readingLater;
+
+    private static void ReadLater()
+    {
+        if (System.Threading.Interlocked.Exchange(ref s_readingLater, 1) == 1) return;
+        _ = System.Threading.Tasks.Task.Run(() =>
+        {
+            try { Read(); }
+            finally { System.Threading.Volatile.Write(ref s_readingLater, 0); }
+            Changed?.Invoke();
+        });
+    }
+
+    /// <summary>What was just written is the answer, without reading it back:
+    /// Dropbox opens a file as soon as it changes.</summary>
+    private static void Written(string path, Claim claim, string? configRoot)
+    {
+        if (configRoot is null)
+        {
+            var info = new FileInfo(path);
+            s_cache = info.Exists ? (path, info.LastWriteTimeUtc, info.Length, claim) : default;
+        }
+        Changed?.Invoke();
     }
 
     /// <summary>The other computer's name while another computer backs up
@@ -120,11 +155,11 @@ internal static class ComputerClaim
         if (ThisId() is not { } me) return false;
         var path = PathOf(configRoot);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var json = JsonSerializer.Serialize(new Claim(me, ThisName(), DateTime.UtcNow), new JsonSerializerOptions { WriteIndented = true });
+        var claim = new Claim(me, ThisName(), DateTime.UtcNow);
+        var json = JsonSerializer.Serialize(claim, new JsonSerializerOptions { WriteIndented = true });
         var temp = path + ".tmp";
         FileAccessRetry.Run(() => { WriteFlushed(temp, json); File.Move(temp, path, overwrite: true); }, path);
-        s_cache = default;
-        Changed?.Invoke();
+        Written(path, claim, configRoot);
         return true;
     }
 
@@ -138,8 +173,7 @@ internal static class ComputerClaim
         var json = JsonSerializer.Serialize(claim, new JsonSerializerOptions { WriteIndented = true });
         var temp = path + ".tmp";
         FileAccessRetry.Run(() => { WriteFlushed(temp, json); File.Move(temp, path, overwrite: true); }, path);
-        s_cache = default;
-        Changed?.Invoke();
+        Written(path, claim, configRoot);
     }
 
     /// <summary>Claims a folder no computer was named for yet. Returns the
