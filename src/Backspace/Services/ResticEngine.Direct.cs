@@ -95,6 +95,14 @@ public sealed partial class ResticEngine
             previous?.Id, liveProgress, pid => Volatile.Write(ref resticProcess, pid), ct, lineSink, sharedCopy?.Flags ?? unixSnapshot?.Flags,
             readsLive: ReadsLive(backup, sourcePath, unixSnapshot?.Snapshotted == true)).ConfigureAwait(false);
         snapshotTurn?.Dispose();
+        // A snapshot out of room answers "input/output error" for every file
+        // from then on, as a failing disk does: said for what it is (U463).
+        if (unixSnapshot is { Snapshotted: true } && terminalStatus != TerminalStatus.Success && !ct.IsCancellationRequested
+            && await unixSnapshot.FailureAsync().ConfigureAwait(false) is { } broken)
+        {
+            Announce("[backspace] " + broken, lineSink);
+            snapshotWarning = snapshotWarning is null ? broken : snapshotWarning + " " + broken;
+        }
         unixSnapshot?.Dispose();
         // Let go now: a backup starting later never gets one Windows deleted.
         sharedCopy?.Dispose();
@@ -335,7 +343,7 @@ public sealed partial class ResticEngine
             FilesNew = stats?.New ?? 0, FilesModified = stats?.Changed ?? 0, BytesUploaded = stats?.Added ?? 0,
             SnapshotsRemoved = cleanup.SnapshotsRemoved, BytesFreed = cleanup.BytesFreed,
             CleanupWaitingSinceUtc = cleanupWaitingSince, CleanupRan = cleanupRan,
-            CloudOnlySkipped = cloudOnlySkipped,
+            CloudOnlySkipped = cloudOnlySkipped, SourceAway = sourceProblem is not null,
             Problems = liveProgress.Problems.ToGroups(),
             Summary = $"Backup result: {terminalStatus}. {details}".Trim(),
             Errors = status == BackupRunStatus.Failed

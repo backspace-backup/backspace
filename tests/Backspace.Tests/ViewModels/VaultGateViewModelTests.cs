@@ -88,6 +88,63 @@ public sealed class VaultGateViewModelTests
         ServiceLocator.Config.Update(c => c.Notifications.OnSuccess.Toast = before);
     }
 
+    /// <summary>Answers after something else happened while it was open.</summary>
+    private sealed class SlowPrompt(string answer, Func<Task> meanwhile) : IVaultPrompt
+    {
+        public async Task<bool> AskAsync(VaultPromptRequest request)
+        {
+            await meanwhile();
+            return await request.Submit(answer) is null;
+        }
+    }
+
+    /// <summary>U463: a key typed in Settings was replaced by the saved one, or
+    /// emptied, when the settings were filled in again while the password
+    /// window was open: unlocking does that, and so does a backup starting.</summary>
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_typed_key_survives_the_password_window(bool locked)
+    {
+        var elsewhere = Directory.CreateTempSubdirectory("vault-other-").FullName;
+        var asked = 0;
+        using (new WithoutVault(new SlowPrompt("the password", async () =>
+        {
+            asked++;
+            ServiceLocator.Config.Update(c => c.Logging.RetentionDays = c.Logging.RetentionDays);
+            await Task.Delay(200); // The window takes the change in; the test runs its thread.
+        })))
+        try
+        {
+            if (locked)
+            {
+                // The folder comes from another computer: no key for it here.
+                var other = new SecretsStore(AppPaths.VaultFile, new VaultKeyCache(Path.Combine(elsewhere, "keys"), "user", new Services.ForgottenSavedPasswordTests.PlainEncryption()));
+                other.Create("the password");
+                other.Set("mail:resendApiKey", "re_OLD");
+                other.Set("mail:mailgunApiKey", "mg_OLD");
+                ServiceLocator.Config.Update(c => (c.Mail.ResendApiKeyRef, c.Mail.MailgunApiKeyRef) = ("mail:resendApiKey", "mail:mailgunApiKey"));
+                Assert.Equal(VaultState.Locked, ServiceLocator.Secrets.Refresh());
+            }
+            using var vm = new SettingsViewModel();
+            Assert.Equal("", vm.MailgunApiKey);
+            vm.ResendApiKey = "re_NEW";
+            bool Saved() => ServiceLocator.Secrets.Refresh() == VaultState.Unlocked && ServiceLocator.Secrets.TryGet("mail:resendApiKey", out var key) && key == "re_NEW";
+            for (var i = 0; i < 300 && !(Saved() && (!locked || vm.MailgunApiKey == "mg_OLD")); i++) { await Task.Delay(10); await TestHelpers.SettingsSaves.DoneAsync(); }
+            Assert.Equal(1, asked);
+            Assert.True(Saved());
+            Assert.Equal("re_NEW", vm.ResendApiKey);
+            // The other key, hidden until the password was given, shows and stays.
+            Assert.Equal(locked ? "mg_OLD" : "", vm.MailgunApiKey);
+            Assert.Equal(locked ? "mail:mailgunApiKey" : null, ServiceLocator.Config.Current.Mail.MailgunApiKeyRef);
+        }
+        finally
+        {
+            ServiceLocator.Config.Update(c => (c.Mail.ResendApiKeyRef, c.Mail.MailgunApiKeyRef) = (null, null));
+            Directory.Delete(elsewhere, recursive: true);
+        }
+    }
+
     [AvaloniaFact]
     public async Task Cancelling_the_first_password_saves_no_destination_and_no_vault()
     {

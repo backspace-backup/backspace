@@ -621,7 +621,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         foreach (var folder in new[] { "Back [ups] $xy", "Elsewhere" })
             File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(rig.Source, folder)).FullName, "kept.txt"), folder);
         // The person's own files beside it, and in folders named as restic's (U463).
-        var mine = new[] { "photo.jpg", "config.txt", "data/notes/list.txt", "data/abc/x.txt", "keys/house.txt", "index/a.txt", "Holidays/1.jpg" };
+        var mine = new[] { "photo.jpg", "config.txt", "data/notes/list.txt", "data/01/january.jpg", "keys/house.txt", "index/a.txt", "Holidays/1.jpg" };
         foreach (var own in mine)
         {
             var at = Path.Combine(rig.Destination.PathOrSubpath, own);
@@ -661,9 +661,33 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         // A drive as a whole, and a share.
         string[] Rules(string source, string storage) => OwnStorage.With("", [source], [new BackupTarget { DestinationId = "d" }],
             new Destination { Id = "d", Kind = DestinationKind.LocalFolder, PathOrSubpath = storage }).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Contains(OperatingSystem.IsWindows() ? "Z:/data/[0-9a-f][0-9a-f]/" : "/data/[0-9a-f][0-9a-f]/", OperatingSystem.IsWindows() ? Rules("Z:\\", "z:\\") : Rules("/", "/"));
+        Assert.Contains(OperatingSystem.IsWindows() ? "Z:/config" : "/config", OperatingSystem.IsWindows() ? Rules("Z:\\", "z:\\") : Rules("/", "/"));
         if (OperatingSystem.IsWindows()) Assert.Contains("nas/share/Back/config", Rules(@"\\nas\share", @"\\nas\share\Back"));
         Assert.Empty(Rules(Path.Combine(rig.Source, "photos"), rig.Source));
+    }
+
+    /// <summary>D:\Data backed up to D:\ itself: restic stores in D:\data, and
+    /// every backup stored the ones before again (U463).</summary>
+    [Fact]
+    public async Task A_source_that_is_restics_own_folder_in_the_destination_does_not_grow_the_storage()
+    {
+        await using var rig = new Rig("own-data", inline: true);
+        rig.Destination.PathOrSubpath = rig.Workspace.Sub("wholedrive");
+        var source = Path.Combine(rig.Destination.PathOrSubpath, "data");
+        Directory.CreateDirectory(Path.Combine(source, "01"));
+        File.WriteAllBytes(Path.Combine(source, "01", "january.jpg"), RandomNumberGenerator.GetBytes(300_000));
+        rig.Backup.SourcePaths = [source];
+        long Size() => new DirectoryInfo(source).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+        var sizes = new List<long>();
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(BackupRunStatus.Success, (await rig.Engine.BackupPruneCheckAsync(rig.Backup, source, rig.Destination, "default", CancellationToken.None, rig.Log.Enqueue)).Status);
+            sizes.Add(Size());
+        }
+        Assert.InRange(sizes[2] - sizes[0], 0, 100_000);
+        var listed = await rig.Engine.ListSnapshotFilesAsync(rig.Backup, source, rig.Destination, "default", 2, CancellationToken.None);
+        Assert.Equal("01/january.jpg", Assert.Single(listed).Path);
+        Assert.Contains(rig.Log, l => l.EndsWith("what it stores there is left out.", StringComparison.Ordinal));
     }
 
     /// <summary>A drive unplugged while it is read (U463): restic passes over

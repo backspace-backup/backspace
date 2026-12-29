@@ -118,6 +118,12 @@ public sealed class RunRecord
     [System.Text.Json.Serialization.JsonIgnore]
     public bool NotRecorded { get; set; }
 
+    /// <summary>The source was gone or empty when it should hold files (U463):
+    /// this part is not done, and a run cut short later reads it again. Only
+    /// from the engine to the run. Not kept in any file.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SourceAway { get; set; }
+
     /// <summary>The worker stopped before it could report (recovered by the
     /// service, U282), or the run was cut short to be resumed by itself:
     /// Backspace stopping for an update, the background service stopping
@@ -271,6 +277,9 @@ public sealed class CellOutcome
     }
 
     public List<BackupCheckResult> Checks { get; set; } = new();
+    /// <inheritdoc cref="RunRecord.SourceAway"/>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SourceAway { get; set; }
     /// <summary>Absolute source path this cell covered.</summary>
     public string SourcePath { get; set; } = "";
 

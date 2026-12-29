@@ -370,6 +370,48 @@ public sealed class UnixFileSnapshotsTests
         }
     }
 
+    /// <summary>U463: more changes than an LVM snapshot has room for: every
+    /// file then answers "input/output error". The helper says why.</summary>
+    [Fact]
+    public async Task Linux_an_lvm_snapshot_that_runs_out_of_room_says_so_and_goes()
+    {
+        if (!OperatingSystem.IsLinux() || !CanSudo) Assert.Skip("Linux runners with passwordless sudo only.");
+        using var ws = new TempWorkspace("u463-lvm");
+        var source = Path.Combine(ws.Root, "data");
+        Directory.CreateDirectory(source);
+        var image = Path.Combine(ws.Root, "pv.img");
+        var vg = "bsfull" + Guid.NewGuid().ToString("N")[..6];
+        var made = Sudo($"set -e; truncate -s 400M {Q(image)}; loop=$(losetup -f --show {Q(image)}); echo $loop > {Q(image + ".loop")}; " +
+                        $"pvcreate -q $loop; vgcreate -q {vg} $loop; lvcreate -q -L 330M -n data {vg}; mkfs.ext4 -q /dev/{vg}/data; " +
+                        $"mount /dev/{vg}/data {Q(source)}; chown {Environment.UserName} {Q(source)}");
+        try
+        {
+            Assert.True(made.Code == 0, "LVM image: " + made.Output);
+            using var helper = new RootHelper(Path.Combine(ws.Root, "app"));
+            using (var session = await UnixFileSnapshots.OpenAsync(helper.Program, source, TestContext.Current.CancellationToken))
+            {
+                Assert.Empty(session.Errors);
+                Assert.True(session.Snapshotted, string.Join(" | ", session.Notes));
+                Assert.Null(await session.FailureAsync());
+                var data = new byte[1 << 20];
+                await using (var big = File.Create(Path.Combine(source, "big.bin")))
+                    for (var i = 0; i < 120; i++) { Random.Shared.NextBytes(data); big.Write(data); }
+                Sudo("sync");
+                var why = await session.FailureAsync();
+                Assert.Contains("ran out of room", why);
+                Assert.Contains(source, why);
+            }
+            var until = DateTime.UtcNow.AddSeconds(30);
+            string Left() => UnixBackgroundService.Run("sudo", "-n", "lvs", "--noheadings", "-o", "lv_name", vg).Output;
+            while (Left().Split('\n').Any(l => l.Trim().StartsWith("bs", StringComparison.Ordinal)) && DateTime.UtcNow < until) await Task.Delay(200, TestContext.Current.CancellationToken);
+            Assert.DoesNotContain(Left().Split('\n'), l => l.Trim().StartsWith("bs", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Sudo($"umount {Q(source)}; vgremove -q -f {vg}; loop=$(cat {Q(image + ".loop")}); pvremove -q $loop; losetup -d $loop; rm -f {Q(image)} {Q(image + ".loop")}");
+        }
+    }
+
     /// <summary>U338 (owner, 9 December 2026: "OK build this"): ext4 on a plain
     /// partition, Ubuntu's default, through blksnap, installed by Backspace's
     /// own installer on GitHub's Ubuntu. A file changed after the snapshot is

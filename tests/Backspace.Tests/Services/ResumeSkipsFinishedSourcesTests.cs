@@ -61,6 +61,18 @@ public sealed class ResumeSkipsFinishedSourcesTests
         sources.Called.Clear();
         await orchestrator.RunBackupAsync(config.Current.Backups.Single(), CancellationToken.None);
         Assert.Equal(new[] { c, d }, sources.Called);
+
+        // 4. A drive unplugged while it was read, then a run cut short: plugged
+        // in again, it is read, not "already backed up" (U463).
+        using (var cut = new CancellationTokenSource())
+        {
+            sources.Called.Clear();
+            (sources.Away, sources.After) = (c, s => { if (s == d) cut.Cancel(); });
+            await orchestrator.RunBackupAsync(config.Current.Backups.Single(), cut.Token);
+        }
+        sources.Called.Clear(); (sources.Away, sources.After) = (null, null);
+        await orchestrator.RunBackupAsync(config.Current.Backups.Single(), CancellationToken.None);
+        Assert.Equal(c, sources.Called[0]);
     }
 
     [Fact]
@@ -124,12 +136,14 @@ public sealed class ResumeSkipsFinishedSourcesTests
         private readonly InMemoryBackupEngine _other = new();
         public List<string> Called { get; } = new();
         public Action<string>? After { get; set; }
+        public string? Away { get; set; }
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             if (method!.Name != nameof(IBackupEngine.BackupPruneCheckAsync)) return method.Invoke(_other, args);
             var source = (string)args![1]!;
             Called.Add(source);
             After?.Invoke(source);
+            if (Away == source) return Task.FromResult(new RunRecord { Status = BackupRunStatus.Warning, Summary = "It was away", SourceAway = true });
             return Task.FromResult(new RunRecord { Status = BackupRunStatus.Success, Summary = "Backed up " + source });
         }
     }

@@ -788,7 +788,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         {
             RefreshVaultStatus();
             // Keys hidden while locked appear once the vault opens.
-            if (_keysUnknown && !_saving && !_autoSaveDebouncer.HasPendingFlush) Load();
+            if (_keysUnknown && !Unsaved) Load();
         });
     }
 
@@ -840,9 +840,15 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         // pre-save config snapshot, wiping whatever the user just
         // typed. The outstanding save will run shortly and produce a
         // fresh Changed event the user's input has already informed.
-        if (_saving || _autoSaveDebouncer.HasPendingFlush) return;
-        OnUiThread(Load);
+        if (Unsaved) return;
+        OnUiThread(() => { if (!Unsaved) Load(); });
     }
+
+    /// <summary>Something on the page is not saved yet: being typed, being
+    /// saved, or a key waiting for the password window. Filling the page in
+    /// from the settings then put the old key back, or none, without a word
+    /// (U463).</summary>
+    private bool Unsaved => _saving || _gatingKeys || _autoSaveDebouncer.HasPendingFlush;
 
     /// <summary>Saves a setting that applies at once, and says so like the
     /// others (U206).</summary>
@@ -861,7 +867,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         finally { _saves--; }
         // The last save shows the settings as they are now, unless more is
         // being changed.
-        if (_saves == 0 && !_disposed && !_autoSaveDebouncer.HasPendingFlush) OnUiThread(Load);
+        if (!_disposed && !Unsaved) OnUiThread(() => { if (!Unsaved) Load(); });
     }
 
     /// <summary>"Saved", shown for a moment after each change is saved (U206).</summary>
@@ -987,7 +993,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     /// <summary>The vault was locked when the keys were loaded: an empty field
     /// means "not shown", never "remove it".</summary>
     private bool _keysUnknown;
-    private bool _gatingKeys;
+    private bool _gatingKeys, _keysSaved;
     /// <summary>Said once the rest of the page is saved, whichever save that is.</summary>
     private string _keyNotSaved = "";
 
@@ -1019,19 +1025,20 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     {
         if (_gatingKeys) return;
         _gatingKeys = true;
-        try
+        var kept = false;
+        try { kept = await VaultGate.EnsureWritableAsync(Tr.Get("Code_SettingsViewModel_BackspaceSavesThisKeyWith")); }
+        catch (Exception ex) { _log.Error(ex, "Asking for the password of the saved passwords failed"); }
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (await VaultGate.EnsureWritableAsync(Tr.Get("Code_SettingsViewModel_BackspaceSavesThisKeyWith")))
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = SaveCoreAsync(silent));
-            else
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                {
-                    RestoreSavedKeys();
-                    _keyNotSaved = Tr.Get("Code_SettingsViewModel_TheKeyWasntSavedYour");
-                    _ = SaveCoreAsync(silent);
-                });
-        }
-        finally { _gatingKeys = false; }
+            if (!kept)
+            {
+                RestoreSavedKeys();
+                _keyNotSaved = Tr.Get("Code_SettingsViewModel_TheKeyWasntSavedYour");
+            }
+            // The save has begun once this returns: nothing fills the page in between.
+            _ = SaveCoreAsync(silent);
+            _gatingKeys = false;
+        });
     }
 
     private void HydrateOAuthApp(
@@ -1103,6 +1110,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         _savingPage = true;
         try { do { _savePageAgain = false; await SavePageAsync(silent); } while (_savePageAgain); }
         finally { _savingPage = false; }
+        // Keys hidden while the saved passwords were locked, opened for this save.
+        if (_keysUnknown && _keysSaved) OnUiThread(() => { if (!Unsaved) Load(); });
     }
 
     private async Task SavePageAsync(bool silent)
@@ -1218,6 +1227,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 !string.IsNullOrWhiteSpace(ResendApiKey), !string.IsNullOrWhiteSpace(MailgunApiKey),
                 MailgunDomain, MailgunRegion);
             _savedKeys = keys;
+            _keysSaved = changed.Contains(true);
             // Healthchecks on with a key: each backup gets its check (U187).
             if (HealthchecksEnabled) _ = EnsureHealthchecksAsync();
             // A small "Saved" for a moment, wherever the page is scrolled,

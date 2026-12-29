@@ -218,6 +218,7 @@ internal static class Blksnap
         internal string Image { get; private set; } = "";
         /// <summary>Set when blksnap reported the snapshot broken (overflow, I/O error).</summary>
         internal string? Failure { get; private set; }
+        internal bool RanOut { get; private set; }
 
         /// <summary>Takes the snapshot of <paramref name="device"/>, with its
         /// difference storage in <paramref name="storagePath"/> on the same filesystem.</summary>
@@ -365,6 +366,7 @@ internal static class Blksnap
                     catch (IOException ex) { _log("blksnap: adding storage failed: " + ex.Message); }
                     break;
                 case EventNoSpace:
+                    RanOut = true;
                     Failure = "the snapshot ran out of space: more changed on the disk during the backup than half its free space";
                     _log("blksnap: " + Failure);
                     break;

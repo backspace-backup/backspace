@@ -301,11 +301,18 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
                 await Task.Delay(1500, ct);
                 Assert.True(registry.HasMounts);
                 registry.Changed += said.Enqueue;
-                UnixSnapshotMountRegistry.Unmount(mounted.DriveLetter!);
+                // The server killed instead of the folder ejected: Linux keeps
+                // a dead folder mounted, which has to go too.
+                if (round == 1 && OperatingSystem.IsLinux() && registry.ThroughFuse(backup.Id) != true)
+                    foreach (var rclone in System.Diagnostics.Process.GetProcessesByName("rclone"))
+                        if (File.ReadAllText($"/proc/{rclone.Id}/cmdline").Split('\0').Contains(mounted.DriveLetter)) rclone.Kill();
+                        else rclone.Dispose();
+                else UnixSnapshotMountRegistry.Unmount(mounted.DriveLetter!);
                 for (var i = 0; i < 300 && (registry.HasMounts || said.IsEmpty); i++) await Task.Delay(100, ct);
                 registry.Changed -= said.Enqueue;
                 Assert.False(registry.HasMounts);
                 Assert.Contains(backup.Id, said);
+                Assert.False(UnixSnapshotMountRegistry.IsMountPoint(mounted.DriveLetter!));
                 using var change = SnapshotReaders.TryBeginChange(destination, "default", out var inUse);
                 Assert.True(change is not null, "still in use: " + inUse);
                 said.Clear();

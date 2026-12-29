@@ -553,7 +553,9 @@ public sealed partial class BackupOrchestrator
                     }
                     final.Cells.Add(cellOutcome);
                     MergeCellInto(final, cellOutcome);
-                    if (cellOutcome.Status is BackupRunStatus.Success or BackupRunStatus.Warning)
+                    // Not a source that was away: plugged in again as the warning
+                    // asks, it was "already backed up" (U463).
+                    if (cellOutcome.Status is BackupRunStatus.Success or BackupRunStatus.Warning && !cellOutcome.SourceAway)
                         MaintenanceRecords.PassCellDone(backup.Id, passCell, DateTime.UtcNow, CancellationToken.None);
                     if (cellOutcome.Status == BackupRunStatus.Failed && HealthcheckAddress(backup) is { } ping
                         && _healthcheckFailedRuns.TryAdd(final.Id, 0))
@@ -923,6 +925,7 @@ public sealed partial class BackupOrchestrator
                 (cell.FilesNew, cell.FilesModified, cell.BytesAdded) = (lastRun.FilesNew, lastRun.FilesModified, lastRun.BytesUploaded);
                 (cell.SnapshotsRemoved, cell.BytesFreed) = (lastRun.SnapshotsRemoved, lastRun.BytesFreed);
                 cell.CloudOnlySkipped = lastRun.CloudOnlySkipped;
+                cell.SourceAway = lastRun.SourceAway;
                 cell.Problems = lastRun.Problems;
                 // Its cleanup waits for the destination, or ran (U414): the
                 // schedule tries a waiting one again once it can be reached.

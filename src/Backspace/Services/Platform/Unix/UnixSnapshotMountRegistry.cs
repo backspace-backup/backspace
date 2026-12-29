@@ -519,8 +519,10 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
             // links to /private/...: the list has the real path.
             if (OperatingSystem.IsMacOS())
                 return MacMountPoints().Any(p => p == full || p == "/private" + full);
-            if (!Directory.Exists(folder)) return false;
-            if (OperatingSystem.IsLinux() && File.Exists("/proc/self/mounts"))
+            // Not whether the folder is there: one whose server was killed
+            // answers that it isn't, stays mounted, and that backup couldn't
+            // be opened again (U463).
+            if (File.Exists("/proc/self/mounts"))
                 return File.ReadLines("/proc/self/mounts").Select(l => l.Split(' ')).Any(p => p.Length > 1 && Unescape(p[1]) == full);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

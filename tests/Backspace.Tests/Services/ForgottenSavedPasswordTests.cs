@@ -19,7 +19,7 @@ namespace Backspace.Tests.Services;
 /// </summary>
 public sealed class ForgottenSavedPasswordTests
 {
-    private sealed class PlainEncryption : ISecretsEncryption
+    internal sealed class PlainEncryption : ISecretsEncryption
     {
         public string DisplayName => "isolated-test";
         public byte[] Protect(byte[] cleartext, byte[] entropy) => cleartext;

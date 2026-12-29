@@ -136,6 +136,21 @@ internal static class UnixFileSnapshots
             }
         }
 
+        /// <summary>Why the snapshot stopped being readable while it was read,
+        /// or null: asked when files could not be read.</summary>
+        internal async Task<string?> FailureAsync()
+        {
+            if (_socket is null) return null;
+            try
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                await _socket.SendAsync("?\n"u8.ToArray(), SocketFlags.None, limit.Token).ConfigureAwait(false);
+                return await ReadLineAsync(_socket, limit.Token).ConfigureAwait(false) is { } line
+                    && JsonSerializer.Deserialize<Reply>(line)?.Errors is { Count: > 0 } errors ? string.Join(" ", errors) : null;
+            }
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException or JsonException or IOException or OperationCanceledException) { return null; }
+        }
+
         /// <summary>Closing the connection removes the snapshot.</summary>
         public void Dispose()
         {
@@ -389,6 +404,8 @@ internal static class UnixFileSnapshots
             internal readonly string Key = key;
             internal readonly string Creator = creator;
             internal object? Value;
+            /// <summary>Why it can't be read any more, or null.</summary>
+            internal Func<string?>? Broken;
             internal string? Check;
             internal DateTime MadeUtc;
             internal int Readers;
@@ -493,7 +510,12 @@ internal static class UnixFileSnapshots
                     await client.SendAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(reply) + "\n"), SocketFlags.None, ct).ConfigureAwait(false);
                     // Held until the backup closes the connection.
                     var sink = new byte[256];
-                    while (await client.ReceiveAsync(sink, SocketFlags.None, ct).ConfigureAwait(false) > 0) { }
+                    while (await client.ReceiveAsync(sink, SocketFlags.None, ct).ConfigureAwait(false) > 0)
+                    {
+                        // Asked whether what it reads is still good.
+                        var broken = new Reply { Errors = holding.Select(m => m.Broken?.Invoke()).OfType<string>().Distinct().ToList() };
+                        await client.SendAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(broken) + "\n"), SocketFlags.None, ct).ConfigureAwait(false);
+                    }
                 }
             }
             catch (Exception ex) when (ex is SocketException or JsonException or IOException or OperationCanceledException) { log("Snapshot session " + id + ": " + ex.Message); }
@@ -816,6 +838,10 @@ internal static class UnixFileSnapshots
                 Check(segtype == "thin" ? Cmd("lvcreate", "-s", "-kn", "-n", name, vg + "/" + lv)
                     : Cmd("lvcreate", "-s", "-l", "50%FREE", "-n", name, vg + "/" + lv), "lvcreate");
                 c.Undo.Push(("lvm " + vg + "/" + name, () => Cmd("lvremove", "-f", vg + "/" + name)));
+                // The fifth letter of its attributes: I (or S, suspended) once it overflowed.
+                made.Broken = () => Cmd("lvs", "--noheadings", "-o", "lv_attr", vg + "/" + name) is (0, var attributes)
+                    && attributes.Trim() is { Length: > 4 } a && a[4] is 'I' or 'S'
+                        ? RanOut(mount.MountPoint, $"the volume group {vg}") : null;
                 var dir = Path.Combine(MountRoot(executable), "lvm-" + c.Next());
                 Directory.CreateDirectory(dir);
                 c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
@@ -828,6 +854,9 @@ internal static class UnixFileSnapshots
             }
             catch { Abandon(made, c); throw; }
         }
+
+        private static string RanOut(string mountPoint, string where)
+            => $"The snapshot of {mountPoint} ran out of room while the backup read it: more changed on that disk than half the free space of {where} holds. The files it had not read by then are missing from this backup. Free some space there, or back up when less is changing.";
 
         /// <summary>ext4 or xfs on a plain partition: a blksnap snapshot of
         /// the block device (<see cref="Blksnap"/>), its image mounted read-only.</summary>
@@ -865,6 +894,8 @@ internal static class UnixFileSnapshots
             try
             {
                 c.Undo.Push(("blksnap " + device, () => { snapshot.Dispose(); Forget(snapshot.Id); return (0, ""); }));
+                made.Broken = () => snapshot.RanOut ? RanOut(mount.MountPoint, mount.MountPoint)
+                    : snapshot.Failure is { } why ? $"The snapshot of {mount.MountPoint} broke while the backup read it ({why}). The files it had not read by then are missing from this backup." : null;
                 var dir = Path.Combine(MountRoot(executable), "blk-" + c.Next());
                 Directory.CreateDirectory(dir);
                 c.Undo.Push(("folder " + dir, () => { try { Directory.Delete(dir); return (0, ""); } catch (IOException ex) { return (1, ex.Message); } }));
