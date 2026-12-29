@@ -855,6 +855,9 @@
   <data name="DestinationEditorWindow_ReEncryptTheStorageS" xml:space="preserve">
     <value>Cifra di nuovo la chiave principale dell’archivio con una nuova password (immediato; tocca solo il piccolo file di configurazione nella radice)</value>
   </data>
+  <data name="DestinationEditorWindow_TheSavedPasswordNoLonger" xml:space="preserve">
+    <value>La password salvata non apre questo archivio: forse è stata cambiata su un altro computer. Scrivi la sua password; Backspace la salva quando apre l'archivio.</value>
+  </data>
   <data name="DestinationEditorWindow_APasswordIsAlreadySet" xml:space="preserve">
     <value>È già impostata una password. Usa Cambia password… per sostituirla. Backspace aggiorna la password che protegge la chiave di cifratura senza riscrivere i file salvati.</value>
   </data>
@@ -2885,6 +2888,9 @@
   </data>
   <data name="Code_DestinationEditor_PasteTheTokenFromThe" xml:space="preserve">
     <value>Incolla qui il token dal browser</value>
+  </data>
+  <data name="Code_DestinationEditor_ThisPasswordDoesntOpen" xml:space="preserve">
+    <value>Questa password non apre l'archivio, oppure l'archivio non è raggiungibile ora. Non è stato salvato nulla.</value>
   </data>
   <data name="Code_DestinationEditor_ThePasswordOfItsBackups" xml:space="preserve">
     <value>La password dei suoi backup</value>

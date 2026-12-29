@@ -300,6 +300,14 @@ internal static class MaintenanceRecords
     internal static void PassCompleted(string backupId, DateTime utc, CancellationToken ct = default)
         => Update(file => Pass(file, backupId).CompletedUtc = utc, ct);
 
+    /// <summary>A run cut short is not continued: what it backed up was erased,
+    /// or a new backup starts on its drive (review, 28 December 2026, U463).</summary>
+    internal static void ForgetPass(string backupId)
+    {
+        if (UnfinishedPass(backupId) is { } pass)
+            PassCompleted(backupId, DateTime.UtcNow > pass.Started ? DateTime.UtcNow : pass.Started);
+    }
+
     /// <summary>The backup's latest pass, when it was cut short (stopped, or
     /// the computer or Backspace went down): when it started, and the cells
     /// it backed up since, in the app's and the service's records alike.

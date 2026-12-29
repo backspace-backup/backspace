@@ -240,7 +240,7 @@ public sealed partial class BackupOrchestrator
                         continue;
                     }
 
-                    var passCell = PassCell(sourcePath, target);
+                    var passCell = PassCell(sourcePath, target, dest);
                     if (continued is not null && continued.TryGetValue(passCell, out var doneAt))
                     {
                         _log.Information("Skipping cell {Src}→{Dest}: backed up at {At:o} by the run cut short", sourcePath, dest.Name, doneAt);
@@ -556,7 +556,9 @@ public sealed partial class BackupOrchestrator
                     // Not a source that was away: plugged in again as the warning
                     // asks, it was "already backed up" (U463).
                     if (cellOutcome.Status is BackupRunStatus.Success or BackupRunStatus.Warning && !cellOutcome.SourceAway)
-                        MaintenanceRecords.PassCellDone(backup.Id, passCell, DateTime.UtcNow, CancellationToken.None);
+                        // Its account may have become known during the first backup.
+                        MaintenanceRecords.PassCellDone(backup.Id, PassCell(sourcePath, target,
+                            _config.Current.Destinations.FirstOrDefault(d => d.Id == dest.Id) ?? dest), DateTime.UtcNow, CancellationToken.None);
                     if (cellOutcome.Status == BackupRunStatus.Failed && HealthcheckAddress(backup) is { } ping
                         && _healthcheckFailedRuns.TryAdd(final.Id, 0))
                         if (!await _hc.PingFailureAsync(ping, BuildEmailBody(backup, final), CancellationToken.None))
@@ -1230,9 +1232,14 @@ public sealed partial class BackupOrchestrator
         var token = linked?.Token ?? lifetime;
         return Task.Run(() => watchdog.RunAsync(token), token);
     }
-    /// <summary>One source to one destination, as the pass records it (U314).</summary>
-    internal static string PassCell(string sourcePath, BackupTarget target)
-        => sourcePath + "|" + Backup.TargetKey(target.DestinationId, target.StorageName);
+    /// <summary>One source to one destination, as the pass records it (U314),
+    /// with the place that destination is: another folder, bucket or account
+    /// chosen before the run went on holds nothing of what was backed up, and
+    /// was "already backed up" (review, 28 December 2026, U463).</summary>
+    internal static string PassCell(string sourcePath, BackupTarget target, Destination destination)
+        => sourcePath + "|" + Backup.TargetKey(target.DestinationId, target.StorageName)
+            + "|" + ResticEngine.RepositorySetting(destination) + "|" + destination.ExpectedDriveLetter?.Trim().TrimEnd('\\', '/').TrimEnd(':')
+            + "|" + destination.S3Address + "|" + destination.S3Bucket;
 
     /// <summary>The parts the backup's last run backed up before it was cut
     /// short, when this run continues it (U314): until the backup's next

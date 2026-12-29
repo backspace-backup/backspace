@@ -2278,6 +2278,8 @@ public sealed partial class ResticEngine : IBackupEngine
         }
     }
 
+    public Task<bool> OpensWithAsync(Destination destination, string password) => StillOpensAsync(destination, password);
+
     /// <summary>Whether this password opens the repository now. "No" also
     /// when it can't be asked.</summary>
     private async Task<bool> StillOpensAsync(Destination destination, string password)

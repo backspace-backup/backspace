@@ -13,9 +13,10 @@ namespace Backspace.Services;
 /// the rule that leaves one folder out of a backup's next runs, added to the
 /// backup's own rules (the custom block of its Filters text) and taken out
 /// again by Undo. The rule is written as the filter editor writes a folder:
-/// from the top of the drive, <c>?:/Users/me/Projects/app/bin/</c>, with
-/// glob characters escaped and <c>$</c> doubled
-/// (<see cref="RecommendedFilters.FolderLine"/>). Snapshots already made are
+/// from its drive, <c>C:/Users/me/Projects/app/bin/</c>, with glob characters
+/// escaped and <c>$</c> doubled (<see cref="RecommendedFilters.FolderLine"/>).
+/// The drive is named: with <c>?:</c>, excluding D:\Photos\Raw also left out
+/// C:\Photos\Raw (review, 28 December 2026, U463). Snapshots already made are
 /// not touched.
 /// </summary>
 public static class FolderExclusion
@@ -25,7 +26,11 @@ public static class FolderExclusion
     /// out as restic reads it (a network path on Windows, whose <c>//</c>
     /// rule matches nothing there).</summary>
     public static string? Rule(string fullPath)
-        => RecommendedFilters.FolderLine(fullPath) is { } rule && ExcludedBy(rule, fullPath) is not null ? rule : null;
+    {
+        if (RecommendedFilters.FolderLine(fullPath) is not { } rule) return null;
+        if (rule.StartsWith("?:", StringComparison.Ordinal)) rule = char.ToUpperInvariant(fullPath.Trim()[0]) + rule[1..];
+        return ExcludedBy(rule, fullPath) is not null ? rule : null;
+    }
 
     /// <summary>The rule that already leaves <paramref name="fullPath"/> out of
     /// the next backup with these filters (as written), or null when it is

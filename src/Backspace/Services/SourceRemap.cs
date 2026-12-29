@@ -101,7 +101,24 @@ internal static class SourceRemap
             if (backup.FiltersText.Contains(from, Comparison))
                 backup.FiltersText = Regex.Replace(backup.FiltersText, Regex.Escape(from) + @"(?=[\\/]|$)", move.To!.TrimEnd('\\', '/').Replace("$", "$$"),
                     Comparison == StringComparison.Ordinal ? RegexOptions.Multiline : RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            backup.FiltersText = MoveRules(backup.FiltersText, from, move.To!.TrimEnd('\\', '/'));
         }
         return changed;
+    }
+
+    /// <summary>The same in the way restic's rules name a folder, with forward
+    /// slashes and its special characters escaped, from its drive letter or
+    /// from the top of any drive (<c>C:/Users/old/…</c>, <c>?:/Users/old/…</c>):
+    /// folders unticked in the folder list or left out with "Exclude this
+    /// folder" were backed up again (review, 28 December 2026, U463).</summary>
+    private static string MoveRules(string filters, string from, string to)
+    {
+        static bool OnDrive(string p) => p.Length > 2 && p[1] == ':' && char.IsAsciiLetter(p[0]);
+        static string Spelled(string p) => FilterTranslator.EscapeNames(OnDrive(p) ? p[2..].Replace('\\', '/') : p).Replace("$", "$$");
+        var drive = OnDrive(from);
+        if (drive != OnDrive(to) || !drive && Spelled(from) == from) return filters;
+        return Regex.Replace(filters, @"(?<![^\s!+\-])" + (drive ? $@"(?<drive>{from[0]}|\?):" : "") + Regex.Escape(Spelled(from)) + @"(?=[/\r]|$)",
+            m => (!drive ? "" : m.Groups["drive"].Value == "?" ? "?:" : to[..2]) + Spelled(to),
+            Comparison == StringComparison.Ordinal ? RegexOptions.Multiline : RegexOptions.Multiline | RegexOptions.IgnoreCase);
     }
 }

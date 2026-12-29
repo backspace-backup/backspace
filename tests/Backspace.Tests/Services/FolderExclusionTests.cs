@@ -20,9 +20,11 @@ public class FolderExclusionTests
     [Fact]
     public void Rule_is_written_from_the_top_of_the_drive_for_a_drive_source()
     {
-        Assert.Equal("?:/Users/", FolderExclusion.Rule(@"C:\Users"));
-        Assert.Equal("?:/Users/me/AppData/Local/Temp/", FolderExclusion.Rule(@"C:\Users\me\AppData\Local\Temp\"));
-        Assert.Equal("?:/Games/", FolderExclusion.Rule(@"D:\Games"));
+        Assert.Equal("C:/Users/", FolderExclusion.Rule(@"C:\Users"));
+        Assert.Equal("C:/Users/me/AppData/Local/Temp/", FolderExclusion.Rule(@"C:\Users\me\AppData\Local\Temp\"));
+        Assert.Equal("D:/Games/", FolderExclusion.Rule(@"d:\Games"));
+        // The same folder on another drive stays in the backup (U463).
+        Assert.Null(FolderExclusion.ExcludedBy(FolderExclusion.Rule(@"D:\Games"), @"C:\Games"));
         // A drive or share root is never offered: its rule would leave out everything.
         Assert.Null(FolderExclusion.Rule(@"C:\"));
         Assert.Null(FolderExclusion.Rule(@"\\nas\share"));
@@ -33,7 +35,7 @@ public class FolderExclusionTests
     {
         var folder = @"C:\Users\me\Projects\app\bin\Debug";
         var rule = FolderExclusion.Rule(folder)!;
-        Assert.Equal("?:/Users/me/Projects/app/bin/Debug/", rule);
+        Assert.Equal("C:/Users/me/Projects/app/bin/Debug/", rule);
         var filters = FolderExclusion.Add("", rule);
         Assert.Equal(rule, FolderExclusion.ExcludedBy(filters, folder));
         Assert.Equal(rule, FolderExclusion.ExcludedBy(filters, folder + @"\net9.0\app.dll"));
@@ -48,7 +50,7 @@ public class FolderExclusionTests
     {
         var folder = @"C:\Data\Photos [2024]\$Temp files";
         var rule = FolderExclusion.Rule(folder)!;
-        Assert.Equal("?:/Data/Photos [[]2024]/$$Temp files/", rule);
+        Assert.Equal("C:/Data/Photos [[]2024]/$$Temp files/", rule);
         Assert.Empty(FilterTranslator.InvalidRules(rule));
         var filters = FolderExclusion.Add("", rule);
         Assert.Equal(rule, FolderExclusion.ExcludedBy(filters, folder));
@@ -56,7 +58,7 @@ public class FolderExclusionTests
         // "[2024]" is not a character class: "Photos 2" must survive, and "$Temp" is not a variable.
         Assert.Null(FolderExclusion.ExcludedBy(filters, @"C:\Data\Photos 2\$Temp files"));
         Assert.Null(FolderExclusion.ExcludedBy(filters, @"C:\Data\Photos [2024]\Temp files"));
-        Assert.Equal("?:/Data/a[*]b[?]/", FolderExclusion.Rule(@"C:\Data\a*b?"));
+        Assert.Equal("C:/Data/a[*]b[?]/", FolderExclusion.Rule(@"C:\Data\a*b?"));
     }
 
     [Fact]

@@ -855,6 +855,9 @@
   <data name="DestinationEditorWindow_ReEncryptTheStorageS" xml:space="preserve">
     <value>Hauptschlüssel des Speichers mit neuem Passwort neu verschlüsseln (sofort; ändert nur die kleine Konfigurationsdatei im Stammverzeichnis)</value>
   </data>
+  <data name="DestinationEditorWindow_TheSavedPasswordNoLonger" xml:space="preserve">
+    <value>Das gespeicherte Passwort öffnet diesen Speicher nicht: Es wurde vielleicht auf einem anderen Computer geändert. Geben Sie sein Passwort ein; Backspace speichert es, sobald es den Speicher öffnet.</value>
+  </data>
   <data name="DestinationEditorWindow_APasswordIsAlreadySet" xml:space="preserve">
     <value>Ein Passwort ist bereits gesetzt. Mit Passwort ändern… ersetzen Sie es. Backspace aktualisiert das Passwort des Verschlüsselungsschlüssels, ohne Ihre gesicherten Dateien neu zu schreiben.</value>
   </data>
@@ -2885,6 +2888,9 @@
   </data>
   <data name="Code_DestinationEditor_PasteTheTokenFromThe" xml:space="preserve">
     <value>Token aus dem Browser hier einfügen</value>
+  </data>
+  <data name="Code_DestinationEditor_ThisPasswordDoesntOpen" xml:space="preserve">
+    <value>Dieses Passwort öffnet den Speicher nicht, oder der Speicher ist gerade nicht erreichbar. Es wurde nichts gespeichert.</value>
   </data>
   <data name="Code_DestinationEditor_ThePasswordOfItsBackups" xml:space="preserve">
     <value>Das Passwort seiner Backups</value>

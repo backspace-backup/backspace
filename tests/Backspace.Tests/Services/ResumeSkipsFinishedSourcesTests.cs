@@ -73,6 +73,27 @@ public sealed class ResumeSkipsFinishedSourcesTests
         sources.Called.Clear(); (sources.Away, sources.After) = (null, null);
         await orchestrator.RunBackupAsync(config.Current.Backups.Single(), CancellationToken.None);
         Assert.Equal(c, sources.Called[0]);
+
+        // 5. The destination now in another folder, which holds nothing of what
+        // the run cut short backed up: both are read again (U463).
+        async Task CutAfterC()
+        {
+            using var cut = new CancellationTokenSource();
+            sources.Called.Clear(); sources.After = _ => cut.Cancel();
+            await orchestrator.RunBackupAsync(config.Current.Backups.Single(), cut.Token);
+            Assert.Equal(new[] { c }, sources.Called);
+            sources.Called.Clear(); sources.After = null;
+        }
+        await CutAfterC();
+        config.Update(cfg => cfg.Destinations.Single(x => x.Id == destination.Id).PathOrSubpath = workspace.Sub("bigger disk"));
+        await orchestrator.RunBackupAsync(config.Current.Backups.Single(), CancellationToken.None);
+        Assert.Equal(new[] { c, d }, sources.Called);
+
+        // 6. Its storage erased, or a new backup accepted on a replaced drive.
+        await CutAfterC();
+        MaintenanceRecords.ForgetPass(backup.Id);
+        await orchestrator.RunBackupAsync(config.Current.Backups.Single(), CancellationToken.None);
+        Assert.Equal(new[] { c, d }, sources.Called);
     }
 
     [Fact]

@@ -90,7 +90,7 @@ public partial class DestinationEditorWindow : Window
                 _vm.SummaryError = Tr.Get("Code_DestinationEditor_TypeThePasswordOfThe");
                 return;
             }
-            if (_vm.Encrypted && _vm.StoragePasswordEditable && string.IsNullOrEmpty(_vm.StoragePasswordInput))
+            if (_vm.Encrypted && _vm.CanGenerateStoragePassword && string.IsNullOrEmpty(_vm.StoragePasswordInput))
             {
                 if (await GeneratedPasswordWindow.AskAsync(this) is not { } generated) return;
                 _vm.StoragePasswordInput = generated;

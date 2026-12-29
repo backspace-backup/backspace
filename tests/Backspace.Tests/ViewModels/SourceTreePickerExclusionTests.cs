@@ -184,6 +184,49 @@ public class SourceTreePickerExclusionTests
         Assert.DoesNotContain(excluded, e => PickerPresets.Under(docs.Path, e));
     }
 
+    /// <summary>D:\ with Photos unticked and D:\Photos\2020 added by its path
+    /// (U463): OK, with nothing changed, dropped 2020 from the backup.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASourceInsideAnUntickedFolder_StaysOne(bool alone)
+    {
+        using var ws = new TempWorkspace("u463-inside-unticked");
+        var top = Fixture(ws, alone ? ["Photos/2020", "Docs"] : ["Photos/2020", "Photos/2019", "Docs"]);
+        var photos = Path.Combine(top, "Photos"); var year = Path.Combine(photos, "2020");
+        SourceTreePickerViewModel Open() => new(new[] { top, year }, new[] { photos });
+
+        // Never shown (the drive still loading), and shown.
+        var vm = Open();
+        vm.Roots.Clear();
+        var (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { top, year }, sources);
+        vm = Open();
+        var root = Root(vm, top);
+        Assert.Null(root.IsChecked);
+        Assert.Null(Child(root, "Photos").IsChecked);
+        Assert.True(Child(Child(root, "Photos"), "2020").IsChecked);
+        if (!alone) Assert.False(Child(Child(root, "Photos"), "2019").IsChecked);
+        (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { top, year }, sources);
+        Assert.Equal(new[] { photos }, excluded);
+
+        // Unticked, it goes, and Photos stays left out.
+        Child(Child(root, "Photos"), "2020").IsChecked = false;
+        Assert.False(Child(root, "Photos").IsChecked);
+        (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { top }, sources);
+        Assert.Equal(new[] { photos }, excluded);
+
+        // Photos ticked: all of it is in the drive.
+        vm = Open();
+        root = Root(vm, top);
+        Child(root, "Photos").IsChecked = true;
+        (sources, excluded) = Confirm(vm);
+        Assert.Equal(new[] { top }, sources);
+        Assert.Empty(excluded);
+    }
+
     [Fact]
     public void AFolderTickedThenUntickedWithItsParent_IsNoLongerAPickOfItsOwn()
     {

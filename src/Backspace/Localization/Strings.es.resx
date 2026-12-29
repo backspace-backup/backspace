@@ -855,6 +855,9 @@
   <data name="DestinationEditorWindow_ReEncryptTheStorageS" xml:space="preserve">
     <value>Volver a cifrar la clave maestra del almacenamiento con una nueva contraseña (instantáneo; solo toca el pequeño archivo de configuración en la raíz)</value>
   </data>
+  <data name="DestinationEditorWindow_TheSavedPasswordNoLonger" xml:space="preserve">
+    <value>La contraseña guardada no abre este almacenamiento: puede que se haya cambiado en otro ordenador. Escriba su contraseña; Backspace la guarda cuando abre el almacenamiento.</value>
+  </data>
   <data name="DestinationEditorWindow_APasswordIsAlreadySet" xml:space="preserve">
     <value>Ya hay una contraseña. Use Cambiar contraseña… para sustituirla. Backspace actualiza la contraseña que protege la clave de cifrado sin reescribir sus archivos copiados.</value>
   </data>
@@ -2885,6 +2888,9 @@
   </data>
   <data name="Code_DestinationEditor_PasteTheTokenFromThe" xml:space="preserve">
     <value>Pegue aquí el token del navegador</value>
+  </data>
+  <data name="Code_DestinationEditor_ThisPasswordDoesntOpen" xml:space="preserve">
+    <value>Esta contraseña no abre el almacenamiento, o ahora no se puede acceder a él. No se ha guardado nada.</value>
   </data>
   <data name="Code_DestinationEditor_ThePasswordOfItsBackups" xml:space="preserve">
     <value>La contraseña de sus copias</value>

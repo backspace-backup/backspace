@@ -184,7 +184,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     public string StoragePasswordWatermark =>
         StoragePasswordIsLocked
             ? "••••••••••••••"
-            : StoragePasswordMissing ? Tr.Get("Code_DestinationEditor_ThePasswordOfItsBackups") : Tr.Get("Code_DestinationEditor_LeaveBlankToGenerateOne");
+            : StoragePasswordMissing || StoragePasswordRefused ? Tr.Get("Code_DestinationEditor_ThePasswordOfItsBackups") : Tr.Get("Code_DestinationEditor_LeaveBlankToGenerateOne");
 
     /// <summary>An existing encrypted destination whose password isn't in
     /// the saved passwords on this computer (settings brought back without
@@ -192,6 +192,39 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// one would not open the backups already there.</summary>
     public bool StoragePasswordMissing =>
         !IsNew && Encrypted && !string.IsNullOrEmpty(Working.StoragePasswordRef) && !HasStoredStoragePassword();
+
+    /// <summary>The storage's password was changed on another computer that
+    /// backs up there, or was mistyped when the destination was added: the
+    /// last backup there was refused, its message says to check the password
+    /// here, and the box could not be typed in (review, 28 December 2026,
+    /// U463). What is typed is saved only once it opens the storage.</summary>
+    public bool StoragePasswordRefused => _passwordRefused && Encrypted && !StoragePasswordMissing;
+    private readonly bool _passwordRefused;
+
+    /// <summary>The typed password opened the storage: it replaces the saved one.</summary>
+    private string? _opensStorage;
+
+    /// <summary>The newest backup to this destination ended with a refused password.</summary>
+    private static bool LastBackupWasRefused(Destination destination)
+    {
+        if (!destination.Encrypted || string.IsNullOrEmpty(destination.StoragePasswordRef)) return false;
+        try
+        {
+            return (ServiceLocator.Config?.Current.Backups ?? [])
+                .Where(b => b.Targets.Any(t => t.DestinationId == destination.Id))
+                .SelectMany(b => ServiceLocator.Logs.HistoryByBackupIdIfReady(b.Id) ?? [])
+                .Where(r => r.Kind == RunKind.Backup)
+                .SelectMany(r => r.Cells.Where(c => c.DestinationName == destination.Name && c.Status is BackupRunStatus.Success or BackupRunStatus.Warning or BackupRunStatus.Failed)
+                    .Select(c => (r.StartedUtc, Cell: c)))
+                .OrderByDescending(x => x.StartedUtc).Select(x => x.Cell).FirstOrDefault()
+                is { Status: BackupRunStatus.Failed, LastError: { } error } && error.Contains("wrong password or no key found", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or HistoryUnreadableException) { return false; }
+    }
+
+    /// <summary>Whether Save must ask the storage about the typed password first.</summary>
+    private bool TypedPasswordReplacesRefused => StoragePasswordRefused && StoragePasswordInput.Length > 0
+        && !(ServiceLocator.Secrets.TryGet(Working.StoragePasswordRef!, out var saved) && saved == StoragePasswordInput);
 
     private bool HasStoredStoragePassword()
     {
@@ -212,12 +245,18 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// can't honour. -->
     /// </summary>
     public bool StoragePasswordIsLocked =>
-        !IsNew && Encrypted && !string.IsNullOrEmpty(Working.StoragePasswordRef) && HasStoredStoragePassword();
+        !IsNew && Encrypted && !string.IsNullOrEmpty(Working.StoragePasswordRef) && !_passwordRefused && HasStoredStoragePassword();
 
     /// <summary>Inverse of <see cref="StoragePasswordIsLocked"/>, bound
     /// to the TextBox's IsEnabled. Separate property so the XAML reads
     /// straightforwardly (`IsEnabled="{Binding StoragePasswordEditable}"`).</summary>
     public bool StoragePasswordEditable => !StoragePasswordIsLocked;
+
+    /// <summary>A password can be made up only for a storage that has none yet.</summary>
+    public bool CanGenerateStoragePassword => StoragePasswordEditable && !StoragePasswordMissing && !StoragePasswordRefused;
+    /// <summary>"Change password…" needs the saved one.</summary>
+    public bool CanChangeStoragePassword => StoragePasswordIsLocked || StoragePasswordRefused;
+    public bool ShowsNewPasswordHelp => StoragePasswordEditable && !StoragePasswordRefused;
 
     partial void OnEncryptedChanged(bool value)
     {
@@ -225,6 +264,10 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         OnPropertyChanged(nameof(StoragePasswordIsLocked));
         OnPropertyChanged(nameof(StoragePasswordEditable));
         OnPropertyChanged(nameof(StoragePasswordWatermark));
+        OnPropertyChanged(nameof(StoragePasswordRefused));
+        OnPropertyChanged(nameof(CanGenerateStoragePassword));
+        OnPropertyChanged(nameof(CanChangeStoragePassword));
+        OnPropertyChanged(nameof(ShowsNewPasswordHelp));
         OnPropertyChanged(nameof(S3HttpWarning));
     }
 
@@ -530,6 +573,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         _originalCloudAccountId = working.CloudAccountId;
         _originalCloudAccountEmail = working.CloudAccountEmail;
         IsNew = isNew;
+        _passwordRefused = !isNew && LastBackupWasRefused(working);
         SimplifiedMode = simplifiedMode;
         _name = working.Name;
         // Show the Type dropdown empty for brand-new destinations; for
@@ -1537,7 +1581,9 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 ? stored
                 : "";
             // Missing here (U355): what is typed is that password, kept on save.
-            if (current.Length > 0 && !string.Equals(current, StoragePasswordInput, StringComparison.Ordinal))
+            // Refused by the storage: SaveAsync tried what is typed.
+            if (current.Length > 0 && !string.Equals(current, StoragePasswordInput, StringComparison.Ordinal)
+                && !string.Equals(_opensStorage, StoragePasswordInput, StringComparison.Ordinal))
             {
                 errors.Add(
                     Tr.Get("Code_DestinationEditor_TheStoragePasswordCantBe"));
@@ -1629,6 +1675,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// <summary>Saving would store a credential in the vault (U153).</summary>
     internal bool SaveWritesCredential =>
         (Encrypted && string.IsNullOrEmpty(Working.StoragePasswordRef))
+        || TypedPasswordReplacesRefused
         || (!string.IsNullOrEmpty(StoragePasswordInput) && string.IsNullOrEmpty(Working.StoragePasswordRef))
         || !string.IsNullOrEmpty(OAuthTokenInput)
         || (Kind == DestinationKind.NetworkShare && !string.IsNullOrEmpty(NetworkPasswordInput))
@@ -1678,6 +1725,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         if (string.IsNullOrEmpty(Working.StoragePasswordRef) && !ValidateForm()) return null;
         _existingStorage = await ReadExistingStorageAsync();
         if (string.IsNullOrEmpty(Working.StoragePasswordRef) && !ValidateForm()) return null;
+        _opensStorage = null;
         if (SaveWritesCredential || !string.IsNullOrEmpty(Working.StoragePasswordRef))
         {
             var ready = SaveWritesCredential
@@ -1689,6 +1737,19 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 OnPropertyChanged(nameof(HasAnyError));
                 return null;
             }
+        }
+        if (TypedPasswordReplacesRefused)
+        {
+            // The storage as it is saved, not as this form would move it.
+            var typed = StoragePasswordInput;
+            var stored = ServiceLocator.Config.Current.Destinations.FirstOrDefault(d => d.Id == Working.Id) ?? Working;
+            if (!await Task.Run(() => ServiceLocator.Engine.OpensWithAsync(stored, typed)))
+            {
+                SummaryError = Tr.Get("Code_DestinationEditor_ThisPasswordDoesntOpen");
+                OnPropertyChanged(nameof(HasAnyError));
+                return null;
+            }
+            _opensStorage = typed;
         }
         return Save();
     }
@@ -1790,8 +1851,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 Working.StoragePasswordRef = $"dest:{Working.Id}:storagepw";
                 secrets.Set(Working.StoragePasswordRef, StoragePasswordInput);
             }
-            else if (!secrets.TryGet(Working.StoragePasswordRef, out var kept) || string.IsNullOrEmpty(kept))
-                secrets.Set(Working.StoragePasswordRef, StoragePasswordInput); // Missing on this computer (U355).
+            else if (!secrets.TryGet(Working.StoragePasswordRef, out var kept) || string.IsNullOrEmpty(kept) || _opensStorage == StoragePasswordInput)
+                secrets.Set(Working.StoragePasswordRef, StoragePasswordInput); // Missing on this computer (U355), or no longer the storage's (U463).
             // else: input is a no-op confirmation of the existing
             // password (validated equal); leave the stored value alone.
         }

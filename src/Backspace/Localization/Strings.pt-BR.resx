@@ -855,6 +855,9 @@
   <data name="DestinationEditorWindow_ReEncryptTheStorageS" xml:space="preserve">
     <value>Criptografar de novo a chave mestra do armazenamento com uma nova senha (instantâneo; só altera o pequeno arquivo de configuração na raiz)</value>
   </data>
+  <data name="DestinationEditorWindow_TheSavedPasswordNoLonger" xml:space="preserve">
+    <value>A senha salva não abre este armazenamento: ela pode ter sido alterada em outro computador. Digite a senha dele; o Backspace a salva assim que ela abrir o armazenamento.</value>
+  </data>
   <data name="DestinationEditorWindow_APasswordIsAlreadySet" xml:space="preserve">
     <value>Já existe uma senha. Use Alterar senha… para trocá-la. O Backspace atualiza a senha que protege a chave de criptografia sem reescrever seus arquivos copiados.</value>
   </data>
@@ -2885,6 +2888,9 @@
   </data>
   <data name="Code_DestinationEditor_PasteTheTokenFromThe" xml:space="preserve">
     <value>Cole aqui o token do navegador</value>
+  </data>
+  <data name="Code_DestinationEditor_ThisPasswordDoesntOpen" xml:space="preserve">
+    <value>Esta senha não abre o armazenamento, ou ele não pode ser acessado agora. Nada foi salvo.</value>
   </data>
   <data name="Code_DestinationEditor_ThePasswordOfItsBackups" xml:space="preserve">
     <value>A senha dos backups dele</value>

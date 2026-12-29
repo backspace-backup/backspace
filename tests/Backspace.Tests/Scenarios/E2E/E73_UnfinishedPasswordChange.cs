@@ -53,6 +53,9 @@ public sealed class E73_UnfinishedPasswordChange : BackupE2EBase
         var (changed, output) = await fixture.Engine.ChangeStoragePasswordAsync(destination, "default", oldPassword, newPassword, ct);
         Assert.True(changed == 0, output);
         ServiceLocator.Secrets.Set(reference, oldPassword);
+        // Which one opens it now, as the destination's window asks (U463).
+        Assert.True(await fixture.Engine.OpensWithAsync(destination, newPassword));
+        Assert.False(await fixture.Engine.OpensWithAsync(destination, oldPassword));
         ServiceLocator.Secrets.Set(reference + ResticEngine.PendingPasswordSuffix, newPassword);
 
         // A copy that doesn't open it is left alone and changes nothing.

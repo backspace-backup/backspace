@@ -855,6 +855,9 @@
   <data name="DestinationEditorWindow_ReEncryptTheStorageS" xml:space="preserve">
     <value>Re-encrypt the storage's master key with a new password (instant; only touches the small config file at the storage root)</value>
   </data>
+  <data name="DestinationEditorWindow_TheSavedPasswordNoLonger" xml:space="preserve">
+    <value>The saved password doesn't open this storage: it may have been changed on another computer. Type its password; Backspace saves it once it opens the storage.</value>
+  </data>
   <data name="DestinationEditorWindow_APasswordIsAlreadySet" xml:space="preserve">
     <value>A password is already set. Use Change password… to replace it. Backspace updates the password protecting the encryption key without rewriting your backed-up files.</value>
   </data>
@@ -2885,6 +2888,9 @@
   </data>
   <data name="Code_DestinationEditor_PasteTheTokenFromThe" xml:space="preserve">
     <value>Paste the token from the browser here</value>
+  </data>
+  <data name="Code_DestinationEditor_ThisPasswordDoesntOpen" xml:space="preserve">
+    <value>This password doesn't open the storage, or the storage can't be reached now. Nothing was saved.</value>
   </data>
   <data name="Code_DestinationEditor_ThePasswordOfItsBackups" xml:space="preserve">
     <value>The password of its backups</value>

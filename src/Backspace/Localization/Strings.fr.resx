@@ -855,6 +855,9 @@
   <data name="DestinationEditorWindow_ReEncryptTheStorageS" xml:space="preserve">
     <value>Rechiffrer la clé maîtresse du stockage avec un nouveau mot de passe (instantané ; ne touche que le petit fichier de configuration à la racine)</value>
   </data>
+  <data name="DestinationEditorWindow_TheSavedPasswordNoLonger" xml:space="preserve">
+    <value>Le mot de passe enregistré n'ouvre pas ce stockage : il a peut-être été changé sur un autre ordinateur. Saisissez son mot de passe ; Backspace l'enregistre dès qu'il ouvre le stockage.</value>
+  </data>
   <data name="DestinationEditorWindow_APasswordIsAlreadySet" xml:space="preserve">
     <value>Un mot de passe est déjà défini. Utilisez Changer le mot de passe… pour le remplacer. Backspace met à jour le mot de passe qui protège la clé de chiffrement sans réécrire vos fichiers sauvegardés.</value>
   </data>
@@ -2885,6 +2888,9 @@
   </data>
   <data name="Code_DestinationEditor_PasteTheTokenFromThe" xml:space="preserve">
     <value>Collez ici le jeton du navigateur</value>
+  </data>
+  <data name="Code_DestinationEditor_ThisPasswordDoesntOpen" xml:space="preserve">
+    <value>Ce mot de passe n'ouvre pas le stockage, ou le stockage est injoignable pour le moment. Rien n'a été enregistré.</value>
   </data>
   <data name="Code_DestinationEditor_ThePasswordOfItsBackups" xml:space="preserve">
     <value>Le mot de passe de ses sauvegardes</value>

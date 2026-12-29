@@ -68,15 +68,17 @@ public sealed class S100_MoreMenu : ScenarioBase
             Assert.False(items[2].IsEnabled);
             Assert.Equal(new CornerRadius(10), presenter.CornerRadius);
 
-            // Hover the first row: the rounded accent highlight with white text.
+            // Hover the first row: the rounded accent highlight with text that reads on it.
             var popupRoot = TopLevel.GetTopLevel(presenter)!;
             var first = items[0];
             popupRoot.MouseMove(first.TranslatePoint(new Point(first.Bounds.Width / 2, first.Bounds.Height / 2), popupRoot)!.Value);
             for (var i = 0; i < 20 && !first.IsPointerOver; i++) { await Task.Delay(16); ctx.Driver.Pump(); }
             Assert.True(first.IsPointerOver);
-            Assert.Equal(Avalonia.Media.Colors.White, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(first.Foreground).Color);
+            // The accent's own text colour: dark on a light accent in the dark theme (U463).
+            Assert.True(host.TryFindResource("BS.Brush.OnAccent", theme, out var onAccent));
+            Assert.Equal(Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(onAccent).Color, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(first.Foreground).Color);
             SnapshotPopup(ctx, popupRoot, $"more menu, first item hovered, {theme}",
-                $"{theme} theme: a rounded panel with a hairline border, Edit backup settings, Move up and Move down (greyed out: the only backup), Remove backup…, with thin separators; the hovered \"Edit backup settings\" row has an inset rounded highlight in the accent colour with white text.");
+                $"{theme} theme: a rounded panel with a hairline border, Edit backup settings, Move up and Move down (greyed out: the only backup), Remove backup…, with thin separators; the hovered \"Edit backup settings\" row has an inset rounded highlight in the accent colour with text that reads on it.");
             menu.Hide();
             ctx.Driver.Pump();
         }

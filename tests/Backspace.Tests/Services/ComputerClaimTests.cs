@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Backspace.Models;
 using Backspace.Services;
+using Backspace.Tests.TestHelpers;
 using Xunit;
 
 namespace Backspace.Tests.Services;
@@ -135,6 +136,35 @@ public sealed class ComputerClaimTests : IDisposable
         var stopAll = moves.Select(m => new SourceRemap.Decision(m, SourceRemap.Choice.Stop)).ToArray();
         Assert.Equal(["local_docs"], SourceRemap.Emptied(config, stopAll));
         Assert.Empty(SourceRemap.Emptied(config, [stopAll[1], keep[0]]));
+    }
+
+    /// <summary>Backspace's own rules name a folder as restic does: they were
+    /// left behind, and what was left out was backed up (U463).</summary>
+    [Fact]
+    public void Folders_left_out_in_the_app_stay_left_out_in_the_new_account()
+    {
+        PlatformTest.WindowsOnly("Windows exclusion rules (C:/...); the escaped names of Linux and macOS are the test below");
+        const string old = @"C:\Users\chris $1\Documents", here = @"C:\Users\camille [x]\Documents";
+        var rules = FolderExclusion.Add(PickerExclusions.With("*.tmp\r\n!?:/Users/chris $$1/Documents/Keep/\r\n?:/Users/chris $$1/DocumentsOld/", [old + @"\Videos"]),
+            FolderExclusion.Rule(old + @"\Old")!);
+        var config = Config(("local_docs", [old], rules));
+        SourceRemap.Apply(config, [new(new(config.Backups.Single().Id, "local_docs", old, here), SourceRemap.Choice.UseFound)]);
+        var moved = config.Backups.Single().FiltersText;
+        Assert.Equal([here + @"\Videos"], PickerExclusions.Read(moved)); // Still an unticked folder of the folder list.
+        Assert.NotNull(FolderExclusion.ExcludedBy(moved, here + @"\Old"));
+        Assert.Null(FolderExclusion.ExcludedBy(moved, here + @"\Letters"));
+        Assert.Contains("!?:/Users/camille [[]x]/Documents/Keep/", moved);
+        Assert.Contains("?:/Users/chris $$1/DocumentsOld/", moved); // Another folder.
+    }
+
+    [Fact]
+    public void A_folder_with_special_characters_stays_left_out_on_Mac_and_Linux()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("macOS and Linux folder names");
+        const string old = "/home/chris/Docs [a]", here = "/home/camille/Docs [a]";
+        var config = Config(("docs", [old], PickerExclusions.With("", [old + "/Videos"])));
+        SourceRemap.Apply(config, [new(new(config.Backups.Single().Id, "docs", old, here), SourceRemap.Choice.UseFound)]);
+        Assert.Equal([here + "/Videos"], PickerExclusions.Read(config.Backups.Single().FiltersText));
     }
 
     [Fact]

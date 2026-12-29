@@ -1758,8 +1758,9 @@ only those files has no vault, and the first save asks for a password.
   selection on the Rules tab).
 - Exclude this folder (U178), in What this backup added
   (`RunChangesViewModel`): `FolderExclusion.Rule` writes the opened folder as
-  `RecommendedFilters.FolderLine` writes a cloud folder (`?:/…/`, glob
-  characters escaped, `$$`); `FolderExclusion.Add` puts it last in the custom
+  `RecommendedFilters.FolderLine` writes a cloud folder (glob characters
+  escaped, `$$`), but from its own drive letter (`C:/…/`: with `?:`, the same
+  folder on another drive was left out too, U463); `FolderExclusion.Add` puts it last in the custom
   block (a new block at the top when there is none), keeping every other byte
   and never adding a line twice. `ExcludedBy` and `KeptBy` evaluate the text
   with `FilterTranslator` to say when a rule already excludes the folder or an
@@ -1774,7 +1775,9 @@ only those files has no vault, and the first save asks for a password.
   the backup it was opened with) stays partly ticked when every folder inside
   it is unticked, never unticked (U359). Inside a source, each
   unticked folder is one exclusion; a partly ticked one is looked into, so a
-  rule never names a folder that holds something ticked. `PickerExclusions`
+  rule names a folder that holds something ticked only when the list was opened
+  so: a source added by its path inside an unticked folder stays a source, and
+  the folder stays left out (`LeftOutAroundSources`, U463). `PickerExclusions`
   writes them from the drive letter (`C:/…/`, never `?:`; on macOS and Linux
   from the top, `/home/me/…/`, U331; glob characters
   escaped, `$$` for `$`), checked with `FilterTranslator`, in a marked block kept

@@ -77,6 +77,11 @@ public sealed partial class FileSystemNode : ObservableObject
     private bool? _included;
     internal bool SelfIncluded => _included ?? (Presets?.Includes(Path) ?? false);
 
+    /// <summary>A folder the backup leaves out while something inside it is a
+    /// source of its own, as the list was opened: it stays left out, and what
+    /// is ticked inside it stays a source (review, 28 December 2026, U463).</summary>
+    internal bool LeftOutAroundSources => !UserSet && !SelfIncluded && Presets?.Excluded.Contains(NormalizeForCompare(Path)) == true;
+
     /// <summary>
     /// Paths the picker was opened with that should be auto-ticked when
     /// the matching node materialises during lazy expansion. Carries
@@ -243,7 +248,9 @@ public sealed partial class FileSystemNode : ObservableObject
         }
         // Every folder inside unticked: still partly ticked when this folder
         // itself is in the backup (U359), unticked only when it never was.
-        bool? newState = allTrue ? true : (allFalse && !SelfIncluded ? false : null);
+        // Everything inside ticked: still partly ticked when this folder itself
+        // is left out, its own files are not in the backup.
+        bool? newState = allTrue ? (LeftOutAroundSources ? null : true) : (allFalse && !SelfIncluded ? false : null);
         // Every folder inside unticked: this folder is no longer a pick, so
         // ticking one of them later makes that one a source (U302).
         if (newState == false) ExplicitlyTicked = false;
@@ -471,16 +478,13 @@ internal sealed class PickerPresets
     /// <summary>The box <paramref name="path"/> shows when the list opens, and
     /// whether it is itself one of the sources. A source or a folder inside one
     /// is ticked, partly when something inside it is left out; a left-out
-    /// folder is unticked; a folder above a source is partly ticked.</summary>
+    /// folder is unticked, partly ticked when something inside it is a source
+    /// of its own; a folder above a source is partly ticked. The nearest one
+    /// above decides.</summary>
     public (bool? State, bool Exact) StateOf(string path)
     {
         var key = FileSystemNode.NormalizeForCompare(path);
-        var exact = Sources.Contains(key);
-        if (exact || Sources.Any(s => Under(key, s)))
-        {
-            if (!exact && Excluded.Contains(key)) return (false, false);
-            return (Excluded.Any(e => Under(e, key)) ? null : true, exact);
-        }
+        if (Includes(key)) return (Excluded.Any(e => Under(e, key)) ? null : true, Sources.Contains(key));
         return (Sources.Any(s => Under(s, key)) ? null : false, false);
     }
 
@@ -489,8 +493,22 @@ internal sealed class PickerPresets
     public bool Includes(string path)
     {
         var key = FileSystemNode.NormalizeForCompare(path);
-        if (Sources.Contains(key)) return true;
-        return Sources.Any(s => Under(key, s)) && !Excluded.Any(e => e.Equals(key, Services.DownloadsRelocation.PathComparison) || Under(key, e));
+        return Nearest(Sources, key) is { } source && !(Nearest(Excluded, key) > source);
+    }
+
+    /// <summary>The length of the longest of <paramref name="folders"/> that is
+    /// <paramref name="path"/> or holds it, or null.</summary>
+    internal static int? Nearest(System.Collections.Generic.IEnumerable<string> folders, string path)
+    {
+        var key = FileSystemNode.NormalizeForCompare(path);
+        int? nearest = null;
+        foreach (var f in folders)
+        {
+            var folder = FileSystemNode.NormalizeForCompare(f);
+            if (!(nearest >= folder.Length) && (string.Equals(folder, key, Services.DownloadsRelocation.PathComparison) || Under(key, folder)))
+                nearest = folder.Length;
+        }
+        return nearest;
     }
 
     internal static bool Under(string child, string parent)

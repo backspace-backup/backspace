@@ -282,6 +282,10 @@ public interface IBackupEngine
         CancellationToken ct, string? expectedSnapshotId = null)
         => Task.FromResult(false);
 
+    /// <summary>Whether this password opens the destination's storage now; no
+    /// also when the storage can't be reached.</summary>
+    Task<bool> OpensWithAsync(Destination destination, string password) => Task.FromResult(false);
+
     /// <summary>Rotate the master-key encryption password used to protect
     /// the storage's metadata. Touches only a small config file; chunks
     /// stay encrypted with the unchanged master key. Returns the exit

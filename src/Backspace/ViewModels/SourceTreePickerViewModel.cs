@@ -19,8 +19,9 @@ namespace Backspace.ViewModels;
 /// everything in it, folders made later included. A folder unticked inside
 /// it is left out (<see cref="Exclusions"/>, written as rules by
 /// <see cref="Services.PickerExclusions"/>); a folder ticked again inside
-/// an unticked one leaves out only its unticked siblings, so a left-out
-/// folder never holds anything ticked. Folders ticked one by one, with
+/// an unticked one leaves out only its unticked siblings. A left-out folder
+/// holds something ticked only when the backup was given so: a source added by
+/// its path inside it, kept as it is. Folders ticked one by one, with
 /// nothing ticked above them, are separate sources, even when together they
 /// fill their parent.
 /// </summary>
@@ -32,8 +33,8 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
     /// them. Populated by <see cref="Confirm"/>; null after Cancel.</summary>
     public List<string>? Result { get; private set; }
 
-    /// <summary>The folders left out inside <see cref="Result"/>'s sources,
-    /// none of them holding anything ticked. Populated by <see cref="Confirm"/>.</summary>
+    /// <summary>The folders left out inside <see cref="Result"/>'s sources.
+    /// Populated by <see cref="Confirm"/>.</summary>
     public List<string> Exclusions { get; private set; } = new();
 
     /// <summary>Why Confirm could not finish: a folder unticked where no
@@ -316,6 +317,14 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
             excluded.Add(preset);
         }
 
+        // A source inside a folder left out, which the tree doesn't show (its
+        // drive still loading), is not in the source around that folder: it
+        // stays one of its own (review, 28 December 2026, U463).
+        foreach (var preset in _initiallyChecked)
+            if (PickerPresets.Nearest(excluded, preset) > (PickerPresets.Nearest(cover, preset) ?? -1)
+                && FindMaterialized(preset) is null && !MaterializedAncestors(preset).Any(n => n.UserSet))
+                cover.Add(_asGiven[preset]);
+
         // Every folder left out must be one a rule can name exactly.
         var unwritable = excluded.Where(e => Services.PickerExclusions.Rule(e) is null).ToList();
         if (unwritable.Count > 0)
@@ -444,7 +453,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         if (node.ExplicitlyTicked)
         {
             sources.Add(node.Path);
-            CollectExcluded(node, excluded);
+            CollectExcluded(node, sources, excluded);
             return;
         }
 
@@ -454,15 +463,21 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
     }
 
     /// <summary>Inside a source: each unticked folder is left out whole;
-    /// a partly ticked one is looked into; a ticked one is backed up whole.</summary>
-    private static void CollectExcluded(FileSystemNode node, List<string> excluded)
+    /// a partly ticked one is looked into; a ticked one is backed up whole. One
+    /// left out around sources of their own stays so, and they stay sources.</summary>
+    private static void CollectExcluded(FileSystemNode node, List<string> sources, List<string> excluded)
     {
         if (node.IsChecked == true) return;
         foreach (var c in node.Children)
         {
             if (c.IsPlaceholder || c.Path is null) continue;
             if (c.IsChecked == false) excluded.Add(c.Path);
-            else if (c.IsChecked == null) CollectExcluded(c, excluded);
+            else if (c.IsChecked == null && c.LeftOutAroundSources)
+            {
+                excluded.Add(c.Path);
+                foreach (var inside in c.Children) CollectSources(inside, sources, excluded);
+            }
+            else if (c.IsChecked == null) CollectExcluded(c, sources, excluded);
         }
     }
 }

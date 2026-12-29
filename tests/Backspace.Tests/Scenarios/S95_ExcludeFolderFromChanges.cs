@@ -116,7 +116,7 @@ public sealed class S95_ExcludeFolderFromChanges : ScenarioBase
         await ctx.Driver.PumpAsync(200);
         Assert.Equal(Path.Combine("profile", "Projects", "app [beta]", "bin", "Debug"), vm.Location);
         var debug = Path.Combine(source, "Projects", "app [beta]", "bin", "Debug");
-        var rule = (OperatingSystem.IsWindows() ? "?:" + source[2..].Replace('\\', '/') : source).Replace("[", "[[]").Replace("$", "$$") + "/Projects/app [[]beta]/bin/Debug/";
+        var rule = (OperatingSystem.IsWindows() ? char.ToUpperInvariant(source[0]) + ":" + source[2..].Replace('\\', '/') : source).Replace("[", "[[]").Replace("$", "$$") + "/Projects/app [[]beta]/bin/Debug/";
         Assert.Equal(rule, vm.ExcludeRule);
         Assert.True(exclude.IsEffectivelyVisible);
         // The button sits right after the path, not at the far edge.
@@ -152,7 +152,7 @@ public sealed class S95_ExcludeFolderFromChanges : ScenarioBase
         Assert.True(confirmation.IsEffectivelyVisible);
         Assert.Equal(rule, ((SelectableTextBlock)window.FindDescendantByName("ExcludeRuleText")!).Text);
         ctx.Snapshot(window, "confirmation with the rule",
-            "Above the map: 'Leave Debug out of the next backups?', the rule added to local_c's own rules (?:/…/Projects/app [[]beta]/bin/Debug/, the bracket written literally), 'about 12 files, 1.0 MB on disk now', earlier backups keep it; Cancel and 'Exclude from next backups'.");
+            "Above the map: 'Leave Debug out of the next backups?', the rule added to local_c's own rules (C:/…/Projects/app [[]beta]/bin/Debug/, the bracket written literally), 'about 12 files, 1.0 MB on disk now', earlier backups keep it; Cancel and 'Exclude from next backups'.");
 
         // Cancel saves nothing; Exclude again and confirm.
         ctx.Driver.ClickButton(confirmation, "Cancel");
@@ -232,7 +232,7 @@ public sealed class S95_ExcludeFolderFromChanges : ScenarioBase
         Assert.Contains(keeper, vm.ExcludeWarning);
         Assert.False(((Control)window.FindDescendantByName("ConfirmExclude")!).IsEffectivelyEnabled);
         ctx.Snapshot(window, "an exception keeps it",
-            "Photos\\2026 with an exception further down (!?:/…/Photos/): the confirmation says the rule would change nothing and names the exception; 'Exclude from next backups' is disabled.");
+            "Photos\\2026 with an exception further down (!C:/…/Photos/): the confirmation says the rule would change nothing and names the exception; 'Exclude from next backups' is disabled.");
         vm.ConfirmExcludeCommand.Execute(null);
         Assert.Equal(withException, SavedFilters(backup));
 

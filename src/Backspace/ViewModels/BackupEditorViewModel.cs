@@ -1503,6 +1503,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                         Tr.Format("Code_BackupEditor_ErasingFrom", Name, row.DestinationName), progress, cancelGracePeriod: null, ct);
                     var report = await ServiceLocator.Cleaner.EraseBackupFromDestinationAsync(
                         saved, dest, row.StorageName, ct, progress, chunkPct);
+                    // Also when only part of it could be erased.
+                    await Task.Run(() => MaintenanceRecords.ForgetPass(saved.Id));
                     if (report.Errors.Count > 0)
                         throw new System.IO.IOException(string.Join("; ", report.Errors));
                     await ResetErasedBackupStatus();

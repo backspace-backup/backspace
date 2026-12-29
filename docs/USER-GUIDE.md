@@ -1085,8 +1085,8 @@ this computer), so it works as long as both snapshots are kept. Sizes are of
 the files; the storage received less where parts were already stored.
 To stop backing up a folder you opened there (a build output, a cache), click
 **Exclude this folder** beside its path. Backspace shows the rule it will add
-to the backup's own filter rules, written from the top of the drive
-(`?:/Users/you/Projects/app/bin/`), and how much the folder holds now. Confirm
+to the backup's own filter rules, written from its drive
+(`C:/Users/you/Projects/app/bin/`), and how much the folder holds now. Confirm
 with **Exclude from next backups**: the rule goes at the end of the backup's
 custom rules, the settings are saved (the background service uses them too),
 and the path shows **Excluded from the next backup** with **Undo**, which takes
@@ -1848,6 +1848,11 @@ passwords**, **Forgot the password? Start over**:
 Backspace keeps the old file beside the new one (`vault.bin.forgotten-…`,
 which the old password still opens), then you enter your storage passwords and
 sign in to cloud destinations again.
+
+When two computers back up to the same storage and **Change password…** is used
+on one, the other's backups fail and say to check the password in Destinations.
+Open the destination there and type the storage's password: Backspace saves it
+once it opens the storage.
 
 Files that would show a password in readable form are kept on each computer,
 not in the folder: the engines' working files (cloud connection files) in

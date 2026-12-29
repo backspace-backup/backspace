@@ -120,6 +120,7 @@ internal static class DriveRepositoryGuard
         TryDelete(repo, backup.Id, DeclinedSuffix);
         WriteMarker(repo, backup, AcceptedSuffix,
             "Backspace may start this backup here. This file is removed after the first successful backup.");
+        MaintenanceRecords.ForgetPass(backup.Id);
     }
 
     /// <summary>Remembers on the drive that this backup must not use it.</summary>

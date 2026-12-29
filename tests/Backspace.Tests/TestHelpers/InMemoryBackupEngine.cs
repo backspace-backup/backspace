@@ -485,6 +485,10 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
         return Task.CompletedTask;
     }
 
+    /// <summary>The password that opens every storage here.</summary>
+    public string? StoragePassword { get; set; }
+    public Task<bool> OpensWithAsync(Destination destination, string password) => Task.FromResult(password == StoragePassword);
+
     public Task<(int exitCode, string output)> ChangeStoragePasswordAsync(Destination destination, string storageName, string oldPassword, string newPassword, CancellationToken ct)
     {
         Calls.Enqueue($"ChangeStoragePassword({destination.Name},{storageName})");

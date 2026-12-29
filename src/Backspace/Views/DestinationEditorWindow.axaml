@@ -476,7 +476,7 @@
                     <!-- U250: generate a strong password, shown, then typed back. An icon
                          button in the field, where password managers and browsers put it. -->
                     <Button Classes="field-action" x:Name="GenerateStoragePasswordButton" Click="OnGenerateStoragePassword"
-                          IsVisible="{Binding StoragePasswordEditable}"
+                          IsVisible="{Binding CanGenerateStoragePassword}"
                             AutomationProperties.Name="{l:Tr DestinationEditorWindow_GenerateAStrongPassword}"
                             ToolTip.Tip="{l:Tr DestinationEditorWindow_GenerateAStrongPasswordBackspace}">
                       <PathIcon Data="{StaticResource Icon.Key}"/>
@@ -485,7 +485,7 @@
                 </TextBox>
                 <Button Grid.Column="2" Classes="ghost" Content="{l:Tr DestinationEditorWindow_ChangePassword}"
                         Click="OnChangeStoragePassword"
-                        IsVisible="{Binding StoragePasswordIsLocked}"
+                        IsVisible="{Binding CanChangeStoragePassword}"
                         ToolTip.Tip="{l:Tr DestinationEditorWindow_ReEncryptTheStorageS}"/>
               </Grid>
               <!-- Helper text changes based on whether the field is
@@ -496,7 +496,10 @@
                          IsVisible="{Binding StoragePasswordIsLocked}"
                          Text="{l:Tr DestinationEditorWindow_APasswordIsAlreadySet}"/>
               <TextBlock Classes="helper"
-                         IsVisible="{Binding !StoragePasswordIsLocked}"
+                         IsVisible="{Binding StoragePasswordRefused}"
+                         Text="{l:Tr DestinationEditorWindow_TheSavedPasswordNoLonger}"/>
+              <TextBlock Classes="helper"
+                         IsVisible="{Binding ShowsNewPasswordHelp}"
                          Text="{l:Tr DestinationEditorWindow_AtLeast8CharactersLosing}"/>
             </StackPanel>
           </StackPanel>
