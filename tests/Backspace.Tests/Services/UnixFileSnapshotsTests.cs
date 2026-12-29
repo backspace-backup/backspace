@@ -334,6 +334,44 @@ public sealed class UnixFileSnapshotsTests
         finally { unmount(); }
     }
 
+    /// <summary>U463: as Fedora sets it up, / and /home are two subvolumes of
+    /// one filesystem, each mounted. A backup of everything ends before one of
+    /// /home that shares its snapshot: the other keeps reading, and nothing is
+    /// left when it ends.</summary>
+    [Fact]
+    public async Task Linux_btrfs_a_shared_snapshot_stays_readable_when_the_backup_that_made_it_ends_first()
+    {
+        if (!OperatingSystem.IsLinux() || !CanSudo) Assert.Skip("Linux runners with passwordless sudo only.");
+        using var ws = new TempWorkspace("u463-btrfs");
+        var disk = Path.Combine(ws.Root, "data");
+        var home = Path.Combine(disk, "home");
+        var unmount = MountBtrfs(Path.Combine(ws.Root, "disk.img"), disk);
+        try
+        {
+            var made = Sudo($"set -e; btrfs subvolume create {Q(Path.Combine(disk, "@home"))}; mkdir {Q(home)}; mount -o subvol=@home $(findmnt -no SOURCE {Q(disk)} | sed 's/\\[.*//') {Q(home)}; mkdir {Q(Path.Combine(home, "documents"))}; chown -R {Environment.UserName} {Q(home)}");
+            Assert.True(made.Code == 0, "second subvolume: " + made.Output);
+            var documents = Path.Combine(home, "documents");
+            File.WriteAllText(Path.Combine(documents, "b.txt"), "document before");
+            using var helper = new RootHelper(Path.Combine(ws.Root, "app"));
+            var ct = TestContext.Current.CancellationToken;
+            var whole = await UnixFileSnapshots.OpenAsync(helper.Program, disk, ct);
+            Assert.Empty(whole.Errors);
+            var own = await UnixFileSnapshots.OpenAsync(helper.Program, documents, ct);
+            Assert.Empty(own.Errors);
+            Assert.True(own.Shared);
+            var target = own.Maps.Single(m => m.Source == documents).Target;
+            whole.Dispose();
+            await Task.Delay(2000, ct);
+            Assert.Equal("document before", File.ReadAllText(Path.Combine(target, "b.txt")));
+            own.Dispose();
+            var until = DateTime.UtcNow.AddSeconds(30);
+            while (Sudo($"btrfs subvolume list {Q(disk)}").Output.Contains(".backspace-snapshots/bs", StringComparison.Ordinal) && DateTime.UtcNow < until) await Task.Delay(200, ct);
+            Assert.DoesNotContain(".backspace-snapshots/bs", Sudo($"btrfs subvolume list {Q(disk)}").Output);
+            Assert.False(Directory.Exists(target));
+        }
+        finally { Sudo($"umount {Q(home)}"); unmount(); }
+    }
+
     [Fact]
     public async Task Linux_lvm_a_file_changed_after_the_snapshot_is_read_as_it_was_and_the_snapshot_goes()
     {

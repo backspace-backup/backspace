@@ -461,6 +461,9 @@ Sharp edges:
   once at the next start (MOK); the installer queues it with a one-time password
   that Settings shows. The module is Veeam Agent's own: where Veeam Agent is
   installed, its module is used and a device in Veeam's snapshot is refused.
+  A disk has one blksnap snapshot at a time: a backup that starts more than 5
+  minutes after another still reading its snapshot of that disk reads the files
+  as they are, with a warning that says so (U463).
 - **macOS firmlinks.** `/Users`, `/Applications`, `/private/var` and the other
   entries of `/usr/share/firmlinks` are on the data volume, but `mount` lists
   only `/` for them. The snapshot (`tmutil localsnapshot`, mounted read-only

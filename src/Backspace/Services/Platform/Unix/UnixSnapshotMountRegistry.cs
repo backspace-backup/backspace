@@ -501,9 +501,15 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
     internal static void Unmount(string folder)
     {
         if (!IsMountPoint(folder)) return;
+        var fusermount = OperatingSystem.IsMacOS() ? "" : UnixSounds.OnPath("fusermount3") ? "fusermount3" : "fusermount";
         if (OperatingSystem.IsMacOS()) Run("/sbin/umount", folder);
-        else if (UnixSounds.OnPath("fusermount3")) Run("fusermount3", "-u", folder);
-        else Run("fusermount", "-u", folder);
+        else Run(fusermount, "-u", folder);
+        // Refused while a terminal or program is in the folder; its server
+        // stops next, which left a dead folder mounted (review, 29 December
+        // 2026, U463). The FUSE route does the same.
+        if (!IsMountPoint(folder)) return;
+        if (OperatingSystem.IsMacOS()) Run("/sbin/umount", "-f", folder);
+        else Run(fusermount, "-uz", folder);
     }
 
     /// <summary>A folder with something else mounted on it: its device

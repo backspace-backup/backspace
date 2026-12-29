@@ -784,7 +784,15 @@ internal static class UnixFileSnapshots
         private string TopLevel(LinuxMount mount, Context c)
         {
             var key = "top:" + mount.Source;
-            if (c.Made.TryGetValue(key, out var made) && made is not null) return made;
+            if (c.Made.TryGetValue(key, out var made) && made is not null)
+            {
+                // This backup's next snapshot is read through the same mount,
+                // so it holds it too: another backup reading only that snapshot
+                // lost the mount, and its files, when this one ended first
+                // (review, 29 December 2026, U463).
+                if (_shared.LastOrDefault(m => m.Key == key && made.Equals(m.Value)) is { } top) { top.Readers++; Hold(top, c); }
+                return made;
+            }
             if (Reuse(key, c) is { Value: string shared }) { c.Made[key] = shared; return shared; }
             var entry = Begin(key, c);
             try
@@ -869,6 +877,15 @@ internal static class UnixFileSnapshots
             if (!device.StartsWith("/dev/", StringComparison.Ordinal) || !File.Exists(device))
             {
                 c.Notes.Add($"{mount.MountPoint} isn't on a disk Backspace can snapshot ({mount.Source}): its files are read as they are.");
+                c.Made[key] = null;
+                return null;
+            }
+            // blksnap keeps one snapshot of a disk at a time. Another backup
+            // still reads one too old to share: it was called "another backup
+            // program" (review, 29 December 2026, U463).
+            if (_shared.Any(m => m.Key == key))
+            {
+                c.Errors.Add($"Another Backspace backup still reads its snapshot of {mount.MountPoint}, and this disk can have only one at a time, so its files are read as they are. Schedule the two backups at different times to avoid this.");
                 c.Made[key] = null;
                 return null;
             }

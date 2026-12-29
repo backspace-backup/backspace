@@ -336,6 +336,16 @@ public sealed class E74_MountSpeedMacAndLinux : BackupE2EBase
             Assert.False(registry.ThroughFuse(backup.Id));
             Assert.Equal(30, Directory.GetDirectories(mounted.DriveLetter!).Length);
             Assert.Equal("version two", ReadMountedText(Path.Combine(mounted.DriveLetter!, "area 07", "topic 3", "note 05.txt")));
+            // A terminal left in the folder: it still goes (U463).
+            using (var inside = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("sleep", "120") { WorkingDirectory = mounted.DriveLetter! })!)
+            {
+                try
+                {
+                    await registry.UnmountAsync(backup.Id, ct);
+                    Assert.False(UnixSnapshotMountRegistry.IsMountPoint(mounted.DriveLetter!));
+                }
+                finally { inside.Kill(); }
+            }
             ctx.Report.RecordNote("Without FUSE", Route(false) + ": the same backup mounted, listed and read the newest version of a file.");
         }
         finally { UnixSnapshotMountRegistry.UseFuse = true; await registry.DisposeAllAsync(); Stage("WebDAV route unmounted"); }
