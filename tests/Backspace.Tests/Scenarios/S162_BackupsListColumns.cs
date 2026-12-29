@@ -59,6 +59,7 @@ public sealed class S162_BackupsListColumns : ScenarioBase
             foreach (var language in new[] { "", "de", "fr", "es", "it", "pt-BR" })
             {
                 Backspace.Localization.Tr.Use(language);
+                var day = DateTime.Today;
                 using var main = new MainWindowViewModel();
                 var host = ctx.Driver.Show(new MainWindow { Width = 1280, Height = 820, DataContext = main });
                 try
@@ -78,7 +79,8 @@ public sealed class S162_BackupsListColumns : ScenarioBase
                         foreach (var row in main.Backups.List.Rows) row.Refresh();
                         page.Widths.Reset(); await ctx.Driver.PumpAsync(120);
                     }
-                    Assert.True(Same(), $"{language}: {string.Join(", ", before)} while read, {string.Join(", ", page.Widths.Whole)} needed; {string.Join(" | ", main.Backups.List.Rows.Select(r => r.LastRun + ", " + r.Health + ", " + r.NextRun + r.NextRunPeriod))}");
+                    // At midnight "Tomorrow" becomes "Today", which is narrower: nothing to compare.
+                    Assert.True(Same() || DateTime.Today != day, $"{language}: {string.Join(", ", before)} while read, {string.Join(", ", page.Widths.Whole)} needed; {string.Join(" | ", main.Backups.List.Rows.Select(r => r.LastRun + ", " + r.Health + ", " + r.NextRun + r.NextRunPeriod))}");
                     // From the smallest window to a wide one.
                     foreach (var width in new[] { 920, 1020, 1060, 1100, 1180, 1280, 1500, 1900 })
                     {

@@ -394,7 +394,8 @@ public sealed class S159_BackupsAsAList : ScenarioBase
             Assert.True(listView.OpenMenu!.FindControl<TextBox>("SearchBox")!.IsFocused);
             await CloseMenu();
             Assert.True(Title(BackupColumn.Name).IsFocused);
-            Assert.StartsWith("photos. Last backup: 19h ago. Health: Checked 15h ago. Next run: Today", Row("photos").SpokenLabel);
+            // Due in an hour: tomorrow, late in the evening (GitHub, 23:37 on 28 December 2026).
+            Assert.Matches(@"^photos\. Last backup: 19h ago\. Health: Checked 15h ago\. Next run: (Today|Tomorrow)", Row("photos").SpokenLabel);
 
             // Run now makes way for Stop, which takes the focus on.
             Named("Run virtual-machines now").Focus(NavigationMethod.Tab);
