@@ -88,7 +88,7 @@ public class EditorInteractionTests
         {
             Name = "   ",
             Kind = DestinationKind.LocalFolder,
-            PathOrSubpath = @"D:\backup",
+            PathOrSubpath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "backup"),
             Encrypted = false,
         };
 
@@ -106,7 +106,7 @@ public class EditorInteractionTests
         {
             Name = "auto-gen",
             Kind = DestinationKind.LocalFolder,
-            PathOrSubpath = @"D:\auto",
+            PathOrSubpath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "auto"),
             Encrypted = true,
             StoragePasswordInput = "", // left blank → auto-generate
         };
