@@ -106,6 +106,22 @@ public sealed class S62_WindowsUpdates : ScenarioBase
             Assert.False(App.QuitRequested);
         }
         finally { MainWindow.ServiceRunningOverride = null; }
+        // Once you chose to stop what runs, the macOS and Linux service no
+        // longer holds the update: it stops its own runs when it sees the new
+        // version (U463). Windows' service is stopped first, and still holds it.
+        var stopsItself = MainWindow.ServiceStopsItselfForUpdate;
+        MainWindow.ServiceRunningOverride = () => true;
+        ScheduleLoop.HeldForUpdate = true;
+        try
+        {
+            MainWindow.ServiceStopsItselfForUpdate = () => false;
+            Assert.False(await main.TryQuitForUpdateAsync(() => prepared = true));
+            MainWindow.ServiceStopsItselfForUpdate = () => true;
+            await Assert.ThrowsAsync<InvalidOperationException>(() => main.TryQuitForUpdateAsync(() => throw new InvalidOperationException("Restart for the update")));
+            Assert.False(prepared);
+            Assert.False(App.QuitRequested);
+        }
+        finally { ScheduleLoop.HeldForUpdate = false; MainWindow.ServiceRunningOverride = null; MainWindow.ServiceStopsItselfForUpdate = stopsItself; }
         using (await ServiceLocator.Maintenance.AcquireReadAsync(operationTimeout.Token)) { }
         ctx.Report.RecordNote("Scope", "Actual Settings controls with pointer clicks on Check now and Skip, plus keyboard frequency selection. Simulated GitHub HTTP response; this does not prove a published release download, Windows replacement, restart, or SmartScreen behavior.");
 

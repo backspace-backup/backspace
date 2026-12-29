@@ -345,7 +345,7 @@ public partial class MainWindow : Window
     /// service running (U388): only work in this window holds it up.</param>
     internal async System.Threading.Tasks.Task<bool> TryQuitForUpdateAsync(Action prepare, bool serviceWorkGoesOn = false)
     {
-        System.Threading.Tasks.Task<bool> BusyAsync() => serviceWorkGoesOn ? System.Threading.Tasks.Task.FromResult(HasWindowRunningOperation()) : HasAnyRunningOperationAsync();
+        System.Threading.Tasks.Task<bool> BusyAsync() => serviceWorkGoesOn ? System.Threading.Tasks.Task.FromResult(HasWindowRunningOperation()) : HoldsUpdateAsync();
         bool Quitting() => _quitInProgress || _forceQuitInProgress || App.QuitRequested;
         if (Quitting() || await BusyAsync() || Quitting() || ServiceLocator.Maintenance.IsBlocked) return false;
         // What was just changed is saved before anything replaces the program.
@@ -511,6 +511,17 @@ public partial class MainWindow : Window
     /// The service is asked off the window's thread: busy or starting, it can
     /// take seconds to answer (U433).</summary>
     internal static async System.Threading.Tasks.Task<bool> HasAnyRunningOperationAsync() => HasWindowRunningOperation() || await ServiceHasRunningTasksAsync();
+
+    /// <summary>Whether an update still waits for work. Once you chose to stop
+    /// it, the macOS and Linux background service no longer holds the update:
+    /// it interrupts its own runs when it sees the new version, and resumes
+    /// them in it. "Stop it and restart now" waited for the whole backup there
+    /// (review, 28 December 2026, U463).</summary>
+    private static System.Threading.Tasks.Task<bool> HoldsUpdateAsync() => ScheduleLoop.HeldForUpdate && ServiceStopsItselfForUpdate()
+        ? System.Threading.Tasks.Task.FromResult(HasWindowRunningOperation()) : HasAnyRunningOperationAsync();
+    /// <summary>Replaced by tests.</summary>
+    internal static Func<bool> ServiceStopsItselfForUpdate = () => !OperatingSystem.IsWindows();
+
     private bool _closingOnceSaved;
 
     /// <summary>Work this window runs itself, which quitting would stop.</summary>
@@ -571,6 +582,7 @@ public partial class MainWindow : Window
     {
         if (await HasAnyRunningOperationAsync()) AppLogger.For<MainWindow>().Information("Stopping the running backups to install an update; they continue after it");
         ScheduleLoop.HeldForUpdate = true;
+        DesktopRunMarker.StoppingForUpdate();
         CancelEverything(RunRecord.InterruptedForUpdateReason);
 #if WINDOWS
         if (OperatingSystem.IsWindows() && await ServiceHasRunningTasksAsync()
@@ -600,19 +612,26 @@ public partial class MainWindow : Window
         }
 #endif
         var deadline = DateTime.UtcNow.AddMinutes(1);
-        while (await HasAnyRunningOperationAsync() && DateTime.UtcNow < deadline)
+        while (await HoldsUpdateAsync() && DateTime.UtcNow < deadline)
             await System.Threading.Tasks.Task.Delay(250);
     }
 
     private static volatile bool _serviceStoppedForUpdate;
 
     /// <summary>You chose not to update after all, once work had stopped
-    /// for it (U322): the schedule goes on, and the background service the
-    /// update stopped starts again, resuming what it interrupted.</summary>
+    /// for it (U322): the schedule goes on, the backups it stopped resume, and
+    /// the background service the update stopped starts again, resuming what it
+    /// interrupted.</summary>
     internal static void ResumeAfterUpdateAbandoned()
     {
         if (!ScheduleLoop.HeldForUpdate && !_serviceStoppedForUpdate) return;
         ScheduleLoop.HeldForUpdate = false;
+        _ = System.Threading.Tasks.Task.Run(() =>
+        {
+            try { DesktopSchedule.ResumeStoppedForUpdate(); }
+            catch (Exception ex) { AppLogger.For<MainWindow>().Warning(ex, "Could not resume the scheduled backups stopped for the update"); }
+            DesktopRunMarker.UpdateCalledOff(AppPaths.ConfigRoot);
+        });
 #if WINDOWS
         if (OperatingSystem.IsWindows() && _serviceStoppedForUpdate)
         {

@@ -19,6 +19,41 @@ namespace Backspace.Services;
 /// </summary>
 internal static class DesktopRunMarker
 {
+    // Runs of this process that were stopped for an update (U322). When the
+    // update is then called off, Backspace stays open: they are cut short like
+    // any other and resume at once (review, 28 December 2026, U463: one you
+    // started waited for the next start of Backspace).
+    private static readonly object s_gate = new();
+    private static readonly HashSet<string> s_live = new(StringComparer.Ordinal), s_stopped = new(StringComparer.Ordinal), s_ended = new(StringComparer.Ordinal);
+
+    /// <summary>Runs stopped for an update that isn't installed after all may
+    /// resume: the schedule and the window look at <see cref="Abandoned"/> again.</summary>
+    internal static event Action? Released;
+
+    /// <summary>What runs here is about to be stopped for an update.</summary>
+    internal static void StoppingForUpdate() { lock (s_gate) s_stopped.UnionWith(s_live); }
+
+    /// <summary>The update is called off: what it stopped resumes. A run that
+    /// is still stopping follows when it ends.</summary>
+    internal static void UpdateCalledOff(string configRoot)
+    {
+        lock (s_gate)
+        {
+            if (s_ended.Count == 0) return;
+            foreach (var id in s_ended) Release(configRoot, id);
+            s_ended.Clear();
+        }
+        Released?.Invoke();
+    }
+
+    private static void Release(string configRoot, string backupId)
+    {
+        s_stopped.Remove(backupId);
+        try { Abandon(configRoot, backupId); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { AppLogger.For(nameof(DesktopRunMarker)).Warning(ex, "Could not note that this backup was stopped for an update; it resumes at the next start"); }
+    }
+
     private sealed record Marker(int ProcessId, DateTime ProcessStartedUtc, DateTime StartedUtc);
 
     internal static string Directory(string configRoot) => Path.Combine(configRoot, "desktop-runs");
@@ -46,18 +81,29 @@ internal static class DesktopRunMarker
             AppLogger.For(nameof(DesktopRunMarker)).Warning(ex, "Could not note that this backup runs, to resume it if it is cut short");
             return new Done(null, keep);
         }
-        return new Done(path, keep);
+        lock (s_gate) s_live.Add(backupId);
+        return new Done(path, keep, configRoot, backupId);
     }
 
-    private sealed class Done(string? path, Func<bool>? keep) : IDisposable
+    private sealed class Done(string? path, Func<bool>? keep, string configRoot = "", string backupId = "") : IDisposable
     {
         public void Dispose()
         {
             if (path is null) return;
-            if (keep?.Invoke() == true)
+            bool stopped, calledOff;
+            lock (s_gate)
+            {
+                s_live.Remove(backupId);
+                stopped = s_stopped.Contains(backupId);
+                calledOff = stopped && !ScheduleLoop.HeldForUpdate;
+                if (calledOff) Release(configRoot, backupId);
+                else if (stopped) s_ended.Add(backupId);
+            }
+            if (stopped || keep?.Invoke() == true)
             {
                 // Quit is a clean stop: a resume it cut short resumes again.
                 Delete(Path.ChangeExtension(path, ResumingExtension));
+                if (calledOff) Released?.Invoke();
                 return;
             }
             try { File.Delete(path); }

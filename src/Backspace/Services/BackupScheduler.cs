@@ -504,6 +504,36 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         catch (SemaphoreFullException) { }
     }
 
+    /// <summary>Runs cut short for an update that is then called off (guarded
+    /// by <see cref="_sync"/>).</summary>
+    private readonly HashSet<string> _calledOff = new(StringComparer.Ordinal);
+
+    /// <summary>The update that stopped the runs isn't installed after all:
+    /// they resume now, as at the next start of Backspace. One was marked to
+    /// resume and waited for its next scheduled time, a day for a daily backup
+    /// (review, 28 December 2026, U463). One still stopping resumes once it
+    /// has ended.</summary>
+    internal void ResumeStoppedForUpdate()
+    {
+        lock (_sync)
+            foreach (var (key, entry) in ScheduleState.Load(options.StatePath).Entries)
+                if (ScheduleSlots.Of(entry) is ScheduleSlot.Running or ScheduleSlot.Resuming) _calledOff.Add(key);
+        Wake();
+    }
+
+    /// <summary>Called under the lock.</summary>
+    private void ResumeCalledOff(ScheduleState state, DateTime now)
+    {
+        foreach (var key in _calledOff.Where(k => !_running.ContainsKey(k)).ToList())
+        {
+            _calledOff.Remove(key);
+            if (state.Entries.GetValueOrDefault(key) is not { } entry || ScheduleSlots.Of(entry) != ScheduleSlot.Running
+                || ScheduleSlots.AtStart(entry, now) is not { } moved) continue;
+            state.Set(key, moved);
+            Log.Information("A backup ({Key}) was stopped for an update that isn't installed; it is resumed now", key);
+        }
+    }
+
     internal async Task RunAsync(CancellationToken stop)
     {
         ResumeInterruptedRuns();
@@ -548,6 +578,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         {
             state = ScheduleState.Load(options.StatePath);
             now = Now();
+            ResumeCalledOff(state, now);
             // The computer moved to another time zone: "daily at 20:00" is
             // the new one's from now on. What is due stays due (U463).
             if (_zone is not null && _zone != zone)

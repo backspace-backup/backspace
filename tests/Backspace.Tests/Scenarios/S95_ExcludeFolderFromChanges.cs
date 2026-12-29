@@ -236,6 +236,15 @@ public sealed class S95_ExcludeFolderFromChanges : ScenarioBase
         vm.ConfirmExcludeCommand.Execute(null);
         Assert.Equal(withException, SavedFilters(backup));
 
+        // This source unticked inside another one is still backed up as its own:
+        // its folders aren't "already excluded" (U463).
+        ServiceLocator.Config.Update(cfg => cfg.Backups.Single(b => b.Id == backup.Id).FiltersText = PickerExclusions.With(original, [source]));
+        vm.UpCommand.Execute(null);
+        vm.Open(vm.Current!.Children.Single(c => c.Name == "Videos"));
+        await ctx.Driver.PumpAsync(200);
+        Assert.False(vm.IsAlreadyExcluded);
+        Assert.True(vm.CanExclude);
+
         window.Close();
         history.Close();
     }

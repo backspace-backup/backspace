@@ -213,9 +213,11 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
 
     /// <summary>The folder <paramref name="node"/> stands for on this computer,
     /// or null when it is a backed-up folder itself or above one.</summary>
-    internal string? FullPathOf(ChangeNode? node)
+    internal string? FullPathOf(ChangeNode? node) => Located(node).Path;
+
+    private (string? Path, string Source) Located(ChangeNode? node)
     {
-        if (node is null || node.IsFile) return null;
+        if (node is null || node.IsFile) return (null, "");
         string? best = null, rest = null;
         foreach (var source in _sources)
         {
@@ -225,10 +227,10 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
             if (tail is null || tail.Length == 0 || (best is not null && best.Length >= source.Length)) continue;
             (best, rest) = (source, tail);
         }
-        if (best is null || rest is null) return null;
+        if (best is null || rest is null) return (null, "");
         var root = best.TrimEnd('/', '\\');
         var sep = System.IO.Path.DirectorySeparatorChar;
-        return (root.Length == 0 ? sep.ToString() : root + sep) + rest.Replace('/', sep);
+        return ((root.Length == 0 ? sep.ToString() : root + sep) + rest.Replace('/', sep), best);
     }
 
     private void RefreshExclusion()
@@ -236,7 +238,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
         CancelMeasure();
         IsConfirmingExclude = false;
         ExcludeError = "";
-        var path = FullPathOf(Current);
+        var (path, source) = Located(Current);
         var backup = path is null ? null : SavedBackup();
         var rule = path is null ? null : FolderExclusion.Rule(path);
         ExcludePath = backup is null || rule is null ? null : path;
@@ -249,7 +251,9 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
         var filters = backup!.FiltersText ?? "";
         IsExcluded = _excluded.TryGetValue(ExcludePath, out var added)
             && FilterTranslator.ReadRules(filters).Any(r => string.Equals(r.Line, added.Rule, StringComparison.OrdinalIgnoreCase));
-        AlreadyExcludedBy = IsExcluded ? "" : FolderExclusion.ExcludedBy(filters, ExcludePath) ?? "";
+        // As its own source reads it: a folder unticked in another source
+        // doesn't leave it out (review, 28 December 2026, U463).
+        AlreadyExcludedBy = IsExcluded ? "" : FolderExclusion.ExcludedBy(PickerExclusions.For(filters, source), ExcludePath) ?? "";
         CanExclude = !IsExcluded && !IsAlreadyExcluded;
     }
 
@@ -263,7 +267,7 @@ public sealed partial class RunChangesViewModel : ObservableObject, IDisposable
         ExcludeQuestion = Tr.Format("Code_RunChanges_LeaveOutOfTheNext", name);
         ExcludeRuleIntro = Tr.Format("Code_RunChanges_BackspaceAddsThisRuleTo", backup.Name);
         var after = FolderExclusion.Add(backup.FiltersText, ExcludeRule);
-        ExcludeWarning = FolderExclusion.KeptBy(after, path) is { } keeper
+        ExcludeWarning = FolderExclusion.KeptBy(PickerExclusions.For(after, Located(Current).Source), path) is { } keeper
             ? Tr.Format("Code_RunChanges_ThisRuleWouldChangeNothing", keeper)
             : "";
         ExcludeError = "";

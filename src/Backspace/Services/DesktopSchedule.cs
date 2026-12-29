@@ -68,6 +68,7 @@ internal static class DesktopSchedule
         SecretsStore.StateChanged += _ => _loop.Wake();
         ServiceLocator.Config.Changed += (_, _) => _loop.Wake();
         BackupSettingsGuard.EditorClosed += _loop.Wake;
+        DesktopRunMarker.Released += _loop.Wake;
         // This computer became the one that backs up (U306): schedules
         // resume, and the sign-in start is set up as chosen.
         ComputerClaim.Changed += () => { _loop.Wake(); _ = Task.Run(ApplySignInStart); };
@@ -85,6 +86,9 @@ internal static class DesktopSchedule
     }
 
     internal static void Stop() => _stop.Cancel();
+
+    /// <summary>The update that stopped the runs is called off (U463).</summary>
+    internal static void ResumeStoppedForUpdate() => _loop?.ResumeStoppedForUpdate();
 
     private static void Housekeeping()
     {

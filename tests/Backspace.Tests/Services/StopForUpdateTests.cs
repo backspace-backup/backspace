@@ -171,6 +171,85 @@ public sealed class StopForUpdateTests : IDisposable
         Assert.True(entry.ResumeDue);
         Assert.Equal(now, entry.NextUtc);
     }
+
+    /// <summary>U463: Cancel, or a restart that failed, left a backup stopped
+    /// for the update marked "it resumes by itself" until its next scheduled
+    /// time, a day later.</summary>
+    [Fact]
+    public async Task An_update_called_off_resumes_the_scheduled_backup_it_stopped()
+    {
+        using var workspace = new TempWorkspace();
+        var state = Path.Combine(workspace.Root, "schedule-state.json");
+        var backup = new Backup { Name = "Daily", Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = TimeSpan.FromHours(20), RequireNetwork = false } };
+        var plan = new SchedulePlan(backup, ScheduledTaskKind.Backup, backup.Schedule);
+        var now = DateTime.UtcNow;
+        var first = ScheduleState.Load(state);
+        first.Set(plan.Key, new ScheduleState.Entry(now.AddMinutes(-1), plan.Timing));
+        first.Save();
+        var ran = 0;
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously), stopped = new(TaskCreationOptions.RunContinuationsAsynchronously), again = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = new CancellationTokenSource();
+        var loop = new ScheduleLoop(new(state, () => [plan], async (_, _) =>
+        {
+            if (Interlocked.Increment(ref ran) > 1) { again.TrySetResult(); return true; }
+            started.SetResult();
+            await stopped.Task;
+            ScheduleLoop.ReportInterrupted();
+            return true;
+        }, _ => null, () => false, MaxParallel: () => 3));
+        var running = loop.RunAsync(stop.Token);
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            // Called off while the backup is still stopping: it resumes once it ended.
+            ScheduleLoop.HeldForUpdate = true;
+            ScheduleLoop.HeldForUpdate = false;
+            loop.ResumeStoppedForUpdate();
+            await Task.Delay(300);
+            Assert.Equal(1, ran);
+            stopped.SetResult();
+            await again.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            // It ends, and is not run over and over.
+            for (var i = 0; i < 300 && ScheduleSlots.Of(ScheduleState.Load(state).Entries[plan.Key]) != ScheduleSlot.Idle; i++) await Task.Delay(50);
+            await Task.Delay(300);
+        }
+        finally { stop.Cancel(); await running; }
+        Assert.Equal(2, ran);
+        Assert.Equal(ScheduleSlot.Idle, ScheduleSlots.Of(ScheduleState.Load(state).Entries[plan.Key]));
+    }
+
+    [Theory]
+    [InlineData(true)]  // It had ended when the update was called off.
+    [InlineData(false)] // It was still stopping.
+    public void An_update_called_off_releases_a_backup_you_started(bool endedFirst)
+    {
+        using var workspace = new TempWorkspace();
+        var root = workspace.Root;
+        var released = 0;
+        void Count() => released++;
+        DesktopRunMarker.Released += Count;
+        try
+        {
+            var run = DesktopRunMarker.Begin(root, "b1", keep: () => ScheduleLoop.HeldForUpdate);
+            ScheduleLoop.HeldForUpdate = true;
+            DesktopRunMarker.StoppingForUpdate();
+            if (endedFirst) run.Dispose();
+            Assert.Empty(DesktopRunMarker.Abandoned(root)); // The update goes on: nothing resumes here.
+            ScheduleLoop.HeldForUpdate = false;
+            DesktopRunMarker.UpdateCalledOff(root);
+            if (!endedFirst) { Assert.Equal(0, released); run.Dispose(); }
+            Assert.Equal(["b1"], DesktopRunMarker.Abandoned(root));
+            Assert.Equal(1, released);
+
+            // The next run of it ends as any other.
+            DesktopRunMarker.Claim(root, "b1");
+            DesktopRunMarker.Begin(root, "b1", keep: () => ScheduleLoop.HeldForUpdate).Dispose();
+            Assert.Empty(DesktopRunMarker.Abandoned(root));
+            Assert.False(File.Exists(Path.Combine(DesktopRunMarker.Directory(root), "b1.json")));
+            Assert.Equal(1, released);
+        }
+        finally { DesktopRunMarker.Released -= Count; }
+    }
 }
 
 /// <summary><see cref="ScheduleLoop.HeldForUpdate"/> is process-wide: no

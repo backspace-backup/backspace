@@ -165,7 +165,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Views/BundledFonts.cs` | 1 | Selawik and Cascadia Mono, bundled, instead of the system's fonts; Windows keeps Segoe UI Variable (U336) |
 | `Views/DisplayClock.cs` | 1 | Windows rendering fix; not needed |
 | `Views/FrameLoop.cs` | 2 | Windows rendering fix; not needed |
-| `Views/MainWindow.axaml.cs` | 7 | An update restarts the service itself, which interrupts its runs and resumes them (U332); the snapshots-off warning worded for APFS, btrfs, ZFS and LVM (U338) |
+| `Views/MainWindow.axaml.cs` | 8 | An update restarts the service itself, which interrupts its runs and resumes them (U332), so once you chose to stop what runs the update no longer waits for it (U463; Windows' service is stopped first); the snapshots-off warning worded for APFS, btrfs, ZFS and LVM (U338) |
 | `Views/NoWhiteFlash.cs` | 1 | Windows rendering fix; not needed |
 | `Views/RetainedFrames.cs` | 1 | Windows rendering fix; not needed |
 | `Views/SecretClipboard.cs` | 2 | Each system's own mark that keeps a copied password out of clipboard histories: Windows' three formats, `org.nspasteboard.ConcealedType` on macOS, KDE's hint on Linux (U438) |

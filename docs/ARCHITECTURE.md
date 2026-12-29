@@ -1366,7 +1366,10 @@ only those files has no vault, and the first save asks for a password.
    `<backup id>.resuming`, which `DesktopBackupRun` removes when a run ends; a
    mark found with that note was a resume cut short again and isn't resumed. The
    service, finding such a run cut short, writes the mark itself
-   (`DesktopRunMarker.Abandon`, U316). Between runs the loop sleeps until the next
+   (`DesktopRunMarker.Abandon`, U316). Runs stopped for an update that is then
+   called off resume while Backspace stays open (U463):
+   `ScheduleLoop.ResumeStoppedForUpdate` for scheduled ones,
+   `DesktopRunMarker.UpdateCalledOff` for the ones you started. Between runs the loop sleeps until the next
    due time (U185). On Windows `ScheduleSignals` wakes it when the power source
    changes or the computer wakes from sleep (power notifications with a
    callback, no window needed, so in the service too), when the network or its

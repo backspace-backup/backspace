@@ -231,6 +231,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         _serviceHistoryTimer.Tick += OnServiceHistoryTick;
         _serviceHistoryTimer.Start();
         _ = RefreshAdministratorAccessAsync();
+        DesktopRunMarker.Released += OnCutShortRunsReleased;
         // Runs queued before Backspace last closed (U226).
         // Backups you started, cut short by a restart, join them (U316).
         Avalonia.Threading.Dispatcher.UIThread.Post(() => { QueueCutShortRuns(); _ = ResumeQueuedRunsAsync(); }, Avalonia.Threading.DispatcherPriority.Background);
@@ -364,6 +365,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     {
         Vault.Dispose();
         ComputerClaim.Changed -= OnComputerChanged;
+        DesktopRunMarker.Released -= OnCutShortRunsReleased;
         AdministratorAccess.PropertyChanged -= OnAdministratorAccessChanged;
         ServiceLocator.Config.Changed -= OnConfigChanged;
         ServiceLocator.Orchestrator.RunStarted -= OnRunStarted;
@@ -1435,13 +1437,15 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// schedule instead. A resume cut short by a crash or a power loss isn't
     /// resumed again, so a backup that brings the computer down doesn't
     /// restart at every start.</summary>
-    internal static void QueueCutShortRuns()
+    /// <returns>The backups queued again.</returns>
+    internal static IReadOnlySet<string> QueueCutShortRuns()
     {
+        var queued = new HashSet<string>(StringComparer.Ordinal);
         var root = AppPaths.ConfigRoot;
         IReadOnlyList<string> abandoned;
         try { abandoned = DesktopRunMarker.Abandoned(root); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
-        { _log.Warning(ex, "Could not read the backups cut short"); return; }
+        { _log.Warning(ex, "Could not read the backups cut short"); return queued; }
         var now = DateTime.UtcNow;
         foreach (var id in abandoned)
         {
@@ -1461,20 +1465,30 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                     _log.Information("The backup of {Name} you started was cut short; it is resumed", backup.Name);
                     DesktopRunMarker.MarkResuming(root, id);
                     QueuedManualRuns.Add(new(id, null, false, false, now));
+                    queued.Add(id);
                 }
                 DesktopRunMarker.Claim(root, id);
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
             { _log.Warning(ex, "Could not resume a backup cut short ({Id})", id); }
         }
+        return queued;
     }
+
+    /// <summary>An update that stopped backups you had started is called off
+    /// (U463): they resume now. The ones already waiting are left alone.</summary>
+    private void OnCutShortRunsReleased() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        if (QueueCutShortRuns() is { Count: > 0 } again) _ = ResumeQueuedRunsAsync(again);
+    });
 
     /// <summary>Runs you queued before Backspace last closed wait again, and
     /// start by themselves once their conditions are met (U226).</summary>
-    private async Task ResumeQueuedRunsAsync()
+    private async Task ResumeQueuedRunsAsync(IReadOnlySet<string>? only = null)
     {
         foreach (var entry in QueuedManualRuns.Load())
         {
+            if (only?.Contains(entry.BackupId) == false) continue;
             if (Cards.FirstOrDefault(c => c.Id == entry.BackupId) is not { } card
                 || ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == entry.BackupId) is not { } backup)
             { QueuedManualRuns.Remove(entry.BackupId); continue; }
