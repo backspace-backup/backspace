@@ -1608,14 +1608,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             _currentOutcome = null;
             // Show a non-modal error so the user can see WHY they landed
             // on the Summary with no restored files.
-            try
-            {
-                await ServiceLocator.Notifier.NotifyAsync(
-                    title: Tr.Get("Code_Restore_RestoreCouldntStart"),
-                    detail: ex.Message,
-                    severity: NotificationSeverity.Failure);
-            }
-            catch { /* notification failure shouldn't escape */ }
+            // Not waited for: the page stayed on its progress until it was
+            // closed (U463).
+            ServiceLocator.Notifier.Tell(Tr.Get("Code_Restore_RestoreCouldntStart"), ex.Message, NotificationSeverity.Failure);
         }
         catch (Exception ex)
         {
@@ -1627,14 +1622,8 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 "Restore failed with unexpected exception");
             ProgressLog = (ProgressLog ?? "") + $"[restore] failed: {ex.Message}\n";
             _currentOutcome = null;
-            try
-            {
-                await ServiceLocator.Notifier.NotifyAsync(
-                    title: Tr.Get("Code_Restore_RestoreFailed"),
-                    detail: Tr.Format("Code_Restore_SeeActivityLogsForDetails", Tr.Shown(ex.Message)),
-                    severity: NotificationSeverity.Failure);
-            }
-            catch { /* notification failure shouldn't escape */ }
+            ServiceLocator.Notifier.Tell(Tr.Get("Code_Restore_RestoreFailed"),
+                Tr.Format("Code_Restore_SeeActivityLogsForDetails", Tr.Shown(ex.Message)), NotificationSeverity.Failure);
         }
         finally
         {

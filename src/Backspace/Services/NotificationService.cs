@@ -67,6 +67,19 @@ public sealed class NotificationService
     public Task NotifyAsync(string title, string detail, NotificationSeverity severity, Action? onClick, TimeSpan? dismissAfter)
         => NotifyAsync(title, detail, severity, onClick, dismissAfter, channelsOverride: null);
 
+    /// <summary>As <see cref="NotifyAsync(string, string, NotificationSeverity, Action?, TimeSpan?)"/>,
+    /// for a caller with work left to do: a failure's alert ends only when the
+    /// person closes it.</summary>
+    public void Tell(string title, string detail, NotificationSeverity severity)
+    {
+        _ = DeliverAsync();
+        async Task DeliverAsync()
+        {
+            try { await NotifyAsync(title, detail, severity, onClick: null, dismissAfter: null); }
+            catch (Exception ex) { _log.Warning(ex, "Could not show a notification"); }
+        }
+    }
+
     /// <summary>
     /// Show a notification. When <paramref name="channelsOverride"/>
     /// is supplied the caller's per-event matrix wins — used by the

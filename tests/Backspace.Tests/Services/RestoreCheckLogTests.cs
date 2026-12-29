@@ -19,6 +19,9 @@ public class RestoreCheckLogTests
     [InlineData("odd*name?.txt", "/odd[*]name[?].txt")]
     [InlineData("ends with space ", "/ends with space[ ]")]
     [InlineData("two  spaces\t ", "/two  spaces[\t][ ]")]
+    [InlineData("report\u00A0", "/report[\u00A0]")]
+    [InlineData("Icon\r", "/Icon[\r]")]
+    [InlineData("two\nlines", "/two?lines")]
     [InlineData("plain/inner space.txt", "/plain/inner space.txt")]
     public void An_include_line_names_exactly_its_path(string path, string line)
         => Assert.Equal(line, ResticEngine.ResticIncludeLine(path));

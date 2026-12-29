@@ -50,8 +50,10 @@ public sealed class AccessibleNamesTests
         using var workspace = new TempWorkspace("names");
         File.WriteAllText(Path.Combine(workspace.Sub("source"), "a.txt"), "a");
         var destination = new Destination { Name = "Backup drive", Kind = DestinationKind.LocalFolder, PathOrSubpath = workspace.Sub("repository") };
+        // One the backup doesn't use: the editor then offers it in a list.
+        var unused = new Destination { Name = "Another drive", Kind = DestinationKind.LocalFolder, PathOrSubpath = workspace.Sub("another") };
         var backup = new Backup { Name = "Documents", SourcePaths = { workspace.Sub("source") }, Targets = { new() { DestinationId = destination.Id } } };
-        ServiceLocator.Config.Update(c => { c.Destinations.Add(destination); c.Backups.Add(backup); });
+        ServiceLocator.Config.Update(c => { c.Destinations.Add(destination); c.Destinations.Add(unused); c.Backups.Add(backup); });
         Window? window = null;
         try
         {
@@ -80,7 +82,7 @@ public sealed class AccessibleNamesTests
         finally
         {
             window?.Close();
-            ServiceLocator.Config.Update(c => { c.Destinations.RemoveAll(d => d.Id == destination.Id); c.Backups.RemoveAll(b => b.Id == backup.Id); });
+            ServiceLocator.Config.Update(c => { c.Destinations.RemoveAll(d => d.Id == destination.Id || d.Id == unused.Id); c.Backups.RemoveAll(b => b.Id == backup.Id); });
         }
     }
 }

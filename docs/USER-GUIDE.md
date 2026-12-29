@@ -351,7 +351,8 @@ Three more rules apply to every policy:
 - **Neither does one of a folder that has become empty.** When a source is
   there but holds no file, and its backup before had some (its disk isn't
   connected, or the files were moved), the backup ends with a warning and
-  the cleanup keeps the last backup that has the files.
+  the cleanup keeps the last backup that has the files, and the last one
+  that read every file.
 - **A folder removed from a backup loses its backups at the next run.** Its
   backups at each destination are removed by the next backup there (the
   storage is freed by the next cleanup). A folder re-added with another
@@ -1562,7 +1563,10 @@ destination, or in Destinations for every backup stored there. It keeps
 either only the latest revision, or the revisions of the last few days you
 choose (30 by default), for example to erase everything older than a month
 as a one-off cleanup. The latest revision of each backup is always kept,
-however old. Backups stored elsewhere, and the same backups on other
+however old. So is what a cleanup keeps whatever the policy says: the latest
+complete backup while newer ones missed files, the latest one with files while
+a folder is empty, and an earlier computer's last backup until **Stop keeping
+it**. Backups stored elsewhere, and the same backups on other
 destinations, keep all their revisions.
 
 "Erase destination" and Prune sit behind a type-to-confirm dialog.

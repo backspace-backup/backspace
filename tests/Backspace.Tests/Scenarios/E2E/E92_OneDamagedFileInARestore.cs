@@ -143,6 +143,25 @@ public sealed class E92_OneDamagedFileInARestore : BackupE2EBase
             Assert.Contains("1 could not be restored: budget.xlsx", vm.SummaryDetails);
             Assert.Equal(new[] { "letter.docx" }, Directory.GetFileSystemEntries(shown).Select(Path.GetFileName));
             ctx.Snapshot(window, "1-one-damaged-file", "Revision #3 holds budget.xlsx, whose stored data is damaged, and letter.docx. The restore ends with «Restore needs attention»: 1 restored, 1 not restored, and names budget.xlsx. Before, nothing was restored.");
+
+            // 4. A restore that can't start ends on the page at once, with its
+            // alert still open: that one ends when the person closes it (U463).
+            var elsewhere = ctx.MakeRestoreTarget("elsewhere");
+            var link = Path.Combine(ctx.RootDir, "link");
+            PlatformTest.LinkFolder(link, elsewhere);
+            var told = 0;
+            var closed = new TaskCompletionSource();
+            ServiceLocator.Notifier.DurableDelivery = _ => { told++; return closed.Task; };
+            try
+            {
+                vm.CurrentStep = RestoreViewModel.Step.PickTarget;
+                vm.CustomTargetPath = Path.Combine(link, "inside");
+                await ctx.Driver.PumpAsync(100);
+                var running = vm.NextFromTargetCommand.ExecuteAsync(null);
+                await Until(() => vm.CurrentStep == RestoreViewModel.Step.Summary && told > 0 && running.IsCompleted);
+                Assert.Empty(Directory.GetFileSystemEntries(elsewhere));
+            }
+            finally { ServiceLocator.Notifier.DurableDelivery = null; closed.TrySetResult(); Directory.Delete(link); }
         }
         finally { window.Close(); vm.Dispose(); }
     }

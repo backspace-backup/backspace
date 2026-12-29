@@ -550,7 +550,9 @@ when that one is incomplete: they are left out too (`SameFilesAs`).
 
 Every restore runs one owned bundled restic process (U175):
 `restore <id>:/<source>`, the selection in
-an include file with each opening bracket escaped, none for the whole source,
+an include file with each opening bracket escaped, white space at the end of a
+name written as a class (`[ ]`: restic trims the lines) and a line break as
+`?` (a Mac's folder icon is named `Icon\r`), none for the whole source,
 and the backup's download limit among the repository's options. The output is
 staged and filtered before publication. It is consumed continuously: progress
 is forwarded and discarded, while only the latest summary and a bounded
@@ -632,6 +634,11 @@ Backspace can stop before saving the new password: the copy under
 `ChangeStoragePasswordAsync` and every run try that copy first. Never write over
 it or remove it unless the saved password was just seen to open the repository
 (U463).
+
+restic takes white space (of any kind) off both ends of a password it reads
+from a file, and not of `RESTIC_PASSWORD`. A new password with a space at
+either end is refused before anything changes: the repository would open with
+neither the saved password nor the one written down (U463).
 
 ## Password changes and test restore
 

@@ -235,6 +235,96 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.NotEqual(real, MaintenanceRecords.LastCompleteSnapshot(rig.PlanId));
     }
 
+    /// <summary>The newest files are only in backups that could not read
+    /// everything (a file always in use): the cleanup and Prune keep the last
+    /// of those too, not just the older complete one (U463).</summary>
+    [Fact]
+    public async Task Files_only_incomplete_backups_hold_stay_when_the_source_empties()
+    {
+        PlatformTest.WindowsOnly("a file another program holds open");
+        await using var rig = new Rig("emptiedpartial", inline: true);
+        rig.Backup.KeepPolicy = "2";
+        await rig.BackUpAsync();
+        var complete = MaintenanceRecords.LastCompleteSnapshot(rig.PlanId)!;
+        File.WriteAllText(Path.Combine(rig.Source, "year-of-work.docx"), "a year of work");
+        using (new FileStream(Path.Combine(rig.Source, "outlook.pst"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            for (var i = 0; i < 2; i++) Assert.Equal(BackupRunStatus.Warning, (await rig.BackUpAsync()).Status);
+        var newest = MaintenanceRecords.RememberedSnapshot(rig.PlanId)!;
+        foreach (var f in Directory.GetFiles(rig.Source)) File.Delete(f);
+        for (var i = 0; i < 3; i++) Assert.Equal(BackupRunStatus.Warning, (await rig.BackUpAsync()).Status);
+        Assert.Equal(newest, MaintenanceRecords.LastWithFiles(rig.PlanId));
+        Assert.Superset(new HashSet<string> { complete, newest }, (await SnapshotsAsync(rig)).Select(s => s.Id).ToHashSet());
+
+        // "Keep only the latest revision": the latest, which is empty, and these.
+        await rig.Engine.PruneToLatestAsync(rig.Backup, rig.Source, rig.Destination, "default", CancellationToken.None);
+        var left = await SnapshotsAsync(rig);
+        Assert.Equal(3, left.Count);
+        Assert.Superset(new HashSet<string> { complete, newest }, left.Select(s => s.Id).ToHashSet());
+
+        // Files again: the ordinary rules apply, and Prune keeps one.
+        File.WriteAllText(Path.Combine(rig.Source, "back.docx"), "back");
+        Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+        Assert.Null(MaintenanceRecords.LastWithFiles(rig.PlanId));
+        await rig.Engine.PruneToLatestAsync(rig.Backup, rig.Source, rig.Destination, "default", CancellationToken.None);
+        Assert.Single(await SnapshotsAsync(rig));
+    }
+
+    /// <summary>"STUDY-PC's last backup is kept until …": by Prune too (U463).</summary>
+    [Fact]
+    public async Task Prune_keeps_an_earlier_computers_last_backup_while_it_is_kept()
+    {
+        await using var rig = new Rig("pruneearlier");
+        await rig.BackUpAsync();
+        var theirs = Assert.Single(await SnapshotsAsync(rig)).Id;
+        rig.Backup.EarlierComputers.Add(new EarlierComputer { Computer = "STUDY-PC", TakenOverUtc = DateTime.UtcNow, KeepUntilUtc = DateTime.UtcNow.AddMonths(6) });
+        for (var i = 0; i < 2; i++)
+        {
+            await Task.Delay(1100);
+            File.WriteAllText(Path.Combine(rig.Source, "new.txt"), "version " + i);
+            await rig.BackUpAsync();
+        }
+        var pruned = await rig.Engine.PruneToLatestAsync(rig.Backup, rig.Source, rig.Destination, "default", CancellationToken.None);
+        Assert.Equal(1, pruned.SnapshotsRemoved);
+        Assert.Contains(await SnapshotsAsync(rig), s => s.Id == theirs);
+        // "Stop keeping it": an ordinary old one.
+        rig.Backup.EarlierComputers.Clear();
+        await rig.Engine.PruneToLatestAsync(rig.Backup, rig.Source, rig.Destination, "default", CancellationToken.None);
+        Assert.DoesNotContain(Assert.Single(await SnapshotsAsync(rig)).Id, theirs);
+    }
+
+    /// <summary>restic takes white space off a new password given in a file:
+    /// the saved one, with it, opened nothing any more (U463).</summary>
+    [Theory]
+    [InlineData("correct horse battery ")]
+    [InlineData("\u00A0correct horse battery")]
+    public async Task A_new_storage_password_never_starts_or_ends_with_a_space(string password)
+    {
+        await using var rig = new Rig("spacepassword");
+        await rig.BackUpAsync();
+        var (exit, said) = await rig.Engine.ChangeStoragePasswordAsync(rig.Destination, "default", rig.Secrets.Get(rig.Destination.StoragePasswordRef!)!, password, CancellationToken.None);
+        Assert.Equal(1, exit);
+        Assert.Contains("starts or ends with a space", said);
+        Assert.NotEqual(BackupRunStatus.Failed, (await rig.BackUpAsync()).Status);
+    }
+
+    /// <summary>Names an include line must write with care: a Mac's folder
+    /// icon ("Icon\r"), a line break, white space of any kind at the end. One
+    /// of them stopped the restore of everything asked for with it (U463).</summary>
+    [Fact]
+    public async Task Files_with_unusual_names_are_restored_by_name()
+    {
+        await using var rig = new Rig("oddnames");
+        var names = new List<string> { "report\u00A0", "東京\u3000", "file00.bin" };
+        if (!OperatingSystem.IsWindows()) names.AddRange(["Icon\r", "two\nlines", "inner\rreturn", "ends with break\n"]);
+        foreach (var name in names.Where(n => n != "file00.bin")) File.WriteAllText(Path.Combine(rig.Source, name), "of " + name);
+        await rig.BackUpAsync();
+        var target = rig.Workspace.Sub("target");
+        var result = await rig.Engine.RestoreFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, names, target, null, CancellationToken.None, expectedLeaves: names);
+        Assert.True(result.Status == RestoreTerminalStatus.Success, $"{result.Status}: {result.ErrorMessage}");
+        Assert.Equal(names.Order(StringComparer.Ordinal), Directory.GetFiles(target).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        foreach (var name in names.Where(n => n != "file00.bin")) Assert.Equal("of " + name, File.ReadAllText(Path.Combine(target, name)));
+    }
+
     [Fact]
     public async Task A_source_that_was_always_empty_is_nothing_to_warn_about()
     {
@@ -331,6 +421,19 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         foreach (var name in new[] { "a.bin", "b.bin" }) Assert.Equal("MY GOOD ORIGINAL", File.ReadAllText(Path.Combine(target, name)));
         Assert.Equal("saved letter", File.ReadAllText(Path.Combine(target, "letter.docx")));
         Assert.Equal(new[] { "a.bin", "b.bin" }, result.NotRestored!.Order());
+    }
+
+    /// <summary>A Mac's "Icon\r" can't be made on Windows: one item that did
+    /// not come back, not a restore that puts nothing back (U463).</summary>
+    [Fact]
+    public void An_error_about_a_name_this_system_cannot_have_still_names_its_item()
+    {
+        var said = new ResticEngine.RestoreErrors(".backspace-restore-1");
+        said.Accept(System.Text.Json.JsonSerializer.Serialize(new { message_type = "error", error = new { message = "open x: invalid name" }, item = "/Photos/Icon\r" }));
+        Assert.True(said.AllNamed(1));
+        Assert.Equal(new[] { "Photos/Icon\r" }, said.Damaged);
+        said.Accept(System.Text.Json.JsonSerializer.Serialize(new { message_type = "error", error = new { message = "x" }, item = "/../outside" }));
+        Assert.False(said.AllNamed(2));
     }
 
     [Theory]

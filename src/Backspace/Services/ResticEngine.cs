@@ -1422,8 +1422,10 @@ public sealed partial class ResticEngine : IBackupEngine
                 var root = doc.RootElement;
                 if (root.ValueKind != System.Text.Json.JsonValueKind.Object || !root.TryGetProperty("message_type", out var type)
                     || type.GetString() != "error" || !root.TryGetProperty("item", out var item)) return;
-                var relative = NormalizeRestoreRelativePath(item.GetString() ?? "");
-                if (relative.Length == 0) return;
+                // Only compared and shown: a name this system can't have ("Icon\r"
+                // from a Mac on Windows) is one error among others (U463).
+                var relative = SnapshotPaths.Slashes(item.GetString() ?? "").TrimStart('/');
+                if (relative.Length == 0 || relative.Split('/').Any(part => part is "." or "..")) return;
                 var message = root.TryGetProperty("error", out var error) && error.TryGetProperty("message", out var text) ? text.GetString() ?? "" : "";
                 var detail = message.StartsWith("error restoring ", StringComparison.Ordinal);
                 lock (_gate)
@@ -1568,7 +1570,9 @@ public sealed partial class ResticEngine : IBackupEngine
     internal static string NormalizeRestoreRelativePath(string path)
     {
         var relative = SnapshotPaths.Slashes(path).TrimStart('/');
-        if (relative.Split('/').Any(p => p is ".." or ".") || (OperatingSystem.IsWindows() && relative.Contains(':')) || relative.Contains('\n') || relative.Contains('\r'))
+        // A line break is part of ordinary names on macOS and Linux: a Mac's
+        // folder with an icon of its own holds "Icon\r" (U463).
+        if (relative.Split('/').Any(p => p is ".." or ".") || (OperatingSystem.IsWindows() && relative.AsSpan().IndexOfAny(':', '\n', '\r') >= 0))
             throw new InvalidOperationException($"Unsafe snapshot path: {path}");
         return relative;
     }
@@ -1820,7 +1824,11 @@ public sealed partial class ResticEngine : IBackupEngine
                 '?' => "[?]",
                 // Go's filepath.Match escapes with a backslash, except on Windows.
                 '\\' when Path.DirectorySeparatorChar != '\\' => "\\\\",
-                ' ' or '\t' when rel.AsSpan(i).Trim(" \t").IsEmpty => "[" + c + "]",
+                // Ends the line whatever is around it: any one character then,
+                // and what that takes too much is left out after the restore.
+                '\n' => "?",
+                // restic takes white space of any kind off the line's end.
+                _ when char.IsWhiteSpace(c) && rel.AsSpan(i).IsWhiteSpace() => "[" + c + "]",
                 _ => c.ToString(),
             });
         }
@@ -2058,6 +2066,12 @@ public sealed partial class ResticEngine : IBackupEngine
     {
         if (string.IsNullOrWhiteSpace(destination.StoragePasswordRef))
             return (1, "Cannot change the repository password without a saved credential reference. Save the destination first.");
+        // restic takes white space off both ends of the new password it is
+        // given in a file, and not of the one it is given to open the
+        // storage: neither the saved one nor the one written down opened it
+        // any more (review, 28 December 2026, U463).
+        if (newPassword != newPassword.Trim())
+            return (1, "The new password starts or ends with a space. Nothing was changed; choose one without.");
         if (!File.Exists(AppPaths.ResticBinary))
             return (1, "A required backup component is missing. Download the full Backspace release archive " +
                        "and extract its files together. Keep your existing Backspace.config folder.");

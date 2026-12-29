@@ -95,6 +95,9 @@ public sealed class RestoreSafetyRegressionTests
     {
         // Elsewhere "C:" is an ordinary folder name, inside the restore.
         if (relative.StartsWith("C:", StringComparison.Ordinal)) PlatformTest.WindowsOnly("drive letters");
+        // Elsewhere a line break is part of a name; the list of what to
+        // restore never holds one (ResticIncludeLine).
+        if (relative.Contains('\n')) PlatformTest.WindowsOnly("a name can't have a line break");
         Assert.Throws<InvalidOperationException>(() => ResticEngine.NormalizeRestoreRelativePath(relative));
     }
 

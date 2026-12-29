@@ -100,7 +100,9 @@ internal static class MaintenanceRecords
 
     /// <summary>The backup finished and made <paramref name="snapshotId"/>.</summary>
     /// <param name="incomplete">The backup could not read every file.</param>
-    internal static void BackupFinished(string planId, DateTime utc, string? snapshotId, CancellationToken ct = default, bool incomplete = false)
+    /// <param name="lastWithFiles">Its source was empty: the latest snapshot
+    /// that has files, for the cleanup to keep until one has some again.</param>
+    internal static void BackupFinished(string planId, DateTime utc, string? snapshotId, CancellationToken ct = default, bool incomplete = false, string? lastWithFiles = null)
     {
         var known = ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p : null).OfType<PlanRecord>().ToList();
         var previous = known.Select(p => p.LastBackupFinishedUtc).Max();
@@ -117,6 +119,7 @@ internal static class MaintenanceRecords
             plan.LastBackupFinishedUtc = utc;
             plan.LastSnapshotId = snapshotId;
             plan.LastBackupIncomplete = incomplete ? true : null;
+            plan.LastWithFilesSnapshotId = lastWithFiles;
         }, ct);
     }
 
@@ -164,6 +167,25 @@ internal static class MaintenanceRecords
             plan.LastCompleteUtc = utc;
             plan.LastCompleteSnapshotId = snapshotId;
         }, ct);
+
+    /// <summary>While the source is empty (U463), the latest snapshot that has
+    /// files, complete or not; null once a backup has files again.</summary>
+    internal static string? LastWithFiles(string planId, CancellationToken ct = default)
+        => ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p : null)
+            .Where(p => p?.LastBackupFinishedUtc is not null).MaxBy(p => p!.LastBackupFinishedUtc)?.LastWithFilesSnapshotId is { } id
+            && ResticEngine.IsValidSnapshotId(id) ? id : null;
+
+    /// <summary>What stays of this plan beside its latest snapshot, whatever
+    /// the keep settings or Prune say, and why: the latest backup that read
+    /// every file (U292), and the latest that has files while the source is
+    /// empty (U463).</summary>
+    internal static IReadOnlyList<(string Id, string Why)> KeptBesideLatest(string planId, string? latest, CancellationToken ct = default)
+        => new (string? Id, string Why)[]
+            {
+                (LastCompleteSnapshot(planId, ct), "it is the latest backup that read every file"),
+                (LastWithFiles(planId, ct), "it is the latest backup that has files"),
+            }
+            .Where(k => k.Id is not null && k.Id != latest).Select(k => (k.Id!, k.Why)).DistinctBy(k => k.Item1).ToList();
 
     /// <summary>For tests: as if no backup had read every file yet.</summary>
     internal static void CompleteForgotten(string planId, CancellationToken ct = default)
@@ -439,6 +461,7 @@ internal static class MaintenanceRecords
         [JsonPropertyName("lastCompleteUtc")] public DateTime? LastCompleteUtc { get; set; }
         [JsonPropertyName("lastCompleteSnapshotId")] public string? LastCompleteSnapshotId { get; set; }
         [JsonPropertyName("lastBackupIncomplete")] public bool? LastBackupIncomplete { get; set; }
+        [JsonPropertyName("lastWithFilesSnapshotId")] public string? LastWithFilesSnapshotId { get; set; }
         /// <summary>How far interrupted first backups read (U315).</summary>
         [JsonPropertyName("firstBackupReachedBytes")] public long? FirstBackupReachedBytes { get; set; }
         /// <summary>Their pace of new data, bytes a second (U315).</summary>

@@ -314,11 +314,26 @@ public sealed partial class ResticEngine
         RaiseLineWritten($"[backspace] prune-to-latest started for {destination.Name}/{storageName}");
         // Never run an unfiltered repository-wide retention command here.
         // Several backups, sources, or external tools can share this repository.
-        var snapshots = (await PlanSnapshotsAsync(restic, repoId, repository, MakePlanId(backup, sourcePath, destination, storageName), ct, null)
+        var planId = MakePlanId(backup, sourcePath, destination, storageName);
+        var snapshots = (await PlanSnapshotsAsync(restic, repoId, repository, planId, ct, null)
             .ConfigureAwait(false)).OrderByDescending(s => s.UnixTimeMs).ToList();
         // The latest is kept however old; with an age, only those older than it go.
         var removed = snapshots.Skip(1).Where(s => olderThanUtc is not { } cutoff
             || DateTimeOffset.FromUnixTimeMilliseconds(s.UnixTimeMs).UtcDateTime < cutoff).ToList();
+        // What a cleanup keeps whatever the settings say, and tells the person
+        // so, stays here too: the latest snapshot may be of an empty folder,
+        // or this computer's while an earlier one's is kept (review, 28
+        // December 2026, U463).
+        var latest = snapshots.FirstOrDefault()?.Id;
+        var stays = MaintenanceRecords.KeptBesideLatest(planId, latest, ct).ToDictionary(k => k.Id, k => k.Why, StringComparer.Ordinal);
+        foreach (var (id, from) in EarlierComputers.ProtectedSnapshots(backup,
+                     snapshots.Select(s => (s.Id, DateTimeOffset.FromUnixTimeMilliseconds(s.UnixTimeMs).UtcDateTime, planId)), DateTime.UtcNow))
+            stays.TryAdd(id, $"it is {from.Computer}'s last backup of this folder, kept until {from.KeepUntilUtc.ToLocalTime():yyyy-MM-dd}");
+        foreach (var s in removed.Where(s => stays.ContainsKey(s.Id)).ToList())
+        {
+            RaiseLineWritten($"[backspace] Keeping snapshot {s.Id[..8]} as well: {stays[s.Id]}.");
+            removed.Remove(s);
+        }
         if (removed.Count > 0)
             await ForgetAsync(restic, repoId, repository, destination, storageName, removed.Select(s => s.Id).ToList(), ct).ConfigureAwait(false);
         return new RunRecord

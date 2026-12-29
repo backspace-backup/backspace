@@ -148,11 +148,16 @@ public sealed partial class ResticEngine
         // disk not connected under it, a folder moved away. As a success it was
         // the latest complete backup, and the cleanup removed the real ones one
         // after another (review, 28 December 2026, U463).
-        if (terminalStatus == TerminalStatus.Success && summary is { TotalFilesProcessed: 0 }
-            && await FilesBeforeAsync(restic, repoId, repository, planId, previous?.Id, ct, lineSink).ConfigureAwait(false) is > 0 and var before)
+        string? lastWithFiles = null;
+        if (summary is { TotalFilesProcessed: 0 }
+            && await LastWithFilesAsync(restic, repoId, repository, planId, previous?.Id, ct, lineSink).ConfigureAwait(false) is { } before)
         {
-            (terminalStatus, details) = (TerminalStatus.Warning, EmptySourceText(sourcePath, before));
-            Announce("[backspace] " + details, lineSink);
+            lastWithFiles = before.Id;
+            if (terminalStatus == TerminalStatus.Success)
+            {
+                (terminalStatus, details) = (TerminalStatus.Warning, EmptySourceText(sourcePath, before.Files));
+                Announce("[backspace] " + details, lineSink);
+            }
         }
         var snapshotId = summary?.SnapshotId;
         var status = StatusFromTerminal(terminalStatus);
@@ -163,7 +168,7 @@ public sealed partial class ResticEngine
         // Noted even when Stop is pressed at this very moment: the snapshot is
         // there, and the next backup looked for its parent anew (U463).
         if (saved || summary is not null && status is BackupRunStatus.Success or BackupRunStatus.Warning)
-            MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, CancellationToken.None, incomplete: terminalStatus == TerminalStatus.Warning);
+            MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, CancellationToken.None, incomplete: terminalStatus == TerminalStatus.Warning, lastWithFiles);
         if (saved && previous is null) MaintenanceRecords.FirstBackupDone(planId, CancellationToken.None);
         // Every file read: the snapshot cleanup keeps while later ones miss files (U292).
         if (saved && terminalStatus == TerminalStatus.Success)
@@ -969,25 +974,27 @@ public sealed partial class ResticEngine
         return (found, problem);
     }
 
-    /// <summary>How many files the latest complete backup of this plan holds;
-    /// with none on record, the previous backup, which is kept from then on as
-    /// a complete one is. Null when that can't be told.</summary>
-    private async Task<long?> FilesBeforeAsync(string restic, string repoId, ResticRepository repository, string planId, string? previousId,
+    /// <summary>This plan's latest snapshot that has files, complete or not,
+    /// and how many; null when none has, or when that can't be told.</summary>
+    private async Task<(string Id, long Files)?> LastWithFilesAsync(string restic, string repoId, ResticRepository repository, string planId, string? previousId,
         CancellationToken ct, Action<string>? lineSink)
     {
-        var complete = MaintenanceRecords.LastCompleteSnapshot(planId, ct);
-        if ((complete ?? previousId) is not { } id) return null;
-        long? files = null;
-        await RunResticAsync(repoId, new ResticCommand(restic, repository, ["snapshots", "--json", "--no-lock"], [id]) { MaximumLine = 64 << 20 }, lineSink, ct, onLine: line =>
+        // Newest first.
+        var known = new[] { MaintenanceRecords.RememberedSnapshot(planId, ct), MaintenanceRecords.LastWithFiles(planId, ct),
+            MaintenanceRecords.LastCompleteSnapshot(planId, ct), previousId }.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        if (known.Count == 0) return null;
+        var files = new Dictionary<string, long>(StringComparer.Ordinal);
+        await RunResticAsync(repoId, new ResticCommand(restic, repository, ["snapshots", "--json", "--no-lock"], known) { MaximumLine = 64 << 20 }, lineSink, ct, onLine: line =>
         {
             if (line.StandardError || line.Json.ValueKind != JsonValueKind.Array) return;
             foreach (var snapshot in line.Json.EnumerateArray())
-                if (snapshot.ValueKind == JsonValueKind.Object && Text(snapshot, "id") == id && snapshot.TryGetProperty("summary", out var made)
+                if (snapshot.ValueKind == JsonValueKind.Object && Text(snapshot, "id") is { } id && snapshot.TryGetProperty("summary", out var made)
                     && made.ValueKind == JsonValueKind.Object && made.TryGetProperty("total_files_processed", out var count) && count.TryGetInt64(out var n))
-                    files = n;
+                    files[id] = n;
         }, gated: false, lockRecovery: false).ConfigureAwait(false);
-        if (complete is null && files > 0) MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, id, CancellationToken.None);
-        return files;
+        foreach (var id in known)
+            if (files.GetValueOrDefault(id) > 0) return (id, files[id]);
+        return null;
     }
 
     private const string EmptySourceEnd = "Cleanup keeps the last backup that has them.";
@@ -1230,9 +1237,9 @@ public sealed partial class ResticEngine
         // So is the last backup of a computer this one took over, while it is
         // kept (U355, U367).
         var now = DateTime.UtcNow;
-        var keepComplete = MaintenanceRecords.LastCompleteSnapshot(planId, ct) is { } complete
-            && MaintenanceRecords.RememberedSnapshot(planId, ct) is { } latest && latest != complete ? complete : null;
-        if (forget is not null && (keepComplete is not null || EarlierComputers.Kept(backup, now).Any()))
+        IReadOnlyList<(string Id, string Why)> keepBeside = MaintenanceRecords.RememberedSnapshot(planId, ct) is { } latest
+            ? MaintenanceRecords.KeptBesideLatest(planId, latest, ct) : [];
+        if (forget is not null && (keepBeside.Count > 0 || EarlierComputers.Kept(backup, now).Any()))
         {
             List<ForgetSnapshot>? listed = null;
             var dry = await RunResticAsync(repoId, new ResticCommand(restic, repository, [.. forget, "--dry-run", "--json"]) { MaximumLine = 64 << 20 },
@@ -1242,11 +1249,9 @@ public sealed partial class ResticEngine
             if (!dry.Succeeded || listed is null) return (Outcome(dry), cleanup);
             var removes = listed.Where(s => s.Removed).Select(s => s.Id).ToList();
             var kept = new HashSet<string>(StringComparer.Ordinal);
-            if (keepComplete is not null && removes.Contains(keepComplete, StringComparer.Ordinal))
-            {
-                Announce($"[backspace] Keeping snapshot {keepComplete[..8]} as well: it is the latest backup that read every file.", lineSink);
-                kept.Add(keepComplete);
-            }
+            foreach (var (id, why) in keepBeside)
+                if (removes.Contains(id, StringComparer.Ordinal) && kept.Add(id))
+                    Announce($"[backspace] Keeping snapshot {id[..8]} as well: {why}.", lineSink);
             foreach (var (last, from) in EarlierComputers.ProtectedSnapshots(backup, listed.Select(s => (s.Id, s.TimeUtc, s.Plan)), now))
                 if (removes.Contains(last, StringComparer.Ordinal) && kept.Add(last))
                     Announce($"[backspace] Keeping snapshot {last[..8]} as well: it is {from.Computer}'s last backup of this folder, kept until {from.KeepUntilUtc.ToLocalTime():yyyy-MM-dd}.", lineSink);

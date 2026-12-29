@@ -30,6 +30,7 @@
                 ItemsSource="{Binding AvailableDestinations, ElementName=Self}"
                 SelectedItem="{Binding SelectedDestination, ElementName=Self, Mode=TwoWay}"
                 HorizontalAlignment="Stretch"
+                AutomationProperties.Name="{l:Tr DestinationAddPicker_PickAnExistingDestination}"
                 PlaceholderText="{l:Tr DestinationAddPicker_PickAnExistingDestination}">
         <ComboBox.ItemTemplate>
           <DataTemplate DataType="m:Destination">

@@ -5457,6 +5457,9 @@
   <data name="Code_ChangeStoragePassword_UseAtLeast8Characters" xml:space="preserve">
     <value>Use al menos 8 caracteres para la contraseña nueva.</value>
   </data>
+  <data name="Code_ChangeStoragePassword_NoSpaceAtEitherEnd" xml:space="preserve">
+    <value>La nueva contraseña empieza o termina con un espacio. Elija una que no lo tenga.</value>
+  </data>
   <data name="Code_ChangeStoragePassword_TheTwoPasswordsDontMatch" xml:space="preserve">
     <value>Las dos contraseñas no coinciden. Vuelva a escribir la confirmación.</value>
   </data>

@@ -162,6 +162,13 @@ public partial class ChangeStoragePasswordWindow : Window
             ConfirmButton.IsEnabled = true;
             return;
         }
+        if (newPwd != newPwd.Trim())
+        {
+            ShowError(Tr.Get("Code_ChangeStoragePassword_NoSpaceAtEitherEnd"));
+            NewPasswordBox.Focus();
+            ConfirmButton.IsEnabled = true;
+            return;
+        }
         if (newPwd != confirm)
         {
             ShowError(Tr.Get("Code_ChangeStoragePassword_TheTwoPasswordsDontMatch"));
