@@ -102,11 +102,18 @@ internal static class MaintenanceRecords
     /// <param name="incomplete">The backup could not read every file.</param>
     internal static void BackupFinished(string planId, DateTime utc, string? snapshotId, CancellationToken ct = default, bool incomplete = false)
     {
-        var previous = ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p.LastBackupFinishedUtc : null).Max();
+        var known = ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p : null).OfType<PlanRecord>().ToList();
+        var previous = known.Select(p => p.LastBackupFinishedUtc).Max();
         Update(file =>
         {
             var plan = Plan(file, planId);
-            if (previous is { } before && utc - before > LongGap) (plan.GapEndedUtc, plan.GapDays) = (utc, Math.Round((utc - before).TotalDays, 1));
+            // Much longer than any before it: a drive connected every five
+            // weeks is not away each time, and its cleanup has to run (U463).
+            if (previous is { } before && utc - before > LongGap && (utc - before).TotalDays > 2 * (known.Select(p => p.GapDays).Max() ?? 0))
+                (plan.GapEndedUtc, plan.GapDays) = (utc, Math.Round((utc - before).TotalDays, 1));
+            // Older than the last one: the clock was ahead then, and is right
+            // now. That time without backups never was.
+            else if (previous is { } ahead && utc < ahead) (plan.GapEndedUtc, plan.GapDays) = (null, null);
             plan.LastBackupFinishedUtc = utc;
             plan.LastSnapshotId = snapshotId;
             plan.LastBackupIncomplete = incomplete ? true : null;

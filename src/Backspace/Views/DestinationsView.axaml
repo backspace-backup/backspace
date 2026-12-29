@@ -27,7 +27,7 @@
         <Button Grid.Column="1" Classes="primary header-action"
                 IsVisible="{Binding !IsEmpty}" Command="{Binding AddNewCommand}">
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White"/>
+            <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="{DynamicResource BS.Brush.OnAccent}"/>
             <TextBlock Text="{l:Tr DestinationsView_AddADestination}" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
@@ -159,7 +159,7 @@
             <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
               <Button Classes="primary" Command="{Binding AddNewCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White"/>
+                  <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="{DynamicResource BS.Brush.OnAccent}"/>
                   <TextBlock Text="{l:Tr DestinationsView_AddADestination}" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>

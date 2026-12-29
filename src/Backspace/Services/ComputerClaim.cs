@@ -68,6 +68,9 @@ internal static class ComputerClaim
 
     private static (string? Path, DateTime Stamp, long Length, Claim? Claim) s_cache;
 
+    /// <summary>A claim that is there and can't be read.</summary>
+    private static readonly Claim Unknown = new("unreadable", "", default);
+
     /// <summary>The computer that backs up from this folder, or null when none was named yet.</summary>
     internal static Claim? Read(string? configRoot = null)
     {
@@ -78,15 +81,22 @@ internal static class ComputerClaim
             if (!info.Exists) return null;
             var cache = s_cache;
             if (configRoot is null && cache.Path == path && cache.Stamp == info.LastWriteTimeUtc && cache.Length == info.Length) return cache.Claim;
-            var claim = JsonSerializer.Deserialize<Claim>(File.ReadAllText(path));
+            // Held by another program (Dropbox syncing it, a virus scanner)
+            // before it was ever read here: waited for, as the settings are
+            // (U135). Read as "no computer named yet", a second computer took
+            // the backups over without asking (U463).
+            var text = configRoot is null && cache.Path == path ? File.ReadAllText(path) : FileAccessRetry.Get(() => File.ReadAllText(path), path);
+            var claim = JsonSerializer.Deserialize<Claim>(text);
             claim = claim is { Id.Length: > 0 } ? claim : null;
             if (configRoot is null) s_cache = (path, info.LastWriteTimeUtc, info.Length, claim);
             return claim;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            // Unreadable (being synced, say): the last answer stands.
-            return configRoot is null && s_cache.Path == path ? s_cache.Claim : null;
+            // Unreadable (being synced, say): the last answer stands. Never
+            // read, and there: some computer's, not known which. A damaged
+            // one names none.
+            return configRoot is null && s_cache.Path == path ? s_cache.Claim : ex is JsonException ? null : Unknown;
         }
     }
 
@@ -112,7 +122,7 @@ internal static class ComputerClaim
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var json = JsonSerializer.Serialize(new Claim(me, ThisName(), DateTime.UtcNow), new JsonSerializerOptions { WriteIndented = true });
         var temp = path + ".tmp";
-        FileAccessRetry.Run(() => { File.WriteAllText(temp, json); File.Move(temp, path, overwrite: true); }, path);
+        FileAccessRetry.Run(() => { WriteFlushed(temp, json); File.Move(temp, path, overwrite: true); }, path);
         s_cache = default;
         Changed?.Invoke();
         return true;
@@ -127,7 +137,7 @@ internal static class ComputerClaim
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var json = JsonSerializer.Serialize(claim, new JsonSerializerOptions { WriteIndented = true });
         var temp = path + ".tmp";
-        FileAccessRetry.Run(() => { File.WriteAllText(temp, json); File.Move(temp, path, overwrite: true); }, path);
+        FileAccessRetry.Run(() => { WriteFlushed(temp, json); File.Move(temp, path, overwrite: true); }, path);
         s_cache = default;
         Changed?.Invoke();
     }
@@ -138,6 +148,14 @@ internal static class ComputerClaim
     {
         if (Read() is null) { ClaimHere(); return null; }
         return OtherComputer();
+    }
+
+    // On the disk before it takes the old one's place: a power cut leaves one or the other.
+    private static void WriteFlushed(string path, string text)
+    {
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        stream.Write(Encoding.UTF8.GetBytes(text));
+        stream.Flush(flushToDisk: true);
     }
 
     internal static event Action? Changed;

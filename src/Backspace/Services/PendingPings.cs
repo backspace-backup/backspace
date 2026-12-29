@@ -26,6 +26,15 @@ internal sealed class PendingPings(string path)
 
     internal static PendingPings ForOwner() => new(Path.Combine(AppPaths.ConfigRoot, FileName));
 
+    /// <summary>Forgets it in every folder the window and the background
+    /// service of this Backspace keep theirs in: an old failure kept by one
+    /// was sent after the other's newer success (U463).</summary>
+    internal static void ForgetEverywhere(string address)
+    {
+        foreach (var records in MaintenanceRecords.Files())
+            new PendingPings(Path.Combine(Path.GetDirectoryName(records)!, FileName)).Forget(address);
+    }
+
     /// <summary>Something waits; no more than a look at the folder.</summary>
     internal bool Any => File.Exists(path);
 

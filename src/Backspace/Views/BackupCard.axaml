@@ -492,7 +492,7 @@
                     Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).RunNowCommand}"
                     CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12" Foreground="White"/>
+                <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12" Foreground="{DynamicResource BS.Brush.OnAccent}"/>
                 <TextBlock Text="{l:Tr BackupCard_RunNow}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
@@ -503,7 +503,7 @@
                     Command="{Binding $parent[v:BackupsView].((vm:BackupsViewModel)DataContext).RunNowAnywayCommand}"
                     CommandParameter="{Binding}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12" Foreground="White"/>
+                <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12" Foreground="{DynamicResource BS.Brush.OnAccent}"/>
                 <TextBlock Text="{l:Tr BackupCard_RunNowAnyway}" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>

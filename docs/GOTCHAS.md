@@ -423,7 +423,9 @@ Sharp edges:
 
 - **An update restarts the helper.** It runs as root from the portable program:
   it looks at that file every 30 seconds and ends when it changed and no backup
-  is reading, and the system starts the new version (U463).
+  is reading, and the system starts the new version some ten seconds later
+  (U463). A backup resumed meanwhile waits for it, a minute at most
+  (`WaitForHelperAsync`).
 - **btrfs nested subvolumes are empty folders in a snapshot.** Each subvolume
   below the source is snapshotted too (`btrfs subvolume list -o`, up to 100).
   The subvolume holding a path is its highest folder with the same device
@@ -611,6 +613,15 @@ that path compiles but has not been exercised on either OS. Restores, listings
 and file reads (`StreamingRestoreProcess`) are ended without a gentle step: a
 listing and a file read take no lock, and a stopped restore's lock is stale (its
 process is gone), removed by the next cleanup's one `restic unlock`.
+
+## An unfinished password change comes first
+
+`restic key passwd` can change the repository and still end with an error, or
+Backspace can stop before saving the new password: the copy under
+`:pending-rotation` is then the only password that opens the repository.
+`ChangeStoragePasswordAsync` and every run try that copy first. Never write over
+it or remove it unless the saved password was just seen to open the repository
+(U463).
 
 ## Password changes and test restore
 
@@ -1019,7 +1030,9 @@ became a fixed `--keep-last=10 --keep-daily=7 --keep-weekly=4 --keep-monthly=12
   the plan's previous one (`LongGap`), its cleanup removes nothing for three
   days (`CleanupHeldAfterGap`) and the log says so; a clock put right by then
   loses nothing, and a computer really back after months is cleaned up as
-  usual on the fourth (`MaintenanceRecords.AwayBefore`, U463).
+  usual by the first cleanup from the fourth day (`MaintenanceRecords.AwayBefore`,
+  U463). Only a time more than twice as long as any before it counts: a drive
+  connected every five weeks is held once, not every time.
 - A policy that does not parse returns no options, and no options means no
   forget at all: restic refuses a forget with nothing to keep, and Backspace
   never sends one.

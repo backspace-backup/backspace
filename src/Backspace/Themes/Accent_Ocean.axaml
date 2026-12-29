@@ -12,6 +12,7 @@
            darker, Deep (pressed) = ~25% darker. Subtle, elegant — the
            button shifts state without flashing a different colour. -->
       <SolidColorBrush x:Key="BS.Brush.Accent"          Color="#FF0061FF"/>
+      <SolidColorBrush x:Key="BS.Brush.OnAccent"        Color="#FFFFFFFF"/>
       <SolidColorBrush x:Key="BS.Brush.AccentHover"     Color="#FF0057E6"/>
       <SolidColorBrush x:Key="BS.Brush.AccentDeep"      Color="#FF0049BF"/>
       <SolidColorBrush x:Key="BS.Brush.AccentTint"      Color="#1A0061FF"/>
@@ -24,6 +25,7 @@
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="BS.Brush.Accent"          Color="#FF3B82F6"/>
+      <SolidColorBrush x:Key="BS.Brush.OnAccent"        Color="#FFFFFFFF"/>
       <SolidColorBrush x:Key="BS.Brush.AccentHover"     Color="#FF60A5FA"/>
       <SolidColorBrush x:Key="BS.Brush.AccentDeep"      Color="#FF2563EB"/>
       <SolidColorBrush x:Key="BS.Brush.AccentTint"      Color="#333B82F6"/>

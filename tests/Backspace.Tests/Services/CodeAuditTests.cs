@@ -248,6 +248,68 @@ public sealed class CodeAuditTests
         finally { window.Close(); }
     }
 
+    /// <summary>computer.json held by Dropbox as Backspace first started on
+    /// another computer read as "no computer named yet": it took the backups
+    /// over without asking.</summary>
+    [Fact]
+    public async Task A_folder_another_computer_backs_up_from_is_never_taken_as_nobodys()
+    {
+        using var workspace = new TempWorkspace("audit-claim");
+        var folder = workspace.Sub("Backspace.config");
+        var before = Environment.GetEnvironmentVariable(ComputerClaim.TestVariable);
+        Environment.SetEnvironmentVariable(ComputerClaim.TestVariable, "one|First");
+        try
+        {
+            Assert.Null(ComputerClaim.Read(folder)); // none yet
+            ComputerClaim.ClaimHere(folder);
+            Environment.SetEnvironmentVariable(ComputerClaim.TestVariable, "two|Second");
+            var held = new FileStream(ComputerClaim.PathOf(folder), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var asked = Task.Run(() => ComputerClaim.OtherComputer(folder));
+            await Task.Delay(700);
+            Assert.False(asked.IsCompleted); // waited for
+            held.Dispose();
+            Assert.Equal("First", await asked);
+        }
+        finally { Environment.SetEnvironmentVariable(ComputerClaim.TestVariable, before); }
+    }
+
+    /// <summary>After a long time without a backup the cleanup waits three
+    /// days, for a clock that was wrong; with a drive connected every five
+    /// weeks it waited every time, and never ran.</summary>
+    [Fact]
+    public void A_drive_connected_every_five_weeks_is_cleaned_up_and_a_year_is_still_a_long_time()
+    {
+        var (plan, day) = ("audit-" + Guid.NewGuid().ToString("N"), TimeSpan.FromDays(1));
+        var at = DateTime.UtcNow.AddDays(-2000);
+        List<bool> held = [];
+        bool BackUp(double days)
+        {
+            at = at.AddDays(days);
+            MaintenanceRecords.BackupFinished(plan, at, null);
+            return MaintenanceRecords.AwayBefore(plan, at.AddMinutes(1), day) is not null;
+        }
+        // Two backups each time, a day apart, as on a daily schedule.
+        for (var visit = 0; visit < 6; visit++) { held.Add(BackUp(35)); held.Add(BackUp(1)); }
+        Assert.Equal(new[] { false, false, true, true, false, false, false, false, false, false, false, false }, held);
+        // The clock a year ahead, then right again: nothing waits any more, and the next time ahead waits too.
+        Assert.True(BackUp(365));
+        Assert.False(BackUp(-364));
+        Assert.True(BackUp(365));
+    }
+
+    /// <summary>A failure the window could not send went out after the
+    /// service had sent a newer success: "down" for a backup that ran.</summary>
+    [Fact]
+    public void A_newer_ping_forgets_the_one_kept_by_the_window_and_by_the_service()
+    {
+        var address = Guid.NewGuid().ToString();
+        var folders = MaintenanceRecords.Files().Select(f => Path.GetDirectoryName(f)!).ToList();
+        foreach (var folder in folders)
+            new PendingPings(Path.Combine(folder, PendingPings.FileName)).Keep(new() { Address = address, Suffix = "/fail", SinceUtc = DateTime.UtcNow, TriedUtc = DateTime.UtcNow });
+        PendingPings.ForgetEverywhere(address);
+        foreach (var folder in folders) Assert.False(new PendingPings(Path.Combine(folder, PendingPings.FileName)).Waits(address));
+    }
+
     /// <summary>Two backups whose names make the same folder name were mounted
     /// in one folder: opening the second closed the first.</summary>
     [Fact]

@@ -66,6 +66,32 @@ internal static class UnixFileSnapshots
         => !string.IsNullOrEmpty(executable) && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
            && File.Exists(SocketPath(executable));
 
+    /// <summary>After an update the helper ends and the system starts the new
+    /// version some ten seconds later: a backup resumed meanwhile waits for
+    /// it, instead of reading files as they are and asking for administrator
+    /// access it has (U463).</summary>
+    internal static async Task WaitForHelperAsync(string? executable, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(executable) || !(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())) return;
+        if (!Reachable(executable) && !File.Exists(UnixBackgroundService.HelperDefinitionPath(executable, OperatingSystem.IsMacOS()))) return;
+        // Not there a moment ago either: it doesn't come back by itself.
+        if (Environment.TickCount64 - Interlocked.Read(ref s_gaveUp) is >= 0 and < 600_000 && s_gaveUp != 0) return;
+        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed < HelperWait; await Task.Delay(500, ct).ConfigureAwait(false))
+        {
+            if (!Reachable(executable)) continue;
+            using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            try { await socket.ConnectAsync(new UnixDomainSocketEndPoint(SocketPath(executable)), ct).ConfigureAwait(false); return; }
+            // Its socket is there and nothing listens: it ended a moment ago.
+            catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionRefused or SocketError.AddressNotAvailable or SocketError.ConnectionReset or SocketError.NotSocket) { }
+            catch (SocketException) { return; }
+        }
+        Interlocked.Exchange(ref s_gaveUp, Environment.TickCount64);
+    }
+
+    private static long s_gaveUp;
+
+    internal static TimeSpan HelperWait = TimeSpan.FromSeconds(60);
+
     // ───────────────────────── the backup's side ─────────────────────────
 
     /// <summary>What a snapshot of a source gave: restic's options, and what

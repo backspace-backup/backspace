@@ -253,6 +253,19 @@ internal static class BackupTiming
         => history.Where(r => r.BackupId == backup.Id && r.Complete).Max(r => (DateTime?)r.StartedUtc);
 }
 
+/// <summary>The computer's time zone as it is now: .NET keeps the one it first
+/// read, so a Backspace that stayed open went on in the zone it was started in
+/// (review, 28 December 2026, U463).</summary>
+internal static class LocalZone
+{
+    internal static string Current()
+    {
+        TimeZoneInfo.ClearCachedData();
+        var zone = TimeZoneInfo.Local;
+        return zone.Id + " (UTC" + (zone.BaseUtcOffset < TimeSpan.Zero ? "-" : "+") + zone.BaseUtcOffset.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) + ")";
+    }
+}
+
 internal static class SchedulePlanner
 {
     internal static DateTime? NextAfter(BackupSchedule schedule, DateTime utc)
@@ -364,7 +377,9 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         Func<IReadOnlyList<string>>? AbandonedRuns = null,
         Action<string>? Claimed = null,
         // Whether the computer has a network; ScheduleConditions.NetworkAvailable when not given.
-        Func<bool>? Online = null);
+        Func<bool>? Online = null,
+        // The computer's time zone; LocalZone.Current when not given.
+        Func<string>? Zone = null);
 
     private readonly SemaphoreSlim _wake = new(0, 1);
     private TaskCompletionSource _signal = NewSignal();
@@ -410,6 +425,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         box.WaitingNeedsChange = needsChange;
     }
 
+    private string? _zone;
     private long _networkChangedTicks;
     private bool _wasOffline;
 
@@ -527,10 +543,21 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         ScheduleState state;
         DateTime now;
         List<SchedulePlan> due;
+        var zone = options.Zone?.Invoke() ?? LocalZone.Current();
         lock (_sync)
         {
             state = ScheduleState.Load(options.StatePath);
             now = Now();
+            // The computer moved to another time zone: "daily at 20:00" is
+            // the new one's from now on. What is due stays due (U463).
+            if (_zone is not null && _zone != zone)
+            {
+                Log.Information("The time zone changed from {From} to {To}: the next runs follow it", _zone, zone);
+                foreach (var plan in plans)
+                    if (state.Entries.GetValueOrDefault(plan.Key) is { ResumeDue: false, RunningSlotUtc: null } entry && entry.NextUtc > now && !_running.ContainsKey(plan.Key))
+                        SchedulePlanner.Advance(state, plan, now);
+            }
+            _zone = zone;
             ResumeAbandonedRuns(state, plans, now);
             var networkChanged = new DateTime(Interlocked.Read(ref _networkChangedTicks), DateTimeKind.Utc);
             due = SchedulePlanner.Due(plans, state, now, networkChanged)

@@ -338,7 +338,7 @@ public static class BoolToAccent
     {
         public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            if (value is bool b && b) return Brushes.White;
+            if (value is bool b && b) return GetThemedBrush("BS.Brush.OnAccent") ?? Brushes.White;
             return GetThemedBrush("BS.Brush.FgDim");
         }
         public object? ConvertBack(object? v, Type t, object? p, CultureInfo c)

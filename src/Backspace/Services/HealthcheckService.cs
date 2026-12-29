@@ -495,7 +495,7 @@ public sealed class HealthcheckService
 
     private async Task<bool> PingAgainAsync(string pingUuid, string suffix, string? body, CancellationToken ct)
     {
-        try { Pending.Forget(pingUuid); }
+        try { if (_pending is null) PendingPings.ForgetEverywhere(pingUuid); else _pending.Forget(pingUuid); }
         catch (Exception ex) { _log.Warning(ex, "An earlier Healthchecks.io ping still waits"); }
         var generation = _latestPing.AddOrUpdate(pingUuid, 1, (_, g) => g + 1);
         bool Superseded() => _latestPing.TryGetValue(pingUuid, out var latest) && latest != generation;

@@ -112,8 +112,8 @@ public sealed partial class ResticEngine
             // The cleanup schedule always ends with a full prune.
             var prune = !catchUp || NeedsPrune(MaintenanceRecords.PreviousBackupUnfinished(planId, ct) || MaintenanceRecords.SpaceToFree(repoId, ct), MaintenanceRecords.LastFullPrune(repoId, ct), DateTime.UtcNow);
             (terminal, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune: prune, waitWhileLocked: true).ConfigureAwait(false);
-            if (terminal.Status is TerminalStatus.Success || cleanup != default) Announce(cleanup.Recap(), lineSink);
-            if (terminal.Status is TerminalStatus.Success) MaintenanceRecords.CleanupDone(planId, DateTime.UtcNow, ct);
+            if (!terminal.Held && (terminal.Status is TerminalStatus.Success || cleanup != default)) Announce(cleanup.Recap(), lineSink);
+            if (terminal is { Status: TerminalStatus.Success, Held: false }) MaintenanceRecords.CleanupDone(planId, DateTime.UtcNow, ct);
             else if (catchUp && CleanupMayPassLater(terminal)) return StillWaits(terminal);
         }
         else terminal = await RunDirectCheckAsync(restic, repoId, repository, backup, ct, lineSink, progress).ConfigureAwait(false);
@@ -123,7 +123,7 @@ public sealed partial class ResticEngine
             BackupId = backup.Id, BackupName = backup.Name, Kind = kind,
             StartedUtc = started, EndedUtc = DateTime.UtcNow,
             SnapshotsRemoved = cleanup.SnapshotsRemoved, BytesFreed = cleanup.BytesFreed,
-            CleanupRan = kind == RunKind.Prune && terminal.Status is TerminalStatus.Success,
+            CleanupRan = kind == RunKind.Prune && terminal is { Status: TerminalStatus.Success, Held: false },
             Status = status,
             Checks = kind == RunKind.Check
                 ? new() { CheckResult(backup, destination, storageName, status, terminal.DisplayMessage) }

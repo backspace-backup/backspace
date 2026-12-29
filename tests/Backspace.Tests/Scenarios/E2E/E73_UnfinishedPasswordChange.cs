@@ -62,6 +62,26 @@ public sealed class E73_UnfinishedPasswordChange : BackupE2EBase
         Assert.Equal(oldPassword, ServiceLocator.Secrets.Get(reference));
         Assert.True(ServiceLocator.Secrets.TryGet(reference + ResticEngine.PendingPasswordSuffix, out var kept) && kept == "not-it");
 
+        // Changed again with no backup in between (U463): with a copy that
+        // opens nothing, both passwords are kept and nothing changes.
+        var third = "third-" + Guid.NewGuid().ToString("N");
+        var (stuck, why) = await fixture.Engine.ChangeStoragePasswordAsync(destination, "default", oldPassword, third, ct);
+        Assert.Equal(1, stuck);
+        Assert.Contains("both passwords are kept", why);
+        Assert.Equal((oldPassword, "not-it"), (ServiceLocator.Secrets.Get(reference), ServiceLocator.Secrets.Get(reference + ResticEngine.PendingPasswordSuffix)));
+        // With the right copy, the person still typing the old password: the
+        // unfinished change is completed first, then this one. The copy, the
+        // only password that opens the repository, was written over and lost.
+        ServiceLocator.Secrets.Set(reference + ResticEngine.PendingPasswordSuffix, newPassword);
+        var (again, said) = await fixture.Engine.ChangeStoragePasswordAsync(destination, "default", oldPassword, third, ct);
+        Assert.True(again == 0, said);
+        Assert.Equal(third, ServiceLocator.Secrets.Get(reference));
+        Assert.False(ServiceLocator.Secrets.TryGet(reference + ResticEngine.PendingPasswordSuffix, out _));
+        Assert.Equal(BackupRunStatus.Success, (await fixture.Engine.BackupPruneCheckAsync(backup, source, destination, "default", ct)).Status);
+        // And back, for what follows.
+        Assert.Equal(0, (await fixture.Engine.ChangeStoragePasswordAsync(destination, "default", third, newPassword, ct)).exitCode);
+        ServiceLocator.Secrets.Set(reference, oldPassword);
+
         // The right copy: the next backup succeeds and keeps it as the password.
         ServiceLocator.Secrets.Set(reference + ResticEngine.PendingPasswordSuffix, newPassword);
         var recovered = await fixture.Engine.BackupPruneCheckAsync(backup, source, destination, "default", ct);

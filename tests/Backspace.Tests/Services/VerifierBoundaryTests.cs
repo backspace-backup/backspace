@@ -450,6 +450,42 @@ public sealed class VerifierBoundaryTests
         Assert.Equal(2, journal.Cells.Count);
     }
 
+    /// <summary>U463: with the first destination away, the parts listed again
+    /// took the names of the files the others keep beside the record, and
+    /// one's results were read as another's.</summary>
+    [Fact]
+    public async Task Two_parts_of_a_check_never_share_their_files_after_it_goes_on()
+    {
+        using var workspace = new TempWorkspace();
+        if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
+        string Source(string n) { var s = workspace.Sub(n); File.WriteAllText(Path.Combine(s, n + ".txt"), "bytes of " + n); return s; }
+        var a = Source("aaa"); var b = Source("bbb");
+        Destination Disk(string name) => new() { Name = name, Kind = DestinationKind.LocalFolder, PathOrSubpath = workspace.Sub(name), Encrypted = false };
+        Destination[] disks = [Disk("first"), Disk("second")];
+        var backup = new Backup { Name = "Goes on " + Guid.NewGuid().ToString("N"), UseVss = false, VssDisabledAcknowledged = true, SourcePaths = { a, b } };
+        foreach (var disk in disks) backup.Targets.Add(new() { DestinationId = disk.Id });
+        var config = new ConfigStore(); config.Load();
+        config.Update(c => { c.Backups.Add(backup); c.Destinations.AddRange(disks); });
+        var engine = new InMemoryBackupEngine();
+        foreach (var disk in disks) { foreach (var s in backup.SourcePaths) await engine.BackupPruneCheckAsync(backup, s, disk, "default", default); File.WriteAllText(Path.Combine(a, "later.txt"), "added between the two"); }
+        var secrets = new SecretsStore();
+        var revisions = new RevisionBrowser(engine, secrets);
+        var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name, Options = new TestRestoreOptions(SamplePercent: 100, CompareOriginals: true) };
+        var path = Path.Combine(workspace.Root, journal.Id + ".json");
+        TestRestoreContext Context(TestRestoreJournal j) => new(j, path,
+            new ActiveRestoreSession { Id = "r3", BackupId = backup.Id, BackupName = backup.Name, DestinationName = "first", TargetPath = "temporary" },
+            Path.Combine(workspace.Root, "history.json"));
+        // The FIRST destination is away.
+        await Context(journal).PrepareAsync(backup, [(disks[0], backup.Targets[0], "The drive is not connected."), (disks[1], backup.Targets[1], null)], revisions, default);
+        // Backspace restarts, both there: each part keeps its place, and so its files.
+        var second = TestRestoreJournal.Load(path);
+        await Context(second).PrepareAsync(backup, [(disks[0], backup.Targets[0], null), (disks[1], backup.Targets[1], null)], revisions, default);
+        var names = string.Join(" | ", second.Cells.Select(c => c.Snapshot + ":" + c.FilesFile + "=" + string.Join(",", c.Files.Select(f => f.Path))));
+        var third = TestRestoreJournal.Load(path);
+        var after = string.Join(" | ", third.Cells.Select(c => c.Snapshot + ":" + c.FilesFile + "=" + string.Join(",", c.Files.Select(f => f.Path))));
+        Assert.True(names == after && second.Cells.Select(c => c.FilesFile).Distinct().Count() == second.Cells.Count, "in memory: " + names + "\nread again: " + after);
+    }
+
     /// <summary>U416, another laptop, 17 December 2026: the restore check
     /// after the backup could not list the snapshots while the Wi-Fi came
     /// back from Modern Standby ("context deadline exceeded") and was saved

@@ -231,8 +231,9 @@ public sealed partial class ResticEngine
                         await Task.Delay(BriefErrorRetryDelays[retry], ct).ConfigureAwait(false);
                         (result, cleanup) = await RunDirectRetentionAsync(restic, repoId, repository, planId, backup, destination, storageName, ct, lineSink, prune).ConfigureAwait(false);
                     }
-                    if (result.Status is TerminalStatus.Success || cleanup != default) Announce(cleanup.Recap(), lineSink);
-                    if (result.Status is TerminalStatus.Success)
+                    if (!result.Held && (result.Status is TerminalStatus.Success || cleanup != default)) Announce(cleanup.Recap(), lineSink);
+                    if (result.Held) { }
+                    else if (result.Status is TerminalStatus.Success)
                     {
                         cleanupRan = true;
                         MaintenanceRecords.CleanupDone(planId, DateTime.UtcNow, ct);
@@ -1148,7 +1149,9 @@ public sealed partial class ResticEngine
         return line.Length > 200 ? line[..200] + "…" : line;
     }
 
-    private sealed record DirectOutcome(string Status, string DisplayMessage, int? ExitCode = null, int? SystemError = null, bool LockLost = false);
+    /// <param name="Held">A cleanup that removed nothing on purpose, and is
+    /// still to be done (<see cref="MaintenanceRecords.AwayBefore"/>).</param>
+    private sealed record DirectOutcome(string Status, string DisplayMessage, int? ExitCode = null, int? SystemError = null, bool LockLost = false, bool Held = false);
 
     /// <summary>A maintenance command's result.</summary>
     private static DirectOutcome Outcome(ResticResult result) =>
@@ -1166,8 +1169,8 @@ public sealed partial class ResticEngine
     {
         if (MaintenanceRecords.AwayBefore(planId, DateTime.UtcNow, backup.Schedule.Period, ct) is { } away)
         {
-            Announce(FormattableString.Invariant($"[backspace] No older backup is removed yet: this one came {Math.Round(away)} days after the one before it. If the computer's date is wrong, correct it now. Older backups are removed as usual from {MaintenanceRecords.CleanupHeldAfterGap.TotalDays:0} days after it."), lineSink);
-            return (new(TerminalStatus.Success, "No older backup was removed: the backup before this one is long ago."), new(0, 0));
+            Announce(FormattableString.Invariant($"[backspace] No older backup is removed yet: this one came {Math.Round(away)} days after the one before it. If the computer's date is wrong, correct it now. Older backups are removed as usual by the first cleanup {MaintenanceRecords.CleanupHeldAfterGap.TotalDays:0} days after it or later."), lineSink);
+            return (new(TerminalStatus.Success, "No older backup was removed: the backup before this one is long ago.", Held: true), new(0, 0));
         }
         // Folders removed from the backup, or re-added with another spelling (U292).
         var reconciled = await ReconcileSourcesAsync(restic, repoId, repository, backup, destination, storageName, ct, lineSink).ConfigureAwait(false);

@@ -54,9 +54,16 @@ public sealed class InfrastructureReliabilityTests
         var retained = File.ReadAllBytes(AppPaths.ConfigFile + ".bak");
         var reopened = new ConfigStore(); reopened.Load();
         Assert.False(reopened.IsLoaded);
+        // Said in the only window shown; without it, Backspace opened as new (U463).
+        Assert.Contains("rename config.json.bak to config.json", reopened.Refusal);
         Assert.Throws<InvalidOperationException>(() => reopened.Update(c => c.Backups.Add(new Backup())));
         Assert.False(File.Exists(AppPaths.ConfigFile));
         Assert.Equal(retained, File.ReadAllBytes(AppPaths.ConfigFile + ".bak"));
+        // Done as it says: the settings are back.
+        File.Move(AppPaths.ConfigFile + ".bak", AppPaths.ConfigFile);
+        reopened.Load();
+        Assert.True(reopened.IsLoaded);
+        Assert.Null(reopened.Refusal);
     }
 
     [Fact]

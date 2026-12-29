@@ -179,8 +179,8 @@
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Button Classes="primary" Name="ChangeSources" Command="{Binding AddSourceFromTreeCommand}" ToolTip.Tip="{l:Tr OnboardingWindow_TickOrUntickDrivesAnd}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <PathIcon Data="{StaticResource Icon.Edit}" Width="14" Height="14" Foreground="White" IsVisible="{Binding HasSourceChips}"/>
-                  <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White" IsVisible="{Binding !HasSourceChips}"/>
+                  <PathIcon Data="{StaticResource Icon.Edit}" Width="14" Height="14" Foreground="{DynamicResource BS.Brush.OnAccent}" IsVisible="{Binding HasSourceChips}"/>
+                  <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="{DynamicResource BS.Brush.OnAccent}" IsVisible="{Binding !HasSourceChips}"/>
                   <TextBlock Text="{Binding ChangeSourcesLabel}" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
@@ -213,7 +213,7 @@
                 <Button Classes="primary" HorizontalAlignment="Left"
                         Command="{Binding CreateDestinationInlineCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White"/>
+                    <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="{DynamicResource BS.Brush.OnAccent}"/>
                     <TextBlock Text="{l:Tr OnboardingWindow_SetUpADestination}" VerticalAlignment="Center"/>
                   </StackPanel>
                 </Button>

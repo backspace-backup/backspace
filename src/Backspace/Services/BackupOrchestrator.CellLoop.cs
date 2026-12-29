@@ -698,6 +698,8 @@ public sealed partial class BackupOrchestrator
 
             try
             {
+                // The snapshot helper restarts after an update (U463).
+                if (_engine is ResticEngine && backup.UseVss) await Platform.Unix.UnixFileSnapshots.WaitForHelperAsync(Platform.Unix.UnixFileSnapshots.Program, ct);
                 // No run asks for approval (U026): access is the background service's.
                 var skipVss = _engine is ResticEngine && VssElevationPolicy.Evaluate(backup, sourcePath).RequiresElevation;
                 var skippedWarning = skipVss ? VssElevationPolicy.SkippedWarning() : "";

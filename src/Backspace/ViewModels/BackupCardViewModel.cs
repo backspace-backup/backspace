@@ -1003,7 +1003,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 }
                 // A live service result may arrive before the history page
                 // containing it. A slower disk read must not erase that result.
-                _checkRuns = _checkRuns.Concat(task.Result.Where(r => !BackupTiming.InTheFuture(r, UtcNow()))).GroupBy(r => r.Id).Select(g => g.Last()).ToArray();
+                _checkRuns = _checkRuns.Concat(task.Result.Where(r => !BackupTiming.InTheFuture(r, DateTime.UtcNow))).GroupBy(r => r.Id).Select(g => g.Last()).ToArray();
                 _checkHistoryLoaded = true;
                 _checkHistoryReadFailed = false;
                 _historyReadFailures = 0;

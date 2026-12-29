@@ -83,6 +83,37 @@ public sealed class UnixServiceActivityTests
     /// <summary>A socket path is at most 104 bytes on macOS (108 on Linux):
     /// the temporary folder there (/var/folders/…) is too long for it, as
     /// /run/backspace-… is not. The tests' run folder is under /tmp.</summary>
+    /// <summary>U463: a backup resumed right after an update found the
+    /// snapshot helper not started again yet, and read files as they are.</summary>
+    [Fact]
+    public async Task A_backup_waits_for_the_snapshot_helper_that_is_starting_again()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("macOS and Linux only.");
+        var program = "/opt/backspace-" + Guid.NewGuid().ToString("N") + "/Backspace";
+        // No helper and none set up: no wait.
+        UnixFileSnapshots.RunDirectoryOverride = ShortRunDirectory();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await UnixFileSnapshots.WaitForHelperAsync(program, Token);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1));
+        // Its socket left behind and nothing listening, then the new one.
+        var path = UnixFileSnapshots.SocketPath(program);
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        System.Net.Sockets.Socket Listen()
+        {
+            System.IO.File.Delete(path);
+            var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+            socket.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(path));
+            socket.Listen();
+            return socket;
+        }
+        System.IO.File.WriteAllText(path, "");
+        var waiting = UnixFileSnapshots.WaitForHelperAsync(program, Token);
+        await Task.Delay(1500, Token);
+        Assert.False(waiting.IsCompleted);
+        using var listener = Listen();
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10), Token);
+    }
+
     private static string ShortRunDirectory()
         => Directory.CreateDirectory(Path.Combine("/tmp", "bs-" + Guid.NewGuid().ToString("N")[..8])).FullName;
 

@@ -2015,6 +2015,20 @@ public sealed partial class ResticEngine : IBackupEngine
             ? rclone.MaterialiseDestination(destination, ServiceLocator.Config?.Current?.RcloneOAuthApps) : RcloneConfigBuilder.DefaultPath;
         var resticEnv = ResticUriResolver.Resolve(destination, _secrets, rclonePath);
 
+        // An earlier change that stopped before its new password was saved
+        // left the only copy of the one that may open the repository. It is
+        // settled first: trying again wrote the newer password over it, and
+        // the refusal that followed removed that one too (review, 28 December
+        // 2026, U463).
+        var pendingRef = destination.StoragePasswordRef + PendingPasswordSuffix;
+        if (_secrets.TryGet(pendingRef, out var unfinished) && !string.IsNullOrEmpty(unfinished))
+        {
+            await RecoverChangedPasswordAsync(AppPaths.ResticBinary, destination, ct).ConfigureAwait(false);
+            if (!_secrets.TryGet(pendingRef, out var still) || string.IsNullOrEmpty(still)) oldPassword = unfinished;
+            else if (!await StillOpensAsync(destination, oldPassword).ConfigureAwait(false))
+                return (1, "An earlier password change did not finish, and neither password opens the storage now. Nothing was changed, and both passwords are kept. Check that the destination can be reached, then try again.");
+        }
+
         // restic --new-password-file <path> reads the new password
         // from that file's first line. On Unix, /tmp is world-readable
         // by default and the file would be created at the user's umask

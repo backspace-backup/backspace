@@ -93,6 +93,10 @@ WCAG AA contrast against `BgBase` and `BgSurface` is verified by
 `tests/Backspace.Tests/Layout/ContrastTests.cs` — if you tweak the
 palette, that test will tell you immediately if a pair drops below 4.5:1.
 
+What is written or drawn on the accent takes `BS.Brush.OnAccent`, never a fixed
+white: the dark theme's Graphite, Emerald, Plum and Terracotta are light, and
+carry dark text (U463; `ContrastTests`).
+
 ## Typography
 
 Four font tokens have distinct roles. Manrope is bundled as static SemiBold

@@ -5,6 +5,7 @@
       <!-- Hover = ~8% darker, Deep = ~25% darker. Same convention
            rationale as Ocean — see that file's comment. -->
       <SolidColorBrush x:Key="BS.Brush.Accent"          Color="#FF059669"/>
+      <SolidColorBrush x:Key="BS.Brush.OnAccent"        Color="#FFFFFFFF"/>
       <SolidColorBrush x:Key="BS.Brush.AccentHover"     Color="#FF04865E"/>
       <SolidColorBrush x:Key="BS.Brush.AccentDeep"      Color="#FF04714F"/>
       <SolidColorBrush x:Key="BS.Brush.AccentTint"      Color="#1A059669"/>
@@ -13,6 +14,7 @@
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="BS.Brush.Accent"          Color="#FF34D399"/>
+      <SolidColorBrush x:Key="BS.Brush.OnAccent"        Color="#FF03251B"/>
       <SolidColorBrush x:Key="BS.Brush.AccentHover"     Color="#FF6EE7B7"/>
       <SolidColorBrush x:Key="BS.Brush.AccentDeep"      Color="#FF10B981"/>
       <SolidColorBrush x:Key="BS.Brush.AccentTint"      Color="#3334D399"/>

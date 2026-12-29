@@ -50,6 +50,28 @@ public class ContrastTests
             $"below the {minRatio}:1 WCAG AA threshold.");
     }
 
+    /// <summary>What is written on a button in the accent colour. White on
+    /// the dark theme's near-white Graphite accent was 1.24:1 (U463). 3:1 is
+    /// AA for bold text and icons; Ocean's 3.68:1 is the look of the app.</summary>
+    [Theory]
+    [InlineData("Ocean", 3.0)]
+    [InlineData("Emerald", 3.0)]
+    [InlineData("Graphite", 4.5)]
+    [InlineData("Plum", 3.0)]
+    [InlineData("Terracotta", 3.0)]
+    public void What_is_on_the_accent_can_be_read(string accent, double minRatio)
+    {
+        var path = TestHelpers.TestSource.FilePath($"src/Backspace/Themes/Accent_{accent}.axaml");
+        foreach (var theme in new[] { "Light", "Dark" })
+            foreach (var on in new[] { "BS.Brush.Accent", "BS.Brush.AccentHover", "BS.Brush.AccentDeep" })
+            {
+                // Ocean brightens on hover in the dark theme.
+                if (accent == "Ocean" && theme == "Dark" && on == "BS.Brush.AccentHover") continue;
+                var ratio = ContrastRatio(ParseColor(theme, "BS.Brush.OnAccent", path), ParseColor(theme, on, path));
+                Assert.True(ratio >= minRatio, $"{accent}, {theme}: text on {on} has contrast ratio {ratio:F2}:1.");
+            }
+    }
+
     // ---- plumbing -----
 
     /// <summary>
@@ -57,9 +79,9 @@ public class ContrastTests
     /// Uses a light-touch regex rather than XAML parsing because Avalonia's
     /// XAML loader needs a running app; this test is zero-setup.
     /// </summary>
-    private static (double r, double g, double b) ParseColor(string theme, string key)
+    private static (double r, double g, double b) ParseColor(string theme, string key, string? path = null)
     {
-        var text = File.ReadAllText(ThemePath);
+        var text = File.ReadAllText(path ?? ThemePath);
 
         // Find "<ResourceDictionary x:Key=\"Light\">" ... "</ResourceDictionary>"
         var blockRx = new Regex(

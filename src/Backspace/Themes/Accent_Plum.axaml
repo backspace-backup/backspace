@@ -4,6 +4,7 @@
     <ResourceDictionary x:Key="Light">
       <!-- Hover = ~8% darker, Deep = ~25% darker. -->
       <SolidColorBrush x:Key="BS.Brush.Accent"          Color="#FF7C3AED"/>
+      <SolidColorBrush x:Key="BS.Brush.OnAccent"        Color="#FFFFFFFF"/>
       <SolidColorBrush x:Key="BS.Brush.AccentHover"     Color="#FF6F33D5"/>
       <SolidColorBrush x:Key="BS.Brush.AccentDeep"      Color="#FF5D2BB1"/>
       <SolidColorBrush x:Key="BS.Brush.AccentTint"      Color="#1A7C3AED"/>
@@ -12,6 +13,7 @@
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="BS.Brush.Accent"          Color="#FFA78BFA"/>
+      <SolidColorBrush x:Key="BS.Brush.OnAccent"        Color="#FF1B1036"/>
       <SolidColorBrush x:Key="BS.Brush.AccentHover"     Color="#FFC4B5FD"/>
       <SolidColorBrush x:Key="BS.Brush.AccentDeep"      Color="#FF8B5CF6"/>
       <SolidColorBrush x:Key="BS.Brush.AccentTint"      Color="#33A78BFA"/>

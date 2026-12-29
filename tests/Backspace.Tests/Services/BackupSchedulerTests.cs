@@ -801,6 +801,31 @@ public sealed class BackupSchedulerTests : IDisposable
         Assert.Equal(3, _runs.Count);
     }
 
+    /// <summary>U463: a computer taken to another time zone ran "daily at
+    /// 20:00" at the old zone's 20:00 until Backspace was restarted.</summary>
+    [Fact]
+    public async Task Another_time_zone_moves_the_next_times_and_what_is_due_still_runs()
+    {
+        var (later, due) = (Daily("Later"), Daily("Due"));
+        var zone = "Honolulu";
+        var loop = new ScheduleLoop(new(_state, () => SchedulePlan.From(new AppConfig { Backups = [later, due] }),
+            (plan, _) => { _runs.Add((plan.Backup.Name, plan.Kind, _now)); return Task.FromResult(true); },
+            _ => null, () => false, () => _now, TimeSpan.FromDays(1), TimeSpan.FromMilliseconds(20), Zone: () => zone));
+        await loop.TickAsync(default);
+        var next = ScheduleState.Load(_state).Entries[ScheduleState.BackupKey(later.Id)].NextUtc;
+        // As planned in the zone left behind: half an hour earlier than here, and one that has come.
+        var state = ScheduleState.Load(_state);
+        void Plan(Backup backup, DateTime at) => state.Set(ScheduleState.BackupKey(backup.Id), state.Entries[ScheduleState.BackupKey(backup.Id)] with { NextUtc = at });
+        Plan(later, next.AddMinutes(-30)); Plan(due, _now.AddMinutes(-1));
+        state.Save();
+        zone = "Paris";
+        await loop.TickAsync(default);
+        await loop.TickAsync(default);
+        Assert.Equal(new[] { "Due" }, _runs.Select(r => r.Name));
+        Assert.Equal(next, ScheduleState.Load(_state).Entries[ScheduleState.BackupKey(later.Id)].NextUtc);
+        Assert.Contains("(UTC", LocalZone.Current());
+    }
+
     /// <summary>U463: a cleanup waiting for its destination longer than a day,
     /// of a snoozed backup, woke the loop every second.</summary>
     [Theory]

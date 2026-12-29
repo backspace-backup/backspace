@@ -320,6 +320,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
 
     private void OnCheckAgeTick(object? sender, EventArgs e)
     {
+        LocalZone.Current(); // times shown follow the computer to another time zone (U463)
         foreach (var card in Cards) { card.RefreshCheckAge(); card.RefreshTimes(); }
     }
     private void OnCardCheckStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

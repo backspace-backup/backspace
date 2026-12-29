@@ -76,7 +76,7 @@
       </Setter>
       <Style Selector="^:pointerover, ^:selected">
         <Setter Property="Background" Value="{DynamicResource BS.Brush.Accent}"/>
-        <Setter Property="Foreground" Value="#FFFFFFFF"/>
+        <Setter Property="Foreground" Value="{DynamicResource BS.Brush.OnAccent}"/>
       </Style>
       <Style Selector="^:disabled">
         <Setter Property="Background" Value="Transparent"/>
@@ -394,7 +394,7 @@
 
   <Style Selector="Button.primary">
     <Setter Property="Background" Value="{DynamicResource BS.Brush.Accent}"/>
-    <Setter Property="Foreground" Value="#FFFFFFFF"/>
+    <Setter Property="Foreground" Value="{DynamicResource BS.Brush.OnAccent}"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="CornerRadius" Value="{DynamicResource BS.CornerRadiusButton}"/>
@@ -480,7 +480,7 @@
     <Setter Property="Background" Value="#FFB6C5DB"/>
   </Style>
   <Style Selector="Button.primary:disabled">
-    <Setter Property="Foreground" Value="#FFFFFFFF"/>
+    <Setter Property="Foreground" Value="{DynamicResource BS.Brush.OnAccent}"/>
     <Setter Property="Opacity" Value="0.65"/>
   </Style>
 
@@ -1709,7 +1709,7 @@
     <Setter Property="Background" Value="{DynamicResource BS.Brush.Accent}"/>
   </Style>
   <Style Selector="Border.notice.info Border.notice-glyph > PathIcon">
-    <Setter Property="Foreground" Value="#FFFFFFFF"/>
+    <Setter Property="Foreground" Value="{DynamicResource BS.Brush.OnAccent}"/>
   </Style>
   <!-- The detail is a run of the headline's text line (U038), so the two
        share one baseline whatever their sizes. -->
@@ -2392,7 +2392,7 @@
   <Style Selector="Button.toggle-segment.toggle-segment-active">
     <Setter Property="Background" Value="{DynamicResource BS.Brush.Accent}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BS.Brush.Accent}"/>
-    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="Foreground" Value="{DynamicResource BS.Brush.OnAccent}"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
   </Style>
   <!-- Inactive-segment hover: just a calm neutral tint. No accent

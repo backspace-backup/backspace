@@ -94,6 +94,10 @@ public sealed class ConfigStore
                 if (File.Exists(_path + ".bak"))
                 {
                     _log.Error("Settings file is missing but its backup remains at {Path}. Refusing to create empty settings", _path + ".bak");
+                    // Without a reason, the window opened as if Backspace were
+                    // new, and nothing ran (review, 28 December 2026, U463).
+                    Refusal = $"The settings file is missing, but the copy of its previous save is there. If this folder is still being copied or synced, wait until it is complete, then open Backspace again. "
+                        + $"Otherwise, rename {Path.GetFileName(_path)}.bak to {Path.GetFileName(_path)} in {Path.GetDirectoryName(_path)} and open Backspace again: it holds your settings as they were one save earlier. Nothing was changed.";
                     return;
                 }
                 _log.Information("No config file at {Path} — initializing defaults", _path);
@@ -214,6 +218,7 @@ public sealed class ConfigStore
                     // blip. _loaded stays false so Update + Save refuse
                     // to write until a successful Load.
                     _log.Warning(ex, "Couldn't read config file (transient IO); keeping in-memory state");
+                    Refusal = Unreadable(ex);
                 }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
                 {
@@ -229,11 +234,15 @@ public sealed class ConfigStore
                     // earlier `catch (IOException)` handles it
                     // already. Listing it here was dead code.
                     _log.Error(ex, "Permission issue reading config file; running with defaults until next launch");
+                    Refusal = Unreadable(ex);
                 }
             }
         }
         if (changed) RaiseChanged();
     }
+
+    private string Unreadable(Exception ex)
+        => $"The settings file {_path} is there but could not be read: {ex.Message} Nothing was changed, and no backup runs until it can be read. Open Backspace again once it can.";
 
     /// <summary>The settings in the previous save's copy (.bak), or null when
     /// there is none or it can't be read either.</summary>

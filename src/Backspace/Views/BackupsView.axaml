@@ -99,7 +99,7 @@
         <Button Grid.Column="2" Classes="primary header-action"
                 IsVisible="{Binding !IsEmpty}" Command="{Binding AddNewCommand}">
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="White"/>
+            <PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14" Foreground="{DynamicResource BS.Brush.OnAccent}"/>
             <TextBlock Text="{l:Tr BackupsView_AddABackup}" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>

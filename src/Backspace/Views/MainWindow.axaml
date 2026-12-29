@@ -275,7 +275,7 @@
                     <TextBlock x:Name="FooterVersionText" Classes="dim" FontSize="11" VerticalAlignment="Center"/>
                     <Border x:Name="FooterUpdateBadge" IsVisible="{Binding Settings.Updates.FooterUpdateAvailable}"
                             Background="{DynamicResource BS.Brush.Accent}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
-                      <TextBlock Text="{l:Tr MainWindow_Update}" FontSize="10" FontWeight="SemiBold" Foreground="White"/>
+                      <TextBlock Text="{l:Tr MainWindow_Update}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource BS.Brush.OnAccent}"/>
                     </Border>
                     <PathIcon x:Name="FooterUpToDateMark" IsVisible="{Binding Settings.Updates.FooterUpToDate}"
                               Data="{StaticResource Icon.Check}" Width="9" Height="9"

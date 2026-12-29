@@ -9,6 +9,7 @@
            of the other accents on the cream surface (was nearly
            invisible at 8%). -->
       <SolidColorBrush x:Key="BS.Brush.Accent"          Color="#FF1F2937"/>
+      <SolidColorBrush x:Key="BS.Brush.OnAccent"        Color="#FFFFFFFF"/>
       <SolidColorBrush x:Key="BS.Brush.AccentHover"     Color="#FF1B2532"/>
       <SolidColorBrush x:Key="BS.Brush.AccentDeep"      Color="#FF111827"/>
       <SolidColorBrush x:Key="BS.Brush.AccentTint"      Color="#1A1F2937"/>
@@ -17,6 +18,7 @@
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="BS.Brush.Accent"          Color="#FFE5E7EB"/>
+      <SolidColorBrush x:Key="BS.Brush.OnAccent"        Color="#FF111827"/>
       <SolidColorBrush x:Key="BS.Brush.AccentHover"     Color="#FFF3F4F6"/>
       <SolidColorBrush x:Key="BS.Brush.AccentDeep"      Color="#FFD1D5DB"/>
       <SolidColorBrush x:Key="BS.Brush.AccentTint"      Color="#22E5E7EB"/>

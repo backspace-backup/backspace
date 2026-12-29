@@ -317,16 +317,19 @@ internal sealed class TestRestoreContext
         // revisions hold them: what the history may still need (U425).
         var current = new HashSet<string>(StringComparer.Ordinal);
         var everyFileListed = targets.Count == backup.Targets.Count && targets.Count > 0;
-        // Going on after a pause: a destination that couldn't be listed then
-        // is asked again, not failed for what was away hours ago (U463).
-        lock (_sync) Journal.Cells.RemoveAll(c => c.Error is not null && c.Results.Count == 0);
+        var asked = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (dest, target, unavailable) in targets)
         foreach (var source in backup.SourcePaths.Where(s => !string.IsNullOrWhiteSpace(s)))
         {
             ct.ThrowIfCancellationRequested();
             if (Control is not null) await Control.WaitWhilePausedAsync(ct);
             var key = CellKey(source, dest, target.StorageName);
-            if (Journal.Cells.Any(c => c.Key == key)) { everyFileListed = false; continue; } // Keep the exact saved snapshot and sample.
+            // Going on after a pause: a destination that couldn't be listed
+            // then is asked again, not failed for what was away hours ago
+            // (U463). Otherwise keep the exact saved snapshot and sample.
+            var saved = Journal.Cells.FindIndex(c => c.Key == key);
+            if (saved >= 0 && (Journal.Cells[saved] is not { Error: not null, Results.Count: 0 } || !asked.Add(key))) { everyFileListed = false; continue; }
+            asked.Add(key);
             Phase($"Reading snapshot file lists · {dest.Name}");
             var cell = new TestRestoreCell { Key = key };
             try
@@ -365,7 +368,8 @@ internal sealed class TestRestoreContext
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { cell.Error = ex.Message; everyFileListed = false; }
-            lock (_sync) { Journal.Cells.Add(cell); WriteJournal(_cancellation); }
+            // In its place: the files beside the record are named after it.
+            lock (_sync) { if (saved >= 0) Journal.Cells[saved] = cell; else Journal.Cells.Add(cell); WriteJournal(_cancellation); }
         }
         // A file no longer in any latest revision (deleted, or changed since:
         // its size or date is part of the key) needs no turn any more. Only

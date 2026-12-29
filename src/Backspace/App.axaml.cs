@@ -1017,6 +1017,10 @@ public partial class App : Application
                     ["SystemAccentColorLight2"] = variant == ThemeVariant.Dark ? accent : Shade(accent, 0.30),
                     ["SystemAccentColorLight3"] = Shade(accent, variant == ThemeVariant.Dark ? 0.15 : 0.45),
                 };
+                // The tick in a box, the dot in a circle: a dark one on a light accent (U463).
+                if (include.TryGetResource("BS.Brush.OnAccent", variant, out var on) && on is Avalonia.Media.ISolidColorBrush mark && mark.Color != Avalonia.Media.Colors.White)
+                    foreach (var part in new[] { "CheckBoxCheckGlyphForegroundChecked", "CheckBoxCheckGlyphForegroundIndeterminate", "RadioButtonCheckGlyphFill", "ToggleSwitchKnobFillOn" })
+                        foreach (var state in new[] { "", "PointerOver", "Pressed" }) shades[part + state] = mark;
                 colors.ThemeDictionaries[variant] = shades;
                 // The theme's own brushes (a ticked box's fill) look for the accent inside the
                 // theme and never reach the resources above: theirs is the theme's palette (U446).
