@@ -179,7 +179,9 @@ public sealed class HealthcheckService
         catch (Exception ex) { return "Healthchecks.io could not be reached: " + ex.Message; }
     }
 
-    public async Task<int> EnsureChecksAsync(CancellationToken ct)
+    public Task<int> EnsureChecksAsync(CancellationToken ct) => EnsureChecksAsync(again: true, ct);
+
+    private async Task<int> EnsureChecksAsync(bool again, CancellationToken ct)
     {
         var cfg = _config.Current;
         if (!cfg.Monitoring.HealthchecksEnabled || !TryGetApiKey(out _)) return 0;
@@ -232,8 +234,8 @@ public sealed class HealthcheckService
             if (ct.IsCancellationRequested) break;
             letGo |= await SyncAsync(backup, ct).ConfigureAwait(false);
         }
-        // Its own check instead of the one it shared. Only once: that one has its mark.
-        return letGo && !ct.IsCancellationRequested ? made + await EnsureChecksAsync(ct).ConfigureAwait(false) : made;
+        // Its own check instead of the one it shared, once.
+        return letGo && again && !ct.IsCancellationRequested ? made + await EnsureChecksAsync(again: false, ct).ConfigureAwait(false) : made;
     }
 
     /// <summary>Turns on every integration of the project for this check,
@@ -603,7 +605,8 @@ public sealed class HealthcheckService
     /// <summary>The check carries the mark of a backup these settings don't
     /// have: another computer's, of the same name.</summary>
     private bool IsAnothers(Backup backup, string tags)
-        => tags.Split(' ').FirstOrDefault(t => t.StartsWith("id-", StringComparison.Ordinal)) is { } mark
+        // The backup's name is among the tags too, and may hold a word such as "id-photos".
+        => tags.Split(' ').LastOrDefault(t => t.Length == 11 && t.StartsWith("id-", StringComparison.Ordinal) && t.Skip(3).All(char.IsAsciiHexDigitLower)) is { } mark
            && mark != OwnTag(backup) && !_config.Current.Backups.Any(b => OwnTag(b) == mark);
 
     private static UpsertRequest Desired(Backup backup, bool forChecks)

@@ -336,7 +336,7 @@ public sealed class CloudNotificationRepairTests
             var b = c.Backups.Single();
             b.HealthcheckId = shared; b.HealthcheckPingUrl = "https://hc-ping.com/" + shared; b.HealthcheckChannelsAssigned = true;
         });
-        var sharedTags = "backspace backup-notification-proof id-0ther000";
+        var sharedTags = "backspace backup-notification-proof id-07e40000";
         var calls = new List<string>();
         using var client = new HttpClient(new Handler((request, _) =>
         {
@@ -357,6 +357,19 @@ public sealed class CloudNotificationRepairTests
         calls.Clear();
         await service.EnsureChecksAsync(default);
         Assert.Empty(calls);
+        // A word such as "id-photos" in the backup's name is no computer's mark:
+        // it had asked Healthchecks.io without end.
+        sharedTags = "backspace backup-My id-photos";
+        setup.Config.Update(c => { var b = c.Backups.Single(); b.Name = "My id-photos"; b.HealthcheckId = shared; b.HealthcheckPingUrl = "https://hc-ping.com/" + shared; });
+        await service.EnsureChecksAsync(default);
+        Assert.Equal(["GET shared", "POST shared"], calls);
+        // Even a check that stays marked by another computer is let go only once a start.
+        calls.Clear();
+        sharedTags = "backspace id-07e40000";
+        setup.Config.Update(c => { c.Monitoring.HealthchecksSynced.Clear(); c.Backups.Single().SkipNotificationGraceDays = 60; });
+        own = shared; // Healthchecks.io gives the same one back.
+        await service.EnsureChecksAsync(default);
+        Assert.InRange(calls.Count, 3, 6);
         // One check linked to two backups of these settings on purpose stays linked.
         var second = setup.AddBackup();
         sharedTags = "backspace backup-notification-proof id-" + backup.Id[..8];

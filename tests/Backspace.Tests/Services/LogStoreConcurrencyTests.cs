@@ -11,6 +11,31 @@ namespace Backspace.Tests.Services;
 
 public sealed class LogStoreConcurrencyTests
 {
+    /// <summary>U463: Backspace's folder is moved by hand or out of Downloads:
+    /// the records name the logs where they were, and every earlier log read
+    /// as deleted.</summary>
+    [Fact]
+    public void Logs_are_found_after_the_folder_was_moved()
+    {
+        using var workspace = new TempWorkspace();
+        var before = Path.Combine(workspace.Root, "before");
+        var store = new LogStore(before);
+        var folder = Path.GetDirectoryName(store.GetHistoryFile("backup-id"))!;
+        Directory.CreateDirectory(folder);
+        var log = Path.Combine(folder, "one.log");
+        File.WriteAllText(log, "log");
+        var gone = Path.Combine(folder, "gone.log");
+        store.AppendRun(new RunRecord { BackupId = "backup-id", StartedUtc = DateTime.UtcNow, LogPath = log, Cells = { new CellOutcome { LogPath = log }, new CellOutcome { LogPath = gone } } });
+        var after = Path.Combine(workspace.Root, "after");
+        Directory.Move(before, after);
+        foreach (var run in new[] { Assert.Single(new LogStore(after).LoadHistoryByBackupId("backup-id")), Assert.Single(new LogStore(after).LoadTimelineByBackupId("backup-id")) })
+        {
+            Assert.True(File.Exists(run.LogPath));
+            Assert.StartsWith(after, run.LogPath);
+            if (run.Cells.Count > 0) Assert.Equal(new[] { run.LogPath, gone }, run.Cells.ConvertAll(c => c.LogPath));
+        }
+    }
+
     [Fact]
     public async Task Independent_history_writers_preserve_all_runs_and_stale_reader_sees_them()
     {

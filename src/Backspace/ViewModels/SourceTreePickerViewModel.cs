@@ -85,6 +85,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
             // Carry the presets into the tree so deep matches get re-ticked
             // (and left-out folders unticked) on lazy expansion.
             Presets = _presets,
+            BoxChanged = ShowInOtherRoots,
         };
         var (state, exact) = _presets.StateOf(root);
         if (exact) node.SetExplicitlyCheckedWithoutPropagation(state);
@@ -270,7 +271,17 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
     {
         var cover = new List<string>();
         var excluded = new List<string>();
-        foreach (var r in Roots) CollectSources(r, cover, excluded);
+        // On macOS and Linux a mounted disk is listed on its own and is also
+        // inside "/": one of the two decides for its folders (U463).
+        foreach (var r in Roots.Where(r => !r.IsPlaceholder).OrderBy(r => NormalizePath(r.Path).Length))
+        {
+            if (DecidingRoot(r.Path) != r) continue;
+            cover.RemoveAll(s => IsUnderOrEqual(s, r.Path));
+            excluded.RemoveAll(e => IsUnderOrEqual(e, r.Path));
+            if (PickerPresets.Nearest(cover, r.Path) is { } source && !(PickerPresets.Nearest(excluded, r.Path) > source))
+                CollectInside(r, cover, excluded);
+            else CollectSources(r, cover, excluded);
+        }
 
         // Add back any preset path that the user didn't explicitly
         // touch. Without this, re-opening the picker on an existing
@@ -338,6 +349,47 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         Result = cover;
     }
 
+    /// <summary>The top entries that are <paramref name="path"/> or hold it, the nearest first.</summary>
+    private IEnumerable<FileSystemNode> RootsAround(string path)
+        => Roots.Where(r => !r.IsPlaceholder && r.Path is not null && IsUnderOrEqual(path, r.Path)).OrderByDescending(r => NormalizePath(r.Path).Length);
+
+    /// <summary>Of the top entries holding <paramref name="path"/>, the one whose
+    /// boxes count for it: the nearest in which the person changed one that
+    /// matters there, or the nearest when they changed none.</summary>
+    private FileSystemNode? DecidingRoot(string path)
+    {
+        var around = RootsAround(path).ToList();
+        if (around.Count < 2) return around.FirstOrDefault();
+        var mount = around[0].Path;
+        // A box above the disk's folder, or any inside it.
+        bool Changed(FileSystemNode n) => !n.IsPlaceholder && n.Path is not null
+            && (IsUnderOrEqual(n.Path, mount) || IsUnderOrEqual(mount, n.Path)) && (n.UserSet || n.Children.Any(Changed));
+        return around.FirstOrDefault(Changed) ?? around[0];
+    }
+
+    /// <summary>A box changed under one top entry shows the same under the
+    /// others that hold its folder.</summary>
+    private void ShowInOtherRoots(FileSystemNode changed)
+    {
+        if (changed.IsChecked is not { } ticked) return;
+        var top = changed;
+        while (top.Parent is { } above) top = above;
+        foreach (var other in Roots.Where(r => r != top && !r.IsPlaceholder && r.Path is not null).ToList())
+        {
+            if (IsUnderOrEqual(other.Path, changed.Path)) { other.Mirror(ticked); continue; }
+            if (!IsUnderOrEqual(changed.Path, other.Path)) continue;
+            var key = FileSystemNode.NormalizeForCompare(changed.Path);
+            var twin = FindMaterializedRec(other, key);
+            // The nearer entry may be the one that decides: it is opened as far as the change.
+            if (twin is null && NormalizePath(other.Path).Length > NormalizePath(top.Path).Length)
+            {
+                ExpandTo(other, key);
+                twin = FindMaterializedRec(other, key);
+            }
+            twin?.Mirror(ticked);
+        }
+    }
+
     /// <summary>The nodes already shown above <paramref name="path"/>, nearest first.</summary>
     private IEnumerable<FileSystemNode> MaterializedAncestors(string path)
     {
@@ -349,6 +401,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
             {
                 if (n.IsPlaceholder || n.Path is null) continue;
                 if (!PickerPresets.Under(target, n.Path)) continue;
+                if (n.Parent is null && n != DecidingRoot(path)) continue;
                 found.Add(n);
                 Walk(n.Children);
                 return;
@@ -400,12 +453,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
     private FileSystemNode? FindMaterialized(string path)
     {
         var target = FileSystemNode.NormalizeForCompare(path);
-        foreach (var r in Roots)
-        {
-            var hit = FindMaterializedRec(r, target);
-            if (hit is not null) return hit;
-        }
-        return null;
+        return DecidingRoot(path) is { } root ? FindMaterializedRec(root, target) : null;
     }
 
     private static FileSystemNode? FindMaterializedRec(FileSystemNode node, string target)
@@ -470,15 +518,20 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         if (node.IsChecked == true) return;
         foreach (var c in node.Children)
         {
-            if (c.IsPlaceholder || c.Path is null) continue;
-            if (c.IsChecked == false) excluded.Add(c.Path);
-            else if (c.IsChecked == null && c.LeftOutAroundSources)
-            {
-                excluded.Add(c.Path);
-                foreach (var inside in c.Children) CollectSources(inside, sources, excluded);
-            }
-            else if (c.IsChecked == null) CollectExcluded(c, sources, excluded);
+            if (!c.IsPlaceholder && c.Path is not null) CollectInside(c, sources, excluded);
         }
+    }
+
+    /// <summary>One folder inside a source.</summary>
+    private static void CollectInside(FileSystemNode c, List<string> sources, List<string> excluded)
+    {
+        if (c.IsChecked == false) excluded.Add(c.Path);
+        else if (c.IsChecked == null && c.LeftOutAroundSources)
+        {
+            excluded.Add(c.Path);
+            foreach (var inside in c.Children) CollectSources(inside, sources, excluded);
+        }
+        else if (c.IsChecked == null) CollectExcluded(c, sources, excluded);
     }
 }
 

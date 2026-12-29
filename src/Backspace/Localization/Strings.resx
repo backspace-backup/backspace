@@ -10458,4 +10458,7 @@
   <data name="Code_UnsavedSettings_Text" xml:space="preserve">
     <value>Backspace could not save its settings, so they are as they were before this change: {0}</value>
   </data>
+  <data name="Code_DestinationEditor_EnterTheWholePath" xml:space="preserve">
+    <value>Enter the whole path of the folder, such as {0}.</value>
+  </data>
 </root>

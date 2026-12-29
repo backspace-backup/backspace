@@ -415,6 +415,8 @@ public class ScreenshotTests
 
     private static void CaptureWindow(Window window, string name)
     {
+        // Another test's accent colour could still be there (GitHub, 29 December 2026).
+        if (ServiceLocator.Config.Current.Preferences.Accent != AccentColor.Ocean) ServiceLocator.Config.Update(c => c.Preferences.Accent = AccentColor.Ocean);
         (Application.Current as App)?.ApplyAccentFromConfig(); // as the app does when it starts (U446)
         window.Show();
         try

@@ -63,6 +63,80 @@ public class SourceTreePickerExclusionTests
         return top;
     }
 
+    /// <summary>U463: on macOS and Linux a disk mounted at /home is a top entry
+    /// of its own and also inside "/". OK without a change dropped the folders
+    /// left out there and made sources nobody ticked. The two entries show the
+    /// same box, and a change under either counts.</summary>
+    [Fact]
+    public void ADiskMountedInsideASource_KeepsTheChoicesMadeThere()
+    {
+        using var ws = new TempWorkspace("u463-mounted-inside");
+        var top = Fixture(ws, Path.Combine("home", "me", "Videos"), Path.Combine("home", "me", "Music"), Path.Combine("home", "you"), "srv");
+        var home = Path.Combine(top, "home");
+        var videos = Path.Combine(home, "me", "Videos");
+        (SourceTreePickerViewModel Vm, FileSystemNode Top, FileSystemNode Home) Open(string[] sources, string[] left, bool homeFirst = false)
+        {
+            var vm = new SourceTreePickerViewModel(sources, left);
+            vm.Roots.Clear();
+            var (a, b) = (vm.CreateRoot(top, "/"), vm.CreateRoot(home, "/home"));
+            foreach (var r in homeFirst ? new[] { b, a } : new[] { a, b }) vm.Roots.Add(r);
+            return (vm, a, b);
+        }
+        void Is(SourceTreePickerViewModel vm, string[] sources, string[] left)
+        {
+            var (s, x) = Confirm(vm);
+            Assert.Equal(sources, s);
+            Assert.Equal(left, x);
+        }
+        foreach (var homeFirst in new[] { false, true })
+        {
+            // Nothing changed, opened as far as the folder left out or not at all.
+            var (vm, _, h) = Open([top], [videos], homeFirst);
+            Is(vm, [top], [videos]);
+            Assert.False(Child(Child(h, "me"), "Videos").IsChecked);
+            Is(vm, [top], [videos]);
+            (vm, _, _) = Open([top], [], homeFirst);
+            Is(vm, [top], []);
+            // Unticked under /home, or under /: left out, and shown so in both.
+            (vm, var t, h) = Open([top], [], homeFirst);
+            Child(t, "srv");
+            h.IsChecked = false;
+            Assert.False(Child(t, "home").IsChecked);
+            Is(vm, [top], [home]);
+            (vm, t, h) = Open([top], [], homeFirst);
+            Child(Child(Child(t, "home"), "me"), "Videos").IsChecked = false;
+            Assert.Null(h.IsChecked);
+            Is(vm, [top], [videos]);
+            // Both ways one after the other.
+            Child(Child(h, "me"), "Music").IsChecked = false;
+            Assert.False(Child(Child(Child(t, "home"), "me"), "Music").IsChecked);
+            vm.ConfirmCommand.Execute(null);
+            Assert.Equal([top], vm.Result!);
+            Assert.Equal(new[] { Path.Combine(home, "me", "Music"), videos }, vm.Exclusions.Order());
+            // / unticked: /home shows unticked and goes too; ticked again alone, it is the source.
+            (vm, t, h) = Open([top], [videos], homeFirst);
+            t.IsChecked = false;
+            Assert.False(h.IsChecked);
+            Is(vm, [], []);
+            h.IsChecked = true;
+            Is(vm, [home], []);
+            // / ticked in a new backup takes everything.
+            (vm, t, h) = Open([], [], homeFirst);
+            t.IsChecked = true;
+            Assert.True(h.IsChecked);
+            Is(vm, [top], []);
+            // A source on the disk, with / opened too: once.
+            var me = Path.Combine(home, "me");
+            (vm, t, h) = Open([me], [videos], homeFirst);
+            Child(Child(t, "home"), "me"); Child(h, "me");
+            Is(vm, [me], [videos]);
+            Child(h, "you").IsChecked = true;
+            vm.ConfirmCommand.Execute(null);
+            Assert.Equal(new[] { me, Path.Combine(home, "you") }, vm.Result!.Order());
+            Assert.Equal([videos], vm.Exclusions);
+        }
+    }
+
     [Fact]
     public void TickTop_UntickOne_IsOneSourceAndOneRule_AndALaterFolderIsBackedUp()
     {

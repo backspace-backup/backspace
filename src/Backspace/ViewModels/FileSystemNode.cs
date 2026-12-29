@@ -190,6 +190,19 @@ public sealed partial class FileSystemNode : ObservableObject
         // Propagate UP: re-evaluate parent's state now that this node
         // changed.
         Parent?.ReconcileFromChildren();
+        var top = this;
+        while (top.Parent is { } above) top = above;
+        top.BoxChanged?.Invoke(this);
+    }
+
+    /// <summary>On a top entry: the person changed a box of its tree.</summary>
+    internal Action<FileSystemNode>? BoxChanged { get; init; }
+
+    /// <summary>Shows a change made to the same folder under another top entry.</summary>
+    internal void Mirror(bool ticked)
+    {
+        SetCheckedPropagateDown(ticked);
+        Parent?.ReconcileFromChildren();
     }
 
     /// <summary>Set this node's checked state and push it through descendants.</summary>

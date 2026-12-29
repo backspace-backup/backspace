@@ -10458,4 +10458,7 @@
   <data name="Code_UnsavedSettings_Text" xml:space="preserve">
     <value>O Backspace não conseguiu salvar as configurações, que continuam como estavam antes desta alteração: {0}</value>
   </data>
+  <data name="Code_DestinationEditor_EnterTheWholePath" xml:space="preserve">
+    <value>Insira o caminho completo da pasta, por exemplo {0}.</value>
+  </data>
 </root>

@@ -155,7 +155,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `ViewModels/BackupCardViewModel.cs` | 2 | Mount opens in Finder or the file manager (U333) |
 | `ViewModels/BackupEditorViewModel.cs` | 11 | Online-only option on macOS, not on Linux (none there, U334); the snapshot option and its warning worded for APFS, btrfs, ZFS and LVM (U338); rule examples from `/`; the recommended groups of Windows' own files hidden there (they are empty), the caches group described as it is there |
 | `ViewModels/BackupsViewModel.cs` | 3 | The administrator-access warning as on Windows (U338) |
-| `ViewModels/DestinationEditorViewModel.cs` | 6 | No mapped drive letters; the service runs as you, so it needs no separate share sign-in (U332); an external drive is known by its name, no letter box (U341) |
+| `ViewModels/DestinationEditorViewModel.cs` | 9 | A folder typed as `~/…` is the person's own folder, and the example of a whole path is the system's (U463). No mapped drive letters; the service runs as you, so it needs no separate share sign-in (U332); an external drive is known by its name, no letter box (U341) |
 | `ViewModels/ManualRunConditions.cs` | 2 | Looks every 15 seconds instead of waiting for Windows' power and network notifications |
 | `ViewModels/RestoreViewModel.cs` | 1 | Only the wording when a folder can't be written to: Program Files and Windows are named as examples on Windows alone (U442) |
 | `ViewModels/SettingsViewModel.cs` | 8 | Sign-in start paths with case; Remove from this computer through `UnixPcRemoval` (U339) |

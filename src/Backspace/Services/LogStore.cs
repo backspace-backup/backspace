@@ -486,7 +486,7 @@ public sealed class LogStore
             }
             var detailed = From("history.json");
             var dated = timeline || detailed is null ? From("timeline.json") : null;
-            merged.AddRange((dated ?? new()).Concat(detailed ?? new()).Where(r => r.BackupId == backupId));
+            merged.AddRange((dated ?? new()).Concat(detailed ?? new()).Where(r => r.BackupId == backupId).Select(r => WithLogsHere(r, directory)));
             // One of the two is enough to know the latest runs.
             if (failed is null || detailed is { Count: > 0 } || dated is { Count: > 0 }) continue;
             var isOwn = PathComparer.Equals(directory, own);
@@ -499,6 +499,24 @@ public sealed class LogStore
             throw new HistoryUnreadableException("This backup's history could not be read: " + unreadable.Message, unreadable);
         // The detailed record of a run comes after its dated one, and is kept.
         return merged.GroupBy(r => r.Id).Select(g => g.Last()).OrderByDescending(r => r.StartedUtc).ToList();
+    }
+
+    /// <summary>A record holds its logs' full paths: after Backspace's folder
+    /// is moved (by hand, or out of Downloads) they name the old place, and
+    /// every earlier log read as deleted (U463). The file of that name beside
+    /// the record is the one; a log that is gone keeps its recorded path.</summary>
+    private static RunRecord WithLogsHere(RunRecord record, string directory)
+    {
+        string Here(string recorded)
+        {
+            if (string.IsNullOrEmpty(recorded) || recorded.StartsWith(directory, StringComparison.OrdinalIgnoreCase)) return recorded;
+            // The folder may come from another system: both separators.
+            var here = Path.Combine(directory, recorded[(recorded.LastIndexOfAny(['\\', '/']) + 1)..]);
+            return File.Exists(here) && !File.Exists(recorded) ? here : recorded;
+        }
+        record.LogPath = Here(record.LogPath);
+        foreach (var cell in record.Cells) cell.LogPath = Here(cell.LogPath);
+        return record;
     }
 
     /// <summary>Whether a list that can't be parsed names this backup.</summary>

@@ -475,26 +475,28 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     {
         if (_syncingDrivePath || Kind != DestinationKind.ExternalDrive) return;
         // A full path typed or pasted here: keep the folder, check the drive.
-        var (root, folder) = SplitDrivePath(value);
-        if (root is not null)
-        {
-            if (LetterRoot() is { } letter && !string.Equals(letter, root, StringComparison.OrdinalIgnoreCase))
-            {
-                PathError = Tr.Format("Code_DestinationEditor_ThisFolderIsOnBut", root.TrimEnd('\\'), letter.TrimEnd('\\'), letter.TrimEnd('\\'));
-                return;
-            }
-            _driveRoot = root;
-            _syncingDrivePath = true;
-            try { DriveFolder = folder; } finally { _syncingDrivePath = false; }
-        }
+        if (FolderOnAnotherLetter() is { } refused) { PathError = refused; return; }
         SyncPathFromDrive();
     }
 
+    /// <summary>The folder box names another drive than the letter set: the
+    /// folder is not taken until one of them changes (U463: Save kept the
+    /// folder from before, or saved "X:\Y:\Backup").</summary>
+    private string? FolderOnAnotherLetter()
+        => SplitDrivePath(DriveFolder).Root is { } root && LetterRoot() is { } letter && !string.Equals(letter, root, StringComparison.OrdinalIgnoreCase)
+            ? Tr.Format("Code_DestinationEditor_ThisFolderIsOnBut", root.TrimEnd('\\'), letter.TrimEnd('\\'), letter.TrimEnd('\\'))
+            : null;
+
     private void SyncPathFromDrive()
     {
-        if (Kind != DestinationKind.ExternalDrive) return;
+        if (Kind != DestinationKind.ExternalDrive || FolderOnAnotherLetter() is not null) return;
         _syncingDrivePath = true;
-        try { PathOrSubpath = string.IsNullOrWhiteSpace(DriveFolder) ? "" : StorageRoot() + DriveFolder.Trim().Trim('\\', '/'); }
+        try
+        {
+            // The drive goes before the box, not in it.
+            if (SplitDrivePath(DriveFolder) is { Root: { } root } typed) (_driveRoot, DriveFolder) = (root, typed.Folder);
+            PathOrSubpath = string.IsNullOrWhiteSpace(DriveFolder) ? "" : StorageRoot() + DriveFolder.Trim().Trim('\\', '/');
+        }
         finally { _syncingDrivePath = false; }
     }
 
@@ -636,6 +638,9 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             else MoveSignIn(SignInStep.None, "");
         }
         var value = newValue;
+        // The subfolder Backspace filled in for a cloud is no folder of this PC.
+        if (newValue is DestinationKind.LocalFolder or DestinationKind.ExternalDrive or DestinationKind.NetworkShare
+            && PathOrSubpath == $"backspace-{Working.Id[..Math.Min(8, Working.Id.Length)]}") PathOrSubpath = "";
         // Persist onto Working so NeedsOAuth / BuildStorageUrl etc. pick
         // it up. When the user clears the selection we leave Working.Kind
         // alone (it can't take null) — the Save path refuses if Kind is
@@ -1428,6 +1433,11 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// </summary>
     public bool ValidateForm()
     {
+        // What a shell reads as the person's own folder; nothing else would.
+        if (!OperatingSystem.IsWindows() && Kind is DestinationKind.LocalFolder or DestinationKind.NetworkShare
+            && PathOrSubpath?.TrimStart() is { } typed && (typed == "~" || typed.StartsWith("~/", StringComparison.Ordinal)))
+            PathOrSubpath = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), typed.Length > 2 ? typed[2..] : "");
+
         AttemptedSave = true;
         KindError = null;
         NameError = null;
@@ -1471,6 +1481,11 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 PathError = Tr.Get("Code_DestinationEditor_EnterTheFolderOnThe");
                 errors.Add(Tr.Get("Code_DestinationEditor_FolderOnTheDriveIs"));
             }
+            else if (FolderOnAnotherLetter() is { } refused)
+            {
+                PathError = refused;
+                errors.Add(refused);
+            }
         }
         else if (Kind == DestinationKind.LocalFolder)
         {
@@ -1479,10 +1494,16 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 PathError = Tr.Get("Code_DestinationEditor_PickAFolderOnThis");
                 errors.Add(Tr.Get("Code_DestinationEditor_FolderPathIsRequired"));
             }
+            else if (!IsWholePath())
+            {
+                PathError = Tr.Format("Code_DestinationEditor_EnterTheWholePath", OperatingSystem.IsWindows() ? @"D:\Backups"
+                    : OperatingSystem.IsMacOS() ? "/Users/you/Backups" : "/home/you/Backups");
+                errors.Add(PathError);
+            }
         }
         else if (Kind == DestinationKind.NetworkShare)
         {
-            if (string.IsNullOrWhiteSpace(PathOrSubpath))
+            if (string.IsNullOrWhiteSpace(PathOrSubpath) || UsesDriveLetters && !IsWholePath())
             {
                 PathError = Tr.Get("Code_DestinationEditor_EnterAUNCPathLike");
                 errors.Add(Tr.Get("Code_DestinationEditor_UNCPathIsRequired"));
@@ -1658,6 +1679,12 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         OnPropertyChanged(nameof(HasAnyError));
         return true;
     }
+
+    /// <summary>A folder given in full. One that isn't would be looked for
+    /// wherever Backspace was started from, another place for a scheduled run
+    /// (U463). One already saved so is left as it is: its backups are there.</summary>
+    private bool IsWholePath() => System.IO.Path.IsPathFullyQualified(PathOrSubpath!.Trim())
+        || !IsNew && string.Equals(PathOrSubpath, _originalPath, StringComparison.Ordinal);
 
     private void RevalidateField(string fieldName)
     {

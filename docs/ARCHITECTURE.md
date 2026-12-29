@@ -1786,6 +1786,9 @@ only those files has no vault, and the first save asks for a password.
   exception would keep it in. The change goes through `ConfigStore.Update`, so
   the service's next run reads it; Undo restores the previous text when nothing
   else changed since, otherwise removes only that line. Snapshots are untouched.
+- On macOS and Linux a mounted disk is a top entry of the folder list and also
+  inside `/`: both show the same boxes (`ShowInOtherRoots`) and one of them
+  decides for its folders (`DecidingRoot`, U463).
 - The folder list (`SourceTreePickerViewModel`, U302): a ticked folder with
   nothing ticked above it is one source; folders ticked one by one stay
   separate sources even when they fill their parent (`ExplicitlyTicked`;
