@@ -342,6 +342,15 @@ Type-to-confirm. Always.
   explained in the dialog subtitle.
 - Surrounding callout border: `Danger` outline, not a fire-red flash.
 
+## Names for screen readers
+
+Every button, box and field says what a person sees on it or beside it.
+`AccessibleNames` takes that text by itself: a button's own words, an icon's
+tooltip, the words beside a box, the caption above or before a field. Give a
+control without any of these an `AutomationProperties.Name`.
+`AccessibleNamesTests` opens each page and window and fails for one without a
+name.
+
 ## What this isn't
 
 - isn't cute, playful, or illustrated with mascots

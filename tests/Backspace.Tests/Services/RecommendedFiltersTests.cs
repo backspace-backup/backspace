@@ -633,6 +633,25 @@ public class RecommendedFiltersTests
         Assert.Equal(RecommendedFilters.GroupRules(text, RecommendedFilters.Group.CachesAndJunk),
             RecommendedFilters.GroupRules(without, RecommendedFilters.Group.CachesAndJunk));
     }
+    /// <summary>U463: Google Drive not running, so not found: ticking another
+    /// folder dropped its rule, and the next backup included it.</summary>
+    [Fact]
+    public void A_cloud_folder_not_found_at_the_moment_keeps_its_rule()
+    {
+        var dropbox = new RecommendedFilters.CloudSyncFolder(RecommendedFilters.CloudSyncProvider.Dropbox, "Dropbox", @"C:\Users\me\Dropbox");
+        var google = new RecommendedFilters.CloudSyncFolder(RecommendedFilters.CloudSyncProvider.GoogleDrive, "Google Drive", @"C:\Users\me\Google Drive");
+        var both = RecommendedFilters.WithCloudFolders("", new[] { dropbox, google });
+        Assert.Equal(2, RecommendedFilters.ReadChoice(both)!.CloudLines.Count);
+        var unticked = RecommendedFilters.WithCloudFolders(both, [], [dropbox]);
+        Assert.Equal(new[] { RecommendedFilters.CloudLine(google)! }, RecommendedFilters.ReadChoice(unticked)!.CloudLines);
+        Assert.Contains("# Google Drive at ", unticked);
+        Assert.DoesNotContain("# Dropbox at ", unticked);
+        var again = RecommendedFilters.WithCloudFolders(unticked, [dropbox], [dropbox]);
+        Assert.Equal(2, RecommendedFilters.ReadChoice(again)!.CloudLines.Count);
+        // Found and unticked, it goes.
+        Assert.Empty(RecommendedFilters.ReadChoice(RecommendedFilters.WithCloudFolders(again, [], [dropbox, google]))!.CloudLines);
+    }
+
     /// <summary>U309 (owner, 5 December 2026): the Boot folder, WebCache, and
     /// TEMP and Logs at the top of a drive are recommended; TEMP and Logs
     /// elsewhere stay backed up (U106).</summary>

@@ -1073,11 +1073,21 @@ public static class RecommendedFilters
         });
 
     /// <summary>The filters with exactly these cloud folders left out by the
-    /// recommended block, each under a comment naming it.</summary>
-    public static string WithCloudFolders(string? filters, IReadOnlyCollection<CloudSyncFolder> folders)
+    /// recommended block, each under a comment naming it. With
+    /// <paramref name="known"/>, the rule of a folder not among them (a cloud
+    /// app not running, so its folder was not found) stays (U463).</summary>
+    public static string WithCloudFolders(string? filters, IReadOnlyCollection<CloudSyncFolder> folders, IReadOnlyCollection<CloudSyncFolder>? known = null)
         => Rewrite(filters, folders.Count > 0, (_, cloud, _) =>
         {
+            var listed = known?.Select(CloudLine).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var written = cloud.ToList();
             cloud.Clear();
+            for (var i = 0; listed is not null && i < written.Count; i++)
+            {
+                if (written[i].StartsWith('#') || string.IsNullOrWhiteSpace(written[i]) || listed.Contains(written[i])) continue;
+                if (i > 0 && written[i - 1].StartsWith('#')) cloud.Add(written[i - 1]);
+                cloud.Add(written[i]);
+            }
             foreach (var c in folders)
             {
                 if (CloudLine(c) is not { } line) continue;

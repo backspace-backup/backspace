@@ -894,7 +894,7 @@ public sealed class BackupVerifier
                     if (attempt >= ResticEngine.BriefErrorRetryDelays.Length || !Backup.DestinationNeedsNetwork(dest) || ResticEngine.NetworkGone(dest))
                     {
                         if (comparing is not null) { var before = comparing; comparing = null; await before; }
-                        throw new DestinationLostException(outcome.ErrorMessage!, results);
+                        throw new DestinationLostException(string.Join("\n", new[] { outcome.ErrorMessage, outcome.Diagnostics }.Where(t => !string.IsNullOrWhiteSpace(t))), results);
                     }
                     var wait = ResticEngine.BriefErrorRetryDelays[attempt];
                     context?.Phase($"Could not reach {dest.Name}; trying again in {HumanFormat.Duration(wait)} ({attempt + 1} of {ResticEngine.BriefErrorRetryDelays.Length})");
@@ -965,7 +965,11 @@ public sealed class BackupVerifier
     }
 
     private static bool LostTheDestination(RestoreOutcome outcome) =>
-        outcome.TerminalStatus is RestoreTerminalStatus.Error or RestoreTerminalStatus.Warning && outcome.ErrorMessage is { Length: > 0 } error && ResticEngine.MayPassLater(error, null, null);
+        outcome.TerminalStatus is RestoreTerminalStatus.Error or RestoreTerminalStatus.Warning 
+        // The engine's own words are in the diagnostics; the message is for a person.
+        && string.Join("\n", outcome.ErrorMessage, outcome.Diagnostics) is { Length: > 1 } error && ResticEngine.MayPassLater(error, null, null)
+        // Damaged data said among them is the check's result, whatever the network did.
+        && !EngineErrorClassifier.SaysDamaged(error);
 
     /// <summary>The destination went out of reach part-way through a restore check.</summary>
     private sealed class DestinationLostException(string message, List<FileVerifyResult> checkedBefore) : IOException(message)

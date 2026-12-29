@@ -107,6 +107,28 @@ public sealed class E72_SourcesAndIncompleteBackups : BackupE2EBase
         Assert.Equal(BackupRunStatus.Success, (await BackUp(respelled)).Status);
         Assert.Equal(1, await Revisions(respelled));
 
+        // The computer's clock ahead by a year (as if the last backup were a
+        // year old): the cleanup right after removed every older backup. It
+        // waits, and says so (U463).
+        var plan = ResticEngine.MakePlanId(backup, respelled, destination, "default");
+        var latest = MaintenanceRecords.RememberedSnapshot(plan, ct);
+        MaintenanceRecords.BackupFinished(plan, DateTime.UtcNow.AddDays(-400), latest, ct);
+        lines.Clear();
+        fixture.Engine.LineWritten += Heard;
+        try { Assert.Equal(BackupRunStatus.Success, (await BackUp(respelled)).Status); }
+        finally { fixture.Engine.LineWritten -= Heard; }
+        Assert.Equal(2, await Revisions(respelled)); // keep the latest only, and yet both are there
+        Assert.Contains(lines, l => l.Contains("No older backup is removed yet: this one came 400 days after the one before it.", StringComparison.Ordinal));
+        ctx.Report.RecordNote("Clock ahead by a year", "\"" + lines.First(l => l.Contains("No older backup is removed yet", StringComparison.Ordinal)).Trim() + "\" Both backups are still there.");
+        // Three days on, it is a cleanup like any other.
+        Assert.NotNull(MaintenanceRecords.AwayBefore(plan, DateTime.UtcNow.AddDays(2), TimeSpan.FromDays(1), ct));
+        Assert.Null(MaintenanceRecords.AwayBefore(plan, DateTime.UtcNow.AddDays(4), TimeSpan.FromDays(1), ct));
+        Assert.Null(MaintenanceRecords.AwayBefore(plan, DateTime.UtcNow, TimeSpan.FromDays(366), ct)); // once a year: not away
+        MaintenanceRecords.BackupFinished(plan, DateTime.UtcNow.AddDays(-500), latest, ct);
+        MaintenanceRecords.GapForgotten(plan, ct);
+        Assert.Equal(BackupRunStatus.Success, (await BackUp(respelled)).Status);
+        Assert.Equal(1, await Revisions(respelled));
+
         // Removed with a policy that also removes older ones: the run counts
         // both (U463: only the policy's were counted).
         backup.SourcePaths.Add(docs);

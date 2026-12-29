@@ -341,6 +341,8 @@ public sealed class VerifierBoundaryTests
     [InlineData("Fatal: unable to open repository at rclone:gd:backspace: context deadline exceeded", 2, "passed")]
     [InlineData("Fatal: unable to open repository at rclone:gd:backspace: context deadline exceeded", 99, "waits")]
     [InlineData("Fatal: wrong password or no key found", 99, "failed")]
+    // The network lost and damaged data among the errors: the damage counts.
+    [InlineData("context deadline exceeded\nciphertext verification failed", 99, "failed")]
     public async Task A_restore_check_whose_destination_goes_out_of_reach_waits_for_it(string error, int until, string expected)
     {
         using var workspace = new TempWorkspace();
@@ -413,6 +415,39 @@ public sealed class VerifierBoundaryTests
             if (second == "every folder empty") Assert.Contains("contains no files to restore", outcome.Summary);
             if (second == "a file the backup lacks") Assert.Contains("absent from this snapshot", outcome.Summary);
         }
+    }
+
+    /// <summary>U463: a destination that could not be listed before the check
+    /// was paused stayed failed when it went on, though it answered by then.</summary>
+    [Fact]
+    public async Task A_check_that_goes_on_asks_again_a_destination_that_was_away()
+    {
+        using var workspace = new TempWorkspace();
+        if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
+        var source = workspace.Sub("source");
+        File.WriteAllText(Path.Combine(source, "file.txt"), "unchanged bytes");
+        Destination Disk(string name) => new() { Name = name, Kind = DestinationKind.LocalFolder, PathOrSubpath = workspace.Sub(name), Encrypted = false };
+        Destination[] disks = [Disk("first"), Disk("second")];
+        var backup = new Backup { Name = "Goes on " + Guid.NewGuid().ToString("N"), UseVss = false, VssDisabledAcknowledged = true, SourcePaths = { source } };
+        foreach (var disk in disks) backup.Targets.Add(new() { DestinationId = disk.Id });
+        var config = new ConfigStore(); config.Load();
+        config.Update(c => { c.Backups.Add(backup); c.Destinations.AddRange(disks); });
+        var engine = new InMemoryBackupEngine();
+        foreach (var disk in disks) await engine.BackupPruneCheckAsync(backup, source, disk, "default", default);
+        var secrets = new SecretsStore();
+        var revisions = new RevisionBrowser(engine, secrets);
+        var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name, Options = new TestRestoreOptions(SamplePercent: 100, CompareOriginals: true) };
+        TestRestoreContext Context() => new(journal, Path.Combine(workspace.Root, journal.Id + ".json"),
+            new ActiveRestoreSession { Id = "u463-on", BackupId = backup.Id, BackupName = backup.Name, DestinationName = "first", TargetPath = "temporary" },
+            Path.Combine(workspace.Root, "history.json"));
+        await Context().PrepareAsync(backup, [(disks[0], backup.Targets[0], null), (disks[1], backup.Targets[1], "The drive is not connected.")], revisions, default);
+        Assert.Equal(new[] { null, "The drive is not connected." }, journal.Cells.Select(c => c.Error));
+        var chosen = journal.Cells[0];
+        // Continued, both there: the first one's sample is kept, the second one is listed now.
+        var outcome = await new BackupVerifier(config, new RestoreEngine(config, engine, secrets), revisions, engine).VerifyAsync(backup, default, Context());
+        Assert.True(outcome.OverallPass, outcome.Summary);
+        Assert.Same(chosen, journal.Cells[0]);
+        Assert.Equal(2, journal.Cells.Count);
     }
 
     /// <summary>U416, another laptop, 17 December 2026: the restore check

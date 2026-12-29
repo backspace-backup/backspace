@@ -150,7 +150,9 @@ listings, the mounted drive's reads and every restore
   A link is published as it was, wherever the restore goes (U407).
 
 The file maintenance.json in the configuration folder holds, per repository, `lastFullPruneUtc`, per plan
-`lastBackupStartedUtc`, `lastBackupFinishedUtc` and `lastSnapshotId`. The app
+`lastBackupStartedUtc`, `lastBackupFinishedUtc` and `lastSnapshotId`, and
+`gapEndedUtc` with `gapDays` when a backup came long after the one before it
+(its cleanup waits three days, docs/GOTCHAS.md "Retention"). The app
 writes `Backspace.config\maintenance.json`, the service
 `Backspace.config\service\maintenance.json`, and both read both. Nothing was
 converted: a repository without a date gets a full prune at its next cleanup.

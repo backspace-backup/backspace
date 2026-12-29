@@ -199,7 +199,13 @@ public sealed class UnixServiceActivityTests
         rig.Config.Update(c => c.Backups.Add(second));
         foreach (var name in new[] { "Documents", "Second" })
             Assert.Equal(0, await UnixServiceActivity.RunFromCommandLineAsync(name, "backup", new StringWriter(), Token));
-        var activity = await UnixServiceActivity.ReadAsync(Token);
+        // Ended a moment ago: its last lines still come, for a command line waiting for them.
+        Assert.All((await UnixServiceActivity.ReadAsync(Token)).Runs!, r => Assert.NotEqual("", r.Progress!.TranscriptTail));
+        var kept = ServiceActivity.TailKeptFor;
+        ServiceActivity.TailKeptFor = TimeSpan.Zero;
+        ServiceActivity.Snapshot activity;
+        try { activity = await UnixServiceActivity.ReadAsync(Token); }
+        finally { ServiceActivity.TailKeptFor = kept; }
         Assert.Equal(second.Id, activity.BackupId);
         Assert.NotEqual("", activity.Progress!.TranscriptTail);
         Assert.All(activity.Runs!, r => Assert.Equal("", r.Progress!.TranscriptTail));

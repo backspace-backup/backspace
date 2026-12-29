@@ -69,6 +69,8 @@ public sealed class ServiceActivityWaitTests
             Assert.True(changes >= 2);
 
             // Shown: it waits for every change, still without asking on a timer.
+            // Its next wait begins just after the news is shown.
+            for (var i = 0; i < 100 && waits.Count < 3; i++) await Task.Delay(20);
             var before = waits.Count;
             BackgroundServiceActivity.WindowShown = true;
             await Task.Delay(2500);

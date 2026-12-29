@@ -448,7 +448,7 @@ internal static class UnixServiceActivity
             lock (_gate)
             {
                 var runs = _running.Values.Concat(_finished.Values.Where(f => !_running.ContainsKey(f.BackupId)))
-                    .Select(r => Describe(r, withTail: _running.ContainsKey(r.BackupId))).ToArray();
+                    .Select(r => Describe(r, withTail: _running.ContainsKey(r.BackupId) || ServiceActivity.JustEnded(r.Result))).ToArray();
                 var top = _last is null ? new ServiceActivity.Snapshot(1, null, ServiceRunPhases.Name(ServiceRunPhase.Idle), null, null, null, null) : Describe(_last, withTail: true);
                 return top with { Runs = runs.Length > 0 ? runs : null, Sequence = Interlocked.Read(ref _sequence), StateSequence = Interlocked.Read(ref _stateSequence) };
             }

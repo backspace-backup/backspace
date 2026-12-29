@@ -55,6 +55,7 @@ public partial class App : Application
         ShownText.Start();
         BundledFonts.Apply(Resources);
         Views.NumericInput.Install();
+        Views.AccessibleNames.Install();
     }
 
     private TrayWindowHost? _windowHost;

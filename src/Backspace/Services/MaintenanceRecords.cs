@@ -101,13 +101,38 @@ internal static class MaintenanceRecords
     /// <summary>The backup finished and made <paramref name="snapshotId"/>.</summary>
     /// <param name="incomplete">The backup could not read every file.</param>
     internal static void BackupFinished(string planId, DateTime utc, string? snapshotId, CancellationToken ct = default, bool incomplete = false)
-        => Update(file =>
+    {
+        var previous = ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p.LastBackupFinishedUtc : null).Max();
+        Update(file =>
         {
             var plan = Plan(file, planId);
+            if (previous is { } before && utc - before > LongGap) (plan.GapEndedUtc, plan.GapDays) = (utc, Math.Round((utc - before).TotalDays, 1));
             plan.LastBackupFinishedUtc = utc;
             plan.LastSnapshotId = snapshotId;
             plan.LastBackupIncomplete = incomplete ? true : null;
         }, ct);
+    }
+
+    internal static readonly TimeSpan LongGap = TimeSpan.FromDays(30);
+    internal static readonly TimeSpan CleanupHeldAfterGap = TimeSpan.FromDays(3);
+
+    /// <summary>The days between this plan's last backup and the one before
+    /// it, when they are many and the last is recent; null otherwise. A
+    /// computer whose clock jumped ahead by a year makes one backup and every
+    /// other one is then over a year old: the cleanup right after removed the
+    /// whole history (review, 28 December 2026, U463). The cleanup waits
+    /// three days, for the clock to be corrected; a backup that really was
+    /// away for months loses nothing by it. A schedule with long times
+    /// between its backups (<paramref name="period"/>) is not away.</summary>
+    internal static double? AwayBefore(string planId, DateTime nowUtc, TimeSpan? period, CancellationToken ct = default)
+        => ReadAll(ct).Select(f => f.Plans.TryGetValue(planId, out var p) ? p : null)
+            .Where(p => p is { GapEndedUtc: { } ended, GapDays: { } days } && nowUtc >= ended.AddHours(-1) && nowUtc - ended < CleanupHeldAfterGap
+                && days > (period ?? TimeSpan.Zero).TotalDays * 3)
+            .Select(p => p!.GapDays).Max();
+
+    /// <summary>For tests: as if the last long time without a backup never was.</summary>
+    internal static void GapForgotten(string planId, CancellationToken ct = default)
+        => Update(file => { var plan = Plan(file, planId); (plan.GapEndedUtc, plan.GapDays, plan.LastBackupFinishedUtc) = (null, null, DateTime.UtcNow); }, ct);
 
     /// <summary>The latest complete snapshot, when the latest backup could not
     /// read every file: what the next backup compares with, so a file only
@@ -393,6 +418,10 @@ internal static class MaintenanceRecords
         [JsonPropertyName("lastBackupStartedUtc")] public DateTime? LastBackupStartedUtc { get; set; }
         [JsonPropertyName("lastBackupFinishedUtc")] public DateTime? LastBackupFinishedUtc { get; set; }
         [JsonPropertyName("lastSnapshotId")] public string? LastSnapshotId { get; set; }
+        /// <summary>When a backup ended the plan's last long time without
+        /// one, and how many days that was (U463).</summary>
+        [JsonPropertyName("gapEndedUtc")] public DateTime? GapEndedUtc { get; set; }
+        [JsonPropertyName("gapDays")] public double? GapDays { get; set; }
         /// <summary>How long the last backup took before restic's first
         /// progress (U252): what the next one shows as "usually".</summary>
         [JsonPropertyName("lastPreparationSeconds")] public double? LastPreparationSeconds { get; set; }

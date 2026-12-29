@@ -768,6 +768,60 @@ public sealed class BackupSchedulerTests : IDisposable
         Assert.InRange(sleep, TimeSpan.FromHours(20), TimeSpan.FromDays(1));
     }
 
+    /// <summary>U463: the clock two years ahead for a moment, one backup made
+    /// then; once corrected, no backup ran for two years.</summary>
+    [Fact]
+    public async Task A_clock_put_back_does_not_stop_the_schedule()
+    {
+        var backup = Daily();
+        var history = new List<RunRecord>();
+        var loop = new ScheduleLoop(new(_state, () => SchedulePlan.From(new AppConfig { Backups = [backup] }),
+            (plan, _) =>
+            {
+                _runs.Add((plan.Backup.Name, plan.Kind, _now));
+                history.Add(new() { BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup, StartedUtc = _now, EndedUtc = _now.AddMinutes(1), Status = BackupRunStatus.Success });
+                return Task.FromResult(true);
+            },
+            _ => null, () => false, () => _now, TimeSpan.FromDays(1), TimeSpan.FromMilliseconds(20), History: _ => history));
+        await loop.TickAsync(default);
+        var right = _now;
+        _now = right.AddYears(2);
+        await loop.TickAsync(default);
+        Assert.Single(_runs);
+        _now = right.AddMinutes(10);
+        await loop.TickAsync(default);
+        Assert.Single(_runs); // its time is the next one, not at once
+        _now = Local(4, 20, 0);
+        await loop.TickAsync(default);
+        await loop.TickAsync(default);
+        Assert.Equal(new[] { right.AddYears(2), Local(4, 20, 0) }, _runs.Select(r => r.At));
+        // The day after, it runs again: only runs dated later than now are left out.
+        _now = Local(5, 20, 0);
+        await loop.TickAsync(default);
+        Assert.Equal(3, _runs.Count);
+    }
+
+    /// <summary>U463: a cleanup waiting for its destination longer than a day,
+    /// of a snoozed backup, woke the loop every second.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_is_past_its_time_and_may_not_run_wakes_nothing(bool cleanup)
+    {
+        var backup = Daily();
+        var plan = SchedulePlan.From(new AppConfig { Backups = [backup] }).Single();
+        var state = ScheduleState.Load(_state);
+        var tried = _now.AddDays(-2);
+        state.Set(plan.Key, cleanup
+            ? new(Local(4, 20, 0), plan.Timing, CleanupPending: ["cloud/default"], CleanupTriedUtc: tried)
+            : new(Local(4, 20, 0), plan.Timing, Pending: ["cloud/default"], PendingNeedsChange: true, PendingSinceUtc: tried));
+        state.Save();
+        backup.Schedule.PausedUntilUtc = _now.AddDays(1);
+        var sleep = await Loop(backup).TickAsync(default);
+        Assert.Equal(TimeSpan.FromMinutes(1), sleep);
+        Assert.Empty(_runs);
+    }
+
 #if WINDOWS
     /// <summary>U185: the background service reads the window's settings
     /// file, so a change there (or to the Quit state) wakes its schedule.</summary>

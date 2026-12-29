@@ -117,8 +117,9 @@
                 <Button Classes="ghost" Padding="12,6" Content="{l:Tr ActiveRestoresView_DismissResult}" IsVisible="{Binding IsComplete}"
                         Command="{Binding $parent[UserControl].((vm:ActiveRestoresViewModel)DataContext).DismissSessionCommand}"
                         CommandParameter="{Binding}"/>
-                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Classes="dim" VerticalAlignment="Center"/>
               </StackPanel>
+              <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Classes="dim" Margin="8,-6,8,16"
+                         IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
               <!-- U154: where files wait until the restore finishes. -->
               <Grid ColumnDefinitions="*,Auto" Margin="8,-8,0,16" IsVisible="{Binding HasStagingFolder}">
                 <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">

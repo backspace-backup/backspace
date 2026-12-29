@@ -764,7 +764,7 @@
             <StackPanel Grid.Column="0" Spacing="6">
               <TextBlock Classes="label-caps" Text="{l:Tr SettingsView_KeepLogsFor}"/>
               <Grid ColumnDefinitions="120,Auto">
-                <NumericUpDown Grid.Column="0" Value="{Binding LogRetentionDays}" Minimum="1" Maximum="365"/>
+                <NumericUpDown Grid.Column="0" views:TypedNumber.Value="{Binding LogRetentionDays}" Minimum="1" Maximum="365"/>
                 <TextBlock Grid.Column="1" Text="{l:Tr SettingsView_Days2}" VerticalAlignment="Center" Margin="10,0,0,0"
                            Classes="body" Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
               </Grid>
@@ -785,7 +785,7 @@
           <StackPanel Grid.Column="0" Spacing="6" Name="RunHistoryRetention">
             <TextBlock Classes="label-caps" Text="{l:Tr SettingsView_KeepRunHistoryFor}"/>
             <Grid ColumnDefinitions="120,Auto">
-              <NumericUpDown Grid.Column="0" Value="{Binding HistoryRetentionDays}" Minimum="30" Maximum="3650" Increment="30"/>
+              <NumericUpDown Grid.Column="0" views:TypedNumber.Value="{Binding HistoryRetentionDays}" Minimum="30" Maximum="3650" Increment="30"/>
               <TextBlock Grid.Column="1" Text="{l:Tr SettingsView_Days2}" VerticalAlignment="Center" Margin="10,0,0,0"
                          Classes="body" Foreground="{DynamicResource BS.Brush.FgSecondary}"/>
             </Grid>

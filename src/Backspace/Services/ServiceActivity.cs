@@ -28,6 +28,11 @@ internal static partial class ServiceActivity
         string? Operation, DateTime? StartedUtc, Progress? Progress, string? Error = null, Snapshot[]? Runs = null, long Sequence = 0,
         long StateSequence = 0);
 
+    /// <summary>Ended a moment ago: its last lines still come with it, for a
+    /// command line waiting for them (U463).</summary>
+    internal static bool JustEnded(RunRecord? result) => result?.EndedUtc is { } ended && DateTime.UtcNow - ended < TailKeptFor;
+    internal static TimeSpan TailKeptFor = TimeSpan.FromMinutes(1);
+
     /// <summary>The run of one backup in an activity report: the service runs
     /// several at once (U156). <see cref="Snapshot.Runs"/> lists each one
     /// running and the last one finished for each backup; the report itself

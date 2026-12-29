@@ -472,6 +472,14 @@ public sealed class HealthcheckService
         return address is null ? pending.Any : pending.Waits(address);
     }
 
+    /// <summary>The same for the pings kept in each of these folders.</summary>
+    internal static async Task<bool> SendWaitingOfAsync(System.Collections.Generic.IEnumerable<string> folders)
+    {
+        var left = false;
+        foreach (var folder in folders.Distinct(StringComparer.OrdinalIgnoreCase)) left |= await ForWaitingPings(folder).SendWaitingAsync().ConfigureAwait(false);
+        return left;
+    }
+
     /// <summary>Sends waiting pings for as long as this Backspace stays open,
     /// those of runs in other programs too.</summary>
     internal void KeepSendingWaiting(CancellationToken stop) => _ = Task.Run(async () =>

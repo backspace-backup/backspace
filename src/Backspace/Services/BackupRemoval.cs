@@ -53,6 +53,9 @@ public sealed class BackupRemoval
         _path = path ?? Path.Combine(AppPaths.ConfigRoot, "pending-removals.json");
     }
 
+    /// <summary>Queued to be erased and not out of the settings yet.</summary>
+    internal readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Removing = new(StringComparer.Ordinal);
+
     public IReadOnlyList<Pending> ReadPending() { lock (_sync) return Load(); }
 
     /// <summary>Remove the backup from Backspace and erase its stored copies.
@@ -64,6 +67,9 @@ public sealed class BackupRemoval
         var copy = JsonSerializer.Deserialize<Backup>(JsonSerializer.Serialize(backup))!;
         var targets = copy.Targets.DistinctBy(t => (t.DestinationId, t.StorageName))
             .Where(t => _config.Current.Destinations.Any(d => d.Id == t.DestinationId)).ToList();
+        Removing[copy.Id] = true;
+        try
+        {
         lock (_sync)
         {
             var pending = Load();
@@ -71,6 +77,8 @@ public sealed class BackupRemoval
             Save(pending);
         }
         _config.Update(cfg => cfg.Backups.RemoveAll(b => b.Id == copy.Id));
+        }
+        finally { Removing.TryRemove(copy.Id, out _); }
         try { ServiceLocator.Scheduler.DeleteTask(copy); }
         catch (Exception ex) { _log.Warning(ex, "Scheduler delete failed for {Name}", copy.Name); }
         // Its Healthchecks.io check goes too, if Backspace made it (U209).
@@ -106,6 +114,7 @@ public sealed class BackupRemoval
                 // stored backups and history stay (review, 28 December 2026, U463).
                 if (_config.Current.Backups.Any(b => b.Id == item.Backup.Id))
                 {
+                    if (Removing.ContainsKey(item.Backup.Id)) continue; // Being removed: about to leave the settings.
                     _log.Information("{Backup} is in the settings again: what it stored is kept", item.Backup.Name);
                     Forget(item);
                     continue;

@@ -421,6 +421,9 @@ snapshot when the connection closes, so a crashed backup leaves nothing. restic
 gets one `--snapshot-map SOURCE=TARGET` per snapshot (engine/restic patch 0005).
 Sharp edges:
 
+- **An update restarts the helper.** It runs as root from the portable program:
+  it looks at that file every 30 seconds and ends when it changed and no backup
+  is reading, and the system starts the new version (U463).
 - **btrfs nested subvolumes are empty folders in a snapshot.** Each subvolume
   below the source is snapshotted too (`btrfs subvolume list -o`, up to 100).
   The subvolume holding a path is its highest folder with the same device
@@ -477,6 +480,11 @@ Sharp edges:
 
 We bind it to plain `int` properties and rely on default numeric
 conversion. Works in practice; wrap in a converter if it ever throws.
+
+Its value follows every key: "120" passes through 1 and 12. Where a value
+acts at once (Settings saves by itself, and fewer days to keep removes logs),
+bind `TypedNumber.Value` instead: it applies on Enter or when the field is
+left, and at once for the arrows (U463).
 
 ## A shadow copy's root and Directory.Exists (U382)
 
@@ -1005,6 +1013,13 @@ became a fixed `--keep-last=10 --keep-daily=7 --keep-weekly=4 --keep-monthly=12
   thinning kept 6 instead of 7, with at most 31 days between kept snapshots
   instead of 30. An n that is not 1, 7, 30 or 365 uses the next shorter
   calendar period, so it keeps more.
+- Because restic counts from the latest snapshot, a clock that is ahead ages
+  every older one: a backup made with the clock two years on removed what a
+  two-year-old backup would lose. When a backup comes more than 30 days after
+  the plan's previous one (`LongGap`), its cleanup removes nothing for three
+  days (`CleanupHeldAfterGap`) and the log says so; a clock put right by then
+  loses nothing, and a computer really back after months is cleaned up as
+  usual on the fourth (`MaintenanceRecords.AwayBefore`, U463).
 - A policy that does not parse returns no options, and no options means no
   forget at all: restic refuses a forget with nothing to keep, and Backspace
   never sends one.

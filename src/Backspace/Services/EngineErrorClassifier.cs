@@ -59,6 +59,12 @@ public static class EngineErrorClassifier
         || Contains(text, "invalid_access_token/")
         || Contains(text, "expired_access_token/");
 
+    /// <summary>restic's words for stored data that is not what was stored.</summary>
+    internal static bool SaysDamaged(string text) =>
+        Contains(text, "ciphertext verification failed") || Contains(text, "hash mismatch") || Contains(text, "wrong hash")
+        || Contains(text, "invalid data returned") || Contains(text, "decrypting blob") || Contains(text, "not found in repository")
+        || Contains(text, "not found in index") || Contains(text, "does not match id") || Contains(text, "decompressing");
+
     public enum Verdict
     {
         /// <summary>User can't act, condition will resolve on its own

@@ -146,6 +146,9 @@ public sealed class UnixFileSnapshotsTests
             Assert.True(File.Exists(socket), "The helper didn't start: " + (_process.HasExited ? _process.StandardError.ReadToEnd() : "no socket"));
         }
 
+        /// <summary>It ended by itself, within a minute.</summary>
+        public bool Ended() => _process.WaitForExit(60_000);
+
         public void Dispose()
         {
             Sudo("pkill -TERM -f -- " + Q(UnixFileSnapshots.HelperArgument + " " + Environment.UserName + " " + Program));
@@ -175,6 +178,24 @@ public sealed class UnixFileSnapshotsTests
         var made = Sudo($"set -e; truncate -s 300M {Q(image)}; mkfs.btrfs -q {Q(image)}; mount -o loop {Q(image)} {Q(at)}; chown {Environment.UserName} {Q(at)}");
         Assert.True(made.Code == 0, "btrfs image: " + made.Output);
         return () => Sudo($"umount {Q(at)}; rm -f {Q(image)}");
+    }
+
+    /// <summary>U463: the root helper went on with the version it was started
+    /// with after Backspace was updated, until the computer restarted. It
+    /// ends once nothing is read through it, and the system starts it again.</summary>
+    [Fact]
+    public async Task The_helper_ends_when_the_program_was_updated_and_not_before()
+    {
+        if (!OperatingSystem.IsLinux() || !CanSudo) Assert.Skip("Linux runners with passwordless sudo only.");
+        using var ws = new TempWorkspace("u463-helper");
+        var app = Path.Combine(ws.Root, "app");
+        Directory.CreateDirectory(app);
+        File.WriteAllText(Path.Combine(app, "Backspace"), "as installed");
+        using var helper = new RootHelper(app);
+        await Task.Delay(TimeSpan.FromSeconds(35), TestContext.Current.CancellationToken);
+        Assert.True(File.Exists(UnixFileSnapshots.SocketPath(helper.Program))); // the same program: it stays
+        File.SetLastWriteTimeUtc(helper.Program, DateTime.UtcNow.AddMinutes(1));
+        Assert.True(helper.Ended());
     }
 
     [Fact]

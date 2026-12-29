@@ -378,6 +378,8 @@ internal static class UnixFileSnapshots
         internal const string Unprivileged = "nosuid,nodev";
         private readonly string _prefix = "bs" + UnixBackgroundService.Name(executable, mac: false)["backspace-".Length..];
 
+        internal static TimeSpan ProgramLookedAtEvery = TimeSpan.FromSeconds(30);
+
         internal async Task RunAsync(CancellationToken ct)
         {
             var run = RunDirectory(executable);
@@ -418,9 +420,24 @@ internal static class UnixFileSnapshots
             var serving = new List<Task>();
             try
             {
+                DateTime Stamp() { try { return File.GetLastWriteTimeUtc(executable); } catch (IOException) { return default; } }
+                var started = Stamp();
+                Task<Socket>? next = null;
                 while (!ct.IsCancellationRequested)
                 {
-                    var client = await listener.AcceptAsync(ct).ConfigureAwait(false);
+                    next ??= listener.AcceptAsync(ct).AsTask();
+                    if (await Task.WhenAny(next, Task.Delay(ProgramLookedAtEvery, ct)).ConfigureAwait(false) != next)
+                    {
+                        // Backspace was updated: the system starts the new
+                        // version, as it does the background service; not
+                        // while a backup reads a snapshot (U463).
+                        serving.RemoveAll(t => t.IsCompleted);
+                        if (serving.Count > 0 || Stamp() == started) continue;
+                        log("Backspace was updated; the snapshot helper restarts with the new version");
+                        break;
+                    }
+                    var client = await next.ConfigureAwait(false);
+                    next = null;
                     serving.Add(Task.Run(() => ServeAsync(client, ct), CancellationToken.None));
                     serving.RemoveAll(t => t.IsCompleted);
                 }

@@ -627,7 +627,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     {
         if (!_syncingTicks && !_constructing)
             WriteRecommended(RecommendedFilters.WithCloudFolders(FiltersText,
-                DetectedCloudFolders.Where(c => c.IsSelected).Select(c => c.Folder).ToList()));
+                DetectedCloudFolders.Where(c => c.IsSelected).Select(c => c.Folder).ToList(), DetectedCloudFolders.Select(c => c.Folder).ToList()));
         RefreshRecommendedStatus();
     }
 

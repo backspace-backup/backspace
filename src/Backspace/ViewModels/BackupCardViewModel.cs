@@ -1003,7 +1003,7 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
                 }
                 // A live service result may arrive before the history page
                 // containing it. A slower disk read must not erase that result.
-                _checkRuns = _checkRuns.Concat(task.Result).GroupBy(r => r.Id).Select(g => g.Last()).ToArray();
+                _checkRuns = _checkRuns.Concat(task.Result.Where(r => !BackupTiming.InTheFuture(r, UtcNow()))).GroupBy(r => r.Id).Select(g => g.Last()).ToArray();
                 _checkHistoryLoaded = true;
                 _checkHistoryReadFailed = false;
                 _historyReadFailures = 0;
@@ -1132,9 +1132,12 @@ public sealed partial class BackupCardViewModel : ObservableObject, IDisposable
     private (DateTime? Slot, DateTime? QuietUntil) MissedNow(Backup saved, DateTime completedAt, DateTime now)
     {
         if (!saved.Enabled) return default;
+        // Made while the clock was ahead: counted from the last one before (U463).
+        if (completedAt - now > TimeSpan.FromHours(1))
+            completedAt = _checkRuns.Where(r => r.BackupId == saved.Id && r.Complete).Max(r => r.EndedUtc) ?? saved.CreatedUtc;
         // The settings' own last run counts when the history has none.
         var ran = BackupTiming.LastComplete(saved, _checkRuns);
-        if (saved.LastRunStatus is BackupRunStatus.Success or BackupRunStatus.Warning && saved.LastRunStartUtc is { } savedStart && !(ran >= savedStart)) ran = savedStart;
+        if (saved.LastRunStatus is BackupRunStatus.Success or BackupRunStatus.Warning && saved.LastRunStartUtc is { } savedStart && savedStart - now <= TimeSpan.FromHours(1) && !(ran >= savedStart)) ran = savedStart;
         if (saved.Schedule.MissedSlotUtc(MissedFrom(completedAt), now, ran) is not { } slot) return default;
         // From the last completed backup, not from when this backup was made
         // or its settings changed: only a backup keeps files safe.

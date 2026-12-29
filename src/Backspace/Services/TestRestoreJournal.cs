@@ -317,6 +317,9 @@ internal sealed class TestRestoreContext
         // revisions hold them: what the history may still need (U425).
         var current = new HashSet<string>(StringComparer.Ordinal);
         var everyFileListed = targets.Count == backup.Targets.Count && targets.Count > 0;
+        // Going on after a pause: a destination that couldn't be listed then
+        // is asked again, not failed for what was away hours ago (U463).
+        lock (_sync) Journal.Cells.RemoveAll(c => c.Error is not null && c.Results.Count == 0);
         foreach (var (dest, target, unavailable) in targets)
         foreach (var source in backup.SourcePaths.Where(s => !string.IsNullOrWhiteSpace(s)))
         {

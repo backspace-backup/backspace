@@ -136,6 +136,7 @@ internal static class InstallationHandover
     internal static int Move(string from, int parentId)
     {
         var here = AppContext.BaseDirectory.TrimEnd('\\');
+        SystemService.Registration? stopped = null;
         try
         {
             try { using var parent = Process.GetProcessById(parentId); parent.WaitForExit(60_000); }
@@ -143,7 +144,7 @@ internal static class InstallationHandover
             if (!QuitOther(from, TimeSpan.FromSeconds(90)))
                 throw new IOException("Backspace is still open from " + from + ". Quit it from its tray icon, then open this copy again.");
             var system = SystemService.ForCurrentUser() is { } found && SystemService.SamePath(found.Installation, from) ? found : null;
-            if (system is not null) SystemService.StopAndWait(system.ServiceName, TimeSpan.FromSeconds(90));
+            if (system is not null) { stopped = system; SystemService.StopAndWait(system.ServiceName, TimeSpan.FromSeconds(90)); }
             var target = ServicePortableLayout.Config(here);
             if (Directory.Exists(target))
             {
@@ -151,6 +152,7 @@ internal static class InstallationHandover
                 OwnFolder.Delete(target, recursive: true);
             }
             MoveDirectory(ServicePortableLayout.Config(from), target);
+            stopped = null;
             foreach (var name in new[] { "Backspace.exe", "restic.exe", "rclone.exe" })
                 try { File.Delete(Path.Combine(from, name)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             try { if (!Directory.EnumerateFileSystemEntries(from).Any()) OwnFolder.Delete(from, recursive: false); } catch (IOException) { }
@@ -168,6 +170,10 @@ internal static class InstallationHandover
         }
         catch (Exception ex)
         {
+            // Nothing moved: the backups go on from the other folder (U463).
+            if (stopped is not null)
+                try { SystemServiceLifetime.Resume(stopped, TimeSpan.FromSeconds(60)); }
+                catch (Exception again) { AppLogger.For(nameof(InstallationHandover)).Warning(again, "The background service starts when the other copy opens"); }
             _ = MessageBoxW(IntPtr.Zero, "Backspace could not be moved here. " + ex.Message, "Backspace", 0x30);
             return 4;
         }

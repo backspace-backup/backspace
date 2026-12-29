@@ -44,8 +44,14 @@ public sealed class WindowsUpdateRelocationTests
         File.WriteAllText(Path.Combine(root, "Backspace.exe"), "Keep current bytes");
         var moved = Path.Combine(workspace.Root, "portable-after");
         MoveFixture(root, moved);
-        Assert.ThrowsAny<IOException>(() => WindowsUpdateRuntime.RecoverInterruptedBeforeStartup(moved, Array.Empty<string>()));
+        var before = Directory.GetFiles(moved, "*", SearchOption.AllDirectories).ToDictionary(p => p, File.ReadAllBytes);
+        // Nothing is recovered, and Backspace starts: it never did again
+        // once its folder was moved part-way through an update (U463).
+        Assert.False(WindowsUpdateRuntime.RecoverInterruptedBeforeStartup(moved, Array.Empty<string>()));
         Assert.Equal("Keep current bytes", File.ReadAllText(Path.Combine(moved, "Backspace.exe")));
+        Assert.False(Directory.Exists(root));
+        Assert.Equal(before.Count, Directory.GetFiles(moved, "*", SearchOption.AllDirectories).Length);
+        foreach (var pair in before) Assert.Equal(pair.Value, File.ReadAllBytes(pair.Key));
     }
 
     private static void MoveFixture(string source, string destination)

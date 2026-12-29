@@ -1164,6 +1164,11 @@ public sealed partial class ResticEngine
         ResticRepository repository, string planId, Backup backup, Destination destination, string storageName, CancellationToken ct,
         Action<string>? lineSink, bool prune, bool waitWhileLocked = false)
     {
+        if (MaintenanceRecords.AwayBefore(planId, DateTime.UtcNow, backup.Schedule.Period, ct) is { } away)
+        {
+            Announce(FormattableString.Invariant($"[backspace] No older backup is removed yet: this one came {Math.Round(away)} days after the one before it. If the computer's date is wrong, correct it now. Older backups are removed as usual from {MaintenanceRecords.CleanupHeldAfterGap.TotalDays:0} days after it."), lineSink);
+            return (new(TerminalStatus.Success, "No older backup was removed: the backup before this one is long ago."), new(0, 0));
+        }
         // Folders removed from the backup, or re-added with another spelling (U292).
         var reconciled = await ReconcileSourcesAsync(restic, repoId, repository, backup, destination, storageName, ct, lineSink).ConfigureAwait(false);
         // A cleanup on its own schedule waits out another operation using the

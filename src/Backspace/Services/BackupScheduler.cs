@@ -238,6 +238,10 @@ internal static class CheckTiming
 /// started, or a resumed one counts.</summary>
 internal static class BackupTiming
 {
+    /// <summary>A run dated later than now: the computer's clock was ahead
+    /// when it was made (an hour is let go: a small correction).</summary>
+    internal static bool InTheFuture(RunRecord run, DateTime nowUtc) => run.StartedUtc - nowUtc > TimeSpan.FromHours(1);
+
     /// <summary>When the recent complete backup started, or null.</summary>
     internal static DateTime? RanRecently(Backup backup, BackupSchedule schedule, IReadOnlyList<RunRecord> history, DateTime dueUtc)
     {
@@ -281,6 +285,14 @@ internal static class SchedulePlanner
         {
             var entry = state.Entries.GetValueOrDefault(plan.Key);
             if (entry is null || entry.Timing != plan.Timing) { Advance(state, plan, nowUtc); continue; }
+            // Saved while the clock was ahead: its next time is this
+            // schedule's next one, not one that far away (U463).
+            if (NextAfter(plan.Schedule, nowUtc) is { } usual && entry.NextUtc - usual > TimeSpan.FromDays(1))
+            {
+                Advance(state, plan, nowUtc);
+                if (state.Entries.GetValueOrDefault(plan.Key) is not { } corrected) continue;
+                entry = corrected;
+            }
             if (entry.NextUtc > nowUtc)
             {
                 // Network destinations left waiting run on their own (U226).
@@ -576,7 +588,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         // end wakes the loop.
         lock (_sync) entries = ScheduleState.Load(options.StatePath).Entries
             .Where(e => !_running.ContainsKey(e.Key)).Select(e => e.Value).ToList();
-        var next = entries.SelectMany(LooksAgainAt).Cast<DateTime?>().Min();
+        var next = entries.SelectMany(e => LooksAgainAt(e, now)).Cast<DateTime?>().Min();
         return next is { } at ? Until(at, now) : MaxSleep;
     }
 
@@ -587,19 +599,21 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         lock (_sync)
         {
             var next = ScheduleState.Load(options.StatePath).Entries.Where(e => !_running.ContainsKey(e.Key))
-                .SelectMany(e => LooksAgainAt(e.Value)).Where(at => at > now).Cast<DateTime?>().Min();
+                .SelectMany(e => LooksAgainAt(e.Value, now)).Where(at => at > now).Cast<DateTime?>().Min();
             return next is { } at ? Until(at, now) : MaxSleep;
         }
     }
 
     /// <summary>A schedule's own next time, and when a destination that
     /// couldn't be reached (U226) or a cleanup waiting for one (U414) is
-    /// tried again.</summary>
-    private static IEnumerable<DateTime> LooksAgainAt(ScheduleState.Entry entry)
+    /// tried again. Once that has passed without a try (the backup is snoozed,
+    /// or has its own cleanup schedule), something else wakes the loop: it
+    /// looked again every second (U463).</summary>
+    private static IEnumerable<DateTime> LooksAgainAt(ScheduleState.Entry entry, DateTime now)
     {
         yield return entry.NextUtc;
-        if (entry is { Pending.Length: > 0, PendingNeedsChange: true, PendingSinceUtc: { } since }) yield return since + SchedulePlanner.PendingLongestWait;
-        if (entry is { CleanupPending.Length: > 0, CleanupTriedUtc: { } tried }) yield return tried + SchedulePlanner.PendingLongestWait;
+        if (entry is { Pending.Length: > 0, PendingNeedsChange: true, PendingSinceUtc: { } since } && since + SchedulePlanner.PendingLongestWait is var again && again > now) yield return again;
+        if (entry is { CleanupPending.Length: > 0, CleanupTriedUtc: { } tried } && tried + SchedulePlanner.PendingLongestWait is var cleanup && cleanup > now) yield return cleanup;
     }
 
     private TimeSpan Until(DateTime at, DateTime now)
@@ -615,7 +629,9 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         IReadOnlyList<RunRecord>? HistoryOf(Backup backup)
         {
             if (read.TryGetValue(backup.Id, out var known)) return known;
-            try { return read[backup.Id] = history(backup); }
+            // A run dated later than now was made while the clock was ahead:
+            // it stands for no scheduled time (U463).
+            try { return read[backup.Id] = history(backup) is var all && all.Any(r => BackupTiming.InTheFuture(r, now)) ? all.Where(r => !BackupTiming.InTheFuture(r, now)).ToList() : all; }
             catch (Exception ex) { Log.Warning(ex, "Could not read {Name}'s history for its checks", backup.Name); return null; }
         }
         foreach (var plan in due.Where(p => p is { Kind: ScheduledTaskKind.Backup, Check: null }).ToList())

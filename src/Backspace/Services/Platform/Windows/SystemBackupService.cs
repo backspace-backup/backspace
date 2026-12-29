@@ -765,7 +765,7 @@ internal sealed class SystemBackupService : ServiceBase
 
     private ServiceActivity.Snapshot Activity()
     {
-        var runs = _runs.Values.OrderBy(r => r.StartedUtc).Select(r => Snapshot(r, withTail: r.Active)).ToArray();
+        var runs = _runs.Values.OrderBy(r => r.StartedUtc).Select(r => Snapshot(r, withTail: r.Active || ServiceActivity.JustEnded(r.Progress?.Result))).ToArray();
         var top = _latest is null ? new ServiceActivity.Snapshot(1, null, ServiceRunPhases.Name(ServiceRunPhase.Idle), null, null, null, null) : Snapshot(_latest, withTail: true);
         return top with { Runs = runs, Sequence = Interlocked.Read(ref _activitySequence), StateSequence = Interlocked.Read(ref _stateSequence) };
     }
@@ -987,6 +987,10 @@ internal sealed class SystemBackupService : ServiceBase
 
     private int _sendingPings;
 
+    /// <summary>Its workers keep theirs in the service's own folder, the
+    /// window in the settings folder.</summary>
+    internal static string[] PingFolders(string installation, string data) => [data, ServicePortableLayout.Config(installation)];
+
     /// <summary>A Healthchecks.io ping its run could not send before its
     /// program ended (no network): sent from here, once a minute while one
     /// waits (U463). Nothing runs when none does.</summary>
@@ -997,8 +1001,7 @@ internal sealed class SystemBackupService : ServiceBase
         {
             try
             {
-                var pings = HealthcheckService.ForWaitingPings(ServicePortableLayout.Config(_installation));
-                while (await pings.SendWaitingAsync().ConfigureAwait(false)) await Task.Delay(HealthcheckService.LateRetryEvery, _stop.Token).ConfigureAwait(false);
+                while (await HealthcheckService.SendWaitingOfAsync(PingFolders(_installation, _binding.DataDirectory)).ConfigureAwait(false)) await Task.Delay(HealthcheckService.LateRetryEvery, _stop.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "The Healthchecks.io pings waiting for the network could not be tried"); }

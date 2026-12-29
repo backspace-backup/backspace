@@ -183,6 +183,71 @@ public sealed class CodeAuditTests
         Assert.False(MaintenanceRecords.SourcesReconciled(key, "C:/a"));
     }
 
+#if WINDOWS
+    /// <summary>The program a scheduled backup runs in keeps its unsent ping in
+    /// the service's own folder, where nobody looked.</summary>
+    [Fact]
+    public async Task The_service_sends_the_pings_its_workers_and_the_window_kept()
+    {
+        using var workspace = new TempWorkspace("audit-pings");
+        var data = Backspace.Services.Platform.Windows.SystemService.DataDirectoryFor(workspace.Root);
+        Directory.CreateDirectory(data);
+        var folders = Backspace.Services.Platform.Windows.SystemBackupService.PingFolders(workspace.Root, data);
+        Assert.False(await HealthcheckService.SendWaitingOfAsync(folders));
+        foreach (var folder in folders)
+        {
+            var kept = new PendingPings(Path.Combine(folder, PendingPings.FileName));
+            // Just tried, so nothing is sent by this test: it still waits.
+            var ping = new PendingPings.Ping { Address = Guid.NewGuid().ToString(), SinceUtc = DateTime.UtcNow, TriedUtc = DateTime.UtcNow };
+            kept.Keep(ping);
+            Assert.True(await HealthcheckService.SendWaitingOfAsync(folders));
+            kept.Done(ping);
+            Assert.False(await HealthcheckService.SendWaitingOfAsync(folders));
+        }
+    }
+#endif
+
+    /// <summary>"120" typed as the days to keep logs passes through 1 and 12,
+    /// each saved, and each removed the older logs.</summary>
+    [AvaloniaFact]
+    public void A_number_of_days_applies_once_it_is_typed_whole()
+    {
+        var applied = new List<int?>();
+        var field = new Avalonia.Controls.NumericUpDown { Minimum = 1, Maximum = 365 };
+        Backspace.Views.TypedNumber.SetValue(field, 90);
+        field.PropertyChanged += (_, e) => { if (e.Property == Backspace.Views.TypedNumber.ValueProperty) applied.Add((int?)e.NewValue); };
+        var other = new Avalonia.Controls.TextBox();
+        var window = new Avalonia.Controls.Window { Width = 300, Height = 200, Content = new Avalonia.Controls.StackPanel { Children = { field, other } } };
+        window.Show();
+        try
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var box = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(field).OfType<Avalonia.Controls.TextBox>().First();
+            void Type(string text)
+            {
+                box.Focus(); box.SelectAll();
+                foreach (var c in text) { Avalonia.Headless.HeadlessWindowExtensions.KeyTextInput(window, c.ToString()); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }
+            }
+            Type("120");
+            Assert.Empty(applied);
+            other.Focus();
+            Assert.Equal([120], applied);
+            Type("45");
+            Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, Avalonia.Input.Key.Enter, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Enter, null);
+            Assert.Equal([120, 45], applied);
+            // The arrows apply at once; leaving without typing changes nothing.
+            field.Value = 46;
+            Assert.Equal([120, 45, 46], applied);
+            other.Focus();
+            Assert.Equal(3, applied.Count);
+            // The page closed with a number just typed: it counts.
+            Type("30");
+            window.Content = null;
+            Assert.Equal([120, 45, 46, 30], applied);
+        }
+        finally { window.Close(); }
+    }
+
     /// <summary>Two backups whose names make the same folder name were mounted
     /// in one folder: opening the second closed the first.</summary>
     [Fact]

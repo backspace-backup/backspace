@@ -339,7 +339,9 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
                 : new[] { relative };
         }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         Calls.Enqueue($"RestoreFiles({backup.Name},r{revision},{leaves.Count})");
-        if (RestoreFails?.Invoke(++_restores) is { } fails) return Task.FromResult(new RestoreOpResult(leaves.Count, 0, 0, 0, RestoreTerminalStatus.Error, fails));
+        if (RestoreFails?.Invoke(++_restores) is { } fails) return Task.FromResult(new RestoreOpResult(leaves.Count, 0, 0, 0, RestoreTerminalStatus.Error,
+            // As the engine words it: restic's own lines are in the diagnostics.
+            "The backup engine could not finish this restore. Open Activity & logs for details.") { Diagnostics = fails });
 
         int restored = 0;
         int failed = 0;

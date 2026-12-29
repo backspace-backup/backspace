@@ -722,7 +722,7 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
         var index = _reading.Index!;
         // What the revision lacks: not in it at all (U403).
         NotSaved = _notSaved.Where(item => !index.Contains(item)).ToList();
-        foreach (var row in Rows) if (row.IsFolder) row.RefreshSize();
+        foreach (var row in Rows.Concat(Found)) if (row.IsFolder) row.RefreshSize();
         OnPropertyChanged(nameof(IsComplete));
         OnPropertyChanged(nameof(ReadingStatus));
         OnPropertyChanged(nameof(ReadingPercent));
