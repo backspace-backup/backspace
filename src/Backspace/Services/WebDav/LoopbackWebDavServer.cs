@@ -151,9 +151,10 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
         }
         catch (FileNotFoundException) { TrySet(response, 404); }
         catch (OperationCanceledException) { TrySet(response, 503); }
-        catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException)
+        catch (Exception ex) when (ex is ClientLeftException or HttpListenerException or ObjectDisposedException)
         {
             // The client went away mid-answer (Finder cancels reads it no longer needs).
+            response.Abort();
         }
         catch (Exception ex)
         {
@@ -165,6 +166,16 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
             try { response.Close(); } catch (Exception) { }
             _inFlight.TryRemove(key, out _);
         }
+    }
+
+    private sealed class ClientLeftException(Exception inner) : Exception(inner.Message, inner);
+
+    /// <summary>Writes to the client. Its failures are the client's leaving,
+    /// told apart from those of the backup being read, which are IOExceptions too.</summary>
+    private static async Task SendAsync(HttpListenerResponse response, ReadOnlyMemory<byte> bytes, CancellationToken ct)
+    {
+        try { await response.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { throw new ClientLeftException(ex); }
     }
 
     private static void TrySet(HttpListenerResponse response, int status)
@@ -189,7 +200,7 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
         context.Response.StatusCode = 207;
         context.Response.ContentType = "application/xml; charset=utf-8";
         context.Response.ContentLength64 = body.Length;
-        await context.Response.OutputStream.WriteAsync(body, ct).ConfigureAwait(false);
+        await SendAsync(context.Response, body, ct).ConfigureAwait(false);
     }
 
     /// <summary>The PROPFIND answer: one response per entry.</summary>
@@ -207,7 +218,7 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
                 xml.WriteElementString("D", "href", "DAV:", Href(e.RelativePath, e.IsDirectory));
                 xml.WriteStartElement("D", "propstat", "DAV:");
                 xml.WriteStartElement("D", "prop", "DAV:");
-                xml.WriteElementString("D", "displayname", "DAV:", name);
+                xml.WriteElementString("D", "displayname", "DAV:", Displayed(name));
                 xml.WriteStartElement("D", "resourcetype", "DAV:");
                 if (e.IsDirectory) { xml.WriteStartElement("D", "collection", "DAV:"); xml.WriteEndElement(); }
                 xml.WriteEndElement();
@@ -250,22 +261,22 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
         response.Headers["Accept-Ranges"] = "bytes";
         response.Headers["Last-Modified"] = DateTime.SpecifyKind(entry.LastWriteUtc, DateTimeKind.Utc).ToString("R", CultureInfo.InvariantCulture);
         long start = 0, end = entry.SizeBytes - 1;
-        if (ParseRange(context.Request.Headers["Range"], entry.SizeBytes) is { } range)
-        {
-            (start, end) = range;
-            response.StatusCode = 206;
-            response.Headers["Content-Range"] = $"bytes {start}-{end}/{entry.SizeBytes}";
-        }
+        var range = ParseRange(context.Request.Headers["Range"], entry.SizeBytes);
+        if (range is { } asked) (start, end) = asked;
         else if (context.Request.Headers["Range"] is { Length: > 0 } && entry.SizeBytes > 0)
         {
             response.StatusCode = 416;
             response.Headers["Content-Range"] = $"bytes */{entry.SizeBytes}";
             return;
         }
-        else response.StatusCode = 200;
         var length = Math.Max(0, end - start + 1);
-        response.ContentLength64 = length;
-        if (context.Request.HttpMethod == "HEAD" || length == 0) return;
+        void Promise()
+        {
+            response.StatusCode = range is null ? 200 : 206;
+            if (range is not null) response.Headers["Content-Range"] = $"bytes {start}-{end}/{entry.SizeBytes}";
+            response.ContentLength64 = length;
+        }
+        if (context.Request.HttpMethod == "HEAD" || length == 0) { Promise(); return; }
 
         MountTrace.Note("opening");
         await using var source = await _provider.OpenAsync(relative, ct).ConfigureAwait(false);
@@ -275,17 +286,39 @@ public sealed class LoopbackWebDavServer : IAsyncDisposable
             if (source.CanSeek) source.Seek(start, SeekOrigin.Begin);
             else await Skip(source, start, ct).ConfigureAwait(false);
         }
+        // Its first bytes are read before anything is promised: a file that
+        // can't be read is answered as an error.
         var buffer = new byte[81920];
         var left = length;
-        while (left > 0)
+        var read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), ct).ConfigureAwait(false);
+        if (read == 0) throw new EndOfStreamException("The file ended before its first byte.");
+        Promise();
+        try
         {
-            var read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), ct).ConfigureAwait(false);
-            if (read == 0) break;
-            MountTrace.Note("sending");
-            await response.OutputStream.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-            left -= read;
+            while (true)
+            {
+                MountTrace.Note("sending");
+                await SendAsync(response, buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                if ((left -= read) <= 0) return;
+                read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), ct).ConfigureAwait(false);
+                if (read == 0) throw new EndOfStreamException($"The file ended {left} bytes early.");
+            }
+        }
+        catch
+        {
+            // The rest was promised and never comes: closed normally, the
+            // connection stayed open and the program reading the file waited
+            // for it for ever (review, 29 December 2026, U463).
+            response.Abort();
+            throw;
         }
     }
+
+    /// <summary>A name as XML can hold it: a control character, allowed in
+    /// names on macOS and Linux, made the whole folder unlistable (U463).
+    /// Clients open the file by its address, which keeps the real name.</summary>
+    private static string Displayed(string name) => string.Concat(name.EnumerateRunes()
+        .Select(r => r.IsBmp && !XmlConvert.IsXmlChar((char)r.Value) ? "\uFFFD" : r.ToString()));
 
     private static async Task Skip(Stream source, long count, CancellationToken ct)
     {

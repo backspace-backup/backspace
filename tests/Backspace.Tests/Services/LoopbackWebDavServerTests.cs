@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -66,6 +67,47 @@ public sealed class LoopbackWebDavServerTests
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync(server.Url + "missing.txt")).StatusCode);
         // Without the secret, nothing is there.
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"http://127.0.0.1:{server.Port}/notes.txt")).StatusCode);
+    }
+
+    /// <summary>Two files of a megabyte: one that can't be read, one that
+    /// breaks after 200,000 bytes; and a name XML can't hold.</summary>
+    private sealed class BrokenProvider : ISnapshotTreeProvider
+    {
+        private static readonly WebDavEntry[] Entries = [new("never.bin", false, 1_000_000, DateTime.UtcNow), new("breaks.bin", false, 1_000_000, DateTime.UtcNow), new("bad\u0001name.txt", false, 5, DateTime.UtcNow)];
+        public Task<WebDavEntry?> StatAsync(string path, CancellationToken ct) => Task.FromResult(Entries.FirstOrDefault(e => e.RelativePath == path));
+        public Task<IReadOnlyList<WebDavEntry>?> ListAsync(string path, CancellationToken ct) => Task.FromResult<IReadOnlyList<WebDavEntry>?>(Entries);
+        public Task<Stream> OpenAsync(string path, CancellationToken ct) => Task.FromResult<Stream>(new Breaks(path == "never.bin" ? 0 : 200_000));
+
+        private sealed class Breaks(int after) : MemoryStream(new byte[after])
+        {
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+                => await base.ReadAsync(buffer, ct) is > 0 and var read ? read : throw new IOException("The destination is gone.");
+        }
+    }
+
+    /// <summary>U463: the program reading such a file waited for ever for the
+    /// bytes promised. It is told, or its connection ends.</summary>
+    [Fact]
+    public async Task A_file_that_cannot_be_read_ends_the_request_instead_of_leaving_it_waiting()
+    {
+        await using var server = new LoopbackWebDavServer(new BrokenProvider());
+        server.Start();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal(HttpStatusCode.InternalServerError, (await http.GetAsync(server.Url + "never.bin", ct)).StatusCode);
+        var part = new HttpRequestMessage(HttpMethod.Get, server.Url + "never.bin");
+        part.Headers.Add("Range", "bytes=3-5");
+        Assert.Equal(HttpStatusCode.InternalServerError, (await http.SendAsync(part, ct)).StatusCode);
+        // Cut off half-way: an error, not a time-out (a TaskCanceledException).
+        await Assert.ThrowsAsync<HttpRequestException>(() => http.GetAsync(server.Url + "breaks.bin", ct));
+        // And the server goes on: a name with a control character hides nothing.
+        var list = new HttpRequestMessage(new HttpMethod("PROPFIND"), server.Url);
+        list.Headers.Add("Depth", "1");
+        var listed = await http.SendAsync(list, ct);
+        Assert.Equal(207, (int)listed.StatusCode);
+        var xml = await listed.Content.ReadAsStringAsync(ct);
+        Assert.Contains("breaks.bin</D:href>", xml);
+        Assert.Contains("bad%01name.txt</D:href>", xml);
     }
 
     /// <summary>U438: another account can read a mount's address on macOS;

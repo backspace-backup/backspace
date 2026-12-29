@@ -325,6 +325,9 @@ five lengths in network order, each followed by its text), and rclone gets the
 address, whose path is the secret, through its environment. In-app snapshot browsing is a separate feature and does not require a
 mounted drive.
 
+A file served over WebDAV that can't be read answers 500, or has its
+connection aborted when part of it was already sent: closed normally, .NET's
+listener left the connection open and the reader waiting (U463).
 On the WebDAV route on Linux, Backspace's own process must never hold a file
 of its mount open (tests included). A file read through the mount starts a restic; starting
 any program closes the parent's open files in the child (close-on-exec), the

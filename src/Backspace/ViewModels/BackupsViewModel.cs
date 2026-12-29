@@ -168,7 +168,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// glyph matches the card's leading glyph (visual continuity —
     /// "the warning chip in the banner is the same glyph as the
     /// warning icon on the card it points at").</summary>
-    public sealed class HealthBackupReference
+    public sealed record HealthBackupReference
     {
         public string Id { get; }
         public string Name { get; }
@@ -178,9 +178,9 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         public IRelayCommand<string> Jump { get; }
         /// <summary>Why this backup is in the banner (U199), on hover.</summary>
         public string Reason { get; }
-        public string Tooltip => Reason.Length > 0 ? Tr.Format("Code_Backups_ClickToJumpToThis", Reason) : Tr.Get("Code_Backups_ClickToJumpToThis2");
+        public string Tooltip { get; }
         public HealthBackupReference(string id, string name, string statusClass, IRelayCommand<string> jump, string reason = "")
-        { Id = id; Name = name; StatusClass = statusClass; Jump = jump; Reason = reason; }
+        { Id = id; Name = name; StatusClass = statusClass; Jump = jump; Reason = reason; Tooltip = reason.Length > 0 ? Tr.Format("Code_Backups_ClickToJumpToThis", reason) : Tr.Get("Code_Backups_ClickToJumpToThis2"); }
     }
 
     /// <summary>Coalesces a flurry of Config.Changed firings (e.g. add a
@@ -611,9 +611,15 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     {
         // Shared with the tray menu (U258), so both say the same.
         var health = BackupHealthSummary.Compute(cfg.Backups, b => Health(b), DateTime.UtcNow);
-        AffectedBackups.Clear();
-        foreach (var a in health.Affected)
-            AffectedBackups.Add(new HealthBackupReference(a.Backup.Id, a.Backup.Name, a.Tone, JumpToBackupCommand, a.Reason));
+        var affected = health.Affected.Select(a => new HealthBackupReference(a.Backup.Id, a.Backup.Name, a.Tone, JumpToBackupCommand, a.Reason)).ToArray();
+        // Left as they are when nothing changed: each card calls this several
+        // times per refresh, and rebuilding ten buttons 31 times held the
+        // window for 0.65 s (review, 29 December 2026, U463).
+        if (!affected.SequenceEqual(AffectedBackups))
+        {
+            AffectedBackups.Clear();
+            foreach (var a in affected) AffectedBackups.Add(a);
+        }
         HealthClass = health.Class;
         HealthHeadline = health.Headline;
         HealthDetail = health.Detail;

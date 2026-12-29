@@ -64,6 +64,14 @@ public sealed class S111_MissedScheduleCard : ScenarioBase
         Assert.Equal("warn", vm.HealthClass);
         Assert.Equal("1 backup needs attention", vm.HealthHeadline);
         Assert.Equal("local_c", Assert.Single(vm.AffectedBackups).Name);
+        // Refreshed with nothing changed, its pill stays the one it was (U463).
+        var pill = vm.AffectedBackups[0];
+        var rebuilt = 0;
+        vm.AffectedBackups.CollectionChanged += (_, _) => rebuilt++;
+        vm.Refresh();
+        await ctx.Driver.PumpAsync(100);
+        Assert.Equal(0, rebuilt);
+        Assert.Same(pill, Assert.Single(vm.AffectedBackups));
         // The negative cases: on time, and paused.
         Assert.Equal("ok", Card(onTime).StatusClass);
         Assert.DoesNotContain("did not happen", Card(onTime).LastRunDetail);
