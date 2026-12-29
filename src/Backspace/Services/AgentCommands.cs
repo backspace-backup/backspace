@@ -448,6 +448,10 @@ internal static class AgentCommands
             throw new Refused(Exit.Usage, "Standard input stayed open. Send the passwords and close it (echo '{\"storagePassword\": \"…\"}' | Backspace --add-destination …), or give it nothing (< /dev/null, or < NUL on Windows).");
         var text = await reading.ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(text)) return new JsonObject();
+        // Command Prompt sends an accent in its own code page: the storage got
+        // a password nobody knows, as a success (review, 29 December 2026, U463).
+        if (text.Contains('\uFFFD'))
+            throw new Refused(Exit.Rejected, "Standard input isn't UTF-8, so a password with an accent would be saved as another one. Write the accents as in JSON (\\u00e9 for é), or send UTF-8.");
         JsonObject secrets;
         try { secrets = JsonNode.Parse(text) as JsonObject ?? throw new Refused(Exit.Rejected, "Standard input must hold one JSON object with the passwords."); }
         catch (JsonException) { throw new Refused(Exit.Rejected, "Standard input is not valid JSON (it must hold one object with the passwords)."); }

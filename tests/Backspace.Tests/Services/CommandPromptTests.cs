@@ -30,7 +30,8 @@ public sealed class CommandPromptTests
             @"{exe}" --status > "{workspace.Root}\status.json"
             @"{exe}" --status | "%SystemRoot%\System32\findstr.exe" settingsFolder > "{workspace.Root}\found.txt"
             @echo {"{\"storagePassword\":\"typed by me\"}"}| "{exe}" --add-destination "{asked}" > "{workspace.Root}\added.json"
-            """.Replace("\n", "\r\n").Replace("\r\r", "\r"));
+            @echo {"{\"storagePassword\":\"Été 2026\"}"}| "{exe}" --add-destination "{asked}" > "{workspace.Root}\accent.json"
+            """.Replace("\n", "\r\n").Replace("\r\r", "\r"), System.Text.Encoding.Latin1); // As a console's code page: not UTF-8.
         var start = new ProcessStartInfo("cmd.exe", $"/d /c \"{batch}\"") { UseShellExecute = false, CreateNoWindow = true };
         start.Environment["BACKSPACE_CONFIG_ROOT"] = workspace.Sub("settings");
         using (var run = Process.Start(start)!)
@@ -46,5 +47,7 @@ public sealed class CommandPromptTests
         Assert.Contains("\"Drive\"", added);
         // The password given is used: none was made up instead.
         Assert.DoesNotContain("generatedStoragePassword", added);
+        // Never saved as another password than the one typed.
+        Assert.Contains("isn't UTF-8", JsonNode.Parse(Written("accent.json"))!["error"]!.GetValue<string>());
     }
 }

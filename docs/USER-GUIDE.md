@@ -2033,9 +2033,14 @@ Backspace --add-backup <file.json>      # a backup, and what runs it on schedule
   get its exit code. On Windows, Backspace is a windowed program, so a shell
   waits only when it reads the output: in PowerShell, pipe it, as in
   `$status = Backspace --status | Out-String | ConvertFrom-Json` (then
-  `$LASTEXITCODE` holds the exit code); in Command Prompt, redirect it, as in
-  `Backspace --status > status.json`. Assigning it directly
-  (`$status = Backspace --status`) does not wait.
+  `$LASTEXITCODE` holds the exit code); in Command Prompt, use
+  `cmd /c "Backspace --status > status.json"` (a batch file waits by itself).
+  Assigning it directly (`$status = Backspace --status`) does not wait.
+- **Accents on Windows.** Backspace reads and writes UTF-8. In Windows
+  PowerShell, first run
+  `$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)`:
+  without it, PowerShell sends a `?` for each accent, also in a password. In
+  Command Prompt, write them as JSON does (`\u00e9` for é).
 
 Exit codes, for these and the commands above: **0** done (a backup or check
 with warnings too, or one with nothing to do); **1** the backup, check, cleanup

@@ -129,6 +129,8 @@ internal static class TestSetup
     private static void TryDeleteSuiteRoot()
     {
         if (string.IsNullOrEmpty(_suiteRoot)) return;
+        // Its log is open until then, and kept the folder: 950 of them were left.
+        try { AppLogger.Shutdown(); } catch { }
         try
         {
             if (Directory.Exists(_suiteRoot)) Directory.Delete(_suiteRoot, recursive: true);

@@ -270,7 +270,9 @@ internal static class DownloadsRelocation
             if (p.ExitCode != 0) throw new IOException("macOS could not copy Backspace: " + error.Trim());
             return;
         }
-        FileAccessRetry.Run(() => File.Copy(from, to), to);
+        // Once: nothing is there yet, so a refusal is the folder's own (Program
+        // Files), not another program's. It was waited for without end (U463).
+        File.Copy(from, to);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(to, File.GetUnixFileMode(from) | UnixFileMode.UserExecute | UnixFileMode.UserRead);
     }
 
