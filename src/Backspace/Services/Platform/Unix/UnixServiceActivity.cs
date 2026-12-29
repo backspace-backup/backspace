@@ -687,17 +687,28 @@ internal static class UnixServiceActivity
                     BackupOrchestrator.ConditionsWaived.Value = new WaivedConditions(request.WaiveBattery, request.WaiveMetered);
                     // Cut short by a restart or Quit, it is resumed (U312, U316).
                     var asked = DateTime.UtcNow;
-                    using var marker = DesktopRunMarker.Begin(AppPaths.ConfigRoot, backup.Id, keep: () => ScheduleLoop.HeldForUpdate || run.IsCancellationRequested && !StopsByYou.Marks(backup.Id, asked));
+                    RunRecord? record = null;
+                    var marker = DesktopRunMarker.Begin(AppPaths.ConfigRoot, backup.Id, keep: () => ScheduleLoop.HeldForUpdate || run.IsCancellationRequested && !StopsByYou.Marks(backup.Id, asked));
                     var ended = "";
-                    try { ended = (await _orchestrator.RunBackupAsync(ScheduledRuns.ForTargets(backup, request.OnlyTargets), run.Token).ConfigureAwait(false)).Summary; }
+                    try { ended = (record = await _orchestrator.RunBackupAsync(ScheduledRuns.ForTargets(backup, request.OnlyTargets), run.Token).ConfigureAwait(false)).Summary; }
                     catch (Exception ex) { AppLogger.For<Server>().Warning(ex, "The run the window asked for ended with an error"); ended = ex.Message; }
-                    finally { DesktopRunMarker.Finished(AppPaths.ConfigRoot, backup.Id); started.TrySetResult(ended); }
+                    finally { DesktopRunMarker.Finished(AppPaths.ConfigRoot, backup.Id); marker.Dispose(); started.TrySetResult(ended); }
+                    // Quit leaves this service running: marked as this
+                    // process's run, it was resumed only once the service
+                    // itself started again (review, 29 December 2026, U463).
+                    if (DesktopSchedule.CutByQuit(record, lease?.Token ?? default, _stop.Token, backup.Id, asked))
+                        try { DesktopRunMarker.Abandon(AppPaths.ConfigRoot, backup.Id); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLogger.For<Server>().Warning(ex, "Could not note that Quit stopped this backup"); }
                 }
             });
             try { return Answer(await started.Task.WaitAsync(TimeSpan.FromSeconds(20), _stop.Token).ConfigureAwait(false)); }
             catch (TimeoutException) { return Answer(null); }
             finally { _orchestrator.RunStarted -= Heard; }
         }
+
+        /// <summary>The service ends: the runs the window asked for stop now,
+        /// marked to resume, instead of holding the shutdown for 30 seconds.</summary>
+        internal void StopRuns() => _stop.Cancel();
 
         public void Dispose()
         {

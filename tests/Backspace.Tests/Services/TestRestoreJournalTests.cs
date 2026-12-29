@@ -523,6 +523,39 @@ public sealed class TestRestoreJournalTests
         }
     }
 
+    /// <summary>U463: opened while the macOS or Linux background service runs
+    /// a restore check, the window waited for hours to take it over.</summary>
+    [AvaloniaFact]
+    public async Task A_check_another_process_runs_is_left_to_it()
+    {
+        using var scratch = new TempWorkspace();
+        if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
+        var config = new ConfigStore();
+        config.Load();
+        var destination = new Destination { PathOrSubpath = scratch.Sub("repository") };
+        var backup = new Backup { Name = "Checked by the service", SourcePaths = { scratch.Sub("source") },
+            Targets = { new BackupTarget { DestinationId = destination.Id } } };
+        config.Update(c => { c.Destinations.Add(destination); c.Backups.Add(backup); });
+        var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name,
+            RouteFingerprint = TestRestoreContext.Fingerprint(backup, config) };
+        var path = Path.Combine(TestRestoreService.RootFolder, journal.Id + ".json");
+        TestRestoreContext.WriteAtomic(path, journal);
+        var saved = File.ReadAllText(path);
+        var before = ServiceLocator.ActiveRestores.Sessions.ToArray();
+        try
+        {
+            using (new FileStream(Path.Combine(TestRestoreService.RootFolder, TestRestoreContext.Hash(backup.Id) + ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            {
+                var service = new TestRestoreService(config, ServiceLocator.Verifier);
+                await service.ResumeInterruptedAsync(); Dispatcher.UIThread.RunJobs();
+                Assert.False(service.IsRunning(backup.Id));
+                Assert.Empty(ServiceLocator.ActiveRestores.Sessions.Except(before));
+                Assert.Equal(saved, File.ReadAllText(path));
+            }
+        }
+        finally { File.Delete(path); }
+    }
+
     private static ActiveRestoreSession Session() => new()
     {
         Id = "test", BackupId = "backup", BackupName = "Test", DestinationName = "Test", TargetPath = "temporary",

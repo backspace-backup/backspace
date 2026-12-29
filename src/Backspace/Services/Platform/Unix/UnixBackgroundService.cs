@@ -304,6 +304,7 @@ internal static class UnixBackgroundService
             break;
         }
         DesktopSchedule.Stop();
+        activity.StopRuns();
         var until = DateTime.UtcNow.AddSeconds(30);
         while (ServiceLocator.Orchestrator.AnyRunning && DateTime.UtcNow < until) Thread.Sleep(250);
         log.Information("Background service stopped");

@@ -669,7 +669,8 @@ A check is one record. A restore check run by a check run
 as `CheckRun`) saves no record of its own and is not listed apart while it
 runs: the check run's record holds its result in `Checks` (its depth, status
 and destination) and its log holds every file checked. One that reached no
-destination adds no result (it waits, U287/U416). A restore check resumed
+destination adds no result (it waits, U287/U416). One another process runs
+(its owner lock is held for two seconds) is left to it when the window opens (U463). A restore check resumed
 after Backspace restarted has lost the check run that started it, so it runs
 on its own and saves its own `TestRestore` record, as one started from Verify
 does. Records of older versions, two per check, are still read as one
@@ -1441,7 +1442,11 @@ only those files has no vault, and the first save asks for a password.
    and Linux the service runs work in its own process and gives memory back a
    minute after it ends; Windows' service starts a process for each run.
    The tray app's scheduled runs, like `--run`, are admitted through the same
-   record and cancelled when Quit changes its generation. A start at sign-in
+   record and cancelled when Quit changes its generation. The macOS and Linux
+   service lives on after Quit, so a backup Quit stopped there is due at once
+   (`DesktopSchedule.CutByQuit`) and starts when Backspace is opened again;
+   one the window asked for is marked as abandoned rather than as a run of a
+   process still alive (U463). A start at sign-in
    exits when the current session is paused. A failed pause write keeps the GUI
    open with an explanation.
    When the computer shuts down or restarts, or the person signs out, Backspace

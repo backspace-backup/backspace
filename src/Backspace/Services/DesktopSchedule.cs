@@ -189,6 +189,12 @@ internal static class DesktopSchedule
         return "the saved passwords are locked on this computer";
     }
 
+    /// <summary>Quit stopped this backup before it was done: not you with Stop,
+    /// nor Backspace or its service ending (<paramref name="ending"/>).</summary>
+    internal static bool CutByQuit(RunRecord? record, CancellationToken quit, CancellationToken ending, string backupId, DateTime startedUtc)
+        => quit.IsCancellationRequested && !ending.IsCancellationRequested && !StopsByYou.Marks(backupId, startedUtc)
+            && (record is null || record.CutShort || !Models.RunLifecycle.DidItsWork(Models.RunLifecycle.StateOf(record)));
+
     private static async Task<bool> RunAsync(SchedulePlan plan, CancellationToken ct)
     {
         // The same admission as Quit: a saved pause keeps the run due, and
@@ -208,6 +214,7 @@ internal static class DesktopSchedule
                 if (plan.CleanupCatchUp) ScheduleLoop.ReportCleanup([], plan.OnlyTargets ?? []);
                 return true;
             }
+            var began = DateTime.UtcNow;
             var record = plan.Kind switch
             {
                 ScheduledTaskKind.Prune => await ServiceLocator.Orchestrator.RunPruneAsync(backup, run.Token).ConfigureAwait(false),
@@ -223,6 +230,7 @@ internal static class DesktopSchedule
             if (record is not null && Models.RunLifecycle.DidItsWork(Models.RunLifecycle.StateOf(record)) && !record.CutShort) ScheduleLoop.ReportCompleted();
             // Stopped for an update: resumed after it, like a run Quit cut short (U322).
             if (record is not null && Models.RunLifecycle.StateOf(record) == Models.RunState.Interrupted) ScheduleLoop.ReportInterrupted();
+            else if (plan.Kind == ScheduledTaskKind.Backup && CutByQuit(record, lease?.Token ?? default, ct, backup.Id, began)) ScheduleLoop.ReportQuit();
             // Network destinations it left waiting run once the network allows (U226).
             ScheduledRuns.ReportWaiting(record);
         }

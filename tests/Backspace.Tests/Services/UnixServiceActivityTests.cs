@@ -191,6 +191,32 @@ public sealed class UnixServiceActivityTests
         }
     }
 
+    /// <summary>U463: Quit stops it and leaves the service running; opened
+    /// again, Backspace resumes it, not at the service's next start.</summary>
+    [Fact]
+    public async Task A_backup_you_started_that_Quit_stops_resumes_when_Backspace_is_opened_again()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("The macOS and Linux service; Windows' stops with Quit.");
+        using var rig = new Rig();
+        rig.Engine.HoldBackup = (_, ct) => Task.Delay(Timeout.Infinite, ct);
+        var control = new SessionTaskControl();
+        try
+        {
+            Assert.Null(await UnixServiceActivity.StartAsync(rig.Backup.Id, default, null, Token));
+            Assert.Empty(DesktopRunMarker.Abandoned(AppPaths.ConfigRoot));
+            control.PauseForCurrentSession();
+            if (control.TryBeginUnattended(out var lease)) { lease?.Dispose(); Assert.Skip("No sign-in session to pause on this machine."); }
+            var until = DateTime.UtcNow.AddSeconds(30);
+            while (!DesktopRunMarker.Abandoned(AppPaths.ConfigRoot).Contains(rig.Backup.Id) && DateTime.UtcNow < until) await Task.Delay(50, Token);
+            Assert.Contains(rig.Backup.Id, DesktopRunMarker.Abandoned(AppPaths.ConfigRoot));
+        }
+        finally
+        {
+            control.ResumeOnGuiLaunch();
+            DesktopRunMarker.Claim(AppPaths.ConfigRoot, rig.Backup.Id);
+        }
+    }
+
     [Fact]
     public async Task The_command_line_runs_a_backup_and_a_check_in_the_service_and_prints_their_output()
     {

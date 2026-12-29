@@ -414,6 +414,14 @@ public sealed class TestRestoreService
                 // paused by an earlier version simply continues.
                 if (RestoreCheckStates.Parse(journal.State) == RestoreCheckState.Paused) journal.Move(RestoreCheckState.Running);
                 if (_running.ContainsKey(journal.BackupId)) continue;
+                // The macOS and Linux background service runs it, from the same
+                // folder: this window waited to take it over, for hours, and
+                // counted a restore as running (review, 29 December 2026, U463).
+                if (await RunsElsewhereAsync(journal.BackupId))
+                {
+                    AppLogger.For<TestRestoreService>().Information("The restore check of {Backup} runs in another Backspace process; it is left to it", journal.BackupName);
+                    continue;
+                }
                 if (backup is null || TestRestoreContext.Fingerprint(backup, _config) != journal.RouteFingerprint)
                 {
                     journal.Move(RestoreCheckState.Failed); journal.Summary = "Can't continue: the backup's sources or destination settings changed. Run a new restore check.";
@@ -431,6 +439,22 @@ public sealed class TestRestoreService
             catch (IOException ex) { RecoveryError(path, ex); }
             catch (Exception ex) { RecoveryError(path, ex); }
         }
+    }
+
+    /// <summary>Another process holds the check's owner lock, for two seconds
+    /// on end: a virus scanner lets go sooner. It goes with its process, so a
+    /// check whose process ended is never taken for one that runs.</summary>
+    private async Task<bool> RunsElsewhereAsync(string backupId)
+    {
+        var path = Path.Combine(Root, TestRestoreContext.Hash(backupId) + ".lock");
+        for (var look = 0; look < 5; look++)
+        {
+            if (look > 0) await Task.Delay(500);
+            try { using var owner = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return false; }
+            catch (FileNotFoundException) { return false; }
+            catch (Exception ex) when (FileAccessRetry.IsLock(ex)) { }
+        }
+        return true;
     }
 
     private void RecoveryError(string path, Exception error)

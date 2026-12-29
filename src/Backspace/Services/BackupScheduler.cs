@@ -398,6 +398,8 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         public string? NotStarted;
         /// <summary>Stopped to be resumed: for an update (U322).</summary>
         public bool Interrupted;
+        /// <summary>Stopped by Quit, while this process may live on (U463).</summary>
+        public bool Quit;
         /// <summary>The run said whose cleanup waits and whose ran (U414).</summary>
         public bool CleanupReported;
         public string[]? CleanupWaiting;
@@ -474,6 +476,15 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
     internal static void ReportInterrupted()
     {
         if (Outcome.Value is { } box) box.Interrupted = true;
+    }
+
+    /// <summary>Called by a backup run that Quit stopped: it is due at once,
+    /// and starts when Quit's pause ends. The macOS and Linux background
+    /// service lives on after Quit, so the slot marked for its next start
+    /// waited until the next scheduled time (review, 29 December 2026, U463).</summary>
+    internal static void ReportQuit()
+    {
+        if (Outcome.Value is { } box) box.Quit = true;
     }
 
     /// <summary>Backspace stops for an update (U322, owner 5 December 2026: a
@@ -897,7 +908,7 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
                 return ran;
             }
             if (!ran) after.Set(plan.Key, previous);
-            else if (cutByCondition) after.Set(plan.Key, ScheduleSlots.StoppedByConditions(previous));
+            else if (cutByCondition || outcome.Quit) after.Set(plan.Key, ScheduleSlots.StoppedByConditions(previous));
             // Backspace itself stopping (Quit, Windows shutting down or
             // restarting) cut the run short: it stays marked, and is resumed
             // when the schedule starts again, a resume included.

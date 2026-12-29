@@ -218,6 +218,55 @@ public sealed class StopForUpdateTests : IDisposable
         Assert.Equal(ScheduleSlot.Idle, ScheduleSlots.Of(ScheduleState.Load(state).Entries[plan.Key]));
     }
 
+    /// <summary>U463: the macOS and Linux background service lives on after
+    /// Quit; a backup Quit stopped there waited for its next scheduled time.</summary>
+    [Fact]
+    public async Task A_backup_stopped_by_Quit_is_due_again_once_its_pause_ends()
+    {
+        using var workspace = new TempWorkspace();
+        var state = Path.Combine(workspace.Root, "schedule-state.json");
+        var backup = new Backup { Name = "Daily", Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = TimeSpan.FromHours(20), RequireNetwork = false } };
+        var plan = new SchedulePlan(backup, ScheduledTaskKind.Backup, backup.Schedule);
+        var now = new DateTime(2026, 12, 5, 21, 0, 0, DateTimeKind.Utc);
+        var first = ScheduleState.Load(state);
+        first.Set(plan.Key, new ScheduleState.Entry(now.AddMinutes(-1), plan.Timing));
+        first.Save();
+        var ran = 0; var paused = false;
+        var loop = new ScheduleLoop(new(state, () => [plan], (_, _) =>
+        {
+            if (paused) return Task.FromResult(false); // Refused while Quit's pause lasts.
+            if (++ran == 1) { paused = true; ScheduleLoop.ReportQuit(); }
+            return Task.FromResult(true);
+        }, _ => null, () => false, UtcNow: () => now));
+        await loop.TickAsync(CancellationToken.None);
+        await loop.TickAsync(CancellationToken.None);
+        Assert.Equal(1, ran);
+        paused = false; // Backspace is opened again.
+        now = now.AddMinutes(5);
+        await loop.TickAsync(CancellationToken.None);
+        Assert.Equal(2, ran);
+        await loop.TickAsync(CancellationToken.None);
+        Assert.Equal(2, ran);
+    }
+
+    [Fact]
+    public void Only_a_backup_that_Quit_cut_short_counts_as_stopped_by_Quit()
+    {
+        using var quit = new CancellationTokenSource(); using var ending = new CancellationTokenSource();
+        var began = DateTime.UtcNow;
+        RunRecord Ended(BackupRunStatus status, bool cut = false) => new() { Kind = RunKind.Backup, Status = status, StartedUtc = began, EndedUtc = began.AddMinutes(1), CutShort = cut };
+        var id = "quit-" + Guid.NewGuid().ToString("N");
+        Assert.False(DesktopSchedule.CutByQuit(Ended(BackupRunStatus.Failed), quit.Token, ending.Token, id, began));
+        quit.Cancel();
+        Assert.True(DesktopSchedule.CutByQuit(Ended(BackupRunStatus.Skipped), quit.Token, ending.Token, id, began));
+        Assert.True(DesktopSchedule.CutByQuit(Ended(BackupRunStatus.Warning, cut: true), quit.Token, ending.Token, id, began));
+        Assert.False(DesktopSchedule.CutByQuit(Ended(BackupRunStatus.Success), quit.Token, ending.Token, id, began)); // It had finished.
+        StopsByYou.Mark(id);
+        Assert.False(DesktopSchedule.CutByQuit(Ended(BackupRunStatus.Skipped), quit.Token, ending.Token, id, began));
+        ending.Cancel();
+        Assert.False(DesktopSchedule.CutByQuit(Ended(BackupRunStatus.Skipped), quit.Token, ending.Token, "another", began));
+    }
+
     [Theory]
     [InlineData(true)]  // It had ended when the update was called off.
     [InlineData(false)] // It was still stopping.
