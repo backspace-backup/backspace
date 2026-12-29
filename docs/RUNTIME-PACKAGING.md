@@ -15,8 +15,10 @@ process identity, which matters for portable paths, updates, single-instance
 handling and Windows services. It does not extract a second managed program
 into a data folder or wrap the service in a child process.
 
-Runtime discovery uses the machine-wide x64 registration or the standard
-Program Files location. It does not accept DOTNET_ROOT or the current
+Runtime discovery uses the machine-wide x64 registration, which .NET's
+installers write in the 32-bit view of the registry only, then the standard
+Program Files location. On Windows on ARM only the registration is right: the
+x64 runtime has a folder of its own there (U463). It does not accept DOTNET_ROOT or the current
 directory as a runtime source. In particular, a privileged service must not
 load a runtime selected by an unprivileged client's environment.
 

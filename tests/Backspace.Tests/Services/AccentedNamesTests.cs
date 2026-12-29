@@ -2,11 +2,14 @@ using System;
 using System.IO;
 using System.Text;
 using System.Threading;
+using Avalonia.Headless.XUnit;
+using Backspace.Models;
 using Backspace.Services;
 using Backspace.Services.Fuse;
 using Backspace.Services.WebDav;
 using Backspace.Tests.Scenarios;
 using Backspace.Tests.TestHelpers;
+using Backspace.ViewModels;
 using Xunit;
 
 namespace Backspace.Tests.Services;
@@ -46,6 +49,58 @@ public sealed class AccentedNamesTests
         });
         // Windows and Linux take them for two names.
         AsOnMacOS(false, () => Assert.Null(Tree().Find(Apart("Été/plage dorée.jpg"))));
+    }
+
+    /// <summary>A rule with an accent among the letters of <c>[…]</c> taken apart
+    /// would also match the plain letter; a comment stays one line.</summary>
+    [Fact]
+    public void Rules_are_followed_by_their_other_ways_of_writing_only_where_that_is_safe()
+    {
+        const string rules = "# été\n*.tmp\r\nété/\n[eé]*.log\n!à/b\n";
+        AsOnMacOS(true, () =>
+        {
+            Assert.Equal("# été\n*.tmp\r\nété/\n" + Apart("été/") + "\n[eé]*.log\n!à/b\n" + Apart("!à/b") + "\n", AccentedNames.InRules(rules));
+            Assert.Equal(["été/"], AccentedNames.OtherWays(Apart("été/")));
+            Assert.Equal(4, FilterTranslator.CompileRules(rules).Count);
+            Assert.Same("*.tmp", AccentedNames.InRules("*.tmp"));
+        });
+        AsOnMacOS(false, () => Assert.Same(rules, AccentedNames.InRules(rules)));
+    }
+
+    /// <summary>The source saved one way, its folder on the disk named the other,
+    /// and the right-click giving either.</summary>
+    [AvaloniaTheory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Older_versions_finds_the_backup_however_the_source_and_the_item_are_written(bool sourceApart, bool askedApart)
+    {
+        if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
+        using var workspace = new TempWorkspace("accents-source");
+        var file = Path.Combine(Directory.CreateDirectory(Path.Combine(workspace.Root, "Été", "à lire")).FullName, "a.txt");
+        File.WriteAllText(file, "x");
+        var source = Path.Combine(workspace.Root, sourceApart ? Apart("Été") : "Été");
+        ServiceLocator.Config.Update(cfg =>
+        {
+            cfg.Backups.Clear();
+            cfg.Backups.Add(new Backup { Id = "accents", Name = "Accents", SourcePaths = { source } });
+        });
+        try
+        {
+            AsOnMacOS(true, () =>
+            {
+                using var vm = new RestoreViewModel();
+                vm.HandleShellLaunchPath(askedApart ? Apart(file) : file);
+                Assert.Equal(source, vm.ItemVersions!.SourcePath);
+                Assert.Equal("à lire/a.txt", vm.ItemVersions.RelativePath);
+                vm.HandleShellLaunchPath(source);
+                Assert.Equal("", vm.ItemVersions!.RelativePath);
+                vm.HandleShellLaunchPath(Path.Combine(workspace.Root, "Ete", "a.txt"));
+                Assert.Null(vm.ItemVersions);
+            });
+        }
+        finally { ServiceLocator.Config.Update(cfg => cfg.Backups.Clear()); }
     }
 
     [Fact]

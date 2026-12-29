@@ -2518,7 +2518,7 @@ public sealed partial class ResticEngine : IBackupEngine
     {
         var path = ExcludeFilePath(planId);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var bytes = new System.Text.UTF8Encoding(false).GetBytes(filtersText ?? "");
+        var bytes = new System.Text.UTF8Encoding(false).GetBytes(AccentedNames.InRules(filtersText ?? ""));
         if (File.Exists(path) && FileAccessRetry.Get(() => File.ReadAllBytes(path), path, ct: ct).AsSpan().SequenceEqual(bytes)) return path;
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllBytes(temporary, bytes);

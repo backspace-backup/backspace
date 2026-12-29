@@ -749,6 +749,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        ShellLaunchPath = path = Services.AccentedNames.Below(match.Value.SourcePath, path);
         SelectedBackup = match.Value.Backup;
         SelectedSourcePath = match.Value.SourcePath;
         // The item's own versions, where to put the one picked (U351).
@@ -886,6 +887,9 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
     {
         var pathFull = SafeFullPath(path);
         if (pathFull is null) return null;
+        // On a Mac, a source's accents may be saved another way than its folder lists them.
+        static string Written(string p) => Services.AccentedNames.Joined ? Services.AccentedNames.OneWay(p) : p;
+        pathFull = Written(pathFull);
 
         (Backup, string)? best = null;
         int bestLen = -1;
@@ -895,6 +899,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             {
                 var srcFull = SafeFullPath(s);
                 if (srcFull is null) continue;
+                srcFull = Written(srcFull);
                 if (!IsPathUnder(pathFull, srcFull)) continue;
                 if (srcFull.Length > bestLen)
                 {

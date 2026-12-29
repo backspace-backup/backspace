@@ -145,15 +145,7 @@ static void protect_unpacking(void) {
     CoTaskMemFree(data);
 }
 
-static BOOL runtime_location(wchar_t* root,wchar_t* fxr) {
-    DWORD size=32768*sizeof(wchar_t);
-    if(RegGetValueW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\dotnet\\Setup\\InstalledVersions\\x64",
-        L"InstallLocation",RRF_RT_REG_SZ|RRF_SUBKEY_WOW6464KEY,NULL,root,&size)!=ERROR_SUCCESS){
-        PWSTR folder=NULL;
-        if(FAILED(SHGetKnownFolderPath(&FOLDERID_ProgramFiles,0,NULL,&folder))) return FALSE;
-        int n=swprintf(root,32768,L"%ls\\dotnet",folder);CoTaskMemFree(folder);
-        if(n<0)return FALSE;
-    }
+static BOOL find_fxr(const wchar_t* root,wchar_t* fxr) {
     // Only machine-registered/default locations. Never load a privileged
     // service's CLR from a user-controlled DOTNET_ROOT or working directory.
     if(wcslen(root)<3||root[1]!=L':'||root[2]!=L'\\')return FALSE;
@@ -169,6 +161,24 @@ static BOOL runtime_location(wchar_t* root,wchar_t* fxr) {
         }
     }while(FindNextFileW(find,&item));FindClose(find);
     return bestMajor>=10 && swprintf(fxr,32768,L"%ls\\host\\fxr\\%ls\\hostfxr.dll",root,best)>0;
+}
+
+static BOOL runtime_location(wchar_t* root,wchar_t* fxr) {
+    // .NET's installers write where the x64 runtime is in the 32-bit view of
+    // the registry only. Looked for in the 64-bit one, it was never found: on
+    // Windows on ARM, where x64 .NET has a folder of its own, Backspace could
+    // not start however often .NET was installed (review, 29 December 2026, U463).
+    DWORD size=32768*sizeof(wchar_t);
+    if(RegGetValueW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\dotnet\\Setup\\InstalledVersions\\x64",
+        L"InstallLocation",RRF_RT_REG_SZ|RRF_SUBKEY_WOW6432KEY,NULL,root,&size)==ERROR_SUCCESS){
+        size_t length=wcslen(root);
+        while(length>3&&root[length-1]==L'\\')root[--length]=0;
+        if(find_fxr(root,fxr))return TRUE;
+    }
+    PWSTR folder=NULL;
+    if(FAILED(SHGetKnownFolderPath(&FOLDERID_ProgramFiles,0,NULL,&folder))) return FALSE;
+    int n=swprintf(root,32768,L"%ls\\dotnet",folder);CoTaskMemFree(folder);
+    return n>=0&&find_fxr(root,fxr);
 }
 
 static int run_managed(int argc,const wchar_t** argv) {

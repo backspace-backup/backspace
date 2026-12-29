@@ -177,6 +177,10 @@ public sealed class NotificationService
                 if (w is null) return;  // ctor failed — already logged
                 PositionBottomRight(w);
                 w.Show();
+#if WINDOWS
+                // Windows opens it behind the program in front.
+                if (w.TryGetPlatformHandle() is { } handle) Platform.Windows.WindowsTaskbarFlash.BringForward(handle.Handle);
+#endif
                 onPresented?.Invoke();
             }
             catch (Exception ex)
@@ -204,9 +208,7 @@ public sealed class NotificationService
                 // Flash the taskbar so users notice even on a second monitor.
                 // No-op on macOS / Linux — there's no portable equivalent
                 // to FlashWindowEx; the topmost+sticky behaviour above
-                // already keeps the alert visible and the dock icon
-                // bouncing on macOS comes from being a foreground
-                // application, which the topmost window triggers.
+                // already keeps the alert visible.
                 if (PlatformInfo.IsWindows)
                 {
 #if WINDOWS
@@ -359,7 +361,13 @@ public sealed class NotificationService
                 WindowDecorations = WindowDecorations.None,
                 CanResize = false,
                 ShowInTaskbar = topmost,
-                Topmost = topmost,
+                // Shown over the program in use without taking the keyboard from
+                // it: typing there went nowhere after each backup on a Mac, and
+                // from Backspace's own fields (review, 29 December 2026, U463).
+                // macOS puts a window shown that way behind that program unless
+                // it floats; Windows brings it forward (ShowTrayPopup).
+                ShowActivated = false,
+                Topmost = topmost || !PlatformInfo.IsWindows,
                 // Opaque: in the lab VM a transparent (layered) alert was never
                 // drawn, and the main window stopped repainting while it was
                 // open (31 October 2026). The card fills the window anyway.

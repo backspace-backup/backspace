@@ -689,6 +689,45 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.Equal(rig.Backup.FiltersText.Split('\n').Length, PickerExclusions.For(rig.Backup.FiltersText, photos).Split('\n').Length);
     }
 
+    /// <summary>U463: on a Mac, an exclusion typed on the keyboard has its accents
+    /// joined, and a folder made in Finder has them apart: it was backed up
+    /// against the rule. The other way round too, and an exception as well.</summary>
+    [Fact]
+    public async Task A_rule_with_accents_leaves_out_the_folder_however_its_name_is_written()
+    {
+        await using var rig = new Rig("accent-rules", inline: true);
+        static string Apart(string s) => s.Normalize(System.Text.NormalizationForm.FormD);
+        void Add(string path) { var at = Path.Combine(rig.Source, path.Replace('/', Path.DirectorySeparatorChar)); Directory.CreateDirectory(Path.GetDirectoryName(at)!); File.WriteAllText(at, "x"); }
+        Add(Apart("Téléchargements") + "/big.iso"); Add("Été/a.txt"); Add("Musée/" + Apart("à garder") + ".txt"); Add("Musée/rest.txt"); Add("Telechargements/kept.txt");
+        rig.Backup.FiltersText = "Téléchargements/\n" + Apart("Été") + "/\nMusée/*\n!à garder.txt\n";
+        async Task<string[]> Saved(int revision)
+        {
+            Assert.Equal(BackupRunStatus.Success, (await rig.BackUpAsync()).Status);
+            return (await rig.Engine.ListSnapshotFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", revision, CancellationToken.None)).Select(f => f.Path)
+                .Where(p => !p.EndsWith(".bin", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
+        }
+        string[] Expected() => Directory.EnumerateFiles(rig.Source, "*.*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".bin", StringComparison.Ordinal)
+            && !FilterTranslator.Evaluate(FilterTranslator.CompileRules(rig.Backup.FiltersText), FilterTranslator.ResticPath(f)).Excluded
+            && !FilterTranslator.Evaluate(FilterTranslator.CompileRules(rig.Backup.FiltersText), FilterTranslator.ResticPath(Path.GetDirectoryName(f)!)).Excluded)
+            .Select(f => Path.GetRelativePath(rig.Source, f).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray();
+        var before = AccentedNames.Joined;
+        try
+        {
+            AccentedNames.Joined = true;
+            var saved = await Saved(1);
+            Assert.Equal(new[] { "Musée/" + Apart("à garder") + ".txt", "Telechargements/kept.txt" }.Order(StringComparer.Ordinal), saved);
+            Assert.Equal(Expected(), saved); // Count and Simulate say the same.
+            if (OperatingSystem.IsMacOS()) return;
+            // Two names on Windows and Linux: the file restic reads is as written.
+            AccentedNames.Joined = false;
+            saved = await Saved(2);
+            Assert.Contains(Apart("Téléchargements") + "/big.iso", saved);
+            Assert.Equal(Expected(), saved);
+            Assert.Equal(rig.Backup.FiltersText, File.ReadAllText(ResticEngine.ExcludeFilePath(rig.PlanId)));
+        }
+        finally { AccentedNames.Joined = before; }
+    }
+
     /// <summary>Stored in the source itself, not in a folder of it.</summary>
     [Fact]
     public async Task A_backup_stored_in_its_own_source_holds_the_files_and_not_the_storage()

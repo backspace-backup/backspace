@@ -217,7 +217,7 @@ public partial class MainWindow : Window
     private static string? ExtractRestorePath(string[] args)
     {
         for (int i = 0; i < args.Length - 1; i++)
-            if (args[i] == "--restore-prompt") return args[i + 1];
+            if (args[i] == "--restore-prompt") return Backspace.Program.RestorePath(args[i + 1]);
         return null;
     }
 

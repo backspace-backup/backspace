@@ -26,6 +26,7 @@ internal static class OwnStorage
     /// nearly always. No `$` is doubled: only a file's rules are expanded.</summary>
     internal static IEnumerable<string> Arguments(Backup backup, Destination? running)
         => Rules(backup.SourcePaths, Destinations(backup.Targets, running).Concat(WhereItIsNow(running)))
+            .SelectMany(rule => AccentedNames.OtherWays(rule).Prepend(rule))
             .SelectMany(rule => new[] { FilterTranslator.IgnoresCase ? "--iexclude" : "--exclude", rule.Replace("$$", "$") });
 
     /// <summary>What the backup leaves out of <paramref name="source"/>, for the

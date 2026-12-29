@@ -82,6 +82,9 @@ public sealed class CliParserCoverageTests
         {
             Assert.Equal("Gui", Mode(Parse("--restore-prompt", @"C:\fixture\original.txt")));
             Assert.Equal(@"C:\fixture\original.txt", Backspace.Program.PendingRestorePath);
+            // "D:\" as Explorer writes it for a drive's top folder (U463).
+            Parse("--restore-prompt", "D:\"");
+            Assert.Equal(OperatingSystem.IsWindows() ? @"D:\" : "D:\"", Backspace.Program.PendingRestorePath);
         }
         finally { Backspace.Program.PendingRestorePath = original; }
     }

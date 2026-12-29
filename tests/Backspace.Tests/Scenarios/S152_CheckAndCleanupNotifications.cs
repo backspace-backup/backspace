@@ -104,6 +104,9 @@ public sealed class S152_CheckAndCleanupNotifications : ScenarioBase
         Assert.Equal("Backspace: «Family photos» Data check (1 GiB sample) passes again", passed.Title);
         Assert.Equal(NotificationSeverity.Success, passed.Severity);
         var passedPopup = NotificationService.BuildAlertWindow(passed.Title, passed.Detail, NotificationSeverity.Success, false, null, passed.Click)!;
+        // Over the program in use, never taking the keyboard from it (U463).
+        Assert.False(passedPopup.ShowActivated);
+        Assert.Equal(!OperatingSystem.IsWindows(), passedPopup.Topmost);
         ctx.Driver.Show(passedPopup);
         await ctx.Driver.PumpAsync(150);
         ctx.Snapshot(passedPopup, "check-passes-again-notification",

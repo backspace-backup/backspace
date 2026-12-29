@@ -48,9 +48,19 @@ public static class FilterTranslator
     /// null. Most paths lack it, and looking for it is far cheaper than the
     /// pattern: two thirds of the time to count C:\ with local_c's 270 rules
     /// went into the patterns (U123, 4 November 2026).</param>
+    /// <param name="Others">The rule with its accents written otherwise, on
+    /// macOS (<see cref="AccentedNames.OtherWays"/>).</param>
     /// <param name="Rooted">The rule starts with <c>/</c>: only a path that
     /// starts with <c>/</c> can match it.</param>
-    internal readonly record struct CompiledRule(string Glob, ResticGlob Pattern, bool Negated, bool CaseInsensitive, string? Required = null, bool Rooted = false);
+    internal readonly record struct CompiledRule(string Glob, ResticGlob Pattern, bool Negated, bool CaseInsensitive, string? Required = null, bool Rooted = false, ResticGlob[]? Others = null)
+    {
+        internal bool IsMatch(ReadOnlySpan<char> text, ReadOnlySpan<Range> places)
+        {
+            if (Pattern.IsMatch(text, places)) return true;
+            foreach (var other in Others ?? []) if (other.IsMatch(text, places)) return true;
+            return false;
+        }
+    }
 
     /// <summary>The rules restic reads from <paramref name="text"/>, in order:
     /// each with the line as written and the pattern after <c>$</c> expansion.</summary>
@@ -180,9 +190,16 @@ public static class FilterTranslator
             // says which (InvalidRules). Here it simply matches nothing.
             var required = RequiredText(glob);
             rules.Add(new(line, ResticGlob.Parse(glob, ignoreCase) ?? ResticGlob.Nothing, negated, ignoreCase,
-                ignoreCase ? required?.ToLowerInvariant() : required, IsRooted(glob)));
+                ignoreCase ? required?.ToLowerInvariant() : required, IsRooted(glob), OtherGlobs(line)));
         }
         return rules;
+
+        ResticGlob[]? OtherGlobs(string line)
+        {
+            if (!AccentedNames.MayDiffer(line)) return null;
+            var others = AccentedNames.OtherWays(line).Select(o => ResticGlob.Parse(Expand(o, Environment.GetEnvironmentVariable)[(o[0] == '!' ? 1 : 0)..], ignoreCase)).OfType<ResticGlob>().ToArray();
+            return others.Length > 0 ? others : null;
+        }
     }
 
     /// <summary>Rules restic accepts but that can never match here: on
@@ -307,7 +324,7 @@ public static class FilterTranslator
             if (rule.Required is { } required && text.IndexOf(required) < 0) continue;
             if (count == 0)
                 while ((count = ResticGlob.SplitNames(body, places)) < 0) places = new Range[places.Length * 4];
-            if (!rule.Pattern.IsMatch(text, places[..count])) continue;
+            if (!rule.IsMatch(text, places[..count])) continue;
             decided = i;
             if (matched is not null) matched[i] = true;
         }

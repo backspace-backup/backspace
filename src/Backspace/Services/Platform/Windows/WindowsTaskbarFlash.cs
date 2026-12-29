@@ -34,6 +34,23 @@ internal static class WindowsTaskbarFlash
     [DllImport("user32.dll")]
     private static extern bool FlashWindowEx(ref FLASHWINFO pwfi);
 
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int state);
+
+    /// <summary>Puts a pop-up in front of the other windows, without the keyboard
+    /// and without staying there. Not over a game, film or presentation that
+    /// fills the screen: Windows says then that it takes no notifications.</summary>
+    public static void BringForward(IntPtr hwnd)
+    {
+        const int AcceptsNotifications = 5;
+        const uint NoSizeNoMoveNoActivate = 0x13;
+        if (hwnd == IntPtr.Zero || SHQueryUserNotificationState(out var state) != 0 || state != AcceptsNotifications) return;
+        SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, NoSizeNoMoveNoActivate);
+        SetWindowPos(hwnd, new IntPtr(-2), 0, 0, 0, 0, NoSizeNoMoveNoActivate);
+    }
+
     public static void Flash(IntPtr hwnd)
     {
         var fi = new FLASHWINFO

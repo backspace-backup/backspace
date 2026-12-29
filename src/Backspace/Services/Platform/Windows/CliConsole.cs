@@ -8,8 +8,8 @@ namespace Backspace.Services.Platform.Windows;
 /// when it is started from Command Prompt or PowerShell: the owner ran
 /// <c>Backspace.exe --check local_d</c> and saw nothing (U180, 10 November
 /// 2026). For the command-line modes it attaches to the console it was
-/// started from, so --run, --check, --prune, --run-all, --version and --help
-/// print there. Output that is already redirected (a pipe or a file) is left
+/// started from, so --run, --check, --prune, --run-all, --version, --help and
+/// the commands for scripts print there, and what a mistyped command answers. Output that is already redirected (a pipe or a file) is left
 /// as it is.
 /// <para>A Windows program started from a console has no standard handles
 /// at all, and .NET counts a missing handle as redirected: the first version
@@ -24,11 +24,16 @@ internal static class CliConsole
     private const uint FileTypeDisk = 1, FileTypePipe = 3;
 
     internal static bool IsCommand(string[] args) => args.Length > 0
-        && args[0] is "--run" or "--run-all" or "--check" or "--prune" or "--version" or "-v" or "--help" or "-h" or "/?";
+        && args[0] is "--run" or "--run-all" or "--check" or "--prune" or "--version" or "-v" or "--help" or "-h" or "/?" || AgentCommands.Handles(args);
 
     internal static void AttachIfStartedFromConsole(string[] args)
     {
-        if (!OperatingSystem.IsWindows() || !IsCommand(args)) return;
+        if (IsCommand(args)) Attach();
+    }
+
+    internal static void Attach()
+    {
+        if (!OperatingSystem.IsWindows()) return;
         try
         {
             var outRedirected = Redirected(StdOutput);

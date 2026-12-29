@@ -53,7 +53,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | File | Branches | macOS and Linux |
 |---|---|---|
 | `App.axaml.cs` | 12 | The background service's alerts shown by the window (`UnixServiceNotifications`) and the settings its runs save read again as each ends (U332); no WinFsp: the Mac asks before installing FUSE-T, Linux before installing fuse3 (U333) |
-| `Program.cs` | 12 | macOS: moved out of App Translocation; update recovery is Windows only; the command line's runs go through the background service on all three (U332), which hosts the snapshot helper beside it (U338) |
+| `Program.cs` | 14 | macOS: moved out of App Translocation; Windows only: the console a mistyped command answers in, and Explorer's way of naming a drive's top folder (U463), as a program there has a console anyway; update recovery is Windows only; the command line's runs go through the background service on all three (U332), which hosts the snapshot helper beside it (U338) |
 | `Services/AgentCommands.cs` | 1 | `Backspace --restore --path` written in full outside the source is refused on Windows, where a drive's path cannot be one inside the source; on macOS and Linux a leading / still means inside the source, as before (U432) |
 | `Services/AppLogger.cs` | 1 | The terminal is inherited; Windows allocates a console |
 | `Services/AppPaths.cs` | 1 | The settings folder, and this computer's working folder when new, are made private to the account (Unix file mode) |
@@ -86,7 +86,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/MaintenanceCoordinator.cs` | 1 | The service shares this settings folder, so this lock (U332) |
 | `Services/MemoryRelief.cs` | 2 | Unused memory given back once nothing runs (U435): the .NET heap returns its free memory on all three; Windows also gives back the pages the process kept, Linux the C library's free memory (glibc `malloc_trim`); macOS has nothing more to give back. The log says on each what is in RAM and what is allocated |
 | `Services/MeteredNetworkWatchdog.cs` | 4 | Linux: NetworkManager; macOS: the Network framework (expensive or Low Data Mode, `MacNetworkPath`); looked at every minute |
-| `Services/NotificationService.cs` | 5 | System alert sounds: afplay on macOS, the freedesktop theme on Linux (`UnixSounds`); the window shows as on Windows |
+| `Services/NotificationService.cs` | 7 | System alert sounds: afplay on macOS, the freedesktop theme on Linux (`UnixSounds`); the window shows as on Windows, over the program in use and without the keyboard: it floats on macOS and Linux, Windows brings it forward (U463) |
 | `Services/OwnedProcessRegistry.cs` | 2 | The program path from the process itself |
 | `Services/PickerExclusions.cs` | 1 | Rules name a folder from `/` (U331) |
 | `Services/Platform/PlatformInfo.cs` | 3 | Where the system is named |

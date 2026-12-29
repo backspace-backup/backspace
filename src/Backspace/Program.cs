@@ -252,7 +252,7 @@ internal static class Program
                 RunMode.Agent       => RunAgentCommand(args),
                 RunMode.Version     => PrintVersion(),
                 RunMode.Help        => PrintUsage(exitCode: 0),
-                RunMode.UsageError  => PrintUsage(exitCode: 2),
+                RunMode.UsageError  => PrintUsageError(),
                 _                   => RunGui(args),
             };
             return exit;
@@ -628,13 +628,25 @@ internal static class Program
         // passwords with accents must reach the program reading the JSON
         // (and Backspace) as written. Nothing is read from a keyboard.
         var utf8 = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-        using var output = new System.IO.StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true };
+        // A console writes its own way.
+        using var redirected = Console.IsOutputRedirected ? new System.IO.StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true } : null;
+        var output = redirected ?? Console.Out;
         // Not disposed: after a refusal for an input left open, a thread is
         // still reading it, and closing it under that read can block.
         var input = Console.IsInputRedirected ? new System.IO.StreamReader(Console.OpenStandardInput(), utf8) : System.IO.TextReader.Null;
         // What a command waits for (a cloud sign-in's address, U195), one JSON line each.
-        using var progress = new System.IO.StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true };
+        using var redirectedError = Console.IsErrorRedirected ? new System.IO.StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true } : null;
+        var progress = redirectedError ?? Console.Error;
         return AgentCommands.RunAsync(args, input, output, cts.Token, progress).GetAwaiter().GetResult();
+    }
+
+    private static int PrintUsageError()
+    {
+#if WINDOWS
+        // Mistyped in Command Prompt or PowerShell: nothing at all appeared (U463).
+        Services.Platform.Windows.CliConsole.Attach();
+#endif
+        return PrintUsage(exitCode: 2);
     }
 
     // ---- version ----
@@ -728,6 +740,13 @@ internal static class Program
 
     private readonly record struct ParsedMode(RunMode Mode, string? BackupName = null);
 
+    /// <summary>The item right-clicked. For a drive's top folder Explorer writes
+    /// <c>"D:\"</c>, whose <c>\"</c> Windows reads as a quote: <c>D:"</c> arrived,
+    /// and no backup held a file of that name (review, 29 December 2026, U463).
+    /// No Windows name has a quote.</summary>
+    internal static string RestorePath(string argument)
+        => OperatingSystem.IsWindows() && argument.EndsWith('"') ? argument[..^1] + '\\' : argument;
+
     private static ParsedMode ParseMode(string[] args)
     {
         if (args.Length == 0) return new(RunMode.Gui);
@@ -747,7 +766,7 @@ internal static class Program
             case "--check" when hasValue:
                 return new(RunMode.CheckOne, BackupName: args[1]);
             case "--restore-prompt" when hasValue:
-                PendingRestorePath = args[1];
+                PendingRestorePath = RestorePath(args[1]);
                 return new(RunMode.Gui);
             case "--run-all" when args.Length == 1:
                 return new(RunMode.RunAll);
