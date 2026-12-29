@@ -26,8 +26,26 @@ namespace Backspace.Tests.TestHelpers;
 /// </summary>
 public static class HeadlessApp
 {
+    private static bool s_letsGoOfSettings;
+
+    /// <summary>A Settings page follows the saved passwords for the whole run
+    /// of the tests: one a test showed and closed was changed from a later
+    /// test's thread, which failed that one (GitHub macOS, 29 December 2026).
+    /// Closed, its controls no longer follow it.</summary>
+    private static void LetGoOfClosedSettings()
+    {
+        if (s_letsGoOfSettings) return;
+        s_letsGoOfSettings = true;
+        Avalonia.Controls.Window.WindowClosedEvent.AddClassHandler<Avalonia.Controls.Window>((window, _) =>
+        {
+            foreach (var view in System.Linq.Enumerable.ToList(System.Linq.Enumerable.OfType<Backspace.Views.SettingsView>(
+                         Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(window)))) view.DataContext = null;
+        });
+    }
+
     public static AppBuilder BuildAvaloniaApp()
     {
+        LetGoOfClosedSettings();
         // A run started in a test never waits for this computer's power or
         // connection (U226); tests that need them set their own.
         Backspace.ViewModels.ManualRunConditions.OnBattery = () => false;
