@@ -797,7 +797,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         await StorageCleaner.FreeSpaceAsync(rig.Engine, rig.Backup, rig.Destination, "default", false, CancellationToken.None, null);
         Assert.Empty(rig.Ran("prune"));
         for (var i = 0; i < 10; i++) File.WriteAllBytes(Path.Combine(rig.Source, $"big{i}.bin"), RandomNumberGenerator.GetBytes(20_000_000));
-        rig.Backup.BandwidthLimitKBps = 40_000;
+        rig.Backup.BandwidthLimitKBps = 10_000; // 20 seconds: stopped long before the end
         using (var stop = new CancellationTokenSource())
         {
             var run = rig.BackUpAsync(stop.Token);

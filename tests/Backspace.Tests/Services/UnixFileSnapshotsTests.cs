@@ -256,8 +256,12 @@ public sealed class UnixFileSnapshotsTests
             unmountReadOnly = MountBtrfs(Path.Combine(ws.Root, "ro.img"), readOnly);
             File.WriteAllText(Path.Combine(readOnly, "old.txt"), "old");
             var image = Path.Combine(ws.Root, "ro.img");
-            var again = Sudo($"set -e; umount {Q(readOnly)}; mount -o loop,ro {Q(image)} {Q(readOnly)}");
+            // The device itself, not just this mount: Linux mounts the rest of
+            // a btrfs disk writable beside a read-only mount of it.
+            var again = Sudo($"set -e; umount {Q(readOnly)}; mount -o ro $(losetup -r -f --show {Q(image)}) {Q(readOnly)}");
             Assert.True(again.Code == 0, again.Output);
+            var device = UnixFileSnapshots.LinuxMount.Read().Single(m => m.MountPoint == readOnly).Source;
+            unmountReadOnly = () => Sudo($"umount {Q(readOnly)}; losetup -d {device}; rm -f {Q(image)}");
             unmountAfter = MountBtrfs(Path.Combine(ws.Root, "after.img"), after);
             File.WriteAllText(Path.Combine(after, "late.txt"), "late");
             const int many = UnixFileSnapshots.Helper.MostNested + 5;

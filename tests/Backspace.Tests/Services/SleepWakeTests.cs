@@ -249,7 +249,7 @@ public sealed class SleepWakeTests : IDisposable
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             if (method!.Name != nameof(IBackupEngine.BackupPruneCheckAsync)) return method.Invoke(_other, args);
-            if (SucceedsAfterSleep && ++Calls == 1) _asleep += TimeSpan.FromHours(2);
+            if (SucceedsAfterSleep && ++Calls == 1) _asleep += TimeSpan.FromHours(2) + TimeSpan.FromSeconds(20); // told in whole minutes
             if (SucceedsAfterSleep || Failure.Length == 0) return Task.FromResult(new RunRecord { Status = BackupRunStatus.Success, Summary = "done" });
             if (++Calls == 1 || FailEvery)
             {

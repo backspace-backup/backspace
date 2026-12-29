@@ -156,18 +156,24 @@ public sealed class E55_OnDemandLockRecovery(ITestOutputHelper output) : BackupE
             }
             await Task.Delay(500, ct);
 
-            // While the exclusive lock is live, the backup is refused: a real failure.
+            // While the exclusive lock is live, the backup waits for it (U463),
+            // here for 3 seconds, then is refused: a real failure.
             File.Delete(KnownRepositories.FilePath);
             commands.Clear();
-            var blocked = await BackUp("exclusive held");
+            var (limit, interval) = (ResticEngine.LockWaitLimit, ResticEngine.LockWaitInterval);
+            (ResticEngine.LockWaitLimit, ResticEngine.LockWaitInterval) = (TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1));
+            RunRecord blocked;
+            try { blocked = await BackUp("exclusive held"); }
+            finally { (ResticEngine.LockWaitLimit, ResticEngine.LockWaitInterval) = (limit, interval); }
             Assert.Equal(BackupRunStatus.Failed, blocked.Status);
             Assert.Equal(0, Assert.Single(Ran("cat")).Result.ExitCode);
-            Assert.Equal(new[] { 11, 11 }, Ran("backup").Select(b => b.Result.ExitCode));
+            Assert.InRange(Ran("backup").Length, 2, 10);
+            Assert.All(Ran("backup"), b => Assert.Equal(11, b.Result.ExitCode));
             Assert.Single(Ran("unlock"));
             Assert.False(exclusive.HasExited);
             Assert.NotEmpty(Directory.EnumerateFiles(locks));
             ctx.Report.RecordNote("A live exclusive lock still refuses the backup",
-                "While a restic process held the repository alone, the backup asked restic once to remove stale locks, was refused again and failed; the live lock remained.");
+                "While a restic process held the repository alone, the backup asked restic once to remove stale locks, tried again for as long as it may wait, and failed; the live lock remained.");
 
             exclusive.Kill(entireProcessTree: true);
             await exclusive.WaitForExitAsync(ct);
