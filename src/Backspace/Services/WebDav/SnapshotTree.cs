@@ -41,7 +41,24 @@ public sealed class SnapshotTree
             }
         }
 
-        public Node? Child(string name) => Search(name, Compare) ?? Search(name, IgnoringCase);
+        public Node? Child(string name) => Search(name, Compare) ?? Search(name, IgnoringCase) ?? WrittenOtherwise(name);
+
+        // Its children by their name with the accents written one way, made
+        // when a name with one is first not found: Finder asks for many.
+        private Dictionary<string, Node>? _oneWay;
+
+        private Node? WrittenOtherwise(string name)
+        {
+            if (!AccentedNames.MayDiffer(name) || _children.Length == 0) return null;
+            var known = _oneWay;
+            if (known is null)
+            {
+                known = new(StringComparer.OrdinalIgnoreCase);
+                foreach (var child in _children) known.TryAdd(AccentedNames.OneWay(child.Name), child);
+                _oneWay = known;
+            }
+            return known.GetValueOrDefault(AccentedNames.OneWay(name));
+        }
 
         private Node? Search(string name, Comparison<string> compare)
         {

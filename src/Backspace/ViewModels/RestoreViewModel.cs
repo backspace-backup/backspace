@@ -733,7 +733,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        ShellLaunchPath = path;
+        ShellLaunchPath = path = Services.AccentedNames.AsListed(path);
 
         // Find the matching backup + source. Most-specific source wins
         // (longest source-path prefix match).

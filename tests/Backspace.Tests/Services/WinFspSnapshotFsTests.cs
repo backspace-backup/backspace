@@ -14,6 +14,24 @@ namespace Backspace.Tests.Services;
 
 public sealed class WinFspSnapshotFsTests
 {
+    /// <summary>U463: WinFsp takes a request's buffer back after its own limit,
+    /// so a read still waiting is answered with an error before that.</summary>
+    [Fact]
+    public async Task A_read_whose_bytes_never_come_is_answered_before_WinFsp_gives_it_up()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var workspace = new TempWorkspace("late-read", vault: false);
+        Assert.True(new WinFspSnapshotFs(new DirectorySnapshotTreeProvider(workspace.Root)).LongestWait < TimeSpan.FromMilliseconds(WinFspSnapshotFs.IrpTimeoutMs));
+        Assert.True(WinFspSnapshotFs.LongestWaitNotRaised < TimeSpan.FromMinutes(5));
+        using var done = new CancellationTokenSource();
+        var file = ProgressiveFile.Start(workspace.Sub("partial"), Path.Combine(workspace.Root, "final"), 1000,
+            (_, ct) => Task.Delay(Timeout.Infinite, ct), done.Token, TimeSpan.FromMinutes(1), _ => { });
+        using var reader = file.TryOpenReader()!;
+        var fs = new WinFspSnapshotFs(new DirectorySnapshotTreeProvider(workspace.Root)) { LongestWait = TimeSpan.FromMilliseconds(200) };
+        await Assert.ThrowsAsync<TimeoutException>(() => fs.ReadInTimeAsync(file, 0, new byte[10], "film.mkv").WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
+        done.Cancel();
+    }
+
     /// <summary>U343: a laptop on 1.2.1 crashed with an access violation in
     /// SendReadResponse. A read still downloading was cancelled by the
     /// unmount and answered the host after WinFsp had freed it. Late answers

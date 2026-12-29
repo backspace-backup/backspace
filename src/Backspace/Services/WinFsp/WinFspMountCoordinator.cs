@@ -181,7 +181,7 @@ public sealed class WinFspMountCoordinator : IAsyncDisposable
             };
 
             // A file's first read waits for restic to find it (U167).
-            WinFspSnapshotFs.RaiseIrpTimeout(_host);
+            if (!WinFspSnapshotFs.RaiseIrpTimeout(_host)) _fs.LongestWait = WinFspSnapshotFs.LongestWaitNotRaised;
             var mountPoint = letter + ":";
             var status = _host.Mount(mountPoint);
             if (status < 0)

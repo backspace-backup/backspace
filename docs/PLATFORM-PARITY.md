@@ -139,6 +139,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/VolumeDetector.cs` | 1 | No drive letters; the drive is the mounted folder named after it (U341) |
 | `Services/TreeWalk.cs` | 1 | macOS: a dataless file is listed as online-only, as on Windows (U334); Linux has none |
 | `Services/VssElevationPolicy.cs` | 6 | A run needs the snapshot helper where the disk has snapshots (btrfs, ZFS, LVM, APFS); its warning says files may be saved half-written (U338) |
+| `Services/AccentedNames.cs` | 1 | macOS: a name with accents is found however they are written, as macOS itself does (U463); Windows and Linux take the two ways for two names |
 | `Services/WebDav/DirectorySnapshotTreeProvider.cs` | 1 | Names compared with case |
 | `Services/WebDav/MountCache.cs` | 1 | The folder of a mount's file copies is private to the account where it is made (Unix file mode); on Windows it is in the account's own LocalAppData |
 | `Services/WebDav/MountedSnapshotRegistry.cs` | 1 | WinFsp, Windows only; macOS and Linux mount through `UnixSnapshotMountRegistry` (U333) |

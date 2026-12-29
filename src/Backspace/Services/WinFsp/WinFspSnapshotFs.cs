@@ -110,6 +110,24 @@ public sealed class WinFspSnapshotFs : FileSystemBase
     /// the setting; it is a field of the volume parameters it passes to WinFsp.</summary>
     internal const uint IrpTimeoutMs = 600_000;
 
+    /// <summary>The longest a read waits for its bytes: answered with an error
+    /// before WinFsp gives the request up. It takes its buffer back then, and
+    /// bytes arriving later were copied to where it had been (review, 29
+    /// December 2026, U463). WinFsp's own limit is 5 minutes when it could not be raised.</summary>
+    internal TimeSpan LongestWait = TimeSpan.FromMilliseconds(IrpTimeoutMs) - TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan LongestWaitNotRaised = TimeSpan.FromMinutes(4.5);
+
+    internal async Task<int> ReadInTimeAsync(ProgressiveFile file, long offset, Memory<byte> into, string path)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
+        limit.CancelAfter(LongestWait);
+        try { return await file.ReadAsync(offset, into, limit.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!_stopping.IsCancellationRequested)
+        {
+            throw new TimeoutException($"This part of {path} didn't arrive within {LongestWait.TotalMinutes:0.#} minutes.");
+        }
+    }
+
     internal static bool RaiseIrpTimeout(FileSystemHost host)
     {
         try
@@ -292,7 +310,7 @@ public sealed class WinFspSnapshotFs : FileSystemBase
             if (_host is not { } host)
             {
                 // Not mounted through a host (tests): wait here.
-                read = file.ReadAsync(offset, managed.AsMemory(0, length), _stopping.Token).AsTask().GetAwaiter().GetResult();
+                read = ReadInTimeAsync(file, offset, managed.AsMemory(0, length), node.Entry.RelativePath).GetAwaiter().GetResult();
                 Marshal.Copy(managed, 0, buffer, read);
                 bytesTransferred = (uint)read;
                 return read > 0 ? STATUS_SUCCESS : STATUS_END_OF_FILE;
@@ -306,7 +324,7 @@ public sealed class WinFspSnapshotFs : FileSystemBase
                 var arrived = 0;
                 try
                 {
-                    arrived = await file.ReadAsync(offset, managed.AsMemory(0, length), _stopping.Token).ConfigureAwait(false);
+                    arrived = await ReadInTimeAsync(file, offset, managed.AsMemory(0, length), node.Entry.RelativePath).ConfigureAwait(false);
                     status = arrived > 0 ? STATUS_SUCCESS : STATUS_END_OF_FILE;
                 }
                 catch (OperationCanceledException) { status = STATUS_CANCELLED; }

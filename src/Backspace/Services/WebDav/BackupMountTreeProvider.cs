@@ -194,7 +194,8 @@ public sealed class BackupMountTreeProvider : ISnapshotTreeProvider, IDisposable
         if (_sourceLevel)
         {
             if (segments.Length == 0) return missing with { Kind = Level.Root };
-            var match = _sources.FirstOrDefault(s => string.Equals(s.Folder, segments[0], StringComparison.OrdinalIgnoreCase));
+            var match = _sources.FirstOrDefault(s => string.Equals(s.Folder, segments[0], StringComparison.OrdinalIgnoreCase))
+                ?? _sources.FirstOrDefault(s => AccentedNames.Same(s.Folder, segments[0]));
             if (match is null) return missing;
             source = match;
             used = 1;

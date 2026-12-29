@@ -739,10 +739,10 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         await using var rig = new Rig("unplugged", inline: true);
         rig.Backup.KeepPolicy = "1";
         var data = Path.Combine(rig.Workspace.Sub("drive"), "data");
-        for (var d = 0; d < 60; d++)
+        for (var d = 0; d < 10; d++)
         {
             var dir = Directory.CreateDirectory(Path.Combine(data, $"d{d:000}")).FullName;
-            for (var f = 0; f < 60; f++) File.WriteAllText(Path.Combine(dir, $"f{f}.txt"), d + " " + f);
+            for (var f = 0; f < 20; f++) File.WriteAllText(Path.Combine(dir, $"f{f}.txt"), d + " " + f);
         }
         var link = Path.Combine(rig.Workspace.Root, "X");
         void Connect() { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{Path.GetDirectoryName(data)}\"") { CreateNoWindow = true, UseShellExecute = false })!; p.WaitForExit(); }
@@ -758,6 +758,10 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
             for (var round = 0; round < 2; round++)
             {
                 rig.Forget();
+                // New contents, sent slowly: still being read when the drive goes
+                // (a quick computer had read all of it: GitHub, 29 December 2026).
+                foreach (var file in Directory.EnumerateFiles(data, "*", SearchOption.AllDirectories)) File.WriteAllBytes(file, RandomNumberGenerator.GetBytes(400_000));
+                rig.Backup.BandwidthLimitKBps = 10_000; // 8 seconds
                 var going = Go();
                 while (!going.IsCompleted && !rig.Log.Any(l => l.StartsWith("[progress]", StringComparison.Ordinal) && l.Contains(" files", StringComparison.Ordinal))) await Task.Delay(5);
                 Directory.Delete(link);
@@ -772,6 +776,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
                 Connect();
             }
             // Back: the next backup is complete, and the only one kept.
+            rig.Backup.BandwidthLimitKBps = 0;
             Assert.Equal(BackupRunStatus.Success, (await Go()).Status);
             Assert.DoesNotContain(await SnapshotsAsync(rig), s => s.Id == full);
         }
