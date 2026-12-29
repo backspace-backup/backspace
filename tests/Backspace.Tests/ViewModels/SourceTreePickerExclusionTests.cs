@@ -125,6 +125,17 @@ public class SourceTreePickerExclusionTests
             t.IsChecked = true;
             Assert.True(h.IsChecked);
             Is(vm, [top], []);
+            // Ticked under / only, then changed under /home: still one folder, not each one inside it.
+            (vm, t, h) = Open([], [], homeFirst);
+            Child(t, "home").IsChecked = true;
+            Is(vm, [home], []);
+            Child(Child(h, "me"), "Music").IsChecked = false;
+            Is(vm, [home], [Path.Combine(home, "me", "Music")]);
+            var music = Path.Combine(home, "me", "Music");
+            (vm, t, h) = Open([music], [], homeFirst);
+            Child(Child(h, "me"), "Music").IsChecked = false;
+            Child(Child(t, "home"), "me").IsChecked = true;
+            Is(vm, [Path.Combine(home, "me")], []);
             // A source on the disk, with / opened too: once.
             var me = Path.Combine(home, "me");
             (vm, t, h) = Open([me], [videos], homeFirst);

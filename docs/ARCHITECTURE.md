@@ -1106,7 +1106,8 @@ deleted) and `Unreadable`. `Get` while locked throws `VaultLockedException`,
 so readiness checks and runs say "locked", not "missing"; `Set`/`Remove`/
 `PutNew` need `Unlocked`. Every read-modify-write holds the `StateFileLock`
 and reloads inside it; writes are atomic with a `.bak`; another program
-holding the file is waited out without a limit. `SetIfNewer` compares and
+holding the file is waited out without a limit. A changed password is written
+twice, so the `.bak` takes it too (U463). `SetIfNewer` compares and
 replaces in one transaction (rclone's refreshed tokens,
 `RcloneConfigBuilder.ImportRefreshedToken`).
 

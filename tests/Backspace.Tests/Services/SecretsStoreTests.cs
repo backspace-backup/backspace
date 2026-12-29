@@ -190,6 +190,29 @@ public sealed class SecretsStoreTests
         Assert.False(File.Exists(AppPaths.VaultFile));
     }
 
+    /// <summary>U463: the copy beside it still opened without the new password.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("first")]
+    public void The_copy_beside_it_takes_the_new_password_too(string before)
+    {
+        using var ws = new TempWorkspace(vault: false);
+        var here = On(ws.Sub("pc-a"));
+        here.Create(before);
+        here.Set("k", "v");
+        here.ChangePassword("second");
+        Assert.Equal("v", here.Get("k"));
+        var copy = File.ReadAllBytes(AppPaths.VaultFile + ".bak");
+        Assert.Equal(File.ReadAllBytes(AppPaths.VaultFile), copy);
+        // Someone with the folder tries the copy.
+        File.Delete(AppPaths.VaultFile);
+        File.Move(AppPaths.VaultFile + ".bak", AppPaths.VaultFile);
+        var other = On(ws.Sub("pc-b"));
+        Assert.Equal(VaultState.Locked, other.Refresh());
+        Assert.False(other.TryUnlock(before));
+        Assert.True(other.TryUnlock("second"));
+    }
+
     [Fact]
     public void Changing_the_password_rewrites_only_the_header_so_other_computers_keep_working()
     {

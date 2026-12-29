@@ -34,6 +34,9 @@ public sealed class LogStoreConcurrencyTests
             Assert.StartsWith(after, run.LogPath);
             if (run.Cells.Count > 0) Assert.Equal(new[] { run.LogPath, gone }, run.Cells.ConvertAll(c => c.LogPath));
         }
+        // Removing the backup then removes its logs too.
+        new LogStore(after).ForgetBackup("backup-id");
+        Assert.Empty(Directory.Exists(after) ? Directory.GetFiles(after, "*.log", SearchOption.AllDirectories) : []);
     }
 
     [Fact]

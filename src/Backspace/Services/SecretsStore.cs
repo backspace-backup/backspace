@@ -301,7 +301,11 @@ public sealed class SecretsStore
             var opened = Open();
             if (opened.State != VaultState.Unlocked) throw new VaultLockedException(opened.State, LoadErrorMessage);
             var header = VaultFile.NewHeader(opened.Parsed!.Id, opened.Key!, newPassword ?? "");
-            AtomicWrite(_path, VaultFile.Compose(header, opened.Parsed.Body));
+            var bytes = VaultFile.Compose(header, opened.Parsed.Body);
+            AtomicWrite(_path, bytes);
+            // Again, so that vault.bin.bak is this file too: it was the one
+            // before, which the old password, or none, still opened (U463).
+            AtomicWrite(_path, bytes);
             _log.Information("The saved passwords' password was changed ({Kind})", string.IsNullOrEmpty(newPassword) ? "none" : "password");
             Open();
         }

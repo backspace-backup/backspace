@@ -198,10 +198,13 @@ public sealed partial class FileSystemNode : ObservableObject
     /// <summary>On a top entry: the person changed a box of its tree.</summary>
     internal Action<FileSystemNode>? BoxChanged { get; init; }
 
-    /// <summary>Shows a change made to the same folder under another top entry.</summary>
-    internal void Mirror(bool ticked)
+    /// <summary>Shows a change made under another top entry. <paramref name="same"/>:
+    /// to this very folder, which is then picked here too: without that, its
+    /// folders became sources one by one and its own files none (U463).</summary>
+    internal void Mirror(bool ticked, bool same)
     {
         SetCheckedPropagateDown(ticked);
+        ExplicitlyTicked = ticked && same;
         Parent?.ReconcileFromChildren();
     }
 

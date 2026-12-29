@@ -333,6 +333,8 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     private readonly string? _originalPath;
     /// <summary>The service the saved sign-in is for: null for a new destination.</summary>
     private readonly DestinationKind? _signedInKind;
+    private readonly DestinationKind _originalKind;
+    private string? _cloudSubfolder;
     private static string LegacyCloudConnectionMessage =>
         Tr.Get("Code_DestinationEditor_ThisDestinationUsesAnOlder");
     private bool HasLegacyCloudConnection => Kind is { } kind
@@ -475,21 +477,24 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     {
         if (_syncingDrivePath || Kind != DestinationKind.ExternalDrive) return;
         // A full path typed or pasted here: keep the folder, check the drive.
-        if (FolderOnAnotherLetter() is { } refused) { PathError = refused; return; }
+        if (FolderOnAnotherDrive() is { } refused) { PathError = refused; return; }
         SyncPathFromDrive();
     }
 
-    /// <summary>The folder box names another drive than the letter set: the
+    /// <summary>The folder box names another drive than the letter or the name set: the
     /// folder is not taken until one of them changes (U463: Save kept the
     /// folder from before, or saved "X:\Y:\Backup").</summary>
-    private string? FolderOnAnotherLetter()
-        => SplitDrivePath(DriveFolder).Root is { } root && LetterRoot() is { } letter && !string.Equals(letter, root, StringComparison.OrdinalIgnoreCase)
+    private string? FolderOnAnotherDrive()
+    {
+        if (SplitDrivePath(DriveFolder).Root is not { } root) return null;
+        return LetterRoot() is { } letter && !string.Equals(letter, root, StringComparison.OrdinalIgnoreCase)
             ? Tr.Format("Code_DestinationEditor_ThisFolderIsOnBut", root.TrimEnd('\\'), letter.TrimEnd('\\'), letter.TrimEnd('\\'))
-            : null;
+            : NamedOtherwise(root);
+    }
 
     private void SyncPathFromDrive()
     {
-        if (Kind != DestinationKind.ExternalDrive || FolderOnAnotherLetter() is not null) return;
+        if (Kind != DestinationKind.ExternalDrive || FolderOnAnotherDrive() is not null) return;
         _syncingDrivePath = true;
         try
         {
@@ -603,6 +608,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         _networkUsername = working.NetworkUsername;
         _encrypted = _originalEncrypted = working.Encrypted;
         _originalPath = working.PathOrSubpath?.Trim();
+        _originalKind = working.Kind;
         _hasOAuthTokenStored = !string.IsNullOrEmpty(working.OAuthTokenRef);
         // For an already-validated existing token, treat the editor's
         // initial state as healthy — the user hasn't typed anything new
@@ -640,7 +646,10 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
         var value = newValue;
         // The subfolder Backspace filled in for a cloud is no folder of this PC.
         if (newValue is DestinationKind.LocalFolder or DestinationKind.ExternalDrive or DestinationKind.NetworkShare
-            && PathOrSubpath == $"backspace-{Working.Id[..Math.Min(8, Working.Id.Length)]}") PathOrSubpath = "";
+            && PathOrSubpath == $"backspace-{Working.Id[..Math.Min(8, Working.Id.Length)]}") (_cloudSubfolder, PathOrSubpath) = (PathOrSubpath, "");
+        // Back to a cloud: the one it had, where its backups are.
+        else if (newValue is not (null or DestinationKind.LocalFolder or DestinationKind.ExternalDrive or DestinationKind.NetworkShare)
+            && _cloudSubfolder is { } had && string.IsNullOrWhiteSpace(PathOrSubpath)) PathOrSubpath = had;
         // Persist onto Working so NeedsOAuth / BuildStorageUrl etc. pick
         // it up. When the user clears the selection we leave Working.Kind
         // alone (it can't take null) — the Save path refuses if Kind is
@@ -911,6 +920,12 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
             : OperatingSystem.IsMacOS() ? Tr.Get("Code_DestinationEditor_PickAFolderOnAn") : Tr.Get("Code_DestinationEditor_PickAFolderOnAn2");
         if (LetterRoot() is { } letter && !string.Equals(letter, root, StringComparison.OrdinalIgnoreCase))
             return Tr.Format("Code_DestinationEditor_ThisFolderIsOnBut2", root.TrimEnd('\\'), letter.TrimEnd('\\'), letter.TrimEnd('\\'));
+        return NamedOtherwise(root);
+    }
+
+    /// <summary>The drive connected there has another name than the one set.</summary>
+    private string? NamedOtherwise(string root)
+    {
         var label = ExpectedVolumeLabel?.Trim();
         if (!string.IsNullOrEmpty(label))
         {
@@ -1481,11 +1496,13 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
                 PathError = Tr.Get("Code_DestinationEditor_EnterTheFolderOnThe");
                 errors.Add(Tr.Get("Code_DestinationEditor_FolderOnTheDriveIs"));
             }
-            else if (FolderOnAnotherLetter() is { } refused)
+            else if (FolderOnAnotherDrive() is { } refused)
             {
                 PathError = refused;
                 errors.Add(refused);
             }
+            // Refused before, and right since the drive's name was changed.
+            else if (SplitDrivePath(DriveFolder).Root is not null) SyncPathFromDrive();
         }
         else if (Kind == DestinationKind.LocalFolder)
         {
@@ -1684,7 +1701,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     /// wherever Backspace was started from, another place for a scheduled run
     /// (U463). One already saved so is left as it is: its backups are there.</summary>
     private bool IsWholePath() => System.IO.Path.IsPathFullyQualified(PathOrSubpath!.Trim())
-        || !IsNew && string.Equals(PathOrSubpath, _originalPath, StringComparison.Ordinal);
+        || !IsNew && Kind == _originalKind && string.Equals(PathOrSubpath, _originalPath, StringComparison.Ordinal);
 
     private void RevalidateField(string fieldName)
     {

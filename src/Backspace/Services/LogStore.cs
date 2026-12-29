@@ -473,6 +473,7 @@ public sealed class LogStore
         foreach (var directory in FoldersOf(backupId))
         {
             var history = Path.Combine(directory, "history.json");
+            var here = NamesIn(directory);
             Exception? failed = null;
             List<RunRecord>? From(string file)
             {
@@ -486,7 +487,7 @@ public sealed class LogStore
             }
             var detailed = From("history.json");
             var dated = timeline || detailed is null ? From("timeline.json") : null;
-            merged.AddRange((dated ?? new()).Concat(detailed ?? new()).Where(r => r.BackupId == backupId).Select(r => WithLogsHere(r, directory)));
+            merged.AddRange((dated ?? new()).Concat(detailed ?? new()).Where(r => r.BackupId == backupId).Select(r => WithLogsHere(r, directory, here)));
             // One of the two is enough to know the latest runs.
             if (failed is null || detailed is { Count: > 0 } || dated is { Count: > 0 }) continue;
             var isOwn = PathComparer.Equals(directory, own);
@@ -505,19 +506,27 @@ public sealed class LogStore
     /// is moved (by hand, or out of Downloads) they name the old place, and
     /// every earlier log read as deleted (U463). The file of that name beside
     /// the record is the one; a log that is gone keeps its recorded path.</summary>
-    private static RunRecord WithLogsHere(RunRecord record, string directory)
+    private static RunRecord WithLogsHere(RunRecord record, string directory, Lazy<HashSet<string>> names)
     {
         string Here(string recorded)
         {
             if (string.IsNullOrEmpty(recorded) || recorded.StartsWith(directory, StringComparison.OrdinalIgnoreCase)) return recorded;
             // The folder may come from another system: both separators.
-            var here = Path.Combine(directory, recorded[(recorded.LastIndexOfAny(['\\', '/']) + 1)..]);
-            return File.Exists(here) && !File.Exists(recorded) ? here : recorded;
+            var name = recorded[(recorded.LastIndexOfAny(['\\', '/']) + 1)..];
+            return names.Value.Contains(name) && !File.Exists(recorded) ? Path.Combine(directory, name) : recorded;
         }
         record.LogPath = Here(record.LogPath);
         foreach (var cell in record.Cells) cell.LogPath = Here(cell.LogPath);
         return record;
     }
+
+    /// <summary>The logs in a folder, listed once and only when a record
+    /// names one elsewhere.</summary>
+    private static Lazy<HashSet<string>> NamesIn(string directory) => new(() =>
+    {
+        try { return Directory.EnumerateFiles(directory, "*.log").Select(f => Path.GetFileName(f)!).ToHashSet(PathComparer); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(); }
+    });
 
     /// <summary>Whether a list that can't be parsed names this backup.</summary>
     private static bool Mentions(string directory, string backupId)
@@ -755,8 +764,10 @@ public sealed class LogStore
                 {
                     using (StateFileLock.Acquire(history))
                     {
-                        var records = ReadHistory(history);
-                        var timeline = ReadHistory(timelinePath);
+                        // Where the logs are now, the folder moved or not (U463).
+                        var here = NamesIn(directory);
+                        var records = ReadHistory(history).ConvertAll(r => WithLogsHere(r, directory, here));
+                        var timeline = ReadHistory(timelinePath).ConvertAll(r => WithLogsHere(r, directory, here));
                         var removed = records.Concat(timeline).Where(r => r.BackupId == backupId).ToList();
                         if (removed.Count == 0) continue;
                         var keptRecords = records.Where(r => r.BackupId != backupId).ToList();

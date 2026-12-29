@@ -62,6 +62,33 @@ public sealed class DestinationFolderTests
         }
     }
 
+    /// <summary>The drive is known by its name: always so on macOS and Linux.</summary>
+    [Fact]
+    public void A_folder_typed_from_a_drive_of_another_name_is_refused()
+    {
+        var reader = DestinationEditorViewModel.VolumeLabelReader;
+        var windows = DestinationEditorViewModel.UsesDriveLetters;
+        string On(string drive) => windows ? (drive == "Photos" ? @"Y:\" : @"X:\") : Backspace.Services.Platform.Unix.UnixDrives.DefaultRoot(drive);
+        try
+        {
+            if (windows) DestinationEditorViewModel.VolumeLabelReader = root => root.StartsWith('Y') ? "Photos" : "Mine";
+            using var vm = new DestinationEditorViewModel(new Destination { Name = "Drive " + Guid.NewGuid().ToString("N"), Kind = DestinationKind.ExternalDrive, ExpectedVolumeLabel = "Mine", PathOrSubpath = On("Mine") + "old" }, false);
+            vm.DriveFolder = On("Photos") + "new";
+            Assert.Contains("Photos", vm.PathError);
+            Assert.False(vm.ValidateForm());
+            Assert.Contains("Photos", vm.PathError);
+            // The drive's name corrected: the folder as typed.
+            vm.ExpectedVolumeLabel = "Photos";
+            Assert.True(vm.ValidateForm(), vm.SummaryError);
+            Assert.Equal((On("Photos") + "new", "new"), (vm.PathOrSubpath, vm.DriveFolder));
+            // The right drive, typed whole.
+            vm.DriveFolder = On("Photos") + "third";
+            Assert.True(vm.ValidateForm(), vm.SummaryError);
+            Assert.Equal((On("Photos") + "third", "third"), (vm.PathOrSubpath, vm.DriveFolder));
+        }
+        finally { DestinationEditorViewModel.VolumeLabelReader = reader; }
+    }
+
     [Fact]
     public void A_folder_must_be_given_in_full()
     {
@@ -93,6 +120,23 @@ public sealed class DestinationFolderTests
         Assert.StartsWith("backspace-", vm.PathOrSubpath);
         vm.Kind = DestinationKind.LocalFolder;
         Assert.Equal("", vm.PathOrSubpath);
+        // Looked at another type and came back: the same place in the cloud.
+        var id = new Destination();
+        foreach (var isNew in new[] { false, true })
+        {
+            using var saved = new DestinationEditorViewModel(new Destination { Id = id.Id, Name = "Dropbox - mine", Kind = DestinationKind.DropboxAppScoped, PathOrSubpath = "backspace-" + id.Id[..8] }, isNew);
+            saved.Kind = DestinationKind.LocalFolder;
+            Assert.Equal("", saved.PathOrSubpath);
+            saved.Kind = DestinationKind.NetworkShare;
+            saved.Kind = DestinationKind.DropboxAppScoped;
+            Assert.Equal("backspace-" + id.Id[..8], saved.PathOrSubpath);
+        }
+        // A cloud's subfolder with another name is no folder of this PC either.
+        using (var named = new DestinationEditorViewModel(new Destination { Name = "Dropbox - mine", Kind = DestinationKind.DropboxAppScoped, PathOrSubpath = "Mine" }, false))
+        {
+            named.Kind = DestinationKind.LocalFolder;
+            Assert.False(named.ValidateForm());
+        }
         // One the person typed stays.
         vm.Kind = DestinationKind.DropboxAppScoped;
         vm.PathOrSubpath = "Mine";

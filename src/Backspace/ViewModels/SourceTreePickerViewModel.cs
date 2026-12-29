@@ -376,7 +376,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         while (top.Parent is { } above) top = above;
         foreach (var other in Roots.Where(r => r != top && !r.IsPlaceholder && r.Path is not null).ToList())
         {
-            if (IsUnderOrEqual(other.Path, changed.Path)) { other.Mirror(ticked); continue; }
+            if (IsUnderOrEqual(other.Path, changed.Path)) { other.Mirror(ticked, PathEquals(other.Path, changed.Path)); continue; }
             if (!IsUnderOrEqual(changed.Path, other.Path)) continue;
             var key = FileSystemNode.NormalizeForCompare(changed.Path);
             var twin = FindMaterializedRec(other, key);
@@ -386,7 +386,7 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
                 ExpandTo(other, key);
                 twin = FindMaterializedRec(other, key);
             }
-            twin?.Mirror(ticked);
+            twin?.Mirror(ticked, same: true);
         }
     }
 
