@@ -34,7 +34,10 @@ internal static class TreeWalk
     private static readonly EnumerationOptions Options = new()
     {
         AttributesToSkip = 0,
-        IgnoreInaccessible = true,
+        // A folder that can't be opened is an error, which ListOrNull answers
+        // with null. Ignored, it was an empty folder: neither the size nor
+        // Left out said that it isn't backed up (review, 29 December 2026, U463).
+        IgnoreInaccessible = false,
         RecurseSubdirectories = false,
         ReturnSpecialDirectories = false,
     };

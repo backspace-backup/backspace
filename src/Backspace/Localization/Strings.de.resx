@@ -10452,4 +10452,10 @@
   <data name="Shown_ResticEngine_FolderDetailsOne" xml:space="preserve">
     <value>Alle Dateien wurden wiederhergestellt. Datum oder Berechtigungen eines übergeordneten Ordners konnten nicht gesetzt werden: {0}.</value>
   </data>
+  <data name="Code_UnsavedSettings_Title" xml:space="preserve">
+    <value>Ihre Änderung wurde nicht gespeichert</value>
+  </data>
+  <data name="Code_UnsavedSettings_Text" xml:space="preserve">
+    <value>Backspace konnte die Einstellungen nicht speichern. Sie sind so wie vor dieser Änderung: {0}</value>
+  </data>
 </root>

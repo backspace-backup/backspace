@@ -352,7 +352,7 @@ internal sealed class RecoverSettingsWindow : Window
     {
         SettingsRecovery.Summary summary;
         try { summary = SettingsRecovery.Describe(opened); }
-        catch (Exception ex) when (ex is System.Text.Json.JsonException or System.IO.IOException)
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or System.IO.IOException or SettingsMigrations.RefusedException)
         {
             Page(Tr.Get("Code_RecoverSettings_TheseSettingsCantBeRead"), ex.Message, Buttons(Plain(Tr.Get("Code_RecoverSettings_Back"), back)));
             return;

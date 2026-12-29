@@ -155,7 +155,7 @@ internal static class SettingsRecoveryStorage
         return found;
     }
 
-    private static List<string> FindInFolder(string root, int maxDepth, int maxFolders, CancellationToken ct)
+    internal static List<string> FindInFolder(string root, int maxDepth, int maxFolders, CancellationToken ct)
     {
         var found = new List<string>();
         var queue = new Queue<(string Path, int Depth)>();
@@ -181,7 +181,8 @@ internal static class SettingsRecoveryStorage
                     queue.Enqueue((sub, depth + 1));
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+            // The folder chosen itself can't be read: said, not "nothing found" (U463).
+            catch (Exception ex) when (depth > 0 && ex is (IOException or UnauthorizedAccessException or System.Security.SecurityException)) { }
         }
         return found;
     }

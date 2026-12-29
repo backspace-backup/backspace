@@ -245,7 +245,8 @@ public sealed class CloudNotificationRepairTests
         using (var json = System.Text.Json.JsonDocument.Parse(created["POST /api/v3/checks/ ".Length..]))
         {
             Assert.Equal("notification-proof · checks", json.RootElement.GetProperty("name").GetString());
-            Assert.Equal("backspace backup-notification-proof checks", json.RootElement.GetProperty("tags").GetString());
+            // The backup's own mark: another computer's backup of the same name gets its own check (U463).
+            Assert.Equal($"backspace backup-notification-proof id-{backup.Id[..8]} checks", json.RootElement.GetProperty("tags").GetString());
         }
         Assert.Contains($"\"timeout\":{7 * 86400}", created);
         Assert.Contains($"\"grace\":{3 * 86400}", created);
@@ -315,6 +316,53 @@ public sealed class CloudNotificationRepairTests
         calls.Clear();
         await service.RemoveCheckOfAsync(ours, default);
         Assert.Empty(calls);
+    }
+
+    /// <summary>U463: two computers with a backup of the same name and one
+    /// project shared a check: up while either backed up. The first to update
+    /// marks it; the other gets its own, and removing its backup before that
+    /// leaves the first one's check alone.</summary>
+    [Fact]
+    public async Task A_check_shared_with_another_computers_backup_is_separated()
+    {
+        using var setup = new Setup();
+        var backup = setup.AddBackup();
+        var shared = Guid.NewGuid().ToString();
+        var own = Guid.NewGuid().ToString();
+        setup.Secrets.Set("hc-key", "synthetic-key");
+        setup.Config.Update(c =>
+        {
+            c.Monitoring.HealthchecksEnabled = true; c.Monitoring.HealthchecksApiKeyRef = "hc-key";
+            var b = c.Backups.Single();
+            b.HealthcheckId = shared; b.HealthcheckPingUrl = "https://hc-ping.com/" + shared; b.HealthcheckChannelsAssigned = true;
+        });
+        var sharedTags = "backspace backup-notification-proof id-0ther000";
+        var calls = new List<string>();
+        using var client = new HttpClient(new Handler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            calls.Add($"{request.Method} {(path.EndsWith(shared, StringComparison.Ordinal) ? "shared" : path.EndsWith(own, StringComparison.Ordinal) ? "own" : "new")}");
+            return Task.FromResult(request.Method == HttpMethod.Get
+                ? Json($"{{\"tags\":\"{(path.EndsWith(shared, StringComparison.Ordinal) ? sharedTags : "backspace id-" + backup.Id[..8])}\"}}")
+                : Json($"{{\"ping_url\":\"https://hc-ping.com/{own}\"}}"));
+        }));
+        var service = new HealthcheckService(setup.Config, setup.Secrets, client);
+        await service.RemoveCheckOfAsync(setup.Config.Current.Backups.Single(), default);
+        Assert.Equal(["GET shared"], calls);
+        calls.Clear();
+        Assert.Equal(1, await service.EnsureChecksAsync(default));
+        Assert.Equal(["GET shared", "POST new", "GET own", "POST own"], calls);
+        var saved = setup.Config.Current.Backups.Single();
+        Assert.Equal((own, "https://hc-ping.com/" + own), (saved.HealthcheckId, saved.HealthcheckPingUrl));
+        calls.Clear();
+        await service.EnsureChecksAsync(default);
+        Assert.Empty(calls);
+        // One check linked to two backups of these settings on purpose stays linked.
+        var second = setup.AddBackup();
+        sharedTags = "backspace backup-notification-proof id-" + backup.Id[..8];
+        setup.Config.Update(c => c.Backups.Single(b => b.Id == second.Id).HealthcheckId = shared);
+        await service.EnsureChecksAsync(default);
+        Assert.Equal(shared, setup.Config.Current.Backups.Single(b => b.Id == second.Id).HealthcheckId);
     }
 
     /// <summary>U208: Settings says green or red whether the key works, also

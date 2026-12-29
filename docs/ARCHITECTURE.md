@@ -731,7 +731,10 @@ other in the order asked (`ConfigStore.UpdateAsync`, `SaveBackupEditAsync`).
 The change it passes must not touch anything the window shows; what must not
 happen before the file is written awaits it, and quitting waits for the saves
 under way (`WhenSaved`). On the owner's busy laptop such saves had held the
-window for 13 to 15 seconds.
+window for 13 to 15 seconds. A save that fails (a full disk, settings from a
+newer version) is marked by `ConfigStore` (`IsNotSaved`), and one no button
+caught is shown by `UnsavedSettings` instead of ending Backspace (U463); any
+other unexpected error still ends it, with a crash report in the log.
 A history not read yet, or that can't be read, is never shown as a backup
 that never ran (U433): the card says it is being read, or that it can't be
 and is tried again. "Never run" needs a history that was read and is empty.

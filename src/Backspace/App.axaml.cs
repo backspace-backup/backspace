@@ -73,6 +73,7 @@ public partial class App : Application
         {
             if (e.NewValue is false) _lastWindowDeactivatedAt = Environment.TickCount64;
         });
+        Dispatcher.UIThread.UnhandledException += Views.UnsavedSettings.OnUnhandled;
         // The window that asks for the saved-passwords password (U153); tests
         // install their own script before this runs.
         VaultGate.Prompt ??= new Views.VaultPasswordPrompt();

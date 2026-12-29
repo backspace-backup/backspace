@@ -10452,4 +10452,10 @@
   <data name="Shown_ResticEngine_FolderDetailsOne" xml:space="preserve">
     <value>Every file was restored. The date or permissions of a folder above them could not be set: {0}.</value>
   </data>
+  <data name="Code_UnsavedSettings_Title" xml:space="preserve">
+    <value>Your change was not saved</value>
+  </data>
+  <data name="Code_UnsavedSettings_Text" xml:space="preserve">
+    <value>Backspace could not save its settings, so they are as they were before this change: {0}</value>
+  </data>
 </root>

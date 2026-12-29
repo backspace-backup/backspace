@@ -502,28 +502,43 @@ public sealed class ConfigStore
     private void MutateAndSave(Action<AppConfig> mutate)
     {
         ArgumentNullException.ThrowIfNull(mutate);
-        lock (_writeGate)
+        // False while the change itself is made: a fault of ours, not the file's.
+        var saving = true;
+        try
         {
-            lock (_gate)
-                if (!_loaded)
-                    throw new InvalidOperationException("Settings have not been loaded successfully. Reload them before saving changes.");
-            using var transaction = StateFileLock.Acquire(_path);
-            // Refresh INSIDE the inter-process transaction. A scheduled run
-            // may have persisted status while the GUI held an older snapshot.
-            // A read failure must propagate; falling back would lose its edits.
-            var latest = FileAccessRetry.Get(ReadCurrentFile, _path);
-            MigrateLegacyNotificationModel(latest);
-            mutate(latest);
-            // Written outside _gate: a held file is waited out while readers
-            // keep the settings as last saved; they see the change once saved.
-            var hash = WriteFile(latest);
-            lock (_gate)
+            lock (_writeGate)
             {
-                _current = latest;
-                _lastKnownFileHash = hash;
+                lock (_gate)
+                    if (!_loaded)
+                        throw new InvalidOperationException("Settings have not been loaded successfully. Reload them before saving changes.");
+                using var transaction = StateFileLock.Acquire(_path);
+                // Refresh INSIDE the inter-process transaction. A scheduled run
+                // may have persisted status while the GUI held an older snapshot.
+                // A read failure must propagate; falling back would lose its edits.
+                var latest = FileAccessRetry.Get(ReadCurrentFile, _path);
+                MigrateLegacyNotificationModel(latest);
+                saving = false;
+                mutate(latest);
+                saving = true;
+                // Written outside _gate: a held file is waited out while readers
+                // keep the settings as last saved; they see the change once saved.
+                var hash = WriteFile(latest);
+                lock (_gate)
+                {
+                    _current = latest;
+                    _lastKnownFileHash = hash;
+                }
             }
         }
+        catch (Exception ex) when (saving && ex is not OperationCanceledException) { ex.Data[NotSavedMark] = true; throw; }
     }
+
+    private const string NotSavedMark = "Backspace.SettingsNotSaved";
+
+    /// <summary>The error is that a change of the settings couldn't be saved
+    /// (a full disk, settings from a newer version). It keeps its own type.</summary>
+    internal static bool IsNotSaved(Exception? error) => error is not null
+        && (error.Data.Contains(NotSavedMark) || IsNotSaved((error as AggregateException)?.InnerException));
 
     /// <summary>Settings read from a settings copy kept with the backups (U355).</summary>
     internal static AppConfig ParseRecovered(string json)

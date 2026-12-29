@@ -126,6 +126,29 @@ public sealed class S137_GetMyBackupsBack : ScenarioBase
             }
 
             var owner = ctx.Driver.Show(new Window { Width = 400, Height = 300 });
+
+            // Settings a newer Backspace saved, locked with a password: opening
+            // them closed Backspace; now it says which version it needs (U463).
+            var newerDrive = ctx.MakeLocalDestination("Newer");
+            var newerId = VaultFile.NewId();
+            File.WriteAllText(Path.Combine(newerDrive, "config"), "restic storage");
+            File.WriteAllBytes(Path.Combine(newerDrive, SettingsRecoveryCopy.FileNameFor(newerId)), SettingsRecoveryCopy.Seal(
+                new SettingsRecoveryCopy.Source(newerId, "newer-dest", "{\"schemaVersion\":99,\"backups\":[],\"destinations\":[]}",
+                    new ComputerClaim.Claim("newer", "NEWER-PC", DateTime.UtcNow), "NEWER-PC", DateTime.UtcNow, "9.0.0", 99),
+                SettingsRecoveryCopy.Lock.WithPassword("newer-password"), null));
+            var newerWindow = new RecoverSettingsWindow(ServiceLocator.Config.Current) { PickFolder = () => Task.FromResult<string?>(newerDrive) };
+            var newerAnswer = newerWindow.AskAsync(owner);
+            await ctx.Driver.PumpAsync(200);
+            Assert.True(ctx.Driver.ClickButton(newerWindow, "A drive or folder"));
+            Assert.True(ctx.Driver.WaitFor(() => Texts(newerWindow).Contains("Settings from NEWER-PC"), 10_000));
+            ctx.Driver.EnterText(newerWindow, "BackupsPassword", "newer-password");
+            Assert.True(ctx.Driver.ClickButton(newerWindow, "Open"));
+            await ctx.Driver.PumpAsync(200);
+            Assert.Contains("These settings can't be read", Texts(newerWindow));
+            ctx.Snapshot(newerWindow, "settings from a newer version",
+                "\"These settings can't be read\", with the reason (saved by a newer version) and Back.");
+            newerWindow.Close();
+            await newerAnswer;
             var emptyFolder = ctx.MakeLocalDestination("USB stick");
             var picks = new System.Collections.Generic.Queue<string>([emptyFolder, drive]);
             var window = new RecoverSettingsWindow(ServiceLocator.Config.Current) { PickFolder = () => Task.FromResult<string?>(picks.Dequeue()) };
@@ -133,6 +156,9 @@ public sealed class S137_GetMyBackupsBack : ScenarioBase
             await ctx.Driver.PumpAsync(300);
             ctx.Snapshot(window, "where are your backups",
                 "\"Get your backups back\": Backspace keeps a copy of your settings with your backups. Six choices: Google Drive, Dropbox, OneDrive, OneDrive for work or school, A drive or folder, S3-compatible storage; then Cancel. No password is mentioned.");
+
+            // The folder can't be looked in at all: an error, not "nothing there" (U463).
+            Assert.ThrowsAny<IOException>(() => SettingsRecoveryStorage.FindInFolder(Path.Combine(emptyFolder, "unplugged"), 3, 100, default));
 
             // The wrong drive first: nothing there, and what to do instead.
             Assert.True(ctx.Driver.ClickButton(window, "A drive or folder"));

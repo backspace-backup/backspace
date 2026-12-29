@@ -226,12 +226,14 @@ public sealed class HealthcheckService
             _config.Update(c => { if (c.Backups.FirstOrDefault(b => b.Id == backup.Id) is { } live) live.HealthcheckChannelsAssigned = true; });
         }
         // Periods and graces follow the settings (U211).
+        var letGo = false;
         foreach (var backup in _config.Current.Backups.ToList())
         {
             if (ct.IsCancellationRequested) break;
-            await SyncAsync(backup, ct).ConfigureAwait(false);
+            letGo |= await SyncAsync(backup, ct).ConfigureAwait(false);
         }
-        return made;
+        // Its own check instead of the one it shared. Only once: that one has its mark.
+        return letGo && !ct.IsCancellationRequested ? made + await EnsureChecksAsync(ct).ConfigureAwait(false) : made;
     }
 
     /// <summary>Turns on every integration of the project for this check,
@@ -281,9 +283,9 @@ public sealed class HealthcheckService
         try
         {
             var tags = await TagsAsync(uuid!, apiKey, ct).ConfigureAwait(false);
-            if (tags is null || !tags.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("backspace"))
+            if (tags is null || !tags.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("backspace") || IsAnothers(backup, tags))
             {
-                _log.Information("Kept the Healthchecks.io check of removed backup {Backup}: not found or not made by Backspace", backup.Name);
+                _log.Information("Kept the Healthchecks.io check of removed backup {Backup}: not found, not made by Backspace or another computer's", backup.Name);
                 return;
             }
             var deleted = await DeleteCheckAsync(uuid!, ct).ConfigureAwait(false);
@@ -596,13 +598,26 @@ public sealed class HealthcheckService
 
     /// <summary>What a Backspace check on Healthchecks.io should say (U211):
     /// its name and tags, and the expected period with its grace.</summary>
+    private static string OwnTag(Backup backup) => "id-" + backup.Id[..Math.Min(8, backup.Id.Length)];
+
+    /// <summary>The check carries the mark of a backup these settings don't
+    /// have: another computer's, of the same name.</summary>
+    private bool IsAnothers(Backup backup, string tags)
+        => tags.Split(' ').FirstOrDefault(t => t.StartsWith("id-", StringComparison.Ordinal)) is { } mark
+           && mark != OwnTag(backup) && !_config.Current.Backups.Any(b => OwnTag(b) == mark);
+
     private static UpsertRequest Desired(Backup backup, bool forChecks)
     {
+        // Told apart from another computer's backup of the same name in the
+        // same project: they shared one check, which stayed up while either
+        // backed up, and removing one removed it for both (review, 29
+        // December 2026, U463).
+        var id = OwnTag(backup);
         var (period, grace) = Timing(forChecks ? ChecksPeriodDays(backup) : QuietDays(backup));
         return new UpsertRequest
         {
             Name = forChecks ? backup.Name + " · checks" : backup.Name,
-            Tags = forChecks ? $"backspace backup-{backup.Name} checks" : $"backspace backup-{backup.Name}",
+            Tags = forChecks ? $"backspace backup-{backup.Name} {id} checks" : $"backspace backup-{backup.Name} {id}",
             Desc = forChecks
                 ? $"Auto-managed by Backspace: the checks of the backup {backup.Name} (structure, data and restore checks). Down when none has passed for the period and its grace."
                 : $"Auto-managed by Backspace. Down when the backup has not succeeded for the period and its grace. Sources: {string.Join(" ; ", backup.SourcePaths)}",
@@ -665,10 +680,13 @@ public sealed class HealthcheckService
 
     /// <summary>Brings Backspace's checks of this backup in line with its
     /// settings (U211): name, period and grace, when they differ from what
-    /// was last sent. A check you linked yourself is left as it is.</summary>
-    public async Task SyncAsync(Backup backup, CancellationToken ct)
+    /// was last sent. A check you linked yourself is left as it is. One that
+    /// another computer's backup of the same name has marked as its own is let
+    /// go, which returns true (U463).</summary>
+    public async Task<bool> SyncAsync(Backup backup, CancellationToken ct)
     {
-        if (!TryGetApiKey(out var apiKey)) return;
+        if (!TryGetApiKey(out var apiKey)) return false;
+        var letGo = false;
         foreach (var (uuid, forChecks) in new[] { (backup.HealthcheckId, false), (Uuid(backup.HealthcheckChecksPingUrl), true) })
         {
             if (!Guid.TryParse(uuid, out _)) continue;
@@ -680,6 +698,19 @@ public sealed class HealthcheckService
                 var tags = await TagsAsync(uuid!, apiKey, ct).ConfigureAwait(false);
                 if (tags is null) continue;
                 if (!tags.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("backspace")) { Remember(uuid!, fingerprint); continue; }
+                if (IsAnothers(backup, tags))
+                {
+                    _config.Update(c =>
+                    {
+                        c.Monitoring.HealthchecksSynced.Remove(uuid!);
+                        if (c.Backups.FirstOrDefault(b => b.Id == backup.Id) is not { } live) return;
+                        if (forChecks && Uuid(live.HealthcheckChecksPingUrl) == uuid) live.HealthcheckChecksPingUrl = null;
+                        else if (!forChecks && live.HealthcheckId == uuid) live.HealthcheckId = live.HealthcheckPingUrl = null;
+                    });
+                    _log.Information("The Healthchecks.io check of {Backup} is another computer's backup of the same name; this one gets its own", backup.Name);
+                    letGo = true;
+                    continue;
+                }
                 using var req = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl}/api/v3/checks/{uuid}");
                 req.Headers.Add("X-Api-Key", apiKey);
                 req.Content = JsonContent.Create(desired, options: Json);
@@ -690,6 +721,7 @@ public sealed class HealthcheckService
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) { _log.Warning(ex, "Could not update a Healthchecks.io check of {Backup}", backup.Name); }
         }
+        return letGo;
     }
 
     /// <summary>Kept in the settings, so a start sends nothing unless a

@@ -10452,4 +10452,10 @@
   <data name="Shown_ResticEngine_FolderDetailsOne" xml:space="preserve">
     <value>Tous les fichiers ont été restaurés. La date ou les autorisations d’un dossier parent n’ont pas pu être appliquées : {0}.</value>
   </data>
+  <data name="Code_UnsavedSettings_Title" xml:space="preserve">
+    <value>Votre modification n’a pas été enregistrée</value>
+  </data>
+  <data name="Code_UnsavedSettings_Text" xml:space="preserve">
+    <value>Backspace n’a pas pu enregistrer ses réglages. Ils sont restés tels qu’avant cette modification : {0}</value>
+  </data>
 </root>

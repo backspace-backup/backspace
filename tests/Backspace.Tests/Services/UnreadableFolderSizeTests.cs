@@ -27,13 +27,17 @@ public sealed class UnreadableFolderSizeTests
     private static string? LockedFolder()
     {
         var folder = Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "System Volume Information");
-        return OperatingSystem.IsWindows() && Directory.Exists(folder) && TreeWalk.ListOrNull(folder) is null ? folder : null;
+        if (!OperatingSystem.IsWindows() || !Directory.Exists(folder)) return null;
+        // Asked of Windows, not of TreeWalk: while TreeWalk took a refused
+        // folder for an empty one, these tests found none and checked nothing.
+        try { Directory.GetFileSystemEntries(folder); return null; }
+        catch (UnauthorizedAccessException) { return folder; }
     }
 
     [Fact]
     public void A_folder_that_cannot_be_opened_is_reported_not_silently_skipped()
     {
-        if (LockedFolder() is not { } locked) return; // only where Windows really refuses it
+        if (LockedFolder() is not { } locked) { Assert.Skip("No folder here that Windows refuses to open."); return; }
         var reported = 0;
         TreeWalk.Walk(locked, (_, _) => null, DateTime.UtcNow.AddMinutes(1), CancellationToken.None, _ => Interlocked.Increment(ref reported));
         Assert.Equal(1, reported);

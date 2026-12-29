@@ -10452,4 +10452,10 @@
   <data name="Shown_ResticEngine_FolderDetailsOne" xml:space="preserve">
     <value>Tutti i file sono stati ripristinati. Non è stato possibile impostare la data o le autorizzazioni di una cartella che li contiene: {0}.</value>
   </data>
+  <data name="Code_UnsavedSettings_Title" xml:space="preserve">
+    <value>La tua modifica non è stata salvata</value>
+  </data>
+  <data name="Code_UnsavedSettings_Text" xml:space="preserve">
+    <value>Backspace non ha potuto salvare le impostazioni, che sono rimaste come prima di questa modifica: {0}</value>
+  </data>
 </root>

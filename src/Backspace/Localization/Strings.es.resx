@@ -10452,4 +10452,10 @@
   <data name="Shown_ResticEngine_FolderDetailsOne" xml:space="preserve">
     <value>Se restauraron todos los archivos. No se pudo aplicar la fecha o los permisos de una carpeta que los contiene: {0}.</value>
   </data>
+  <data name="Code_UnsavedSettings_Title" xml:space="preserve">
+    <value>Su cambio no se ha guardado</value>
+  </data>
+  <data name="Code_UnsavedSettings_Text" xml:space="preserve">
+    <value>Backspace no ha podido guardar la configuración, que sigue como estaba antes de este cambio: {0}</value>
+  </data>
 </root>

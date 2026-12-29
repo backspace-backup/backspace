@@ -60,6 +60,7 @@ public partial class OnboardingWindow : Window
         catch (Exception ex)
         {
             Backspace.Services.AppLogger.For<OnboardingWindow>().Error(ex, "OnFinish threw");
+            UnsavedSettings.Show(ex, this);
         }
     }
 
@@ -79,6 +80,7 @@ public partial class OnboardingWindow : Window
         catch (Exception ex)
         {
             Backspace.Services.AppLogger.For<OnboardingWindow>().Error(ex, "OnSaveOnly threw");
+            UnsavedSettings.Show(ex, this);
         }
     }
 
