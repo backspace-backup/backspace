@@ -742,6 +742,32 @@ public sealed class BackupSchedulerTests : IDisposable
         await running;
     }
 
+    /// <summary>U463: one backup due and waiting (its network, a battery) made
+    /// the loop sleep up to a day, and every backup due meanwhile waited too.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task One_waiting_backup_never_holds_up_the_next_ones(int parallel)
+    {
+        var (waits, next) = (Daily("Waits"), Daily("Next", hour: 21));
+        var loop = new ScheduleLoop(new(_state,
+            () => SchedulePlan.From(new AppConfig { Backups = [waits, next] }),
+            (plan, _) => { lock (_runs) _runs.Add((plan.Backup.Name, plan.Kind, _now)); return Task.FromResult(true); },
+            plan => plan.Backup.Name == "Waits" ? "no network" : null,
+            () => _battery, () => _now, TimeSpan.FromDays(1), TimeSpan.FromMilliseconds(20), MaxParallel: () => parallel));
+        Assert.Equal(TimeSpan.FromHours(1), await loop.TickAsync(default));
+        _now = Local(4, 20, 0);
+        Assert.Equal(TimeSpan.FromHours(1), await loop.TickAsync(default)); // until 21:00, not a day
+        Assert.Empty(_runs);
+        _now = Local(4, 21, 0);
+        var sleep = await loop.TickAsync(default);
+        for (var i = 0; i < 200; i++) { lock (_runs) if (_runs.Count > 0) break; await Task.Delay(20, TestContext.Current.CancellationToken); }
+        Assert.Equal("Next", Assert.Single(_runs).Name);
+        // The one that waits is not looked at again and again meanwhile.
+        if (parallel == 1) sleep = await loop.TickAsync(default);
+        Assert.InRange(sleep, TimeSpan.FromHours(20), TimeSpan.FromDays(1));
+    }
+
 #if WINDOWS
     /// <summary>U185: the background service reads the window's settings
     /// file, so a change there (or to the Quit state) wakes its schedule.</summary>

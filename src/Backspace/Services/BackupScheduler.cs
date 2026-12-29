@@ -529,7 +529,6 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             state.Save();
             foreach (var key in _waiting.Keys.Where(k => due.All(p => p.Key != k)).ToList()) _waiting.Remove(key);
         }
-        var startedAny = false;
         var leftDue = false;
         foreach (var plan in due)
         {
@@ -554,7 +553,8 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
                     return TimeSpan.Zero;
                 }
                 NotAdmitted(plan, paused);
-                return MaxSleep;
+                leftDue = true;
+                continue;
             }
             lock (_sync)
             {
@@ -563,9 +563,12 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
                 // the loop, so a plan left waiting is looked at again.
                 _running[plan.Key] = RunInBackgroundAsync(plan, now, stop, paused);
             }
-            startedAny = true;
         }
-        if (leftDue || startedAny && parallel == 1) return MaxSleep;
+        // Something due waits (for power, the network, a free turn): a change
+        // there wakes the loop. The others keep their own times: this slept a
+        // day for them too, so one backup waiting for its network held up
+        // every later one (review, 28 December 2026, U463).
+        if (leftDue) return NextAmongTheOthers(now);
         List<ScheduleState.Entry> entries;
         // A plan still running is left out: its time, once passed, made the
         // loop wake every second until it ended, re-reading the schedule and
@@ -573,14 +576,34 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
         // end wakes the loop.
         lock (_sync) entries = ScheduleState.Load(options.StatePath).Entries
             .Where(e => !_running.ContainsKey(e.Key)).Select(e => e.Value).ToList();
-        // Also when a destination that couldn't be reached is tried again (U226).
-        var next = entries.Count == 0 ? (DateTime?)null : entries.Min(e =>
-            e is { Pending.Length: > 0, PendingNeedsChange: true, PendingSinceUtc: { } since } && since + SchedulePlanner.PendingLongestWait < e.NextUtc
-                ? since + SchedulePlanner.PendingLongestWait : e.NextUtc);
-        if (next is not { } at) return MaxSleep;
-        var wait = at - now;
-        return wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait > MaxSleep ? MaxSleep : wait;
+        var next = entries.SelectMany(LooksAgainAt).Cast<DateTime?>().Min();
+        return next is { } at ? Until(at, now) : MaxSleep;
     }
+
+    /// <summary>The next time worth waking for besides what is due and waits
+    /// already: that one is woken for by what it waits for.</summary>
+    private TimeSpan NextAmongTheOthers(DateTime now)
+    {
+        lock (_sync)
+        {
+            var next = ScheduleState.Load(options.StatePath).Entries.Where(e => !_running.ContainsKey(e.Key))
+                .SelectMany(e => LooksAgainAt(e.Value)).Where(at => at > now).Cast<DateTime?>().Min();
+            return next is { } at ? Until(at, now) : MaxSleep;
+        }
+    }
+
+    /// <summary>A schedule's own next time, and when a destination that
+    /// couldn't be reached (U226) or a cleanup waiting for one (U414) is
+    /// tried again.</summary>
+    private static IEnumerable<DateTime> LooksAgainAt(ScheduleState.Entry entry)
+    {
+        yield return entry.NextUtc;
+        if (entry is { Pending.Length: > 0, PendingNeedsChange: true, PendingSinceUtc: { } since }) yield return since + SchedulePlanner.PendingLongestWait;
+        if (entry is { CleanupPending.Length: > 0, CleanupTriedUtc: { } tried }) yield return tried + SchedulePlanner.PendingLongestWait;
+    }
+
+    private TimeSpan Until(DateTime at, DateTime now)
+        => at - now is var wait && wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait > MaxSleep ? MaxSleep : wait;
 
     /// <summary>Scheduled backups passed over after a recent complete one
     /// (U400), checks after their backup (U266) and scheduled checks passed

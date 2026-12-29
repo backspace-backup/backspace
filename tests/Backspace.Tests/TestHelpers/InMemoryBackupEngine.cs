@@ -63,6 +63,11 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
     public Func<int, Exception?>? ListingFails { get; set; }
     private int _listings;
 
+    /// <summary>When set, the restore numbered (from 1) recovers nothing and
+    /// ends with the error it returns (U463).</summary>
+    public Func<int, string?>? RestoreFails { get; set; }
+    private int _restores;
+
     /// <summary>Backups currently in flight. Incremented at the top of
     /// <see cref="BackupPruneCheckAsync"/> and decremented after the
     /// scripted lines + file mirror finish. Tests that care about
@@ -334,6 +339,7 @@ internal sealed class InMemoryBackupEngine : IBackupEngine
                 : new[] { relative };
         }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         Calls.Enqueue($"RestoreFiles({backup.Name},r{revision},{leaves.Count})");
+        if (RestoreFails?.Invoke(++_restores) is { } fails) return Task.FromResult(new RestoreOpResult(leaves.Count, 0, 0, 0, RestoreTerminalStatus.Error, fails));
 
         int restored = 0;
         int failed = 0;

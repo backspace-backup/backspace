@@ -164,6 +164,37 @@ public class BackupRemovalTests
         Assert.All(logs.LoadTimelineByBackupId("b"), r => Assert.True(File.Exists(r.LogPath)));
     }
 
+    /// <summary>U463: settings recovered from an earlier copy bring a removed
+    /// backup back; its queued deletion then erased its stored backups and
+    /// its history at the next try.</summary>
+    [Fact]
+    public async Task A_backup_in_the_settings_again_keeps_what_it_stored()
+    {
+        PlatformTest.WindowsOnly("Windows paths (drive letters, \\\\server shares)");
+        using var tmp = new TempWorkspace("removal-back");
+        var logs = new LogStore(tmp.Sub("engine-logs"));
+        var (removal, engine, _) = Create(tmp, logs);
+        var source = tmp.Sub("source"); File.WriteAllText(Path.Combine(source, "a.txt"), "contents");
+        var dest = new Destination { Name = "USB drive", Kind = DestinationKind.LocalFolder, PathOrSubpath = tmp.Sub("destination"), ExpectedDriveLetter = UnusedDrive() };
+        var mine = new Backup { Name = "Mine", SourcePaths = { source }, Targets = { new BackupTarget { DestinationId = dest.Id } } };
+        ServiceLocator.Config.Update(c => { c.Destinations.Add(dest); c.Backups.Add(mine); });
+        try
+        {
+            await engine.BackupPruneCheckAsync(mine, source, dest, "default", CancellationToken.None);
+            History(logs, mine);
+            await removal.RemoveAsync(mine, null, null, CancellationToken.None);
+            Assert.Single(removal.ReadPending());
+
+            // Its settings come back, then its drive.
+            ServiceLocator.Config.Update(c => { c.Backups.Add(mine); c.Destinations.Single(d => d.Id == dest.Id).ExpectedDriveLetter = null; });
+            await removal.RetryPendingAsync(CancellationToken.None);
+            Assert.Empty(removal.ReadPending());
+            Assert.Single(await engine.ListSnapshotsAsync(mine, source, ServiceLocator.Config.Current.Destinations.Single(d => d.Id == dest.Id), "default", CancellationToken.None));
+            Assert.Single(logs.LoadTimelineByBackupId(mine.Id));
+        }
+        finally { ServiceLocator.Config.Update(c => { c.Destinations.RemoveAll(d => d.Id == dest.Id); c.Backups.RemoveAll(b => b.Id == mine.Id); }); }
+    }
+
     [Fact]
     public async Task A_removed_destination_drops_its_queued_cleanup()
     {

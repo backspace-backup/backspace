@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Headless.XUnit;
+using Backspace.Models;
+using Backspace.Services;
+using Backspace.Tests.TestHelpers;
+using Backspace.ViewModels;
+using Xunit;
+
+namespace Backspace.Tests.Services;
+
+/// <summary>U463 (owner, 28 December 2026: "do an adversarial code review to
+/// identify any remaining bugs"): one test per fault found, each failing on
+/// 1.28.5, where no other test class was the place for it.</summary>
+public sealed class CodeAuditTests
+{
+    /// <summary>"Keep every backup" (a blank policy) turned into thinning when
+    /// the backup's editor was opened, and saving it removed snapshots.</summary>
+    [AvaloniaFact]
+    public void Keeping_every_backup_stays_when_the_editor_is_opened_and_saved()
+    {
+        using var workspace = new TempWorkspace("audit-keep");
+        var backup = new Backup { Name = "Everything", KeepPolicy = "", SourcePaths = { workspace.Sub("source") } };
+        using var editor = new BackupEditorViewModel(backup, isNew: false);
+        Assert.Equal("", editor.KeepPolicy);
+        editor.CommitToWorking();
+        Assert.Equal("", editor.Working.KeepPolicy);
+        // A new backup still comes with the usual policy.
+        using var added = new BackupEditorViewModel(new Backup(), isNew: true);
+        Assert.NotEqual("", added.KeepPolicy);
+    }
+
+    /// <summary>A link to a folder: a junction on Windows (no special right), a symbolic link elsewhere.</summary>
+    private static void Link(string path, string target)
+    {
+        if (!OperatingSystem.IsWindows()) { Directory.CreateSymbolicLink(path, target); return; }
+        using var made = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{path}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        made.WaitForExit();
+        Assert.Equal(0, made.ExitCode);
+    }
+
+    /// <summary>Restoring a link to a folder over itself was refused as "a
+    /// folder occupies a restored file's destination".</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_link_to_a_folder_is_replaced_and_put_back_without_touching_what_it_leads_to(bool rollBack)
+    {
+        using var workspace = new TempWorkspace("audit-link");
+        var (old, saved, target) = (workspace.Sub("today"), workspace.Sub("then"), workspace.Sub("target"));
+        File.WriteAllText(Path.Combine(old, "a.txt"), "today's");
+        var place = Path.Combine(target, "Music");
+        Link(place, old);
+        var staged = Path.Combine(workspace.Sub("staging"), "Music");
+        Link(staged, saved);
+        var restore = new RestoreOutputTransaction();
+        restore.Publish(staged, place, target, overwrite: true, CancellationToken.None);
+        Assert.Equal(saved, new DirectoryInfo(place).LinkTarget);
+        if (rollBack) restore.Rollback(); else restore.Commit();
+        Assert.Equal(rollBack ? old : saved, new DirectoryInfo(place).LinkTarget);
+        Assert.Equal("today's", File.ReadAllText(Path.Combine(old, "a.txt")));
+        Assert.Equal(place, Assert.Single(Directory.GetFileSystemEntries(target)));
+
+        // A real folder in its place is still never replaced.
+        var folder = Path.Combine(workspace.Sub("other"), "Music");
+        Directory.CreateDirectory(folder);
+        var again = Path.Combine(workspace.Sub("staging2"), "Music");
+        Link(again, saved);
+        Assert.Throws<IOException>(() => new RestoreOutputTransaction().Publish(again, folder, Path.GetDirectoryName(folder)!, overwrite: true, CancellationToken.None));
+        Assert.True(Directory.Exists(folder));
+    }
+
+    /// <summary>A whole drive kept as a source, not connected when its folders
+    /// were chosen again, came back as "X:", another folder to Windows.</summary>
+    [AvaloniaFact]
+    public void A_drive_that_is_not_connected_keeps_its_name_in_the_folder_picker()
+    {
+        PlatformTest.WindowsOnly("drive letters");
+        var drive = Enumerable.Range('D', 23).Select(c => (char)c + @":\").First(d => !Directory.Exists(d));
+        var picker = new SourceTreePickerViewModel([drive]);
+        picker.ConfirmCommand.Execute(null);
+        Assert.Equal(drive, Assert.Single(picker.Result!));
+    }
+
+    /// <summary>With thousands of lines after a backup's last lines (Verbose),
+    /// the files it added could not be shown.</summary>
+    [Fact]
+    public void A_backups_snapshot_is_found_however_long_its_log_goes_on()
+    {
+        using var workspace = new TempWorkspace("audit-recap");
+        var log = Path.Combine(workspace.Root, "run.log");
+        File.WriteAllText(log, "[recap] Backup complete: 3 files (1 KB) checked · 1 new · took 2s · snapshot a4042f53\n"
+            + string.Concat(Enumerable.Range(0, 6000).Select(i => $"[file] New · C:/folder/a rather long name for a file number {i}.txt · 1 KB uploaded\n")));
+        Assert.True(new FileInfo(log).Length > 256 * 1024);
+        Assert.Equal("a4042f53", RunChanges.SnapshotOf(new RunRecord(), new CellOutcome { LogPath = log }));
+        File.WriteAllText(log, new string('x', 300_000));
+        Assert.Null(RunChanges.SnapshotOf(new RunRecord(), new CellOutcome { LogPath = log }));
+    }
+
+    /// <summary>The size first estimated for a folder stayed for as long as
+    /// Backspace was open, whatever its backups measured since.</summary>
+    [Fact]
+    public async Task A_size_a_backup_measured_replaces_the_earlier_estimate()
+    {
+        using var workspace = new TempWorkspace("audit-size");
+        var folder = workspace.Sub("source");
+        File.WriteAllBytes(Path.Combine(folder, "a.bin"), new byte[1000]);
+        var rules = SourceSizeRules.For(new Backup { SourcePaths = { folder } });
+        var probe = new SourceSizeProbe();
+        Assert.Equal(1000, (await probe.GetOrComputeAsync(folder, CancellationToken.None, rules: rules)).Bytes);
+        probe.UpdateCachedBytes(folder, 50_000);
+        Assert.Equal(50_000, probe.TryGetCached(folder, rules)!.Value.Bytes);
+    }
+
+    /// <summary>Once a run's details expire, its dated copy no longer said how
+    /// it ended or which check it was.</summary>
+    [Fact]
+    public void The_dated_copy_of_a_run_keeps_how_it_ended_and_which_check_it_was()
+    {
+        using var workspace = new TempWorkspace("audit-timeline");
+        var logs = new LogStore(workspace.Sub("logs"));
+        var run = new RunRecord { BackupId = "b", BackupName = "Docs", Kind = RunKind.Check, CheckId = "c1", CheckKind = CheckKind.DataSample, Status = BackupRunStatus.Skipped,
+            StartedUtc = DateTime.UtcNow.AddMinutes(-2), EndedUtc = DateTime.UtcNow, StoppedByYou = true, CutShort = true };
+        logs.AppendRun(run);
+        File.Delete(logs.GetHistoryFile("b"));
+        var kept = Assert.Single(logs.LoadTimelineByBackupId("b"));
+        Assert.True(kept.StoppedByYou);
+        Assert.True(kept.CutShort);
+        Assert.Equal(("c1", CheckKind.DataSample), (kept.CheckId, kept.CheckKind));
+    }
+
+    /// <summary>Stopped while a share that doesn't answer is being asked, a
+    /// backup or a check ended as failed, with an alert.</summary>
+    [Theory]
+    [InlineData(RunKind.Backup)]
+    [InlineData(RunKind.Check)]
+    public async Task Stopping_while_a_share_is_asked_is_a_stop_not_a_failure(RunKind kind)
+    {
+        using var workspace = new TempWorkspace("audit-share");
+        var config = new ConfigStore(); config.Load();
+        var secrets = new SecretsStore();
+        var nas = new Destination { Name = "NAS", Kind = DestinationKind.NetworkShare, PathOrSubpath = workspace.Sub("share") };
+        var backup = new Backup { Name = "To the NAS", UseVss = false, VssDisabledAcknowledged = true, AbortOnMeteredNetwork = false, LastSuccessUtc = DateTime.UtcNow.AddDays(-1),
+            SourcePaths = { workspace.Sub("source") }, Targets = { new() { DestinationId = nas.Id } } };
+        config.Update(c => { c.Backups.Add(backup); c.Destinations.Add(nas); c.Notifications.OnSuccess = new(); c.Notifications.OnFailure = new(); c.Notifications.OnSkipped = new(); });
+        var orchestrator = new BackupOrchestrator(config, secrets, new InMemoryBackupEngine(), new LogStore(), new HealthcheckService(config, secrets),
+            new MailService(config, secrets), new NotificationService(config), new BackupProgressService())
+            { MeteredOverride = () => false, NetworkAvailableOverride = () => true };
+        using var stop = new CancellationTokenSource();
+        using var answers = new ManualResetEventSlim();
+        BackupOrchestrator.ShareProblem = _ => { stop.CancelAfter(100); answers.Wait(TimeSpan.FromSeconds(20)); return null; };
+        try
+        {
+            var record = kind == RunKind.Backup ? await orchestrator.RunBackupAsync(backup, stop.Token) : await orchestrator.RunCheckAsync(backup, stop.Token);
+            Assert.Equal(BackupRunStatus.Skipped, record.Status);
+            Assert.Empty(record.Errors);
+        }
+        finally { answers.Set(); BackupOrchestrator.ShareProblem = null; }
+    }
+
+    /// <summary>The app and the service each note the folders they last
+    /// matched: a folder removed, added back and removed again was taken as
+    /// done from the first time.</summary>
+    [Fact]
+    public void Only_the_newest_note_says_which_folders_a_destination_holds()
+    {
+        var (app, service) = ("C:/a@100", "C:/a|C:/b@200");
+        Assert.False(MaintenanceRecords.NewestIs([app, service], "C:/a"));
+        Assert.True(MaintenanceRecords.NewestIs([app, service], "C:/a|C:/b"));
+        // Saved before 1.28.6, without a time: counted, until a newer one.
+        Assert.True(MaintenanceRecords.NewestIs(["C:/a"], "C:/a"));
+        Assert.True(MaintenanceRecords.NewestIs(["C:/a@home"], "C:/a@home"));
+        Assert.False(MaintenanceRecords.NewestIs(["C:/a", service], "C:/a"));
+        Assert.False(MaintenanceRecords.NewestIs([], "C:/a"));
+        var key = Guid.NewGuid().ToString("N");
+        MaintenanceRecords.SourcesReconcile(key, "C:/a|C:/b");
+        Assert.True(MaintenanceRecords.SourcesReconciled(key, "C:/a|C:/b"));
+        Assert.False(MaintenanceRecords.SourcesReconciled(key, "C:/a"));
+    }
+
+    /// <summary>Two backups whose names make the same folder name were mounted
+    /// in one folder: opening the second closed the first.</summary>
+    [Fact]
+    public void Two_backups_mounted_at_once_have_a_folder_each()
+    {
+        var root = Path.GetTempPath();
+        var first = Backspace.Services.Platform.Unix.UnixSnapshotMountRegistry.FreeFolder(root, "photos/raw", []);
+        Assert.Equal(Path.Combine(root, "photos-raw"), first);
+        var second = Backspace.Services.Platform.Unix.UnixSnapshotMountRegistry.FreeFolder(root, "photos-raw", [first]);
+        Assert.Equal(Path.Combine(root, "photos-raw (2)"), second);
+        Assert.Equal(Path.Combine(root, "photos-raw (3)"), Backspace.Services.Platform.Unix.UnixSnapshotMountRegistry.FreeFolder(root, "photos:raw", [first, second]));
+    }
+}

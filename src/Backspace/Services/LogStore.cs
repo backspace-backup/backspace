@@ -578,6 +578,10 @@ public sealed class LogStore
                         Id = r.Id, BackupId = r.BackupId, BackupName = r.BackupName, Kind = r.Kind,
                         TriggeredAutomatically = r.TriggeredAutomatically, StartedUtc = r.StartedUtc,
                         EndedUtc = r.EndedUtc, Status = r.Status, Summary = r.Summary, Checks = r.Checks,
+                        // How it ended and which check it was: once its details
+                        // expire this copy is all there is (U463).
+                        StoppedByYou = r.StoppedByYou, Interrupted = r.Interrupted, CutShort = r.CutShort,
+                        CheckId = r.CheckId, CheckKind = r.CheckKind,
                         LogPath = r.LogPath,
                         // What it added and freed stays after its log expires (U142).
                         FilesNew = r.FilesNew, FilesModified = r.FilesModified, BytesUploaded = r.BytesUploaded,

@@ -357,7 +357,7 @@ internal sealed class RecoverSettingsWindow : Window
             Page(Tr.Get("Code_RecoverSettings_TheseSettingsCantBeRead"), ex.Message, Buttons(Plain(Tr.Get("Code_RecoverSettings_Back"), back)));
             return;
         }
-        static string Names(IReadOnlyList<string> names) => names.Count == 0 ? "none" : string.Join(", ", names);
+        static string Names(IReadOnlyList<string> names) => names.Count == 0 ? Tr.Get("Code_RecoverSettings_None") : string.Join(", ", names);
         var what = new StackPanel
         {
             Spacing = 6,

@@ -346,6 +346,8 @@ public partial class App : Application
                 // Finish deleting removed backups' copies once their drive or
                 // network is reachable again (U029).
                 ServiceLocator.Removals.StartRetrying(_removalRetry.Token);
+                // Healthchecks.io pings a run could not send before it ended (U463).
+                ServiceLocator.Healthcheck.KeepSendingWaiting(_removalRetry.Token);
             });
 
             // Opened straight from Downloads: offered once to move (U301).

@@ -505,7 +505,14 @@ internal static class WindowsUpdatePackage
         // here after the launch rolled back an update that had worked
         // (review, 30 November 2026).
         var text = JsonSerializer.Serialize(plan);
-        FileAccessRetry.Run(() => File.WriteAllText(path + ".new", text), path + ".new");
+        // On the disk before it replaces the record: after a power cut the
+        // record could be there with nothing in it (U463).
+        FileAccessRetry.Run(() =>
+        {
+            using var file = new FileStream(path + ".new", FileMode.Create, FileAccess.Write, FileShare.None);
+            file.Write(System.Text.Encoding.UTF8.GetBytes(text));
+            file.Flush(flushToDisk: true);
+        }, path + ".new");
         SavePlanReplacement(path + ".new", path, moveFile, delay);
     }
 

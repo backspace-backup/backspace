@@ -101,6 +101,15 @@ public sealed class BackupRemoval
             foreach (var item in ReadPending())
             {
                 ct.ThrowIfCancellationRequested();
+                // In the settings again (an earlier copy of the settings
+                // recovered): it is not a removed backup any more, and its
+                // stored backups and history stay (review, 28 December 2026, U463).
+                if (_config.Current.Backups.Any(b => b.Id == item.Backup.Id))
+                {
+                    _log.Information("{Backup} is in the settings again: what it stored is kept", item.Backup.Name);
+                    Forget(item);
+                    continue;
+                }
                 var destination = _config.Current.Destinations.FirstOrDefault(d => d.Id == item.DestinationId);
                 if (destination is null)
                 {

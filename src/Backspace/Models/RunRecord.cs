@@ -46,6 +46,21 @@ public enum RunKind
 /// </summary>
 public sealed class RunRecord
 {
+    /// <summary>A copy that no longer follows this one: its lists, and each
+    /// cell, are its own (a run ended by force is saved while the stuck one
+    /// may still write).</summary>
+    internal RunRecord Copy()
+    {
+        var copy = (RunRecord)MemberwiseClone();
+        copy.Notes = Notes is null ? null : [.. Notes];
+        copy.Errors = [.. Errors];
+        copy.Warnings = [.. Warnings];
+        copy.Problems = Problems is null ? null : [.. Problems];
+        copy.Checks = [.. Checks];
+        copy.Cells = Cells.Select(c => c.Copy()).ToList();
+        return copy;
+    }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string BackupId { get; set; } = "";
     public string BackupName { get; set; } = "";
@@ -246,6 +261,15 @@ public sealed class RunRecord
 /// </summary>
 public sealed class CellOutcome
 {
+    internal CellOutcome Copy()
+    {
+        var copy = (CellOutcome)MemberwiseClone();
+        copy.Checks = [.. Checks];
+        copy.Warnings = [.. Warnings];
+        copy.Problems = Problems is null ? null : [.. Problems];
+        return copy;
+    }
+
     public List<BackupCheckResult> Checks { get; set; } = new();
     /// <summary>Absolute source path this cell covered.</summary>
     public string SourcePath { get; set; } = "";

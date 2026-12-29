@@ -471,55 +471,24 @@ public sealed partial class BackupOrchestrator
         // stay immutable to its current observers; the new instance is
         // what gets persisted and surfaced via RunEnded.
         var live = info.Record;
-        var record = new RunRecord
-        {
-            Id = live.Id,
-            BackupId = live.BackupId,
-            BackupName = live.BackupName,
-            StartedUtc = live.StartedUtc,
-            EndedUtc = DateTime.UtcNow,
-            // The user's request was a Stop, not a generic Failure —
-            // surface as Skipped so the card / banner / Logs view all
-            // read "Manually skipped" rather than "Failed", which would
-            // suggest the backup itself broke.
-            Status = BackupRunStatus.Skipped,
-            // Still your Stop when it took long to end (U242): not a
-            // warning, and the last completed run's status stays.
-            StoppedByYou = info.CancelReason == RunRecord.StoppedByYouReason,
-            Summary = string.IsNullOrEmpty(live.Summary) || live.Summary == "Running…"
-                ? reason
-                : $"{live.Summary} · {reason}",
-            LogPath = live.LogPath,
-            RevisionNumber = live.RevisionNumber,
-            TriggeredAutomatically = live.TriggeredAutomatically,
-            QueuedFor = info.QueuedFor,
-            BytesUploaded = live.BytesUploaded,
-            FilesNew = live.FilesNew,
-            FilesModified = live.FilesModified,
-            FilesRemoved = live.FilesRemoved,
-            Errors = new List<string>(live.Errors) { reason },
-            Warnings = new List<string>(live.Warnings),
-            Checks = new List<BackupCheckResult>(live.Checks),
-            // CellOutcome is a class, so a list-copy still aliases each
-            // element. The natural-completion path can mutate live.Cells
-            // entries after force-finalise persists; without per-cell
-            // deep-copy, any subsequent mutation back-propagates into
-            // the persisted record AND tears any LogsView binding still
-            // pointing at the live record. Clone each cell explicitly.
-            Cells = live.Cells.Select(c => new CellOutcome
-            {
-                SourcePath = c.SourcePath,
-                DestinationName = c.DestinationName,
-                StorageName = c.StorageName,
-                Status = c.Status,
-                Summary = c.Summary,
-                AttemptsMade = c.AttemptsMade,
-                LastError = c.LastError,
-                Duration = c.Duration,
-                LogPath = c.LogPath,
-                Checks = new List<BackupCheckResult>(c.Checks),
-            }).ToList(),
-        };
+        var record = live.Copy();
+        record.EndedUtc = DateTime.UtcNow;
+        // The user's request was a Stop, not a generic Failure —
+        // surface as Skipped so the card / banner / Logs view all
+        // read "Manually skipped" rather than "Failed", which would
+        // suggest the backup itself broke.
+        record.Status = BackupRunStatus.Skipped;
+        // Ended as a run that stops in time is: not every source had its
+        // turn, and it is your Stop (U242), or one to resume by itself (U322),
+        // when that was why. Not a warning; the last completed run's status stays.
+        record.CutShort = true;
+        record.StoppedByYou = info.CancelReason == RunRecord.StoppedByYouReason;
+        record.Interrupted = info.CancelReason?.StartsWith(RunRecord.InterruptedReason, StringComparison.Ordinal) == true;
+        record.Summary = string.IsNullOrEmpty(live.Summary) || live.Summary == "Running…"
+            ? reason
+            : $"{live.Summary} · {reason}";
+        record.QueuedFor = info.QueuedFor;
+        record.Errors.Add(reason);
         _log.Warning("Force-finalising stuck run for backupId={Id}: {Reason}", backupId, reason);
 
         // Persist the synthetic outcome to the log store + Backup.LastRun

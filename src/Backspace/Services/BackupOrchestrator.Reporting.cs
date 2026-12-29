@@ -36,7 +36,11 @@ public sealed partial class BackupOrchestrator
     {
         // Config writes publish a fresh snapshot. Resolve current grace/cap
         // timestamps, including edits made while this backup was running.
-        backup = _config.Current.Backups.FirstOrDefault(b => b.Id == backup.Id) ?? backup;
+        // A run of only the destinations that waited stays one: against all of
+        // them it looked incomplete, and its success was never sent to
+        // Healthchecks.io (review, 28 December 2026, U463).
+        backup = _config.Current.Backups.FirstOrDefault(b => b.Id == backup.Id) is { } saved
+            ? ScheduledRuns.ForTargets(saved, backup.OnlyTargets) : backup;
         // Machine monitoring gets every run's terminal signal, independent
         // of human notification caps and slow email delivery. Sent beside
         // the rest: a ping waiting for the network (U399) never holds back

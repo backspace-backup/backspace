@@ -5067,6 +5067,9 @@
   <data name="Code_RecoverSettings_Backups" xml:space="preserve">
     <value>Sauvegardes : {0}</value>
   </data>
+  <data name="Code_RecoverSettings_None" xml:space="preserve">
+    <value>aucun</value>
+  </data>
   <data name="Code_RecoverSettings_Destinations" xml:space="preserve">
     <value>Destinations : {0}</value>
   </data>

@@ -333,6 +333,88 @@ public sealed class VerifierBoundaryTests
         }
     }
 
+    /// <summary>U463: a destination that goes out of reach part-way through a
+    /// restore check (a laptop leaving its Wi-Fi) read as files that "could
+    /// not be recovered correctly". It is tried again, then waits; what was
+    /// checked before is said. A real error stays a failure.</summary>
+    [Theory]
+    [InlineData("Fatal: unable to open repository at rclone:gd:backspace: context deadline exceeded", 2, "passed")]
+    [InlineData("Fatal: unable to open repository at rclone:gd:backspace: context deadline exceeded", 99, "waits")]
+    [InlineData("Fatal: wrong password or no key found", 99, "failed")]
+    public async Task A_restore_check_whose_destination_goes_out_of_reach_waits_for_it(string error, int until, string expected)
+    {
+        using var workspace = new TempWorkspace();
+        if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
+        var source = workspace.Sub("source");
+        foreach (var name in new[] { "a.txt", "b.txt", "c.txt" }) File.WriteAllText(Path.Combine(source, name), "bytes of " + name);
+        var cloud = new Destination { Name = "Google Drive", Kind = DestinationKind.GoogleDrive, PathOrSubpath = "backspace-" + Guid.NewGuid().ToString("N")[..8], Encrypted = false };
+        var backup = new Backup { Name = "Travel " + Guid.NewGuid().ToString("N"), UseVss = false, VssDisabledAcknowledged = true,
+            SourcePaths = { source }, Targets = { new BackupTarget { DestinationId = cloud.Id } } };
+        var config = new ConfigStore(); config.Load();
+        config.Update(c => { c.Backups.Add(backup); c.Destinations.Add(cloud); });
+        var engine = new InMemoryBackupEngine { RestoreFails = n => n == 1 || n > until ? null : error };
+        await engine.BackupPruneCheckAsync(backup, source, cloud, "default", default);
+        var secrets = new SecretsStore();
+        var verifier = new BackupVerifier(config, new RestoreEngine(config, engine, secrets), new RevisionBrowser(engine, secrets), engine);
+        var (online, batch) = (ResticEngine.NetworkAvailableForTests, BackupVerifier.MaxFilesPerBatch);
+        ResticEngine.NetworkAvailableForTests = () => true;
+        BackupVerifier.MaxFilesPerBatch = 1;
+        try
+        {
+            var outcome = await verifier.VerifyAsync(backup, default);
+            Assert.Equal(expected == "passed", outcome.OverallPass);
+            Assert.Equal(expected == "waits", outcome.Unreachable);
+            if (expected == "passed") Assert.Equal((3, 3), (outcome.FilesPicked, outcome.FilesOk));
+            if (expected == "waits")
+            {
+                Assert.Contains("the check did not finish, and the 1 file checked before that passed. It runs again", outcome.Summary);
+                Assert.Equal((1, 0), (outcome.FilesPicked, outcome.FilesFailed));
+            }
+            if (expected == "failed") Assert.Contains("could not be recovered correctly", outcome.Summary);
+        }
+        finally { (ResticEngine.NetworkAvailableForTests, BackupVerifier.MaxFilesPerBatch) = (online, batch); }
+    }
+
+    /// <summary>U463: a source folder with nothing in it failed every restore
+    /// check of its backup. One whose files are missing from the backup, and a
+    /// backup with no file at all, still do.</summary>
+    [Theory]
+    [InlineData("nothing", true)]
+    [InlineData("a file the backup lacks", false)]
+    [InlineData("every folder empty", false)]
+    public async Task An_empty_folder_does_not_fail_the_restore_check(string second, bool passes)
+    {
+        using var workspace = new TempWorkspace();
+        if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
+        string[] sources = [workspace.Sub("documents"), workspace.Sub("scans")];
+        if (second != "every folder empty") File.WriteAllText(Path.Combine(sources[0], "file.txt"), "bytes");
+        var disk = new Destination { Name = "Disk", Kind = DestinationKind.LocalFolder, PathOrSubpath = workspace.Sub("repository"), Encrypted = false };
+        var backup = new Backup { Name = "Empty " + Guid.NewGuid().ToString("N"), UseVss = false, VssDisabledAcknowledged = true,
+            SourcePaths = { sources[0], sources[1] }, Targets = { new BackupTarget { DestinationId = disk.Id } } };
+        var config = new ConfigStore(); config.Load();
+        config.Update(c => { c.Backups.Add(backup); c.Destinations.Add(disk); });
+        var engine = new InMemoryBackupEngine();
+        foreach (var source in sources) await engine.BackupPruneCheckAsync(backup, source, disk, "default", default);
+        if (second == "a file the backup lacks")
+        {
+            var file = Path.Combine(sources[1], "old.txt");
+            File.WriteAllText(file, "bytes");
+            foreach (var at in new[] { file, sources[1] }) { Directory.SetCreationTimeUtc(at, DateTime.UtcNow.AddDays(-2)); Directory.SetLastWriteTimeUtc(at, DateTime.UtcNow.AddDays(-2)); }
+        }
+        var secrets = new SecretsStore();
+        var verifier = new BackupVerifier(config, new RestoreEngine(config, engine, secrets), new RevisionBrowser(engine, secrets), engine);
+        var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name, Options = new TestRestoreOptions(SamplePercent: 100, CompareOriginals: true) };
+        var context = new TestRestoreContext(journal, Path.Combine(workspace.Root, journal.Id + ".json"),
+            new ActiveRestoreSession { Id = "u463", BackupId = backup.Id, BackupName = backup.Name, DestinationName = disk.Name, TargetPath = "temporary" },
+            Path.Combine(workspace.Root, "history.json"));
+        foreach (var outcome in new[] { await verifier.VerifyAsync(backup, default, context), await verifier.VerifyAsync(backup, default) })
+        {
+            Assert.True(passes == outcome.OverallPass, outcome.Summary);
+            if (second == "every folder empty") Assert.Contains("contains no files to restore", outcome.Summary);
+            if (second == "a file the backup lacks") Assert.Contains("absent from this snapshot", outcome.Summary);
+        }
+    }
+
     /// <summary>U416, another laptop, 17 December 2026: the restore check
     /// after the backup could not list the snapshots while the Wi-Fi came
     /// back from Modern Standby ("context deadline exceeded") and was saved

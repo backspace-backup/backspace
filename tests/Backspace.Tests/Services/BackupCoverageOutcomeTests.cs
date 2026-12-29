@@ -61,6 +61,30 @@ public sealed class BackupCoverageOutcomeTests
         if (cancelAfterFirst) Assert.Contains(result.Warnings, w => w.Contains("before all sources", StringComparison.Ordinal));
     }
 
+    /// <summary>U463: the run of only the destinations that had waited for
+    /// the network completes the backup, and Healthchecks.io was never told.</summary>
+    [Fact]
+    public async Task A_run_of_only_the_destinations_that_waited_reports_its_success()
+    {
+        using var workspace = new TempWorkspace();
+        var config = new ConfigStore(); config.Load();
+        var secrets = new SecretsStore(); var logs = new LogStore();
+        var first = new Destination { Name = "Drive", Kind = DestinationKind.LocalFolder, PathOrSubpath = workspace.Sub("one") };
+        var second = new Destination { Name = "Waited", Kind = DestinationKind.LocalFolder, PathOrSubpath = workspace.Sub("two") };
+        const string ping = "https://coverage.invalid/ping/00000000-0000-0000-0000-000000000002";
+        var backup = new Backup { Name = "Waiting destination", AbortOnMeteredNetwork = false, UseVss = false, VssDisabledAcknowledged = true, HealthcheckPingUrl = ping,
+            SourcePaths = { workspace.Sub("source") }, Targets = { new() { DestinationId = first.Id }, new() { DestinationId = second.Id } } };
+        config.Update(c => { c.Backups.Add(backup); c.Destinations.Add(first); c.Destinations.Add(second);
+            c.Notifications.OnSuccess = new(); c.Notifications.OnSkipped = new(); c.Notifications.OnFailure = new(); });
+        using var handler = new RecordingHandler(); using var http = new HttpClient(handler);
+        var orchestrator = new BackupOrchestrator(config, secrets, new InMemoryBackupEngine(), logs, new HealthcheckService(config, secrets, http),
+            new MailService(config, secrets), new NotificationService(config), new BackupProgressService());
+        var result = await orchestrator.RunBackupAsync(ScheduledRuns.ForTargets(backup, [Backup.TargetKey(second.Id, "default")]), CancellationToken.None);
+        Assert.Equal(BackupRunStatus.Success, result.Status);
+        Assert.Equal("Waited", Assert.Single(result.Cells).DestinationName);
+        Assert.Contains(ping, handler.Addresses);
+    }
+
     private sealed class PermanentFailure : Exception, INonRetriable
     { public PermanentFailure() : base("The first source cannot be backed up.") { } }
 

@@ -892,8 +892,9 @@ internal static class UnixFileSnapshots
         {
             var dataset = mount.Source;
             var key = "zfs:" + dataset;
-            if (c.Made.TryGetValue(key, out var done)) return done is null ? null : new Root(mount.MountPoint, done, []);
-            if (Reuse(key, c) is { Value: string shared }) { c.Made[key] = shared; return new Root(mount.MountPoint, shared + (mount.Root == "/" ? "" : mount.Root), []); }
+            var inside = mount.Root == "/" ? "" : mount.Root;
+            if (c.Made.TryGetValue(key, out var done)) return done is null ? null : new Root(mount.MountPoint, done + inside, []);
+            if (Reuse(key, c) is { Value: string shared }) { c.Made[key] = shared; return new Root(mount.MountPoint, shared + inside, []); }
             RemoveZfsLeftovers(dataset);
             var name = _prefix + "-" + c.Next();
             var made = Begin(key, c);
@@ -905,7 +906,7 @@ internal static class UnixFileSnapshots
                 if (!Directory.Exists(shown)) throw new IOException($"the snapshot {dataset}@{name} doesn't show at {shown}");
                 c.Made[key] = shown;
                 Done(made, c, shown, shown);
-                return new Root(mount.MountPoint, shown + (mount.Root == "/" ? "" : mount.Root), []);
+                return new Root(mount.MountPoint, shown + inside, []);
             }
             catch { Abandon(made, c); throw; }
         }

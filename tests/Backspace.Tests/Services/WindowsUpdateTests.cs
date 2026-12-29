@@ -461,6 +461,23 @@ public sealed class WindowsUpdateTests
         Assert.Empty(steps);
     }
 
+    /// <summary>U463: the record of an update cut off by a power cut, or not
+    /// this copy's, ended every start of Backspace.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("\0\0\0\0")]
+    [InlineData("{\"State\":\"Installing\"}")]
+    public void A_damaged_update_record_never_keeps_Backspace_from_starting(string contents)
+    {
+        PlatformTest.WindowsOnly("Windows update recovery");
+        using var ws = new TempWorkspace(); var root = ws.Sub("app"); var plan = Prepare(root);
+        var record = Path.Combine(plan.Work, "plan.json");
+        File.WriteAllText(record, contents);
+        Assert.False(WindowsUpdateRuntime.RecoverInterruptedBeforeStartup(root, []));
+        Assert.Equal(contents, File.ReadAllText(record));
+        Assert.Equal("old Backspace.exe", File.ReadAllText(Path.Combine(root, "Backspace.exe")));
+    }
+
     /// <summary>U329 (the owner's copy, 5 December 2026): the update to 1.1.91
     /// put every file in place but its record stayed unfinished (undoing it in
     /// Dropbox failed too); 1.1.91 ran the backups, and the next start put

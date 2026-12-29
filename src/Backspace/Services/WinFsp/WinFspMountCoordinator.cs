@@ -271,6 +271,8 @@ public sealed class WinFspMountCoordinator : IAsyncDisposable
             try { _host?.Unmount(); _host?.Dispose(); } catch { }
             _host = null;
             _mountedDriveLetter = null;
+            // Cancelled is not a failure to report (U463).
+            if (ex is OperationCanceledException) throw;
             _log.Error(ex, "WinFSP mount failed");
             return MountResult.Failed("Mount failed: " + ex.Message);
         }

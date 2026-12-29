@@ -12,7 +12,7 @@ namespace Backspace.Services.Platform.Windows;
 /// target; the service reads the saved settings itself (SystemServiceRuns).</summary>
 internal static class ServiceRunAuthorization
 {
-    internal const int MaximumApprovalBytes = 1024 * 1024;
+    internal const int MaximumApprovalBytes = 16 * 1024 * 1024;
     internal static readonly JsonSerializerOptions Json = ServiceJson.Strict;
 
     /// <summary>What one version reads that another may have written: the

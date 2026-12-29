@@ -988,6 +988,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     /// means "not shown", never "remove it".</summary>
     private bool _keysUnknown;
     private bool _gatingKeys;
+    /// <summary>Said once the rest of the page is saved, whichever save that is.</summary>
+    private string _keyNotSaved = "";
 
     private string[] CurrentKeys() =>
         [HealthchecksApiKey, ResendApiKey, MailgunApiKey, DropboxClientSecret, OneDriveClientSecret, GoogleDriveClientSecret];
@@ -1011,7 +1013,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>A changed key needs the saved passwords open: ask, then save;
-    /// cancelling puts the previous keys back and saves nothing.</summary>
+    /// cancelling puts the previous keys back, and saves the rest of the page:
+    /// what else was changed there looked saved and was not (U463).</summary>
     private async System.Threading.Tasks.Task GateKeysThenSaveAsync(bool silent)
     {
         if (_gatingKeys) return;
@@ -1024,7 +1027,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
                     RestoreSavedKeys();
-                    SaveStatus = Tr.Get("Code_SettingsViewModel_TheKeyWasntSavedYour");
+                    _keyNotSaved = Tr.Get("Code_SettingsViewModel_TheKeyWasntSavedYour");
+                    _ = SaveCoreAsync(silent);
                 });
         }
         finally { _gatingKeys = false; }
@@ -1218,7 +1222,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             if (HealthchecksEnabled) _ = EnsureHealthchecksAsync();
             // A small "Saved" for a moment, wherever the page is scrolled,
             // and a failure's notice goes once a save works (U206).
-            SaveStatus = "";
+            SaveStatus = _keyNotSaved;
+            if (!_savePageAgain) _keyNotSaved = ""; // One more save right after says it too.
             ShowSaved();
         }
         catch (Exception ex)

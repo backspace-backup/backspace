@@ -187,6 +187,46 @@ public sealed class UnixServiceActivityTests
         Assert.Equal(calls, rig.Engine.Calls.Count);
     }
 
+    /// <summary>U463: each finished run's last lines were sent with every
+    /// change; only a running one's, and the last one's, are, as on Windows.</summary>
+    [Fact]
+    public async Task Only_running_runs_and_the_last_one_come_with_their_output()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("The macOS and Linux service; Windows has its own.");
+        using var rig = new Rig();
+        var second = new Backup { Name = "Second", UseVss = false, VssDisabledAcknowledged = true, AbortOnMeteredNetwork = false,
+            SourcePaths = { rig.Workspace.Sub("source2") }, Targets = { new() { DestinationId = rig.Backup.Targets[0].DestinationId } }, LastSuccessUtc = DateTime.UtcNow.AddDays(-1) };
+        rig.Config.Update(c => c.Backups.Add(second));
+        foreach (var name in new[] { "Documents", "Second" })
+            Assert.Equal(0, await UnixServiceActivity.RunFromCommandLineAsync(name, "backup", new StringWriter(), Token));
+        var activity = await UnixServiceActivity.ReadAsync(Token);
+        Assert.Equal(second.Id, activity.BackupId);
+        Assert.NotEqual("", activity.Progress!.TranscriptTail);
+        Assert.All(activity.Runs!, r => Assert.Equal("", r.Progress!.TranscriptTail));
+        Assert.Equal(2, activity.Runs!.Length);
+        Assert.NotNull(ServiceActivity.ForBackup(activity, rig.Backup.Id)!.Progress!.Result);
+    }
+
+    /// <summary>U463: after Quit, a command line waited for ever for a run the
+    /// service had refused.</summary>
+    [Fact]
+    public async Task A_command_refused_after_Quit_says_so()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("The macOS and Linux service; Windows has its own.");
+        using var rig = new Rig();
+        var control = new SessionTaskControl();
+        control.PauseForCurrentSession();
+        try
+        {
+            if (control.TryBeginUnattended(out var lease)) { lease?.Dispose(); Assert.Skip("No sign-in session to pause on this machine."); }
+            var output = new StringWriter();
+            Assert.Equal(4, await UnixServiceActivity.RunFromCommandLineAsync("Documents", "backup", output, Token).WaitAsync(TimeSpan.FromSeconds(30), Token));
+            Assert.Contains(SessionTaskControl.PausedMessage, output.ToString());
+            Assert.Empty(rig.Engine.Calls.Where(c => c.StartsWith("BackupPruneCheck", StringComparison.Ordinal)));
+        }
+        finally { control.ResumeOnGuiLaunch(); }
+    }
+
     [Fact]
     public async Task A_socket_left_by_a_stopped_service_is_not_reached_so_the_window_runs_the_backup_itself()
     {

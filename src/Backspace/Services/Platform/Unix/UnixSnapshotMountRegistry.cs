@@ -282,7 +282,7 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
                 Cleanup();
                 return MountResult.Failed("No snapshots yet. Run a backup first, then come back to mount it.");
             }
-            var folder = Path.Combine(MountsRoot, FolderName(backup.Name));
+            var folder = FreeFolder(MountsRoot, backup.Name, _byBackupId.Values.Select(m => m.Folder));
             if (IsMountPoint(folder)) Unmount(folder); // Left by a Backspace that didn't quit cleanly.
             Directory.CreateDirectory(folder);
             LastFuseNote = null;
@@ -341,6 +341,17 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
         return "Reading the backup's folders" + which + (reading.Files > 0 ? $": {reading.Files:N0} files so far" : "");
     }
 
+    /// <summary>The folder to mount it at: named after the backup, with a
+    /// number when another backup's mount has that name ("a/b" and "a-b" are
+    /// the same as folders: opening one closed the other, U463).</summary>
+    internal static string FreeFolder(string root, string backupName, System.Collections.Generic.IEnumerable<string> mounted)
+    {
+        var used = mounted.ToHashSet(DownloadsRelocation.PathComparer);
+        var folder = Path.Combine(root, FolderName(backupName));
+        for (var n = 2; used.Contains(folder); n++) folder = Path.Combine(root, $"{FolderName(backupName)} ({n})");
+        return folder;
+    }
+
     /// <summary>The backup's name as a folder name.</summary>
     internal static string FolderName(string name)
     {
@@ -379,11 +390,21 @@ public sealed class UnixSnapshotMountRegistry : ISnapshotMountRegistry
             var errors = rclone.StandardError.ReadToEndAsync(CancellationToken.None);
             _ = rclone.StandardOutput.ReadToEndAsync(CancellationToken.None);
             var mountedAt = DateTime.UtcNow;
-            while (!IsMountPoint(folder))
+            try
             {
-                if (rclone.HasExited) throw new IOException("rclone could not mount it: " + (await errors.ConfigureAwait(false)).Trim());
-                if (DateTime.UtcNow - mountedAt > TimeSpan.FromSeconds(30)) { rclone.Kill(); throw new IOException("The folder didn't appear within 30 seconds."); }
-                await Task.Delay(100, ct).ConfigureAwait(false);
+                while (!IsMountPoint(folder))
+                {
+                    if (rclone.HasExited) throw new IOException("rclone could not mount it: " + (await errors.ConfigureAwait(false)).Trim());
+                    if (DateTime.UtcNow - mountedAt > TimeSpan.FromSeconds(30)) throw new IOException("The folder didn't appear within 30 seconds.");
+                    await Task.Delay(100, ct).ConfigureAwait(false);
+                }
+            }
+            // Cancelled too: it went on by itself, serving nothing (U463).
+            catch
+            {
+                try { if (!rclone.HasExited) rclone.Kill(); } catch (InvalidOperationException) { }
+                rclone.Dispose();
+                throw;
             }
         }
         if (!IsMountPoint(folder)) throw new IOException("The system reported the mount, but the folder doesn't show it.");

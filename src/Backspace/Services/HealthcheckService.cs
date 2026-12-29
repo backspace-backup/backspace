@@ -43,6 +43,11 @@ public sealed class HealthcheckService
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
     }
 
+    /// <summary>For the Windows service, which keeps no settings open: only
+    /// sends the pings waiting in this Backspace's folder.</summary>
+    internal static HealthcheckService ForWaitingPings(string configFolder)
+        => new(null!, null!) { _pending = new(System.IO.Path.Combine(configFolder, PendingPings.FileName)) };
+
     private string BaseUrl => _config.Current.Monitoring.HealthchecksBaseUrl.TrimEnd('/');
 
     private bool TryGetApiKey(out string key)
@@ -436,7 +441,8 @@ public sealed class HealthcheckService
     /// <summary>After those, a final ping still unsent for want of a network
     /// (or because Healthchecks.io was itself down) is tried once a minute
     /// for up to a day, in the background, until it goes through or a newer
-    /// ping of the same check replaces it (U399, owner, 14 December 2026: no
+    /// ping of the same check replaces it, by this Backspace or, when it
+    /// ends first, by one that stays open (<see cref="PendingPings"/>; U399, owner, 14 December 2026: no
     /// alarm about a backup that ran). Late, Healthchecks.io may already have
     /// said the check was down; it then says it is up again.</summary>
     internal static TimeSpan LateRetryEvery = TimeSpan.FromMinutes(1);
@@ -446,8 +452,43 @@ public sealed class HealthcheckService
     /// waiting is never sent after it.</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _latestPing = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Those still unsent after the quick tries, saved for whichever
+    /// Backspace is still there when the network is back.</summary>
+    private PendingPings? _pending;
+    private PendingPings Pending => _pending ?? PendingPings.ForOwner();
+
+    /// <summary>Tries the waiting pings once (one check's, when given);
+    /// returns whether any still waits.</summary>
+    internal async Task<bool> SendWaitingAsync(string? address = null)
+    {
+        var pending = Pending;
+        foreach (var ping in pending.Take(DateTime.UtcNow, LateRetryEvery * 0.9, LateRetryFor, address))
+        {
+            var (sent, again) = await SendPingAsync(ping.Address, ping.Suffix, ping.Body, CancellationToken.None, again: true).ConfigureAwait(false);
+            if (sent) _log.Information("Healthchecks.io ping {Suffix} for check …{UuidTail} sent late, once it could be reached",
+                string.IsNullOrEmpty(ping.Suffix) ? "/success" : ping.Suffix, TailOfId(ping.Address));
+            if (sent || !again) pending.Done(ping);
+        }
+        return address is null ? pending.Any : pending.Waits(address);
+    }
+
+    /// <summary>Sends waiting pings for as long as this Backspace stays open,
+    /// those of runs in other programs too.</summary>
+    internal void KeepSendingWaiting(CancellationToken stop) => _ = Task.Run(async () =>
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try { await SendWaitingAsync().ConfigureAwait(false); }
+            catch (Exception ex) { _log.Warning(ex, "The Healthchecks.io pings waiting for the network could not be tried"); }
+            try { await Task.Delay(LateRetryEvery, stop).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+        }
+    });
+
     private async Task<bool> PingAgainAsync(string pingUuid, string suffix, string? body, CancellationToken ct)
     {
+        try { Pending.Forget(pingUuid); }
+        catch (Exception ex) { _log.Warning(ex, "An earlier Healthchecks.io ping still waits"); }
         var generation = _latestPing.AddOrUpdate(pingUuid, 1, (_, g) => g + 1);
         bool Superseded() => _latestPing.TryGetValue(pingUuid, out var latest) && latest != generation;
         var (sent, unreachable) = await SendPingAsync(pingUuid, suffix, body, ct).ConfigureAwait(false);
@@ -459,19 +500,18 @@ public sealed class HealthcheckService
             if (Superseded()) return false;
             (sent, unreachable) = await SendPingAsync(pingUuid, suffix, body, ct).ConfigureAwait(false);
         }
-        if (!sent && unreachable && !ct.IsCancellationRequested)
-            _ = Task.Run(async () =>
+        if (!sent && unreachable && !ct.IsCancellationRequested && !Superseded())
+            try
             {
-                var until = DateTime.UtcNow + LateRetryFor;
-                while (DateTime.UtcNow < until)
+                var now = DateTime.UtcNow;
+                Pending.Keep(new() { Address = pingUuid, Suffix = suffix, Body = body, SinceUtc = now, TriedUtc = now });
+                _ = Task.Run(async () =>
                 {
-                    await Task.Delay(LateRetryEvery).ConfigureAwait(false);
-                    if (Superseded()) return;
-                    var (late, again) = await SendPingAsync(pingUuid, suffix, body, CancellationToken.None, again: true).ConfigureAwait(false);
-                    if (late) { _log.Information("Healthchecks.io ping {Suffix} for check …{UuidTail} sent late, once it could be reached", string.IsNullOrEmpty(suffix) ? "/success" : suffix, TailOfId(pingUuid)); return; }
-                    if (!again) return;
-                }
-            });
+                    try { do await Task.Delay(LateRetryEvery).ConfigureAwait(false); while (await SendWaitingAsync(pingUuid).ConfigureAwait(false)); }
+                    catch (Exception ex) { _log.Warning(ex, "A waiting Healthchecks.io ping could not be tried"); }
+                });
+            }
+            catch (Exception ex) { _log.Warning(ex, "A Healthchecks.io ping could not be kept for later"); }
         return sent;
     }
 

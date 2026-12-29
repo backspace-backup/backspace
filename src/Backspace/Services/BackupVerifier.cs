@@ -397,7 +397,8 @@ public sealed class BackupVerifier
             Summary: context is null ? overallSummary : context.Journal.Options.Label + "\n" + overallSummary
                 + (context.Journal.Options.EveryFile ? "" : "\nThis checks a sample, not every file in the backup."))
             { IsSample = context?.Journal.Options.EveryFile == false, IsScheduled = context?.Journal is { Scheduled: true, StartedByOwner: false },
-              Unreachable = !pass && destinationsOk == 0 && allFileResults.Count == 0 && perDestErrors.Count > 0
+              Unreachable = !pass && destinationsOk == 0 && perDestErrors.Count > 0 && destinationsFailed == perDestErrors.Count
+                  && !allFileResults.Any(FailedFile)
                   && perDestErrors.All(e => ResticEngine.MayPassLater(e, null, null)) };
         if (outcome.Unreachable)
         {
@@ -405,7 +406,8 @@ public sealed class BackupVerifier
             var reason = EngineErrorClassifier.Classify(string.Join("\n", perDestErrors)) == EngineErrorClassifier.Verdict.Tolerable
                 ? EngineErrorClassifier.ReasonForTolerable(string.Join("\n", perDestErrors)) : "the service answered with an error";
             outcome = outcome with { Summary = (context is null ? "" : context.Journal.Options.Label + "\n")
-                + $"{names} could not be reached ({reason}): nothing was checked. It runs again "
+                + $"{names} could not be reached ({reason}): "
+                + (allFileResults.Count == 0 ? "nothing was checked" : $"the check did not finish, and the {allFileResults.Count:N0} {(allFileResults.Count == 1 ? "file" : "files")} checked before that passed") + ". It runs again "
                 + (reachableDests.All(d => Backup.DestinationNeedsNetwork(d.Item1))
                     ? "when the network changes, a day later at the latest, or right after the next backup there.\n"
                     : "right after the next backup there.\n")
@@ -546,6 +548,9 @@ public sealed class BackupVerifier
                 failures.Add($"{source}: {ex.Message}");
             }
         }
+        // A folder with nothing in it has nothing to check; a backup holding
+        // no file at all is said (U463).
+        if (all.Count == 0 && failures.Count == 0) failures.Add("The latest snapshot contains no files to restore.");
         return (all, revision, created, failures.Count == 0 ? null : string.Join("; ", failures));
     }
 
@@ -694,8 +699,7 @@ public sealed class BackupVerifier
             : await Task.Run(() => FindMissingSnapshotFiles(backup, sourcePath, files, latest.CreatedUtc, ct), ct));
         if (picked.Count == 0)
             return (missing, latest.Number, latest.CreatedUtc,
-                missing.Count > 0 ? "Expected source files are absent from this snapshot." :
-                "The latest snapshot contains no files to restore.");
+                missing.Count > 0 ? "Expected source files are absent from this snapshot." : null);
         // Per-destination temp dir — including the destination id so
         // a multi-destination drill doesn't have all dests writing
         // into the same folder (which would clobber each other's
@@ -739,9 +743,14 @@ public sealed class BackupVerifier
         try
         {
             // Initial restore + verify of the pre-filtered pick.
-            var fileResults = await RunRestoreAndVerifyAsync(
-                picked, backup, sourcePath, dest, target.StorageName,
-                latest.Number, verifyRoot, ct, latest.SnapshotId, context, cell);
+            List<FileVerifyResult> fileResults;
+            try
+            {
+                fileResults = await RunRestoreAndVerifyAsync(
+                    picked, backup, sourcePath, dest, target.StorageName,
+                    latest.Number, verifyRoot, ct, latest.SnapshotId, context, cell);
+            }
+            catch (DestinationLostException ex) { return (ex.Checked, latest.Number, latest.CreatedUtc, ex.Message); }
 
             if (cell is not null) context!.Checkpoint(cell, fileResults, complete: true);
             fileResults.AddRange(missing);
@@ -876,6 +885,22 @@ public sealed class BackupVerifier
                 };
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var outcome = await _restore.RunAsync(request, ct);
+                // The destination went out of reach (a laptop leaving its
+                // Wi-Fi): tried again, then the check waits for it. Its files
+                // are not files that could not be recovered (U463).
+                for (var attempt = 0; LostTheDestination(outcome); attempt++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (attempt >= ResticEngine.BriefErrorRetryDelays.Length || !Backup.DestinationNeedsNetwork(dest) || ResticEngine.NetworkGone(dest))
+                    {
+                        if (comparing is not null) { var before = comparing; comparing = null; await before; }
+                        throw new DestinationLostException(outcome.ErrorMessage!, results);
+                    }
+                    var wait = ResticEngine.BriefErrorRetryDelays[attempt];
+                    context?.Phase($"Could not reach {dest.Name}; trying again in {HumanFormat.Duration(wait)} ({attempt + 1} of {ResticEngine.BriefErrorRetryDelays.Length})");
+                    await Task.Delay(wait, ct);
+                    outcome = await _restore.RunAsync(request, ct);
+                }
                 var recovered = clock.Elapsed;
                 ct.ThrowIfCancellationRequested();
                 context?.Control?.ContinueNextBatch();
@@ -937,6 +962,15 @@ public sealed class BackupVerifier
             }
             catch (Exception ex) { _log.Debug(ex, "Batch timing line failed"); }
         }
+    }
+
+    private static bool LostTheDestination(RestoreOutcome outcome) =>
+        outcome.TerminalStatus is RestoreTerminalStatus.Error or RestoreTerminalStatus.Warning && outcome.ErrorMessage is { Length: > 0 } error && ResticEngine.MayPassLater(error, null, null);
+
+    /// <summary>The destination went out of reach part-way through a restore check.</summary>
+    private sealed class DestinationLostException(string message, List<FileVerifyResult> checkedBefore) : IOException(message)
+    {
+        public IReadOnlyList<FileVerifyResult> Checked { get; } = checkedBefore;
     }
 
     /// <summary>Files compared at once within a batch (U373).</summary>

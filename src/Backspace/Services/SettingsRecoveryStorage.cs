@@ -140,7 +140,9 @@ internal static class SettingsRecoveryStorage
         if (place.Folder is not null) return await Task.Run(() => FindInFolder(place.Folder, maxDepth, maxFolders, ct), ct).ConfigureAwait(false);
         var found = new List<string>();
         var args = new List<string> { "lsf", place.RcloneTarget!, "-R", "--files-only", "--max-depth", maxDepth.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-        foreach (var folder in StorageFolders) { args.Add("--filter"); args.Add("- " + folder + "/**"); }
+        // Only a storage's own folders of blobs, by the names inside them: a
+        // storage kept in a folder called "data" is found too (U463).
+        args.AddRange(["--filter", "- data/[0-9a-f][0-9a-f]/**"]);
         args.AddRange(["--filter", "+ " + SettingsRecoveryCopy.FilePattern, "--filter", "- *"]);
         var result = await StreamingRestoreProcess.RunAsync(Start(place, args.ToArray()), line =>
         {

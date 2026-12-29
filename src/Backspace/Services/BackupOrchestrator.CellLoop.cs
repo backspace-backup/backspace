@@ -303,7 +303,10 @@ public sealed partial class BackupOrchestrator
                     // backends (SFTP, REST, rclone-routed cloud) can
                     // hook in here without modifying the cell loop's
                     // top-level shape.
-                    var gateMiss = await ProbeReachabilityAsync(dest, sourcePath, target.StorageName, ct).ConfigureAwait(false);
+                    CellOutcome? gateMiss;
+                    // Stopped while a share is asked: the run ends as stopped, not as failed (U463).
+                    try { gateMiss = await ProbeReachabilityAsync(dest, sourcePath, target.StorageName, linked.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { break; }
                     if (gateMiss is not null)
                     {
                         // An offline network share is tried again after a network change (U226).

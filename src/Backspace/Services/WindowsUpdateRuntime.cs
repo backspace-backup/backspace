@@ -530,14 +530,26 @@ internal static class WindowsUpdateRuntime
             // Their absolute paths may legitimately be stale after the portable
             // application folder moves. Only unfinished replacement records may
             // authorize file changes, and those still receive full validation.
-            WindowsUpdatePackage.RejectReparse(work);
-            WindowsUpdatePackage.RejectReparse(path);
-            using (var record = JsonDocument.Parse(FileAccessRetry.Get(() => File.ReadAllText(path), path)))
+            WindowsUpdatePackage.Plan plan;
+            try
             {
-                if (record.RootElement.TryGetProperty("State", out var state)
-                    && UpdatePlanStates.Parse(state.GetString()) is UpdatePlanState.Prepared or UpdatePlanState.Installed or UpdatePlanState.RolledBack) continue;
+                WindowsUpdatePackage.RejectReparse(work);
+                WindowsUpdatePackage.RejectReparse(path);
+                using (var record = JsonDocument.Parse(FileAccessRetry.Get(() => File.ReadAllText(path), path)))
+                {
+                    if (record.RootElement.TryGetProperty("State", out var state)
+                        && UpdatePlanStates.Parse(state.GetString()) is UpdatePlanState.Prepared or UpdatePlanState.Installed or UpdatePlanState.RolledBack) continue;
+                }
+                plan = ReadPlan(path);
             }
-            var plan = ReadPlan(path);
+            // A record that can't be read or trusted authorizes nothing, and
+            // must not keep Backspace from starting: it ended every start
+            // (review, 28 December 2026, U463).
+            catch (Exception ex)
+            {
+                AppLogger.For(nameof(WindowsUpdateRuntime)).Warning(ex, "The record of an update could not be read; it is left as it is: {Path}", path);
+                continue;
+            }
             if (plan.Is != UpdatePlanState.Installing) continue;
             using var gate = TryExclusive(root);
             if (gate is null) return false; // The installer still owns the gate.

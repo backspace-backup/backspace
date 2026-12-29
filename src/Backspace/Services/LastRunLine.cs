@@ -99,10 +99,12 @@ public static partial class LastRunLine
         return size + " uploaded";
     }
 
+    // Below 1,024, with at most two decimals after the system's own sign
+    // ("850,25 KB"): a comma is never a thousands separator.
     private static double? BytesOf(string size)
     {
         var parts = size.Split(' ');
-        if (parts.Length != 2 || !double.TryParse(parts[0].Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) return null;
+        if (parts.Length != 2 || !double.TryParse(parts[0].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) return null;
         return parts[1] switch { "B" => v, "KB" => v * 1024, "MB" => v * 1024 * 1024, "GB" => v * 1024 * 1024 * 1024, "TB" => v * 1024d * 1024 * 1024 * 1024, _ => null };
     }
 

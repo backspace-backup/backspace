@@ -76,6 +76,15 @@ internal static class RunChanges
                 if (stream.Length > 256 * 1024) stream.Seek(-256 * 1024, SeekOrigin.End);
                 using var reader = new StreamReader(stream);
                 if (SnapshotOf(reader.ReadToEnd()) is { } id) return id;
+                // Many files listed after the recap (Verbose, or a long
+                // cleanup) push it further up: then the whole log is read.
+                if (stream.Length <= 256 * 1024) return null;
+                reader.DiscardBufferedData();
+                stream.Seek(0, SeekOrigin.Begin);
+                string? found = null;
+                while (reader.ReadLine() is { } line)
+                    if (line.Contains("[recap]", StringComparison.Ordinal)) found = SnapshotOf(line) ?? found;
+                return found;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }

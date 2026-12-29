@@ -216,6 +216,15 @@ public sealed class SettingsRecoveryCopyTests
             var listed = await SettingsRecovery.FindAsync(place, default);
             Assert.Equal("STUDY-PC", Assert.Single(listed).Header.Computer);
 
+            // The same through rclone, as a cloud storage is searched; and one
+            // kept in a folder called "data" is found too (U463: it was skipped).
+            var named = Directory.CreateDirectory(Path.Combine(root, "data", "study")).FullName;
+            File.WriteAllBytes(Path.Combine(named, SettingsRecoveryCopy.FileNameFor(id)), copy);
+            var cloud = await SettingsRecoveryStorage.FindAsync(new SettingsRecoveryPlace("cloud", RcloneTarget: root), default, maxDepth: 6);
+            Assert.Equal(["Backup/Backspace/local_dropbox/" + SettingsRecoveryCopy.FileNameFor(id), "data/study/" + SettingsRecoveryCopy.FileNameFor(id)], cloud.Order(StringComparer.Ordinal));
+
+            Directory.Delete(Path.Combine(root, "data"), recursive: true);
+
             // Too deep: not searched.
             Assert.Empty(await SettingsRecoveryStorage.FindAsync(place, default, maxDepth: 2));
         }

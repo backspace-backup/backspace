@@ -150,9 +150,14 @@ public sealed partial class ResticEngine
         // The next backup's parent, and proof this one finished (U175). A
         // completed backup that made no snapshot left nothing behind either;
         // the next one then lists the plan's snapshots for its parent.
+        // Noted even when Stop is pressed at this very moment: the snapshot is
+        // there, and the next backup looked for its parent anew (U463).
         if (saved || summary is not null && status is BackupRunStatus.Success or BackupRunStatus.Warning)
-            MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, ct, incomplete: terminalStatus == TerminalStatus.Warning);
-        if (saved && previous is null) MaintenanceRecords.FirstBackupDone(planId, ct);
+            MaintenanceRecords.BackupFinished(planId, DateTime.UtcNow, saved ? snapshotId : null, CancellationToken.None, incomplete: terminalStatus == TerminalStatus.Warning);
+        if (saved && previous is null) MaintenanceRecords.FirstBackupDone(planId, CancellationToken.None);
+        // Every file read: the snapshot cleanup keeps while later ones miss files (U292).
+        if (saved && terminalStatus == TerminalStatus.Success)
+            MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, snapshotId!, CancellationToken.None);
         if (saved) await SaveListAsync().ConfigureAwait(false);
         // What this destination holds, for when it is away (U367): the backup
         // is added to the saved list. Without one (a destination used before
@@ -169,9 +174,6 @@ public sealed partial class ResticEngine
                 try { await ListRepositoryAsync(restic, repoId, repository, destination, ct).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { _log.Debug(ex, "The list of what {Destination} holds could not be read after a backup", destination.Name); }
         }
-        // Every file read: the snapshot cleanup keeps while later ones miss files (U292).
-        if (saved && terminalStatus == TerminalStatus.Success)
-            MaintenanceRecords.CompleteBackup(planId, DateTime.UtcNow, snapshotId!, ct);
         // Backspace's restic skips online-only files quietly and does not
         // count them (U168): this run's own listing of the source does.
         long cloudOnlySkipped = 0;
@@ -1225,7 +1227,7 @@ public sealed partial class ResticEngine
             var figures = new CleanupLines();
             result = Outcome(await RunResticAsync(repoId, new ResticCommand(restic, repository, forget) { OutputToTranscript = true },
                 lineSink, ct, onLine: figures.Accept, waitWhileLocked: wait).ConfigureAwait(false));
-            cleanup = figures.Result();
+            cleanup = cleanup.Plus(figures.Result());
             if (result.Status is not TerminalStatus.Success) return (result, cleanup);
         }
         if (prune)

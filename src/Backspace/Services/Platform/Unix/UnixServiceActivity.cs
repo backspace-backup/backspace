@@ -448,20 +448,23 @@ internal static class UnixServiceActivity
             lock (_gate)
             {
                 var runs = _running.Values.Concat(_finished.Values.Where(f => !_running.ContainsKey(f.BackupId)))
-                    .Select(Describe).ToArray();
-                var top = _last is null ? new ServiceActivity.Snapshot(1, null, ServiceRunPhases.Name(ServiceRunPhase.Idle), null, null, null, null) : Describe(_last);
+                    .Select(r => Describe(r, withTail: _running.ContainsKey(r.BackupId))).ToArray();
+                var top = _last is null ? new ServiceActivity.Snapshot(1, null, ServiceRunPhases.Name(ServiceRunPhase.Idle), null, null, null, null) : Describe(_last, withTail: true);
                 return top with { Runs = runs.Length > 0 ? runs : null, Sequence = Interlocked.Read(ref _sequence), StateSequence = Interlocked.Read(ref _stateSequence) };
             }
         }
 
-        private ServiceActivity.Snapshot Describe(Run run)
+        /// <summary>With its latest lines only while it runs, or as the last
+        /// one, as on Windows: each finished run's were sent with every change,
+        /// up to too large an answer for many backups (U463).</summary>
+        private ServiceActivity.Snapshot Describe(Run run, bool withTail)
         {
             var progress = ServiceActivity.Capture(run.BackupId, _progress, run.Queued, run.Result is null ? null : ServiceActivity.Metadata(run.Result));
             if (ServiceRunPhases.HasEnded(run.Phase)) progress = progress with { Sources = [], Destinations = [] };
             _orchestrator.TryGetRunningRecord(run.BackupId, out var record);
             progress = progress with
             {
-                TranscriptTail = run.Tail.ToString(), TranscriptEnd = run.TailEnd,
+                TranscriptTail = withTail ? run.Tail.ToString() : "", TranscriptEnd = run.TailEnd,
                 LogRunId = run.Result?.Id ?? (run.Operation == "backup" ? record?.Id ?? run.RunId : null),
                 QueuedSeconds = _orchestrator.QueuedTime(run.BackupId).TotalSeconds,
             };
@@ -670,12 +673,14 @@ internal static class UnixServiceActivity
                 });
                 return Answer(null);
             }
-            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Heard(string id) { if (id == backup.Id) started.TrySetResult(); }
+            // Null once it runs; otherwise why nothing did: whoever asked
+            // waited for a run that never came (U463).
+            var started = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Heard(string id) { if (id == backup.Id) started.TrySetResult(null); }
             _orchestrator.RunStarted += Heard;
             _ = Task.Run(async () =>
             {
-                if (!new SessionTaskControl().TryBeginUnattended(out var lease)) { started.TrySetResult(); return; }
+                if (!new SessionTaskControl().TryBeginUnattended(out var lease)) { started.TrySetResult(SessionTaskControl.PausedMessage); return; }
                 using (lease)
                 {
                     using var run = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, lease?.Token ?? CancellationToken.None);
@@ -683,15 +688,15 @@ internal static class UnixServiceActivity
                     // Cut short by a restart or Quit, it is resumed (U312, U316).
                     var asked = DateTime.UtcNow;
                     using var marker = DesktopRunMarker.Begin(AppPaths.ConfigRoot, backup.Id, keep: () => ScheduleLoop.HeldForUpdate || run.IsCancellationRequested && !StopsByYou.Marks(backup.Id, asked));
-                    try { await _orchestrator.RunBackupAsync(ScheduledRuns.ForTargets(backup, request.OnlyTargets), run.Token).ConfigureAwait(false); }
-                    catch (Exception ex) { AppLogger.For<Server>().Warning(ex, "The run the window asked for ended with an error"); }
-                    finally { DesktopRunMarker.Finished(AppPaths.ConfigRoot, backup.Id); started.TrySetResult(); }
+                    var ended = "";
+                    try { ended = (await _orchestrator.RunBackupAsync(ScheduledRuns.ForTargets(backup, request.OnlyTargets), run.Token).ConfigureAwait(false)).Summary; }
+                    catch (Exception ex) { AppLogger.For<Server>().Warning(ex, "The run the window asked for ended with an error"); ended = ex.Message; }
+                    finally { DesktopRunMarker.Finished(AppPaths.ConfigRoot, backup.Id); started.TrySetResult(ended); }
                 }
             });
-            try { await started.Task.WaitAsync(TimeSpan.FromSeconds(20), _stop.Token).ConfigureAwait(false); }
-            catch (TimeoutException) { }
+            try { return Answer(await started.Task.WaitAsync(TimeSpan.FromSeconds(20), _stop.Token).ConfigureAwait(false)); }
+            catch (TimeoutException) { return Answer(null); }
             finally { _orchestrator.RunStarted -= Heard; }
-            return Answer(null);
         }
 
         public void Dispose()

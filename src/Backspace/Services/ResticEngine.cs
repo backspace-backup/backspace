@@ -2072,8 +2072,13 @@ public sealed partial class ResticEngine : IBackupEngine
             }
             // Refused (wrong old password, repository in use): the repository
             // keeps its password, and the copy of the new one is not needed
-            // (owner's question, 2 December 2026).
-            else if (exit != 0 && !string.IsNullOrEmpty(passwordRef))
+            // (owner's question, 2 December 2026). An error after the change
+            // was made (the connection lost at its last step) looks the same:
+            // the copy, then the only password that opens the repository, goes
+            // only once the old one is seen to open it (review, 28 December
+            // 2026, U463). Kept, it is tried before the next run.
+            else if (exit != 0 && !string.IsNullOrEmpty(passwordRef)
+                && (exit == 12 || await StillOpensAsync(destination, oldPassword).ConfigureAwait(false)))
             {
                 try { _secrets.Remove(passwordRef + PendingPasswordSuffix); }
                 catch (Exception ex) { _log.Debug(ex, "Recovery credential cleanup deferred"); }
@@ -2086,6 +2091,19 @@ public sealed partial class ResticEngine : IBackupEngine
         {
             try { File.Delete(newPwdFile); } catch { /* best-effort */ }
         }
+    }
+
+    /// <summary>Whether this password opens the repository now. "No" also
+    /// when it can't be asked.</summary>
+    private async Task<bool> StillOpensAsync(Destination destination, string password)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            var repository = BuildResticRepository(destination, null) with { Password = password };
+            return (await RunReadAsync(new ResticCommand(AppPaths.ResticBinary, repository, ["cat", "--no-lock", "config"]), null, limit.Token).ConfigureAwait(false)).Succeeded;
+        }
+        catch (Exception ex) { _log.Information(ex, "Could not check which password opens {Destination}", destination.Name); return false; }
     }
 
     /// <summary>The vault entry holding a new storage password while it is being set.</summary>

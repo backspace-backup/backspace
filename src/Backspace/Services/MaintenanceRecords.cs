@@ -144,10 +144,28 @@ internal static class MaintenanceRecords
     /// fingerprint) last reconciled with what this destination holds, so the
     /// snapshots are listed again only after the list changed.</summary>
     internal static bool SourcesReconciled(string key, string sources, CancellationToken ct = default)
-        => ReadAll(ct).Any(f => f.Sources.TryGetValue(key, out var s) && s == sources);
+    {
+        // The app and the service each keep a file: only the newest says what
+        // this destination holds. With any of them enough, a folder removed,
+        // added back and removed again was taken as done from the first time
+        // (review, 28 December 2026, U463).
+        return NewestIs(ReadAll(ct).Select(f => f.Sources.GetValueOrDefault(key)).OfType<string>(), sources);
+    }
+
+    internal static bool NewestIs(IEnumerable<string> saved, string sources)
+    {
+        var noted = saved.Select(ReadReconciled).ToList();
+        return noted.Count > 0 && noted.Max(n => n.Ticks) is var newest && noted.Any(n => n.Ticks == newest && n.Sources == sources);
+    }
+
+    /// <summary>"fingerprint@ticks"; without a time in files saved before 1.28.6,
+    /// which read this one as another fingerprint and only reconcile once more.</summary>
+    private static (string Sources, long Ticks) ReadReconciled(string saved)
+        => saved.LastIndexOf('@') is > 0 and var at && long.TryParse(saved.AsSpan(at + 1), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var ticks) ? (saved[..at], ticks) : (saved, 0);
 
     internal static void SourcesReconcile(string key, string sources, CancellationToken ct = default)
-        => Update(file => file.Sources[key] = sources, ct);
+        => Update(file => file.Sources[key] = FormattableString.Invariant($"{sources}@{DateTime.UtcNow.Ticks}"), ct);
 
     // ---- a cleanup waiting for its destination (U414) ----
 

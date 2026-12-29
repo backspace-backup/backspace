@@ -44,19 +44,26 @@ public sealed class SourceSizeProbe
     /// that reads as stuck.</summary>
     public TimeSpan ProgressInterval { get; init; } = TimeSpan.FromMilliseconds(200);
 
-    private readonly ConcurrentDictionary<string, SourceSizeResult> _cache =
+    private readonly ConcurrentDictionary<string, (SourceSizeResult Result, long Order)> _cache =
         new(DownloadsRelocation.PathComparer);
 
+    // Which came last: an estimate is not replaced by an older measurement,
+    // and never outlives a newer one (U463).
+    private long _order;
+
     // Sizes a backup measured (restic's own totals), whatever rules counted them.
-    private readonly ConcurrentDictionary<string, SourceSizeResult> _measured =
+    private readonly ConcurrentDictionary<string, (SourceSizeResult Result, long Order)> _measured =
         new(DownloadsRelocation.PathComparer);
 
     /// <summary>Cached result for the path, counted with a backup's
     /// <paramref name="rules"/>, if a probe has already run (or a backup
     /// measured it). Returns null if no probe has happened yet.</summary>
-    public SourceSizeResult? TryGetCached(string path, SourceSizeRules? rules = null) =>
-        _cache.TryGetValue(CacheKey(path, rules), out var r) ? r
-        : _measured.TryGetValue(NormalizeKey(path), out var m) ? m : null;
+    public SourceSizeResult? TryGetCached(string path, SourceSizeRules? rules = null)
+    {
+        var counted = _cache.TryGetValue(CacheKey(path, rules), out var c);
+        var measured = _measured.TryGetValue(NormalizeKey(path), out var m);
+        return counted && (!measured || c.Order > m.Order) ? c.Result : measured ? m.Result : null;
+    }
 
     /// <summary>
     /// Returns a cached result if available, otherwise runs the walk
@@ -88,7 +95,7 @@ public sealed class SourceSizeProbe
             try
             {
                 var result = await ComputeAsync(path, rules, CancellationToken.None, progress);
-                _cache[k] = result;
+                _cache[k] = (result, Interlocked.Increment(ref _order));
                 return result;
             }
             finally
@@ -108,8 +115,8 @@ public sealed class SourceSizeProbe
     {
         var prefix = NormalizeKey(path) + "|";
         foreach (var key in _cache.Keys.Where(k => k.StartsWith(prefix, DownloadsRelocation.PathComparison)))
-            _cache.TryRemove(key, out SourceSizeResult _);
-        _measured.TryRemove(NormalizeKey(path), out SourceSizeResult _);
+            _cache.TryRemove(key, out _);
+        _measured.TryRemove(NormalizeKey(path), out _);
     }
 
     /// <summary>
@@ -128,9 +135,9 @@ public sealed class SourceSizeProbe
     {
         if (string.IsNullOrWhiteSpace(path) || bytes < 0) return;
         var key = NormalizeKey(path);
-        var prev = _measured.TryGetValue(key, out var existing) ? existing : default;
+        var prev = _measured.TryGetValue(key, out var existing) ? existing.Result : default;
         var files = fileCount ?? (prev.Completed ? prev.FileCount : 0);
-        _measured[key] = new SourceSizeResult(path, bytes, files, Completed: true, Truncated: false);
+        _measured[key] = (new SourceSizeResult(path, bytes, files, Completed: true, Truncated: false), Interlocked.Increment(ref _order));
         _log.Debug("Source size updated from runtime measurement: {Path} → {Bytes:N0} bytes",
             path, bytes);
     }

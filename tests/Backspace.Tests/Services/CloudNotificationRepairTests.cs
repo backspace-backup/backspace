@@ -681,6 +681,47 @@ public sealed class CloudNotificationRepairTests
         finally { HealthcheckService.PingRetryDelays = delays; }
     }
 
+    /// <summary>U463: a scheduled backup runs in a program of its own on
+    /// Windows, as a command line does, and the ping it was still trying ended
+    /// with it. The Backspace that stays open sends it, once, and never after
+    /// a newer one.</summary>
+    [Fact]
+    public async Task A_ping_its_program_could_not_send_is_sent_by_the_Backspace_that_stays_open()
+    {
+        var (delays, every) = (HealthcheckService.PingRetryDelays, HealthcheckService.LateRetryEvery);
+        HealthcheckService.PingRetryDelays = [TimeSpan.FromMilliseconds(5)];
+        HealthcheckService.LateRetryEvery = TimeSpan.FromHours(1); // the first program is gone before its next try
+        try
+        {
+            using var setup = new Setup();
+            var (uuid, other) = (Guid.NewGuid().ToString(), Guid.NewGuid().ToString());
+            using var offline = new HttpClient(new Handler((_, _) => throw new HttpRequestException("unreachable")));
+            var ended = new HealthcheckService(setup.Config, setup.Secrets, offline);
+            Assert.False(await ended.PingSuccessAsync(uuid, "old", default));
+            Assert.False(await ended.PingFailureAsync(uuid, "saved", default));
+            Assert.False(await ended.PingSuccessAsync(other, "refused later", default));
+
+            var sent = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            using var online = new HttpClient(new Handler(async (request, ct) =>
+            {
+                sent.Enqueue(request.RequestUri!.AbsolutePath + " " + await request.Content!.ReadAsStringAsync(ct));
+                return request.RequestUri.AbsolutePath.Contains(other, StringComparison.Ordinal) ? Json("not found", 404) : Json("OK");
+            }));
+            var open = new HealthcheckService(setup.Config, setup.Secrets, online);
+            // Just tried: not at once again (two Backspaces never send one twice).
+            Assert.True(await open.SendWaitingAsync());
+            Assert.Empty(sent);
+            HealthcheckService.LateRetryEvery = TimeSpan.Zero;
+            await open.SendWaitingAsync();
+            // The newest of its check only; the refused one is not tried again.
+            Assert.Equal(new[] { "/" + other + " refused later", "/" + uuid + "/fail saved" }.Order(), sent.Order());
+            Assert.False(await open.SendWaitingAsync());
+            Assert.Equal(2, sent.Count);
+            Assert.False(File.Exists(Path.Combine(AppPaths.ConfigRoot, PendingPings.FileName)));
+        }
+        finally { (HealthcheckService.PingRetryDelays, HealthcheckService.LateRetryEvery) = (delays, every); }
+    }
+
     /// <summary>U399 (owner, 14 December 2026: "won't lead to annoyances for
     /// users where they shouldn't be worried"): Healthchecks.io's own trouble
     /// (503) is tried again; a final ping still unsent after the quick tries

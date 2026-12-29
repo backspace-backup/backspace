@@ -62,6 +62,8 @@ public sealed class SlowStopTests
             var saved = Assert.Single(ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id));
             Assert.True(saved.StoppedByYou);
             Assert.Equal(BackupRunStatus.Skipped, saved.Status);
+            Assert.True(saved.CutShort); // no complete backup (U463)
+            Assert.False(saved.Interrupted);
             Assert.Equal(BackupRunStatus.Success, ServiceLocator.Config.Current.Backups.Single(b => b.Id == backup.Id).LastRunStatus);
             release.TrySetResult();
             await run;
@@ -99,9 +101,13 @@ public sealed class SlowStopTests
         {
             var run = Task.Run(() => ServiceLocator.Orchestrator.RunBackupAsync(backup, CancellationToken.None));
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            ServiceLocator.Orchestrator.CancelRun(backup.Id, "Network became metered");
+            // Stopped for an update: it resumes by itself (U322), as a run that ends in time says.
+            ServiceLocator.Orchestrator.CancelRun(backup.Id, RunRecord.InterruptedForUpdateReason);
             ServiceLocator.Orchestrator.ForceFinaliseRun(backup.Id, "stuck");
-            Assert.False(Assert.Single(ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id)).StoppedByYou);
+            var saved = Assert.Single(ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id));
+            Assert.False(saved.StoppedByYou);
+            Assert.True(saved.Interrupted);
+            Assert.Equal(new[] { "stuck" }, saved.Errors);
             release.TrySetResult();
             await run;
         }

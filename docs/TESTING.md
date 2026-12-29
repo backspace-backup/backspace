@@ -126,6 +126,9 @@ Those checks do not substitute for installer, upgrade or desktop acceptance.
 
 `ScheduleNetworkConditionsTests` (U226) drives the loop with a local and a cloud destination: offline or metered for days, the local one runs on schedule and the cloud one runs alone once the network allows; an unreachable one is retried only after a network change or a day; checks follow their backup's conditions unless they have their own. `OrchestratorNetworkDestinationsTests` runs a real orchestration: on a metered connection or offline the local destination is backed up and the cloud one is skipped and named as waiting; a backup to local folders only never watches the connection.
 
+`CodeAuditTests` holds one test per fault found by reading all the code again (U463)
+that no other class covers; each failed on 1.28.5.
+
 `BackupSchedulerTests` drives the shared schedule loop (tray app and service)
 with a fake clock and runner: one run at the due time and none before, idle
 sleep up to the next run (at most a day with Windows' notifications, U185:

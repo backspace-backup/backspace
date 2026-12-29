@@ -69,6 +69,25 @@ public sealed class VaultGateViewModelTests
         Name = "Vault gate fixture " + Guid.NewGuid().ToString("N")[..6], Kind = DestinationKind.LocalFolder, PathOrSubpath = folder, Encrypted = true,
     }, isNew: true) { Kind = DestinationKind.LocalFolder, StoragePasswordInput = "typed-storage-password", PathOrSubpath = folder };
 
+    /// <summary>U463: with the password window cancelled, what else was
+    /// changed on the Settings page looked saved and was not.</summary>
+    [AvaloniaFact]
+    public async Task Cancelling_the_password_for_a_key_still_saves_the_rest_of_the_page()
+    {
+        var before = ServiceLocator.Config.Current.Notifications.OnSuccess.Toast;
+        var prompt = new ScriptedPrompt((string?)null);
+        using (new WithoutVault(prompt))
+        {
+            var vm = new SettingsViewModel { ResendApiKey = "re_synthetic", SuccessToast = !before };
+            for (var i = 0; i < 500 && vm.SaveStatus.Length == 0; i++) { await Task.Delay(10); await TestHelpers.SettingsSaves.DoneAsync(); }
+            Assert.NotEmpty(prompt.Asked);
+            Assert.Equal("", vm.ResendApiKey); // the key was not kept
+            Assert.NotEqual("", vm.SaveStatus); // and the page says so
+            Assert.Equal(!before, ServiceLocator.Config.Current.Notifications.OnSuccess.Toast);
+        }
+        ServiceLocator.Config.Update(c => c.Notifications.OnSuccess.Toast = before);
+    }
+
     [AvaloniaFact]
     public async Task Cancelling_the_first_password_saves_no_destination_and_no_vault()
     {

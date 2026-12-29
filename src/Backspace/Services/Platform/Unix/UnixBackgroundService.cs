@@ -288,6 +288,7 @@ internal static class UnixBackgroundService
         var alerts = UnixServiceNotifications.Queue();
         ServiceLocator.Notifier.DurableDelivery = notice => { alerts.Add(notice); return Task.CompletedTask; };
         DesktopSchedule.StartBackgroundService();
+        ServiceLocator.Healthcheck.KeepSendingWaiting(default);
         // The window follows its runs, stops them and asks it to run (U332).
         using var activity = new UnixServiceActivity.Server(executable, ServiceLocator.Orchestrator, ServiceLocator.Progress,
             ServiceLocator.Engine, ServiceLocator.Logs, ServiceLocator.Config);

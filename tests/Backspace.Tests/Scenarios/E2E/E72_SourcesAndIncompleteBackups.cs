@@ -107,6 +107,15 @@ public sealed class E72_SourcesAndIncompleteBackups : BackupE2EBase
         Assert.Equal(BackupRunStatus.Success, (await BackUp(respelled)).Status);
         Assert.Equal(1, await Revisions(respelled));
 
+        // Removed with a policy that also removes older ones: the run counts
+        // both (U463: only the policy's were counted).
+        backup.SourcePaths.Add(docs);
+        Assert.Equal(BackupRunStatus.Success, (await BackUp(docs)).Status);
+        Assert.Equal(1, await Revisions(docs));
+        backup.SourcePaths.Remove(docs);
+        Assert.Equal(2, (await BackUp(respelled)).SnapshotsRemoved);
+        Assert.Equal((1, 0), (await Revisions(respelled), await Revisions(docs)));
+
         // ---- 3. A backup that cannot read a file keeps the last complete one ----
         if (!OperatingSystem.IsWindows())
         {

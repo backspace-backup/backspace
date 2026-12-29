@@ -816,7 +816,10 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         _useVss = working.UseVss;
         _vssDisabledAcknowledged = working.VssDisabledAcknowledged;
         _excludeCloudFiles = working.ExcludeCloudFiles;
-        _keepPolicy = string.IsNullOrEmpty(working.KeepPolicy) ? "0:365 30:90 7:30 1:7" : working.KeepPolicy;
+        // Blank keeps every backup, a choice of the person's: opening the
+        // editor changed it to thinning, and saving it removed snapshots
+        // (review, 28 December 2026, U463). A new backup comes with its policy.
+        _keepPolicy = working.KeepPolicy ?? "";
         _keepPolicyExplanation = KeepPolicyHumanizer.Describe(_keepPolicy);
         _abortOnMeteredNetwork = working.AbortOnMeteredNetwork;
         _waitForUnmeteredNetwork = working.WaitForUnmeteredNetwork;

@@ -65,10 +65,15 @@ internal sealed class RestoreOutputTransaction
         string fingerprint = "";
         FileAccessRetry.Run(() => fingerprint = Fingerprint(staged), staged, FileWaitReason.Restore, ct);
         string? original = null;
-        if (File.Exists(destination) || Directory.Exists(destination))
+        // A link to a folder is replaced like a file: it is one item, and what
+        // it leads to is not touched (restoring one over itself was refused as
+        // "a folder occupies" its place; review, 28 December 2026, U463).
+        var replacesLink = false;
+        if (Exists(destination))
         {
             if (!overwrite) throw new IOException("An item appeared in the restore destination: " + destination);
-            if (Directory.Exists(destination)) throw new IOException("A folder occupies a restored file's destination: " + destination);
+            replacesLink = Directory.Exists(destination) && new DirectoryInfo(destination).LinkTarget is not null;
+            if (Directory.Exists(destination) && !replacesLink) throw new IOException("A folder occupies a restored file's destination: " + destination);
             original = Path.Combine(recovery, Guid.NewGuid().ToString("N") + ".original");
         }
         var entry = new Entry(destination, original, Path.Combine(recovery, Guid.NewGuid().ToString("N") + ".returned"), fingerprint, directoryLink) { Root = targetRoot };
@@ -91,7 +96,7 @@ internal sealed class RestoreOutputTransaction
 #endif
                 JsonSerializer.Serialize(journal!, entry); journal!.WriteByte((byte)'\n'); journal.Flush(flushToDisk: true);
             }
-            PublishWhenFree(destination, original, folder, targetRoot, directory: false, ct);
+            PublishWhenFree(destination, original, folder, targetRoot, replacesLink, ct);
         }
         _entries.Add(entry);
         PublishWhenFree(staged, destination, folder, targetRoot, directoryLink, ct);
@@ -101,7 +106,7 @@ internal sealed class RestoreOutputTransaction
     internal void Commit()
     {
         if (_finished) return;
-        if (_entries.Any(e => !e.Published && e.Original is not null && File.Exists(e.Original)))
+        if (_entries.Any(e => !e.Published && e.Original is not null && Exists(e.Original)))
         {
             throw new IOException("An original file needs recovery. Its copy and path map are preserved in " + string.Join(", ", _roots.Values));
         }
@@ -154,7 +159,7 @@ internal sealed class RestoreOutputTransaction
                 if (entry.Original is not null)
                 {
                     if (Exists(entry.Destination)) throw new IOException("Another item now occupies " + entry.Destination + "; the original was preserved.");
-                    MoveForRecovery(entry.Original, entry.Destination, entry.Root, directory: false);
+                    MoveForRecovery(entry.Original, entry.Destination, entry.Root, directory: Directory.Exists(entry.Original));
                 }
                 taken.Add(index);
             }

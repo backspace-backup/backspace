@@ -513,7 +513,9 @@ Only validated requested paths
 are published to the target after a successful or explicitly partial
 terminal result. Unrelated existing target files are never swept.
 Incomplete staged files are not published. Target junctions and linked
-ancestors are rejected before staging. Publication moves completed files
+ancestors are rejected before staging. A link to a folder in the very place
+of a restored link or file is replaced as a file is (and put back if the
+restore is undone); what it leads to is never touched (U463). Publication moves completed files
 one at a time; cancellation or a disk error during that phase takes back what
 was moved (`RestoreOutputTransaction`).
 

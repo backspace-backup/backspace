@@ -388,6 +388,7 @@ internal sealed class SystemBackupService : ServiceBase
         ScheduleSignals.NetworkChanged += loop.NetworkChanged;
         _step = "listening for power, network and settings changes";
         ScheduleSignals.Start(ServicePortableLayout.Config(_installation));
+        SendWaitingPings();
         _step = "looking at the schedule";
         return loop.RunAsync(_stop.Token);
     }
@@ -981,6 +982,28 @@ internal sealed class SystemBackupService : ServiceBase
         process.Dispose();
         // A run you started ended: a check may follow its backup now (U266).
         _schedule?.Wake();
+        SendWaitingPings();
+    }
+
+    private int _sendingPings;
+
+    /// <summary>A Healthchecks.io ping its run could not send before its
+    /// program ended (no network): sent from here, once a minute while one
+    /// waits (U463). Nothing runs when none does.</summary>
+    private void SendWaitingPings()
+    {
+        if (Interlocked.Exchange(ref _sendingPings, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var pings = HealthcheckService.ForWaitingPings(ServicePortableLayout.Config(_installation));
+                while (await pings.SendWaitingAsync().ConfigureAwait(false)) await Task.Delay(HealthcheckService.LateRetryEvery, _stop.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "The Healthchecks.io pings waiting for the network could not be tried"); }
+            finally { Interlocked.Exchange(ref _sendingPings, 0); }
+        });
     }
 
     /// <summary>A backup's runs, the service's and the window's (U266, U268).</summary>

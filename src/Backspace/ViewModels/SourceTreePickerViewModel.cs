@@ -43,6 +43,11 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
     private readonly HashSet<string> _initiallyChecked;
     private readonly PickerPresets _presets;
 
+    /// <summary>The sources as they were given: compared without a last
+    /// separator, a drive not connected ("D:\") came back as "D:", which
+    /// Windows reads as another folder (review, 28 December 2026, U463).</summary>
+    private readonly Dictionary<string, string> _asGiven = new(Services.DownloadsRelocation.PathComparer);
+
     public SourceTreePickerViewModel(IEnumerable<string> initiallyChecked)
         : this(initiallyChecked, null) { }
 
@@ -59,11 +64,13 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
         // "D:\Toolbox\Shared\Notepad++ Portable" looked like the
         // previous selection had been lost. The set is now passed down
         // through every PopulateChildren call so deep matches re-tick.
-        _initiallyChecked = new HashSet<string>(
-            (initiallyChecked ?? Array.Empty<string>())
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .Select(FileSystemNode.NormalizeForCompare),
-            Services.DownloadsRelocation.PathComparer);
+        _initiallyChecked = new HashSet<string>(Services.DownloadsRelocation.PathComparer);
+        foreach (var path in (initiallyChecked ?? Array.Empty<string>()).Where(s => !string.IsNullOrWhiteSpace(s)))
+        {
+            var key = FileSystemNode.NormalizeForCompare(path);
+            _initiallyChecked.Add(key);
+            _asGiven.TryAdd(key, path);
+        }
         _presets = new PickerPresets(_initiallyChecked, initiallyExcluded);
         PopulateRoots();
     }
@@ -291,9 +298,9 @@ public sealed partial class SourceTreePickerViewModel : ViewModelBase
             if (IsCoveredByAny(cover, preset)) continue;
             if (CoverHasDescendantOf(cover, preset)) continue;
             var materialized = FindMaterialized(preset);
-            if (materialized is null) { cover.Add(preset); continue; }
+            if (materialized is null) { cover.Add(_asGiven[preset]); continue; }
             // Only re-add when still fully ticked.
-            if (materialized.IsChecked == true) cover.Add(preset);
+            if (materialized.IsChecked == true) cover.Add(_asGiven[preset]);
         }
 
         // A saved left-out folder the tree never showed stays left out, unless

@@ -417,6 +417,38 @@ public sealed class TestRestoreJournalTests
         Assert.Equal(2, Saved()); // not c, which failed
     }
 
+    /// <summary>U463: two batches of a check can each report a problem of
+    /// their own, under one name: the check then stopped on its own record.</summary>
+    [Fact]
+    public void Two_batches_with_a_problem_of_their_own_are_both_recorded()
+    {
+        using var scratch = new TempWorkspace();
+        var journal = new TestRestoreJournal { Cells = { new TestRestoreCell { Key = "k", Files = [] } } };
+        var context = new TestRestoreContext(journal, Path.Combine(scratch.Root, journal.Id + ".json"), Session(), Path.Combine(scratch.Root, "history.json"));
+        FileVerifyResult Problem(string detail) => new(BackupVerifier.OperationRow, 0, 0, FileVerifyStatus.RestoreFailed, detail);
+        context.Checkpoint(journal.Cells[0], [Problem("first")]);
+        context.Checkpoint(journal.Cells[0], [Problem("first"), Problem("second")]);
+        context.Checkpoint(journal.Cells[0], [Problem("first"), Problem("second"), new("a", 1, 1, FileVerifyStatus.OK, null)], complete: true);
+        Assert.Equal(3, journal.Cells[0].Results.Count);
+    }
+
+    /// <summary>U463: the list of which files were checked when only picks a
+    /// sample; damaged, it made every restore check of that backup fail.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("{ \"a\": ")]
+    public void A_damaged_list_of_checked_files_is_started_afresh(string contents)
+    {
+        using var scratch = new TempWorkspace();
+        var history = Path.Combine(scratch.Root, "history.json");
+        File.WriteAllText(history, contents);
+        var file = new RevisionFile("a", 5, new DateTime(2026, 12, 22, 8, 0, 0, DateTimeKind.Utc));
+        var journal = new TestRestoreJournal { Cells = { new TestRestoreCell { Key = "k", Files = [file] } } };
+        var context = new TestRestoreContext(journal, Path.Combine(scratch.Root, journal.Id + ".json"), Session(), history);
+        context.Checkpoint(journal.Cells[0], [new("a", 5, 5, FileVerifyStatus.OK, null)], complete: true);
+        Assert.Single(JsonSerializer.Deserialize<Dictionary<string, DateTime>>(File.ReadAllText(history))!);
+    }
+
     /// <summary>U438: on macOS and Linux the free space asked for was that of /,
     /// whatever partition the folder is on.</summary>
     [Fact]

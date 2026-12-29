@@ -162,8 +162,21 @@ internal sealed class TestRestoreContext
         Control = control;
         Journal = journal; _path = path; _session = session; _historyPath = historyPath;
         _history = File.Exists(historyPath)
-            ? JsonSerializer.Deserialize<Dictionary<string, DateTime>>(FileAccessRetry.Get(() => File.ReadAllText(historyPath), historyPath)) ?? new()
+            ? ReadHistory(historyPath)
             : new();
+    }
+
+    /// <summary>It only decides which files a sample takes first: one that
+    /// can't be read is started afresh, not a reason for every check to fail
+    /// (review, 28 December 2026, U463).</summary>
+    private static Dictionary<string, DateTime> ReadHistory(string path)
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, DateTime>>(FileAccessRetry.Get(() => File.ReadAllText(path), path)) ?? new(); }
+        catch (JsonException ex)
+        {
+            AppLogger.For<TestRestoreContext>().Warning(ex, "Which files were checked when could not be read; it is started afresh: {Path}", path);
+            return new();
+        }
     }
 
     internal static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
@@ -342,10 +355,10 @@ internal sealed class TestRestoreContext
                 cell.Files = Journal.Options.Full ? files.ToList()
                     : SelectSample(files, Journal.Options.SamplePercent, cap,
                         f => _history.GetValueOrDefault(FileKey(key, f), DateTime.MinValue));
-                if (Journal.Options.Full && Journal.Options.CompareOriginals)
+                // One with no file at all is compared with the source also in a sample (U463).
+                if ((Journal.Options.Full || files.Count == 0) && Journal.Options.CompareOriginals)
                     cell.Missing = await Task.Run(() => BackupVerifier.FindMissingSnapshotFiles(backup, source, files, cell.Snapshot.CreatedUtc, ct), ct);
-                if (cell.Files.Count == 0)
-                    throw new IOException(files.Count > 0 && !Journal.Options.Full ? NothingFits(cap) : "This snapshot has no files to restore.");
+                if (cell.Files.Count == 0 && files.Count > 0) throw new IOException(NothingFits(cap));
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { cell.Error = ex.Message; everyFileListed = false; }
@@ -422,7 +435,9 @@ internal sealed class TestRestoreContext
             var alreadyRecorded = cell.Results.Select(r => r.Path).ToHashSet(StringComparer.Ordinal);
             // Only what changed is added to the results file (U425); the
             // record is written when the cell's state changes.
-            var before = cell.Results.ToDictionary(r => r.Path, StringComparer.Ordinal);
+            // Two batches can each add a row of their own, under one name.
+            var before = new Dictionary<string, FileVerifyResult>(StringComparer.Ordinal);
+            foreach (var r in cell.Results) before[r.Path] = r;
             var added = results.Where(r => !before.TryGetValue(r.Path, out var was) || !Equals(was, r)).ToList();
             var completed = complete && !cell.Complete;
             cell.Results = results.ToList(); cell.Complete = complete;

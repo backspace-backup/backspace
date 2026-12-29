@@ -424,7 +424,17 @@ public sealed partial class BackupOrchestrator
                         // A check of a drive that is not connected (or a share
                         // offline) waits for the next backup there (U174),
                         // rather than failing and waiting a whole schedule.
-                        if (kind == RunKind.Check && await UnavailableForCheckAsync(dest, src, target.StorageName, linked.Token, backup, check) is ({ } unavailable, var waitsFor))
+                        (string Reason, string? WaitingFor)? away;
+                        try { away = kind == RunKind.Check ? await UnavailableForCheckAsync(dest, src, target.StorageName, linked.Token, backup, check) : null; }
+                        // Stopped while a share is asked: stopped, not failed (U463).
+                        catch (OperationCanceledException)
+                        {
+                            interrupted = true;
+                            AddOutcome(aggregate, src, dest.Name, target.StorageName, BackupRunStatus.Skipped,
+                                meteredAborted ? "Cancelled because the network became metered (mobile / tethered)." : "Cancelled before completion.");
+                            continue;
+                        }
+                        if (away is ({ } unavailable, var waitsFor))
                         {
                             _log.Information("{Check} of {Dest} waits for the destination: {Detail}", action, dest.Name, unavailable);
                             Say($"[skip] {action} of «{dest.Name}» waits: {unavailable}");
@@ -790,7 +800,17 @@ public sealed partial class BackupOrchestrator
                     $"Destination id={target.DestinationId} no longer exists. Backup needs reconfiguration.");
                 continue;
             }
-            if (await UnavailableForCheckAsync(dest, source, target.StorageName, linked.Token, backup, check).ConfigureAwait(false) is ({ } unavailable, var waitsFor))
+            (string Reason, string? WaitingFor)? away;
+            try { away = await UnavailableForCheckAsync(dest, source, target.StorageName, linked.Token, backup, check).ConfigureAwait(false); }
+            // Stopped while a share is asked: stopped, not failed (U463).
+            catch (OperationCanceledException)
+            {
+                var why = metered() ? "Cancelled because the network became metered (mobile / tethered)." : "Cancelled before completion.";
+                AddOutcome(aggregate, source, dest.Name, target.StorageName, BackupRunStatus.Skipped, why);
+                say($"[skip] {check.Title} was stopped: {why}");
+                return;
+            }
+            if (away is ({ } unavailable, var waitsFor))
             {
                 say($"[skip] {check.Title} of «{dest.Name}» waits: {unavailable}");
                 AddOutcome(aggregate, source, dest.Name, target.StorageName, BackupRunStatus.Skipped, unavailable);

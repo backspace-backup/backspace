@@ -53,6 +53,16 @@ public sealed class LastRunLineTests
             LastRunLine.For("293 B uploaded · in 12s", BackupRunStatus.Success, Now.AddHours(-3), Now).Label);
     }
 
+    /// <summary>U463: where the decimal sign is a comma, 850,25 KB read as 83 MB.</summary>
+    [Fact]
+    public void A_tiny_upload_is_tiny_with_a_decimal_comma_too()
+    {
+        Assert.Equal("3h ago · 3 files changed",
+            LastRunLine.For("850,25 KB uploaded · 0 new / 3 mod / 0 rem · in 12s", BackupRunStatus.Success, Now.AddHours(-3), Now).Label);
+        Assert.Equal("3h ago · 1,25 MB uploaded",
+            LastRunLine.For("1,25 MB uploaded · 0 new / 3 mod / 0 rem · in 12s", BackupRunStatus.Success, Now.AddHours(-3), Now).Label);
+    }
+
     [Fact]
     /// <summary>Owner, 15 November 2026: "1d ago (no space), 1m ago ... about
     /// 10m left", and no padding zeros ("2m 07s").</summary>
