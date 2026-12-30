@@ -428,7 +428,7 @@ public sealed partial class BackupOrchestrator
     {
         // A check or cleanup you stop is not a result either (U242).
         if (reason == RunRecord.StoppedByYouReason) StopsByYou.Mark(backupId);
-        // A check of it running on its own (scheduled, or after the backup).
+        // A check or cleanup of it running on its own (scheduled, or after the backup).
         if (!_runningRuns.ContainsKey(backupId)) CancelChecks(backupId);
         if (_runningRuns.TryGetValue(backupId, out var info))
         {

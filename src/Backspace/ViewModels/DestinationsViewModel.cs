@@ -221,6 +221,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
 
         var owner = Owner();
         if (owner is null) return;
+        if (await RefusedOnThisComputerAsync(owner, dest)) return;
 
         // Refuse the wipe outright if any backup that targets this
         // destination is currently running. Earlier the wipe would race
@@ -448,6 +449,7 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
                 subtitle: Tr.Format("Code_Destinations_NoBackupIsStoredOn", dest.Name));
             return;
         }
+        if (await RefusedOnThisComputerAsync(owner, dest)) return;
         // As for Edit and Delete: a backup writing there now finishes first.
         var running = users.Where(b => ServiceLocator.Orchestrator.IsRunning(b.Id)).Select(b => b.Name).ToList();
         if (running.Count > 0)
@@ -540,6 +542,18 @@ public sealed partial class DestinationsViewModel : ViewModelBase, IDisposable
             catch (Exception ex) when (ex is not OperationCanceledException) { failures.Add($"«{backup.Name}»: {ex.Message}"); }
         }
         return failures;
+    }
+
+    /// <summary>On a computer that only restores (U306), what another
+    /// computer's backups stored is not erased or pruned from here, as those
+    /// backups can't be changed from Backups (U463). A destination none of
+    /// them uses can go.</summary>
+    private static async Task<bool> RefusedOnThisComputerAsync(Avalonia.Controls.Window owner, Destination dest)
+    {
+        if (ComputerClaim.OtherComputer() is not { } other || BackupsOn(dest, ServiceLocator.Config.Current.Backups).Count == 0) return false;
+        await DestructiveConfirmWindow.ShowInfoAsync(owner, Tr.Get("Code_Backups_ThisComputerOnlyRestores"),
+            Tr.Format("Code_Backups_BacksUpFromTheseSettings2", other));
+        return true;
     }
 
     /// <summary>Tests: the window the page's dialogs open over (headless tests have no main window).</summary>

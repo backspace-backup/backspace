@@ -217,6 +217,50 @@ public sealed class MaintenanceNotificationTests
         Assert.True(Tells(At(0, false, ("cloud", ok)), At(5, true, ("old", bad))));
     }
 
+    /// <summary>U463: a cleanup that waited for its drive runs right after the
+    /// next backup there. It failed there without a word, and Stop did nothing.</summary>
+    [Fact]
+    public async Task A_cleanup_run_after_its_backup_tells_when_it_fails_and_stops_when_asked()
+    {
+        using var fixture = new Fixture();
+        fixture.Config.Update(c => { var b = c.Backups.Single(x => x.Id == fixture.Backup.Id); b.PruneSchedule = new BackupSchedule(); b.UseVss = false; b.VssDisabledAcknowledged = true; });
+        Backup Now() => fixture.Config.Current.Backups.Single(b => b.Id == fixture.Backup.Id);
+        void Missed()
+        {
+            var at = DateTime.UtcNow;
+            fixture.Logs.AppendRun(new RunRecord { BackupId = fixture.Backup.Id, BackupName = "Family photos", Kind = RunKind.Prune, Status = BackupRunStatus.Skipped, StartedUtc = at, EndedUtc = at,
+                Cells = [new() { DestinationName = "Photo drive", StorageName = "default", Status = BackupRunStatus.Skipped, DestinationUnavailable = true }] });
+        }
+        RunRecord Last() => fixture.Logs.LoadHistoryByBackupId(fixture.Backup.Id).Where(r => r.Kind == RunKind.Prune).MaxBy(r => r.StartedUtc)!;
+
+        Missed();
+        fixture.Engine.Result = (_, _) => Failed("Fatal: repository is already locked by PID 4120");
+        Assert.Equal(BackupRunStatus.Success, (await fixture.Orchestrator.RunBackupAsync(Now(), CancellationToken.None)).Status);
+        Assert.Equal(BackupRunStatus.Failed, Last().Status);
+        Assert.Equal("Backspace: «Family photos» cleanup FAILED", Assert.Single(fixture.Told, t => t.Title.Contains("cleanup")).Title);
+
+        // Stop, while it runs after the backup and on its own.
+        foreach (var afterBackup in new[] { true, false })
+        {
+            Missed();
+            using var running = new ManualResetEventSlim();
+            fixture.Engine.Result = (_, stop) =>
+            {
+                running.Set();
+                stop.WaitHandle.WaitOne(TimeSpan.FromSeconds(20));
+                stop.ThrowIfCancellationRequested();
+                return new RunRecord { Status = BackupRunStatus.Success, Summary = "not stopped" };
+            };
+            var work = Task.Run(() => afterBackup ? fixture.Orchestrator.RunBackupAsync(Now(), CancellationToken.None) : fixture.Orchestrator.RunPruneAsync(Now(), CancellationToken.None));
+            Assert.True(await Task.Run(() => running.Wait(TimeSpan.FromSeconds(20))));
+            fixture.Orchestrator.CancelRun(fixture.Backup.Id, RunRecord.StoppedByYouReason);
+            var ended = await work;
+            Assert.Equal(afterBackup ? BackupRunStatus.Success : BackupRunStatus.Skipped, ended.Status);
+            Assert.True(Last().StoppedByYou);
+            Assert.False(Last().Notified);
+        }
+    }
+
     [Fact]
     public async Task Healthchecks_is_not_told_a_check_passed_while_another_still_fails()
     {

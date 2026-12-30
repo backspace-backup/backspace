@@ -26,14 +26,15 @@ public sealed partial class BackupOrchestrator
     /// cell of <paramref name="backup"/>. Persists one RunRecord
     /// covering the whole fan-out so Activity &amp; Logs shows a
     /// single "Prune ran Sunday 03:00" row, with the per-cell
-    /// outcomes folded into the aggregate status.</summary>
-    public async Task<RunRecord> RunPruneAsync(Backup backup, CancellationToken ct)
-    {
-        LineOwner.Value = backup.Id;
-        var record = await RunStandaloneMaintenanceAsync(backup, RunKind.Prune, check: null, ct).ConfigureAwait(false);
-        await SendMaintenanceAlertAsync(backup, record, "Cleanup").ConfigureAwait(false);
-        return record;
-    }
+    /// outcomes folded into the aggregate status. Stop on the card stops it (U463).</summary>
+    /// <param name="onlyTargets">Only these destinations (after a backup); null for all.</param>
+    public Task<RunRecord> RunPruneAsync(Backup backup, CancellationToken ct, IReadOnlyCollection<BackupTarget>? onlyTargets = null)
+        => StoppableAsync(backup, ct, async stop =>
+        {
+            var record = await RunStandaloneMaintenanceAsync(backup, RunKind.Prune, check: null, stop, onlyTargets).ConfigureAwait(false);
+            await SendMaintenanceAlertAsync(backup, record, "Cleanup").ConfigureAwait(false);
+            return record;
+        });
 
     /// <summary>Every check of the backup, one after another, in run order
     /// (the command line's --check). A backup without checks gets a structure
@@ -72,23 +73,26 @@ public sealed partial class BackupOrchestrator
     /// backup to end first, so checks due together run one after another.</summary>
     /// <param name="onlyTargets">Only these destinations (after a backup,
     /// U174); null for all.</param>
-    public async Task<RunRecord> RunCheckAsync(Backup backup, BackupCheck check, CancellationToken ct, IReadOnlyCollection<BackupTarget>? onlyTargets = null)
+    public Task<RunRecord> RunCheckAsync(Backup backup, BackupCheck check, CancellationToken ct, IReadOnlyCollection<BackupTarget>? onlyTargets = null)
+        => StoppableAsync(backup, ct, stop => RunOneCheckAsync(backup, check, stop, onlyTargets));
+
+    /// <summary>A check or cleanup running on its own. Stop on the card stops
+    /// it too (CancelRun), wherever it was started: one the macOS and Linux
+    /// service runs is stopped from the window through it (U332).</summary>
+    private async Task<RunRecord> StoppableAsync(Backup backup, CancellationToken ct, Func<CancellationToken, Task<RunRecord>> run)
     {
-        // Stop on the card stops it too (CancelRun), wherever it was started:
-        // a check the macOS and Linux service runs is stopped from the window
-        // through it (U332).
         LineOwner.Value = backup.Id;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var stops = _checkStops.GetOrAdd(backup.Id, _ => new System.Collections.Concurrent.ConcurrentDictionary<CancellationTokenSource, byte>());
         stops[stop] = 0;
-        try { return await RunOneCheckAsync(backup, check, stop.Token, onlyTargets).ConfigureAwait(false); }
+        try { return await run(stop.Token).ConfigureAwait(false); }
         finally { stops.TryRemove(stop, out _); }
     }
 
-    /// <summary>The checks of each backup running now, to stop them.</summary>
+    /// <summary>The checks and cleanups of each backup running now, to stop them.</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<CancellationTokenSource, byte>> _checkStops = new(StringComparer.Ordinal);
 
-    /// <summary>Stops the checks of this backup running now; true when there was one.</summary>
+    /// <summary>Stops the checks and cleanups of this backup running now; true when there was one.</summary>
     internal bool CancelChecks(string backupId)
     {
         if (!_checkStops.TryGetValue(backupId, out var stops) || stops.IsEmpty) return false;
@@ -264,7 +268,7 @@ public sealed partial class BackupOrchestrator
                     _progress.ReportActivity(current.Id, "Cleanup");
                     _log.Information("Running the cleanup of {Backup} after its backup: it waited for {Destinations}", current.Name,
                         string.Join(", ", missed.Select(t => destinations.FirstOrDefault(d => d.Id == t.DestinationId)?.Name ?? t.DestinationId)));
-                    await RunStandaloneMaintenanceAsync(current, RunKind.Prune, null, ct, missed).ConfigureAwait(false);
+                    await RunPruneAsync(current, ct, missed).ConfigureAwait(false);
                 }
             }
         }

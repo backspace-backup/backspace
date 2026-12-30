@@ -93,6 +93,7 @@ public sealed partial class DestinationEditorViewModel : ViewModelBase, IDisposa
     {
         Name, Kind, PathOrSubpath, S3Endpoint, S3Region, S3Bucket, S3AccessKeyInput, S3SecretKeyInput,
         NetworkUsername, NetworkPasswordInput, Encrypted, StoragePasswordInput, OAuthTokenInput, HasOAuthTokenStored,
+        ExpectedDriveLetter, ExpectedVolumeLabel,
     });
 
     // Network

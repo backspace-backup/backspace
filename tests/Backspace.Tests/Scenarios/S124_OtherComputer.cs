@@ -107,6 +107,31 @@ public sealed class S124_OtherComputer : ScenarioBase
             ctx.Snapshot(host, "restore only banner",
                 "Backups with an amber strip: \"Restore only on this computer  STUDY-PC backs up from these settings.\" and a Make this my computer button; the card reads \"Next: none, this computer only restores\".");
 
+            // Nor does Destinations erase or prune what STUDY-PC stored (U463).
+            DestinationsViewModel.OwnerForTests = () => host;
+            try
+            {
+                main.SelectedNav = NavItem.Destinations;
+                await ctx.Driver.PumpAsync(300);
+                var row = main.Destinations.Rows.Single();
+                foreach (var command in new System.Windows.Input.ICommand[] { main.Destinations.DeleteCommand, main.Destinations.PruneCommand })
+                {
+                    command.Execute(row);
+                    await ctx.Driver.PumpAsync(300);
+                    var refused = Assert.IsType<DestructiveConfirmWindow>(Assert.Single(host.OwnedWindows));
+                    Assert.Contains(refused.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "This computer only restores");
+                    if (command == main.Destinations.DeleteCommand)
+                        ctx.Snapshot(refused, "removing a destination is refused",
+                            "\"This computer only restores\", \"STUDY-PC backs up from these settings. To back up from here instead, choose Make this my computer at the top of Backups.\" and one button: nothing is erased.");
+                    refused.Close();
+                    await ctx.Driver.PumpAsync(100);
+                }
+                Assert.Single(ServiceLocator.Config.Current.Destinations);
+            }
+            finally { DestinationsViewModel.OwnerForTests = null; }
+            main.SelectedNav = NavItem.Backups;
+            await ctx.Driver.PumpAsync(300);
+
             // Make this my computer: the banner goes, backups run from here.
             OtherComputerFlow.TakeOver("STUDY-PC", []);
             await ctx.Driver.PumpAsync(300);

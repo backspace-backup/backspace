@@ -168,6 +168,18 @@ public sealed class S105_SavingWithoutASaveButton : ScenarioBase
         await ctx.Driver.PumpAsync(200);
         Assert.True(destClosed.IsCompleted);
         Assert.Equal("Archive", ServiceLocator.Config.Current.Destinations.Single(d => d.Id == dest.Id).Name);
+        // Only the drive's name corrected: on Windows it is no part of the path, and was lost without a word (U463).
+        var drive = Clone(dest);
+        (drive.Kind, drive.ExpectedVolumeLabel) = (DestinationKind.ExternalDrive, "Pasport");
+        destEditor = new DestinationEditorWindow(drive, isNew: false);
+        destClosed = destEditor.ShowDialog<Destination?>(owner);
+        await ctx.Driver.PumpAsync(300);
+        ((DestinationEditorViewModel)destEditor.DataContext!).ExpectedVolumeLabel = "Passport";
+        destEditor.Close();
+        await ctx.Driver.PumpAsync(200);
+        Click(destEditor.OwnedWindows.OfType<UnsavedChangesWindow>().Single(), "DiscardButton");
+        await ctx.Driver.PumpAsync(200);
+        Assert.True(destClosed.IsCompleted);
         owner.Close();
 
         void Click(Window window, string name)

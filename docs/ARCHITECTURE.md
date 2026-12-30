@@ -466,6 +466,8 @@ the backup in that order. `BackupOrchestrator.RunCheckAsync(backup, check)`
 queues checks of one backup behind each other in the process, the service runs
 one operation per backup at a time, and every check holds its destination
 exclusively (`RepositoryAccess`), so checks due together run one after another.
+A check or cleanup running on its own is stopped by `CancelRun` too
+(`StoppableAsync`), also one that runs right after its backup (U463).
 Checks after each backup, and scheduled checks that waited for a destination
 (U174, per entry through `RunRecord.CheckId`), run right after the backup in
 `RunChecksAfterBackupAsync`. With `ScheduleLoop.Options.History` (the window's

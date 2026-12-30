@@ -1693,7 +1693,8 @@ computer's name) in `Backspace.config/computer.json`. Opened on any other
 computer, a new laptop after a theft or a borrowed one, it first asks:
 
 - **Get my files back**: restore, mount and verify work; nothing is backed up
-  from this computer, backups can't be run or changed from it, and nothing is
+  from this computer, backups can't be run or changed from it, nor what they
+  stored erased or pruned in Destinations, and nothing is
   set up to start with it. The Backups page says "Restore only on this
   computer" with a **Make this my computer** button, and each backup reads
   "Next: none, this computer only restores".
