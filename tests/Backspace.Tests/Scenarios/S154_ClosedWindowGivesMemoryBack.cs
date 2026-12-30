@@ -70,17 +70,17 @@ public sealed class S154_ClosedWindowGivesMemoryBack : ScenarioBase
             // The memory itself goes back to the system.
             // Up to three times: in the whole suite, work left by other tests can
             // take memory at the same moment (GitHub's Windows machine, 26 December 2026).
-            var (committedBefore, committedAfter, before, after) = Relieve();
-            for (var again = 0; again < 2 && committedBefore - committedAfter < 128L * 1024 * 1024; again++)
+            var (unusedBefore, unusedAfter, before, after) = Relieve();
+            for (var again = 0; again < 2 && unusedBefore - unusedAfter < 128L * 1024 * 1024; again++)
             {
                 await ctx.Driver.PumpAsync(500);
-                (committedBefore, committedAfter, before, after) = Relieve();
+                (unusedBefore, unusedAfter, before, after) = Relieve();
             }
             ctx.Report.RecordNote("Memory given back",
-                $".NET heap committed {committedBefore / (1024 * 1024)} MB with 256 MB of finished work, {committedAfter / (1024 * 1024)} MB after; " +
+                $"The .NET heap kept {unusedBefore / (1024 * 1024)} MB it no longer used after 256 MB of finished work, and {unusedAfter / (1024 * 1024)} MB once given back; " +
                 $"process memory in RAM {before / (1024 * 1024)} MB before, {after / (1024 * 1024)} MB after.");
-            Assert.True(committedBefore - committedAfter >= 128L * 1024 * 1024,
-                $"Committed {committedBefore / (1024 * 1024)} MB before and {committedAfter / (1024 * 1024)} MB after.");
+            Assert.True(unusedBefore - unusedAfter >= 128L * 1024 * 1024,
+                $"Unused {unusedBefore / (1024 * 1024)} MB before and {unusedAfter / (1024 * 1024)} MB after; committed now {GC.GetGCMemoryInfo().TotalCommittedBytes / (1024 * 1024)} MB.");
             if (OperatingSystem.IsWindows()) Assert.True(after < before, $"In RAM {before} before, {after} after.");
         }
         finally
@@ -112,19 +112,22 @@ public sealed class S154_ClosedWindowGivesMemoryBack : ScenarioBase
         return (new WeakReference<MainWindowViewModel>(model), new WeakReference<MainWindow>(window));
     }
 
-    /// <summary>256 MB of work, touched and kept while measured, then
-    /// finished: what a backup's lists and logs leave behind.</summary>
+    /// <summary>256 MB of work, touched, then finished: what a backup's lists
+    /// and logs leave behind. Measured is the memory the heap keeps and doesn't
+    /// use: in the whole suite, what other tests' work uses can grow by as much
+    /// at the same moment (GitHub's Windows machine, 30 December 2026).</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (long, long, long, long) Relieve()
     {
         var blocks = new List<byte[]>();
         for (var i = 0; i < 256; i++) { var block = new byte[1024 * 1024]; Array.Fill(block, (byte)(i + 1)); blocks.Add(block); }
-        GC.Collect(); // GetGCMemoryInfo describes the last collection.
-        var committedBefore = GC.GetGCMemoryInfo().TotalCommittedBytes;
         var before = MemoryRelief.InUse();
         blocks.Clear();
+        GC.Collect(); // GetGCMemoryInfo describes the last collection.
+        var unusedBefore = Unused();
         var (_, after) = MemoryRelief.Release("test");
-        return (committedBefore, GC.GetGCMemoryInfo().TotalCommittedBytes, before, after);
+        return (unusedBefore, Unused(), before, after);
+        static long Unused() { var heap = GC.GetGCMemoryInfo(); return heap.TotalCommittedBytes - (heap.HeapSizeBytes - heap.FragmentedBytes); }
     }
 
     /// <summary>Asked in a frame of its own: the target read into a hidden
