@@ -15,7 +15,9 @@ namespace Backspace.Tests.Models;
 public class BackupScheduleDescribeTests
 {
     [Theory]
-    [InlineData("2026-10-18T08:00:00", "20:00:00", 4, "2026-10-18T20:00:00")]
+    [InlineData("2026-10-18T08:00:00", "20:00:00", 4, "2026-10-18T12:00:00")]
+    [InlineData("2026-10-19T00:00:00", "20:00:00", 4, "2026-10-19T04:00:00")]
+    [InlineData("2026-10-18T06:00:00", "20:00:00", 24, "2026-10-18T20:00:00")]
     [InlineData("2026-10-18T18:00:00", "20:00:00", 4, "2026-10-18T20:00:00")]
     [InlineData("2026-10-18T20:00:00", "20:00:00", 4, "2026-10-19T00:00:00")]
     [InlineData("2026-10-18T12:00:00", "01:00:00", 4, "2026-10-18T13:00:00")]
@@ -29,6 +31,27 @@ public class BackupScheduleDescribeTests
             TimeOfDay = TimeSpan.Parse(start, CultureInfo.InvariantCulture), HourlyInterval = hours };
         Assert.Equal(DateTime.Parse(expected, CultureInfo.InvariantCulture),
             schedule.ComputeNextFire(DateTime.Parse(now, CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>U464 (owner, 29 December 2026: "A"): every few hours, day and
+    /// night; an interval that doesn't fit in a day goes on from the time chosen.</summary>
+    [Theory]
+    [InlineData(4, "20 00 04 08 12 16 20 00")]
+    [InlineData(5, "20 01 06 11 16 21 02 07")]
+    [InlineData(1, "20 21 22 23 00 01 02 03")]
+    [InlineData(48, "20 20 20 20 20 20 20 20")]
+    public void Every_few_hours_runs_day_and_night_from_the_time_chosen(int hours, string expected)
+    {
+        var schedule = new BackupSchedule();
+        var made = new DateTime(2026, 12, 29, 19, 0, 0);
+        schedule.SetTimes(ScheduleFrequency.Hourly, TimeSpan.FromHours(20), hours, made);
+        var times = new System.Collections.Generic.List<DateTime>();
+        for (var at = made; times.Count < 8; times.Add(at)) at = schedule.ComputeNextFire(at)!.Value;
+        Assert.Equal(expected, string.Join(" ", times.ConvertAll(t => t.ToString("HH", CultureInfo.InvariantCulture))));
+        Assert.Equal(made.AddHours(1 + 7 * hours), times[^1]);
+        // Saved again without a change, days later: the same times.
+        schedule.SetTimes(ScheduleFrequency.Hourly, TimeSpan.FromHours(20), hours, made.AddDays(3));
+        Assert.Equal(times[1], schedule.ComputeNextFire(times[0]));
     }
 
     [Fact]

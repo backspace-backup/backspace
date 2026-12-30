@@ -34,7 +34,9 @@ public sealed record SchedulePlan(Backup Backup, ScheduledTaskKind Kind, BackupS
         + (Schedule.Frequency == ScheduleFrequency.Custom
             ? FormattableString.Invariant($"|{Schedule.CustomEvery}|{Schedule.CustomUnit}|{Schedule.StartDate?.Date.Ticks ?? 0}")
             // A first backup that stood for today's run (U350) moves the next one.
-            : Schedule.Frequency != ScheduleFrequency.Hourly && Schedule.StartDate is { } start
+            // Day and night (U464): the next time is worked out again.
+            : Schedule.Frequency == ScheduleFrequency.Hourly ? FormattableString.Invariant($"|day and night {Schedule.HoursCountedFrom}")
+            : Schedule.StartDate is { } start
                 ? FormattableString.Invariant($"|from {start.Date.Ticks}") : "");
 
     /// <summary>Checks due at the same time come in run order, cheapest first,

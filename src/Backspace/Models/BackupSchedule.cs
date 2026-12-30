@@ -58,8 +58,31 @@ public sealed class BackupSchedule
             WeeklyDaysBitmask = 1 << (int)nowLocal.DayOfWeek;
     }
 
-    /// <summary>For hourly. E.g. 4 = "every 4 hours".</summary>
+    /// <summary>For hourly. E.g. 4 = "every 4 hours", day and night (U464,
+    /// owner, 29 December 2026: "A"): one of the times is
+    /// <see cref="TimeOfDay"/>. It used to start again each day at that time
+    /// and never ran earlier in the day: every 4 hours from 20:00 ran at 20:00
+    /// and 00:00, then waited 20 hours.</summary>
     public int HourlyInterval { get; set; } = 4;
+
+    /// <summary>An interval that doesn't fit a whole number of times in a day
+    /// (5 hours, 48 hours) has other times each day: the day it counts from.</summary>
+    private DateTime HoursFrom => 24 % Math.Max(1, HourlyInterval) == 0 ? new DateTime(2000, 1, 1) : StartDate?.Date ?? new DateTime(2000, 1, 1);
+
+    /// <summary>What an hourly schedule's times follow besides its fields (<c>SchedulePlan.Timing</c>).</summary>
+    internal long HoursCountedFrom => HoursFrom.Ticks;
+
+    /// <summary>An editor sets the schedule's kind, time and hours: when one of
+    /// them changed, an interval such as 5 hours counts from the time chosen
+    /// on <paramref name="nowLocal"/>'s day (U464).</summary>
+    public void SetTimes(ScheduleFrequency frequency, TimeSpan timeOfDay, int hours, DateTime nowLocal)
+    {
+        hours = Math.Max(1, hours);
+        if (frequency == ScheduleFrequency.Hourly && 24 % hours != 0
+            && (StartDate is null || Frequency != frequency || TimeOfDay != timeOfDay || HourlyInterval != hours))
+            StartDate = nowLocal.Date;
+        (Frequency, TimeOfDay, HourlyInterval) = (frequency, timeOfDay, hours);
+    }
 
     /// <summary>For custom. Verbatim cron-like string (optional future use).</summary>
     public string CustomExpression { get; set; } = "";
@@ -77,7 +100,7 @@ public sealed class BackupSchedule
     /// <see cref="CustomEvery"/> units. Null counts from today.
     /// For daily, weekly, monthly and yearly schedules: the first day they may
     /// run, set when a first backup stood for that day's run (U350). A day
-    /// already past changes nothing. Hourly schedules ignore it.</summary>
+    /// already past changes nothing. For hourly: see <see cref="SetTimes"/>.</summary>
     public DateTime? StartDate { get; set; }
 
     /// <summary>The longest custom interval offered: a year, in any unit.</summary>
@@ -359,15 +382,13 @@ public sealed class BackupSchedule
             case ScheduleFrequency.Hourly:
             {
                 var step = Math.Max(1, HourlyInterval);
-                var dayStart = now.Date.Add(TimeOfDay);
-                if (dayStart > now) return dayStart;
                 // Work in ticks so saved seconds/fractions remain aligned.
                 // Walking whole hours can never align with a fractional-hour
                 // start and can skip the first future start even without it.
                 if (step > DateTime.MaxValue.Ticks / TimeSpan.TicksPerHour) return null;
                 var intervalTicks = (long)step * TimeSpan.TicksPerHour;
-                var elapsed = now.Ticks - dayStart.Ticks;
-                var remaining = intervalTicks - elapsed % intervalTicks;
+                var elapsed = (now.Ticks - HoursFrom.Add(TimeOfDay).Ticks) % intervalTicks;
+                var remaining = intervalTicks - (elapsed < 0 ? elapsed + intervalTicks : elapsed);
                 return remaining > DateTime.MaxValue.Ticks - now.Ticks
                     ? null : now.AddTicks(remaining);
             }

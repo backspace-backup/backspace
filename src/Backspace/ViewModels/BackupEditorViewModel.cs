@@ -1827,9 +1827,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // a fresh API key into Settings as a side effect of validation
         // / preview operations.
 
-        Working.Schedule.Frequency = Frequency;
-        Working.Schedule.TimeOfDay = TimeOfDay;
-        Working.Schedule.HourlyInterval = Math.Max(1, HourlyInterval);
+        Working.Schedule.SetTimes(Frequency, TimeOfDay, HourlyInterval, DateTime.Now);
         if (Frequency == ScheduleFrequency.Custom)
         {
             // Other kinds leave these as they were, so nothing changes for them.

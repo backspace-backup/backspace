@@ -174,7 +174,9 @@ computer was off, doesn't move the next ones. The first backup is the
 exception: run on the day of its first time, before that time (made and run
 at 16:00 for 20:00), it stands for that day's run. A daily, weekly, monthly
 or custom backup then runs next on a later day, a custom one a full step
-later; a backup every few hours keeps its times.
+later; a backup every few hours keeps its times. Every few hours means day and
+night: every 4 hours from 20:00 also runs at 00:00, 04:00, 08:00, 12:00 and
+16:00.
 The editor shows when it runs
 next, for example "Next: Tonight 20:00 (Every 3 days)".
 

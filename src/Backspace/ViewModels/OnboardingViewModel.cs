@@ -350,9 +350,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         // index-based naming that didn't tell the user which target
         // a given storage entry was for.
         Working.Targets = TargetsKeepingExisting();
-        Working.Schedule.Frequency = Frequency;
-        Working.Schedule.TimeOfDay = TimeOfDay;
-        Working.Schedule.HourlyInterval = HourlyInterval;
+        Working.Schedule.SetTimes(Frequency, TimeOfDay, HourlyInterval, DateTime.Now);
         CommitCustomSchedule();
         Working.Schedule.PinWeeklyDay(DateTime.Now);
         // Grace settings are wizard-state too — they have to follow
@@ -685,9 +683,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             // Storage names derived from destination Id — see
             // BuildSnapshot above + StorageNameForDestination.
             Working.Targets = TargetsKeepingExisting();
-            Working.Schedule.Frequency = Frequency;
-            Working.Schedule.TimeOfDay = TimeOfDay;
-            Working.Schedule.HourlyInterval = HourlyInterval;
+            Working.Schedule.SetTimes(Frequency, TimeOfDay, HourlyInterval, DateTime.Now);
             CommitCustomSchedule();
             Working.Schedule.PinWeeklyDay(DateTime.Now);
             Working.SkipNotificationGraceDays = SkipNotificationGraceDays;

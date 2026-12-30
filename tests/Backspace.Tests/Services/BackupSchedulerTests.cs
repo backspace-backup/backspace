@@ -100,6 +100,24 @@ public sealed class BackupSchedulerTests : IDisposable
         Assert.Equal(Local(4, 20), _runs[0].At);
     }
 
+    /// <summary>U464: a backup every 4 hours from 20:00 was next due at 20:00
+    /// after midnight's run. An updated Backspace works its next time out
+    /// again (04:00) instead of waiting for the one saved.</summary>
+    [Fact]
+    public void A_backup_every_few_hours_goes_on_at_night_after_the_update()
+    {
+        var backup = new Backup { Name = "Papers", Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 4, TimeOfDay = TimeSpan.FromHours(20) } };
+        var plan = SchedulePlan.From(new AppConfig { Backups = [backup] }).Single(p => p.Kind == ScheduledTaskKind.Backup);
+        var state = ScheduleState.Load(_state);
+        state.Set(plan.Key, new(Local(5, 20), FormattableString.Invariant($"Hourly|{TimeSpan.FromHours(20).Ticks}|127|4")));
+        Assert.Empty(SchedulePlanner.Due([plan], state, Local(5, 1)));
+        Assert.Equal(Local(5, 4), state.Entries[plan.Key].NextUtc);
+        // And then every 4 hours, never recomputed again.
+        Assert.Single(SchedulePlanner.Due([plan], state, Local(5, 4, 1)));
+        SchedulePlanner.Advance(state, plan, Local(5, 4, 1));
+        Assert.Equal(Local(5, 8), state.Entries[plan.Key].NextUtc);
+    }
+
     [Fact]
     public async Task A_run_stopped_by_a_metered_connection_or_battery_runs_again_once_the_condition_ends()
     {
