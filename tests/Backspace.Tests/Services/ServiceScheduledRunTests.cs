@@ -65,7 +65,7 @@ public sealed class ServiceScheduledRunTests
     [InlineData("missing-exit")]
     [InlineData("failed-zero")]
     [InlineData("completed-error")]
-    public async Task Uncertain_results_fail_and_cancel_only_the_original_run(string failure)
+    public async Task Uncertain_results_fail_without_stopping_the_run(string failure)
     {
         var calls = new List<ServiceHostRequest>();
         await Assert.ThrowsAsync<IOException>(() => ServiceScheduledRun.RunAsync(Start, (request, _) =>
@@ -85,9 +85,41 @@ public sealed class ServiceScheduledRunTests
         }, _ => Task.CompletedTask, TestContext.Current.CancellationToken));
         // A lost reply is asked again a few times before the result counts as unknown.
         var statusRequests = failure == "lost-response" ? 1 + ServiceScheduledRun.StatusRetries : 1;
-        Assert.Equal(new[] { "start-cli" }.Concat(Enumerable.Repeat("run-status", statusRequests)).Append("cancel"),
+        Assert.Equal(new[] { "start-cli" }.Concat(Enumerable.Repeat("run-status", statusRequests)),
             calls.ConvertAll(x => x.Command));
-        Assert.Equal(RunId, calls[^1].RunId);
+    }
+
+    /// <summary>U463: with every connection of the service taken, waiting for
+    /// its next change timed out; taken for a stop, it stopped a backup that
+    /// was going well. Its state is asked instead, and only a stop you ask
+    /// for is sent.</summary>
+    [Fact]
+    public async Task A_change_that_cannot_be_waited_for_never_stops_the_run_but_a_stop_does()
+    {
+        var pause = ServiceScheduledRun.AskAgainAfter;
+        ServiceScheduledRun.AskAgainAfter = TimeSpan.FromMilliseconds(10);
+        try
+        {
+            var calls = new List<string>();
+            Task<ServiceScheduledRun.Response> Answer(ServiceHostRequest request, CancellationToken _)
+            {
+                calls.Add(request.Command);
+                return Task.FromResult(calls.Count < 8 ? Running : Running with { State = "completed", ExitCode = 0 });
+            }
+            Assert.Equal(0, await ServiceScheduledRun.RunAsync(Start, Answer, _ => throw new OperationCanceledException(), TestContext.Current.CancellationToken));
+            Assert.DoesNotContain("cancel", calls);
+
+            calls.Clear();
+            using var stop = new CancellationTokenSource();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ServiceScheduledRun.RunAsync(Start, Answer,
+                token => { stop.Cancel(); token.ThrowIfCancellationRequested(); return Task.CompletedTask; }, stop.Token));
+            Assert.Equal(new[] { "start-cli", "cancel" }, calls);
+
+            // A start whose answer didn't come in time is an error to show, not a stop.
+            await Assert.ThrowsAsync<IOException>(() => ServiceScheduledRun.RunAsync(Start,
+                (_, _) => throw new OperationCanceledException(), _ => Task.CompletedTask, TestContext.Current.CancellationToken));
+        }
+        finally { ServiceScheduledRun.AskAgainAfter = pause; }
     }
 
     /// <summary>Review, 30 November 2026: one lost status reply stopped a run

@@ -49,7 +49,8 @@ internal static class DesktopBackupRun
                         Summary = notStarted,
                     };
             }
-            catch (OperationCanceledException) { throw; }
+            // Taken for a stop, a time-out left the card on "Running" (U463).
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 // The start may have reached the service, so never retry here.
@@ -58,7 +59,7 @@ internal static class DesktopBackupRun
                 {
                     BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup,
                     StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow, Status = BackupRunStatus.Failed,
-                    Summary = "The background service could not run this backup: " + ex.Message,
+                    Summary = "The background service could not run this backup: " + (ex is OperationCanceledException ? "The background service did not answer." : ex.Message),
                 };
             }
         }
@@ -68,7 +69,7 @@ internal static class DesktopBackupRun
         if (!OperatingSystem.IsWindows() && Platform.Unix.UnixServiceActivity.Reachable())
         {
             try { return await RunInUnixServiceAsync(backup, ct, queued, waived, onlyTargets).ConfigureAwait(false); }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             // Its socket is left but the service is not running: never
             // reached, so it runs here, as with access off.
             catch (Platform.Unix.UnixServiceActivity.NotReachedException ex) when (!ct.IsCancellationRequested)
@@ -83,7 +84,7 @@ internal static class DesktopBackupRun
                 {
                     BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Backup,
                     StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow, Status = BackupRunStatus.Failed,
-                    Summary = "The background service could not run this backup: " + ex.Message,
+                    Summary = "The background service could not run this backup: " + (ex is OperationCanceledException ? "The background service did not answer." : ex.Message),
                 };
             }
         }

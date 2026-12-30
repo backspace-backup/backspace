@@ -103,16 +103,36 @@ internal static class ServiceScheduledRun
     /// the run's result counts as unknown.</summary>
     internal const int StatusRetries = 3;
 
+    /// <summary>Shortened by tests.</summary>
+    internal static TimeSpan AskAgainAfter = TimeSpan.FromSeconds(1);
+
     internal static async Task<int> RunAsync(ServiceHostRequest start,
         Func<ServiceHostRequest, CancellationToken, Task<Response>> exchange,
         Func<CancellationToken, Task> delay, CancellationToken cancellation, Action<Response>? finishedResponse = null,
         Action<string>? queued = null, bool commandLine = false)
     {
+        // Waiting for the service to say that something changed only spares
+        // asking for nothing: when it can't be waited for, the state is asked
+        // again after a moment. Taken for a stop, it stopped a backup that was
+        // going well (review, 30 December 2026, U463).
+        async Task ChangeAsync()
+        {
+            try { await delay(cancellation).ConfigureAwait(false); }
+            catch (Exception ex) when (!cancellation.IsCancellationRequested)
+            {
+                AppLogger.For(nameof(ServiceScheduledRun)).Debug(ex, "The service's activity could not be waited for; its state is asked instead");
+                await Task.Delay(AskAgainAfter, cancellation).ConfigureAwait(false);
+            }
+        }
         string? runId = null;
         var finished = false;
         try
         {
-            var response = await exchange(start, cancellation).ConfigureAwait(false);
+            Response response;
+            try { response = await exchange(start, cancellation).ConfigureAwait(false); }
+            // Only its answer's time ran out: nobody stopped anything.
+            catch (OperationCanceledException ex) when (!cancellation.IsCancellationRequested)
+            { throw new IOException("The background service did not answer.", ex); }
             // Only an explicit refusal is safe to retry. A missing start reply
             // is uncertain and must never launch a duplicate operation.
             // Busy: this backup already runs in the service, or the service
@@ -122,8 +142,10 @@ internal static class ServiceScheduledRun
             while (response.Version == 1 && response.Error == "busy")
             {
                 if (!waited) { waited = true; queued?.Invoke(BusyReason); }
-                await delay(cancellation).ConfigureAwait(false);
-                response = await exchange(start, cancellation).ConfigureAwait(false);
+                await ChangeAsync().ConfigureAwait(false);
+                try { response = await exchange(start, cancellation).ConfigureAwait(false); }
+                catch (OperationCanceledException ex) when (!cancellation.IsCancellationRequested)
+                { throw new IOException("The background service did not answer.", ex); }
             }
             if (waited) queued?.Invoke("");
             // A paused schedule did not start a worker. No guessed identity,
@@ -150,11 +172,12 @@ internal static class ServiceScheduledRun
                 }
                 if (response.Error is not null || phase is not (Backspace.Models.ServiceRunPhase.Running or Backspace.Models.ServiceRunPhase.Stopping))
                     throw new IOException("The scheduled backup could not continue.");
-                await delay(cancellation).ConfigureAwait(false);
+                await ChangeAsync().ConfigureAwait(false);
                 // A status reply lost once (the service busy for a moment, its
                 // connections all taken) is asked again: giving up at once
                 // stopped a run that was going well, recorded as stopped by
-                // you (review, 30 November 2026). Repeated losses still end it.
+                // you (review, 30 November 2026). Repeated losses end the
+                // following, never the run.
                 for (var lost = 0; ; lost++)
                 {
                     try
@@ -165,14 +188,18 @@ internal static class ServiceScheduledRun
                     catch (Exception ex) when (lost < StatusRetries && !cancellation.IsCancellationRequested
                         && ex is IOException or System.TimeoutException or OperationCanceledException)
                     {
-                        await delay(cancellation).ConfigureAwait(false);
+                        await ChangeAsync().ConfigureAwait(false);
                     }
+                    catch (OperationCanceledException ex) when (!cancellation.IsCancellationRequested)
+                    { throw new IOException("The background service did not answer.", ex); }
                 }
             }
         }
         finally
         {
-            if (runId is not null && !finished)
+            // Only when asked to stop: the service records it as stopped by
+            // you, and doesn't resume it. A run that can't be followed goes on.
+            if (runId is not null && !finished && cancellation.IsCancellationRequested)
             {
                 // Never cancel an unknown/newer run or retry a start whose
                 // reply was lost. A run whose window or command line was killed goes on.

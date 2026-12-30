@@ -459,8 +459,12 @@ internal sealed class SystemBackupService : ServiceBase
     /// errors on local_c and local_d). With one, a Stop waited behind each
     /// running backup's status checks and the app's own, and gave up after
     /// a few seconds: "The background stop request could not be confirmed".
-    /// Status requests are answered from memory, side by side.</summary>
-    internal const int CommandInstances = 6;
+    /// Status requests are answered from memory, side by side. Every backup you
+    /// started, running or queued, holds one while the window follows it: with
+    /// six, starting seven at once stopped one that was going well and left
+    /// Stop unanswered (review, 30 December 2026, U463). A free one costs a
+    /// few kilobytes.</summary>
+    internal const int CommandInstances = 64;
 
     private async Task ServeCommandsAsync()
     {
