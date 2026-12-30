@@ -267,7 +267,7 @@ public sealed partial class BackupOrchestrator
             if (current.PruneSchedule is not null && !Stopped())
             {
                 history ??= _logs.LoadHistoryByBackupId(current.Id);
-                var missed = CheckOverdue.CleanupWaiting(current, history, destinations).Where(t => reached.Any(r => SameTarget(r, t))).ToList();
+                var missed = CheckOverdue.CleanupWaiting(current, history, destinations, (_config.Current.Limits ?? new BackupLimits()).LongestRun).Where(t => reached.Any(r => SameTarget(r, t))).ToList();
                 if (missed.Count > 0)
                 {
                     _progress.ReportActivity(current.Id, "Cleanup");

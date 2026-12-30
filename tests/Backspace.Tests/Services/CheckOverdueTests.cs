@@ -54,6 +54,10 @@ public sealed class CheckOverdueTests
         Assert.Equal([_drive.Id], Waiting(cut));
         foreach (var ended in new[] { BackupRunStatus.Success, BackupRunStatus.Warning, BackupRunStatus.Failed })
             Assert.Empty(Waiting(missed, cut, Run(backup, RunKind.Prune, T0.AddDays(2), ended, Cell(_drive, ended))));
+        // Cut by the longest run: once per schedule, not after each backup.
+        cut.EndedUtc = cut.StartedUtc.AddDays(1);
+        Assert.Empty(CheckOverdue.CleanupWaiting(backup, [cut], Destinations, TimeSpan.FromDays(1)));
+        Assert.Single(CheckOverdue.CleanupWaiting(backup, [cut], Destinations, TimeSpan.FromDays(7)));
         backup.PruneSchedule = null;
         Assert.Empty(Waiting(missed, cut));
     }

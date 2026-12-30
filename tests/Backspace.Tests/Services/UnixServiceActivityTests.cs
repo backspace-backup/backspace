@@ -34,7 +34,8 @@ public sealed class UnixServiceActivityTests
         public readonly Backup Backup;
         private readonly string? _program;
 
-        public Rig()
+        /// <param name="socket">False: the server's list alone, which works on Windows too.</param>
+        public Rig(bool socket = true)
         {
             Config.Load();
             var secrets = new SecretsStore();
@@ -47,6 +48,12 @@ public sealed class UnixServiceActivityTests
                 c.Notifications.OnSuccess = new(); c.Notifications.OnFailure = new(); c.Notifications.OnSkipped = new(); });
             Orchestrator = new BackupOrchestrator(Config, secrets, Engine, Logs, new HealthcheckService(Config, secrets),
                 new MailService(Config, secrets), new NotificationService(Config), Progress);
+            if (!socket)
+            {
+                _program = UnixServiceActivity.Program;
+                Server = new UnixServiceActivity.Server(Path.Combine(Workspace.Sub("app"), "Backspace"), Orchestrator, Progress, Engine, Logs, Config);
+                return;
+            }
             // The helper's folder, owner only, as the root helper leaves it.
             UnixFileSnapshots.RunDirectoryOverride = ShortRunDirectory();
             var folder = Path.Combine(UnixFileSnapshots.RunDirectoryOverride, "socket");
@@ -275,6 +282,34 @@ public sealed class UnixServiceActivityTests
         Assert.All(activity.Runs!, r => Assert.Equal("", r.Progress!.TranscriptTail));
         Assert.Equal(2, activity.Runs!.Length);
         Assert.NotNull(ServiceActivity.ForBackup(activity, rig.Backup.Id)!.Progress!.Result);
+    }
+
+    /// <summary>U463: a cleanup that follows its backup saves a cleanup's
+    /// record, and a check before the first backup none. Both stayed listed as
+    /// a running check: Run now was refused and Quit waited for them.</summary>
+    [Fact]
+    public async Task What_follows_a_backup_leaves_the_list_of_running_runs()
+    {
+        using var rig = new Rig(socket: false);
+        var seen = new System.Collections.Concurrent.ConcurrentBag<string?>();
+        rig.Progress.Updated += _ => { if (ServiceActivity.AnyRunning(rig.Server.Activity())) seen.Add(rig.Server.Activity().Operation); };
+        // Before the first backup: nothing to check.
+        rig.Config.Update(c => { var b = c.Backups.Single(); (b.Checks, b.LastSuccessUtc) = ([new() { Kind = CheckKind.Structure, Schedule = new BackupSchedule() }], null); });
+        Backup Now() => rig.Config.Current.Backups.Single();
+        Assert.True((await rig.Orchestrator.RunCheckAsync(Now(), Now().Checks[0], Token)).NotRecorded);
+        Assert.Contains("check", seen);
+        Assert.False(ServiceActivity.AnyRunning(rig.Server.Activity()));
+
+        // A cleanup that waited runs after the backup.
+        rig.Config.Update(c => { var b = c.Backups.Single(); (b.Checks, b.PruneSchedule) = ([], new BackupSchedule()); });
+        var at = DateTime.UtcNow;
+        rig.Logs.AppendRun(new RunRecord { BackupId = rig.Backup.Id, BackupName = "Documents", Kind = RunKind.Prune, Status = BackupRunStatus.Skipped, StartedUtc = at, EndedUtc = at,
+            Cells = [new() { DestinationName = "Disk", StorageName = "default", Status = BackupRunStatus.Skipped }] });
+        Assert.Equal(BackupRunStatus.Success, (await rig.Orchestrator.RunBackupAsync(Now(), Token)).Status);
+        var cleanup = Assert.Single(rig.Logs.LoadHistoryByBackupId(rig.Backup.Id), r => r.Kind == RunKind.Prune && r.Status == BackupRunStatus.Success);
+        var activity = rig.Server.Activity();
+        Assert.False(ServiceActivity.AnyRunning(activity));
+        Assert.Equal(cleanup.Id, activity.Progress!.LogRunId);
     }
 
     /// <summary>U463: after Quit, a command line waited for ever for a run the

@@ -278,6 +278,9 @@ internal static class UnixServiceActivity
                 return true;
             }
             public string Queued = "";
+            /// <summary>Listed by <see cref="Progressed"/> for as long as the
+            /// orchestrator says a check or cleanup of the backup goes on.</summary>
+            public bool FromActivity;
             public RunRecord? Result;
             public readonly StringBuilder Tail = new();
             public long TailEnd;
@@ -376,7 +379,8 @@ internal static class UnixServiceActivity
             {
                 if (!_running.TryGetValue(backupId, out var run)) return false;
                 var kind = run.Operation switch { "check" => RunKind.Check, "prune" => RunKind.Prune, _ => RunKind.Backup };
-                if (record.Kind != kind || backupOnly && kind != RunKind.Backup) return false;
+                // A cleanup that waited follows its backup too: its record is one of them (U463).
+                if (record.Kind != kind && !(run.FromActivity && record.Kind == RunKind.Prune) || backupOnly && kind != RunKind.Backup) return false;
                 // A check's record is one of several: its run goes on while the
                 // checks it is part of still run.
                 if (kind != RunKind.Backup && !final && !string.IsNullOrEmpty(_progress.Snapshot(backupId)?.Activity)) { run.Result = record; return true; }
@@ -404,15 +408,18 @@ internal static class UnixServiceActivity
                 {
                     // A check on its own (scheduled, or after its backup).
                     if (activity.Length == 0 || _orchestrator.IsRunning(backupId)) return;
-                    var started = new Run { RunId = Guid.NewGuid().ToString("N"), BackupId = backupId, Operation = "check", StartedUtc = DateTime.UtcNow };
+                    var started = new Run { RunId = Guid.NewGuid().ToString("N"), BackupId = backupId, Operation = "check", StartedUtc = DateTime.UtcNow, FromActivity = true };
                     _running[backupId] = started;
                     _last = started;
                     state = true;
                 }
-                else if (run.Operation == "check" && activity.Length == 0 && run.Result is { } result)
+                else if (run.Operation == "check" && activity.Length == 0 && (run.Result is not null || run.FromActivity))
                 {
                     // Its checks ended: the last one's record is its result.
-                    run.Move(ServiceRunPhases.EndOf(result));
+                    // One that had nothing to check saves none, and stayed
+                    // listed: the backup looked busy until the service
+                    // restarted, and Quit waited for it (review, 30 December 2026, U463).
+                    run.Move(run.Result is { } result ? ServiceRunPhases.EndOf(result) : ServiceRunPhase.Completed);
                     _running.Remove(backupId);
                     _finished[backupId] = run;
                     state = true;
