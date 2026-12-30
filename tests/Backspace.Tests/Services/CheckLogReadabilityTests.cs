@@ -207,17 +207,19 @@ public sealed class FilterRuleReadingTests
             // macOS and Linux recommend fewer: as many as the owner has, on each system.
             .Concat(Enumerable.Range(0, 257).Select(i => $"/home/*/work{i}/**/cache/*.tmp")));
         // The figure is the whole process's, so what other tests left running
-        // meanwhile counts too (GitHub's Mac): the smallest of a few readings.
+        // meanwhile counts too, up to 800 KB on GitHub's Mac: the smallest of a
+        // few readings, each of ten copies held at once, about 240 KB a copy.
         // Rules that hold memory hold it in every one.
+        const int copies = 10;
         var smallest = long.MaxValue;
         for (var reading = 0; reading < 8 && smallest >= 1024 * 1024; reading++)
         {
             var before = System.GC.GetTotalMemory(forceFullCollection: true);
-            var rules = FilterTranslator.CompileRules(recommended);
-            for (var i = 0; i < 2000; i++) FilterTranslator.Evaluate(rules, $"C:/Users/sam/AppData/Local/App{i}/Cache/data_{i}.bin");
-            smallest = System.Math.Min(smallest, System.GC.GetTotalMemory(forceFullCollection: true) - before);
-            Assert.True(rules.Count > 50, $"{rules.Count} rules");
-            System.GC.KeepAlive(rules);
+            var held = Enumerable.Range(0, copies).Select(_ => FilterTranslator.CompileRules(recommended)).ToList();
+            for (var i = 0; i < 2000; i++) FilterTranslator.Evaluate(held[i % copies], $"C:/Users/sam/AppData/Local/App{i}/Cache/data_{i}.bin");
+            smallest = System.Math.Min(smallest, (System.GC.GetTotalMemory(forceFullCollection: true) - before) / copies);
+            Assert.All(held, rules => Assert.True(rules.Count > 50, $"{rules.Count} rules"));
+            System.GC.KeepAlive(held);
         }
         Assert.True(smallest < 1024 * 1024, $"The rules hold {smallest / 1024} KB");
     }
