@@ -27,8 +27,13 @@ public sealed record SchedulePlan(Backup Backup, ScheduledTaskKind Kind, BackupS
     bool AfterNetworkWait = false)
 {
     internal string Key => Check is null ? Backup.Id + "/" + Kind : Backup.Id + "/" + Kind + "/" + Check.Id;
-    internal string Timing => FormattableString.Invariant(
-        $"{Schedule.Frequency}|{Schedule.TimeOfDay.Ticks}|{Schedule.WeeklyDaysBitmask}|{Schedule.HourlyInterval}")
+    /// <summary>What 1.28.5 and older saved for an "every N hours" schedule (U464).</summary>
+    internal string? TimingBefore => Schedule.Frequency == ScheduleFrequency.Hourly ? BaseTiming : null;
+
+    private string BaseTiming => FormattableString.Invariant(
+        $"{Schedule.Frequency}|{Schedule.TimeOfDay.Ticks}|{Schedule.WeeklyDaysBitmask}|{Schedule.HourlyInterval}");
+
+    internal string Timing => BaseTiming
         // A custom schedule's own fields (U305); other kinds keep the timing
         // they had, so their next time is not recomputed by an update.
         + (Schedule.Frequency == ScheduleFrequency.Custom
@@ -392,7 +397,22 @@ internal static class SchedulePlanner
         foreach (var plan in plans)
         {
             var entry = state.Entries.GetValueOrDefault(plan.Key);
-            if (entry is null || entry.Timing != plan.Timing) { Advance(state, plan, nowUtc); continue; }
+            if (entry is null || entry.Timing != plan.Timing)
+            {
+                Advance(state, plan, nowUtc);
+                if (entry is null || state.Entries.GetValueOrDefault(plan.Key) is not { } moved) continue;
+                // A run still going, or cut short and to be resumed, is not
+                // the schedule's next time: it stays (U463). Before, the
+                // update that changed "every N hours" forgot the backup it
+                // had just stopped.
+                var slot = ScheduleSlots.Of(entry);
+                if (slot != ScheduleSlot.Idle)
+                    moved = ScheduleSlots.In(slot == ScheduleSlot.ResumeDue ? moved with { NextUtc = entry.NextUtc } : moved, slot, entry.RunningSlotUtc);
+                // Due while Backspace was closed for that same update.
+                else if (entry.NextUtc <= nowUtc && plan.TimingBefore == entry.Timing) moved = moved with { NextUtc = entry.NextUtc };
+                state.Set(plan.Key, moved);
+                entry = moved;
+            }
             // Saved while the clock was ahead: its next time is this
             // schedule's next one, not one that far away (U463).
             if (NextAfter(plan.Schedule, nowUtc) is { } usual && entry.NextUtc - usual > TimeSpan.FromDays(1))

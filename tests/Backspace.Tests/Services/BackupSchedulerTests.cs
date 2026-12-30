@@ -100,6 +100,80 @@ public sealed class BackupSchedulerTests : IDisposable
         Assert.Equal(Local(4, 20), _runs[0].At);
     }
 
+    /// <summary>U463: the update that made "every N hours" run day and night
+    /// works the next time out again, and forgot the backup it had stopped:
+    /// "a backup resumes by itself once Backspace has restarted". The same
+    /// when a schedule is edited while its backup runs.</summary>
+    [Theory]
+    [InlineData("every 12 hours, saved by 1.28.5", true, 1)]
+    [InlineData("every 12 hours, saved by 1.28.5", false, 0)]
+    [InlineData("daily, its time edited during the run", true, 1)]
+    [InlineData("daily, its time edited during the run", false, 0)]
+    public async Task A_backup_cut_short_is_resumed_although_its_schedule_reads_differently_now(string schedule, bool running, int runs)
+    {
+        var backup = Daily();
+        string saved;
+        if (schedule.StartsWith("every"))
+        {
+            backup.Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 12, TimeOfDay = TimeSpan.FromHours(8), RequireNetwork = false };
+            saved = FormattableString.Invariant($"Hourly|{TimeSpan.FromHours(8).Ticks}|{backup.Schedule.WeeklyDaysBitmask}|12");
+        }
+        else
+        {
+            saved = SchedulePlan.From(new AppConfig { Backups = [backup] }).Single(p => p.Kind == ScheduledTaskKind.Backup).Timing;
+            backup.Schedule.TimeOfDay = TimeSpan.FromHours(6);
+        }
+        var plan = SchedulePlan.From(new AppConfig { Backups = [backup] }).Single(p => p.Kind == ScheduledTaskKind.Backup);
+        Assert.NotEqual(saved, plan.Timing);
+        var state = ScheduleState.Load(_state);
+        state.Set(plan.Key, new(Local(5, 8), saved, RunningSlotUtc: running ? Local(4, 20) : null));
+        state.Save();
+
+        _now = Local(4, 21);
+        var loop = Loop(backup);
+        loop.ResumeInterruptedRuns();
+        await loop.TickAsync(default);
+        await loop.TickAsync(default); // once only
+        Assert.Equal(runs, _runs.Count);
+        var entry = ScheduleState.Load(_state).Entries[plan.Key];
+        Assert.Equal(ScheduleSlot.Idle, ScheduleSlots.Of(entry));
+        Assert.Equal(plan.Timing, entry.Timing);
+        Assert.Equal(schedule.StartsWith("every") ? Local(5, 8) : Local(5, 6), entry.NextUtc);
+    }
+
+    /// <summary>U463: a schedule edited while its backup runs, seen before
+    /// the computer loses power, keeps the run it has to resume.</summary>
+    [Fact]
+    public void A_running_backup_whose_schedule_is_edited_stays_the_one_running()
+    {
+        var backup = Daily();
+        var before = SchedulePlan.From(new AppConfig { Backups = [backup] }).Single(p => p.Kind == ScheduledTaskKind.Backup).Timing;
+        backup.Schedule.TimeOfDay = TimeSpan.FromHours(6);
+        var plan = SchedulePlan.From(new AppConfig { Backups = [backup] }).Single(p => p.Kind == ScheduledTaskKind.Backup);
+        var state = ScheduleState.Load(_state);
+        state.Set(plan.Key, new(Local(5, 20), before, RunningSlotUtc: Local(4, 20)));
+        Assert.Empty(SchedulePlanner.Due([plan], state, Local(4, 21)));
+        Assert.Equal(Local(4, 20), state.Entries[plan.Key].RunningSlotUtc);
+        Assert.Equal(Local(5, 6), state.Entries[plan.Key].NextUtc);
+    }
+
+    /// <summary>U463: a time that came while Backspace was closed for the
+    /// update runs; one passed by an edited schedule does not.</summary>
+    [Fact]
+    public void A_time_missed_during_the_update_of_every_few_hours_runs_at_once()
+    {
+        var backup = Daily();
+        backup.Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Hourly, HourlyInterval = 12, TimeOfDay = TimeSpan.FromHours(8), RequireNetwork = false };
+        var plan = SchedulePlan.From(new AppConfig { Backups = [backup] }).Single(p => p.Kind == ScheduledTaskKind.Backup);
+        var state = ScheduleState.Load(_state);
+        state.Set(plan.Key, new(Local(4, 20), FormattableString.Invariant($"Hourly|{TimeSpan.FromHours(8).Ticks}|{backup.Schedule.WeeklyDaysBitmask}|12")));
+        Assert.Single(SchedulePlanner.Due([plan], state, Local(4, 20, 1)));
+
+        state.Set(plan.Key, new(Local(4, 20), FormattableString.Invariant($"Hourly|{TimeSpan.FromHours(8).Ticks}|{backup.Schedule.WeeklyDaysBitmask}|6")));
+        Assert.Empty(SchedulePlanner.Due([plan], state, Local(4, 20, 1)));
+        Assert.Equal(Local(5, 8), state.Entries[plan.Key].NextUtc);
+    }
+
     /// <summary>U464: a backup every 4 hours from 20:00 was next due at 20:00
     /// after midnight's run. An updated Backspace works its next time out
     /// again (04:00) instead of waiting for the one saved.</summary>
