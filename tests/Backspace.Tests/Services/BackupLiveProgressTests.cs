@@ -354,6 +354,31 @@ public sealed class BackupLiveProgressTests
         Assert.Contains(" · 1h ", slow);
     }
 
+    /// <summary>U463: the bytes stood still while restic went from one
+    /// unreadable file to the next: the time left was more than a TimeSpan
+    /// holds, and that ended the backup.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void While_the_bytes_stand_still_the_progress_goes_on_without_a_time_left(bool first)
+    {
+        var live = new BackupLiveProgress() { EmitEvery = TimeSpan.FromSeconds(5), FirstBackup = first };
+        var start = new DateTime(2026, 12, 30, 10, 0, 0, DateTimeKind.Utc);
+        const long total = 900_000_000_000;
+        string? line = null, moving = null;
+        for (var t = 0; t <= 7_200; t += 5)
+        {
+            var done = t <= 400 ? 1_000_000_000 + t * 50_000_000L : 21_000_000_000;
+            line = live.NextStatus(Operation(done / (double)total, done, total, 100 + t, 601_922), start.AddSeconds(t));
+            Assert.NotNull(line);
+            if (t == 400) moving = line;
+        }
+        Assert.EndsWith(" left", moving);
+        if (!first) Assert.DoesNotContain("left", line);
+        Assert.Null(BackupLiveProgress.Left(double.PositiveInfinity));
+        Assert.Null(BackupLiveProgress.Left(double.NaN));
+    }
+
     [Fact]
     public void While_nothing_has_moved_no_time_left_is_guessed()
     {

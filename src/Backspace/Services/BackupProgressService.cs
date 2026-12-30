@@ -976,10 +976,10 @@ public sealed class BackupProgressService
                     && last.At - first.At >= TimeSpan.FromMinutes(1) && last.Done > first.Done)
                 {
                     var seconds = waiting / ((last.Done - first.Done) / (last.At - first.At).TotalSeconds);
-                    if (_wholeShown is { } shown && now > shown.At)
+                    if (BackupLiveProgress.Left(seconds) is null) seconds = double.NaN;
+                    else if (_wholeShown is { } shown && now > shown.At)
                         seconds = shown.Seconds + (1 - Math.Exp(-(now - shown.At).TotalSeconds / BackupLiveProgress.LeftSmoothing.TotalSeconds)) * (seconds - shown.Seconds);
-                    _wholeShown = (now, seconds);
-                    rest = seconds;
+                    if (!double.IsNaN(seconds)) { _wholeShown = (now, seconds); rest = seconds; }
                 }
                 if (rest is { } r) left = current + TimeSpan.FromSeconds(r);
             }

@@ -49,6 +49,13 @@ internal sealed class BackupLiveProgress
     internal TimeSpan EmitEvery { get; init; } = Interval;
     internal TimeSpan Smoothing { get; init; } = LeftSmoothing;
 
+    /// <summary>A time left, or none from 30 days up: nobody can use it, and
+    /// while the bytes stand still (files on a failing disk, one after
+    /// another) it grows beyond what a TimeSpan holds. That ended the backup
+    /// itself (review, 30 December 2026, U463).</summary>
+    internal static TimeSpan? Left(double seconds) =>
+        seconds < TimeSpan.FromDays(30).TotalSeconds ? TimeSpan.FromSeconds(Math.Max(0, seconds)) : null;
+
     /// <summary>The time left to show: <paramref name="estimate"/> eased in
     /// from the one shown before (exponential smoothing by time).</summary>
     internal TimeSpan? Smoothed(TimeSpan? estimate, DateTime nowUtc)
@@ -377,7 +384,7 @@ internal sealed class BackupLiveProgress
                         ? (sample.BytesDone - from.Bytes) / (nowUtc - from.At).TotalSeconds : (double?)null;
                     seconds = reread is > 0 and var r ? seconds + storedAhead / r : double.NaN;
                 }
-                if (!double.IsNaN(seconds)) left = TimeSpan.FromSeconds(Math.Max(0, seconds));
+                left = Left(seconds); // none for NaN
             }
             if (Reached is { } reached && nowUtc - _reachedSaved >= TimeSpan.FromMinutes(1))
             {
@@ -398,7 +405,7 @@ internal sealed class BackupLiveProgress
             if (_recent.LastOrDefault(r => nowUtc - r.At >= RecentPaceWindow) is { At: var at } recent && at > first.At
                 && sample.BytesDone >= recent.Bytes)
                 pace = Math.Min(pace, Math.Max(1, sample.BytesDone - recent.Bytes) / (nowUtc - at).TotalSeconds);
-            left = TimeSpan.FromSeconds((sample.TotalBytes - sample.BytesDone) / pace);
+            left = Left((sample.TotalBytes - sample.BytesDone) / pace);
         }
         long expected = 0;
         try { expected = _expectedBytes(); } catch (Exception) { }
@@ -448,7 +455,7 @@ internal sealed class BackupLiveProgress
         var total = p.UnchangedFiles * _bytesPerFile + changedTotal;
         var percent = total <= 0 ? 100 : 100 * (unchanged * _bytesPerFile + changed) / total;
         TimeSpan? left = Smoothed(nowUtc - _planSince >= TimeSpan.FromSeconds(20)
-            ? TimeSpan.FromSeconds((p.UnchangedFiles - unchanged) / _filesPerSecond + (changedTotal - changed) / _bytesPerSecond)
+            ? Left((p.UnchangedFiles - unchanged) / _filesPerSecond + (changedTotal - changed) / _bytesPerSecond)
             : null, nowUtc);
         static string Count(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
         // Said as the actions, in the order the work happens (U155, 7 November
@@ -466,7 +473,7 @@ internal sealed class BackupLiveProgress
             changedTotal <= 0 ? "no changed files" : Of(changed, changedTotal, estimated: true) + " changed files backed up",
         };
         if (Uploaded(sent, rate) is { } uploaded) parts.Add(uploaded);
-        if (left is { } l && l < TimeSpan.FromDays(30)) parts.Add(TimeLeft(l));
+        if (left is { } l) parts.Add(TimeLeft(l));
         return Prefix + string.Join(" · ", parts);
     }
 
@@ -565,7 +572,7 @@ internal sealed class BackupLiveProgress
         // A speed only while new data is being sent (see FlowBytes), however
         // slow: restic's own bookkeeping alone is no upload.
         if (Uploaded(sentBytes, sentPerSecond) is { } uploaded) parts.Add(uploaded);
-        if (left is { } remaining && remaining < TimeSpan.FromDays(30)) parts.Add(TimeLeft(remaining));
+        if (left is { } remaining) parts.Add(TimeLeft(remaining));
         return Prefix + string.Join(" · ", parts);
     }
 

@@ -316,7 +316,7 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
         if (_workStart is not { } start || work < start.Work) { _workStart = (now, work); _checkTimeLeft = null; return; }
         var seconds = (now - start.Tick) / 1000d;
         var gained = work - start.Work;
-        _checkTimeLeft = seconds >= 60 && gained > 0 ? TimeSpan.FromSeconds(Math.Min((1 - work) * seconds / gained, TimeSpan.FromDays(365).TotalSeconds)) : null;
+        _checkTimeLeft = seconds >= 60 && gained > 0 ? BackupLiveProgress.Left((1 - work) * seconds / gained) : null;
     }
     /// <summary>A check's step while it recovers and compares files.</summary>
     public string CheckingLabel => $"Restoring and comparing files · {RestoredCount:N0} of {TotalFiles:N0} files"
@@ -339,7 +339,8 @@ public sealed class ActiveRestoreSession : INotifyPropertyChanged
         : DownloadTotal <= 0 ? $"Downloading from {DestinationName}…"
         : $"Downloading from {DestinationName}"
             + $" · {HumanFormat.Size(Math.Min(BytesDownloaded, DownloadTotal))} of {HumanFormat.Size(DownloadTotal)}"
-            + (DownloadSpeed > 0 ? $" · {HumanFormat.Size((long)DownloadSpeed)}/s · " + BackupLiveProgress.TimeLeft(TimeSpan.FromSeconds(Math.Max(0, DownloadTotal - BytesDownloaded) / DownloadSpeed)) : "");
+            + (DownloadSpeed > 0 ? $" · {HumanFormat.Size((long)DownloadSpeed)}/s" : "")
+            + (DownloadSpeed > 0 && BackupLiveProgress.Left((DownloadTotal - BytesDownloaded) / DownloadSpeed) is { } remaining ? " · " + BackupLiveProgress.TimeLeft(remaining) : "");
     public bool IsProgressIndeterminate => IsRunning && !IsPaused && ((TotalBytes == 0 && RestoredCount == 0) || (IsDownloadingFirstData && DownloadTotal <= 0));
     public double PercentComplete => TotalBytes > 0 ? Math.Clamp((double)Math.Max(BytesRestored, ProgressBytes) / TotalBytes, 0, 1)
         : TotalFiles == 0 ? 0 : Math.Clamp((double)RestoredCount / TotalFiles, 0, 1);

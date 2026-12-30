@@ -539,17 +539,6 @@ public sealed class Backup : IJsonOnDeserialized
     /// </summary>
     public bool ShouldShowGraceBlock(DateTime nowUtc) => true;
 
-    /// <summary>
-    /// True iff the orchestrator must suppress a notification for
-    /// <paramref name="newStatus"/>. Cap suppresses only when the
-    /// new status is the SAME as the last notified status AND we
-    /// fired within the last 24h. Status TRANSITIONS — Success→Failed,
-    /// Failed→Skipped, Skipped→Failed, etc. — always break through
-    /// so the user sees state changes (the original "single
-    /// timestamp, any severity" cap silently swallowed a Failed
-    /// notification at 17:00 after a Success at 09:00; code-review
-    /// flagged it as a real silent-failure footgun).
-    /// </summary>
     /// <summary>While a new backup is set up: the rules of the cloud folders
     /// Advanced offered to leave out, ticked or not; null when it was never
     /// opened. One that a source holds only since is left out as at first
@@ -565,6 +554,17 @@ public sealed class Backup : IJsonOnDeserialized
         _ => false,
     };
 
+    /// <summary>
+    /// True iff the orchestrator must suppress a notification for
+    /// <paramref name="newStatus"/>. Cap suppresses only when the
+    /// new status is the SAME as the last notified status AND we
+    /// fired within the last 24h. Status TRANSITIONS — Success→Failed,
+    /// Failed→Skipped, Skipped→Failed, etc. — always break through
+    /// so the user sees state changes (the original "single
+    /// timestamp, any severity" cap silently swallowed a Failed
+    /// notification at 17:00 after a Success at 09:00; code-review
+    /// flagged it as a real silent-failure footgun).
+    /// </summary>
     public bool IsWithinNotificationDailyCap(DateTime nowUtc, BackupRunStatus newStatus, TimeZoneInfo? zone = null)
     {
         if (LastNotificationFiredUtc is not { } last) return false;
