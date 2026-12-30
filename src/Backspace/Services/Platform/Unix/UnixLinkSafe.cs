@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -105,13 +106,24 @@ internal static class UnixLinkSafe
             }
             // Only the names come from the path. Were it to lead elsewhere by
             // now, they are looked for in the open folder and not found there.
-            foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos("*",
-                new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }).ToList())
+            foreach (var entry in Entries(path))
                 if ((entry.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory)
                     DeleteFolder(folder, entry.Name, Path.Join(path, entry.Name));
                 else Remove(folder, entry.Name, Path.Join(path, entry.Name), folder: false);
         }
         Remove(parent, name, path, folder: true);
+    }
+
+    /// <summary>None when another Backspace, starting now, has just removed
+    /// the folder too (a finished restore check's, U463).</summary>
+    private static List<FileSystemInfo> Entries(string path)
+    {
+        try
+        {
+            return new DirectoryInfo(path).EnumerateFileSystemInfos("*",
+                new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }).ToList();
+        }
+        catch (DirectoryNotFoundException) { return []; }
     }
 
     private static void Remove(Folder parent, string name, string path, bool folder)

@@ -60,8 +60,9 @@ internal static partial class LeftBehind
     internal static void RemoveHalfRead(string cache)
     {
         if (!Directory.Exists(cache)) return;
-        foreach (var data in Directory.EnumerateDirectories(cache).Select(repository => Path.Combine(repository, "data")).Where(Directory.Exists))
-            foreach (var folder in Directory.EnumerateDirectories(data))
+        foreach (var kind in Directory.EnumerateDirectories(cache)
+            .SelectMany(repository => new[] { "data", "index", "snapshots" }.Select(kind => Path.Combine(repository, kind))).Where(Directory.Exists))
+            foreach (var folder in Directory.EnumerateDirectories(kind))
                 foreach (var file in Directory.EnumerateFiles(folder, "tmp-*").Where(f => CacheFile().IsMatch(Path.GetFileName(f))).ToList())
                     try { if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > Old) File.Delete(file); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLogger.For(nameof(LeftBehind)).Debug(ex, "Could not remove {File}", file); }

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Backspace.Services;
 using Backspace.Services.Platform.Unix;
 using Backspace.Tests.TestHelpers;
@@ -92,6 +94,22 @@ public sealed class UnixLinkSafeTests
         Directory.CreateSymbolicLink(door, away);
         Assert.Throws<IOException>(() => UnixLinkSafe.DeleteTree(Path.Combine(door, "staging")));
         Assert.True(Directory.Exists(Path.Combine(away, "staging")));
+    }
+
+    /// <summary>A restore check removing its folder while another Backspace
+    /// starts and removes it too: neither may fail (U463).</summary>
+    [Fact]
+    public void Two_deleting_the_same_folder_at_once_both_succeed()
+    {
+        UnixOnly();
+        using var ws = new TempWorkspace("unix-delete-twice");
+        for (var round = 0; round < 40; round++)
+        {
+            var root = ws.Sub("staging");
+            for (var i = 0; i < 60; i++) Directory.CreateDirectory(Path.Combine(root, "a" + i, "b", "c"));
+            Task.WaitAll(Enumerable.Range(0, 2).Select(_ => Task.Factory.StartNew(() => UnixLinkSafe.DeleteTree(root), TaskCreationOptions.LongRunning)).ToArray());
+            Assert.False(Directory.Exists(root));
+        }
     }
 
     [Fact]

@@ -103,17 +103,19 @@ public sealed class LeftBehindTests
         LeftBehind.RemoveCheckCaches(temp);
         Assert.Equal((false, true, true), (Directory.Exists(left), Directory.Exists(running), Directory.Exists(other)));
 
-        var data = Path.Combine(workspace.Sub("restic"), new string('a', 64), "data", "ab");
-        Directory.CreateDirectory(data);
-        string Part(string name, bool aged)
+        string Part(string name, bool aged, string kind = "data")
         {
-            var file = Path.Combine(data, name);
+            var folder = Path.Combine(workspace.Sub("restic"), new string('a', 64), kind, "ab");
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, name);
             File.WriteAllText(file, "x");
             if (aged) File.SetLastWriteTimeUtc(file, old);
             return file;
         }
         var (half, now, pack) = (Part("tmp-81723", true), Part("tmp-9", false), Part("ab" + new string('0', 62), true));
+        var index = Part("tmp-55", true, "index");
         LeftBehind.RemoveHalfRead(Path.Combine(workspace.Root, "restic"));
+        Assert.False(File.Exists(index));
         Assert.Equal((false, true, true), (File.Exists(half), File.Exists(now), File.Exists(pack)));
     }
 }
