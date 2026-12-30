@@ -59,8 +59,23 @@ public sealed class LogStore
 #endif
     }
 
+    /// <summary>In the Windows service's worker, whose settings folder is the
+    /// service's own: the window's history, read with it and never written. It
+    /// alone records an erase and the checks run from Verify, and without it
+    /// the worker checked a backup just erased (review, 29 December 2026, U463).</summary>
+    internal static string? WindowHistory { get; set; }
+
     private List<RunRecord> WithServiceHistory(string backupId, List<RunRecord> local)
     {
+        if (WindowHistory is { } window && _explicitEngineLogsRoot is null && _explicitServiceInstallation is null)
+        {
+            try { return local.Concat(new LogStore(window).LoadHistoryByBackupId(backupId)).GroupBy(r => r.Id).Select(g => g.First()).OrderByDescending(r => r.StartedUtc).ToList(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AppLogger.For<LogStore>().Warning(ex, "The window's run history could not be read; the service's own is used");
+                return local;
+            }
+        }
 #if WINDOWS
         if (ServiceInstallation() is { } installation)
         {

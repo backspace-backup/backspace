@@ -98,7 +98,7 @@ internal static class ServiceApprovedWorker
         // A caller's inherited portable-config/TEMP overrides cannot redirect it.
         // Engine scratch is on this computer, beside its other working files,
         // never in the synced portable folder (U153).
-        UseServiceFolders(binding);
+        UseServiceFolders(binding, installation);
         HasVerifiedVssIdentity = true;
         // Its shadow copy comes from the service, shared with the backups
         // that start with it (U382).
@@ -117,8 +117,8 @@ internal static class ServiceApprovedWorker
             ServiceLocator.Notifier.DurableDelivery = notice => { notifications.Add(notice); return Task.CompletedTask; };
             var backup = ServiceLocator.Config.Current.Backups.Single(b => b.Id == run.Backup.Id);
             // A scheduled run of the network destinations that waited (U226),
-            // or of the cleanup that waited for them (U414).
-            if (Environment.GetEnvironmentVariable(ScheduledRuns.OnlyTargetsVariable) is { Length: > 0 } only && run.Kind is RunKind.Backup or RunKind.Prune)
+            // or of the cleanup or check that waited for them (U414, U463).
+            if (Environment.GetEnvironmentVariable(ScheduledRuns.OnlyTargetsVariable) is { Length: > 0 } only && run.Kind is RunKind.Backup or RunKind.Prune or RunKind.Check)
                 backup = ScheduledRuns.ForTargets(backup, only.Split('|', StringSplitOptions.RemoveEmptyEntries));
             // "Run now anyway" (U226), for the owner's own run only.
             BackupOrchestrator.ConditionsWaived.Value = ownerCommand ? WaivedConditions.Decode(Environment.GetEnvironmentVariable(WaiveConditionsVariable)) : default;
@@ -194,7 +194,7 @@ internal static class ServiceApprovedWorker
             // Only the share it lists: another one that is off neither delays nor fails it.
             using var shares = ServiceNetworkShares.Connect(run.Backup, run.Configuration, vault, destinationId: destinationId);
             shares.Require();
-            UseServiceFolders(binding);
+            UseServiceFolders(binding, installation);
             ServiceLocator.InitializeCore(vault, new WorkerScheduler());
             if (!ServiceLocator.Config.IsLoaded) throw new IOException("The service settings could not be read.");
             ServiceLocator.Config.ApplyServiceApproval(run.Configuration);
@@ -217,9 +217,11 @@ internal static class ServiceApprovedWorker
 
     /// <summary>A worker's files and scratch are the service's, whatever the
     /// caller's environment says.</summary>
-    private static void UseServiceFolders(ServiceWorkerBinding binding)
+    private static void UseServiceFolders(ServiceWorkerBinding binding, string installation)
     {
         Environment.SetEnvironmentVariable("BACKSPACE_CONFIG_ROOT", binding.DataDirectory);
+        // The window's own runs too: an erase, a check run from Verify (U463).
+        LogStore.WindowHistory = Path.Combine(ServicePortableLayout.Config(installation), "logs", "engine");
         var scratch = EngineWorkPaths.ScratchDir;
         Directory.CreateDirectory(scratch);
         foreach (var key in new[] { "TEMP", "TMP", "TMPDIR" }) Environment.SetEnvironmentVariable(key, scratch);

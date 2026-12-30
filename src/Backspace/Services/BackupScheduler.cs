@@ -171,7 +171,10 @@ internal static class CheckTiming
     /// the first successful backup"). One stopped by the longest run
     /// (<paramref name="longestRun"/>, Settings) waits for its next
     /// scheduled time instead, so it is never cut again and again.</para></summary>
-    internal static (string Why, DateTime BackupUtc)? FollowUp(Backup backup, BackupCheck check, IReadOnlyList<RunRecord> history, DateTime nowUtc,
+    /// <param name="Only">The destinations it is wanted at, by <see cref="Backup.TargetKey"/>; null for all.</param>
+    internal sealed record Follow(string Why, DateTime BackupUtc, IReadOnlyList<string>? Only = null);
+
+    internal static Follow? FollowUp(Backup backup, BackupCheck check, IReadOnlyList<RunRecord> history, DateTime nowUtc,
         TimeSpan? longestRun = null)
     {
         if (check.Schedule is not { } schedule) return null;
@@ -188,15 +191,31 @@ internal static class CheckTiming
         if (latest?.When >= after || attempt?.EndedUtc >= after) return null;
         if (longestRun is { } cap && attempt is { EndedUtc: { } ended } && attempt.Status != BackupRunStatus.Success
             && ended - attempt.StartedUtc >= cap - TimeSpan.FromMinutes(1)) return null;
-        if (latest is null && attempt is null) return ("it has not run yet", after);
-        if (attempt is { } tried && RunLifecycle.StateOf(tried) is RunState.StoppedByYou or RunState.Waited or RunState.Interrupted) return ("its last run did not finish", after);
-        if (attempt?.Status == BackupRunStatus.Failed || latest is { Status: not BackupRunStatus.Success }) return ("its last run did not pass", after);
+        if (latest is null && attempt is null) return new("it has not run yet", after);
+        // Each destination this backup reached on its own (U463): one found
+        // well is not checked again because another was away, up to 1 GiB
+        // read again from a cloud at every check while a USB drive was not
+        // plugged in.
+        var state = attempt is null ? RunState.Succeeded : RunLifecycle.StateOf(attempt);
+        var reached = ReachedBy(backup, backedUp).ToList();
+        if (reached.Count > 0 && state is RunState.Succeeded or RunState.Warned or RunState.Waited
+            && reached.All(p => WaitedAt(attempt, p) || entries.Any(e => e.At is not null && e.StatusAt(p) is not null)))
+        {
+            var wanted = reached.Select(p => (Place: p, Why: WaitedAt(attempt, p) ? "its last run did not finish" : WhyAt(entries, schedule, p, nowUtc))).Where(w => w.Why is not null).ToList();
+            return wanted.Count == 0 ? null : new(wanted[0].Why!, after, wanted.Select(w => w.Place).ToList());
+        }
+        if (state is RunState.StoppedByYou or RunState.Waited or RunState.Interrupted) return new("its last run did not finish", after);
+        if (attempt?.Status == BackupRunStatus.Failed || latest is { Status: not BackupRunStatus.Success }) return new("its last run did not pass", after);
         // A time passed over after a recent pass (U268) doesn't make it overdue (U436).
         if (schedule.NextDueUtc(latest?.When ?? backup.CreatedUtc, latest?.When) is { } due && nowUtc > due)
-            return ("it is overdue", after);
-        // The same for each destination this backup reached (U463).
-        return ReachedBy(backup, backedUp).Select(p => WhyAt(entries, schedule, p, nowUtc)).FirstOrDefault(w => w is not null) is { } why ? (why, after) : null;
+            return new("it is overdue", after);
+        return null;
     }
+
+    /// <summary>The check's last run waited for this destination.</summary>
+    private static bool WaitedAt(RunRecord? attempt, string place)
+        => attempt?.Cells.Any(c => c.WaitingFor is not null && c.DestinationId is { Length: > 0 } id
+            && string.Equals(Backup.TargetKey(id, c.StorageName), place, StringComparison.OrdinalIgnoreCase)) == true;
 
     /// <summary>The destinations a complete backup reached, those it names.</summary>
     private static IEnumerable<string> ReachedBy(Backup backup, RunRecord run)
@@ -227,18 +246,24 @@ internal static class CheckTiming
     /// could not be reached) runs again after a network change or a day later,
     /// as a waiting cleanup does (U414), besides after the next backup there
     /// (<see cref="FollowUp"/>). Once per waiting run: a try that waits again
-    /// waits for the next change. The reason and the run it follows, or null.</summary>
-    internal static (string Why, DateTime WaitedUtc)? AfterNetworkWait(Backup backup, BackupCheck check, IReadOnlyList<RunRecord> history,
+    /// waits for the next change. A run that checked a local disk while the
+    /// cloud waited counts too, for the cloud alone (review, 29 December 2026,
+    /// U463). The reason, the run it follows and the destinations that waited, or null.</summary>
+    internal static (string Why, DateTime WaitedUtc, IReadOnlyList<string>? Only)? AfterNetworkWait(Backup backup, BackupCheck check, IReadOnlyList<RunRecord> history,
         DateTime nowUtc, DateTime networkChangedUtc)
     {
         if (check.Schedule is null) return null;
         var attempt = history.Where(r => r.BackupId == backup.Id && r.Kind == RunKind.Check && r.EndedUtc is not null
                 && (r.CheckId == check.Id || r.CheckId is null && r.CheckKind == check.Kind))
             .OrderByDescending(r => r.EndedUtc).FirstOrDefault();
-        if (attempt is not { EndedUtc: { } waited } || RunLifecycle.StateOf(attempt) != RunState.Waited
-            || !attempt.Cells.Any(c => c.WaitingFor is not null)) return null;
-        if (networkChangedUtc > waited) return ("the network changed since it waited", waited);
-        if (nowUtc - waited >= SchedulePlanner.PendingLongestWait) return ("it waited a day for its destination", waited);
+        if (attempt is not { EndedUtc: { } waited } || RunLifecycle.StateOf(attempt) is not (RunState.Waited or RunState.Warned or RunState.Failed)) return null;
+        var waits = attempt.Cells.Where(c => c.WaitingFor is not null).ToList();
+        if (waits.Count == 0) return null;
+        var only = waits.All(c => c.DestinationId is { Length: > 0 }) ? waits.Select(c => Backup.TargetKey(c.DestinationId!, c.StorageName)).Distinct().ToList() : null;
+        // Taken out of the backup since: nothing waits.
+        if (only is not null && !BackupCheckHistory.Places(backup).Any(p => only.Contains(p, StringComparer.OrdinalIgnoreCase))) return null;
+        if (networkChangedUtc > waited) return ("the network changed since it waited", waited, only);
+        if (nowUtc - waited >= SchedulePlanner.PendingLongestWait) return ("it waited a day for its destination", waited, only);
         return null;
     }
 
@@ -800,13 +825,13 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
             if (CheckTiming.FollowUp(plan.Backup, check, runs, now, options.LongestRun?.Invoke()) is { } follow)
             {
                 if (_followed.GetValueOrDefault(plan.Key) == follow.BackupUtc) continue;
-                due.Add(plan with { FollowUp = follow.Why, FollowsUtc = follow.BackupUtc });
+                due.Add(plan with { FollowUp = follow.Why, FollowsUtc = follow.BackupUtc, OnlyTargets = follow.Only });
             }
             // Waited for a network destination: after a network change or a
             // day, as a waiting cleanup (U414, U416).
             else if (CheckTiming.AfterNetworkWait(plan.Backup, check, runs, now, networkChangedUtc) is { } again
                 && _followed.GetValueOrDefault(plan.Key) != again.WaitedUtc)
-                due.Add(plan with { FollowUp = again.Why, FollowsUtc = again.WaitedUtc, AfterNetworkWait = true });
+                due.Add(plan with { FollowUp = again.Why, FollowsUtc = again.WaitedUtc, AfterNetworkWait = true, OnlyTargets = again.Only });
         }
     }
 
@@ -1149,7 +1174,7 @@ internal static class ScheduleConditions
     internal static bool UsesOnlyNetwork(SchedulePlan plan, IEnumerable<Destination> destinations)
     {
         if (plan.Kind == ScheduledTaskKind.Prune) return plan.Backup.NeedsNetwork(destinations);
-        if (plan.Kind == ScheduledTaskKind.Check) return plan.Backup.OnlyNetwork(destinations);
+        if (plan.Kind == ScheduledTaskKind.Check && plan.OnlyTargets is null) return plan.Backup.OnlyNetwork(destinations);
         var targets = plan.OnlyTargets is { } only
             ? plan.Backup.Targets.Where(t => only.Contains(Backup.TargetKey(t.DestinationId, t.StorageName))).ToList()
             : plan.Backup.Targets;

@@ -154,7 +154,9 @@ public sealed class MaintenanceOutcomeTests
     {
         using var fixture = new Fixture(1);
         fixture.Config.Update(c => { var d = c.Destinations.Single(); d.Kind = DestinationKind.GoogleDrive; });
-        fixture.Engine.Result = (_, _) => new RunRecord { Status = BackupRunStatus.Failed, Summary = "dial tcp: no such host", StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow };
+        // As the engine does, with its failed result for that destination.
+        fixture.Engine.Result = (_, _) => new RunRecord { Status = BackupRunStatus.Failed, Summary = "dial tcp: no such host", StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow,
+            Checks = kind == RunKind.Check ? [new() { Status = BackupRunStatus.Failed, TargetKey = Backup.TargetKey(fixture.Backup.Targets[0].DestinationId, "default"), DestinationName = "Review repository" }] : [] };
         fixture.Orchestrator.NetworkAvailableOverride = () => false;
         var lost = await fixture.Run(kind);
         Assert.Equal(BackupRunStatus.Skipped, lost.Status);
@@ -168,6 +170,7 @@ public sealed class MaintenanceOutcomeTests
         Assert.Equal(BackupRunStatus.Skipped, unreachable.Status);
         Assert.True(Assert.Single(unreachable.Cells).DestinationUnavailable);
         Assert.Contains("could not be reached", unreachable.Cells[0].Summary);
+        Assert.Empty(unreachable.Checks); // it waits: no red result in Backup health (U463)
         // A real failure stays a failure.
         fixture.Engine.Result = (_, _) => new RunRecord { Status = BackupRunStatus.Failed, Summary = "Fatal: repository contains errors", StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow };
         var real = await fixture.Run(kind);

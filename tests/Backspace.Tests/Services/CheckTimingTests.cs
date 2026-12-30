@@ -264,6 +264,65 @@ public sealed class CheckTimingTests : IDisposable
         return run;
     }
 
+    /// <summary>U463: a check of a disk and Google Drive. The part whose
+    /// connection went away waits: it is no red result, and it alone runs when
+    /// the network is back. A USB drive that is away does not make the check
+    /// that passed at Google Drive run again after every backup.</summary>
+    [Fact]
+    public async Task Each_destination_of_a_check_waits_and_runs_again_on_its_own()
+    {
+        var (b, c) = Setup();
+        b.Targets = [new() { DestinationId = "disk" }, new() { DestinationId = "gdrive" }];
+        BackupCheckResult Found(DateTime at, string to, BackupRunStatus status) => new() { Depth = CheckDepth.SavedDataSample, Status = status, EndedUtc = at, TargetKey = to + "/default", DestinationName = to };
+        CellOutcome Cell(string to, BackupRunStatus status, string? waitingFor = null, bool away = false) => new() { DestinationName = to, DestinationId = to, StorageName = "default", Status = status, WaitingFor = waitingFor, DestinationUnavailable = away };
+        RunRecord BackedUp(DateTime at, params string[] to)
+        {
+            var run = BackupRun(b, at);
+            run.Cells = to.Select(d => new CellOutcome { SourcePath = "C:", DestinationName = d, DestinationId = d, Status = BackupRunStatus.Success }).ToList();
+            return run;
+        }
+        // The connection went away while Google Drive was checked. An earlier version kept the engine's failure too.
+        var at = Local(25, 9);
+        var cut = CheckRun(b, c, at, BackupRunStatus.Warning);
+        cut.Cells = [Cell("disk", BackupRunStatus.Success), Cell("gdrive", BackupRunStatus.Skipped, "connection")];
+        cut.Checks = [Found(at, "disk", BackupRunStatus.Success), Found(at, "gdrive", BackupRunStatus.Failed)];
+        var entry = Assert.Single(BackupCheckHistory.Entries(b, [cut]));
+        Assert.Equal(BackupRunStatus.Warning, entry.Status); // not checked everywhere, and no failure
+        Assert.Null(entry.StatusAt("gdrive/default"));
+        var again = CheckTiming.AfterNetworkWait(b, c, [cut], Local(25, 10), Local(25, 9, 30));
+        Assert.Equal(["gdrive/default"], again?.Only);
+        // A real failure there is still one, and nothing waits.
+        cut.Cells[1] = Cell("gdrive", BackupRunStatus.Failed);
+        Assert.Contains(BackupCheckHistory.Entries(b, [cut]), e => e.Status == BackupRunStatus.Failed);
+        Assert.Null(CheckTiming.AfterNetworkWait(b, c, [cut], Local(25, 10), Local(25, 9, 30)));
+        // A check cut off everywhere found nothing, good or bad.
+        cut.Cells = [Cell("gdrive", BackupRunStatus.Skipped, "connection")];
+        cut.Checks = [Found(at, "gdrive", BackupRunStatus.Failed)];
+        Assert.Empty(BackupCheckHistory.Entries(b, [cut]));
+
+        // The schedule runs it for Google Drive alone.
+        cut.Cells = [Cell("disk", BackupRunStatus.Success), Cell("gdrive", BackupRunStatus.Skipped, "connection")];
+        cut.Checks = [Found(at, "disk", BackupRunStatus.Success)];
+        b.Schedule.Frequency = ScheduleFrequency.Weekly; b.Schedule.WeeklyDaysBitmask = 1 << (int)DayOfWeek.Monday;
+        var loop = Loop(b);
+        _now = Local(25, 10);
+        await loop.TickAsync(default);
+        _history.Add(cut);
+        loop.NetworkChanged();
+        await loop.TickAsync(default);
+        Assert.Equal(["gdrive/default"], Assert.Single(_runs).Plan.OnlyTargets);
+
+        // After the next backup of both: Google Drive only, which had waited.
+        Assert.Equal(["gdrive/default"], CheckTiming.FollowUp(b, c, [cut, BackedUp(Local(25, 20), "disk", "gdrive")], Local(25, 20, 30))?.Only);
+        // The disk was away, not Google Drive, which passed: nothing to run after a backup to Google Drive.
+        var away = CheckRun(b, c, at, BackupRunStatus.Warning);
+        away.Cells = [Cell("disk", BackupRunStatus.Skipped, away: true), Cell("gdrive", BackupRunStatus.Success)];
+        away.Checks = [Found(at, "gdrive", BackupRunStatus.Success)];
+        Assert.Null(CheckTiming.FollowUp(b, c, [away, BackedUp(Local(25, 20), "gdrive")], Local(25, 20, 30)));
+        // Until it is overdue there.
+        Assert.Equal("it is overdue", CheckTiming.FollowUp(b, c, [away, BackedUp(Local(30, 20), "gdrive")], Local(30, 20, 30))?.Why);
+    }
+
     /// <summary>U416 (owner, 18 December 2026: "isn't this the exact same kind
     /// of issue [as U414] ... with the same logic?"): Sam's check after her
     /// backup could not reach Google Drive while her laptop's Wi-Fi was down.
@@ -273,6 +332,7 @@ public sealed class CheckTimingTests : IDisposable
     public async Task A_check_that_waited_for_the_network_runs_again_after_a_network_change_or_a_day()
     {
         var (b, c) = Setup();
+        b.Targets = [new() { DestinationId = "gdrive" }];
         b.Schedule.Frequency = ScheduleFrequency.Weekly; b.Schedule.WeeklyDaysBitmask = 1 << (int)DayOfWeek.Monday; // no backup in the way
         var loop = Loop(b);
         _now = Local(25, 8);
@@ -312,6 +372,7 @@ public sealed class CheckTimingTests : IDisposable
     public void Only_a_check_that_waited_for_the_network_runs_again_before_the_next_backup()
     {
         var (b, c) = Setup();
+        b.Targets = [new() { DestinationId = "gdrive" }];
         var waited = Local(25, 3);
         var changed = Local(25, 9);
         Assert.NotNull(CheckTiming.AfterNetworkWait(b, c, [WaitedCheck(b, c, waited, "connection")], Local(25, 10), changed));
@@ -322,6 +383,10 @@ public sealed class CheckTimingTests : IDisposable
         Assert.Null(CheckTiming.AfterNetworkWait(b, c, [CheckRun(b, c, waited, BackupRunStatus.Failed)], Local(27, 10), changed));
         Assert.Null(CheckTiming.AfterNetworkWait(b, c, [CheckRun(b, c, waited)], Local(27, 10), changed));
         Assert.Null(CheckTiming.AfterNetworkWait(b, c, [WaitedCheck(b, c, waited, "reachable")], Local(25, 10), Local(25, 2)));
+        // Nor one waiting for a destination since taken out of the backup.
+        b.Targets = [new() { DestinationId = "disk" }];
+        Assert.Null(CheckTiming.AfterNetworkWait(b, c, [WaitedCheck(b, c, waited, "connection")], Local(25, 10), changed));
+        b.Targets = [new() { DestinationId = "gdrive" }];
         // A check with no schedule runs only with its backup.
         c.Schedule = null;
         Assert.Null(CheckTiming.AfterNetworkWait(b, c, [WaitedCheck(b, c, waited, "reachable")], Local(25, 10), changed));

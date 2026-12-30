@@ -150,9 +150,14 @@ public static class BackupCheckHistory
             // result, as for a drive not plugged in (U287, owner 30 November
             // 2026: local_c and local_d red after waking without a network).
             if (Unreachable(run)) continue;
-            if (run.Checks.Count > 0)
+            // Nor is the part of one whose connection went away while it ran:
+            // it waits, and the tile was red with a check that said so (U463).
+            var results = run.Checks.Where(c => !(c.Status == BackupRunStatus.Failed && run.Cells.Any(cell => Waits(cell)
+                && cell.DestinationName == c.DestinationName && Backup.TargetKey("", cell.StorageName) == Backup.TargetKey("", c.TargetKey[(c.TargetKey.IndexOf('/') + 1)..])))).ToList();
+            if (results.Count == 0 && run.Cells.Count > 0 && run.Kind == RunKind.Check && run.Cells.All(Waits)) continue;
+            if (results.Count > 0)
             {
-                foreach (var group in run.Checks.GroupBy(c => c.Depth))
+                foreach (var group in results.GroupBy(c => c.Depth))
                 {
                     var checks = group.ToList();
                     var status = checks.Any(c => c.Status == BackupRunStatus.Failed) ? BackupRunStatus.Failed
@@ -178,7 +183,6 @@ public static class BackupCheckHistory
             else if (run.Kind == RunKind.Check && run.CheckKind is { } kind)
             {
                 if (kind == CheckKind.TestRestore && run.Cells.Any(c => !c.DestinationUnavailable && c.Status is BackupRunStatus.Success)) continue;
-                if (run.Cells.Count > 0 && run.Cells.All(c => c.DestinationUnavailable)) continue;
                 // A restore check that ran saved its own record, with how many
                 // files it checked: that record is its result. This one,
                 // counted too and taken for a sample, made Retry run the
@@ -213,6 +217,9 @@ public static class BackupCheckHistory
     private static bool RestoreRecordWithin(IEnumerable<RunRecord> history, RunRecord check)
         => history.Any(r => r.Kind == RunKind.TestRestore && r.BackupId == check.BackupId && r.Checks.Count > 0
             && r.StartedUtc >= check.StartedUtc.AddSeconds(-5) && r.StartedUtc <= (check.EndedUtc ?? DateTime.MaxValue));
+
+    /// <summary>A part of a check that waits for its destination.</summary>
+    private static bool Waits(CellOutcome cell) => cell.DestinationUnavailable || cell is { Status: BackupRunStatus.Skipped, WaitingFor: not null };
 
     /// <summary>A check or restore check that failed only because its
     /// destination could not be reached (U287): nothing was checked.</summary>

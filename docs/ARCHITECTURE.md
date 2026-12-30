@@ -477,7 +477,10 @@ any try after that backup, or one started in this process for it
 (`_followed`), waits for the next backup. `AfterNetworkWait` (U416): a check
 whose last run waited for a network destination (a cell with `WaitingFor`) is
 due again after a network change or a day (`SchedulePlan.AfterNetworkWait`),
-as a waiting cleanup (U414); once per waiting run. `PassedRecently`: a scheduled time
+as a waiting cleanup (U414); once per waiting run. Both go by destination:
+a check that passed at one and waited for another runs again at the other
+only (`OnlyTargets`), and the engine's failed result for a part whose
+connection went away is dropped, as it waits (U463). `PassedRecently`: a scheduled time
 is passed over (`SchedulePlanner.Advance`) when an entry answering the check
 (`BackupCheckHistory.Answers`) passed less than half the gap to the following
 time before it. `BackupTiming.RanRecently` does the same for a scheduled
@@ -1519,7 +1522,10 @@ only those files has no vault, and the first save asks for a password.
    refresh event updates lists without treating old results as newly completed
    runs or changing the user's selection. Backup cards and the health banner use
    the newest completed backup result from this history without writing it into
-   desktop settings. A later repository check cannot erase a failed backup, and
+   desktop settings. The service's worker, whose `LogStore` keeps its runs in
+   the service's folder, reads the window's history with them and never writes
+   there (`LogStore.WindowHistory`): an erase or a check run from Verify is
+   recorded only by the window (U463). A later repository check cannot erase a failed backup, and
    a history refresh cannot replace a live or queued run.
 
    Live activity uses the authenticated run endpoint's read-only `activity`

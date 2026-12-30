@@ -224,7 +224,8 @@ public sealed partial class BackupOrchestrator
                 if (CheckTiming.FollowUp(current, check, history, DateTime.UtcNow, (_config.Current.Limits ?? new BackupLimits()).LongestRun) is { } follow)
                 {
                     _log.Information("{Check} of {Backup} runs after its backup: {Why}", check.Title, current.Name, follow.Why);
-                    due.Add((check, reached.ToList()));
+                    // Not again where it passed, when only another destination made it wait (U463).
+                    due.Add((check, reached.Where(r => follow.Only?.Contains(Backup.TargetKey(r.DestinationId, r.StorageName), StringComparer.OrdinalIgnoreCase) ?? true).ToList()));
                 }
             }
             for (var i = 0; i < due.Count; i++)
@@ -624,6 +625,9 @@ public sealed partial class BackupOrchestrator
                     // other destination was checked (U416).
                     if (!waitingFor.Contains(dest.Name)) waitingFor.Add(dest.Name);
                 }
+                // It waits: what the engine reported there is no result (U463).
+                if (cell.Status == BackupRunStatus.Skipped)
+                    aggregate.Checks.RemoveAll(c => c.Status == BackupRunStatus.Failed && string.Equals(c.TargetKey, dest.Id + "/" + cell.StorageName, StringComparison.OrdinalIgnoreCase));
             }
             aggregate.EndedUtc = DateTime.UtcNow;
             if (ConditionsWaived.Value.Notes().ToList() is { Count: > 0 } notes) aggregate.Notes = notes;
