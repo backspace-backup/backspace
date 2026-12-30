@@ -52,6 +52,10 @@ public sealed class InTheTrayTests
         var proxy = DispatchProxy.Create<IClassicDesktopStyleApplicationLifetime, Desktop>();
         var desktop = (Desktop)(object)proxy;
         App.QuitRequested = false;
+        // Without its tray icon Backspace quits as its window closes; an
+        // earlier test can have left it off.
+        var (icon, toTray) = (ServiceLocator.Config.Current.Preferences.ShowTrayIcon, ServiceLocator.Config.Current.Preferences.MinimizeToTrayOnClose);
+        ServiceLocator.Config.Update(c => { c.Preferences.ShowTrayIcon = true; c.Preferences.MinimizeToTrayOnClose = true; });
         try
         {
             set.SetValue(app, proxy);
@@ -82,6 +86,7 @@ public sealed class InTheTrayTests
             ScheduleLoop.HeldForUpdate = false;
             WindowsUpdateRuntime.Pending = null;
             WindowsUpdateRuntime.RestartAfterExit = false;
+            ServiceLocator.Config.Update(c => { c.Preferences.ShowTrayIcon = icon; c.Preferences.MinimizeToTrayOnClose = toTray; });
         }
     }
 

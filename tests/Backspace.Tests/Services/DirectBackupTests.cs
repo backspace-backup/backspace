@@ -937,7 +937,8 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         static string[] Own() => Directory.Exists(EngineWorkPaths.CheckCacheDir) ? Directory.GetDirectories(EngineWorkPaths.CheckCacheDir) : [];
         var before = InTemp();
         rig.Backup.CheckReadDataSample = true;
-        if (byForce) rig.Backup.BandwidthLimitKBps = 2_000; // half a minute of reading
+        // Half a minute of reading, or a few seconds: at full speed it can be over before it is looked at.
+        rig.Backup.BandwidthLimitKBps = byForce ? 2_000 : 15_000;
         var (seen, wait) = (false, ResticRunner.GentleStopWait);
         using var stop = new CancellationTokenSource();
         var check = rig.Engine.RunCheckOnlyAsync(rig.Backup, rig.Source, rig.Destination, "default", stop.Token, rig.Log.Enqueue);

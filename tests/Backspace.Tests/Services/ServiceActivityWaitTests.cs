@@ -98,7 +98,7 @@ public sealed class ServiceActivityWaitTests
         BackgroundServiceActivity.Watchdog = TimeSpan.FromMilliseconds(400);
         int reads = 0, waits = 0;
         using var monitor = new BackgroundServiceActivity(
-            _ => { Interlocked.Increment(ref reads); return Task.FromResult<ServiceActivity.Snapshot?>(Running(stillMoving ? 50 : 1)); },
+            _ => { var read = Interlocked.Increment(ref reads); return Task.FromResult<ServiceActivity.Snapshot?>(Running(stillMoving ? 50 + read : 1)); },
             (_, _) => Task.CompletedTask,
             async (_, _, token) =>
             {
@@ -107,12 +107,16 @@ public sealed class ServiceActivityWaitTests
             });
         try
         {
+            var since = System.Diagnostics.Stopwatch.StartNew();
             monitor.StartPolling();
-            await Task.Delay(650);
             // The first read (nothing heard yet), then silent past the
-            // watchdog: asked once, then waiting again.
-            Assert.Equal(2, reads);
+            // watchdog: asked, then waiting again (the third wait).
+            for (var i = 0; i < 2000 && Volatile.Read(ref waits) < 3; i++) await Task.Delay(5);
+            Assert.True(waits >= 3, "The watchdog never asked.");
             Assert.NotNull(monitor.LastWatchdogUtc);
+            // Once for each time it ran out, however late this test looks.
+            var asked = Volatile.Read(ref reads) - 1;
+            Assert.InRange(asked, 1, (int)(since.Elapsed / BackgroundServiceActivity.Watchdog) + 1);
             // A run whose progress moved is fine; one that didn't is said to be unconfirmed.
             if (stillMoving) Assert.Null(monitor.Error);
             else Assert.Contains("has not reported any progress", monitor.Error);

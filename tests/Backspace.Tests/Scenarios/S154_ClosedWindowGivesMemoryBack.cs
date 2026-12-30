@@ -114,8 +114,9 @@ public sealed class S154_ClosedWindowGivesMemoryBack : ScenarioBase
 
     /// <summary>256 MB of work, touched, then finished: what a backup's lists
     /// and logs leave behind. Measured is the memory the heap keeps and doesn't
-    /// use: in the whole suite, what other tests' work uses can grow by as much
-    /// at the same moment (GitHub's Windows machine, 30 December 2026).</summary>
+    /// use, as each full collection itself left it: in the whole suite, other
+    /// tests' work goes on meanwhile, and a small collection of theirs right
+    /// after gave its own figures (GitHub, 30 December 2026).</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (long, long, long, long) Relieve()
     {
@@ -123,11 +124,11 @@ public sealed class S154_ClosedWindowGivesMemoryBack : ScenarioBase
         for (var i = 0; i < 256; i++) { var block = new byte[1024 * 1024]; Array.Fill(block, (byte)(i + 1)); blocks.Add(block); }
         var before = MemoryRelief.InUse();
         blocks.Clear();
-        GC.Collect(); // GetGCMemoryInfo describes the last collection.
+        GC.Collect();
         var unusedBefore = Unused();
         var (_, after) = MemoryRelief.Release("test");
         return (unusedBefore, Unused(), before, after);
-        static long Unused() { var heap = GC.GetGCMemoryInfo(); return heap.TotalCommittedBytes - (heap.HeapSizeBytes - heap.FragmentedBytes); }
+        static long Unused() { var heap = GC.GetGCMemoryInfo(GCKind.FullBlocking); return heap.TotalCommittedBytes - (heap.HeapSizeBytes - heap.FragmentedBytes); }
     }
 
     /// <summary>Asked in a frame of its own: the target read into a hidden

@@ -163,6 +163,7 @@ public sealed class S95_ExcludeFolderFromChanges : ScenarioBase
         Assert.True(ctx.Driver.WaitFor(() => vm.IsConfirmingExclude && !vm.ExcludeOnDisk.StartsWith("Counting", StringComparison.Ordinal), 10_000));
         await ctx.Driver.PumpAsync(100);
         Click(window, (Control)window.FindDescendantByName("ConfirmExclude")!);
+        Assert.True(ctx.Driver.WaitFor(() => vm.IsExcluded, 20_000), "The rule was never saved."); // saved in the background
         await ctx.Driver.PumpAsync(200);
 
         // Saved in the custom block, after *.bak and before its end; the rest unchanged.
@@ -197,6 +198,7 @@ public sealed class S95_ExcludeFolderFromChanges : ScenarioBase
 
         // Undo takes out exactly that rule.
         Click(window, (Control)window.FindDescendantByName("UndoExclude")!);
+        Assert.True(ctx.Driver.WaitFor(() => !vm.IsExcluded, 20_000), "The rule was never taken out.");
         await ctx.Driver.PumpAsync(200);
         Assert.Equal(original, SavedFilters(backup));
         Assert.Equal(original, FiltersOnDisk(backup));
