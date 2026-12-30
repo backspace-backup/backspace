@@ -34,7 +34,7 @@ public sealed class BackupProgressService
     private readonly ConcurrentDictionary<string, BackupProgress> _state = new();
 
     /// <summary>The clock of the whole backup's pace; tests set their own.</summary>
-    internal static Func<DateTime> UtcNow = () => DateTime.UtcNow;
+    internal static Func<DateTime> UtcNow = () => SteadyClock.UtcNow;
     /// <summary>How far back the whole backup's pace is measured (U315).</summary>
     internal static TimeSpan WholePaceWindow = TimeSpan.FromMinutes(30);
 
@@ -956,7 +956,7 @@ public sealed class BackupProgressService
             if (_wholePrevious is { } prior && prior.Source == running?.SourcePath && runningDone >= prior.Done && !rereading)
             {
                 _wholeNewDone += runningDone - prior.Done;
-                _wholeNewTime += now - prior.At;
+                if (now > prior.At) _wholeNewTime += now - prior.At;
             }
             _wholePrevious = (now, runningDone, running?.SourcePath);
             if (!rereading && (_wholePace.Count == 0 || _wholePace.Last().Done != _wholeNewDone)) _wholePace.Enqueue((DateTime.MinValue + _wholeNewTime, _wholeNewDone));

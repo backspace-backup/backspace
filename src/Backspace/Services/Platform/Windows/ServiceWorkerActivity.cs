@@ -53,15 +53,20 @@ internal sealed class ServiceWorkerActivity : IAsyncDisposable
         }
         Updated(_backupId);
     }
-    private async Task WriteAsync()
+    private async Task WriteAsync(TimeSpan deadline)
     {
         var value = ServiceActivity.Capture(_backupId, _progress, Volatile.Read(ref _queued), Volatile.Read(ref _result));
         string tail; long end; lock (_tailGate) { tail = _tail.ToString(); end = _tailEnd; }
         _orchestrator.TryGetRunningRecord(_backupId, out var running);
         value = value with { TranscriptTail = tail, LogRunId = value.Result?.Id ?? running?.Id, TranscriptEnd = end,
             QueuedSeconds = _orchestrator.QueuedTime(_backupId).TotalSeconds };
-        await BackupServicePipe.WriteMessageAsync(_output, ServiceActivity.Encode(value), TimeSpan.FromSeconds(2), CancellationToken.None).ConfigureAwait(false);
+        await BackupServicePipe.WriteMessageAsync(_output, ServiceActivity.Encode(value), deadline, CancellationToken.None).ConfigureAwait(false);
     }
+    /// <summary>A report cut short can't be followed by another: the progress
+    /// stops for the rest of the run. After 2 seconds of a busy computer it did,
+    /// for hours (review, 30 December 2026, U463).</summary>
+    internal static readonly TimeSpan SendLimit = TimeSpan.FromMinutes(1);
+
     private async Task PumpAsync()
     {
         var ticks = 0;
@@ -70,7 +75,7 @@ internal sealed class ServiceWorkerActivity : IAsyncDisposable
             while (!_stop.IsCancellationRequested)
             {
                 if (Interlocked.Exchange(ref _dirty, 0) != 0 || ++ticks >= 20)
-                { ticks = 0; await WriteAsync().ConfigureAwait(false); }
+                { ticks = 0; await WriteAsync(SendLimit).ConfigureAwait(false); }
                 await Task.Delay(500, _stop.Token).ConfigureAwait(false);
             }
         }
@@ -82,7 +87,7 @@ internal sealed class ServiceWorkerActivity : IAsyncDisposable
         _progress.Updated -= Updated; _orchestrator.RunQueuedReasonChanged -= Queued; _orchestrator.RunEnded -= Ended;
         _engine.LineWritten -= Line;
         _stop.Cancel(); await _pump.ConfigureAwait(false);
-        try { await WriteAsync().ConfigureAwait(false); }
+        try { await WriteAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
         catch (Exception ex) { AppLogger.For<ServiceWorkerActivity>().Warning(ex, "The final live progress could not be sent"); }
         _stop.Dispose();
     }

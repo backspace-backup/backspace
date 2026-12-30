@@ -379,6 +379,28 @@ public sealed class BackupLiveProgressTests
         Assert.Null(BackupLiveProgress.Left(double.NaN));
     }
 
+    /// <summary>U463: the computer's clock set back an hour during a backup
+    /// gave a negative time, whose error ended it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_clock_set_back_does_not_stop_the_progress(bool first)
+    {
+        var live = new BackupLiveProgress() { EmitEvery = TimeSpan.Zero, FirstBackup = first };
+        var start = new DateTime(2026, 12, 30, 10, 0, 0, DateTimeKind.Utc);
+        const long total = 900_000_000_000;
+        for (var t = 0; t <= 600; t += 5)
+        {
+            var done = 1_000_000_000 + t * 50_000_000L;
+            var at = start.AddSeconds(t >= 150 ? t - 3_600 : t);
+            var line = live.NextStatus(Operation(done / (double)total, done, total, 100 + t, 601_922), at);
+            if (t < 150) Assert.NotNull(line);
+        }
+        var (a, b) = (SteadyClock.UtcNow, SteadyClock.UtcNow);
+        Assert.True(b >= a);
+        Assert.InRange((a - DateTime.UtcNow).Duration(), TimeSpan.Zero, TimeSpan.FromMinutes(5));
+    }
+
     [Fact]
     public void While_nothing_has_moved_no_time_left_is_guessed()
     {

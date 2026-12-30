@@ -451,8 +451,8 @@ public sealed partial class ResticEngine
         // restic reports its progress twice a second. Nor does time asleep: a
         // night's sleep ended the backup as stuck on waking (review, 30
         // December 2026, U463); it then has the whole time again.
-        object moved = SleepWake.Now();
-        void Moved() => Volatile.Write(ref moved, SleepWake.Now());
+        object moved = (SteadyClock.UtcNow, SleepWake.Now());
+        void Moved() => Volatile.Write(ref moved, (SteadyClock.UtcNow, SleepWake.Now()));
         var running = 0;
         var filesNamed = 0L;
         var filesRead = 0;
@@ -476,8 +476,9 @@ public sealed partial class ResticEngine
                 if (readsLive && !liveProgress.SourceGone && looking.IsCompleted)
                     looking = Task.Run(() => { if (SourceGone(sourcePath, Volatile.Read(ref filesRead) == 1)) liveProgress.SourceGone = true; });
                 var since = Volatile.Read(ref moved);
-                if (DateTime.UtcNow - ((SleepWake.Mark)since).AtUtc < ProgressStallLimit) continue;
-                if (SleepWake.SleptSince((SleepWake.Mark)since) > TimeSpan.Zero) { Interlocked.CompareExchange(ref moved, SleepWake.Now(), since); continue; }
+                var (at, mark) = ((DateTime, SleepWake.Mark))since;
+                if (SteadyClock.UtcNow - at < ProgressStallLimit) continue;
+                if (SleepWake.SleptSince(mark) > TimeSpan.Zero) { Interlocked.CompareExchange(ref moved, (SteadyClock.UtcNow, SleepWake.Now()), since); continue; }
                 stall = Stalled(lineSink, $"The backup made no progress for {Minutes(ProgressStallLimit)}, so Backspace stopped it.");
                 stop.Cancel();
                 return;
@@ -513,7 +514,7 @@ public sealed partial class ResticEngine
                     if (sample.FilesDone > 0) Volatile.Write(ref filesRead, 1);
                     if (sample != lastSample) { lastSample = sample; Moved(); }
                     liveProgress.Preparation?.Finished();
-                    if (liveProgress.NextStatus(sample, DateTime.UtcNow) is { } progressLine)
+                    if (liveProgress.NextStatus(sample, SteadyClock.UtcNow) is { } progressLine)
                         Announce(liveProgress.Preparation is null ? progressLine : BackupPreparation.Rescale(progressLine), lineSink);
                 }
                 else if (line.MessageType == "summary") summary = BackupLiveProgress.FromResticSummary(line.Json);

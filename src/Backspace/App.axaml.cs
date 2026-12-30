@@ -919,6 +919,23 @@ public partial class App : Application
             await window.RequestForceQuitAsync();
     }
 
+    /// <summary>Quits so that an update or a new language can start Backspace
+    /// again (<see cref="MainWindow.TryQuitForUpdateAsync"/>), also from the
+    /// tray, where there is no window: one is made, never shown, and quits as
+    /// the tray's Quit does (U463).</summary>
+    internal async System.Threading.Tasks.Task<bool> TryQuitForUpdateAsync(Action prepare, bool serviceWorkGoesOn = false)
+    {
+        var window = _windowHost?.Window ?? (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow as MainWindow;
+        if (window is null)
+        {
+            if (_windowHost is null || QuitRequested) return false;
+            // Asked first: no window is made while work holds the restart.
+            if (await MainWindow.HoldsRestartAsync(serviceWorkGoesOn) || QuitRequested || _windowHost.IsCreating) return false;
+            window = _windowHost.GetOrCreate();
+        }
+        return await window.TryQuitForUpdateAsync(prepare, serviceWorkGoesOn);
+    }
+
     internal void RestoreMainWindow()
     {
         if (!QuitRequested) Program.OpenFromBackground();

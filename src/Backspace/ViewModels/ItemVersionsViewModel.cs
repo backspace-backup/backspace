@@ -299,7 +299,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
             {
                 if (IsFolder || !File.Exists(ItemPath)) return null;
                 var info = new FileInfo(ItemPath);
-                return (info.Length, info.LastWriteTimeUtc);
+                return (info.Length, info.ModifiedUtc());
             }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }

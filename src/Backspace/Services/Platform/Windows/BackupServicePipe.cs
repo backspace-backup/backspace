@@ -140,10 +140,10 @@ internal static class BackupServicePipe
     {
         if (message.Length is <= 0 or > MaximumMessageBytes) throw new InvalidDataException("Invalid service message length.");
         using var deadline = Deadline(timeout, token);
-        var header = new byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(header, message.Length);
-        await stream.WriteAsync(header, deadline.Token).ConfigureAwait(false);
-        await stream.WriteAsync(message, deadline.Token).ConfigureAwait(false);
+        var framed = new byte[4 + message.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(framed, message.Length);
+        message.CopyTo(framed.AsMemory(4));
+        await stream.WriteAsync(framed, deadline.Token).ConfigureAwait(false);
         await stream.FlushAsync(deadline.Token).ConfigureAwait(false);
     }
 

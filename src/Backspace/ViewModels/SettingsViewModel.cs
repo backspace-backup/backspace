@@ -267,8 +267,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     /// <summary>Quits as an update does, and starts again once quit; false
     /// while a backup, restore or check runs in this window. The background
     /// service's runs carry on: quitting this way doesn't stop it.</summary>
-    private static async Task<bool> RestartForLanguageAsync() => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: Views.MainWindow window }
-        && await window.TryQuitForUpdateAsync(() => WindowsUpdateRuntime.RestartAfterExit = true, serviceWorkGoesOn: true);
+    private static async Task<bool> RestartForLanguageAsync() => Application.Current is App app
+        && await app.TryQuitForUpdateAsync(() => WindowsUpdateRuntime.RestartAfterExit = true, serviceWorkGoesOn: true);
 
     partial void OnThemeChanged(AppTheme value)
     {

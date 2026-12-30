@@ -48,12 +48,13 @@ public sealed class S158_OnBatteryAfterTheFirstSource : ScenarioBase
         var engine = (TwoSources)(object)proxy;
         engine.First = () => onBattery = true;
         var told = new ConcurrentQueue<string>();
+        Action? click = null;
         var (previous, observed) = (ServiceLocator.Engine, ServiceLocator.Notifier.NotificationObserved);
         var (battery, poll, grace) = (ManualRunConditions.OnBattery, ManualRunConditions.Poll, ManualRunConditions.BatteryGrace);
         ManualRunConditions.OnBattery = () => onBattery;
         ManualRunConditions.Poll = TimeSpan.FromMilliseconds(50);
         ManualRunConditions.BatteryGrace = TimeSpan.Zero;
-        ServiceLocator.Notifier.NotificationObserved = (title, _, _, _, _) => told.Enqueue(title);
+        ServiceLocator.Notifier.NotificationObserved = (title, _, _, onClick, _) => { told.Enqueue(title); click = onClick; };
         Use(proxy);
         Task? run = null;
         try
@@ -74,6 +75,11 @@ public sealed class S158_OnBatteryAfterTheFirstSource : ScenarioBase
             Assert.True(ctx.Driver.WaitFor(() => !told.IsEmpty, 10000), "The pause was not told.");
             await ctx.Driver.PumpAsync(500);
             Assert.Equal("«Family files» paused: on battery", Assert.Single(told));
+
+            // Clicked with no window to ask in (U463): that ended the app.
+            click!();
+            await ctx.Driver.PumpAsync(200);
+            Assert.True(card.IsQueued);
 
             main.SelectedNav = NavItem.Logs;
             main.Logs.SelectedBackup = backup.Name;

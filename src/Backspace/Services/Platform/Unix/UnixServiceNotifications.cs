@@ -54,9 +54,11 @@ internal sealed class UnixServiceNotifications : IDisposable
 
     private static void Open(BackgroundNotification notice)
     {
-        if (notice.BackupId is { } backup && notice.RunId is { } run) AppNavigator.OpenRun(backup, run);
-        else AppNavigator.Go(ViewModels.NavItem.Settings);
-        if (Avalonia.Application.Current is App app) app.RestoreMainWindow();
+        AppNavigator.OpenWindowThen(() =>
+        {
+            if (notice.BackupId is { } backup && notice.RunId is { } run) AppNavigator.OpenRun(backup, run);
+            else AppNavigator.Go(ViewModels.NavItem.Settings);
+        });
     }
 
     /// <summary>Shows the oldest saved alert, if any; true when one was shown.</summary>

@@ -892,31 +892,40 @@ internal sealed class SystemBackupService : ServiceBase
     // and with nobody reading, its pipe filled and it hung until the service
     // killed it 15 s later. Quit looked as if it had not worked, and the
     // run's final report was lost (U126, 4 November 2026).
-    private async Task ReadProgressAsync(WorkerRun run, Process process, string backupId)
+    private Task ReadProgressAsync(WorkerRun run, Process process, string backupId) =>
+        ReadWorkerAsync(process.StandardOutput.BaseStream, backupId, progress =>
+        {
+            lock (_gate)
+            {
+                if (!ReferenceEquals(process, run.Worker)) return null;
+                run.Progress = progress;
+                // Its progress, unless its state changed with it (a result).
+                Touched(progress: progress.Result is null);
+                return progress.LogRunId is { } id && run.SavedHistoryId != id ? id : null;
+            }
+        }, id =>
+        {
+            try { lock (_files) _recovery.TrackHistory(run.RunId, id); run.SavedHistoryId = id; }
+            catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "The live run identity could not yet be retained"); }
+        }, _stop.Token);
+
+    /// <param name="seen">Takes each report; the run identity to keep, if any.</param>
+    /// <param name="keep">Keeps it, on its own: a record Dropbox held for a few
+    /// seconds kept the worker's output from being read, and its progress
+    /// stopped for the rest of the run (review, 30 December 2026, U463).</param>
+    internal static async Task ReadWorkerAsync(Stream output, string backupId, Func<ServiceActivity.Progress, string?> seen, Action<string> keep, CancellationToken stopping)
     {
+        var keeping = Task.CompletedTask;
         try
         {
             while (true)
             {
-                var bytes = await BackupServicePipe.ReadMessageAsync(process.StandardOutput.BaseStream, TimeSpan.FromMinutes(1), CancellationToken.None).ConfigureAwait(false);
-                var progress = ServiceActivity.ParseProgress(bytes, backupId);
-                string? track = null;
-                lock (_gate) if (ReferenceEquals(process, run.Worker))
-                {
-                    run.Progress = progress;
-                    // Its progress, unless its state changed with it (a result).
-                    Touched(progress: progress.Result is null);
-                    if (progress.LogRunId is { } historyId && run.SavedHistoryId != historyId) track = historyId;
-                }
-                if (track is not null)
-                {
-                    try { lock (_files) _recovery.TrackHistory(run.RunId, track); run.SavedHistoryId = track; }
-                    catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "The live run identity could not yet be retained"); }
-                }
+                var bytes = await BackupServicePipe.ReadMessageAsync(output, TimeSpan.FromMinutes(1), CancellationToken.None).ConfigureAwait(false);
+                if (seen(ServiceActivity.ParseProgress(bytes, backupId)) is { } id && keeping.IsCompleted) keeping = Task.Run(() => keep(id));
             }
         }
         catch (EndOfStreamException) { }
-        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
         catch (Exception ex)
         {
             AppLogger.For<SystemBackupService>().Warning(ex, "Live worker activity could not be read");
@@ -925,9 +934,10 @@ internal sealed class SystemBackupService : ServiceBase
             // exited, so its backup stayed "running" and was refused on every
             // schedule (review, 30 November 2026). A worker waiting a minute
             // for a file Dropbox holds, before its first frame, got here.
-            try { await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null).ConfigureAwait(false); }
+            try { await output.CopyToAsync(Stream.Null).ConfigureAwait(false); }
             catch (Exception drain) when (drain is IOException or ObjectDisposedException or InvalidOperationException) { }
         }
+        await keeping.ConfigureAwait(false);
     }
 
     private async Task ObserveWorkerAsync(WorkerRun run, Process process, Task progress)

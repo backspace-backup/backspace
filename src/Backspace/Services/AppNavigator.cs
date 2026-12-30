@@ -36,6 +36,21 @@ public static class AppNavigator
 
     public static void Go(NavItem target) => Requested?.Invoke(target);
 
+    /// <summary>What a click on a notification opens. The window comes first:
+    /// closed to the tray, its pages may not exist any more (U435), nobody
+    /// heard where to go, and the window opened on Backups instead of the
+    /// failed run (review, 30 December 2026, U463).</summary>
+    public static void OpenWindowThen(Action go)
+    {
+        void Open()
+        {
+            (Avalonia.Application.Current as App)?.RestoreMainWindow();
+            go();
+        }
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Open();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(Open);
+    }
+
     /// <summary>Navigate and select the record described by a notification.</summary>
     public static void OpenRun(string backupId, string runId)
     {

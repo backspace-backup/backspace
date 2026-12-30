@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -22,6 +23,43 @@ public sealed class ChangePlanTests
             message_type = "status", percent_done = totalBytes == 0 ? 0 : bytesDone / (double)totalBytes, total_files = totalFiles, total_bytes = totalBytes,
             files_done = filesDone, bytes_done = bytesDone, current_files = current is null ? Array.Empty<string>() : new[] { current },
         }));
+
+    /// <summary>U463: a file dated in the year 30000 (an old archiver, a NAS)
+    /// made every backup of its folder fail, after restic had saved it.</summary>
+    [Fact]
+    public async Task A_date_NET_cannot_hold_fails_neither_the_backup_nor_its_check()
+    {
+        await using var rig = new TestHelpers.ResticRig("nodate");
+        var strange = System.IO.Path.Combine(rig.Source, "file03.bin");
+#if WINDOWS
+        using (var file = System.IO.File.OpenHandle(strange, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite))
+        {
+            var date = 0x7FFF_0000_0000_0000L;
+            Assert.True(SetFileTime(file, 0, 0, ref date));
+        }
+#else
+        // No file system of the tests' computers keeps such a date.
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Windows only.");
+#endif
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => System.IO.File.GetLastWriteTimeUtc(strange));
+        Assert.Equal(DateTime.MinValue, new System.IO.FileInfo(strange).ModifiedUtc());
+        Assert.Equal(20, TreeWalk.List(rig.Source).Count);
+        await rig.BackUpAsync(TestContext.Current.CancellationToken);
+        await rig.BackUpAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(2, rig.Ran("backup").Length); // no attempt was repeated
+        var target = rig.Workspace.Sub("target");
+        System.IO.File.Copy(strange, System.IO.Path.Combine(target, "file03.bin"));
+        var restored = await rig.Engine.RestoreFilesAsync(rig.Backup, rig.Source, rig.Destination, "default", 1, [""], target, null, TestContext.Current.CancellationToken);
+        Assert.Equal((RestoreTerminalStatus.Success, 20), (restored.Status, restored.FilesRestored));
+        foreach (var file in System.IO.Directory.GetFiles(rig.Source))
+            Assert.Equal(System.IO.File.ReadAllBytes(file), System.IO.File.ReadAllBytes(System.IO.Path.Combine(target, System.IO.Path.GetFileName(file))));
+    }
+
+#if WINDOWS
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool SetFileTime(Microsoft.Win32.SafeHandles.SafeFileHandle file, nint created, nint accessed, ref long modified);
+#endif
 
     [Fact]
     public void Files_are_in_restics_order_depth_first_with_names_in_byte_order()

@@ -352,5 +352,8 @@ internal sealed class ChangePlanner
             await Task.Run(() => _store.Write(_planId, snapshotId, keep.Item1, keep.Item2, files)).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
+        // Only for the next backup's progress: never a reason for this one,
+        // which restic has saved, to fail (U463).
+        catch (Exception ex) { AppLogger.For<ChangePlanner>().Warning(ex, "The list of files for the next backup's progress could not be saved"); }
     }
 }

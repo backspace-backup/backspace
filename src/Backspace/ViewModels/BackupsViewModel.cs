@@ -1056,20 +1056,24 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             var condition = stoppedOnBattery ? ManualRunConditions.Condition.Battery : ManualRunConditions.Condition.Metered;
             using var anyway = new CancellationTokenSource();
             var continueAnyway = false;
-            _ = NotifyPausedAsync(card, backup.Name, what, condition, () => OnUiThread(async () =>
+            _ = NotifyPausedAsync(card, backup.Name, what, condition, () => AppNavigator.OpenWindowThen(async () =>
             {
-                var owner = TestRestoreOwner?.Invoke() ?? Owner();
-                if (await DestructiveConfirmWindow.ShowConfirmAsync(owner!,
+                // async void: anything thrown here would end the app. In the
+                // tray there was no window to ask in, and it did (U463).
+                try
+                {
+                    if ((TestRestoreOwner?.Invoke() ?? Owner()) is not { } owner) return;
+                    if (!await DestructiveConfirmWindow.ShowConfirmAsync(owner,
                         condition == ManualRunConditions.Condition.Battery ? Tr.Format("Code_Backups_ContinueTheOfOnBattery", what, backup.Name) : Tr.Format("Code_Backups_UseTheMeteredConnectionFor", backup.Name),
                         condition == ManualRunConditions.Condition.Battery
                             ? Tr.Get("Code_Backups_ItRunsNowAndIsnt")
                             : Tr.Get("Code_Backups_ItsCloudPartRunsNow"),
                         condition == ManualRunConditions.Condition.Battery ? Tr.Get("Code_Backups_ContinueOnBattery") : Tr.Get("Code_Backups_UseTheMeteredConnection"),
-                        Tr.Get("Code_Backups_KeepWaiting")))
-                {
+                        Tr.Get("Code_Backups_KeepWaiting"))) return;
                     continueAnyway = true;
                     try { anyway.Cancel(); } catch (ObjectDisposedException) { }
                 }
+                catch (Exception ex) { _log.Warning(ex, "Could not ask whether {Name} goes on", backup.Name); }
             }));
             if (await WaitForConditionsAsync(card, decision, () => continueAnyway || anyway.IsCancellationRequested ? []
                     : condition == ManualRunConditions.Condition.Battery ? (ManualRunConditions.OnBattery() ? [condition] : [])

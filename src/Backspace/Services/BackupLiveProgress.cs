@@ -349,7 +349,7 @@ internal sealed class BackupLiveProgress
         if (_previous is { } previous && sample.BytesDone >= previous.Bytes && countsAsNew)
         {
             _newBytes += sample.BytesDone - Math.Max(previous.Bytes, Math.Min(StoredBefore, sample.BytesDone));
-            _newTime += nowUtc - previous.At;
+            if (nowUtc > previous.At) _newTime += nowUtc - previous.At;
         }
         _previous = (nowUtc, sample.BytesDone);
         if (sample.BytesDone > 0)

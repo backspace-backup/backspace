@@ -462,6 +462,32 @@ public class BackupProgressServiceTests
         finally { BackupProgressService.UtcNow = real; }
     }
 
+    /// <summary>U463: the clock set back an hour, with several sources, made
+    /// every later line throw, and the backup ended.</summary>
+    [Fact]
+    public void A_clock_set_back_does_not_end_a_backup_of_several_sources()
+    {
+        var clock = new DateTime(2026, 12, 30, 9, 0, 0, DateTimeKind.Utc);
+        var real = BackupProgressService.UtcNow;
+        BackupProgressService.UtcNow = () => clock;
+        try
+        {
+            const long gb = 1L << 30;
+            var svc = new BackupProgressService();
+            svc.RegisterRunCells("b1", [@"C:\", @"D:\"], ["Drive"], new System.Collections.Generic.Dictionary<string, long> { [@"C:\"] = 100 * gb, [@"D:\"] = 600 * gb });
+            svc.ReportCellStarted("b1", @"C:\", "Drive");
+            for (var i = 1; i <= 60; i++)
+            {
+                clock = i == 30 ? clock.AddHours(-1) : clock.AddSeconds(10);
+                svc.ReportLine("b1", @"C:\", "Drive", $"[progress] {i}.0% · Backing up · {i} of 100 files backed up ({i} of 100 GB)");
+            }
+            Assert.Equal(60, svc.Snapshot("b1")!.Sources[@"C:\"].PercentComplete);
+            svc.ReportCellEnded("b1", @"C:\", "Drive", success: true);
+            svc.ReportCellStarted("b1", @"D:\", "Drive");
+        }
+        finally { BackupProgressService.UtcNow = real; }
+    }
+
     [Fact]
     public void The_whole_time_left_is_the_last_source_s_own_once_only_it_is_left()
     {

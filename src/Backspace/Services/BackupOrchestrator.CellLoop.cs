@@ -434,7 +434,10 @@ public sealed partial class BackupOrchestrator
                     object writerLock = new();
                     Action<string> lineHandler = line =>
                     {
-                        _progress.ReportLine(backup.Id, capturedSourcePath, capturedDestName, line);
+                        // Only what the card shows: called while restic's output
+                        // is read, an error here ended the backup (U463).
+                        try { _progress.ReportLine(backup.Id, capturedSourcePath, capturedDestName, line); }
+                        catch (Exception ex) { _log.Debug(ex, "The progress of {Name} could not be shown", backup.Name); }
                         // Broadcast on the engine's LineWritten so the
                         // Logs view's live-tail picks it up. Without
                         // this, orchestrator-level breadcrumbs

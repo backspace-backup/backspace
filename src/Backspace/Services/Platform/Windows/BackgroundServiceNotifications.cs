@@ -114,9 +114,11 @@ internal sealed class BackgroundServiceNotifications : IDisposable
 
     internal static void Open(BackgroundNotification notice)
     {
-        if (notice.BackupId is { } backup && notice.RunId is { } run) AppNavigator.OpenRun(backup, run);
-        else AppNavigator.Go(ViewModels.NavItem.Settings);
-        if (Avalonia.Application.Current is App app) app.RestoreMainWindow();
+        AppNavigator.OpenWindowThen(() =>
+        {
+            if (notice.BackupId is { } backup && notice.RunId is { } run) AppNavigator.OpenRun(backup, run);
+            else AppNavigator.Go(ViewModels.NavItem.Settings);
+        });
     }
 
     // Opening the input desktop is a read-only check. Locked or disconnected

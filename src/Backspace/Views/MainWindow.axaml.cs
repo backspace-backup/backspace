@@ -345,7 +345,7 @@ public partial class MainWindow : Window
     /// service running (U388): only work in this window holds it up.</param>
     internal async System.Threading.Tasks.Task<bool> TryQuitForUpdateAsync(Action prepare, bool serviceWorkGoesOn = false)
     {
-        System.Threading.Tasks.Task<bool> BusyAsync() => serviceWorkGoesOn ? System.Threading.Tasks.Task.FromResult(HasWindowRunningOperation()) : HoldsUpdateAsync();
+        System.Threading.Tasks.Task<bool> BusyAsync() => HoldsRestartAsync(serviceWorkGoesOn);
         bool Quitting() => _quitInProgress || _forceQuitInProgress || App.QuitRequested;
         if (Quitting() || await BusyAsync() || Quitting() || ServiceLocator.Maintenance.IsBlocked) return false;
         // What was just changed is saved before anything replaces the program.
@@ -368,6 +368,10 @@ public partial class MainWindow : Window
             throw;
         }
     }
+
+    /// <summary>Whether running work holds a restart now.</summary>
+    internal static System.Threading.Tasks.Task<bool> HoldsRestartAsync(bool serviceWorkGoesOn)
+        => serviceWorkGoesOn ? System.Threading.Tasks.Task.FromResult(HasWindowRunningOperation()) : HoldsUpdateAsync();
 
     internal async System.Threading.Tasks.Task RequestForceQuitAsync()
     {

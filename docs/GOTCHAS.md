@@ -1094,3 +1094,32 @@ became a fixed `--keep-last=10 --keep-daily=7 --keep-weekly=4 --keep-monthly=12
 - A policy that does not parse returns no options, and no options means no
   forget at all: restic refuses a forget with nothing to keep, and Backspace
   never sends one.
+
+## In the tray there is no window, and no pages
+
+Closing to the tray closes the window for good (`TrayWindowHost`), a start at
+sign-in never makes one, and a minute later its view models go too (U435).
+`desktop.MainWindow` is then null, not hidden, and nobody listens to
+`AppNavigator`. Three things missed that (U463): automatic updates waited for a
+hidden window and never installed, a notification's click opened Backups
+instead of its run, and the "continue on battery" question ended the app.
+
+- What a notification opens goes through `AppNavigator.OpenWindowThen`, which
+  brings the window first.
+- A restart goes through `App.TryQuitForUpdateAsync`, which makes a window,
+  never shown, to quit with.
+- Never write `owner!`: in the tray it is null.
+- Test it with `InTheTrayTests`' desktop, which replaces nothing of the
+  app's own window handling.
+
+## Dates and clocks that .NET can't take
+
+- A person's file can have a date beyond the year 9999. Reading it throws
+  `ArgumentOutOfRangeException`, which no `catch (IOException)` sees: use
+  `FileDates` for any file that isn't Backspace's own (U463).
+- Measure how long something takes with `SteadyClock`, never
+  `DateTime.UtcNow`: a clock set back gave a negative time, whose error,
+  thrown while restic's output was read, ended the backup (U463). Moments
+  shown or compared with a file's date stay `DateTime.UtcNow`.
+- `TimeSpan.FromSeconds` throws for a very long time: a time left goes
+  through `BackupLiveProgress.Left` (U463).

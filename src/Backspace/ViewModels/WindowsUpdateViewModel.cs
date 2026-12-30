@@ -127,8 +127,12 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         ? Tr.Get("Code_Update_BackspaceLooksForAStable")
         : Tr.Get("Code_Update_BackspaceTellsYouWhenA");
     /// <summary>The window is closed (Backspace in the tray): an automatic
-    /// update reopens it there. Replaceable in tests.</summary>
-    internal Func<bool> WindowClosed { get; set; } = () => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { IsVisible: false } };
+    /// update reopens it there. Replaceable in tests. No window is there at
+    /// all then: looked for as a hidden one, it was never closed, and no
+    /// automatic update was ever installed (review, 30 December 2026, U463).
+    /// A notification doesn't count.</summary>
+    internal Func<bool> WindowClosed { get; set; } = () => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
+        && desktop.Windows.All(w => !w.IsVisible || Equals(w.Tag, NotificationService.AlertTag));
     /// <summary>A backup is mounted: an automatic update waits (U317). Replaceable in tests.</summary>
     internal Func<bool> Mounted { get; set; } = () => ServiceLocator.SnapshotMounts?.HasMounts == true;
     private bool _automatic;
@@ -327,7 +331,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
                     Dispatcher.UIThread.Post(() => _ = InstallAutomaticallyAsync(release), DispatcherPriority.Background);
                 else if (!manual && !skipped)
                     await ServiceLocator.Notifier.NotifyAsync(Tr.Get("Code_Update_ABackspaceUpdateIsAvailable"), Tr.Format("Code_Update_VersionOpenSettingsToRead", release.Version), NotificationSeverity.Info,
-                        onClick: () => Dispatcher.UIThread.Post(() => AppNavigator.Go(NavItem.Settings)));
+                        onClick: () => AppNavigator.OpenWindowThen(() => AppNavigator.Go(NavItem.Settings)));
             }
         }
         catch (OperationCanceledException) { Status = Tr.Get("Code_Update_TheUpdateCheckWasCancelled"); }
@@ -617,7 +621,6 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase, IDisposable
         // Hidden as a plain status while an update is offered (as in U326).
         catch (Exception ex) { Status = Tr.Format("Code_Update_CouldntOpenTheReleasePage", Tr.Shown(ex.Message)); StatusIsWarning = true; }
     }
-    private static async Task<bool> RequestRestart(Action prepare) => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow window }
-        && await window.TryQuitForUpdateAsync(prepare);
+    private static async Task<bool> RequestRestart(Action prepare) => Application.Current is App app && await app.TryQuitForUpdateAsync(prepare);
     public void Dispose() { _disposed = true; _timer?.Dispose(); _operation?.Cancel(); _waiting?.Cancel(); }
 }

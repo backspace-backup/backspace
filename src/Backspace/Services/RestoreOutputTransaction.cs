@@ -262,6 +262,6 @@ internal sealed class RestoreOutputTransaction
         if ((int)file.Attributes == -1) throw new FileNotFoundException("The restored item is missing.", path);
         if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
             return "link:" + ((file.Attributes & FileAttributes.Directory) != 0 ? new DirectoryInfo(path).LinkTarget : file.LinkTarget);
-        return $"file:{file.Length}:{file.LastWriteTimeUtc.Ticks}";
+        return $"file:{file.Length}:{file.ModifiedUtc().Ticks}";
     }
 }

@@ -42,7 +42,7 @@ internal sealed class BackupPreparation : IDisposable
         _announce = announce;
         _measured = lastSeconds is > 0;
         _expected = _measured ? TimeSpan.FromSeconds(lastSeconds!.Value) : DefaultExpected;
-        _now = now ?? (() => DateTime.UtcNow);
+        _now = now ?? (() => SteadyClock.UtcNow);
         _started = _now();
         _ = Task.Run(async () =>
         {

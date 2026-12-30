@@ -331,24 +331,7 @@ public sealed partial class BackupOrchestrator
     /// and brings the window forward.</summary>
     private Action OpenRunOnClick(string backupId, string runId) => () =>
     {
-        AppNavigator.OpenRun(backupId, runId);
-        try
-        {
-            if (Avalonia.Application.Current is App app)
-                app.RestoreMainWindow();
-            else if (Avalonia.Application.Current?.ApplicationLifetime
-                is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime l
-                && l.MainWindow is { } mw)
-            {
-                // Bring the main window to the foreground so the user
-                // actually sees the tab swap. WindowState = Normal handles
-                // a minimized window; Activate pulls it forward.
-                if (mw.WindowState == Avalonia.Controls.WindowState.Minimized)
-                    mw.WindowState = Avalonia.Controls.WindowState.Normal;
-                mw.Show();
-                mw.Activate();
-            }
-        }
+        try { AppNavigator.OpenWindowThen(() => AppNavigator.OpenRun(backupId, runId)); }
         catch (Exception ex) { _log.Warning(ex, "Click-to-logs handler threw"); }
     };
 

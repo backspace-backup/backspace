@@ -603,7 +603,7 @@ public sealed class BackupVerifier
             try
             {
                 var info = new DirectoryInfo(folderPath);
-                result = info.LastWriteTimeUtc > capturedUtc || info.CreationTimeUtc > capturedUtc
+                result = info.ModifiedUtc() > capturedUtc || info.CreatedUtc() > capturedUtc
                     || (!knownFolders.Contains(folderRelative) && folderRelative.Length > 0
                         && ArrivedSince(ParentOf(folderRelative), Path.GetDirectoryName(folderPath)!));
             }
@@ -644,11 +644,11 @@ public sealed class BackupVerifier
                 if (!file.Exists) continue;
                 // Files created or edited after capture belong to the next
                 // backup. Only flag an unchanged pre-existing omission.
-                if (file.LastWriteTimeUtc > capturedUtc || file.CreationTimeUtc > capturedUtc) continue;
+                if (file.ModifiedUtc() > capturedUtc || file.CreatedUtc() > capturedUtc) continue;
                 if (ArrivedSince(ParentOf(relative), directory)) continue;
                 result.Add(new FileVerifyResult(relative, 0, 0, FileVerifyStatus.RestoreFailed,
                     "This unchanged source file is included by the current filters but absent from the snapshot. Run a fresh backup to check completeness.")
-                    { SourcePath = sourceRoot, NotInBackup = true, CurrentModifiedUtc = file.LastWriteTimeUtc, CurrentBytes = file.Length });
+                    { SourcePath = sourceRoot, NotInBackup = true, CurrentModifiedUtc = file.ModifiedUtc(), CurrentBytes = file.Length });
             }
         }
         return result;
@@ -1247,7 +1247,7 @@ public sealed class BackupVerifier
         try
         {
             var original = SafeVerificationPath(sourceRoot, snapshot.Path, folders);
-            if (File.Exists(original)) { var fi = new FileInfo(original); currentDate = fi.LastWriteTimeUtc; currentBytes = fi.Length; }
+            if (File.Exists(original)) { var fi = new FileInfo(original); currentDate = fi.ModifiedUtc(); currentBytes = fi.Length; }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
         return result with { BackupModifiedUtc = AsUtc(snapshot.ModifiedUtc), CurrentModifiedUtc = currentDate, CurrentBytes = currentBytes };
@@ -1322,7 +1322,7 @@ public sealed class BackupVerifier
         // A different date in either direction makes today's original
         // unsuitable for comparison. Equal dates still are only a heuristic.
         var snapMtimeUtc = AsUtc(snapshot.ModifiedUtc);
-        if (srcFi.LastWriteTimeUtc != snapMtimeUtc)
+        if (srcFi.ModifiedUtc() != snapMtimeUtc)
         {
             // The legacy unchanged-file sampler can replace this slot;
             // full and durable samples retain the skipped-comparison result.
@@ -1341,7 +1341,7 @@ public sealed class BackupVerifier
                 "Today's original has a different size from the backup's, so it was not compared.") { NotCompared = true };
         }
 
-        var previousWrite = srcFi.LastWriteTimeUtc;
+        var previousWrite = srcFi.ModifiedUtc();
         var previousLength = srcFi.Length;
         bool matches;
         try { matches = BytesEqual(sourcePath, restoredPath, ct); }
@@ -1359,7 +1359,7 @@ public sealed class BackupVerifier
                 "Today's original can't be read with this account's permissions, so it was not compared. The recovered copy has the size the backup recorded.") { NotCompared = true };
         }
         srcFi.Refresh();
-        if (srcFi.LastWriteTimeUtc != previousWrite || srcFi.Length != previousLength)
+        if (srcFi.ModifiedUtc() != previousWrite || srcFi.Length != previousLength)
             return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
                 "Today's original changed while it was being compared, so the comparison tells nothing.") { NotCompared = true };
         if (!matches && IsSqliteSharedMemory(sourcePath))

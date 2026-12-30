@@ -86,9 +86,9 @@ internal static class HandleRename
         // Windows gives an item renamed into a name vacated moments ago the
         // creation date of the item that left ("tunneling"): a replaced file
         // would keep the replaced one's date instead of its backed-up date.
-        var created = File.GetCreationTimeUtc(item);
+        var created = FileDates.CreatedUtc(item);
         Rename(item, folder, Path.GetFileName(destination), destination);
-        if (File.GetCreationTimeUtc(item) != created) File.SetCreationTimeUtc(item, created);
+        if (created > DateTime.MinValue && FileDates.CreatedUtc(item) != created) File.SetCreationTimeUtc(item, created);
     }
 
     /// <summary>Throws unless the open file is really at

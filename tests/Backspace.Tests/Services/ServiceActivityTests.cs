@@ -27,6 +27,30 @@ public sealed class ServiceActivityTests
         Assert.Equal("private-run.log", run.LogPath); Assert.Equal("private-cell.log", run.Cells[0].LogPath);
     }
 
+    /// <summary>U463: the worker's reports are read on while the record of its
+    /// run can't be written (Dropbox holds it), and the identity is kept once
+    /// it can.</summary>
+    [Fact]
+    public async Task A_held_record_does_not_stop_the_live_progress()
+    {
+        using var reports = new MemoryStream();
+        var history = Guid.NewGuid().ToString("N");
+        for (var percent = 10; percent <= 40; percent += 10)
+            await BackupServicePipe.WriteMessageAsync(reports, ServiceActivity.Encode(new ServiceActivity.Progress("b", percent, "", [], [], null, LogRunId: history)), TimeSpan.FromSeconds(5), CancellationToken.None);
+        reports.Position = 0;
+        var seen = new System.Collections.Concurrent.ConcurrentQueue<double>();
+        using var released = new ManualResetEventSlim();
+        string? kept = null;
+        var reading = SystemBackupService.ReadWorkerAsync(reports, "b", p => { seen.Enqueue(p.Percent); return kept is null ? p.LogRunId : null; },
+            id => { released.Wait(TimeSpan.FromSeconds(30)); kept = id; }, CancellationToken.None);
+        for (var i = 0; i < 500 && seen.Count < 4; i++) await Task.Delay(10);
+        Assert.Equal([10, 20, 30, 40], seen);
+        Assert.False(reading.IsCompleted); // the record is still being written
+        released.Set();
+        await reading.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(history, kept);
+    }
+
     /// <summary>U328 (the owner's copy, 5 December 2026): the 1.1.91 service's
     /// progress had a "whole" field 1.1.89 didn't know; 1.1.89 refused it, and
     /// could then neither quit nor update. A field a newer version adds is

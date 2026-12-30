@@ -77,12 +77,19 @@ internal static class TreeWalk
                     // macOS: a File Provider file kept only in the cloud (U334).
                     var attributes = MarkDataless && !e.IsDirectory ? Platform.Unix.MacDataless.Mark(full, e.Attributes) : e.Attributes;
                     return new Entry(full, e.IsDirectory, e.IsDirectory ? 0 : e.Length,
-                        (e.Attributes & FileAttributes.ReparsePoint) != 0, attributes, e.LastWriteTimeUtc.UtcDateTime);
+                        (e.Attributes & FileAttributes.ReparsePoint) != 0, attributes, Modified(ref e));
                 },
                 Options).ToList();
         }
         catch (UnauthorizedAccessException) { return null; }
         catch (IOException) { return null; }
+    }
+
+    /// <summary>As <see cref="FileDates"/>.</summary>
+    private static DateTime Modified(ref FileSystemEntry entry)
+    {
+        try { return entry.LastWriteTimeUtc.UtcDateTime; }
+        catch (ArgumentOutOfRangeException) { return DateTime.MinValue; }
     }
 
     /// <summary>
