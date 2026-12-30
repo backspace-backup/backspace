@@ -1106,10 +1106,11 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// <summary>Gives up a backup you started that still waits for the
     /// background service to take it: the service doesn't know it yet, so Stop
     /// did nothing and it ran later anyway (review, 30 December 2026, U463).
-    /// One that runs in the window is stopped by the orchestrator.</summary>
+    /// One that runs in the window, or whose checks do, is stopped by the
+    /// orchestrator, which notes why.</summary>
     private bool GiveUpStart(BackupCardViewModel card)
     {
-        if (ServiceLocator.Orchestrator.IsRunning(card.Id) || !_starts.TryGetValue(card.Id, out var start)) return false;
+        if (ServiceLocator.Orchestrator.IsRunning(card.Id) || ServiceLocator.Orchestrator.ChecksAfterBackupRunning(card.Id) || !_starts.TryGetValue(card.Id, out var start)) return false;
         try { start.Cancel(); } catch (ObjectDisposedException) { return false; }
         if (card.BackgroundRunId is null) card.EndQueuedWait();
         return true;

@@ -32,6 +32,11 @@ internal sealed class TestRestoreJournal
     public string BackupId { get; set; } = "";
     public string BackupName { get; set; } = "";
     public string RouteFingerprint { get; set; } = "";
+    /// <summary>The destinations it checks (<see cref="Backup.TargetKey"/>):
+    /// one out of reach, or not this check's, isn't among them. Resumed with
+    /// all the backup's, it was refused as "settings changed" (U463). Null in a
+    /// record of an earlier version.</summary>
+    public string[]? TargetKeys { get; set; }
     public TestRestoreOptions Options { get; set; } = new();
     public DateTime StartedUtc { get; set; } = DateTime.UtcNow;
     public DateTime? EndedUtc { get; set; }
@@ -316,7 +321,9 @@ internal sealed class TestRestoreContext
         // The files of every source at every destination, as their latest
         // revisions hold them: what the history may still need (U425).
         var current = new HashSet<string>(StringComparer.Ordinal);
-        var everyFileListed = targets.Count == backup.Targets.Count && targets.Count > 0;
+        // Asked of the saved backup: this one holds only the destinations it checks.
+        var everyFileListed = targets.Count > 0
+            && targets.Count >= (ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == backup.Id) ?? backup).Targets.Count;
         var asked = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (dest, target, unavailable) in targets)
         foreach (var source in backup.SourcePaths.Where(s => !string.IsNullOrWhiteSpace(s)))

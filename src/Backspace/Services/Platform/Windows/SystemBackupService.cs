@@ -455,8 +455,9 @@ internal sealed class SystemBackupService : ServiceBase
             Monitor.Exit(_keys);
             if (key is not null) CryptographicOperations.ZeroMemory(key);
             lock (_gate) _unlocking--;
-            // A start answered "busy" meanwhile asks again.
+            // A start answered "busy" meanwhile asks again, and the schedule.
             Touched();
+            _schedule?.Wake();
         }
     }
 

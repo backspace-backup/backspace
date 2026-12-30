@@ -272,6 +272,43 @@ public sealed class InTheTrayTests
         }
     }
 
+    /// <summary>Stop on the check that follows a backup you started is your
+    /// stop, not a check that did not finish.</summary>
+    [AvaloniaFact]
+    public async Task Stop_on_the_checks_after_a_run_now_is_recorded_as_yours()
+    {
+        using var workspace = new TempWorkspace("stop-after");
+        var source = workspace.Sub("source");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(source, "notes.txt"), "hello");
+        var disk = new Destination { Name = "Disk", Kind = DestinationKind.LocalFolder, PathOrSubpath = workspace.Sub("repository") };
+        var backup = new Backup { Name = "Checked after", UseVss = false, VssDisabledAcknowledged = true, SourcePaths = { source },
+            Targets = { new() { DestinationId = disk.Id } }, Checks = [new() { Kind = CheckKind.Structure }] };
+        ServiceLocator.Config.Update(c => { c.Destinations.Add(disk); c.Backups.Add(backup); });
+        var engine = (InMemoryBackupEngine)ServiceLocator.Engine;
+        var held = engine.HoldCheck;
+        var checking = false;
+        engine.HoldCheck = async (_, ct) => { checking = true; await Task.Delay(-1, ct); };
+        async Task Until(Func<bool> met) { for (var i = 0; i < 1000 && !met(); i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); } Assert.True(met()); }
+        try
+        {
+            using var pages = new BackupsViewModel(new BackgroundBackupViewModel());
+            var card = pages.Cards.Single(c => c.Id == backup.Id);
+            var following = pages.RunFollowingConditionsAsync(card, null, ManualRunConditions.Decision.None,
+                async (ct, _, _) => await Task.Run(() => ServiceLocator.Orchestrator.RunBackupAsync(backup, ct)));
+            await Until(() => checking);
+            await pages.CancelRunCommand.ExecuteAsync(card);
+            await Until(() => following.IsCompleted);
+            var records = await Task.Run(() => ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id));
+            Assert.Equal(BackupRunStatus.Success, records.Single(r => r.Kind == RunKind.Backup).Status);
+            Assert.True(records.Single(r => r.Kind == RunKind.Check).StoppedByYou);
+        }
+        finally
+        {
+            engine.HoldCheck = held;
+            ServiceLocator.Config.Update(c => { c.Backups.RemoveAll(b => b.Id == backup.Id); c.Destinations.RemoveAll(d => d.Id == disk.Id); });
+        }
+    }
+
     /// <summary>The macOS and Linux background service, and Backspace in the
     /// tray, follow what another process saves: a backup added, turned off.</summary>
     [Fact]

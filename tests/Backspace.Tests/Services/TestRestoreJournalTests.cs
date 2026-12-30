@@ -523,6 +523,44 @@ public sealed class TestRestoreJournalTests
         }
     }
 
+    /// <summary>U463: a check cut short by a power loss while a drive was away
+    /// checked the other one only. It was refused as "settings changed", with
+    /// the backup's health in red.</summary>
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_check_of_one_destination_of_two_goes_on_after_a_power_loss(bool sameSettings)
+    {
+        using var scratch = new TempWorkspace();
+        if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
+        var config = new ConfigStore();
+        config.Load();
+        Destination[] drives = [new() { PathOrSubpath = scratch.Sub("one") }, new() { PathOrSubpath = scratch.Sub("two") }];
+        var backup = new Backup { Name = "One of two", SourcePaths = { scratch.Sub("source") },
+            Targets = { new BackupTarget { DestinationId = drives[0].Id }, new BackupTarget { DestinationId = drives[1].Id } } };
+        config.Update(c => { c.Destinations.AddRange(drives); c.Backups.Add(backup); });
+        var keys = new[] { Backup.TargetKey(backup.Targets[0].DestinationId, backup.Targets[0].StorageName) };
+        var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name, TargetKeys = keys,
+            RouteFingerprint = TestRestoreContext.Fingerprint(ScheduledRuns.ForTargets(backup, keys), config) };
+        var path = Path.Combine(TestRestoreService.RootFolder, journal.Id + ".json");
+        TestRestoreContext.WriteAtomic(path, journal);
+        if (!sameSettings) config.Update(c => c.Destinations.Single(d => d.Id == drives[0].Id).PathOrSubpath = scratch.Sub("elsewhere"));
+        var before = ServiceLocator.ActiveRestores.Sessions.ToArray();
+        try
+        {
+            var service = new TestRestoreService(config, ServiceLocator.Verifier);
+            await service.ResumeInterruptedAsync();
+            for (var n = 0; n < 500 && service.IsRunning(backup.Id); n++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); }
+            Assert.False(service.IsRunning(backup.Id));
+            Assert.Equal(!sameSettings, TestRestoreJournal.Load(path).Summary.Contains("settings changed"));
+        }
+        finally
+        {
+            foreach (var session in ServiceLocator.ActiveRestores.Sessions.Except(before).ToArray()) await ServiceLocator.ActiveRestores.DismissAsync(session);
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     /// <summary>U463: opened while the macOS or Linux background service runs
     /// a restore check, the window waited for hours to take it over.</summary>
     [AvaloniaFact]

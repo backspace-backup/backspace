@@ -77,7 +77,7 @@ public sealed class TestRestoreService
         if (_running.TryGetValue(backup.Id, out var active)) return active;
         backup = JsonSerializer.Deserialize<Backup>(JsonSerializer.Serialize(backup))!;
         var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name,
-            Options = options, RouteFingerprint = TestRestoreContext.Fingerprint(backup, _config) };
+            Options = options, RouteFingerprint = TestRestoreContext.Fingerprint(backup, _config), TargetKeys = Keys(backup) };
         return Launch(backup, journal, resumed: false);
     }
 
@@ -92,7 +92,7 @@ public sealed class TestRestoreService
         options.Validate();
         var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name,
             Options = options, Scheduled = true, StartedByOwner = startedByOwner, CheckRun = checkRun,
-            RouteFingerprint = TestRestoreContext.Fingerprint(backup, _config) };
+            RouteFingerprint = TestRestoreContext.Fingerprint(backup, _config), TargetKeys = Keys(backup) };
         var session = Launch(backup, journal, resumed: false, ct, maintenanceLeaseHeld);
         await session.Completion.ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
@@ -101,6 +101,8 @@ public sealed class TestRestoreService
         if (session.Status == RestoreTerminalStatus.Cancelled) throw new OperationCanceledException();
         return session.VerificationOutcome ?? throw new IOException(session.VerificationError ?? "The automatic restore check did not complete.");
     }
+
+    private static string[] Keys(Backup backup) => [.. backup.Targets.Select(t => Backup.TargetKey(t.DestinationId, t.StorageName))];
 
     private ActiveRestoreSession Launch(Backup backup, TestRestoreJournal journal, bool resumed,
         CancellationToken externalCancellation = default, bool maintenanceLeaseHeld = false)
@@ -422,6 +424,7 @@ public sealed class TestRestoreService
                     AppLogger.For<TestRestoreService>().Information("The restore check of {Backup} runs in another Backspace process; it is left to it", journal.BackupName);
                     continue;
                 }
+                if (backup is not null) backup = ScheduledRuns.ForTargets(backup, journal.TargetKeys);
                 if (backup is null || TestRestoreContext.Fingerprint(backup, _config) != journal.RouteFingerprint)
                 {
                     journal.Move(RestoreCheckState.Failed); journal.Summary = "Can't continue: the backup's sources or destination settings changed. Run a new restore check.";

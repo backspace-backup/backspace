@@ -463,6 +463,41 @@ public sealed class VerifierBoundaryTests
         Assert.Equal(2, journal.Cells.Count);
     }
 
+    /// <summary>U463: a check of one of two drives forgot which files had had
+    /// their turn on the other: samples never went round the whole backup.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_check_of_one_drive_keeps_what_was_checked_on_the_other(bool other)
+    {
+        using var workspace = new TempWorkspace();
+        if (!ServiceLocator.Initialized) ServiceLocator.InitializeCore();
+        var source = workspace.Sub("source");
+        File.WriteAllText(Path.Combine(source, "file.txt"), "unchanged bytes");
+        Destination Disk(string name) => new() { Name = name, Kind = DestinationKind.LocalFolder, PathOrSubpath = workspace.Sub(name), Encrypted = false };
+        Destination[] disks = [Disk("first"), Disk("second")];
+        var backup = new Backup { Name = "Two drives " + Guid.NewGuid().ToString("N"), UseVss = false, VssDisabledAcknowledged = true, SourcePaths = { source },
+            Targets = { new() { DestinationId = disks[0].Id } } };
+        if (other) backup.Targets.Add(new() { DestinationId = disks[1].Id });
+        ServiceLocator.Config.Update(c => { c.Backups.Add(backup); c.Destinations.AddRange(disks); });
+        try
+        {
+            var engine = new InMemoryBackupEngine();
+            await engine.BackupPruneCheckAsync(backup, source, disks[0], "default", default);
+            var journal = new TestRestoreJournal { BackupId = backup.Id, BackupName = backup.Name, Options = new TestRestoreOptions(SamplePercent: 100) };
+            var history = Path.Combine(workspace.Root, "history.json");
+            TestRestoreContext.WriteAtomic(history, new System.Collections.Generic.Dictionary<string, DateTime> { ["a file of the other drive"] = DateTime.UtcNow });
+            var context = new TestRestoreContext(journal, Path.Combine(workspace.Root, journal.Id + ".json"),
+                new ActiveRestoreSession { Id = "u463-two", BackupId = backup.Id, BackupName = backup.Name, DestinationName = "first", TargetPath = "temporary" }, history);
+            var view = ScheduledRuns.ForTargets(backup, [Backup.TargetKey(backup.Targets[0].DestinationId, backup.Targets[0].StorageName)]);
+            await context.PrepareAsync(view, [(disks[0], view.Targets[0], null)], new RevisionBrowser(engine, new SecretsStore()), default);
+            Assert.Null(Assert.Single(journal.Cells).Error);
+            // The backup's only drive: what is gone from it still goes.
+            Assert.Equal(other, File.ReadAllText(history).Contains("a file of the other drive"));
+        }
+        finally { ServiceLocator.Config.Update(c => { c.Backups.RemoveAll(b => b.Id == backup.Id); c.Destinations.RemoveAll(d => disks.Contains(d) || disks.Any(x => x.Id == d.Id)); }); }
+    }
+
     /// <summary>U463: with the first destination away, the parts listed again
     /// took the names of the files the others keep beside the record, and
     /// one's results were read as another's.</summary>
