@@ -697,7 +697,9 @@ saved, sent by `SendMaintenanceAlertAsync` once it is): each check entry, and
 the cleanup, has its own streak. One that keeps failing tells again only once
 `MaintenanceRepeatQuiet` (20 hours) has passed since it last did, so a check
 after each hourly backup tells about once a day and a daily one each day; the
-first result that passes after a failure it told says it passes again. A
+first result that passes after a failure it told says it passes again, once
+every destination that failed (`MaintenancePlace`) has passed; Healthchecks.io
+gets no success either while Backup health still shows a failed check (U463). A
 backup's own cleanup and checks run inside its run and are told with it.
 
 `timeline.json`, alongside the limited detailed history and transcripts.

@@ -189,6 +189,74 @@ public sealed class MaintenanceNotificationTests
         Assert.True(BackupOrchestrator.MaintenanceNeedsYou(waitedOnOne));
     }
 
+    /// <summary>U463: the disk failed and the cloud waited; the cloud's own
+    /// check then passes. The disk is still damaged.</summary>
+    [Fact]
+    public void It_passes_again_only_once_every_destination_that_failed_passed()
+    {
+        static RunRecord At(double hoursAgo, bool notified, params (string To, BackupRunStatus Status)[] cells)
+        {
+            var status = cells.Any(c => c.Status == BackupRunStatus.Failed) ? BackupRunStatus.Failed
+                : cells.All(c => c.Status == BackupRunStatus.Success) ? BackupRunStatus.Success : BackupRunStatus.Warning;
+            var run = Run(status, hoursAgo, notified);
+            run.Cells = cells.Select(c => new CellOutcome { DestinationName = c.To, StorageName = "default", Status = c.Status }).ToList();
+            return run;
+        }
+        const BackupRunStatus ok = BackupRunStatus.Success, bad = BackupRunStatus.Failed, waits = BackupRunStatus.Skipped;
+        bool Tells(RunRecord run, params RunRecord[] before) => BackupOrchestrator.ShouldTellMaintenance(run, before, Now, ["disk/default", "cloud/default"]);
+
+        Assert.False(Tells(At(0, false, ("cloud", ok)), At(5, true, ("disk", bad), ("cloud", waits))));
+        Assert.False(Tells(At(0, false, ("disk", ok), ("cloud", waits)), At(5, true, ("cloud", bad))));
+        // A pass elsewhere doesn't make the next failure there a new one.
+        Assert.False(Tells(At(0, false, ("disk", bad)), At(5, true, ("disk", bad)), At(3, false, ("cloud", ok))));
+        // The disk passes: told, also after the cloud did, and once.
+        Assert.True(Tells(At(0, false, ("disk", ok)), At(5, true, ("disk", bad), ("cloud", waits)), At(3, false, ("cloud", ok))));
+        Assert.True(Tells(At(0, false, ("disk", ok), ("cloud", ok)), At(5, true, ("disk", bad), ("cloud", bad))));
+        Assert.False(Tells(At(0, false, ("disk", ok)), At(5, true, ("disk", bad)), At(3, true, ("disk", ok))));
+        // The one that failed was taken out of the backup: nothing left to wait for.
+        Assert.True(Tells(At(0, false, ("cloud", ok)), At(5, true, ("old", bad))));
+    }
+
+    [Fact]
+    public async Task Healthchecks_is_not_told_a_check_passed_while_another_still_fails()
+    {
+        using var fixture = new Fixture();
+        var structure = fixture.AddCheck(CheckKind.Structure);
+        var sample = fixture.AddCheck(CheckKind.DataSample);
+        var pings = new ConcurrentQueue<string>();
+        using var server = new System.Net.HttpListener();
+        var port = FreePort();
+        server.Prefixes.Add($"http://127.0.0.1:{port}/");
+        server.Start();
+        var serving = Task.Run(async () =>
+        {
+            try { while (true) { var c = await server.GetContextAsync(); pings.Enqueue(c.Request.Url!.AbsolutePath); c.Response.Close(); } }
+            catch (Exception ex) when (ex is System.Net.HttpListenerException or ObjectDisposedException or InvalidOperationException) { }
+        });
+        fixture.Config.Update(c => c.Backups.Single(b => b.Id == fixture.Backup.Id).HealthcheckChecksPingUrl = $"http://127.0.0.1:{port}/checks");
+        RunRecord Result(BackupRunStatus status, CheckDepth depth) => new() { Status = status, Summary = status.ToString(), StartedUtc = DateTime.UtcNow, EndedUtc = DateTime.UtcNow,
+            Checks = [new() { Depth = depth, Status = status, EndedUtc = DateTime.UtcNow, DestinationName = "Photo drive", TargetKey = fixture.Backup.Targets[0].DestinationId + "/default" }] };
+
+        fixture.Engine.Result = (_, _) => Result(BackupRunStatus.Failed, CheckDepth.SavedDataSample);
+        await fixture.Orchestrator.RunCheckAsync(fixture.Backup, sample, CancellationToken.None);
+        fixture.Engine.Result = (_, _) => Result(BackupRunStatus.Success, CheckDepth.RepositoryStructure);
+        await fixture.Orchestrator.RunCheckAsync(fixture.Backup, structure, CancellationToken.None);
+        Assert.Equal(["/checks/fail"], pings);
+        fixture.Engine.Result = (_, _) => Result(BackupRunStatus.Success, CheckDepth.SavedDataSample);
+        await fixture.Orchestrator.RunCheckAsync(fixture.Backup, sample, CancellationToken.None);
+        Assert.Equal(["/checks/fail", "/checks"], pings);
+        server.Stop();
+        await serving;
+    }
+
+    private static int FreePort()
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        try { return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port; }
+        finally { listener.Stop(); }
+    }
+
     [Fact]
     public void Its_email_says_which_check_or_cleanup()
     {

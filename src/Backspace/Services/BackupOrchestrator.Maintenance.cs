@@ -143,11 +143,27 @@ public sealed partial class BackupOrchestrator
     /// <summary>The Healthchecks.io check for the backup's checks (U211): a
     /// check that passed pings it, one that failed says so; one that waited
     /// for its destination or was stopped says nothing, so the check goes
-    /// down only when none has passed for its period and grace.</summary>
+    /// down only when none has passed for its period and grace. Nor does one
+    /// that passed while another check, or the same one at another
+    /// destination, still fails (U463): it turned the check green over
+    /// damaged storage.</summary>
     private async Task PingChecksAsync(Backup backup, RunRecord record)
     {
-        var address = (_config.Current.Backups.FirstOrDefault(b => b.Id == backup.Id) ?? backup).HealthcheckChecksPingUrl;
+        backup = _config.Current.Backups.FirstOrDefault(b => b.Id == backup.Id) ?? backup;
+        var address = backup.HealthcheckChecksPingUrl;
         if (string.IsNullOrWhiteSpace(address)) return;
+        if (record.Status == BackupRunStatus.Success)
+        {
+            try
+            {
+                if (BackupCheckHistory.State(backup, BackupCheckHistory.Entries(backup, _logs.LoadHistoryByBackupId(backup.Id)), DateTime.UtcNow) is { Failed: not null } state)
+                {
+                    _log.Information("Healthchecks.io is not told that a check of {Backup} passed: {State}", backup.Name, state.Label);
+                    return;
+                }
+            }
+            catch (Exception ex) { _log.Warning(ex, "Could not read whether another check of {Backup} still fails", backup.Name); }
+        }
         try
         {
             if (record.Status == BackupRunStatus.Success) await _hc.PingSuccessAsync(address, record.Summary ?? "", CancellationToken.None).ConfigureAwait(false);

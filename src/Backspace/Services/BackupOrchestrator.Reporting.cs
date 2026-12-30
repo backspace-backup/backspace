@@ -232,24 +232,55 @@ public sealed partial class BackupOrchestrator
     /// or cleanups like for backups? Seems it should."), from the earlier
     /// results of the same check: one that needs you tells, then again only
     /// after <see cref="MaintenanceRepeatQuiet"/> while it keeps failing; the
-    /// first that passes after a failure it told says so.</summary>
-    internal static bool ShouldTellMaintenance(RunRecord run, IEnumerable<RunRecord> history, DateTime nowUtc)
+    /// first that passes after a failure it told says so. A destination that
+    /// failed passes again only by a check there: one of the cloud alone said
+    /// "passes again" while the disk was still damaged (review, 30 December
+    /// 2026, U463).</summary>
+    /// <param name="places">The backup's destinations now, by <see cref="MaintenancePlace"/>: one taken out is not waited for.</param>
+    internal static bool ShouldTellMaintenance(RunRecord run, IEnumerable<RunRecord> history, DateTime nowUtc, IReadOnlyCollection<string>? places = null)
     {
         if (run.Kind is not (RunKind.Check or RunKind.Prune) || !MaintenanceHasResult(run)) return false;
         var earlier = history
             .Where(r => r.Id != run.Id && SameMaintenance(r, run) && MaintenanceHasResult(r) && r.EndedUtc <= run.EndedUtc)
-            .OrderByDescending(r => r.EndedUtc).ToList();
-        var failing = earlier.TakeWhile(MaintenanceNeedsYou).ToList();
-        if (!MaintenanceNeedsYou(run)) return failing.Any(r => r.Notified);
-        if (failing.Count == 0) return true;
-        return !failing.Any(r => r.Notified && r.EndedUtc > nowUtc - MaintenanceRepeatQuiet);
+            .OrderBy(r => r.EndedUtc);
+        // Where it fails now ("" when a record doesn't say where), and when that was last told.
+        var failing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        DateTime? told = null;
+        foreach (var r in earlier)
+        {
+            Count(r);
+            if (failing.Count == 0) told = null;
+            else if (r.Notified && MaintenanceNeedsYou(r)) told = r.EndedUtc;
+        }
+        if (MaintenanceNeedsYou(run)) return !(told > nowUtc - MaintenanceRepeatQuiet);
+        Count(run);
+        if (places is not null) failing.RemoveWhere(p => p.Length > 0 && !places.Contains(p, StringComparer.OrdinalIgnoreCase));
+        return told is not null && failing.Count == 0;
+
+        void Count(RunRecord r)
+        {
+            var needsYou = MaintenanceNeedsYou(r);
+            if (r.Cells.Count == 0 && !needsYou) failing.Clear();
+            if (!needsYou) failing.Remove("");
+            var here = r.Cells.GroupBy(c => MaintenancePlace(c.DestinationName, c.StorageName), StringComparer.OrdinalIgnoreCase).ToList();
+            var bad = here.Where(g => g.Any(c => c.Status is BackupRunStatus.Warning or BackupRunStatus.Failed)).Select(g => g.Key).ToList();
+            failing.ExceptWith(here.Where(g => g.All(c => c.Status == BackupRunStatus.Success)).Select(g => g.Key));
+            failing.UnionWith(bad);
+            if (needsYou && bad.Count == 0) failing.Add("");
+        }
     }
+
+    /// <summary>A destination of a check or cleanup, as its record names it.</summary>
+    internal static string MaintenancePlace(string destinationName, string storageName) => Backup.TargetKey(destinationName, storageName);
+
+    private List<string>? PlacesOf(string backupId) => _config.Current.Backups.FirstOrDefault(b => b.Id == backupId)?.Targets
+        .Select(t => MaintenancePlace(_config.Current.Destinations.FirstOrDefault(d => d.Id == t.DestinationId)?.Name ?? "(missing)", t.StorageName)).ToList();
 
     /// <summary>Marks a check or cleanup that is to tell you, before it is
     /// saved; <see cref="SendMaintenanceAlertAsync"/> tells once it is.</summary>
     private void DecideMaintenanceAlert(RunRecord run)
     {
-        try { run.Notified = ShouldTellMaintenance(run, _logs.LoadHistoryByBackupId(run.BackupId), DateTime.UtcNow); }
+        try { run.Notified = ShouldTellMaintenance(run, _logs.LoadHistoryByBackupId(run.BackupId), DateTime.UtcNow, PlacesOf(run.BackupId)); }
         catch (Exception ex)
         {
             // Without the history, a failure still tells: better twice than never.
