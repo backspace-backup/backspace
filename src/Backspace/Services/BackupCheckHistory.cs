@@ -14,6 +14,23 @@ public sealed record BackupCheckEntry(string RunId, DateTime When, BackupRunStat
     /// <summary>A restore check's choices, when its record kept them: Retry
     /// runs exactly this check again (U413).</summary>
     public TestRestoreOptions? Options { get; init; }
+    /// <summary>What it found at each destination it checked, by
+    /// <see cref="Backup.TargetKey"/>; null when its record doesn't say: its
+    /// result then stands for all of them.</summary>
+    internal IReadOnlyDictionary<string, BackupRunStatus>? At { get; init; }
+
+    /// <summary>Its result at one destination; null when it didn't check it.</summary>
+    internal BackupRunStatus? StatusAt(string place) => At is null ? Status : At.TryGetValue(place, out var at) ? at : null;
+
+    /// <summary>The backup's destinations a failed check failed at; empty when
+    /// it is not known, or none of them is the backup's any more.</summary>
+    internal IReadOnlyList<string> FailedAt(Backup backup)
+    {
+        if (At is null) return [];
+        var places = BackupCheckHistory.Places(backup);
+        var said = At.Any(a => a.Value == BackupRunStatus.Failed);
+        return places.Where(p => said ? StatusAt(p) == BackupRunStatus.Failed : StatusAt(p) is null).ToList();
+    }
 }
 
 /// <summary>What a backup's checks say, in one word (U445).</summary>
@@ -71,6 +88,38 @@ public static class BackupCheckHistory
         _ => depth is CheckDepth.RestoreSample or CheckDepth.RestoreAllFiles or CheckDepth.RestoreUnspecified,
     };
 
+    /// <summary>The backup's destinations, by <see cref="Backup.TargetKey"/>.</summary>
+    internal static IReadOnlyList<string> Places(Backup backup)
+        => backup.Targets.Select(t => Backup.TargetKey(t.DestinationId, t.StorageName)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>What each destination's part found, or null when a part
+    /// doesn't name its destination.</summary>
+    private static IReadOnlyDictionary<string, BackupRunStatus>? AtEach(IReadOnlyList<BackupCheckResult> checks)
+    {
+        var at = new Dictionary<string, BackupRunStatus>(StringComparer.OrdinalIgnoreCase);
+        foreach (var check in checks)
+        {
+            var slash = check.TargetKey.IndexOf('/');
+            if (slash <= 0) return null;
+            var key = Backup.TargetKey(check.TargetKey[..slash], check.TargetKey[(slash + 1)..]);
+            if (!at.TryGetValue(key, out var known) || known != BackupRunStatus.Failed) at[key] = check.Status;
+        }
+        return at;
+    }
+
+    /// <summary>The failed check <paramref name="failed"/> passed since, by a
+    /// check <paramref name="answers"/> accepts, at every destination it failed
+    /// at. A check of the USB drive alone, back after the week-end, turned a
+    /// backup green whose other storage was still damaged (review, 29 December
+    /// 2026, U463).</summary>
+    private static bool PassedSince(Backup backup, IReadOnlyList<BackupCheckEntry> entries, BackupCheckEntry failed, Func<CheckDepth, bool> answers)
+    {
+        var places = failed.FailedAt(backup);
+        return places.Count == 0
+            ? entries.Any(x => x.Status == BackupRunStatus.Success && x.When > failed.When && answers(x.Depth))
+            : places.All(p => entries.Any(x => x.When > failed.When && x.StatusAt(p) == BackupRunStatus.Success && answers(x.Depth)));
+    }
+
     private static CheckDepth DepthOf(CheckKind kind) => kind switch
     {
         CheckKind.Structure => CheckDepth.RepositoryStructure,
@@ -120,7 +169,7 @@ public static class BackupCheckHistory
                     var detail = string.Join("\n", checks.Select(c => string.IsNullOrEmpty(c.DestinationName) ? c.Summary : c.DestinationName + ": " + c.Summary));
                     if (status == BackupRunStatus.Warning) detail += "\nThis check did not establish success for every configured destination.";
                     entries.Add(new(run.Id, checks.Max(c => c.EndedUtc), status, group.Key, detail,
-                        run.Kind is RunKind.Check or RunKind.TestRestore ? TookOf(run) : null) { Options = run.RestoreOptions });
+                        run.Kind is RunKind.Check or RunKind.TestRestore ? TookOf(run) : null) { Options = run.RestoreOptions, At = AtEach(checks) });
                 }
             }
             // A sample test restore entry (U179): its test restore saved its
@@ -275,14 +324,14 @@ public static class BackupCheckHistory
         // show "until all scheduled checks pass (only these can override it,
         // this is what the user is supposed to trust to be good enough for his
         // purpose)"), so one deeper check tried once is not red forever.
-        bool ScheduledPassedSince(DateTime when) => backup.Checks.Count > 0
-            && backup.Checks.All(c => entries.Any(x => x.Status == BackupRunStatus.Success && x.When > when && Answers(c.Kind, x.Depth)));
+        // At each destination that failed: another's pass says nothing of it (U463).
+        bool ScheduledPassedSince(BackupCheckEntry e) => backup.Checks.Count > 0
+            && backup.Checks.All(c => PassedSince(backup, entries, e, d => Answers(c.Kind, d)));
         var unresolved = entries.FirstOrDefault(e => e.Status == BackupRunStatus.Failed
-            && !entries.Any(x => x.Status == BackupRunStatus.Success && x.When > e.When && Clears(x.Depth, e.Depth))
-            && !ScheduledPassedSince(e.When));
+            && !PassedSince(backup, entries, e, d => Clears(d, e.Depth))
+            && !ScheduledPassedSince(e));
         // The newest failure set aside that way, named in the hover of a green tile.
-        var setAside = entries.FirstOrDefault(e => e.Status == BackupRunStatus.Failed
-            && !entries.Any(x => x.Status == BackupRunStatus.Success && x.When > e.When && Clears(x.Depth, e.Depth)));
+        var setAside = entries.FirstOrDefault(e => e.Status == BackupRunStatus.Failed && !PassedSince(backup, entries, e, d => Clears(d, e.Depth)));
         var ago = latest is null ? "" : Ago(nowUtc, latest.When);
         // The hover (U282, owner 28 November 2026: "The hover on Backup health
         // is also not very clear, maybe even inconsistent"): what the tile

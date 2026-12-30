@@ -65,6 +65,23 @@ public sealed class CheckOverdueRunTests
         // Once: the next backup adds no check.
         Assert.Equal(BackupRunStatus.Success, (await orchestrator.RunBackupAsync(ServiceLocator.Config.Current.Backups.Single(), CancellationToken.None)).Status);
         Assert.Equal(3, Checks());
+
+        // U463: a second destination failed its check while the drive was away.
+        // The check that waited for the drive takes it along.
+        var disk = new Destination { Name = "Disk", Kind = DestinationKind.LocalFolder, PathOrSubpath = ws.Sub("disk"), Encrypted = false };
+        ServiceLocator.Config.Update(cfg => { cfg.Destinations.Add(disk); cfg.Backups.Single().Targets.Add(new BackupTarget { DestinationId = disk.Id, StorageName = "default" }); });
+        var now = DateTime.UtcNow;
+        ServiceLocator.Logs.AppendRun(new RunRecord
+        {
+            BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Check, CheckId = backup.Checks[0].Id, CheckKind = CheckKind.Structure, StartedUtc = now, EndedUtc = now, Status = BackupRunStatus.Failed,
+            Cells = { new CellOutcome { SourcePath = src, DestinationName = "Disk", Status = BackupRunStatus.Failed },
+                new CellOutcome { SourcePath = src, DestinationName = "Passport", Status = BackupRunStatus.Skipped, DestinationUnavailable = true } },
+            Checks = { new BackupCheckResult { Depth = CheckDepth.RepositoryStructure, Status = BackupRunStatus.Failed, EndedUtc = now, TargetKey = disk.Id + "/default", DestinationName = "Disk" } },
+        });
+        Assert.Equal(BackupRunStatus.Success, (await orchestrator.RunBackupAsync(ServiceLocator.Config.Current.Backups.Single(), CancellationToken.None)).Status);
+        var both = ServiceLocator.Logs.LoadHistoryByBackupId(backup.Id).Where(r => r.Kind == RunKind.Check).MaxBy(r => r.StartedUtc)!;
+        Assert.Equal(new[] { "Disk", "Passport" }, both.Cells.Select(c => c.DestinationName).Order());
+        Assert.All(both.Cells, c => Assert.Equal(BackupRunStatus.Success, c.Status));
     }
     /// <summary>A cleanup with its own schedule that found the drive missing
     /// says it runs after the next backup there. It never did (U463).</summary>

@@ -178,9 +178,10 @@ internal static class CheckTiming
         // Only a backup that ran to its end: one stopped for an update after
         // its first source made a data check start in the middle of a first
         // backup (U321, owner 5 December 2026).
-        var backedUp = history.Where(r => r.BackupId == backup.Id && r.Complete).Max(r => r.EndedUtc);
-        if (backedUp is not { } after) return null;
-        var latest = BackupCheckHistory.Entries(backup, history).FirstOrDefault(e => BackupCheckHistory.Answers(check.Kind, e.Depth));
+        var backedUp = history.Where(r => r.BackupId == backup.Id && r.Complete).MaxBy(r => r.EndedUtc);
+        if (backedUp?.EndedUtc is not { } after) return null;
+        var entries = BackupCheckHistory.Entries(backup, history).Where(e => BackupCheckHistory.Answers(check.Kind, e.Depth)).ToList();
+        var latest = entries.FirstOrDefault();
         var attempt = history.Where(r => r.BackupId == backup.Id && r.Kind == RunKind.Check && r.EndedUtc is not null
                 && (r.CheckId == check.Id || r.CheckId is null && r.CheckKind == check.Kind))
             .OrderByDescending(r => r.EndedUtc).FirstOrDefault();
@@ -193,8 +194,32 @@ internal static class CheckTiming
         // A time passed over after a recent pass (U268) doesn't make it overdue (U436).
         if (schedule.NextDueUtc(latest?.When ?? backup.CreatedUtc, latest?.When) is { } due && nowUtc > due)
             return ("it is overdue", after);
-        return null;
+        // The same for each destination this backup reached (U463).
+        return ReachedBy(backup, backedUp).Select(p => WhyAt(entries, schedule, p, nowUtc)).FirstOrDefault(w => w is not null) is { } why ? (why, after) : null;
     }
+
+    /// <summary>The destinations a complete backup reached, those it names.</summary>
+    private static IEnumerable<string> ReachedBy(Backup backup, RunRecord run)
+    {
+        var parts = run.Cells.Where(c => c.DestinationId is { Length: > 0 }).GroupBy(c => Backup.TargetKey(c.DestinationId!, c.StorageName), StringComparer.OrdinalIgnoreCase);
+        var reached = parts.Where(g => g.All(c => c.Status is BackupRunStatus.Success or BackupRunStatus.Warning)).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return BackupCheckHistory.Places(backup).Where(reached.Contains);
+    }
+
+    /// <summary>Why the check is wanted again at one destination: its latest
+    /// result there is no pass, or a scheduled time went by since. Null when it
+    /// is well there, or was never checked there (its next scheduled run does).</summary>
+    private static string? WhyAt(IReadOnlyList<BackupCheckEntry> entries, BackupSchedule schedule, string place, DateTime nowUtc)
+        => entries.FirstOrDefault(e => e.StatusAt(place) is not null) is not { } latest ? null
+            : latest.StatusAt(place) != BackupRunStatus.Success ? "its last run did not pass"
+            : schedule.NextDueUtc(latest.When, latest.When) is { } due && nowUtc > due ? "it is overdue" : null;
+
+    /// <summary>The check is wanted again at <paramref name="target"/>, beside
+    /// the destination it waited for: that one's check alone left a storage
+    /// found damaged unchecked until the next backup (U463).</summary>
+    internal static bool WantedAt(Backup backup, BackupCheck check, IReadOnlyList<RunRecord> history, BackupTarget target, DateTime nowUtc)
+        => check.Schedule is { } schedule && WhyAt(BackupCheckHistory.Entries(backup, history).Where(e => BackupCheckHistory.Answers(check.Kind, e.Depth)).ToList(),
+            schedule, Backup.TargetKey(target.DestinationId, target.StorageName), nowUtc) is not null;
 
     /// <summary>U416 (owner, 18 December 2026: "isn't this the exact same kind
     /// of issue [as U414] ... with the same logic?"): a check whose last run
@@ -221,13 +246,18 @@ internal static class CheckTiming
     /// time should be ignored"): the scheduled time <paramref name="dueUtc"/>
     /// is passed over when the same check (or a deeper one) passed less than
     /// half its period before it: 3½ days for a weekly check. When it
-    /// passed, or null. A check stopped, skipped or failed does not count.</summary>
+    /// passed, or null. A check stopped, skipped or failed does not count, and
+    /// a pass counts for the destinations it checked: the oldest decides (the
+    /// USB drive's check on Friday, after a Sunday without it, left the other
+    /// destination unchecked that Sunday, review, 29 December 2026, U463).</summary>
     internal static DateTime? PassedRecently(Backup backup, BackupCheck check, IReadOnlyList<RunRecord> history, DateTime dueUtc)
     {
         if (check.Schedule is not { } schedule) return null;
-        var passed = BackupCheckHistory.Entries(backup, history)
-            .FirstOrDefault(e => BackupCheckHistory.Answers(check.Kind, e.Depth) && e.Status == BackupRunStatus.Success);
-        return passed is { } p && schedule.PassedOver(dueUtc, p.When) ? p.When : null;
+        var entries = BackupCheckHistory.Entries(backup, history).Where(e => BackupCheckHistory.Answers(check.Kind, e.Depth)).ToList();
+        var places = BackupCheckHistory.Places(backup);
+        var passed = places.Count == 0 ? entries.FirstOrDefault(e => e.Status == BackupRunStatus.Success)?.When
+            : places.Select(p => entries.FirstOrDefault(e => e.StatusAt(p) == BackupRunStatus.Success)?.When ?? DateTime.MinValue).Min();
+        return passed is { } at && at > DateTime.MinValue && schedule.PassedOver(dueUtc, at) ? at : null;
     }
 }
 
@@ -259,14 +289,18 @@ internal static class BackupTiming
     /// part a resumed run found done counts from when it was backed up
     /// (review, 29 December 2026, U463). Runs saved before 1.28.6 don't say
     /// which destination a part went to: they count when they reached as many
-    /// as the backup has. Those without parts count for all.</summary>
+    /// as the backup has. Those without parts count for all. What was erased
+    /// since is no backup, nor is one of the computer this one took over from.</summary>
     internal static DateTime? LastComplete(Backup backup, IEnumerable<RunRecord> history)
     {
         DateTime? everywhere = null;
         var latest = new Dictionary<string, Dictionary<string, DateTime>>(DownloadsRelocation.PathComparer);
         foreach (var source in backup.SourcePaths) latest[source] = new(StringComparer.OrdinalIgnoreCase);
         var destinations = backup.Targets.Select(t => Backup.TargetKey(t.DestinationId, t.StorageName)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        foreach (var run in history.Where(r => r.BackupId == backup.Id && r.Complete))
+        var all = history as IReadOnlyCollection<RunRecord> ?? history.ToList();
+        var erased = RestorableRuns.ErasedAt(backup, all);
+        var tookOver = backup.EarlierComputers.Select(e => e.TakenOverUtc).DefaultIfEmpty(DateTime.MinValue).Max();
+        foreach (var run in RestorableRuns.SinceErase(backup, all).Where(r => r.BackupId == backup.Id && r.Complete && r.StartedUtc >= tookOver))
         {
             if (run.Cells.Count == 0 || destinations.Count == 0) { if (!(everywhere >= run.StartedUtc)) everywhere = run.StartedUtc; continue; }
             var done = run.Cells.Where(c => c.Status is BackupRunStatus.Success or BackupRunStatus.Warning).ToList();
@@ -277,7 +311,7 @@ internal static class BackupTiming
                 var when = part.BackedUpUtc ?? run.StartedUtc;
                 IEnumerable<string> to = part.DestinationId is { Length: > 0 } id ? [Backup.TargetKey(id, part.StorageName)] : reachedAll ? destinations : [];
                 foreach (var destination in to)
-                    if (!(at.TryGetValue(destination, out var known) && known >= when)) at[destination] = when;
+                    if (!(erased.TryGetValue(destination, out var gone) && gone >= when) && !(at.TryGetValue(destination, out var known) && known >= when)) at[destination] = when;
             }
         }
         if (destinations.Count == 0 || latest.Count == 0) return everywhere;

@@ -96,6 +96,51 @@ public sealed class CheckTimingTests : IDisposable
         Assert.Null(CheckTiming.FollowUp(b, c, overdue, Local(25, 20, 30)));
     }
 
+    /// <summary>U463: a backup to a disk and a USB drive. The drive was away on
+    /// Sunday and its check ran on Friday, once it was back: that pass says
+    /// nothing of the disk.</summary>
+    [Theory]
+    [InlineData(BackupRunStatus.Failed)]
+    [InlineData(BackupRunStatus.Success)]
+    public void A_pass_at_one_destination_counts_for_that_one_only(BackupRunStatus diskOnSunday)
+    {
+        var (b, c) = Setup();
+        b.Targets = [new() { DestinationId = "disk" }, new() { DestinationId = "usb" }];
+        RunRecord Checked(DateTime at, BackupRunStatus status, params (string To, BackupRunStatus Status)[] found)
+        {
+            var run = CheckRun(b, c, at, status);
+            run.Checks = found.Select(f => new BackupCheckResult { Depth = CheckDepth.SavedDataSample, Status = f.Status, EndedUtc = at, TargetKey = f.To + "/default", DestinationName = f.To }).ToList();
+            return run;
+        }
+        RunRecord BackedUp(DateTime at, params string[] to)
+        {
+            var run = BackupRun(b, at);
+            run.Cells = to.Select(d => new CellOutcome { SourcePath = "C:", DestinationName = d, DestinationId = d, Status = BackupRunStatus.Success }).ToList();
+            return run;
+        }
+        string Tone(IReadOnlyList<RunRecord> runs, DateTime now) => BackupCheckHistory.State(b, BackupCheckHistory.Entries(b, runs), now).Tone;
+        const BackupRunStatus ok = BackupRunStatus.Success;
+        var history = new List<RunRecord> { Checked(Local(22, 21, 30), diskOnSunday == ok ? BackupRunStatus.Skipped : diskOnSunday, ("disk", diskOnSunday)),
+            BackedUp(Local(27, 20, 10), "disk", "usb"), Checked(Local(27, 20, 30), ok, ("usb", ok)) };
+        // Sunday's check runs: the disk was not checked since the last one.
+        Assert.Null(CheckTiming.PassedRecently(b, c, history, Local(29, 21)));
+        Assert.Equal(diskOnSunday == ok ? "ok" : "fail", Tone(history, Local(27, 21)));
+        Assert.Equal(diskOnSunday != ok, CheckTiming.WantedAt(b, c, history, b.Targets[0], Local(27, 21)));
+        Assert.False(CheckTiming.WantedAt(b, c, history, b.Targets[1], Local(27, 21)));
+        // The disk is checked again after the next backup only when it failed.
+        history.Add(BackedUp(Local(28, 20, 10), "disk", "usb"));
+        Assert.Equal(diskOnSunday == ok ? null : "its last run did not pass", CheckTiming.FollowUp(b, c, history, Local(28, 20, 30))?.Why);
+        // A backup of the drive alone doesn't ask for the disk's.
+        Assert.Null(CheckTiming.FollowUp(b, c, [.. history[..^1], BackedUp(Local(28, 20, 10), "usb")], Local(28, 20, 30)));
+        // Both checked, in one run or one after the other: green, and Sunday's is passed over.
+        history.Add(Checked(Local(28, 20, 40), ok, ("disk", ok)));
+        Assert.Equal("ok", Tone(history, Local(28, 21)));
+        Assert.Equal(Local(27, 20, 30), CheckTiming.PassedRecently(b, c, history, Local(29, 21)));
+        // The disk taken out of the backup: its failure no longer holds it red.
+        b.Targets.RemoveAt(0);
+        Assert.Equal("ok", Tone(history[..3], Local(27, 21)));
+    }
+
     [Fact]
     public void A_scheduled_check_is_passed_over_after_a_pass_within_half_its_period()
     {
@@ -159,6 +204,27 @@ public sealed class CheckTimingTests : IDisposable
         // More than half a day before does not count: 13 hours.
         Assert.Null(BackupTiming.RanRecently(b, b.Schedule, [BackupRun(b, Local(27, 7, 10))], Local(27, 20)));
         Assert.NotNull(BackupTiming.RanRecently(b, b.Schedule, [BackupRun(b, Local(27, 8, 20))], Local(27, 20)));
+    }
+
+    /// <summary>U463: Run now in the morning, then the backup erased: the
+    /// evening's runs, since nothing is stored any more. So does the first one
+    /// here after taking over from another computer.</summary>
+    [Fact]
+    public void A_backup_erased_since_or_made_by_the_earlier_computer_passes_nothing_over()
+    {
+        var (b, _) = Setup();
+        b.Targets = [new() { DestinationId = "disk" }, new() { DestinationId = "usb" }];
+        b.SourcePaths = ["C:"];
+        var run = BackupRun(b, Local(25, 10));
+        run.Cells = b.Targets.Select(t => new CellOutcome { SourcePath = "C:", DestinationName = t.DestinationId, DestinationId = t.DestinationId, Status = BackupRunStatus.Success }).ToList();
+        RunRecord Erased(DateTime at, string from) => new() { BackupId = b.Id, Kind = RunKind.Erase, StartedUtc = at, EndedUtc = at.AddMinutes(1), Status = BackupRunStatus.Success,
+            ErasedDestinationId = from, ErasedStorageName = "default" };
+        Assert.NotNull(BackupTiming.RanRecently(b, b.Schedule, [run], Local(25, 20)));
+        Assert.NotNull(BackupTiming.RanRecently(b, b.Schedule, [Erased(Local(25, 8), "usb"), run], Local(25, 20)));
+        Assert.Null(BackupTiming.RanRecently(b, b.Schedule, [run, Erased(Local(25, 11), "usb")], Local(25, 20)));
+        Assert.Null(BackupTiming.RanRecently(b, b.Schedule, [run, Erased(Local(25, 11), "usb"), Erased(Local(25, 11), "disk")], Local(25, 20)));
+        b.EarlierComputers.Add(new EarlierComputer { Computer = "OLD-PC", TakenOverUtc = Local(25, 12), KeepUntilUtc = Local(25, 12).AddMonths(6) });
+        Assert.Null(BackupTiming.RanRecently(b, b.Schedule, [run], Local(25, 20)));
     }
 
     [Fact]

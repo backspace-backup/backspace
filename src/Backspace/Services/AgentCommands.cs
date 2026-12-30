@@ -188,6 +188,12 @@ internal static class AgentCommands
 
     // ---- reading ----
 
+    /// <summary>The newest result of any of its checks, as Backup health has
+    /// it: the settings only have restore checks run by the window (U463).</summary>
+    internal static JsonObject? LastCheck(Backup backup, IReadOnlyList<RunRecord> history)
+        => BackupCheckHistory.Entries(backup, history).FirstOrDefault() is not { } latest ? null
+            : new JsonObject { ["utc"] = latest.When, ["passed"] = latest.Status == BackupRunStatus.Success, ["check"] = latest.Scope, ["summary"] = latest.Summary };
+
     private static JsonObject Status()
     {
         var config = ServiceLocator.Config.Current;
@@ -205,9 +211,10 @@ internal static class AgentCommands
                 ["sources"] = new JsonArray(b.SourcePaths.Select(s => (JsonNode)JsonValue.Create(s)!).ToArray()),
                 ["destinations"] = new JsonArray(b.Targets.Select(t => (JsonNode)JsonValue.Create(DestinationName(t.DestinationId))!).ToArray()),
                 ["lastBackup"] = lastBackup is null ? null : Run(lastBackup),
-                // The service's runs are in the history only.
-                ["lastSuccessUtc"] = history.Where(r => r.Complete).Select(r => r.EndedUtc).Append(b.LastSuccessUtc).Max(),
-                ["lastCheck"] = b.LastVerifyUtc is null ? null : new JsonObject { ["utc"] = b.LastVerifyUtc, ["passed"] = b.LastVerifyPass, ["summary"] = b.LastVerifySummary },
+                // The service's runs and checks are in the history only.
+                ["lastSuccessUtc"] = RestorableRuns.SinceErase(b, history).Where(r => r.BackupId == b.Id && r.Complete).Select(r => r.EndedUtc)
+                    .Append(RestorableRuns.SuccessInSettings(b, history)).Max(),
+                ["lastCheck"] = LastCheck(b, history),
                 ["runningSinceUtc"] = running?.StartedUtc,
                 ["pausedUntilUtc"] = b.Schedule.PausedUntilUtc,
                 ["schedule"] = Schedule(b),

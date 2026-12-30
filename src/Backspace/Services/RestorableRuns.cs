@@ -29,7 +29,32 @@ public static class RestorableRuns
         || backup.LastRunEndUtc is not null && backup.LastRunStatus is BackupRunStatus.Success or BackupRunStatus.Warning;
 
     public static bool Any(Backup backup, IEnumerable<RunRecord> history)
-        => InSettings(backup) || SinceErase(backup, history).Any(r => r.BackupId == backup.Id && StoredSomething(r));
+    {
+        var runs = history as IReadOnlyCollection<RunRecord> ?? history.ToList();
+        return InSettings(backup) && !ErasedSince(backup, runs, backup.LastSuccessUtc ?? backup.LastRunEndUtc)
+            || SinceErase(backup, runs).Any(r => r.BackupId == backup.Id && StoredSomething(r));
+    }
+
+    /// <summary>The backup was erased from a destination after
+    /// <paramref name="whenUtc"/>, the settings' own last backup: the runs left
+    /// in the history decide then. Erasing clears those fields in the window's
+    /// settings only; the Windows service kept its own and ran a check with
+    /// nothing to check, which failed (review, 29 December 2026, U463).</summary>
+    private static bool ErasedSince(Backup backup, IEnumerable<RunRecord> runs, DateTime? whenUtc)
+        => runs.Any(r => r.BackupId == backup.Id && r.Kind == RunKind.Erase && r.EndedUtc is not null
+            && r.Status == BackupRunStatus.Success && r.ErasedDestinationId is { Length: > 0 } && r.StartedUtc >= whenUtc);
+
+    /// <summary>The settings' last complete backup, null once erased since.</summary>
+    internal static DateTime? SuccessInSettings(Backup backup, IEnumerable<RunRecord> runs)
+        => backup.LastSuccessUtc is { } at && !ErasedSince(backup, runs, at) ? at : null;
+
+    /// <summary>When each storage was last erased of this backup, by its
+    /// destination and storage name (<see cref="Backup.TargetKey"/>).</summary>
+    internal static IReadOnlyDictionary<string, DateTime> ErasedAt(Backup backup, IEnumerable<RunRecord> runs)
+        => runs.Where(r => r.BackupId == backup.Id && r.Kind == RunKind.Erase && r.EndedUtc is not null
+                && r.Status == BackupRunStatus.Success && r.ErasedDestinationId is { Length: > 0 })
+            .GroupBy(r => Backup.TargetKey(r.ErasedDestinationId!, r.ErasedStorageName), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Max(r => r.StartedUtc), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The runs that began after the backup's storage was last
     /// erased: erasing makes it "like when it was never run" (owner), but
@@ -45,20 +70,17 @@ public static class RestorableRuns
     {
         var runs = history as IReadOnlyCollection<RunRecord> ?? history.ToList();
         // Each storage the backup writes to: one destination can hold two.
-        var erasedAt = runs.Where(r => r.BackupId == backup.Id && r.Kind == RunKind.Erase && r.EndedUtc is not null
-                && r.Status == BackupRunStatus.Success && r.ErasedDestinationId is { Length: > 0 })
-            .GroupBy(r => (Destination: r.ErasedDestinationId!, Storage: Storage(r.ErasedStorageName)))
-            .ToDictionary(g => g.Key, g => g.Max(r => r.StartedUtc));
+        var erasedAt = ErasedAt(backup, runs);
         if (erasedAt.Count == 0) return runs;
         bool Gone(RunRecord run)
         {
             var copies = run.Cells.Where(c => c.Status is BackupRunStatus.Success or BackupRunStatus.Warning).ToList();
             if (copies.Count == 0) copies = run.Cells;
             return copies.Count > 0 && copies.All(c => c.DestinationId is { Length: > 0 } id
-                && erasedAt.TryGetValue((id, Storage(c.StorageName)), out var at) && at >= run.StartedUtc);
+                && erasedAt.TryGetValue(Backup.TargetKey(id, c.StorageName), out var at) && at >= run.StartedUtc);
         }
         var standing = runs.Where(r => r.BackupId != backup.Id || r.Kind == RunKind.Erase || !Gone(r)).ToList();
-        var targets = backup.Targets.Select(t => (t.DestinationId, Storage(t.StorageName))).Distinct().ToList();
+        var targets = backup.Targets.Select(t => Backup.TargetKey(t.DestinationId, t.StorageName)).Distinct().ToList();
         if (targets.Count == 0) return standing;
         DateTime? cutoff = null;
         foreach (var target in targets)
@@ -69,19 +91,19 @@ public static class RestorableRuns
         return standing.Where(r => r.BackupId != backup.Id || r.StartedUtc > cutoff);
     }
 
-    private static string Storage(string? name) => string.IsNullOrEmpty(name) ? "default" : name;
-
     /// <summary>The backup's first backup ran to its end, every source and
     /// destination having had its turn (U321): what scheduled checks and
     /// cleanups wait for. A first backup stopped after its first source has
     /// stored something, but isn't done. The recorded last complete backup
     /// (<see cref="Backup.LastSuccessUtc"/>) counts too.</summary>
     public static bool FirstBackupDone(Backup backup, IEnumerable<RunRecord> history)
-        => backup.LastSuccessUtc is not null || SinceErase(backup, history).Any(r => r.BackupId == backup.Id && r.Complete);
+    {
+        var runs = history as IReadOnlyCollection<RunRecord> ?? history.ToList();
+        return SuccessInSettings(backup, runs) is not null || SinceErase(backup, runs).Any(r => r.BackupId == backup.Id && r.Complete);
+    }
 
     public static bool FirstBackupDone(Backup backup, LogStore logs)
     {
-        if (backup.LastSuccessUtc is not null) return true;
         try { return FirstBackupDone(backup, logs.LoadHistoryByBackupId(backup.Id)); }
         catch (Exception ex)
         {
@@ -91,10 +113,9 @@ public static class RestorableRuns
     }
 
     /// <summary>Reads the merged history (this app's and the background
-    /// service's) when the settings alone don't show a success.</summary>
+    /// service's): it alone says when the backup was erased.</summary>
     public static bool Any(Backup backup, LogStore logs)
     {
-        if (InSettings(backup)) return true;
         try { return Any(backup, logs.LoadHistoryByBackupId(backup.Id)); }
         catch (Exception ex)
         {

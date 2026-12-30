@@ -212,7 +212,12 @@ public sealed partial class BackupOrchestrator
                 }
                 var waiting = CheckOverdue.For(current, check, history, destinations)
                     .Select(w => w.Target).Where(t => reached.Any(r => SameTarget(r, t))).ToList();
-                if (waiting.Count > 0) { due.Add((check, waiting)); continue; }
+                if (waiting.Count > 0)
+                {
+                    waiting.AddRange(reached.Where(r => !waiting.Any(w => SameTarget(r, w)) && CheckTiming.WantedAt(current, check, history, r, DateTime.UtcNow)));
+                    due.Add((check, waiting));
+                    continue;
+                }
                 // A scheduled check that has never run (the first backup,
                 // U283), or did not finish, failed or is overdue (U266): in
                 // the backup's own turn, so its next run cannot push it back.

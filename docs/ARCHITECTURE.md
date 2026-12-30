@@ -487,7 +487,10 @@ time before it, for every source at every destination it has (`LastComplete`,
 by `CellOutcome.DestinationId`): a run for the cloud alone, without an
 unplugged drive, or made before a source or destination was added stands only
 for what it backed up, and a part a resumed run found done counts from
-`BackedUpUtc` (U463); a run that goes on after an interruption (`ResumeDue`) is never
+`BackedUpUtc`; one erased since, or of the computer taken over from, counts
+for nothing (U463). A check's result likewise counts for the destinations it
+checked (`BackupCheckEntry.At`): only a pass there clears a failure there, and
+`PassedRecently` takes the oldest of them (U463). A run that goes on after an interruption (`ResumeDue`) is never
 passed over. The service wakes its loop when a worker ends, the window on
 `BackupOrchestrator.RunEnded`.
 
