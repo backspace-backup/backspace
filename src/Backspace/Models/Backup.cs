@@ -550,6 +550,12 @@ public sealed class Backup : IJsonOnDeserialized
     /// notification at 17:00 after a Success at 09:00; code-review
     /// flagged it as a real silent-failure footgun).
     /// </summary>
+    /// <summary>While a new backup is set up: the rules of the cloud folders
+    /// Advanced offered to leave out, ticked or not; null when it was never
+    /// opened. One that a source holds only since is left out as at first
+    /// (U463). Not saved.</summary>
+    internal HashSet<string>? CloudFoldersOffered { get; set; }
+
     /// <summary>Scheduled to run more than once a day: every few hours.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool RunsSeveralTimesADay => Schedule switch

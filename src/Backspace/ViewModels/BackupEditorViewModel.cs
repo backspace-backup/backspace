@@ -697,6 +697,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     private void ShowCloudFoldersInSources()
     {
         var shown = _allCloudFolders.Where(c => InsideSources(c.Path, SourcePaths)).ToList();
+        if (IsNew) foreach (var c in shown) if (RecommendedFilters.CloudLine(c.Folder) is { } line) Working.CloudFoldersOffered?.Add(line);
         if (shown.SequenceEqual(DetectedCloudFolders)) return;
         DetectedCloudFolders.Clear();
         foreach (var c in shown) DetectedCloudFolders.Add(c);
@@ -902,10 +903,12 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             var choice = new CloudExcludeChoice(folder);
             if (saved is not null || !isNew)
                 choice.IsSelected = saved is not null && RecommendedFilters.CloudLine(folder) is { } line
-                    && saved.CloudLines.Contains(line, StringComparer.OrdinalIgnoreCase);
+                    && (saved.CloudLines.Contains(line, StringComparer.OrdinalIgnoreCase)
+                        || isNew && working.CloudFoldersOffered?.Contains(line) == false);
             choice.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CloudExcludeChoice.IsSelected)) CloudTickChanged(); };
             _allCloudFolders.Add(choice);
         }
+        if (isNew) working.CloudFoldersOffered ??= new(StringComparer.OrdinalIgnoreCase);
         ShowCloudFoldersInSources();
 
         foreach (var d in ServiceLocator.Config.Current.Destinations) AvailableDestinations.Add(d);

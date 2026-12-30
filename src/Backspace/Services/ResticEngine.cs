@@ -1109,8 +1109,13 @@ public sealed partial class ResticEngine : IBackupEngine
             // Only links that could not be made: say which, and why, instead
             // of "could not finish" (owner's server, 16 December 2026: the
             // junctions My Music, My Pictures and My Videos in Documents).
+            var partly = false;
             if (status == RestoreTerminalStatus.Warning && LinksNotMade(captured) is { Count: > 0 } links)
                 (error, notWritten) = (LinksNotMadeMessage(links), said.NotWritten);
+            // Everything else is whole, and each item that is not is named
+            // (a name Windows can't have, a pipe): said below, by name.
+            else if (status == RestoreTerminalStatus.Warning && result.ExitCode == 1 && said.AllNamed(result.ErrorCount) && said.Damaged.Count > 0)
+                (partly, notWritten) = (true, said.NotWritten);
             // More came than there is here: names differing only in upper and
             // lower case (from Linux, a Mac or a case-sensitive Windows folder)
             // are one file in this folder, a mix of both contents, and restic
@@ -1139,7 +1144,6 @@ public sealed partial class ResticEngine : IBackupEngine
             // say): restic names each one and goes on. Its final summary means
             // that it finished all the others, so those are put in place
             // instead of nothing at all (U458).
-            var partly = false;
             if (status == RestoreTerminalStatus.Error)
             {
                 notRestored = includes;
@@ -1521,6 +1525,8 @@ public sealed partial class ResticEngine : IBackupEngine
                     _named++;
                     _items[relative] = detail && _items.GetValueOrDefault(relative, true);
                     if (detail) return;
+                    // Whatever restic says of it, that is why.
+                    if (NameNotAllowedHere(relative)) { _notWritten.TryAdd(relative, NameNotHere); return; }
                     if (LinkedTo(message) is { } first) _links[relative] = first;
                     else if (place is not null && message.Contains(place, StringComparison.Ordinal))
                         _notWritten.TryAdd(relative, message.LastIndexOf(": ", StringComparison.Ordinal) is > 0 and var at ? message[(at + 2)..].Trim() : message);
@@ -1666,14 +1672,26 @@ public sealed partial class ResticEngine : IBackupEngine
         // A folder's own stream: ":notes" in "Docs" is listed as "Docs/:notes".
         string Key(string name) { var at = name.IndexOf("/:", StringComparison.Ordinal); return at < 0 ? name : name.Remove(at, 1); }
         var names = files.Where(name => name.Contains(':') && found.ContainsKey(Key(name))).ToList();
+        // A read-only one (0444 on a Mac) can't be changed: nothing at all was
+        // restored then. It is read-only again once its date is put back.
+        var readOnly = new List<string>();
         foreach (var (path, folder, stream) in names.Select(name => found[Key(name)]).Distinct())
+        {
+            var literal = ToLiteral(path);
+            if (File.GetAttributes(literal) is var attributes && (attributes & FileAttributes.ReadOnly) != 0)
+            {
+                File.SetAttributes(literal, attributes & ~FileAttributes.ReadOnly);
+                readOnly.Add(literal);
+            }
             // The file has a name of its own in the backup: only what was added to it goes.
             if (folder || real.Contains(RelativeLiteral(staging, path))) Platform.Windows.HiddenStreams.Delete(path, stream);
-            else File.Delete(path);
+            else File.Delete(literal);
+        }
         // Those files took the date of what was written in them last.
         var dates = nodes.Where(node => !node.IsDirectory).GroupBy(node => node.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().ModifiedUtc, StringComparer.OrdinalIgnoreCase);
         foreach (var path in names.Select(name => found[Key(name)]).Where(f => !f.Folder).Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase))
-            if (dates.TryGetValue(RelativeLiteral(staging, path), out var date) && date > DateTime.MinValue) File.SetLastWriteTimeUtc(path, date);
+            if (dates.TryGetValue(RelativeLiteral(staging, path), out var date) && date > DateTime.MinValue) File.SetLastWriteTimeUtc(ToLiteral(path), date);
+        foreach (var path in readOnly) if (File.Exists(path) || Directory.Exists(path)) File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
         return names;
 #else
         await Task.CompletedTask.ConfigureAwait(false);

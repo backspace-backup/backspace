@@ -104,6 +104,61 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         Assert.Contains($@"1 could not be restored: Docs\{name}.", result.ErrorMessage);
     }
 
+    /// <summary>U463: a folder of a Mac or Linux backup with everything
+    /// Windows can't have, beside ordinary files, restored whole: the others
+    /// come back as they were, each of those is named with the reason, and a
+    /// read-only one doesn't stop the restore.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_Macs_folder_comes_back_on_Windows_without_the_names_it_cannot_have(bool streams)
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Such names are ordinary elsewhere.");
+        await using var rig = new ResticRig("forged", source =>
+        {
+            Directory.CreateDirectory(Path.Combine(source, "Docs", "folder"));
+            foreach (var name in new[] { "plain.txt", "Invoice 12", "invoice.pdf", "second.pdf", "alone.txt", "swap", "first.txt", "folder\\in.txt" })
+                File.WriteAllText(Path.Combine(source, "Docs", name), "contents of " + name);
+            File.SetLastWriteTimeUtc(Path.Combine(source, "Docs", "Invoice 12"), new DateTime(2020, 1, 2, 3, 4, 6, DateTimeKind.Utc));
+        });
+        var id = await rig.BackUpAsync(TestContext.Current.CancellationToken);
+        const string mac = "/Users/ann";
+        const int readOnly = 292; // 0444
+        var changes = new Dictionary<string, (string, int?)>
+        {
+            ["Docs/swap"] = (@"dev\x2d.swap", null),
+            ["Docs/first.txt"] = (":first.txt", null),
+            ["Docs/folder"] = ("10:30", null),
+        };
+        if (streams)
+        {
+            changes["Docs/Invoice 12"] = ("Invoice 12", readOnly);
+            changes["Docs/invoice.pdf"] = ("Invoice 12:2026.pdf", readOnly);
+            changes["Docs/second.pdf"] = ("Invoice 12:2027.pdf", readOnly);
+            changes["Docs/alone.txt"] = ("Notes 9:15.txt", readOnly);
+        }
+        await ForgedSnapshot.MakeAsync(rig, id, mac, changes);
+        rig.Backup.SourcePaths = [mac];
+        var refused = changes.Where(c => c.Value.Item1 != "Invoice 12").Select(c => "Docs/" + c.Value.Item1).Append("Docs/10:30/in.txt").Order(StringComparer.Ordinal).ToArray();
+        string[] whole = streams ? ["Invoice 12", "plain.txt"] : ["Invoice 12", "alone.txt", "invoice.pdf", "plain.txt", "second.pdf"];
+        foreach (var include in new[] { "", "/Docs" })
+        {
+            var target = rig.Workspace.Sub("target" + include.Length);
+            var result = await rig.Engine.RestoreFilesAsync(rig.Backup, mac, rig.Destination, "default", 1, [include], target, null, TestContext.Current.CancellationToken);
+            output.WriteLine($"{result.Status} {result.FilesRestored}/{result.TotalFiles}: {result.ErrorMessage}");
+            var docs = Path.Combine(target, "Docs");
+            Assert.Equal(whole, Directory.GetFiles(docs).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+            foreach (var name in whole) Assert.Equal("contents of " + name, File.ReadAllText(Path.Combine(docs, name)));
+            Assert.Equal(new DateTime(2020, 1, 2, 3, 4, 6, DateTimeKind.Utc), File.GetLastWriteTimeUtc(Path.Combine(docs, "Invoice 12")));
+            Assert.Equal(streams, (File.GetAttributes(Path.Combine(docs, "Invoice 12")) & FileAttributes.ReadOnly) != 0);
+            Assert.Equal((RestoreTerminalStatus.Warning, whole.Length), (result.Status, result.FilesRestored));
+            Assert.Equal(refused, result.NotWritten.Keys.Order(StringComparer.Ordinal));
+            Assert.All(result.NotWritten.Values, reason => Assert.Equal(ResticEngine.NameNotHere, reason));
+            Assert.Contains($"{refused.Length} could not be restored: ", result.ErrorMessage);
+            File.SetAttributes(Path.Combine(docs, "Invoice 12"), FileAttributes.Normal);
+        }
+    }
+
     /// <summary>U463: --restore with one --path mistyped answered success and
     /// named nothing.</summary>
     [Fact]

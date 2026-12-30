@@ -46,6 +46,23 @@ public sealed class BackupEditorCloudFoldersTests : IDisposable
         editor.DetectedCloudFolders.Single().IsSelected = true;
         ChangeSources();
         Is(true);
+        // Back and forth between Easy and Advanced, the source changed there.
+        bool LeftOut(Backup b) => OnboardingViewModel.EasyFilters(b, skipJunk: true).Split('\n').Any(l => l.Trim() == line);
+        var draft = new Backup { SourcePaths = [ws.Sub("Documents")] };
+        using (var first = new BackupEditorViewModel(draft, isNew: true, openedFromEasy: true)) { Dispatcher.UIThread.RunJobs(); draft = first.BuildSnapshot(); }
+        Assert.False(LeftOut(draft)); // it isn't in Documents
+        draft.SourcePaths = [ws.Root];
+        Assert.True(LeftOut(draft));
+        using (var again = new BackupEditorViewModel(draft, isNew: true, openedFromEasy: true))
+        {
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(again.DetectedCloudFolders.Single().IsSelected);
+            Assert.Contains(line, again.FiltersText);
+            again.DetectedCloudFolders.Single().IsSelected = false; // on purpose
+            draft = again.BuildSnapshot();
+        }
+        Assert.False(LeftOut(draft));
+        using (var last = new BackupEditorViewModel(draft, isNew: true, openedFromEasy: true)) Assert.False(last.DetectedCloudFolders.Single().IsSelected);
         // A rule taken out in the text unticks it.
         editor.FiltersText = string.Join("\n", editor.FiltersText.Split('\n').Where(l => l.Trim() != line));
         Is(false);

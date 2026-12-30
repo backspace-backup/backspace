@@ -388,6 +388,15 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             return string.IsNullOrWhiteSpace(text) ? block : RecommendedFilters.MergeIntoFilters(text, block);
         }
         if (!skipJunk) return RecommendedFilters.WithoutBlock(text);
+        // Written by Advanced for other sources: a cloud folder these hold and
+        // Advanced never offered is left out, as in a block written now (U463).
+        if (backup.CloudFoldersOffered is { } offered)
+        {
+            var written = RecommendedFilters.ReadChoice(text)!.CloudLines;
+            var added = RecommendedFilters.DetectCloudSyncFolders().Where(c => BackupEditorViewModel.InsideSources(c.Path, sources)
+                && RecommendedFilters.CloudLine(c) is { } line && !offered.Contains(line) && !written.Contains(line, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (added.Count > 0) text = RecommendedFilters.WithCloudFolders(text, added, known: added);
+        }
         if (backup.AutoApplyRecommendations
             && RecommendedFilters.CheckForUpdates(text, backup.IgnoredRecommendationChanges, sources) is { IsEmpty: false } update)
             return RecommendedFilters.ApplyUpdates(text, update);
