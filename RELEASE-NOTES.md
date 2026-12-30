@@ -1,4 +1,132 @@
-## What's new in 1.28.5
+## What's new in 1.28.6
+
+All of Backspace's code was read again, several times over, for faults nobody had met yet. Those worth knowing about:
+
+**Your backups and your files**
+
+- **A folder that turns up empty no longer costs you its backups.** If a source had files before and is empty now (a drive that didn't mount, a sync gone wrong), the backup ends with a warning, and the cleanup and **Prune** keep the last backup that has the files.
+- **Every source and destination gets its scheduled backup.** After a backup that reached only some destinations (the cloud made up for in the morning, or a USB drive not plugged in), or one made before you added a source or destination, the evening's backup was passed over, and the rest could go two days without one.
+- **Your old computer's backups are kept when you choose Make this my computer.** If its backups ran with administrator access on Windows, its folders that you replaced or stopped backing up lost their backups at the first cleanup, instead of being kept for 6 months.
+- **A clock that was wrong no longer removes older backups.** After a gap of more than 30 days, or a date set ahead by mistake, the cleanup waits three days, and the schedule goes on once the date is right.
+- **A restore never replaces a good file with an incomplete one.** When the disk filled up or another program held a file, the half-written copy could take its place. The file there now stays, and the restore names it and says why.
+- **`README` and `readme` in one folder are never mixed up.** From a Linux computer or a case-sensitive folder, a restore on Windows or a Mac could make one file of the two. They are now left out and named, each can be restored on its own, and the mounted drive opens the right one.
+- **A drive unplugged during a backup no longer costs you the backup before it.** A backup cut off that way looked complete with only part of the files, and the cleanup could then remove the full one. It now ends with a warning, the cleanup keeps the earlier one, and the source is read again when an interrupted run goes on.
+- **A backup leaves out its own storage.** Backing up a whole drive to a folder on that drive stored the backups again at every run. Your own files in that folder are still backed up.
+- **A folder unticked in the folder list and then added by its path is backed up.** Its backups succeeded without a single file in them.
+- **A run that goes on after you pressed Stop backs up everything to a destination you moved.** What was already backed up at the old place was counted as done at the new one, also after erasing the storage or starting a new backup on a replaced drive.
+- **Bringing your settings to a new computer keeps your left-out folders left out** when your account has another name there.
+- **A storage password changed on another computer can be typed in.** The backups failed and asked you to check the password in Destinations, where it couldn't be changed.
+- **Exclude this folder leaves out that folder only,** no longer the same folder on your other drives.
+- **Backups stopped for an update go on at once when you cancel the update.** They waited for their next scheduled time, or for the next start of Backspace.
+- **An interrupted change of a storage password is finished before the next one starts.** Two in a row could leave storage that no saved password opened. A new password can't have a space at either end any more.
+- **"Keep every backup" stays** when you edit a backup.
+
+**Running and cleaning up**
+
+- **A check that passed at one destination no longer hides damage at another.** A check that failed on one drive turned green when only the USB drive plugged in later was checked, and the damaged one was not looked at again for up to nine days.
+- **A cleanup that waited for its drive and then failed tells you.** It ran right after the next backup, and its failure showed only in Activity & logs.
+- **Stop stops a cleanup,** and every check still to come after the backup. The cleanup went on to its end, and the next check started at once.
+- **A cleanup cut short runs after the next backup,** as it says. After a lost connection, Quit or a mounted snapshot it waited for its next scheduled time.
+- **An older version of a whole drive goes into the folder you choose.** It was written onto the drive itself.
+- **Try again after a failed restore keeps the version you picked.** It moved to the newest one.
+- **A computer that only restores can no longer erase or prune** what the other computer's backups stored, from the Destinations page.
+- **"Passes again" is said only once every destination that failed has passed.** A check of the cloud alone could announce it while the local disk was still damaged, and turned the Healthchecks.io check green.
+- **A check cut off by a lost connection waits and shows no error,** and goes on at that destination alone once the network is back. Backup health turned red, and with a second destination it was not tried again until the next backup.
+- **A check that passed in the cloud no longer runs again the same day because a USB drive is away.** Each run could download up to 1 GB.
+- **After you erase a backup, its next scheduled backup runs.** It could be passed over because of the backup just erased, leaving nothing stored for up to nine days, and with administrator access on Windows a check could fail for lack of anything to check.
+- **`--check` through the background service answers for every check of the backup.** Its exit code was that of one of them, so a script could read a damaged backup as fine.
+- **With administrator access on Windows, a cleanup that had waited runs once.** It ran again after each change of network until the next backup.
+- **Resend's test sender stays in Settings.** It was gone at each opening once a Mailgun domain had been typed.
+- **`--status` gives the newest check,** also those run by the Windows service, and no longer names an erased backup.
+- **A backup every few hours runs day and night.** Every 4 hours from 20:00 ran at 20:00 and 00:00, then waited until the next evening. It now also runs at 04:00, 08:00, 12:00 and 16:00.
+- **One backup that has to wait no longer holds up the others,** and one that finds its storage in use by another computer waits for it instead of failing.
+- **Prune frees what a backup that failed or was stopped had stored,** for example because the destination was full.
+- **A cleanup that missed its drive runs after the next backup there.** A drive connected only every few weeks is cleaned up too.
+- **A restore check waits when its destination goes out of reach,** and no longer fails over an empty folder or an unusual file name.
+- **Removing a destination while a snapshot is mounted** now says it has to wait. The destination left the list, and its backups stayed behind.
+- **Schedules follow the computer to another time zone.**
+- **A Healthchecks.io result that couldn't be sent is sent later,** never after a newer one.
+- **A cloud destination that waited for the network still waits when its run is cut short** by an update, Quit or a shutdown. It was forgotten until the next scheduled time. One whose run could not start is no longer tried again without a pause.
+- **A download whose connection goes silent ends and says so,** after two minutes without any data. An update stayed at "Downloading" after the computer slept or changed networks, and backups that needed the backup engine waited without end.
+- **Restoring a folder of a Mac or Linux backup on Windows no longer replaces a file with an empty one.** Windows can't have a colon in a name: `Meeting 10:30.txt` came back as an empty `Meeting 10`, over a file of that name if there was one, and the restore said it had succeeded. Such files are now named as not restored, and nothing is put in their place. When other files of the folder came back, the message still says which ones didn't and why.
+- **Restoring chosen files of a Mac or Linux backup on Windows** no longer stops at the first name Windows can't have, such as `Meeting 10:30.txt`. The other files come back, and the message names those that can't.
+- **The space of a folder you take out of a backup is freed at the next backup.** It could take up to a week.
+- **After sleep, a backup to a drive on this computer goes on at once.** Without a network it waited 15 minutes.
+- **A search in Restore started while a revision is still being read** also finds the files that revision lacks.
+- **A backup goes on after a night's sleep.** When the computer had slept for more than an hour, a backup could be taken for stuck on waking and read its files again from the start.
+- **A backup no longer stops at a stretch of files that can't be read.** On a failing disk or an unreliable network folder, with 15 GB or more to go, working out the time left could end the backup with "TimeSpan overflowed".
+- **Automatic updates install while Backspace is in the tray.** They were downloaded and then waited for good, until you pressed Restart now. This version still has to be installed by hand once; the next ones come by themselves.
+- **Updates are looked for after a start at sign-in too.** Backspace only began looking once its window had been opened.
+- **A backup you started that waits for power or a network, or that a restart cut short, goes on after a start at sign-in,** without opening the window. Stop also ends such a wait when the window was closed and opened again.
+- **The two-week reminder about an earlier computer's backups** also comes when the window is never opened.
+- **"Stop waiting" gives up only the change you asked for.** When another program, often Dropbox, held the settings and you clicked it after moving a backup or changing a destination, Backspace closed without a word, with any backup or restore running in it.
+- **"Save and run" goes on once the window is closed.** With administrator access on, the backup was stopped about a minute after you closed the window, recorded as stopped by you, and waited for its next schedule.
+- **Many backups can be started at once with administrator access on (Windows).** From five or six, Stop could take long or fail; from seven, a backup that was going well could be stopped as if you had, or never start while its card said it was running.
+- **Stop works on a backup the background service hasn't taken yet (Windows).** Of ten started at once, the last two wait; Stop did nothing on them and they ran later anyway.
+- **Saved passwords made while the background service is backing up reach it (Windows).** Adding the first cloud or encrypted destination during a long backup made every backup after it fail as "locked" until Backspace was started again.
+- **A backup goes on after a restart even when its schedule was edited while it ran.** It waited for its next scheduled time.
+- **A restore check cut short by a power loss goes on when it was checking only some of the backup's destinations.** It was reported as failed, "the backup's sources or destination settings changed".
+- **Sample checks go round all your files on each of two drives you swap.** Checking one drive forgot what had been checked on the other.
+- **A backup with a Healthchecks.io check can be changed without a connection,** or after the API key was removed from Settings. The Advanced editor refused every change, even of the time.
+- **A run you started in the background service is no longer taken up twice** when the laptop is unplugged after you closed the window. Stop ended one of the two and the other ran anyway.
+- **Clicking a notification opens what it is about,** also when the window had been closed for a while: it opened on Backups instead of the failed run.
+- **Clicking "paused: on battery" or "paused: metered connection" with the window closed** asks whether to go on. It ended Backspace.
+- **A file with an impossible date no longer fails the backup of its folder.** Some old archivers and network drives leave dates in the year 30000. The files were backed up, but every run said it had failed.
+- **Setting the computer's clock back or far ahead during a backup no longer ends it.**
+- **The card keeps showing the progress of a backup in the Windows service** when Dropbox holds one of Backspace's files for a few seconds. It could stand still for the rest of the backup.
+- **Cloud folders stay left out of a new backup set up in Advanced.** With the folders chosen after the window opened, or changed later, the OneDrive or Dropbox folder in them lost its tick and was backed up a second time. The same when going from Easy to Advanced and back.
+- **`--restore` names a `--path` that isn't in the snapshot,** and no longer answers with success.
+
+**The window**
+
+- **Buttons and fields have names for screen readers.**
+- **Light accent colours carry dark text in the dark theme,** so buttons, ticks and switches stay readable.
+- **Settings that can't be loaded say why,** instead of a Backspace that looks new.
+- **A change that can't be saved says so.** With a full disk, or settings saved by a newer Backspace, a button that saves a setting closed Backspace without a word.
+- **Folders Backspace can't open are named again** in a source's size and in Left out. They were counted as empty.
+- **Get my backups back** no longer closes on settings saved by a newer version, and says when a chosen drive can't be read.
+- **Two computers with a backup of the same name** no longer share one Healthchecks.io check, which stayed up while either backed up. Once both are updated, each has its own.
+- **Restore an older version says when backups could not be read.** After the network dropped, it said that no backup holds the file.
+- **What this backup added opens much sooner** when every backup leaves something unread, and its map follows the pointer at once with many files.
+- **Earlier logs are found again after Backspace's folder was moved.** Activity & logs said they had been deleted, and What this backup added had nothing to show.
+- **A new password for your saved passwords also protects the copy beside them.** `vault.bin.bak` could still be opened with the old password, or without one, until the next credential was saved. If you set or changed that password before, choose it again in Settings to protect the copy now.
+- **An external drive's folder typed with another letter, or from a drive with another name,** is refused with the reason. Save closed as if it had worked and kept the old folder, or saved a path such as `X:\Y`.
+- **A destination folder must be given in full.** `Backups` or `~/Backups` ended up wherever Backspace was started from; on macOS and Linux `~` is now your own folder.
+- **A mounted snapshot no longer stays empty** after the network dropped for a moment while it was opened.
+- **A mounted snapshot left waiting for more than ten minutes** by a slow connection gives an error instead of possibly closing Backspace.
+- **A finished backup's message no longer takes the keyboard** from what you are typing, and on Windows it no longer opens behind the program in front.
+- **Moving Backspace out of Downloads to a folder that refuses it says so.** It waited without end for "another program".
+- **A copy named `Backspace (1).exe` can be updated.** Each update was offered, downloaded and then refused.
+- **Older versions works for a whole drive on Windows,** from the empty space of its top folder. It said that no backup holds the file.
+- **Backspace starts on Windows on ARM** once Microsoft's .NET is installed. It kept offering the same setup again.
+- **The Backups page refreshes without freezing** when many backups need attention.
+- **Backspace no longer wakes every second** while a backup waits past its time.
+- **A key typed in Settings stays** while the window for your password is open. It could be replaced by the old one without a word.
+
+**macOS and Linux**
+
+- **Disks and btrfs subvolumes inside a source are never saved empty.** On Linux, one that couldn't be snapshotted was an empty folder in the backup. It is now read as it is, and a snapshot that runs out of room is named as the reason.
+- **Opening the folder list and pressing OK changes nothing** when a disk mounted at `/home` or another folder is inside a source. The folders left out there were backed up again, and folders nobody ticked became sources.
+- **A backup opened as a folder and ejected in Finder or Files is closed in Backspace too,** so the cleanups that waited for it go on.
+- **"Stop it and restart now" no longer waits for the background service's whole backup** before it installs an update.
+- **A backup that Quit stopped goes on when Backspace is opened again,** also when the background service ran it. It waited for its next scheduled time.
+- **On Linux with btrfs, a backup of your home folder keeps its snapshot** when a backup of the whole system it shares it with ends first.
+- **Two backups of one ext4 or xfs disk at once** now say why the second reads files as they are. The log blamed another backup program.
+- **On a Mac, an exclusion you type with an accent works** on folders made in Finder, such as `Téléchargements`. They were backed up all the same.
+- **On a Mac, files with accents in their names open from a mounted snapshot** and in Restore an older version, however their names were written when they were backed up.
+- **Unmounting a snapshot always removes its folder,** also with a terminal open in it.
+- **A file that cannot be read in a mounted snapshot gives an error** instead of hanging the program that opens it, where FUSE is not installed.
+- **A backup is no longer shown as running for hours** in the background service after its cleanup, or after a check that had nothing to check yet. Run now was refused, and Quit waited for it.
+- **Opening Backspace while the background service checks files** no longer lists the same restore check a second time, waiting.
+- **A backup resumed after an update waits for the snapshot helper,** a restored link to a folder replaces the old one, and correcting the clock no longer ends the pause after Quit.
+- **Opening a backup as a folder no longer closes Backspace on Ubuntu 22.04,** Linux Mint 21 and other systems with FUSE 3.2 to 3.11.
+- **On a Mac, a restore check that compares with the originals** no longer fails on files kept only in iCloud, nor downloads them.
+- **The background service on macOS and Linux follows your changes.** A backup added, changed, snoozed or turned off while it ran kept its old schedule until the service restarted.
+- **The window stays quick during a backup of many small files on macOS and Linux.** It was updated for every file, now twice a second as on Windows.
+
+The command line's exit codes are the documented ones through the background service too, and on Windows the commands for scripts and a mistyped command now answer in Command Prompt and PowerShell. Nothing at all appeared. In Command Prompt, `> file` and `|` work with every command, and a password or a file that isn't UTF-8 is refused instead of being saved with other characters.
+
+### From 1.28.5
 
 - **The log no longer says the window stopped responding when it had not.** While the window was hidden, Backspace could take its own late look for a freeze and note it in its log. Only a window that leaves a question unanswered counts now, and the log says whether the window was open.
 
