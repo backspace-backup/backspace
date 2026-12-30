@@ -61,7 +61,8 @@ internal static class FuseTInstaller
     private static async Task DownloadAsync(string target, CancellationToken ct)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-        using var response = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url);
+        using var response = await LiveDownload.SendAsync(http, request, ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode) throw new IOException($"FUSE-T's download failed ({(int)response.StatusCode} {response.ReasonPhrase}).");
         await using (var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         await using (var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
@@ -69,7 +70,7 @@ internal static class FuseTInstaller
             var buffer = new byte[81920];
             long total = 0;
             int n;
-            while ((n = await body.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+            while ((n = await LiveDownload.ReadAsync(body, buffer, ct).ConfigureAwait(false)) > 0)
             {
                 total += n;
                 if (total > Size) throw new IOException("FUSE-T's download is larger than expected; it was not installed.");

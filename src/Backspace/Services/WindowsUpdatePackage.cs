@@ -167,7 +167,7 @@ internal static class WindowsUpdatePackage
             await using (var target = new FileStream(archive, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 var buffer = new byte[81920]; long count = 0; int read;
-                while ((read = await source.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                while ((read = await LiveDownload.ReadAsync(source, buffer, ct).ConfigureAwait(false)) > 0)
                 {
                     count += read;
                     if (count > release.Size) throw new InvalidDataException("The download is larger than the release says it should be.");
@@ -217,14 +217,14 @@ internal static class WindowsUpdatePackage
         try
         {
             using var request = Request(release.AssetUrl, api: false);
-            first = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            first = await LiveDownload.SendAsync(http, request, ct).ConfigureAwait(false);
             if (first.IsSuccessStatusCode || release.ApiAssetUrl is null || (int)first.StatusCode < 500) { if (!first.IsSuccessStatusCode) first.Dispose(); first.EnsureSuccessStatusCode(); return first; }
         }
-        catch (HttpRequestException ex) when (release.ApiAssetUrl is not null && ex.StatusCode is null) { failure = ex; }
+        catch (Exception ex) when (release.ApiAssetUrl is not null && ex is HttpRequestException { StatusCode: null } or IOException) { failure = ex; }
         AppLogger.For(nameof(WindowsUpdatePackage)).Warning(failure, "The update download from github.com failed ({Status}); trying GitHub's API", first?.StatusCode);
         first?.Dispose();
         using var retry = Request(release.ApiAssetUrl!, api: true);
-        var second = await http.SendAsync(retry, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        var second = await LiveDownload.SendAsync(http, retry, ct).ConfigureAwait(false);
         if (!second.IsSuccessStatusCode) second.Dispose();
         second.EnsureSuccessStatusCode();
         return second;

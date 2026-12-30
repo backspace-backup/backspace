@@ -9246,6 +9246,9 @@
   <data name="Shown_WindowsUpdatePackage_AnUpdateFileExceededIts" xml:space="preserve">
     <value>Um arquivo da atualização passou do tamanho declarado.</value>
   </data>
+  <data name="Shown_LiveDownload_TheDownloadStoppedResponding" xml:space="preserve">
+    <value>O download parou de responder.</value>
+  </data>
   <data name="Shown_WindowsUpdatePackage_FreeSpaceRanLowWhile" xml:space="preserve">
     <value>O espaço livre ficou baixo ao descompactar a atualização.</value>
   </data>

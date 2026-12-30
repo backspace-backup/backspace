@@ -491,6 +491,13 @@ Sharp edges:
 - **The file listing** Backspace makes for progress and "what changed" reads
   the live source, not the snapshot.
 
+## `HttpClient.Timeout` stops at the headers
+
+With `ResponseHeadersRead` the timeout ends once the headers are there: reading
+the body has none, and a connection that dies silently (sleep, another network)
+waits for ever. Every download goes through `LiveDownload`, which ends one that
+brings nothing at all for two minutes; a slow one that moves goes on (U463).
+
 ## `NumericUpDown.Value` is `decimal?`
 
 We bind it to plain `int` properties and rely on default numeric

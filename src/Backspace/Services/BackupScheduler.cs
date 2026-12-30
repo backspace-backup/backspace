@@ -1004,7 +1004,9 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
                     // 2026, U463). One that ended without saying anything (its
                     // worker could not start) is tried again after a network
                     // change or a day, not at once and for ever.
-                    if (outcome.Waiting is not { Length: > 0 } && cut) after.Set(plan.Key, current with { PendingNeedsChange = false });
+                    // All of them, also when it had already found one it could
+                    // not reach: the others may not have had their turn.
+                    if (cut) after.Set(plan.Key, current with { PendingNeedsChange = false });
                     else if (outcome.Reported || outcome.Completed) after.Set(plan.Key, WithPending(current, outcome, now));
                     else after.Set(plan.Key, current with { PendingSinceUtc = now, PendingNeedsChange = true });
                 }

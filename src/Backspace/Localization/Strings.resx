@@ -9246,6 +9246,9 @@
   <data name="Shown_WindowsUpdatePackage_AnUpdateFileExceededIts" xml:space="preserve">
     <value>An update file exceeded its declared size.</value>
   </data>
+  <data name="Shown_LiveDownload_TheDownloadStoppedResponding" xml:space="preserve">
+    <value>The download stopped responding.</value>
+  </data>
   <data name="Shown_WindowsUpdatePackage_FreeSpaceRanLowWhile" xml:space="preserve">
     <value>Free space ran low while unpacking the update.</value>
   </data>

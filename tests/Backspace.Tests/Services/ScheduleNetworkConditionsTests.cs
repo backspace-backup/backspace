@@ -239,6 +239,37 @@ public sealed class ScheduleNetworkConditionsTests : IDisposable
         Assert.Equal(end is "stopped by you" or "failed" ? 2 : 3, _runs.Count);
     }
 
+    /// <summary>U463: cut short after one of two waiting destinations could
+    /// not be reached, only that one was kept: the other, whose turn had not
+    /// come, waited for the next regular time.</summary>
+    [Fact]
+    public async Task A_run_cut_short_after_one_destination_could_not_be_reached_keeps_the_others()
+    {
+        var other = new Destination { Name = "Second cloud", Kind = DestinationKind.GoogleDrive, PathOrSubpath = "backups" };
+        var backup = Daily(_cloud, other);
+        string[] both = [Key(_cloud), Key(other)];
+        // Named by the run, as when one of them could not be reached.
+        ScheduleLoop Again() => new(new(_state,
+            () => SchedulePlan.From(new AppConfig { Backups = [backup], Destinations = [_cloud, other] }),
+            (plan, ct) => { _runs.Add(plan); _work(plan); return System.Threading.Tasks.Task.FromResult(true); },
+            _ => null, () => false, () => _now, TimeSpan.FromDays(1), TimeSpan.FromMilliseconds(20)));
+        var loop = Again();
+        await loop.TickAsync(default);
+        _work = _ => ScheduleLoop.ReportWaiting(both, needsChange: false);
+        _now = Local(4, 20, 1);
+        await loop.TickAsync(default);
+        _runs.Clear();
+        _work = _ => { ScheduleLoop.ReportQuit(); ScheduleLoop.ReportWaiting([Key(_cloud)], needsChange: true); };
+        _now = Local(5, 8);
+        await loop.TickAsync(default);
+        Assert.Equal(both, Assert.Single(_runs).OnlyTargets);
+        _work = _ => { ScheduleLoop.ReportCompleted(); ScheduleLoop.ReportWaiting([], needsChange: false); };
+        loop = Again();
+        for (var i = 0; i < 3; i++) { _now = _now.AddMinutes(1); await loop.TickAsync(default); }
+        Assert.Equal(2, _runs.Count);
+        Assert.Equal(both, _runs[1].OnlyTargets);
+    }
+
     /// <summary>U414 (owner, 18 December 2026: "build it this way"): a
     /// backup whose cleanup could not reach its destination ends well, and
     /// the cleanup waits. It runs on its own once the network is back (after

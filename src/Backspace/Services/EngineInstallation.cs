@@ -164,10 +164,11 @@ internal static class EngineInstallation
                 {
                     if (source.Contains("://", StringComparison.Ordinal))
                     {
-                        using var response = await http.GetAsync(source, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                        using var request = new HttpRequestMessage(HttpMethod.Get, source);
+                        using var response = await LiveDownload.SendAsync(http, request, ct).ConfigureAwait(false);
                         response.EnsureSuccessStatusCode();
                         await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                        await input.CopyToAsync(output, ct).ConfigureAwait(false);
+                        await LiveDownload.CopyAsync(input, output, ct).ConfigureAwait(false);
                     }
                     else
                     {
