@@ -919,6 +919,33 @@ public sealed partial class ResticEngine : IBackupEngine
     {
         if (includePatterns.Count == 0)
             return new RestoreOpResult(0, 0, 0, 0, RestoreTerminalStatus.Success, null);
+        // Files of a Mac or Linux backup whose name Windows can't have, chosen
+        // one by one ("Meeting 10:30.txt"): said, and the others restored, as
+        // for a whole folder. One stopped the whole restore (U463).
+        if (includePatterns.Any(NameNotAllowedHere))
+        {
+            var impossible = includePatterns.Where(NameNotAllowedHere).Select(path => SnapshotPaths.Slashes(path).TrimStart('/'))
+                .Distinct(StringComparer.Ordinal).ToList();
+            if (impossible.FirstOrDefault(path => HasDotSegment(path)) is { } unsafePath) throw new InvalidOperationException($"Unsafe snapshot path: {unsafePath}");
+            var reasons = impossible.ToDictionary(path => path, _ => NameNotHere, StringComparer.Ordinal);
+            var rest = includePatterns.Where(path => !NameNotAllowedHere(path)).ToList();
+            if (rest.Count == 0)
+                return new RestoreOpResult(impossible.Count, 0, 0, 0, RestoreTerminalStatus.Error, NotRestoredMessage(0, impossible, reasons)) { NotWritten = reasons };
+            var others = await RestoreFilesAsync(backup, sourcePath, destination, storageName, revision, rest, targetPath, onProgress, ct,
+                expectedLeaves?.Where(path => !NameNotAllowedHere(path)).ToList(), expectedSnapshotId, overwrite, preserveStructure, control, onStaging, folderPermissions).ConfigureAwait(false);
+            if (others.Status == RestoreTerminalStatus.Cancelled) return others;
+            foreach (var (path, why) in others.NotWritten) reasons.TryAdd(path, why);
+            // One text for everything that did not come back.
+            var lost = (others.NotRestored ?? []).Concat(reasons.Keys).Distinct(StringComparer.Ordinal).ToList();
+            var alone = others.Status == RestoreTerminalStatus.Success || others.NotWritten.Count > 0;
+            return others with
+            {
+                TotalFiles = others.TotalFiles + impossible.Count,
+                Status = others.Status == RestoreTerminalStatus.Error ? RestoreTerminalStatus.Error : RestoreTerminalStatus.Warning,
+                ErrorMessage = (alone ? "" : others.ErrorMessage + " ") + NotRestoredMessage(others.FilesRestored, lost, reasons),
+                NotWritten = reasons,
+            };
+        }
         ValidateRestoreTarget(targetPath);
         await new CloudDestinationPreflight(_secrets).CheckAsync(destination, ct).ConfigureAwait(false);
         // What this restore reads stays in place until it ends (U159).
@@ -1536,7 +1563,7 @@ public sealed partial class ResticEngine : IBackupEngine
     }
 
     /// <summary>Why two names differing only in upper and lower case are not restored.</summary>
-    internal const string OneFileHere = "the folder restored to can't hold names that differ only in upper and lower case. Each can be restored on its own";
+    internal const string OneFileHere = "the folder restored to can't hold names that differ only in upper and lower case; each can be restored on its own";
 
     /// <summary>A name as a system that ignores case, and how accents are
     /// written (macOS), sees it.</summary>
@@ -1579,7 +1606,7 @@ public sealed partial class ResticEngine : IBackupEngine
     /// be written there, and why.</param>
     internal static string NotRestoredMessage(int restored, IReadOnlyList<string> items, IReadOnlyDictionary<string, string>? notWritten = null)
     {
-        var names = string.Join(", ", items.Take(5).Select(item => item.Replace('/', Path.DirectorySeparatorChar)))
+        var names = string.Join(", ", items.Take(5).Select(item => item.Replace('/', Path.DirectorySeparatorChar).ReplaceLineEndings(" ").Trim()))
             + (items.Count > 5 ? $" and {items.Count - 5:N0} more" : "");
         return $"Restored {restored:N0} {(restored == 1 ? "file" : "files")}. {items.Count:N0} could not be restored: {names}."
             + (notWritten is { Count: > 0 } ? $" {(notWritten.Count == items.Count ? "Reason" : $"{notWritten.Count:N0} of them could not be written there")}: {notWritten.Values.First().TrimEnd('.')}." : "")
@@ -1668,12 +1695,17 @@ public sealed partial class ResticEngine : IBackupEngine
         foreach (var line in lines) await writer.WriteLineAsync(line.AsMemory(), ct).ConfigureAwait(false);
     }
 
+    /// <summary>A path of a Mac or Linux backup that Windows can't write: a
+    /// colon would name a drive or a file's hidden stream.</summary>
+    internal static bool NameNotAllowedHere(string path) => OperatingSystem.IsWindows() && path.AsSpan().IndexOfAny(':', '\n', '\r') >= 0;
+    internal const string NameNotHere = "Windows does not allow a colon or a line break in a name";
+
     internal static string NormalizeRestoreRelativePath(string path)
     {
         var relative = SnapshotPaths.Slashes(path).TrimStart('/');
         // A line break is part of ordinary names on macOS and Linux: a Mac's
         // folder with an icon of its own holds "Icon\r" (U463).
-        if (relative.Split('/').Any(p => p is ".." or ".") || (OperatingSystem.IsWindows() && relative.AsSpan().IndexOfAny(':', '\n', '\r') >= 0))
+        if (relative.Split('/').Any(p => p is ".." or ".") || NameNotAllowedHere(relative))
             throw new InvalidOperationException($"Unsafe snapshot path: {path}");
         return relative;
     }

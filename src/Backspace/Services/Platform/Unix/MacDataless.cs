@@ -31,9 +31,13 @@ internal static class MacDataless
     [DllImport("libc", EntryPoint = "lstat$INODE64", SetLastError = true)]
     private static extern int lstat_x64(string path, byte[] buffer);
 
+    /// <summary>Tests: only Apple's own cloud programs can make such a file.</summary>
+    internal static Func<string, uint?>? FlagsForTests;
+
     /// <summary>The file's stat flags, or null when it can't be read.</summary>
     internal static uint? Flags(string path)
     {
+        if (FlagsForTests is { } pretend) return pretend(path);
         if (!OperatingSystem.IsMacOS()) return null;
         var buffer = new byte[StatSize];
         int result;

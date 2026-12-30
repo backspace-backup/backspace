@@ -756,7 +756,7 @@ public sealed partial class BackupOrchestrator
                     _log.Information(ex, "Cell {Src}→{Dest}: the computer slept {Slept} during this attempt; it goes on once the network is back",
                         sourcePath, dest.Name, slept);
                     lineSink?.Invoke($"[orchestrator] the computer slept for {slept.TotalMinutes:F0} min during this attempt; going on once the network is back ({ex.Message})");
-                    try { await WaitAfterWakeAsync(ct); }
+                    try { await WaitAfterWakeAsync(Backup.DestinationNeedsNetwork(dest), ct); }
                     catch (OperationCanceledException) { break; }
                     transientDeadline = null;
                     attempt--; // this try doesn't count
@@ -774,7 +774,7 @@ public sealed partial class BackupOrchestrator
                         _log.Information(ex, "Cell {Src}→{Dest}: restic lost its lock on the storage; trying again ({Try}/{Max})",
                             sourcePath, dest.Name, lockLostRetries, MaxLockLostRetries);
                         lineSink?.Invoke($"[orchestrator] the connection to {dest.Name} failed for too long and restic stopped; trying again in {LockLostWait.TotalMinutes:F0} min ({lockLostRetries} of {MaxLockLostRetries})");
-                        try { await Task.Delay(LockLostWait, ct); await WaitAfterWakeAsync(ct); }
+                        try { await Task.Delay(LockLostWait, ct); await WaitAfterWakeAsync(Backup.DestinationNeedsNetwork(dest), ct); }
                         catch (OperationCanceledException) { break; }
                         transientDeadline = null;
                         attempt--; // this try doesn't count

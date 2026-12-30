@@ -602,6 +602,10 @@ with empty targets and existing files, and with cancellation. E40–E42 and
 `DirectReadAndRestoreTests` cover these cases. Retain the negative
 assertions: unrelated files must stay absent or unchanged.
 
+Files chosen one by one whose name Windows can't have at all (a colon or a line
+break, from a Mac or Linux) are taken out of the selection first and said the
+same way; restic is asked for the others (U463).
+
 ## Names Windows rewrites: "nul", "notes.", "..." (U368, U369)
 
 NTFS stores names that Windows' ordinary path handling (`GetFullPathNameW`, behind

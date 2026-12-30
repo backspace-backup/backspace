@@ -174,6 +174,10 @@ public sealed partial class ResticEngine
             }
         }
         var removed = 0;
+        // Their space is freed by a full prune, now or by the next cleanup: a
+        // young backup's retention removes nothing itself, and the space stayed
+        // taken for up to a week (U463).
+        if (plan.Remove.Count > 0) MaintenanceRecords.SnapshotsRemoved(repoId, DateTime.UtcNow, ct);
         foreach (var gone in plan.Remove)
         {
             Announce($"[backspace] {gone.Path ?? "A folder"} is no longer in this backup: removing its {gone.SnapshotIds.Count} backups here.", lineSink);

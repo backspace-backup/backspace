@@ -406,8 +406,8 @@ internal sealed class BackupLiveProgress
         var line = Format(sample, counting, expected, sent, rate, Smoothed(left, nowUtc), ownTotals, FirstBackup);
         if (_rereading)
         {
-            // Said before the time left: "… · confirming what the interrupted attempt already uploaded, without sending it again · about 9h left".
-            var at = line.IndexOf(" · about ", StringComparison.Ordinal);
+            // Said before the time left: "… · confirming what the interrupted attempt already uploaded, without sending it again · 9h left".
+            var at = line.EndsWith(" left", StringComparison.Ordinal) ? line.LastIndexOf(" · ", StringComparison.Ordinal) : -1;
             line = at < 0 ? line + " · " + RereadingText : line[..at] + " · " + RereadingText + line[at..];
         }
         return Finishing(line);

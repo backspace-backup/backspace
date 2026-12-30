@@ -636,6 +636,10 @@ public sealed class BackupVerifier
                 if (SavingsEstimator.IsExcluded(rules, FilterTranslator.ResticPath(ResticEngine.WithoutLiteralPrefix(entry)) + (isDirectory ? "/" : ""))) continue;
                 if (isDirectory) { stack.Push(entry); continue; }
                 if (known.Contains(relative)) continue;
+                // Left out on purpose: only in the cloud. On a Mac such a file
+                // is no link (iCloud's "Optimise Mac Storage"), and failed the
+                // check for good (U463).
+                if (backup.ExcludeCloudFiles && CloudFileBehavior.IsCloudOnly(Platform.Unix.MacDataless.Mark(entry, attributes))) continue;
                 var file = new FileInfo(entry);
                 if (!file.Exists) continue;
                 // Files created or edited after capture belong to the next
@@ -1298,6 +1302,10 @@ public sealed class BackupVerifier
 
         // Byte-compare against current source only when explicitly requested.
         var sourcePath = SafeVerificationPath(sourceRoot, rel, folders);
+        // Reading it would download it.
+        if (Platform.Unix.MacDataless.IsDataless(sourcePath))
+            return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
+                "Today's original is only in the cloud, so it was not compared.") { NotCompared = true };
         if (File.Exists(sourcePath) && (File.GetAttributes(sourcePath) & FileAttributes.ReparsePoint) != 0)
             return new FileVerifyResult(snapshot.Path, snapshot.SizeBytes, restoredFi.Length, FileVerifyStatus.OkNoCompare,
                 "The current source is a symbolic link; its target was not followed or byte-compared.");

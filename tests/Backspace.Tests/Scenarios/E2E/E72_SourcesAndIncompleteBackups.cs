@@ -98,6 +98,9 @@ public sealed class E72_SourcesAndIncompleteBackups : BackupE2EBase
         Assert.Equal("letter", File.ReadAllText(Path.Combine(docs, "letter.txt")));
         Assert.Equal("not a backup", File.ReadAllText(Path.Combine(lookalike, "mine.txt")));
         Assert.True(Directory.Exists(destination.PathOrSubpath));
+        // Its space is freed in the same run, not up to a week later (U463).
+        Assert.Contains(lines, l => l.Contains("Removing stored data no backup uses any more", StringComparison.Ordinal));
+        Assert.False(MaintenanceRecords.SpaceToFree(ResticEngine.MakeRepoId(destination, "default"), ct));
         // Docs' history is gone; Photos keeps its latest.
         Assert.Equal(0, await Revisions(docs));
         Assert.Equal(3, await Revisions(respelled));

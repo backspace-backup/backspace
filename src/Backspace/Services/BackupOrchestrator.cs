@@ -137,11 +137,11 @@ public sealed partial class BackupOrchestrator
 
     /// <summary>After a wake (U330): waits for a network, at most
     /// <see cref="WakeNetworkWait"/>, then lets Wi-Fi and the destination's
-    /// sign-in settle. A destination still unreachable then fails as usual.</summary>
-    private static async Task WaitAfterWakeAsync(CancellationToken ct)
+    /// sign-in settle; a drive on this computer only settles. A destination still unreachable then fails as usual.</summary>
+    private static async Task WaitAfterWakeAsync(bool needsNetwork, CancellationToken ct)
     {
         var until = DateTime.UtcNow + WakeNetworkWait;
-        while (!WakeNetworkAvailable() && DateTime.UtcNow < until)
+        while (needsNetwork && !WakeNetworkAvailable() && DateTime.UtcNow < until)
             await Task.Delay(TimeSpan.FromSeconds(Math.Min(2, Math.Max(0.01, WakeSettle.TotalSeconds))), ct);
         await Task.Delay(WakeSettle, ct);
     }

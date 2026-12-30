@@ -6555,6 +6555,9 @@
   <data name="Shown_BackupVerifier_FileRecoveredWithTheExpected" xml:space="preserve">
     <value>Archivo recuperado con el tamaño esperado. No se pidió comparar con el original de hoy.</value>
   </data>
+  <data name="Shown_BackupVerifier_TodaysOriginalIsOnlyIn" xml:space="preserve">
+    <value>El original actual está solo en la nube, por lo que no se comparó.</value>
+  </data>
   <data name="Shown_BackupVerifier_TheCurrentSourceIsA" xml:space="preserve">
     <value>El origen actual es un enlace simbólico; su destino no se siguió ni se comparó byte a byte.</value>
   </data>
@@ -10442,6 +10445,18 @@
   </data>
   <data name="Shown_NOlderThanExpected" xml:space="preserve">
     <value>{0} más antiguo(s) de lo esperado</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestoredReason" xml:space="preserve">
+    <value>Motivo: {0}</value>
+  </data>
+  <data name="Shown_ResticEngine_NotWrittenThere" xml:space="preserve">
+    <value>{0:N0} de ellos no se pudieron escribir allí: {1}</value>
+  </data>
+  <data name="Shown_ResticEngine_NameNotHere" xml:space="preserve">
+    <value>Windows no permite dos puntos ni saltos de línea en un nombre</value>
+  </data>
+  <data name="Shown_ResticEngine_OneFileHere" xml:space="preserve">
+    <value>la carpeta de destino no admite nombres que solo se diferencian en mayúsculas y minúsculas; cada archivo se puede restaurar por separado</value>
   </data>
   <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
     <value>{0:N0} archivos restaurados. {1:N0} no se pudieron restaurar: {2}. Lo que ya estaba allí se dejó como está.</value>

@@ -6555,6 +6555,9 @@
   <data name="Shown_BackupVerifier_FileRecoveredWithTheExpected" xml:space="preserve">
     <value>Datei mit der erwarteten Größe zurückgeholt. Ein Vergleich mit dem heutigen Original war nicht verlangt.</value>
   </data>
+  <data name="Shown_BackupVerifier_TodaysOriginalIsOnlyIn" xml:space="preserve">
+    <value>Das heutige Original liegt nur in der Cloud und wurde daher nicht verglichen.</value>
+  </data>
   <data name="Shown_BackupVerifier_TheCurrentSourceIsA" xml:space="preserve">
     <value>Die aktuelle Quelle ist eine symbolische Verknüpfung; ihr Ziel wurde weder verfolgt noch byteweise verglichen.</value>
   </data>
@@ -10442,6 +10445,18 @@
   </data>
   <data name="Shown_NOlderThanExpected" xml:space="preserve">
     <value>{0} älter als erwartet</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestoredReason" xml:space="preserve">
+    <value>Grund: {0}</value>
+  </data>
+  <data name="Shown_ResticEngine_NotWrittenThere" xml:space="preserve">
+    <value>{0:N0} davon konnten dort nicht geschrieben werden: {1}</value>
+  </data>
+  <data name="Shown_ResticEngine_NameNotHere" xml:space="preserve">
+    <value>Windows erlaubt keinen Doppelpunkt und keinen Zeilenumbruch in einem Namen</value>
+  </data>
+  <data name="Shown_ResticEngine_OneFileHere" xml:space="preserve">
+    <value>der Zielordner kann keine Namen aufnehmen, die sich nur in Groß- und Kleinschreibung unterscheiden; jede Datei lässt sich einzeln wiederherstellen</value>
   </data>
   <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
     <value>{0:N0} Dateien wiederhergestellt. {1:N0} konnten nicht wiederhergestellt werden: {2}. Bereits Vorhandenes blieb unverändert.</value>

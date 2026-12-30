@@ -50,6 +50,31 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
     private static bool IsList((ResticCommand Command, ResticResult Result) c) =>
         c.Command.Arguments.SequenceEqual(["snapshots", "--json", "--no-lock"]);
 
+    /// <summary>U463: files of a Mac's backup chosen one by one on Windows,
+    /// one with a name Windows can't have: it stopped the whole restore.</summary>
+    [Fact]
+    public async Task A_name_Windows_cannot_have_does_not_stop_the_other_files_chosen()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Such names are ordinary elsewhere.");
+        await using var rig = new ResticRig("impossible-name", source => Files(source));
+        await rig.BackUpAsync(TestContext.Current.CancellationToken);
+        var target = rig.Workspace.Sub("target");
+        var some = await Restore(rig, target, ["/kept.txt", "/Meeting 10:30.txt", "/Art/Icon\r"], ["kept.txt", "Meeting 10:30.txt", "Art/Icon\r"]);
+        Assert.Equal(RestoreTerminalStatus.Warning, some.Status);
+        Assert.Equal((3, 1), (some.TotalFiles, some.FilesRestored));
+        Assert.Equal("kept", File.ReadAllText(Path.Combine(target, "kept.txt")));
+        Assert.Equal(["Art/Icon\r", "Meeting 10:30.txt"], some.NotWritten.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(@"Restored 1 file. 2 could not be restored: Meeting 10:30.txt, Art\Icon. Reason: Windows does not allow a colon or a line break in a name. Anything already there was left as it is.", some.ErrorMessage);
+        output.WriteLine(some.ErrorMessage);
+        // Without the list of files, as a choice of folders is restored.
+        Assert.Equal(1, (await Restore(rig, rig.Workspace.Sub("folders"), ["/nested", "/Notes: old"])).FilesRestored);
+        // Nothing else was chosen: an error that says why.
+        var none = await Restore(rig, rig.Workspace.Sub("none"), ["/Meeting 10:30.txt"]);
+        Assert.Equal((RestoreTerminalStatus.Error, 0), (none.Status, none.FilesRestored));
+        Assert.Contains(ResticEngine.NameNotHere, none.ErrorMessage);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Restore(rig, rig.Workspace.Sub("out"), ["/kept.txt", "/../a:b.txt"]));
+    }
+
     [Fact]
     public async Task Snapshots_files_folders_and_a_files_bytes_are_read_by_restic_alone()
     {

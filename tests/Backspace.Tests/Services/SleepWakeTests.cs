@@ -25,6 +25,7 @@ public sealed class SleepWakeTests : IDisposable
     private static TimeSpan _standbyTime;
     private readonly Func<bool> _network = BackupOrchestrator.WakeNetworkAvailable;
     private readonly TimeSpan _settle = BackupOrchestrator.WakeSettle;
+    private readonly Func<Destination, bool?>? _needsNetwork = Backup.NeedsNetworkOverride;
 
     public SleepWakeTests()
     {
@@ -41,6 +42,7 @@ public sealed class SleepWakeTests : IDisposable
         SleepWake.Standby = _standby;
         BackupOrchestrator.WakeNetworkAvailable = _network;
         BackupOrchestrator.WakeSettle = _settle;
+        Backup.NeedsNetworkOverride = _needsNetwork;
     }
 
     [Theory]
@@ -53,6 +55,7 @@ public sealed class SleepWakeTests : IDisposable
         using var workspace = new TempWorkspace();
         var (config, logs, backup) = Setup(workspace);
         var looks = 0;
+        Backup.NeedsNetworkOverride = _ => true; // stands for a server or a cloud
         BackupOrchestrator.WakeNetworkAvailable = () => ++looks > 2; // Wi-Fi back on the third look
         var engine = DispatchProxy.Create<IBackupEngine, SleepingEngine>();
         var sleeping = (SleepingEngine)(object)engine;
@@ -65,6 +68,22 @@ public sealed class SleepWakeTests : IDisposable
         Assert.Equal(1, Assert.Single(run.Cells).AttemptsMade); // the sleep used no try
         Assert.True(looks >= 3); // it waited for the network
         Assert.Equal(BackupRunStatus.Success, config.Current.Backups.Single().LastRunStatus);
+    }
+
+    /// <summary>U463: a laptop away from any network, backing up to its USB
+    /// drive, waited 15 minutes after each wake for a network it doesn't use.</summary>
+    [Fact]
+    public async Task A_drive_on_this_computer_does_not_wait_for_a_network_after_a_wake()
+    {
+        using var workspace = new TempWorkspace();
+        var (config, logs, backup) = Setup(workspace);
+        BackupOrchestrator.WakeNetworkAvailable = () => false;
+        var engine = DispatchProxy.Create<IBackupEngine, SleepingEngine>();
+        var sleeping = (SleepingEngine)(object)engine;
+        sleeping.Failure = "Fatal: unable to save snapshot: The device is not ready.";
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var run = await Orchestrator(config, logs, engine).RunBackupAsync(backup, deadline.Token);
+        Assert.Equal((BackupRunStatus.Success, 2), (run.Status, sleeping.Calls));
     }
 
     [Fact]

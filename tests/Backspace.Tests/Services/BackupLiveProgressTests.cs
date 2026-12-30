@@ -533,7 +533,8 @@ public sealed class BackupLiveProgressTests
             done += 3000 * mb; t = t.AddSeconds(10);
             line = live.NextStatus(new BackupLiveProgress.Sample(100.0 * done / total, total, done, 40_000, step), t) ?? line;
         }
-        Assert.Contains(BackupLiveProgress.RereadingText, line);
+        Assert.Contains(" · " + BackupLiveProgress.RereadingText + " · ", line);
+        Assert.EndsWith(" left", line); // the time left comes last
         // 40 GB at 300 MB/s (2 min), then 522 GB at 5 MB/s: about 29h 40m, not minutes.
         var left = BackupLiveProgress.LeftOf(line!)!.Value;
         Assert.InRange(left.TotalHours, 29, 31);

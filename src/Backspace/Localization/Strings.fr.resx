@@ -6555,6 +6555,9 @@
   <data name="Shown_BackupVerifier_FileRecoveredWithTheExpected" xml:space="preserve">
     <value>Fichier récupéré avec la taille attendue. La comparaison avec l’original d’aujourd’hui n’a pas été demandée.</value>
   </data>
+  <data name="Shown_BackupVerifier_TodaysOriginalIsOnlyIn" xml:space="preserve">
+    <value>L'original actuel n'est que dans le cloud ; il n'a donc pas été comparé.</value>
+  </data>
   <data name="Shown_BackupVerifier_TheCurrentSourceIsA" xml:space="preserve">
     <value>La source actuelle est un lien symbolique ; sa cible n’a été ni suivie ni comparée octet par octet.</value>
   </data>
@@ -10442,6 +10445,18 @@
   </data>
   <data name="Shown_NOlderThanExpected" xml:space="preserve">
     <value>{0} plus ancien(s) que prévu</value>
+  </data>
+  <data name="Shown_ResticEngine_NotRestoredReason" xml:space="preserve">
+    <value>Raison : {0}</value>
+  </data>
+  <data name="Shown_ResticEngine_NotWrittenThere" xml:space="preserve">
+    <value>{0:N0} d'entre eux n'ont pas pu y être écrits : {1}</value>
+  </data>
+  <data name="Shown_ResticEngine_NameNotHere" xml:space="preserve">
+    <value>Windows n'autorise ni deux-points ni saut de ligne dans un nom</value>
+  </data>
+  <data name="Shown_ResticEngine_OneFileHere" xml:space="preserve">
+    <value>le dossier de destination n'accepte pas des noms qui ne diffèrent que par les majuscules et les minuscules ; chaque fichier peut être restauré séparément</value>
   </data>
   <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
     <value>{0:N0} fichiers restaurés. {1:N0} n’ont pas pu être restaurés : {2}. Ce qui s’y trouvait déjà a été laissé tel quel.</value>

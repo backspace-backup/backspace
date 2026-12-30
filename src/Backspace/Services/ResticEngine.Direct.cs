@@ -1294,6 +1294,7 @@ public sealed partial class ResticEngine
         }
         // Folders removed from the backup, or re-added with another spelling (U292).
         var reconciled = await ReconcileSourcesAsync(restic, repoId, repository, backup, destination, storageName, ct, lineSink).ConfigureAwait(false);
+        prune |= reconciled > 0;
         // A cleanup on its own schedule waits out another operation using the
         // repository (U215); the one right after a backup keeps its warning and
         // runs again later, so the backup doesn't stay open for hours.

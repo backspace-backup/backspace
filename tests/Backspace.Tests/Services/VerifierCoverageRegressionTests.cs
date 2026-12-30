@@ -64,6 +64,37 @@ public sealed class VerifierCoverageRegressionTests
         Assert.Equal(FileVerifyStatus.RestoreFailed, item.Status);
     }
 
+    /// <summary>U463: on a Mac, a file only in iCloud is no link. The backup
+    /// leaves it out on purpose, and the check called it missing; comparing
+    /// one downloaded it.</summary>
+    [Fact]
+    public void A_file_only_in_a_Macs_cloud_is_neither_missing_nor_downloaded_to_compare()
+    {
+        using var workspace = new TempWorkspace("verify-dataless");
+        var source = workspace.Sub("source");
+        foreach (var name in new[] { "in-icloud.txt", "omitted.txt" }) File.WriteAllText(Path.Combine(source, name), "text");
+        try
+        {
+            Backspace.Services.Platform.Unix.MacDataless.FlagsForTests = path => path.EndsWith("in-icloud.txt", StringComparison.Ordinal) ? 0x40000000u : 0u;
+            var captured = DateTime.UtcNow.AddMinutes(1);
+            Assert.Equal("omitted.txt", Assert.Single(BackupVerifier.FindMissingSnapshotFiles(new Backup(), source, [], captured, CancellationToken.None)).Path);
+            // Kept in the backup on purpose: missing after all.
+            Assert.Equal(2, BackupVerifier.FindMissingSnapshotFiles(new Backup { ExcludeCloudFiles = false }, source, [], captured, CancellationToken.None).Count);
+
+            var restored = workspace.Sub("restored");
+            FileVerifyResult Compared(string name)
+            {
+                File.Copy(Path.Combine(source, name), Path.Combine(restored, name));
+                return BackupVerifier.VerifyOneFile(new(name, 4, File.GetLastWriteTimeUtc(Path.Combine(source, name))), source, restored, new(), compareOriginals: true);
+            }
+            var cloud = Compared("in-icloud.txt");
+            Assert.Equal((FileVerifyStatus.OkNoCompare, true), (cloud.Status, cloud.NotCompared));
+            Assert.Contains("only in the cloud", cloud.Detail);
+            Assert.Equal(FileVerifyStatus.OK, Compared("omitted.txt").Status);
+        }
+        finally { Backspace.Services.Platform.Unix.MacDataless.FlagsForTests = null; }
+    }
+
     /// <summary>A file moved, or a folder renamed, after the backup keeps its
     /// own dates: only the folder it went into shows the change. The owner's
     /// server (16 December 2026) reported eleven PDFs moved into a new folder,
