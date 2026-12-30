@@ -10453,10 +10453,13 @@
     <value>{0:N0} di questi non è stato possibile scriverli lì: {1}</value>
   </data>
   <data name="Shown_ResticEngine_NameNotHere" xml:space="preserve">
-    <value>Windows non consente i due punti né un ritorno a capo in un nome</value>
+    <value>Windows non consente i due punti, la barra rovesciata né un ritorno a capo in un nome</value>
   </data>
   <data name="Shown_ResticEngine_OneFileHere" xml:space="preserve">
     <value>la cartella di destinazione non può contenere nomi che differiscono solo per maiuscole e minuscole; ogni file può essere ripristinato da solo</value>
+  </data>
+  <data name="Shown_ResticEngine_NotInRevision" xml:space="preserve">
+    <value>non presente in questa revisione</value>
   </data>
   <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
     <value>{0:N0} file ripristinati. {1:N0} non ripristinati: {2}. Ciò che era già presente è rimasto com’è.</value>

@@ -1278,6 +1278,15 @@ public sealed partial class ResticEngine : IBackupEngine
                 }
                 var restoredEmptyFolder = exact is null && preserveStructure &&
                     (directoryDestinations.Length > 0 || (includes.Contains("") && Directory.Exists(staging)));
+                // Asked for by name (--path) and not in the revision: it said
+                // Success and named nothing (U463).
+                if (exact is null && !partly && lacking.Count > 0 && restored + skipped + directoryDestinations.Length > 0)
+                {
+                    total += lacking.Count;
+                    error = (error is null ? "" : error + " ") + NotRestoredMessage(restored, lacking,
+                        status == RestoreTerminalStatus.Success ? lacking.ToDictionary(path => path, _ => NotInRevision, StringComparer.Ordinal) : null);
+                    status = RestoreTerminalStatus.Warning;
+                }
                 if (status == RestoreTerminalStatus.Success && restored == 0 && !restoredEmptyFolder)
                 {
                     status = RestoreTerminalStatus.Error;
@@ -1450,6 +1459,9 @@ public sealed partial class ResticEngine : IBackupEngine
                 if (root.ValueKind != System.Text.Json.JsonValueKind.Object || !root.TryGetProperty("message_type", out var type)
                     || type.GetString() != "error") continue;
                 if (!root.TryGetProperty("item", out var item) || item.GetString() is not { Length: > 0 } path) return [];
+                // About something in the folder that was left out.
+                if (root.TryGetProperty("error", out var error) && error.TryGetProperty("message", out var text)
+                    && text.GetString()?.StartsWith("invalid child node name", StringComparison.Ordinal) == true) return [];
                 var relative = NormalizeRestoreRelativePath(path);
                 if (relative.Length == 0 || relative.Split('/').Any(part => part is "." or "..")) return [];
                 var full = Path.Combine(staging, relative.Replace('/', Path.DirectorySeparatorChar));
@@ -1492,8 +1504,17 @@ public sealed partial class ResticEngine : IBackupEngine
                 // Only compared and shown: a name this system can't have ("Icon\r"
                 // from a Mac on Windows) is one error among others (U463).
                 var relative = SnapshotPaths.Slashes(item.GetString() ?? "").TrimStart('/');
-                if (relative.Length == 0 || relative.Split('/').Any(part => part is "." or "..")) return;
                 var message = root.TryGetProperty("error", out var error) && error.TryGetProperty("message", out var text) ? text.GetString() ?? "" : "";
+                // A name restic refuses here ("dev-disk\x2d.swap" from Linux):
+                // the item is the folder it is in.
+                if (NameRefused(message) is { } refused)
+                {
+                    relative = relative.Length == 0 ? refused : relative + "/" + refused;
+                    if (HasDotSegment(relative)) return;
+                    lock (_gate) { _named++; _items[relative] = false; _notWritten.TryAdd(relative, NameNotHere); }
+                    return;
+                }
+                if (relative.Length == 0 || relative.Split('/').Any(part => part is "." or "..")) return;
                 var detail = message.StartsWith("error restoring ", StringComparison.Ordinal);
                 lock (_gate)
                 {
@@ -1507,6 +1528,15 @@ public sealed partial class ResticEngine : IBackupEngine
                 }
             }
             catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or ArgumentException or IOException) { }
+        }
+
+        /// <summary>The name in restic's "invalid child node name …" when it is
+        /// one only Windows can't have; null for anything else.</summary>
+        internal static string? NameRefused(string message)
+        {
+            const string said = "invalid child node name ";
+            return OperatingSystem.IsWindows() && message.StartsWith(said, StringComparison.Ordinal)
+                && message[said.Length..] is var name && name.AsSpan().IndexOfAny(':', '\\') >= 0 ? name : null;
         }
 
         /// <summary>Whether every one of <paramref name="errors"/> errors named its item.</summary>
@@ -1630,7 +1660,8 @@ public sealed partial class ResticEngine : IBackupEngine
         foreach (var folder in EnumerateRestoreDirectories(staging)) Look(folder, true);
         foreach (var file in EnumerateRestoreLeaves(staging)) if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0) Look(file, false);
         if (found.Count == 0) return [];
-        var files = (await NamesInAsync(restic, repository, snapshotId, srcPrefix, ct).ConfigureAwait(false)).Where(node => !node.IsDirectory).Select(node => node.Path).ToList();
+        var nodes = await NamesInAsync(restic, repository, snapshotId, srcPrefix, ct).ConfigureAwait(false);
+        var files = nodes.Where(node => !node.IsDirectory).Select(node => node.Path).ToList();
         var real = files.ToHashSet(StringComparer.OrdinalIgnoreCase);
         // A folder's own stream: ":notes" in "Docs" is listed as "Docs/:notes".
         string Key(string name) { var at = name.IndexOf("/:", StringComparison.Ordinal); return at < 0 ? name : name.Remove(at, 1); }
@@ -1639,6 +1670,10 @@ public sealed partial class ResticEngine : IBackupEngine
             // The file has a name of its own in the backup: only what was added to it goes.
             if (folder || real.Contains(RelativeLiteral(staging, path))) Platform.Windows.HiddenStreams.Delete(path, stream);
             else File.Delete(path);
+        // Those files took the date of what was written in them last.
+        var dates = nodes.Where(node => !node.IsDirectory).GroupBy(node => node.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().ModifiedUtc, StringComparer.OrdinalIgnoreCase);
+        foreach (var path in names.Select(name => found[Key(name)]).Where(f => !f.Folder).Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase))
+            if (dates.TryGetValue(RelativeLiteral(staging, path), out var date) && date > DateTime.MinValue) File.SetLastWriteTimeUtc(path, date);
         return names;
 #else
         await Task.CompletedTask.ConfigureAwait(false);
@@ -1753,7 +1788,8 @@ public sealed partial class ResticEngine : IBackupEngine
     /// <summary>A path of a Mac or Linux backup that Windows can't write: a
     /// colon would name a drive or a file's hidden stream.</summary>
     internal static bool NameNotAllowedHere(string path) => OperatingSystem.IsWindows() && path.AsSpan().IndexOfAny(':', '\n', '\r') >= 0;
-    internal const string NameNotHere = "Windows does not allow a colon or a line break in a name";
+    internal const string NameNotHere = "Windows does not allow a colon, a backslash or a line break in a name";
+    internal const string NotInRevision = "not in this revision";
 
     internal static string NormalizeRestoreRelativePath(string path)
     {

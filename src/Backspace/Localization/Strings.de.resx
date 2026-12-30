@@ -10453,10 +10453,13 @@
     <value>{0:N0} davon konnten dort nicht geschrieben werden: {1}</value>
   </data>
   <data name="Shown_ResticEngine_NameNotHere" xml:space="preserve">
-    <value>Windows erlaubt keinen Doppelpunkt und keinen Zeilenumbruch in einem Namen</value>
+    <value>Windows erlaubt keinen Doppelpunkt, keinen umgekehrten Schrägstrich und keinen Zeilenumbruch in einem Namen</value>
   </data>
   <data name="Shown_ResticEngine_OneFileHere" xml:space="preserve">
     <value>der Zielordner kann keine Namen aufnehmen, die sich nur in Groß- und Kleinschreibung unterscheiden; jede Datei lässt sich einzeln wiederherstellen</value>
+  </data>
+  <data name="Shown_ResticEngine_NotInRevision" xml:space="preserve">
+    <value>nicht in dieser Revision</value>
   </data>
   <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
     <value>{0:N0} Dateien wiederhergestellt. {1:N0} konnten nicht wiederhergestellt werden: {2}. Bereits Vorhandenes blieb unverändert.</value>

@@ -535,7 +535,7 @@ public static class RecommendedFilters
         return detected;
     }
 
-    private static void Remember(IReadOnlyList<CloudSyncFolder> folders)
+    internal static void Remember(IReadOnlyList<CloudSyncFolder> folders)
     {
         lock (CloudGate) { _cloudFolders = folders; _cloudFoldersAt = DateTime.UtcNow; }
     }

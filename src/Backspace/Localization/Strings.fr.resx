@@ -10453,10 +10453,13 @@
     <value>{0:N0} d'entre eux n'ont pas pu y être écrits : {1}</value>
   </data>
   <data name="Shown_ResticEngine_NameNotHere" xml:space="preserve">
-    <value>Windows n'autorise ni deux-points ni saut de ligne dans un nom</value>
+    <value>Windows n'autorise ni deux-points, ni barre oblique inverse, ni saut de ligne dans un nom</value>
   </data>
   <data name="Shown_ResticEngine_OneFileHere" xml:space="preserve">
     <value>le dossier de destination n'accepte pas des noms qui ne diffèrent que par les majuscules et les minuscules ; chaque fichier peut être restauré séparément</value>
+  </data>
+  <data name="Shown_ResticEngine_NotInRevision" xml:space="preserve">
+    <value>absent de cette révision</value>
   </data>
   <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
     <value>{0:N0} fichiers restaurés. {1:N0} n’ont pas pu être restaurés : {2}. Ce qui s’y trouvait déjà a été laissé tel quel.</value>

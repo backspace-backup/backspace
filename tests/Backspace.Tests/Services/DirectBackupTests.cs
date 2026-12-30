@@ -436,6 +436,25 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.False(said.AllNamed(2));
     }
 
+    /// <summary>A Linux name with a backslash, on Windows: restic names the
+    /// folder it is in, and says it twice (U463).</summary>
+    [Fact]
+    public void An_error_about_a_refused_name_is_about_that_file_not_its_folder()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("An ordinary name elsewhere.");
+        var line = System.Text.Json.JsonSerializer.Serialize(new { message_type = "error", error = new { message = @"invalid child node name dev-disk\x2d.swap" }, item = @"\etc" });
+        var said = new ResticEngine.RestoreErrors(".backspace-restore-1");
+        said.Accept(line); said.Accept(line);
+        Assert.True(said.AllNamed(2));
+        Assert.Equal(new[] { @"etc/dev-disk\x2d.swap" }, said.Damaged);
+        Assert.Equal(ResticEngine.NameNotHere, said.NotWritten[@"etc/dev-disk\x2d.swap"]);
+        using var ws = new TempWorkspace("refused-name");
+        Directory.CreateDirectory(Path.Combine(ws.Root, "etc"));
+        Assert.Empty(ResticEngine.FolderDetailErrors(line, ws.Root, 1)); // the folder itself is fine
+        said.Accept(line.Replace("dev-disk\\\\x2d.swap", ".."));
+        Assert.False(said.Damaged.Contains("etc/.."));
+    }
+
     [Theory]
     [InlineData(@"write \\?\D:\Files\.backspace-restore-1\plan.docx: There is not enough space on the disk.", "There is not enough space on the disk.")]
     [InlineData("write /home/x/.backspace-restore-1/plan.docx: no space left on device", "no space left on device")]

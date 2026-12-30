@@ -656,7 +656,11 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
             RecExcludeEssentials = choice?.Essentials ?? false;
             RecExcludeWindowsSystem = choice?.WindowsSystem ?? false;
             RecExcludeCachesAndJunk = choice?.CachesAndJunk ?? false;
-            foreach (var c in _allCloudFolders)
+            // Backspace's own rules for a new backup name only the folders
+            // offered: the others keep their tick for when a source holds
+            // them. With no source yet, all of them lost it (U463).
+            IEnumerable<CloudExcludeChoice> named = IsNew && _suppressFilterTouchTracking && !_userTouchedFilters ? DetectedCloudFolders : _allCloudFolders;
+            foreach (var c in named)
                 c.IsSelected = choice is not null && RecommendedFilters.CloudLine(c.Folder) is { } line
                     && choice.CloudLines.Contains(line, StringComparer.OrdinalIgnoreCase);
         }

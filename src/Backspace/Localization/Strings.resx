@@ -10453,10 +10453,13 @@
     <value>{0:N0} of them could not be written there: {1}</value>
   </data>
   <data name="Shown_ResticEngine_NameNotHere" xml:space="preserve">
-    <value>Windows does not allow a colon or a line break in a name</value>
+    <value>Windows does not allow a colon, a backslash or a line break in a name</value>
   </data>
   <data name="Shown_ResticEngine_OneFileHere" xml:space="preserve">
     <value>the folder restored to can't hold names that differ only in upper and lower case; each can be restored on its own</value>
+  </data>
+  <data name="Shown_ResticEngine_NotInRevision" xml:space="preserve">
+    <value>not in this revision</value>
   </data>
   <data name="Shown_ResticEngine_NotRestored" xml:space="preserve">
     <value>Restored {0:N0} files. {1:N0} could not be restored: {2}. Anything already there was left as it is.</value>
