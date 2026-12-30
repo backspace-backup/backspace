@@ -995,8 +995,19 @@ internal sealed class ScheduleLoop(ScheduleLoop.Options options)
                 if (ran && plan.FollowUp is not null) _followed[plan.Key] = plan.FollowsUtc;
                 // Only the waiting destinations ran: what still waits, if they
                 // said; the regular time is untouched (U226).
-                if (ran && outcome.Reported && after.Entries.GetValueOrDefault(plan.Key) is { } current)
-                    after.Set(plan.Key, WithPending(current, outcome, now));
+                if (ran && plan.FollowUp is null && after.Entries.GetValueOrDefault(plan.Key) is { } current)
+                {
+                    var cut = !outcome.Completed && (cutByCondition || outcome.Quit || outcome.Interrupted || stop.IsCancellationRequested);
+                    // Cut short by an update, Quit, a shutdown or its conditions:
+                    // they still wait, and run as soon as they can. They were
+                    // forgotten until the next regular time (review, 30 December
+                    // 2026, U463). One that ended without saying anything (its
+                    // worker could not start) is tried again after a network
+                    // change or a day, not at once and for ever.
+                    if (outcome.Waiting is not { Length: > 0 } && cut) after.Set(plan.Key, current with { PendingNeedsChange = false });
+                    else if (outcome.Reported || outcome.Completed) after.Set(plan.Key, WithPending(current, outcome, now));
+                    else after.Set(plan.Key, current with { PendingSinceUtc = now, PendingNeedsChange = true });
+                }
                 if (ran && outcome.CleanupReported && after.Entries.GetValueOrDefault(plan.Key) is { } cleaned)
                     after.Set(plan.Key, WithCleanup(cleaned, outcome, now, tried: false));
                 after.Save();

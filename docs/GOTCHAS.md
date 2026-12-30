@@ -298,6 +298,10 @@ returned and freed libfuse's file system; `fuse_exit` is only called under
 the same lock and never after that. A folder still in use on Linux is
 detached (`fusermount3 -uz`) and its connection ended through
 /sys/fs/fuse/connections, so unmounting never waits for another program.
+libfuse 3.2 to 3.11 (Ubuntu 22.04) have a loop that reads the settings it is
+given without looking whether there are any: given none, the app crashed.
+`FuseLibrary` takes 3.0's loop, which takes a number, and gives 3.2's a real
+structure; a job on ubuntu-22.04 mounts a backup after every push.
 `auto_unmount` has fusermount3 unmount the folder if Backspace ends without
 doing so. FUSE-T's `fuse_mount` sets SIGCHLD to its default before starting
 its NFS server, and .NET learns that a process it started has ended only

@@ -191,6 +191,54 @@ public sealed class ScheduleNetworkConditionsTests : IDisposable
         Assert.Equal(new[] { Key(_cloud) }, _runs[2].OnlyTargets);
     }
 
+    /// <summary>U463: the cloud part that waited runs in the morning and is
+    /// cut short: it was forgotten until the evening. One that ends without a
+    /// word was started again at once, for ever.</summary>
+    [Theory]
+    [InlineData("update", true)]
+    [InlineData("quit", true)]
+    [InlineData("shutdown", true)]
+    [InlineData("stopped by you", false)]
+    [InlineData("failed", false)]
+    [InlineData("no word", false)]
+    [InlineData("threw", false)]
+    public async Task A_waiting_destination_whose_run_is_cut_short_still_waits(string end, bool again)
+    {
+        var backup = Daily(_drive, _cloud);
+        var loop = Loop(backup);
+        await loop.TickAsync(default);
+        _metered = true;
+        _work = _ => ScheduleLoop.ReportWaiting([Key(_cloud)], needsChange: false);
+        _now = Local(4, 20, 1);
+        await loop.TickAsync(default);
+        Assert.Single(_runs);
+
+        _metered = false;
+        _now = Local(5, 8);
+        using var stop = new CancellationTokenSource();
+        _work = _ =>
+        {
+            if (end == "no word") return;
+            if (end == "threw") throw new InvalidOperationException("the worker could not start");
+            if (end == "update") ScheduleLoop.ReportInterrupted();
+            if (end == "quit") ScheduleLoop.ReportQuit();
+            if (end == "shutdown") stop.Cancel();
+            ScheduleLoop.ReportWaiting([], needsChange: false);
+        };
+        try { await loop.TickAsync(stop.Token); } catch (OperationCanceledException) { }
+        Assert.Equal(2, _runs.Count);
+        // It completes the next time, and that is all.
+        if (again) _work = _ => { ScheduleLoop.ReportCompleted(); ScheduleLoop.ReportWaiting([], needsChange: false); };
+        loop = Loop(backup);
+        for (var i = 0; i < 5; i++) { _now = _now.AddMinutes(1); await loop.TickAsync(default); }
+        Assert.Equal(again ? 3 : 2, _runs.Count);
+        // Without a word, a change of network is worth another try.
+        loop.NetworkChanged();
+        _work = _ => ScheduleLoop.ReportWaiting([], needsChange: false);
+        await loop.TickAsync(default);
+        Assert.Equal(end is "stopped by you" or "failed" ? 2 : 3, _runs.Count);
+    }
+
     /// <summary>U414 (owner, 18 December 2026: "build it this way"): a
     /// backup whose cleanup could not reach its destination ends well, and
     /// the cleanup waits. It runs on its own once the network is back (after

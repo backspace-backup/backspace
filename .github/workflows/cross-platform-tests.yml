@@ -154,3 +154,37 @@ jobs:
             tests/Backspace.Tests/artifacts/screenshots
             tests/Backspace.Tests/artifacts/diffs
           retention-days: 14
+
+  # libfuse 3.10, as on Ubuntu 22.04, Mint 21 and Debian 11: its loop is
+  # another function than the one ubuntu-latest has, and Backspace crashed in
+  # it at every Mount (30 December 2026, U463). When GitHub retires this
+  # machine, run it in an ubuntu:22.04 container.
+  mounts-with-an-older-fuse:
+    if: ${{ !inputs.filter }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: FUSE older than 3.12
+        run: |
+          sudo apt-get update && sudo apt-get install -y fuse3 jq
+          v=$(dpkg-query -W -f='${Version}' libfuse3-3); echo "libfuse $v"
+          dpkg --compare-versions "$v" lt 3.12
+      - name: Build the tests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: dotnet build tests/Backspace.Tests --nologo
+      - name: Mount a backup
+        shell: bash
+        run: |
+          dotnet test tests/Backspace.Tests --no-build --nologo \
+            --filter "FullyQualifiedName~FuseSnapshotFsTests|FullyQualifiedName~E45_" \
+            --logger "console;verbosity=normal" \
+            --blame-hang-timeout 10m --blame-hang-dump-type none | tee mounts.txt
+          # Skipped (no FUSE found) proves nothing.
+          grep -E "Passed .*A_real_mount_lists_reads_refuses_writes_and_unmounts" mounts.txt

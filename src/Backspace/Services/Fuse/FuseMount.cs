@@ -193,6 +193,18 @@ internal sealed class FuseMount : IDisposable
         IntPtr config = IntPtr.Zero;
         try
         {
+            if (_library.LoopTakesOldConfig)
+            {
+                var old = Marshal.AllocHGlobal(Marshal.SizeOf<FuseLibrary.OldLoopConfig>());
+                try
+                {
+                    Marshal.StructureToPtr(new FuseLibrary.OldLoopConfig { MaxIdleThreads = 10 }, old, false);
+                    _loopResult = _library.Loop(fuse, old);
+                }
+                finally { Marshal.FreeHGlobal(old); }
+                _log.Information("FUSE loop for {Folder} ended ({Code})", _folder, _loopResult);
+                return;
+            }
             if (_library.LoopTakesConfig)
             {
                 config = _library.ConfigCreate!();

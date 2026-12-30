@@ -62,8 +62,21 @@ internal sealed class FuseLibrary
     public required MountFn Mount { get; init; }
     public required LoopFn Loop { get; init; }
     /// <summary>Which loop: 3.12's takes a configuration made by
-    /// <see cref="ConfigCreate"/>; older ones take none.</summary>
+    /// <see cref="ConfigCreate"/>, or none.</summary>
     public bool LoopTakesConfig { get; init; }
+    /// <summary>The loop of libfuse 3.2 to 3.11 reads the
+    /// <see cref="OldLoopConfig"/> it is given without looking whether there
+    /// is one: given none, Backspace crashed at every Mount on Ubuntu 22.04
+    /// (libfuse 3.10; review, 30 December 2026, U463).</summary>
+    public bool LoopTakesOldConfig { get; init; }
+
+    /// <summary>libfuse 3.2's <c>struct fuse_loop_config</c>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct OldLoopConfig
+    {
+        public int CloneFd;
+        public uint MaxIdleThreads;
+    }
     public required FuseFn Unmount { get; init; }
     public required FuseFn Destroy { get; init; }
     public required FuseFn Exit { get; init; }
@@ -199,8 +212,12 @@ internal sealed class FuseLibrary
 
         var newFn = Find("fuse_new", "FUSE_3.1", "FUSE_3.0");
         var loop312 = versioned is null ? IntPtr.Zero : versioned(handle, "fuse_loop_mt", "FUSE_3.12");
-        var loop = loop312 != IntPtr.Zero ? loop312 : Find("fuse_loop_mt", "FUSE_3.2", "FUSE_3.0");
+        // 3.0's takes a number, 0 here; 3.2's a structure.
+        var loop30 = versioned is null ? IntPtr.Zero : versioned(handle, "fuse_loop_mt", "FUSE_3.0");
+        var loop = loop312 != IntPtr.Zero ? loop312 : loop30 != IntPtr.Zero ? loop30 : Find("fuse_loop_mt", "FUSE_3.2");
+        var newerWithoutVersions = Export(handle, "fuse_loop_cfg_create") != IntPtr.Zero;
         var library = Build(path, handle, ProcessLayout(), newFn, Find("fuse_mount", "FUSE_3.0"), loop, loop312 != IntPtr.Zero,
+            loop312 == IntPtr.Zero && loop30 == IntPtr.Zero && !newerWithoutVersions,
             Find("fuse_unmount", "FUSE_3.0"), Find("fuse_destroy", "FUSE_3.0"), Find("fuse_exit", "FUSE_3.0"),
             Find("fuse_loop_cfg_create", "FUSE_3.12"), Find("fuse_loop_cfg_set_max_threads", "FUSE_3.12"), Find("fuse_loop_cfg_destroy", "FUSE_3.12"),
             Find("fuse_opt_free_args", "FUSE_3.0"), Find("fuse_set_log_func", "FUSE_3.7"), libc);
@@ -215,7 +232,7 @@ internal sealed class FuseLibrary
             NativeLibrary.TryLoad("/usr/lib/libSystem.B.dylib", out var libc);
             var loop312 = Export(handle, "fuse_loop_mt_312");
             var library = Build(path, handle, Layout.Darwin, Export(handle, "fuse_new_31"), Export(handle, "fuse_mount"),
-                loop312 != IntPtr.Zero ? loop312 : Export(handle, "fuse_loop_mt_32"), loop312 != IntPtr.Zero,
+                loop312 != IntPtr.Zero ? loop312 : Export(handle, "fuse_loop_mt_32"), loop312 != IntPtr.Zero, loop312 == IntPtr.Zero,
                 Export(handle, "fuse_unmount"), Export(handle, "fuse_destroy"), Export(handle, "fuse_exit"),
                 Export(handle, "fuse_loop_cfg_create"), Export(handle, "fuse_loop_cfg_set_max_threads"), Export(handle, "fuse_loop_cfg_destroy"),
                 Export(handle, "fuse_opt_free_args"), Export(handle, "fuse_set_log_func"), libc);
@@ -238,7 +255,7 @@ internal sealed class FuseLibrary
         var other => throw new PlatformNotSupportedException("Backspace's FUSE file system knows Linux on x64 and ARM64, not " + other + "."),
     };
 
-    private static FuseLibrary? Build(string path, IntPtr handle, Layout layout, IntPtr newFn, IntPtr mount, IntPtr loop, bool loopTakesConfig,
+    private static FuseLibrary? Build(string path, IntPtr handle, Layout layout, IntPtr newFn, IntPtr mount, IntPtr loop, bool loopTakesConfig, bool loopTakesOldConfig,
         IntPtr unmount, IntPtr destroy, IntPtr exit, IntPtr cfgCreate, IntPtr cfgMax, IntPtr cfgDestroy, IntPtr freeArgs, IntPtr setLog, IntPtr libc)
     {
         if (newFn == IntPtr.Zero || mount == IntPtr.Zero || loop == IntPtr.Zero || unmount == IntPtr.Zero || destroy == IntPtr.Zero || exit == IntPtr.Zero)
@@ -258,6 +275,7 @@ internal sealed class FuseLibrary
             Mount = Marshal.GetDelegateForFunctionPointer<MountFn>(mount),
             Loop = Marshal.GetDelegateForFunctionPointer<LoopFn>(loop),
             LoopTakesConfig = loopTakesConfig && cfgCreate != IntPtr.Zero && cfgDestroy != IntPtr.Zero,
+            LoopTakesOldConfig = loopTakesOldConfig,
             Unmount = Marshal.GetDelegateForFunctionPointer<FuseFn>(unmount),
             Destroy = Marshal.GetDelegateForFunctionPointer<FuseFn>(destroy),
             Exit = Marshal.GetDelegateForFunctionPointer<FuseFn>(exit),
