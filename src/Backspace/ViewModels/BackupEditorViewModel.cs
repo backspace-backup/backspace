@@ -1924,7 +1924,12 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         // so that a failed verification doesn't leak the user's key
         // into Settings. We only promote it into config after we know
         // the whole save is going to succeed.
-        if (!string.IsNullOrWhiteSpace(HealthcheckId))
+        // One the backup already has isn't asked about again: offline, or once
+        // the key was removed from Settings, no change of the backup could be
+        // saved, not even its time (review, 30 December 2026, U463).
+        var alreadyItsOwn = !IsNew && string.IsNullOrWhiteSpace(HealthcheckApiKeyInput) && (HealthcheckBaseUrlInput?.Trim() ?? "") == (ServiceLocator.Config.Current.Monitoring.HealthchecksBaseUrl ?? "")
+            && string.Equals(HealthcheckId?.Trim(), ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == Working.Id)?.HealthcheckId, StringComparison.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(HealthcheckId) && !alreadyItsOwn)
         {
             SaveBusy = true;
             SaveStatus = Tr.Get("Code_BackupEditor_CheckingTheHealthchecksIoUUID");

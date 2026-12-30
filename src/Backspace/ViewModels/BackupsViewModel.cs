@@ -192,12 +192,6 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     private readonly Avalonia.Threading.DispatcherTimer _checkAgeTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private readonly Avalonia.Threading.DispatcherTimer _serviceHistoryTimer = new() { Interval = TimeSpan.FromSeconds(3) };
 
-    /// <summary>VM-scoped cancellation for fire-and-forget background runs
-    /// kicked off via Save-and-Run. Without this, a run started milliseconds
-    /// before page navigation / shutdown couldn't be signalled to stop and
-    /// the orchestrator kept spawning the engine binary past the VM's lifetime.</summary>
-    private readonly CancellationTokenSource _backgroundRunCts = new();
-
     private readonly LogStore _logs;
     public BackupsViewModel() : this(ServiceLocator.Logs) { }
     internal BackupsViewModel(BackgroundBackupViewModel administratorAccess) : this(ServiceLocator.Logs, administratorAccess) { }
@@ -400,8 +394,6 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         _checkAgeTimer.Tick -= OnCheckAgeTick;
         _serviceHistoryTimer.Stop();
         _serviceHistoryTimer.Tick -= OnServiceHistoryTick;
-        try { _backgroundRunCts.Cancel(); } catch { }
-        _backgroundRunCts.Dispose();
         _refreshDebouncer.Dispose();
         _applyDebouncer.Dispose();
         _applyRetry.Stop();
@@ -1597,25 +1589,29 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private async void FireBackgroundRun(Backup b)
+    /// <summary>Save and run. The pages stay until it ends, as for Run now, and
+    /// it never ends with them: Backspace let go of them a minute after the
+    /// window closed (U435), which stopped a backup the background service was
+    /// running, as if you had (review, 30 December 2026, U463). Stop, Quit and
+    /// an update end it themselves.</summary>
+    internal async void FireBackgroundRun(Backup b)
     {
-        // Capture the token up-front: if Dispose runs before Task.Run
-        // schedules, we want this attempt to short-circuit, not crash on
-        // a disposed CTS.
-        CancellationToken ct;
-        try { ct = _backgroundRunCts.Token; }
-        catch (ObjectDisposedException) { return; }
         try { if (!await DriveConfirmation.ConfirmAsync(b, Owner())) return; }
         catch (Exception ex) { _log.Error(ex, "Drive confirmation failed for {Name}", b.Name); return; }
         _ = Task.Run(async () =>
         {
             // "Queued: …" while the background service can't start it yet,
             // as for Run now (U156).
-            try { await DesktopBackupRun.RunAsync(b, ct, reason => OnUiThread(() => ShowServiceQueued(b.Id, reason))); }
-            catch (OperationCanceledException) { /* VM tore down mid-run */ }
+            Interlocked.Increment(ref _runsFollowed);
+            try { await RunSaved(b, CancellationToken.None, reason => OnUiThread(() => ShowServiceQueued(b.Id, reason))); }
+            catch (OperationCanceledException) { }
             catch (Exception ex) { _log.Error(ex, "Background run-after-save threw for {Name}", b.Name); }
+            finally { Interlocked.Decrement(ref _runsFollowed); }
         });
     }
+
+    /// <summary>Replaced by tests.</summary>
+    internal static Func<Backup, CancellationToken, Action<string>, Task> RunSaved = (backup, ct, queued) => DesktopBackupRun.RunAsync(backup, ct, queued);
 
     /// <summary>A run the background service can't start yet: its card says
     /// "Queued: …" (U156); the service's activity takes over once it starts.</summary>

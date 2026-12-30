@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -202,6 +203,35 @@ public sealed class InTheTrayTests
             QueuedManualRuns.Clear();
             ServiceLocator.Config.Update(c => c.Backups.RemoveAll(b => b.Id == backup.Id));
         }
+    });
+
+    /// <summary>Save and run, done by the background service: a minute after
+    /// the window closed its pages went, and the backup was stopped with them.</summary>
+    [AvaloniaFact]
+    public Task Save_and_run_goes_on_once_the_window_is_closed() => InTheTrayAsync(async (_, desktop) =>
+    {
+        var run = BackupsViewModel.RunSaved;
+        var ends = new TaskCompletionSource();
+        CancellationToken? given = null;
+        BackupsViewModel.RunSaved = (_, ct, _) => { given = ct; return ends.Task.WaitAsync(ct); };
+        async Task Until(Func<bool> met) { for (var i = 0; i < 300 && !met(); i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); } Assert.True(met()); }
+        try
+        {
+            desktop.Host!.Show();
+            var pages = ((MainWindowViewModel)desktop.Host.Window!.DataContext!).Backups;
+            pages.FireBackgroundRun(new Backup { Name = "Saved", SourcePaths = { "C:\\nowhere" } });
+            await Until(() => given is not null);
+            desktop.Host.Window.CloseToTray();
+            await Until(() => desktop.Host.Window is null);
+            Assert.False(desktop.Host.ReleaseWhenIdle());
+            // A restart for an update lets go of the pages whatever runs.
+            pages.Dispose();
+            Assert.False(given!.Value.IsCancellationRequested);
+            ends.TrySetResult();
+            await Until(() => !pages.RunsWaitHere);
+            Assert.True(desktop.Host.ReleaseWhenIdle());
+        }
+        finally { ends.TrySetResult(); BackupsViewModel.RunSaved = run; }
     });
 
     /// <summary>The macOS and Linux background service, and Backspace in the

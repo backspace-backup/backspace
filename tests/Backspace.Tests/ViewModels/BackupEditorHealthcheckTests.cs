@@ -70,6 +70,38 @@ public class BackupEditorHealthcheckTests
         Assert.Equal(System.TimeSpan.Zero, saved.PruneSchedule!.TimeOfDay);
     }
 
+    /// <summary>U463: with the key removed from Settings (or no network), a
+    /// backup that has its check couldn't be saved at all, not even its time.
+    /// An ID typed now is still verified first.</summary>
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async System.Threading.Tasks.Task A_backup_keeps_its_check_and_can_be_changed_without_the_key()
+    {
+        ResetConfig();
+        var destination = new Destination { Kind = DestinationKind.LocalFolder, PathOrSubpath = @"C:\dest", Name = "L" };
+        const string uuid = "11111111-2222-3333-4444-555555555555", ping = "https://hc-ping.com/11111111-2222-3333-4444-555555555555";
+        var backup = new Backup
+        {
+            Name = "With a check", SourcePaths = { @"C:\src" }, UseVss = false, VssDisabledAcknowledged = true, HealthcheckId = uuid, HealthcheckPingUrl = ping,
+            Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = System.TimeSpan.FromHours(20) },
+            Targets = { new BackupTarget { DestinationId = destination.Id, StorageName = "default" } },
+        };
+        ServiceLocator.Config.Update(c => { c.Destinations.Add(destination); c.Backups.Add(backup); c.Monitoring.HealthchecksApiKeyRef = null; });
+        try
+        {
+            using var vm = new BackupEditorViewModel(backup, isNew: false);
+            vm.TimeOfDay = System.TimeSpan.FromHours(7);
+            var saved = await vm.SaveAsync(default);
+            Assert.True(saved is not null, vm.SummaryError);
+            Assert.Equal((System.TimeSpan.FromHours(7), uuid, ping), (saved.Schedule.TimeOfDay, saved.HealthcheckId, saved.HealthcheckPingUrl));
+
+            using var other = new BackupEditorViewModel(backup, isNew: false);
+            other.HealthcheckId = "99999999-2222-3333-4444-555555555555";
+            Assert.Null(await other.SaveAsync(default));
+            Assert.NotNull(other.HealthcheckIdError);
+        }
+        finally { ServiceLocator.Config.Update(c => { c.Backups.RemoveAll(b => b.Id == backup.Id); c.Destinations.RemoveAll(d => d.Id == destination.Id); }); }
+    }
+
     /// <summary>U438: on Linux, Photos and photos are two folders. Saving a
     /// backup of both kept only the first.</summary>
     [Fact]
