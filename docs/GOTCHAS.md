@@ -645,7 +645,8 @@ further repository work until restart rather than unlocking maintenance over
 a possibly live writer). A backup whose counts don't move for
 `ProgressStallLimit` (60 minutes) is stopped and fails with
 `EngineStalledException`, which is non-retriable so a stuck network doesn't
-cost another hour at once (U111).
+cost another hour at once (U111). Time asleep doesn't count: after a sleep the
+backup has the whole 60 minutes again (U463).
 A direct command stops in two steps (`ResticRunner.StopAsync`): Ctrl+Break to
 restic's own process group, then, after `GentleStopWait` (3 s), the end of its
 whole job, rclone included, and a wait for the exit. restic is started in a new

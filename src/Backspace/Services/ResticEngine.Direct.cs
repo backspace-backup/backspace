@@ -448,8 +448,11 @@ public sealed partial class ResticEngine
         // A backup whose counts (files and bytes found, files and bytes done)
         // stay frozen while restic runs is stuck, for example on a network that
         // stopped answering (U111). Time waiting for its turn doesn't count;
-        // restic reports its progress twice a second.
-        var movedAt = DateTime.UtcNow.Ticks;
+        // restic reports its progress twice a second. Nor does time asleep: a
+        // night's sleep ended the backup as stuck on waking (review, 30
+        // December 2026, U463); it then has the whole time again.
+        object moved = SleepWake.Now();
+        void Moved() => Volatile.Write(ref moved, SleepWake.Now());
         var running = 0;
         var filesNamed = 0L;
         var filesRead = 0;
@@ -472,7 +475,9 @@ public sealed partial class ResticEngine
                 // On its own: a share that stopped answering holds this for a while.
                 if (readsLive && !liveProgress.SourceGone && looking.IsCompleted)
                     looking = Task.Run(() => { if (SourceGone(sourcePath, Volatile.Read(ref filesRead) == 1)) liveProgress.SourceGone = true; });
-                if (DateTime.UtcNow - new DateTime(Interlocked.Read(ref movedAt), DateTimeKind.Utc) < ProgressStallLimit) continue;
+                var since = Volatile.Read(ref moved);
+                if (DateTime.UtcNow - ((SleepWake.Mark)since).AtUtc < ProgressStallLimit) continue;
+                if (SleepWake.SleptSince((SleepWake.Mark)since) > TimeSpan.Zero) { Interlocked.CompareExchange(ref moved, SleepWake.Now(), since); continue; }
                 stall = Stalled(lineSink, $"The backup made no progress for {Minutes(ProgressStallLimit)}, so Backspace stopped it.");
                 stop.Cancel();
                 return;
@@ -506,7 +511,7 @@ public sealed partial class ResticEngine
                 {
                     var sample = BackupLiveProgress.FromResticStatus(line.Json);
                     if (sample.FilesDone > 0) Volatile.Write(ref filesRead, 1);
-                    if (sample != lastSample) { lastSample = sample; Interlocked.Exchange(ref movedAt, DateTime.UtcNow.Ticks); }
+                    if (sample != lastSample) { lastSample = sample; Moved(); }
                     liveProgress.Preparation?.Finished();
                     if (liveProgress.NextStatus(sample, DateTime.UtcNow) is { } progressLine)
                         Announce(liveProgress.Preparation is null ? progressLine : BackupPreparation.Rescale(progressLine), lineSink);
@@ -519,7 +524,7 @@ public sealed partial class ResticEngine
                     Announce(fileLine, lineSink);
             }, onStarted: pid =>
             {
-                Interlocked.Exchange(ref movedAt, DateTime.UtcNow.Ticks);
+                Moved();
                 Volatile.Write(ref running, 1);
                 if (waited) { waited = false; RepositoryAccess.NotWaiting(); }
                 onStarted(pid);

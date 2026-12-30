@@ -45,6 +45,34 @@ public sealed class SleepWakeTests : IDisposable
         Backup.NeedsNetworkOverride = _needsNetwork;
     }
 
+    /// <summary>U463: a backup whose counts didn't move for an hour was
+    /// stopped as stuck also when the computer had slept through that hour, and
+    /// read its source again from the start.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_sleep_is_no_time_without_progress(bool asleep)
+    {
+        await using var rig = new ResticRig("stall");
+        await rig.BackUpAsync(TestContext.Current.CancellationToken);
+        File.WriteAllBytes(Path.Combine(rig.Source, "large.bin"), System.Security.Cryptography.RandomNumberGenerator.GetBytes(60_000_000));
+        var limit = ResticEngine.ProgressStallLimit;
+        using var end = new CancellationTokenSource();
+        try
+        {
+            rig.Backup.BandwidthLimitKBps = 8; // stands for a connection that doesn't answer
+            ResticEngine.ProgressStallLimit = TimeSpan.FromSeconds(4);
+            // Each look at the clocks finds another ten seconds asleep.
+            if (asleep) { var looks = 0; SleepWake.WithSleep = () => SleepWake.Awake() + TimeSpan.FromSeconds(10 * Interlocked.Increment(ref looks)); end.CancelAfter(TimeSpan.FromSeconds(30)); }
+            var run = rig.Engine.BackupPruneCheckAsync(rig.Backup, rig.Source, rig.Destination, "default", end.Token, rig.Log.Enqueue);
+            if (asleep) Assert.NotEqual(BackupRunStatus.Success, (await run).Status); // by the test, half a minute later
+            else await Assert.ThrowsAsync<EngineStalledException>(() => run);
+            Assert.Equal(!asleep, rig.Log.Any(line => line.Contains("made no progress")));
+            Assert.Equal(2, rig.Ran("backup").Length);
+        }
+        finally { ResticEngine.ProgressStallLimit = limit; }
+    }
+
     [Theory]
     // Unreachable once awake: before, the source was skipped at once.
     [InlineData("dial tcp: connection refused")]
