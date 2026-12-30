@@ -330,7 +330,26 @@ internal static class UnixServiceActivity
             catch (Exception ex) { AppLogger.For<Server>().Debug(ex, "Could not give memory back"); }
         }
 
+        /// <summary>A run's progress is announced at most twice a second, as
+        /// Windows' service does: a backup of many small files writes a
+        /// thousand lines a second, and each woke the window and whoever
+        /// follows a run, with every running backup's last output (review,
+        /// 30 December 2026, U463). What starts, stops or ends, at once.</summary>
         private void Touched(bool progress = false)
+        {
+            if (progress)
+            {
+                if (Interlocked.Exchange(ref _progressDue, 1) == 1) return;
+                _ = Task.Delay(ProgressEvery).ContinueWith(_ => { Volatile.Write(ref _progressDue, 0); Announce(true); }, TaskScheduler.Default);
+                return;
+            }
+            Announce(false);
+        }
+
+        internal static readonly TimeSpan ProgressEvery = TimeSpan.FromMilliseconds(500);
+        private int _progressDue;
+
+        private void Announce(bool progress)
         {
             Interlocked.Increment(ref _sequence);
             if (!progress) Interlocked.Increment(ref _stateSequence);
@@ -395,7 +414,8 @@ internal static class UnixServiceActivity
         private void Queued(string backupId, string reason)
         {
             lock (_gate) { if (_running.TryGetValue(backupId, out var run)) run.Queued = reason; else return; }
-            Touched(progress: true);
+            // Said on the card of whoever started it, which waits for no progress.
+            Touched();
         }
 
         private void Progressed(string backupId)

@@ -73,6 +73,9 @@ public sealed class InTheTrayTests
             host.SetValue(app, null);
             set.SetValue(app, lifetime);
             App.QuitRequested = quit;
+            // The update test really quits: later tests of this process start work again.
+            ServiceLocator.Maintenance.ResetShutdownForTests();
+            ScheduleLoop.HeldForUpdate = false;
             WindowsUpdateRuntime.Pending = null;
             WindowsUpdateRuntime.RestartAfterExit = false;
         }
@@ -233,6 +236,41 @@ public sealed class InTheTrayTests
         }
         finally { ends.TrySetResult(); BackupsViewModel.RunSaved = run; }
     });
+
+    /// <summary>With ten backups started at once the service takes eight. Stop
+    /// on one of the others did nothing, and it ran once there was room.</summary>
+    [AvaloniaFact]
+    public async Task Stop_gives_up_a_backup_the_service_has_not_taken_yet()
+    {
+        var backup = new Backup { Name = "Tenth", SourcePaths = { "C:\\nowhere" } };
+        ServiceLocator.Config.Update(c => c.Backups.Add(backup));
+        var run = BackupsViewModel.RunSaved;
+        async Task Until(Func<bool> met) { for (var i = 0; i < 300 && !met(); i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); } Assert.True(met()); }
+        try
+        {
+            using var pages = new BackupsViewModel(new BackgroundBackupViewModel());
+            var card = pages.Cards.Single(c => c.Id == backup.Id);
+            // Run now, then Save and run.
+            var stopped = 0;
+            async Task Waits(CancellationToken ct) { pages.ShowServiceQueued(backup.Id, "waiting for the background service to start it"); try { await Task.Delay(-1, ct); } finally { stopped++; } }
+            var following = pages.RunFollowingConditionsAsync(card, null, ManualRunConditions.Decision.None, async (ct, _, _) => { await Waits(ct); return null; });
+            await Until(() => card.IsQueued);
+            await pages.CancelRunCommand.ExecuteAsync(card);
+            await Until(() => following.IsCompleted);
+            Assert.Equal((1, false, false), (stopped, card.IsQueued, card.IsRunning));
+            BackupsViewModel.RunSaved = (_, ct, queued) => { queued("waiting for the background service to start it"); return Waits(ct); };
+            pages.FireBackgroundRun(backup);
+            await Until(() => card.IsQueued);
+            await pages.CancelRunCommand.ExecuteAsync(card);
+            await Until(() => !pages.RunsWaitHere);
+            Assert.Equal((2, false, false), (stopped, card.IsQueued, card.IsRunning));
+        }
+        finally
+        {
+            BackupsViewModel.RunSaved = run;
+            ServiceLocator.Config.Update(c => c.Backups.RemoveAll(b => b.Id == backup.Id));
+        }
+    }
 
     /// <summary>The macOS and Linux background service, and Backspace in the
     /// tray, follow what another process saves: a backup added, turned off.</summary>

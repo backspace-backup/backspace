@@ -57,6 +57,29 @@ public sealed class VaultServiceAndPathsTests
         Assert.Equal("repo-secret", ServiceVaultUnlock.ServiceVault(installation, machine).Get("dest:1:storagepw"));
     }
 
+    /// <summary>U463: a vault made while the service backed up was answered
+    /// "busy", and its key never came: every later backup said the saved
+    /// passwords were locked. Sent without a key, so nothing is registered.</summary>
+    [Fact]
+    public void The_service_looks_at_a_key_while_it_backs_up()
+    {
+        using var ws = new TempWorkspace();
+        var (installation, _, _, _) = Install(ws);
+        using var service = new SystemBackupService(new SystemService.Registration("Backspace-test", "S-1-5-21-101-202-303-1001",
+            Path.Combine(installation, "Backspace.exe"), "", Guid.NewGuid().ToString("N"), true));
+        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var type = typeof(SystemBackupService);
+        var run = Activator.CreateInstance(type.GetNestedType("WorkerRun", own)!, own | System.Reflection.BindingFlags.Public, null, ["run"], null)!;
+        run.GetType().GetField("Starting", own)!.SetValue(run, true);
+        ((System.Collections.IDictionary)type.GetField("_runs", own)!.GetValue(service)!).Add("run", run);
+        var changes = type.GetField("_stateSequence", own)!;
+        var before = (long)changes.GetValue(service)!;
+        var reply = JsonSerializer.Deserialize<ServiceVaultUnlock.Reply>(service.Unlock(new ServiceHostRequest(1, "unlock")), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Equal("vault-key-missing", reply.Error);
+        // A start refused meanwhile hears that it can ask again.
+        Assert.True((long)changes.GetValue(service)! > before);
+    }
+
     [Fact]
     public void Without_a_vault_the_service_is_set_up_but_a_vault_needs_its_key()
     {

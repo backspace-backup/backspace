@@ -124,7 +124,7 @@ internal static class DesktopBackupRun
             if (!going) break;
             var reason = going ? mine!.Progress?.Queued ?? "" : "";
             if (reason != lastQueued) { lastQueued = reason; queued?.Invoke(reason); }
-            try { activity = await Platform.Unix.UnixServiceActivity.WaitAsync(activity.Sequence, stateOnly: false, ct).ConfigureAwait(false); }
+            try { activity = await Platform.Unix.UnixServiceActivity.WaitAsync(activity.StateSequence, stateOnly: true, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested && runId is not null)
             {
                 using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));

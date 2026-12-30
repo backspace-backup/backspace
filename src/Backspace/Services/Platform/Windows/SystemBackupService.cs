@@ -49,8 +49,9 @@ internal sealed class SystemBackupService : ServiceBase
     /// <summary>Serializes the run records and receipts on disk, outside <see cref="_gate"/>.
     /// Taken after <see cref="_gate"/> only when the service stops.</summary>
     private readonly object _files = new();
-    // The vault key being accepted: no run starts meanwhile.
-    private bool _unlocking;
+    // Vault keys being accepted, one after the other: no run starts meanwhile.
+    private int _unlocking;
+    private readonly object _keys = new();
     private readonly ServiceSizeMeasurements _measurements;
     private readonly ServiceRunRecovery _recovery;
     private Task? _lifetime, _keeping;
@@ -102,7 +103,7 @@ internal sealed class SystemBackupService : ServiceBase
         internal bool HoldsSlot => Active || Starting;
     }
 
-    private SystemBackupService(SystemService.Registration registration)
+    internal SystemBackupService(SystemService.Registration registration)
     {
         _registration = registration;
         _binding = registration.Binding;
@@ -422,15 +423,16 @@ internal sealed class SystemBackupService : ServiceBase
 
     /// <summary>The owner's app sends the vault key (U153). Accepted only when
     /// it opens the portable vault; the service then keeps its own copy and,
-    /// the first time, counts as set up.</summary>
-    private byte[] Unlock(ServiceHostRequest request)
+    /// the first time, counts as set up. Also while it backs up or checks: a
+    /// worker already going has opened its vault. Refused then, the key of a
+    /// vault made during a long backup never came, and every backup after it
+    /// failed as "locked" until Backspace was started again (review,
+    /// 30 December 2026, U463).</summary>
+    internal byte[] Unlock(ServiceHostRequest request)
     {
-        lock (_gate)
-        {
-            if (AnyActive || _unlocking) return Reply("busy");
-            _unlocking = true;
-        }
+        lock (_gate) _unlocking++;
         byte[]? key = null;
+        Monitor.Enter(_keys);
         try
         {
             key = request.Key is null ? null : Convert.FromBase64String(request.Key);
@@ -450,8 +452,11 @@ internal sealed class SystemBackupService : ServiceBase
         }
         finally
         {
+            Monitor.Exit(_keys);
             if (key is not null) CryptographicOperations.ZeroMemory(key);
-            lock (_gate) _unlocking = false;
+            lock (_gate) _unlocking--;
+            // A start answered "busy" meanwhile asks again.
+            Touched();
         }
     }
 
@@ -629,7 +634,7 @@ internal sealed class SystemBackupService : ServiceBase
 
     /// <summary>Busy when this backup already runs here, or when
     /// <see cref="MaxWorkers"/> workers do: the caller waits and asks again.</summary>
-    private bool Busy(string backupId) => _stop.IsCancellationRequested || _unlocking
+    private bool Busy(string backupId) => _stop.IsCancellationRequested || _unlocking > 0
         || _runs.Values.Count(r => r.HoldsSlot) >= MaxWorkers
         || _runs.Values.Any(r => r.HoldsSlot && r.BackupId == backupId);
 

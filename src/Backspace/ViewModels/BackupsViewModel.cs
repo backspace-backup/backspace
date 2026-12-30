@@ -1010,6 +1010,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
                 (checks is null ? backup.Schedule.SkipOnBattery
                     : checks.Any(c => ScheduleConditions.OnlyOnAcPower(new SchedulePlan(backup, Services.Platform.ScheduledTaskKind.Check, c.Schedule ?? backup.Schedule, c))));
             using var stop = new CancellationTokenSource();
+            using var starting = checks is null ? Startable(card.Id, stop) : null;
             var watch = !decision.WaiveBattery && acOnly
                 ? Task.Run(async () =>
                 {
@@ -1091,6 +1092,29 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         catch (Exception) { return Task.CompletedTask; }
     }
 
+    /// <summary>Backups you started, by backup, until they end.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CancellationTokenSource> _starts = new();
+
+    private IDisposable Startable(string backupId, CancellationTokenSource stop)
+    {
+        _starts[backupId] = stop;
+        return new Ended(() => _starts.TryRemove(new(backupId, stop)));
+    }
+
+    private sealed class Ended(Action then) : IDisposable { public void Dispose() => then(); }
+
+    /// <summary>Gives up a backup you started that still waits for the
+    /// background service to take it: the service doesn't know it yet, so Stop
+    /// did nothing and it ran later anyway (review, 30 December 2026, U463).
+    /// One that runs in the window is stopped by the orchestrator.</summary>
+    private bool GiveUpStart(BackupCardViewModel card)
+    {
+        if (ServiceLocator.Orchestrator.IsRunning(card.Id) || !_starts.TryGetValue(card.Id, out var start)) return false;
+        try { start.Cancel(); } catch (ObjectDisposedException) { return false; }
+        if (card.BackgroundRunId is null) card.EndQueuedWait();
+        return true;
+    }
+
     /// <summary>Stops a run its conditions no longer allow, saying why (U226).</summary>
     private async Task StopForConditionAsync(BackupCardViewModel card, string reason)
     {
@@ -1101,6 +1125,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             catch (Exception ex) { _log.Warning(ex, "The background run of {Name} could not be stopped for its conditions", card.Snapshot.Name); }
             return;
         }
+        if (GiveUpStart(card)) return;
         ServiceLocator.Orchestrator.CancelRun(card.Id, reason);
         await Task.CompletedTask;
     }
@@ -1125,6 +1150,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     {
         if (card is null) return;
         _log.Information("Backup of {Name} stopped by hand on the Backups page", card.Name);
+        var gaveUp = !_conditionWaits.ContainsKey(card.Id) && GiveUpStart(card);
         if (card.BackgroundRunId is string backgroundRun && ServiceLocator.BackgroundActivity is { } activity)
         {
             try
@@ -1140,6 +1166,7 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             }
             return;
         }
+        if (gaveUp) return;
         // Stamp the cancel reason so the run's final Summary reads
         // "Manually skipped · skipped in 1m 12s" instead of the
         // previous generic "Skipped in 1m 12s" / "drive unplugged or
@@ -1603,7 +1630,9 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             // "Queued: …" while the background service can't start it yet,
             // as for Run now (U156).
             Interlocked.Increment(ref _runsFollowed);
-            try { await RunSaved(b, CancellationToken.None, reason => OnUiThread(() => ShowServiceQueued(b.Id, reason))); }
+            using var stop = new CancellationTokenSource();
+            using var starting = Startable(b.Id, stop);
+            try { await RunSaved(b, stop.Token, reason => OnUiThread(() => ShowServiceQueued(b.Id, reason))); }
             catch (OperationCanceledException) { }
             catch (Exception ex) { _log.Error(ex, "Background run-after-save threw for {Name}", b.Name); }
             finally { Interlocked.Decrement(ref _runsFollowed); }

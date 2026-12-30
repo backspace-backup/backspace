@@ -321,6 +321,28 @@ public sealed class UnixServiceActivityTests
         Assert.Equal(cleanup.Id, activity.Progress!.LogRunId);
     }
 
+    /// <summary>U463: each of a backup's thousand lines a second woke the
+    /// window. Its output is announced twice a second, a start or end at once.</summary>
+    [Fact]
+    public async Task A_run_writing_many_lines_wakes_the_window_twice_a_second()
+    {
+        using var rig = new Rig(socket: false);
+        var idle = rig.Server.Activity();
+        rig.Progress.ReportActivity(rig.Backup.Id, "Checking");
+        var running = rig.Server.Activity();
+        Assert.True(running.StateSequence > idle.StateSequence);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.Elapsed < TimeSpan.FromSeconds(1.2)) { for (var i = 0; i < 20; i++) rig.Engine.RaiseLineWritten("line"); await Task.Delay(5, Token); }
+        var most = clock.Elapsed / UnixServiceActivity.Server.ProgressEvery + 1;
+        await Task.Delay(UnixServiceActivity.Server.ProgressEvery * 2, Token);
+        rig.Engine.RaiseLineWritten("the last one");
+        for (var n = 0; n < 200 && rig.Server.Activity().Sequence == running.Sequence; n++) await Task.Delay(20, Token);
+        var after = rig.Server.Activity();
+        Assert.InRange(after.Sequence - running.Sequence, 1, (long)most + 2);
+        Assert.Equal(running.StateSequence, after.StateSequence);
+        Assert.Contains("the last one", after.Progress!.TranscriptTail);
+    }
+
     /// <summary>U463: after Quit, a command line waited for ever for a run the
     /// service had refused.</summary>
     [Fact]
