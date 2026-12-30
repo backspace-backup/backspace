@@ -109,6 +109,82 @@ public sealed class InTheTrayTests
         finally { MainWindow.ServiceRunningOverride = null; }
     });
 
+    /// <summary>The window's constructor was the only thing that started
+    /// looking for updates: started in the tray, Backspace never did.</summary>
+    [Fact]
+    public void Updates_are_looked_for_as_Backspace_starts_not_as_its_window_opens()
+    {
+        var folder = AppContext.BaseDirectory;
+        while (!System.IO.File.Exists(System.IO.Path.Combine(folder, "AGENTS.md"))) folder = System.IO.Path.GetDirectoryName(folder)!;
+        var callers = System.IO.Directory.GetFiles(System.IO.Path.Combine(folder, "src", "Backspace"), "*.cs", System.IO.SearchOption.AllDirectories)
+            .Where(file => !file.Replace('\\', '/').Contains("/obj/") && System.IO.File.ReadAllText(file).Contains("UpdateCheck.Begin(")).Select(System.IO.Path.GetFileName);
+        Assert.Equal(["App.axaml.cs"], callers);
+    }
+
+    /// <summary>A run left waiting for its conditions by a restart goes on in
+    /// the tray; the pages that hold it aren't let go of meanwhile, so the
+    /// window's Stop still ends it.</summary>
+    [AvaloniaFact]
+    public Task A_run_left_waiting_is_taken_up_in_the_tray_and_Stop_ends_it() => InTheTrayAsync(async (app, desktop) =>
+    {
+        var backup = new Backup { Name = "Waiting", SourcePaths = { "C:\\nowhere" }, Schedule = { SkipOnBattery = true } };
+        ServiceLocator.Config.Update(c => c.Backups.Add(backup));
+        var battery = ManualRunConditions.OnBattery;
+        var poll = ManualRunConditions.Poll;
+        (ManualRunConditions.OnBattery, ManualRunConditions.Poll) = (() => true, TimeSpan.FromMilliseconds(50));
+        async Task Until(Func<bool> met) { for (var i = 0; i < 300 && !met(); i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); } Assert.True(met()); }
+        try
+        {
+            // Nothing waits: no pages are made.
+            await app.TakeUpWaitingRunsAsync();
+            Assert.False(desktop.Host!.HoldsState);
+            QueuedManualRuns.Add(new(backup.Id, null, false, false, DateTime.UtcNow));
+            await app.TakeUpWaitingRunsAsync();
+            Assert.True(desktop.Host.HoldsState);
+            Assert.Null(desktop.Host.Window);
+            await Until(() => desktop.Host.RunsWait);
+            Assert.False(desktop.Host.ReleaseWhenIdle());
+            Assert.True(desktop.Host.HoldsState);
+            // Opened: the same run, still waiting; Stop ends it for good.
+            desktop.Host.Show();
+            var pages = ((MainWindowViewModel)desktop.Host.Window!.DataContext!).Backups;
+            var card = pages.Cards.Single(c => c.Id == backup.Id);
+            await Until(() => card.IsQueued);
+            Assert.True(pages.RunsWaitHere);
+            await pages.CancelRunCommand.ExecuteAsync(card);
+            await Until(() => !pages.RunsWaitHere);
+            Assert.Empty(QueuedManualRuns.Load());
+            desktop.Host.Window.CloseToTray();
+            await Until(() => desktop.Host.Window is null);
+            Assert.True(desktop.Host.ReleaseWhenIdle());
+        }
+        finally
+        {
+            (ManualRunConditions.OnBattery, ManualRunConditions.Poll) = (battery, poll);
+            QueuedManualRuns.Clear();
+            ServiceLocator.Config.Update(c => c.Backups.RemoveAll(b => b.Id == backup.Id));
+        }
+    });
+
+    /// <summary>The macOS and Linux background service, and Backspace in the
+    /// tray, follow what another process saves: a backup added, turned off.</summary>
+    [Fact]
+    public void The_schedule_follows_settings_another_process_saves()
+    {
+        var other = new ConfigStore();
+        other.Load();
+        var backup = new Backup { Name = "Added elsewhere", SourcePaths = { "C:\\nowhere" }, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Daily } };
+        Assert.DoesNotContain(DesktopSchedule.Plans()!, p => p.Backup.Id == backup.Id);
+        other.Update(c => c.Backups.Add(backup));
+        try
+        {
+            Assert.Contains(DesktopSchedule.Plans()!, p => p.Backup.Id == backup.Id);
+            other.Update(c => c.Backups.Single(b => b.Id == backup.Id).Enabled = false);
+            Assert.All(DesktopSchedule.Plans()!.Where(p => p.Backup.Id == backup.Id), p => Assert.False(p.Backup.Enabled));
+        }
+        finally { other.Update(c => c.Backups.RemoveAll(b => b.Id == backup.Id)); DesktopSchedule.Plans(); }
+    }
+
     [AvaloniaFact]
     public Task A_notification_clicked_in_the_tray_opens_its_run() => InTheTrayAsync(async (app, desktop) =>
     {

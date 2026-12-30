@@ -130,12 +130,6 @@ public partial class MainWindow : Window
             catch { FooterVersionText.Text = "v1.0"; }
         }
 
-        // Auto-update light: fire-and-forget GitHub Releases check on
-        // launch. Surfaces a non-blocking toast if a newer version is
-        // out. See UpdateChecker for failure isolation; the check
-        // never blocks the UI thread.
-        try { ServiceLocator.UpdateCheck.Begin(); } catch { /* never block startup */ }
-
         // Taskbar / alt-tab icon + sidebar logo: both driven by the chosen
         // accent; both stay still while syncing.
         ApplyAccentIcon();

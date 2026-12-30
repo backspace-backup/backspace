@@ -27,17 +27,28 @@ internal sealed class TrayWindowHost(Action<MainWindow?> changed, Func<MainWindo
     /// <summary>Whether the window's state is kept while it is closed.</summary>
     public bool HoldsState => _model is not null;
 
+    /// <summary>Whether a run you started waits for its conditions.</summary>
+    internal bool RunsWait => _model?.Backups.RunsWaitHere == true;
+
     /// <summary>Drops the closed window's state when nothing runs in it: a
     /// restore, a backup, a check or a mount the window runs keeps it, since
     /// disposing it would stop them. True when it was dropped.</summary>
     public bool ReleaseWhenIdle()
     {
         if (Window is not null || _creating || _model is null) return false;
-        if ((busy ?? MainWindow.HasWindowRunningOperation)()) return false;
+        if ((busy ?? MainWindow.HasWindowRunningOperation)() || RunsWait) return false;
         var model = _model;
         _model = null;
         model.Dispose();
         return true;
+    }
+
+    /// <summary>Makes the window's state without a window: it takes up the
+    /// runs you started that wait for their conditions (U463).</summary>
+    public void MakeState()
+    {
+        if (_creating) { Dispatcher.UIThread.Post(MakeState); return; }
+        _model ??= new MainWindowViewModel();
     }
 
     /// <summary>True while the window is being made: a request now would

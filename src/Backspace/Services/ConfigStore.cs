@@ -270,6 +270,27 @@ public sealed class ConfigStore
         }
     }
 
+    private (DateTime, long, DateTime, long) _seenFiles;
+
+    /// <summary>The settings another Backspace process saved since the last
+    /// look, read before the schedule is worked out (U463): the macOS and Linux
+    /// background service kept the schedule it had started with, so a new
+    /// backup didn't run and one turned off did. The files' dates and sizes
+    /// are looked at first, so a look every minute reads nothing.</summary>
+    internal void ReadWhatOthersSaved(CancellationToken ct)
+    {
+        try
+        {
+            static (DateTime, long) Stamp(string path) => new FileInfo(path) is { Exists: true } file ? (file.LastWriteTimeUtc, file.Length) : default;
+            var ((a, b), (c, d)) = (Stamp(_path), Stamp(RunStateFile.PathBeside(_path)));
+            if ((a, b, c, d) == _seenFiles) return;
+            ReloadIfChangedAsync(ct).GetAwaiter().GetResult();
+            _seenFiles = (a, b, c, d);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or OperationCanceledException)
+        { _log.Debug(ex, "The settings could not be read again; the schedule keeps the ones it has"); }
+    }
+
     /// <summary>Refreshes externally written state on demand without polling or
     /// blocking the UI. Unchanged content emits no event. Failed reads retain the
     /// last known-good snapshot and can be retried on the next activation.</summary>

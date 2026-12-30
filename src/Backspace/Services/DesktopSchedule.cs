@@ -130,9 +130,18 @@ internal static class DesktopSchedule
         catch (Exception ex) { AppLogger.For(nameof(DesktopSchedule)).Warning(ex, "Could not update the start-at-sign-in entry"); }
     }
 
-    private static IReadOnlyList<SchedulePlan>? Plans()
+    private static long _remindedAt = long.MinValue;
+
+    internal static IReadOnlyList<SchedulePlan>? Plans()
     {
         if (!ServiceLocator.Config.IsLoaded) return null;
+        ServiceLocator.Config.ReadWhatOthersSaved(_stop.Token);
+        // Once a day, also when no window is ever opened (U463).
+        if (!IsBackgroundService && (_remindedAt == long.MinValue || Environment.TickCount64 - _remindedAt > TimeSpan.FromHours(24).TotalMilliseconds))
+        {
+            _remindedAt = Environment.TickCount64;
+            _ = EarlierComputers.RemindAsync();
+        }
         // A frozen copy: settings can change while a run is starting.
         var config = JsonSerializer.Deserialize<AppConfig>(JsonSerializer.Serialize(ServiceLocator.Config.Current))!;
         var plans = SchedulePlan.From(config);

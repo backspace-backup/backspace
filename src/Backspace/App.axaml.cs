@@ -325,6 +325,11 @@ public partial class App : Application
                 // Schedules run while Backspace runs, including a start at sign-in (U043).
                 DesktopSchedule.Start();
                 if (!startedInBackground) Program.RunPostInitStartup();
+                // Here, not as the window opens: started in the tray, Backspace
+                // never looked for an update until then (U463).
+                try { ServiceLocator.UpdateCheck.Begin(); }
+                catch (Exception ex) { AppLogger.For<App>().Warning(ex, "Updates could not be looked for"); }
+                if (startedInBackground) await TakeUpWaitingRunsAsync();
                 await SayWhenTheServiceIsGoneAsync();
                 // Backups without their Healthchecks.io check get one (U187).
                 try { await ServiceLocator.Healthcheck.EnsureChecksAsync(System.Threading.CancellationToken.None); }
@@ -680,13 +685,19 @@ public partial class App : Application
         else StartupClock.Finish("waiting in the tray");
         StartMemoryRelief(_windowHost);
         if (Program.Coordinator is { } coordinator)
-            coordinator.SecondInstanceForwarded += args => Dispatcher.UIThread.Post(() =>
+        {
+            void Forwarded(string[] args) => Dispatcher.UIThread.Post(() =>
             {
                 if (QuitRequested) return;
                 // Another copy is taking over (InstallationHandover, U100).
                 if (args is [SingleInstanceCoordinator.QuitArgument]) { _windowHost.With(w => w.RequestQuit()); return; }
                 Program.OpenFromBackground(); _windowHost.Show(w => w.HandleForwardedArgs(args));
             });
+            coordinator.SecondInstanceForwarded += Forwarded;
+            // One that came before anyone listened: in the tray no window
+            // opens to pick it up (U463).
+            if (Program.StartedInBackground && coordinator.DrainPending() is { } early) Forwarded(early);
+        }
         return _windowHost;
     }
 
@@ -934,6 +945,17 @@ public partial class App : Application
             window = _windowHost.GetOrCreate();
         }
         return await window.TryQuitForUpdateAsync(prepare, serviceWorkGoesOn);
+    }
+
+    /// <summary>Runs you started that a restart left waiting go on in the
+    /// tray, without a window (U463).</summary>
+    internal async System.Threading.Tasks.Task TakeUpWaitingRunsAsync()
+    {
+        try
+        {
+            if (await System.Threading.Tasks.Task.Run(ViewModels.BackupsViewModel.RunsWaitToResume) && !QuitRequested) _windowHost?.MakeState();
+        }
+        catch (Exception ex) { AppLogger.For<App>().Warning(ex, "The runs left waiting could not be taken up; they are once the window opens"); }
     }
 
     internal void RestoreMainWindow()

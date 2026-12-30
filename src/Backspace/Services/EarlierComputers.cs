@@ -272,4 +272,34 @@ internal static class EarlierComputers
         foreach (var entry in Kept(backup, nowUtc).ToList()) entry.KeepUntilUtc = nowUtc;
     }
 
+    /// <summary>Two weeks before an earlier computer's backups stop being kept,
+    /// a notification says so, once (U355); the card says it too.</summary>
+    internal static async Task RemindAsync()
+    {
+        if (ComputerClaim.RestoreOnly) return;
+        var now = DateTime.UtcNow;
+        foreach (var backup in ServiceLocator.Config.Current.Backups.ToList())
+        {
+            if (Shown(backup, now) is not { } entry || !EndsSoon(entry, now) || entry.RemindedUtc is not null) continue;
+            var text = ReminderText(backup, entry, now);
+            var id = backup.Id;
+            // Being saved: another look at the backups meanwhile, in this window
+            // or one being closed, doesn't say it twice.
+            if (!Reminding.TryAdd(id, true)) continue;
+            try
+            {
+                await ServiceLocator.Config.UpdateAsync(cfg =>
+                {
+                    if (cfg.Backups.FirstOrDefault(b => b.Id == id) is { } b)
+                        foreach (var e in Kept(b, now)) e.RemindedUtc = now;
+                });
+            }
+            catch (Exception ex) { AppLogger.For(nameof(EarlierComputers)).Warning(ex, "Could not save that {Backup}'s reminder was shown", backup.Name); continue; }
+            finally { Reminding.TryRemove(id, out _); }
+            try { _ = ServiceLocator.Notifier.NotifyAsync(Tr.Format("Code_Backups_SLastBackupIsKept", backup.Name, entry.Computer, Date(entry.KeepUntilUtc)), text, NotificationSeverity.Warning); }
+            catch (Exception ex) { AppLogger.For(nameof(EarlierComputers)).Debug(ex, "Could not show the reminder about {Computer}'s backups", entry.Computer); }
+        }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Reminding = new();
 }

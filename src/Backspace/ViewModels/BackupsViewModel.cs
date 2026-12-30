@@ -237,6 +237,21 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
         Avalonia.Threading.Dispatcher.UIThread.Post(() => { QueueCutShortRuns(); _ = ResumeQueuedRunsAsync(); }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
+    /// <summary>A run you started waits for its conditions here (U226): the
+    /// pages are kept while it does, although no window shows them. Let go
+    /// of, their Stop button no longer reached it (review, 30 December 2026,
+    /// U463).</summary>
+    internal bool RunsWaitHere => !_conditionWaits.IsEmpty;
+
+    /// <summary>Whether a run you started waits, or was cut short, from before
+    /// Backspace last closed. A start in the tray looks: only the pages take
+    /// it up again, and they came with the window (U463).</summary>
+    internal static bool RunsWaitToResume()
+    {
+        QueueCutShortRuns();
+        return QueuedManualRuns.Load().Count > 0;
+    }
+
     /// <summary>True when one approval (Windows' prompt, or the password
     /// prompt on macOS and Linux) would fix something: access is off, or
     /// setup, removal or the latest changes are unfinished.</summary>
@@ -361,8 +376,11 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
             card.IsVerifying = ServiceLocator.ActiveRestores.RunningTestFor(card.Id) is not null;
     });
 
+    private bool _disposed;
+
     public void Dispose()
     {
+        _disposed = true;
         Vault.Dispose();
         ComputerClaim.Changed -= OnComputerChanged;
         DesktopRunMarker.Released -= OnCutShortRunsReleased;
@@ -482,40 +500,9 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// same instance (and its progress/run subscriptions) rather than
     /// disposing+recreating.
     /// </summary>
-    /// <summary>Two weeks before an earlier computer's backups stop being kept,
-    /// a notification says so, once (U355); the card says it too.</summary>
-    private async Task RemindEarlierComputersAsync()
-    {
-        if (ComputerClaim.RestoreOnly) return;
-        var now = DateTime.UtcNow;
-        foreach (var backup in ServiceLocator.Config.Current.Backups.ToList())
-        {
-            if (EarlierComputers.Shown(backup, now) is not { } entry || !EarlierComputers.EndsSoon(entry, now) || entry.RemindedUtc is not null) continue;
-            var text = EarlierComputers.ReminderText(backup, entry, now);
-            var id = backup.Id;
-            // Being saved: another look at the backups meanwhile, in this window
-            // or one being closed, doesn't say it twice.
-            if (!Reminding.TryAdd(id, true)) continue;
-            try
-            {
-                await ServiceLocator.Config.UpdateAsync(cfg =>
-                {
-                    if (cfg.Backups.FirstOrDefault(b => b.Id == id) is { } b)
-                        foreach (var e in EarlierComputers.Kept(b, now)) e.RemindedUtc = now;
-                });
-            }
-            catch (Exception ex) { _log.Warning(ex, "Could not save that {Backup}'s reminder was shown", backup.Name); continue; }
-            finally { Reminding.TryRemove(id, out _); }
-            try { _ = ServiceLocator.Notifier.NotifyAsync(Tr.Format("Code_Backups_SLastBackupIsKept", backup.Name, entry.Computer, EarlierComputers.Date(entry.KeepUntilUtc)), text, NotificationSeverity.Warning); }
-            catch (Exception ex) { _log.Debug(ex, "Could not show the reminder about {Computer}'s backups", entry.Computer); }
-        }
-    }
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Reminding = new();
-
     public void Refresh()
     {
-        _ = RemindEarlierComputersAsync();
+        _ = EarlierComputers.RemindAsync();
         var cfg = ServiceLocator.Config.Current;
         var desired = BackupOrder.Of(cfg);
         var existing = Cards.ToDictionary(c => c.Id);
@@ -1496,6 +1483,9 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// start by themselves once their conditions are met (U226).</summary>
     private async Task ResumeQueuedRunsAsync(IReadOnlySet<string>? only = null)
     {
+        // Let go of before it got here: it has no cards any more, and every run
+        // left waiting looked like one of a deleted backup (U463).
+        if (_disposed) return;
         foreach (var entry in QueuedManualRuns.Load())
         {
             if (only?.Contains(entry.BackupId) == false) continue;

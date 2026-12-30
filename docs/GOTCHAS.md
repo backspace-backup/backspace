@@ -1109,6 +1109,14 @@ instead of its run, and the "continue on battery" question ended the app.
 - A restart goes through `App.TryQuitForUpdateAsync`, which makes a window,
   never shown, to quit with.
 - Never write `owner!`: in the tray it is null.
+- Nothing that must happen anyway belongs in `MainWindow` or a view model: a
+  start in the tray makes neither. Looking for updates, the reminder about an
+  earlier computer's backups and the runs left waiting by a restart are
+  started by `App` and `DesktopSchedule`. The pages are made without a window
+  only when such a run waits (`TrayWindowHost.MakeState`), and kept until it
+  has run.
+- The schedule reads the settings again at each look (`ReadWhatOthersSaved`):
+  the macOS and Linux background service has no window whose opening would.
 - Test it with `InTheTrayTests`' desktop, which replaces nothing of the
   app's own window handling.
 
