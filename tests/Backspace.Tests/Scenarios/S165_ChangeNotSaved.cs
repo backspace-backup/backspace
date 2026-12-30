@@ -18,6 +18,8 @@ namespace Backspace.Tests.Scenarios;
 /// (or the disk is full) while this window was open. Move down closed
 /// Backspace without a word, and so did every other button that saves a
 /// setting. The change is refused with the reason and Backspace goes on.
+/// "Stop waiting", while another program holds the settings, ended it the
+/// same way: only that change is given up.
 /// </summary>
 [Collection(ScenarioCollection.Name)]
 public sealed class S165_ChangeNotSaved : ScenarioBase
@@ -74,6 +76,34 @@ public sealed class S165_ChangeNotSaved : ScenarioBase
         backups.MoveDownCommand.Execute(backups.Cards.First(c => c.Name == "Documents"));
         Assert.True(ctx.Driver.WaitFor(() => Names() is ["Photos", "Documents"], 10_000));
         Assert.Equal(1, opened);
+
+        // Another program holds the settings; "Stop waiting" gives up that change only.
+        var delay = FileAccessRetry.NoticeDelay;
+        FileAccessRetry.NoticeDelay = TimeSpan.FromMilliseconds(200);
+        Exception? stopped = null;
+        void Unhandled(object? sender, Avalonia.Threading.DispatcherUnhandledExceptionEventArgs e) => stopped = e.Exception;
+        Avalonia.Threading.Dispatcher.UIThread.UnhandledException += Unhandled;
+        try
+        {
+            using (new FileStream(AppPaths.ConfigFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                backups.MoveDownCommand.Execute(backups.Cards.First(c => c.Name == "Photos"));
+                Assert.True(ctx.Driver.WaitFor(() => FileAccessRetry.Snapshot().Any(n => n.Path == AppPaths.ConfigFile), 10_000));
+                await ctx.Driver.PumpAsync(300);
+                ctx.Snapshot(host, "the settings are held by another program",
+                    "Moving a backup while another program holds the settings: \"Waiting for a Backspace file another program is using\", with Stop waiting. Clicked, only the move is given up; Backspace stays open.");
+                FileAccessRetry.Snapshot().First(n => n.Path == AppPaths.ConfigFile).StopCommand.Execute(null);
+                Assert.True(ctx.Driver.WaitFor(() => stopped is not null, 10_000));
+                foreach (var other in FileAccessRetry.Snapshot()) other.StopCommand.Execute(null);
+            }
+            Assert.IsAssignableFrom<OperationCanceledException>(stopped);
+            await ctx.Driver.PumpAsync(300);
+            Assert.Equal(["Photos", "Documents"], Names());
+            Assert.Equal(1, opened); // They chose it: nothing more is said.
+            backups.MoveDownCommand.Execute(backups.Cards.First(c => c.Name == "Photos"));
+            Assert.True(ctx.Driver.WaitFor(() => Names() is ["Documents", "Photos"], 10_000));
+        }
+        finally { FileAccessRetry.NoticeDelay = delay; Avalonia.Threading.Dispatcher.UIThread.UnhandledException -= Unhandled; }
         host.Close();
     }
 }

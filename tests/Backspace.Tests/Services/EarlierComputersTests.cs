@@ -54,6 +54,30 @@ public class EarlierComputersTests
         Assert.Equal(entry.KeepUntilUtc, Assert.Single(copy.EarlierComputers).KeepUntilUtc);
     }
 
+    /// <summary>U463: the schedule and the window look at the same moment. A
+    /// look that began before the other had saved said it a second time.</summary>
+    [Fact]
+    public async System.Threading.Tasks.Task The_reminder_comes_once_however_many_look_at_the_same_time()
+    {
+        var backups = Enumerable.Range(0, 6).Select(n => new Backup { Name = $"Reminded {n}", SourcePaths = { P("new", $"Folder{n}") },
+            EarlierComputers = { new() { Computer = "STUDY-PC", KeepUntilUtc = DateTime.UtcNow.AddDays(10) } } }).ToList();
+        var told = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var observed = ServiceLocator.Notifier.NotificationObserved;
+        ServiceLocator.Config.Update(c => c.Backups.AddRange(backups));
+        ServiceLocator.Notifier.NotificationObserved = (title, _, _, _, _) => { if (title.Contains("Reminded")) told.Add(title); };
+        try
+        {
+            await System.Threading.Tasks.Task.WhenAll(Enumerable.Range(0, 4).Select(_ => System.Threading.Tasks.Task.Run(EarlierComputers.RemindAsync)));
+            Assert.Equal(6, told.Distinct().Count());
+            Assert.Equal(6, told.Count);
+        }
+        finally
+        {
+            ServiceLocator.Notifier.NotificationObserved = observed;
+            ServiceLocator.Config.Update(c => c.Backups.RemoveAll(b => backups.Any(x => x.Id == b.Id)));
+        }
+    }
+
     /// <summary>U463: the Windows service records its runs in the history, not
     /// in these settings. Its backups are kept too, and the window says when
     /// it last backed up; a backup with no run anywhere still has nothing.</summary>

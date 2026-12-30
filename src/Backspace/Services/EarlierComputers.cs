@@ -288,6 +288,8 @@ internal static class EarlierComputers
             if (!Reminding.TryAdd(id, true)) continue;
             try
             {
+                // Said by another look since this one began.
+                if (ServiceLocator.Config.Current.Backups.FirstOrDefault(b => b.Id == id) is not { } latest || Shown(latest, now)?.RemindedUtc is not null) continue;
                 await ServiceLocator.Config.UpdateAsync(cfg =>
                 {
                     if (cfg.Backups.FirstOrDefault(b => b.Id == id) is { } b)

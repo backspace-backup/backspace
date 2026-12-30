@@ -166,6 +166,44 @@ public sealed class InTheTrayTests
         }
     });
 
+    /// <summary>A run the background service does for you keeps the pages from
+    /// its start: unplugged after they had gone, it waited in the old ones and
+    /// in the new ones, and Stop ended only one of the two.</summary>
+    [AvaloniaFact]
+    public Task A_run_of_the_service_keeps_the_pages_that_may_have_to_wait_for_it() => InTheTrayAsync(async (_, desktop) =>
+    {
+        var backup = new Backup { Name = "In the service", SourcePaths = { "C:\\nowhere" }, Schedule = { SkipOnBattery = true } };
+        ServiceLocator.Config.Update(c => c.Backups.Add(backup));
+        async Task Until(Func<bool> met) { for (var i = 0; i < 300 && !met(); i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); } Assert.True(met()); }
+        try
+        {
+            desktop.Host!.Show();
+            var pages = ((MainWindowViewModel)desktop.Host.Window!.DataContext!).Backups;
+            var card = pages.Cards.Single(c => c.Id == backup.Id);
+            var runs = 0;
+            // The service's run: it ends when asked to stop.
+            var stopped = new TaskCompletionSource();
+            var following = pages.RunFollowingConditionsAsync(card, [], ManualRunConditions.Decision.None, async (ct, _, _) =>
+            {
+                runs++;
+                await Task.WhenAny(Task.Delay(-1, ct), stopped.Task);
+                return null;
+            });
+            desktop.Host.Window.CloseToTray();
+            await Until(() => desktop.Host.Window is null);
+            Assert.False(desktop.Host.ReleaseWhenIdle());
+            stopped.TrySetResult();
+            await Until(() => following.IsCompleted);
+            Assert.Equal(1, runs);
+            Assert.True(desktop.Host.ReleaseWhenIdle());
+        }
+        finally
+        {
+            QueuedManualRuns.Clear();
+            ServiceLocator.Config.Update(c => c.Backups.RemoveAll(b => b.Id == backup.Id));
+        }
+    });
+
     /// <summary>The macOS and Linux background service, and Backspace in the
     /// tray, follow what another process saves: a backup added, turned off.</summary>
     [Fact]

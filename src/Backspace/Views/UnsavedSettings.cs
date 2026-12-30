@@ -19,6 +19,16 @@ internal static class UnsavedSettings
 
     internal static void OnUnhandled(object? sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        // Something was stopped, by "Stop waiting" while another program holds
+        // the settings for one, and nothing expected it. Only that ends: it
+        // closed Backspace without a word, with what ran in it (review,
+        // 30 December 2026, U463).
+        if (e.Exception is OperationCanceledException)
+        {
+            e.Handled = true;
+            AppLogger.For(nameof(UnsavedSettings)).Warning(e.Exception, "What was under way in the window was stopped");
+            return;
+        }
         if (!ConfigStore.IsNotSaved(e.Exception)) return;
         e.Handled = true;
         Show(e.Exception);

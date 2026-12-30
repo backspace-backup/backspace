@@ -240,8 +240,11 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// <summary>A run you started waits for its conditions here (U226): the
     /// pages are kept while it does, although no window shows them. Let go
     /// of, their Stop button no longer reached it (review, 30 December 2026,
-    /// U463).</summary>
-    internal bool RunsWaitHere => !_conditionWaits.IsEmpty;
+    /// U463). A run the background service does for you counts from its start:
+    /// unplugged later, it waits here too, and pages made meanwhile took it up
+    /// a second time.</summary>
+    internal bool RunsWaitHere => !_conditionWaits.IsEmpty || Volatile.Read(ref _runsFollowed) > 0;
+    private int _runsFollowed;
 
     /// <summary>Whether a run you started waits, or was cut short, from before
     /// Backspace last closed. A start in the tray looks: only the pages take
@@ -992,7 +995,15 @@ public sealed partial class BackupsViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="run">Runs it with the conditions you ignored, and only
     /// these destinations (Backup.TargetKey) when not null.</param>
-    private async Task RunFollowingConditionsAsync(BackupCardViewModel card, IReadOnlyList<BackupCheck>? checks,
+    internal async Task RunFollowingConditionsAsync(BackupCardViewModel card, IReadOnlyList<BackupCheck>? checks,
+        ManualRunConditions.Decision decision, Func<CancellationToken, ManualRunConditions.Decision, IReadOnlyList<string>?, Task<RunRecord?>> run)
+    {
+        Interlocked.Increment(ref _runsFollowed);
+        try { await FollowConditionsAsync(card, checks, decision, run); }
+        finally { Interlocked.Decrement(ref _runsFollowed); }
+    }
+
+    private async Task FollowConditionsAsync(BackupCardViewModel card, IReadOnlyList<BackupCheck>? checks,
         ManualRunConditions.Decision decision, Func<CancellationToken, ManualRunConditions.Decision, IReadOnlyList<string>?, Task<RunRecord?>> run)
     {
         var what = checks is null ? Tr.Get("Code_Backups_WhatBackup") : checks.Count == 1 ? Tr.Shown(checks[0].Title).ToLowerInvariant() : Tr.Get("Code_Backups_WhatChecks");
