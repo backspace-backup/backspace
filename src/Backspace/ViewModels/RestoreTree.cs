@@ -576,6 +576,8 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
         if (!row.IsExpanded) return false;
         var at = Rows.IndexOf(row);
         if (at < 0) return false;
+        // Clicked again while it loaded: its items are there already.
+        if (at + 1 < Rows.Count && Rows[at + 1].Depth > row.Depth) return true;
         Rows.InsertRange(at + 1, Flatten(children, row.Depth + 1));
         return true;
     }
@@ -722,6 +724,13 @@ public sealed partial class RestoreTree : ObservableObject, IDisposable
         var index = _reading.Index!;
         // What the revision lacks: not in it at all (U403).
         NotSaved = _notSaved.Where(item => !index.Contains(item)).ToList();
+        // A search already under way finds them too (U463).
+        if (IsSearchActive && _searchedFor.Length > 0 && _matches is { } matches && NotSaved.Where(matches).ToList() is { Count: > 0 } lacking)
+        {
+            foreach (var item in lacking) AddFound(MissingEntry(item));
+            ShowFound();
+            SearchMoved();
+        }
         foreach (var row in Rows.Concat(Found)) if (row.IsFolder) row.RefreshSize();
         OnPropertyChanged(nameof(IsComplete));
         OnPropertyChanged(nameof(ReadingStatus));

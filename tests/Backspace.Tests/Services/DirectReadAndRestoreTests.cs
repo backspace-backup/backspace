@@ -75,6 +75,34 @@ public sealed class DirectReadAndRestoreTests(ITestOutputHelper output)
         await Assert.ThrowsAsync<InvalidOperationException>(() => Restore(rig, rig.Workspace.Sub("out"), ["/kept.txt", "/../a:b.txt"]));
     }
 
+    /// <summary>U463: the folder of a Mac's backup restored on Windows.
+    /// Windows takes "Meeting 10:30.txt" for a hidden stream of "Meeting 10":
+    /// an empty file of that name replaced a real one, and it said Success.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("/Docs")]
+    public async Task A_name_with_a_colon_in_a_restored_folder_replaces_no_other_file(string include)
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Such names are ordinary elsewhere.");
+        await using var rig = new ResticRig("colon", source => Files(source));
+        await rig.BackUpAsync(TestContext.Current.CancellationToken); // makes the repository
+        const string mac = "/Users/ann";
+        rig.Backup.SourcePaths = [mac];
+        await rig.ResticAsync("backup", "--stdin-from-command", "--stdin-filename", mac + "/Docs/Meeting 10:30.txt",
+            "--tag", "plan:" + ResticEngine.MakePlanId(rig.Backup, mac, rig.Destination, "default"), "--tag", "created-by:" + ResticEngine.InstanceTag,
+            "--", "cmd.exe", "/c", "echo minutes of the meeting");
+        var target = rig.Workspace.Sub("target");
+        var own = Path.Combine(Directory.CreateDirectory(Path.Combine(target, "Docs")).FullName, "Meeting 10");
+        File.WriteAllText(own, "another file of the person's");
+        var result = await rig.Engine.RestoreFilesAsync(rig.Backup, mac, rig.Destination, "default", 1, [include], target, null, TestContext.Current.CancellationToken);
+        output.WriteLine($"{result.Status}: {result.ErrorMessage}");
+        Assert.Equal("another file of the person's", File.ReadAllText(own));
+        Assert.Equal(["Meeting 10"], Directory.GetFiles(Path.Combine(target, "Docs")).Select(Path.GetFileName));
+        Assert.Equal((RestoreTerminalStatus.Error, 1, 0), (result.Status, result.TotalFiles, result.FilesRestored));
+        Assert.Equal(("Docs/Meeting 10:30.txt", ResticEngine.NameNotHere), (Assert.Single(result.NotWritten).Key, result.NotWritten.Values.Single()));
+        Assert.Contains(@"1 could not be restored: Docs\Meeting 10:30.txt.", result.ErrorMessage);
+    }
+
     [Fact]
     public async Task Snapshots_files_folders_and_a_files_bytes_are_read_by_restic_alone()
     {

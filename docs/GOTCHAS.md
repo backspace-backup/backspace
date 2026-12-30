@@ -604,7 +604,12 @@ assertions: unrelated files must stay absent or unchanged.
 
 Files chosen one by one whose name Windows can't have at all (a colon or a line
 break, from a Mac or Linux) are taken out of the selection first and said the
-same way; restic is asked for the others (U463).
+same way; restic is asked for the others (U463). In a whole folder, a name with
+a line break is an error of restic's like any other, and one with a colon is
+none at all: Windows takes `Meeting 10:30.txt` for a hidden stream (`30.txt`) of
+a file `Meeting 10`, restic writes it there and reports success, and the empty
+`Meeting 10` replaced a real one. `TakeOutStreamNamesAsync` removes what came of
+such names from the staging folder (`HiddenStreams`) and says them.
 
 ## Names Windows rewrites: "nul", "notes.", "..." (U368, U369)
 

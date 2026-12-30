@@ -1082,6 +1082,11 @@ public sealed partial class ResticEngine : IBackupEngine
             totalBytes = Math.Max(0, totalBytes);
             if (exact is null && reportedTotal >= 0) total = (int)Math.Min(int.MaxValue, reportedTotal);
 
+            // Files whose name holds a colon, which Windows took for a hidden
+            // stream of another file: out of the way before anything is counted.
+            var streams = result.Cancelled || !snapshot.SourcePath.StartsWith('/') ? []
+                : await TakeOutStreamNamesAsync(snapshot.Restic, snapshot.Repository, snapshot.SnapshotId, srcPrefix, staging, ct).ConfigureAwait(false);
+
             // A success summary never overrides a backend error or cancellation.
             // Metadata warnings remain warnings even when all content recovered.
             var leaves = Directory.Exists(staging) ? EnumerateRestoreLeaves(staging).ToArray() : Array.Empty<string>();
@@ -1096,7 +1101,7 @@ public sealed partial class ResticEngine : IBackupEngine
             // another program), which stays there incomplete: one an error names
             // is never put in place (U463).
             var incomplete = leaves.Where(path => said.IsDamaged(OutputRelative(path))).ToArray();
-            var allOutputConfirmed = completedFiles == leaves.Length + stagedDirectories &&
+            var allOutputConfirmed = completedFiles == leaves.Length + stagedDirectories + streams.Count &&
                 completedBytes >= 0 && completedBytes == totalBytes && incomplete.Length == 0;
             if (status == RestoreTerminalStatus.Error && reportedTotal >= 0 && leaves.Length > 0 &&
                 (allOutputConfirmed || leaves.All(path => completedLeaves.Contains(SnapshotPaths.Slashes(Path.GetRelativePath(staging, path))))))
@@ -1115,7 +1120,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 : EnumerateRestoreDirectories(staging).Count(folder => chosen(OutputRelative(folder)));
             var oneFile = status == RestoreTerminalStatus.Cancelled ? []
                 : await SharedNamesAsync(snapshot.Restic, snapshot.Repository, snapshot.SnapshotId, srcPrefix, leaves.Select(OutputRelative).ToList(),
-                    chosen, (long)reportedTotal - leaves.Length - countedFolders > said.Damaged.Count, ct).ConfigureAwait(false);
+                    chosen, (long)reportedTotal - leaves.Length - countedFolders - streams.Count > said.Damaged.Count, ct).ConfigureAwait(false);
             // Every byte came down and the only errors are about folders that
             // are there (their date, attributes or permissions): the files are
             // whole, and are put in place (U432: a restore of 632 files, 2.4 GB,
@@ -1164,6 +1169,12 @@ public sealed partial class ResticEngine : IBackupEngine
                     .Concat(shared.Select(item => KeyValuePair.Create(item, OneFileHere))).ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
                 partly = true;
                 status = RestoreTerminalStatus.Warning;
+            }
+            if (streams.Count > 0 && status != RestoreTerminalStatus.Cancelled)
+            {
+                notWritten = notWritten.Concat(streams.Where(item => !notWritten.ContainsKey(item)).Select(item => KeyValuePair.Create(item, NameNotHere)))
+                    .ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
+                if (status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning) (partly, status) = (true, RestoreTerminalStatus.Warning);
             }
             if (status is RestoreTerminalStatus.Success or RestoreTerminalStatus.Warning)
             {
@@ -1252,7 +1263,7 @@ public sealed partial class ResticEngine : IBackupEngine
                 {
                     status = RestoreTerminalStatus.Error;
                     partly = false;
-                    if (oneFile.Count > 0) error = NotRestoredMessage(0, notRestored.Concat(notWritten.Keys).ToList(), notWritten);
+                    if (oneFile.Count + streams.Count > 0) error = NotRestoredMessage(0, notRestored.Concat(notWritten.Keys).ToList(), notWritten);
                 }
                 if (partly) error = NotRestoredMessage(restored, notRestored.Concat(notWritten.Keys).ToList(), notWritten);
                 if (skipped > 0)
@@ -1580,15 +1591,59 @@ public sealed partial class ResticEngine : IBackupEngine
         IEnumerable<string> names = FilterTranslator.IgnoresCase && staged.Distinct(StringComparer.OrdinalIgnoreCase).Count() < staged.Count ? staged : [];
         if (fewer)
         {
-            var rootBound = "/" + srcPrefix;
-            var listing = new SnapshotTreeListing(rootBound, snapshotId, links: true);
-            var start = ResticRunner.StartInfo(new ResticCommand(restic, repository, ["ls", "--json", "--no-lock", "--recursive"], ["--", snapshotId, rootBound]));
-            var result = await StreamingRestoreProcess.RunAsync(start, listing.Accept, ct, operationName: "snapshot listing", includeStandardOutput: false, maximumLine: StreamingRestoreProcess.SnapshotListingLineCharacters).ConfigureAwait(false);
-            if (result.Cancelled || result.ExitCode != 0 || !listing.IsComplete)
-                throw new IOException("Backspace could not check which files share a name in this folder. No files were replaced.");
-            names = listing.Nodes.Where(node => node.Path.Length > 0 && (node.IsDirectory || chosen(node.Path))).Select(node => node.IsDirectory ? node.Path + "/" : node.Path);
+            names = (await NamesInAsync(restic, repository, snapshotId, srcPrefix, ct).ConfigureAwait(false)).Where(node => node.Path.Length > 0 && (node.IsDirectory || chosen(node.Path))).Select(node => node.IsDirectory ? node.Path + "/" : node.Path);
         }
         return SharedNames(names, staged);
+    }
+
+    private static async Task<IReadOnlyList<RevisionTreeNode>> NamesInAsync(string restic, ResticRepository repository, string snapshotId, string srcPrefix, CancellationToken ct)
+    {
+        var rootBound = "/" + srcPrefix;
+        var listing = new SnapshotTreeListing(rootBound, snapshotId, links: true);
+        var start = ResticRunner.StartInfo(new ResticCommand(restic, repository, ["ls", "--json", "--no-lock", "--recursive"], ["--", snapshotId, rootBound]));
+        var result = await StreamingRestoreProcess.RunAsync(start, listing.Accept, ct, operationName: "snapshot listing", includeStandardOutput: false, maximumLine: StreamingRestoreProcess.SnapshotListingLineCharacters).ConfigureAwait(false);
+        if (result.Cancelled || result.ExitCode != 0 || !listing.IsComplete)
+            throw new IOException("Backspace could not check which files share a name in this folder. No files were replaced.");
+        return listing.Nodes;
+    }
+
+    /// <summary>On Windows, a file of a Mac or Linux backup named
+    /// "Meeting 10:30.txt" is written, without any error, into a hidden stream
+    /// of a file "Meeting 10": an empty file that took the place of a real one
+    /// (review, 30 December 2026, U463). Those are taken out of the temporary
+    /// folder, and their names given back. The snapshot is listed only when
+    /// there are streams; one its listing doesn't know (Dropbox marks its files
+    /// with one) is left as it is.</summary>
+    private static async Task<IReadOnlyList<string>> TakeOutStreamNamesAsync(string restic, ResticRepository repository, string snapshotId,
+        string srcPrefix, string staging, CancellationToken ct)
+    {
+#if WINDOWS
+        if (!Directory.Exists(staging)) return [];
+        var found = new Dictionary<string, (string Path, bool Folder, string Stream)>(StringComparer.OrdinalIgnoreCase);
+        void Look(string path, bool folder)
+        {
+            ct.ThrowIfCancellationRequested();
+            var relative = RelativeLiteral(staging, path);
+            foreach (var stream in Platform.Windows.HiddenStreams.Of(path)) found[(relative == "." ? "" : relative) + ":" + stream] = (path, folder, stream);
+        }
+        Look(staging, true);
+        foreach (var folder in EnumerateRestoreDirectories(staging)) Look(folder, true);
+        foreach (var file in EnumerateRestoreLeaves(staging)) if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0) Look(file, false);
+        if (found.Count == 0) return [];
+        var files = (await NamesInAsync(restic, repository, snapshotId, srcPrefix, ct).ConfigureAwait(false)).Where(node => !node.IsDirectory).Select(node => node.Path).ToList();
+        var real = files.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // A folder's own stream: ":notes" in "Docs" is listed as "Docs/:notes".
+        string Key(string name) { var at = name.IndexOf("/:", StringComparison.Ordinal); return at < 0 ? name : name.Remove(at, 1); }
+        var names = files.Where(name => name.Contains(':') && found.ContainsKey(Key(name))).ToList();
+        foreach (var (path, folder, stream) in names.Select(name => found[Key(name)]).Distinct())
+            // The file has a name of its own in the backup: only what was added to it goes.
+            if (folder || real.Contains(RelativeLiteral(staging, path))) Platform.Windows.HiddenStreams.Delete(path, stream);
+            else File.Delete(path);
+        return names;
+#else
+        await Task.CompletedTask.ConfigureAwait(false);
+        return [];
+#endif
     }
 
     /// <summary>Of <paramref name="names"/> (a folder's ends in <c>/</c>), the

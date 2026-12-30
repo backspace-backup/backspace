@@ -183,6 +183,39 @@ public class RestoreTreeTests
         Assert.EndsWith("(2 from earlier revisions)", tree.SelectionLabel);
     }
 
+    /// <summary>U463: a search made while the revision is still being read also
+    /// finds what the revision lacks once that is known, and a folder clicked
+    /// again while it loads lists its items once.</summary>
+    [AvaloniaFact]
+    public async Task What_is_asked_while_the_revision_is_read_is_complete_once_it_is()
+    {
+        var now = DateTime.UtcNow;
+        var end = new TaskCompletionSource<IReadOnlyList<RevisionTreeNode>>();
+        var folder = new TaskCompletionSource<IReadOnlyList<RevisionDirEntry>>();
+        var reading = new RevisionReading("k", 2, (_, _) => end.Task);
+        using var tree = new RestoreTree(40, reading, new[] { "/Finance/accounts.xlsx", "/Finance/other.txt" },
+            async (path, _) => path.Length == 0 ? [new RevisionDirEntry("Finance", true, 0, now)] : await folder.Task);
+        Assert.True(await tree.StartAsync());
+        var row = Assert.Single(tree.Rows);
+        var clicks = new[] { tree.ToggleAsync(row), tree.ToggleAsync(row), tree.ToggleAsync(row) };
+        folder.SetResult([new RevisionDirEntry("a.txt", false, 1, now), new RevisionDirEntry("b.txt", false, 1, now)]);
+        await Task.WhenAll(clicks);
+        Assert.Equal(new[] { "Finance", "Finance/accounts.xlsx", "Finance/other.txt", "Finance/a.txt", "Finance/b.txt" }, tree.Rows.Select(r => r.Path));
+
+        tree.SearchText = "accounts";
+        await tree.SearchNowAsync();
+        Assert.Empty(tree.Hits);
+        end.SetResult([new("Finance", true, 0, now), new("Finance/a.txt", false, 1, now), new("Finance/b.txt", false, 1, now)]);
+        await reading.Whole;
+        for (var i = 0; i < 100 && tree.Hits.Count == 0; i++) await Task.Delay(20);
+        Assert.Equal(new[] { "Finance/accounts.xlsx" }, tree.Hits.Select(h => h.Path));
+        Assert.Equal(new[] { "Finance", "Finance/accounts.xlsx" }, tree.Found.Select(r => r.Path));
+        // Searching goes on as before.
+        tree.SearchText = "a.txt";
+        await tree.SearchNowAsync();
+        Assert.Equal(new[] { "Finance/a.txt" }, tree.Hits.Select(h => h.Path));
+    }
+
     /// <summary>A search shows a tree: what it found, in the folders it is in,
     /// open, so where it is shows and its folder can be ticked whole (owner,
     /// 16 December 2026: "show the tree but filtered to only show nodes that match").</summary>
