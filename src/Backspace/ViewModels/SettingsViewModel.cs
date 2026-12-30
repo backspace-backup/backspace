@@ -630,7 +630,9 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             MailFrom = $"backspace@{d}";
         }
         // A sandbox domain replaced by the person's own: the sandbox sender goes.
-        else if (IsFilledInSender(MailFrom))
+        // Not Resend's while the saved settings are read: it was gone each time
+        // Settings opened, once a Mailgun domain had been typed (U463).
+        else if (!_suspendAutoSave && MailProvider == MailProvider.Mailgun && IsFilledInSender(MailFrom))
             MailFrom = "";
         ScheduleAutoSave();
     }

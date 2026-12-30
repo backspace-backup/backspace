@@ -39,6 +39,26 @@ public sealed class CheckOverdueTests
 
     private IEnumerable<Destination> Destinations => new[] { _drive, _cloud };
 
+    /// <summary>U463: --check NAME through the background service answers for
+    /// every check of the backup, whichever failed.</summary>
+    [Theory]
+    [InlineData(BackupRunStatus.Failed, BackupRunStatus.Success, BackupRunStatus.Failed, 0)]
+    [InlineData(BackupRunStatus.Success, BackupRunStatus.Failed, BackupRunStatus.Failed, 1)]
+    [InlineData(BackupRunStatus.Success, BackupRunStatus.Skipped, BackupRunStatus.Warning, 1)]
+    [InlineData(BackupRunStatus.Success, BackupRunStatus.Success, BackupRunStatus.Success, 1)]
+    public void A_run_of_several_checks_has_the_result_of_them_all(BackupRunStatus first, BackupRunStatus second, BackupRunStatus expected, int decides)
+    {
+        var backup = Backup();
+        RunRecord[] checks = [Run(backup, RunKind.Check, T0, first), Run(backup, RunKind.Check, T0.AddMinutes(6), second)];
+        var earlier = Run(backup, RunKind.Check, T0.AddDays(-1), BackupRunStatus.Failed);
+        var outcome = CheckRunWording.OutcomeOf(RunKind.Check, [checks[1], earlier, checks[0]], T0)!;
+        Assert.Equal(expected, outcome.Status);
+        Assert.Equal(checks[decides].Id, outcome.Id); // one the history has
+        Assert.Null(CheckRunWording.OutcomeOf(RunKind.Prune, checks, T0));
+        var cleanup = Run(backup, RunKind.Prune, T0, BackupRunStatus.Success);
+        Assert.Same(cleanup, CheckRunWording.OutcomeOf(RunKind.Prune, [cleanup, .. checks], T0));
+    }
+
     /// <summary>U463: a cleanup says it runs again after a later backup when a
     /// lost connection, a mounted snapshot, Quit or Stop kept it from its end.</summary>
     [Fact]

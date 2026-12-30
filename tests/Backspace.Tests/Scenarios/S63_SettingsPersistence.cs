@@ -87,6 +87,20 @@ public sealed class S63_SettingsPersistence : ScenarioBase
                 Assert.Equal("mail.example.test", reopened.MailgunDomain);
                 Assert.Equal(new[] { "second@example.test" }, reopened.MailToList);
             }
+            // Resend's own test sender stays, also with a Mailgun domain typed before (U463).
+            var savedMail = ReadSaved().Mail;
+            ServiceLocator.Config.Update(c => (c.Mail.Provider, c.Mail.FromAddress) = (MailProvider.Resend, "onboarding@resend.dev"));
+            using (var reopened = new SettingsViewModel())
+            {
+                Assert.Equal("onboarding@resend.dev", reopened.MailFrom);
+                // Its own domain in place of a sandbox still clears the sandbox's sender.
+                reopened.MailProvider = MailProvider.Mailgun;
+                reopened.MailgunDomain = "sandbox12ab.mailgun.org";
+                Assert.Equal("backspace@sandbox12ab.mailgun.org", reopened.MailFrom);
+                reopened.MailgunDomain = "mail.example.test";
+                Assert.Equal("", reopened.MailFrom);
+            }
+            ServiceLocator.Config.Update(c => c.Mail = savedMail);
             await Reveal(view.FindControl<TextBox>("MailRecipientField")!);
             ctx.Snapshot(window, "email-changes-survive-reopening",
                 "Mailgun and second@example.test remain after a fresh configuration read and Settings reload. The original recipient was removed using its actual button; no Save button was clicked.");

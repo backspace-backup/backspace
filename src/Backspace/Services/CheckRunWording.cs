@@ -76,14 +76,29 @@ internal static class CheckRunWording
     }
 
     /// <summary>Several checks run one after another (the command line):
-    /// the worst status and each check's own line.</summary>
-    internal static RunRecord Combine(Backup backup, IReadOnlyList<RunRecord> records)
+    /// the worst status and each check's own line. Under the id of the check
+    /// that decides it, as the combined record itself is not saved.</summary>
+    internal static RunRecord Combine(Backup backup, IReadOnlyList<RunRecord> records) => Combine(backup.Id, backup.Name, records);
+
+    /// <summary>What the background service's run left in the history: every
+    /// check of a run asked for with --check, not its first one alone, whose
+    /// exit code hid the failure of the next (review, 30 December 2026, U463).</summary>
+    internal static RunRecord? OutcomeOf(RunKind kind, IEnumerable<RunRecord> history, DateTime startedUtc)
+    {
+        var saved = history.Where(r => r.Kind == kind && r.StartedUtc >= startedUtc.AddSeconds(-5) && r.EndedUtc is not null
+            && r.Status != BackupRunStatus.Running && Guid.TryParseExact(r.Id, "N", out _)).OrderBy(r => r.StartedUtc).ToList();
+        return saved.Count == 0 ? null : kind == RunKind.Check ? Combine(saved[0].BackupId, saved[0].BackupName, saved) : saved[0];
+    }
+
+    private static RunRecord Combine(string backupId, string backupName, IReadOnlyList<RunRecord> records)
     {
         if (records.Count == 1) return records[0];
         var now = DateTime.UtcNow;
+        var decides = records.FirstOrDefault(r => r.Status == BackupRunStatus.Failed) ?? records.FirstOrDefault(r => r.Status != BackupRunStatus.Success) ?? records.LastOrDefault();
         return new RunRecord
         {
-            BackupId = backup.Id, BackupName = backup.Name, Kind = RunKind.Check,
+            Id = decides?.Id ?? Guid.NewGuid().ToString("N"),
+            BackupId = backupId, BackupName = backupName, Kind = RunKind.Check,
             StartedUtc = records.Count > 0 ? records.Min(r => r.StartedUtc) : now,
             EndedUtc = records.Count > 0 ? records.Max(r => r.EndedUtc ?? now) : now,
             Status = records.Count == 0 ? BackupRunStatus.Skipped

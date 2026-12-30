@@ -370,7 +370,7 @@ internal static class AgentCommands
         }
         throw new Refused(Exit.Failed, options.Snapshot is null or "latest"
             ? $"No snapshot of {source} was found at any destination of {backup.Name}." + (last is null ? "" : " " + last.Message)
-            : $"No snapshot starting with '{options.Snapshot}' (give at least 8 characters of its id; Backspace --snapshots lists them).");
+            : $"No snapshot starting with '{options.Snapshot}' (give at least 8 characters of its id; Backspace --snapshots lists them)." + (last is null ? "" : " " + last.Message));
     }
 
     /// <summary>The newest snapshot; of those made within an hour of it, as

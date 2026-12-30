@@ -953,6 +953,10 @@ internal sealed class SystemBackupService : ServiceBase
                 // skipped or failed check and cleanup did too, U263).
                 else if (SavedOutcome(run) is { } saved)
                 {
+                    // Which run it was, also for the schedule: a cleanup that had
+                    // waited and now ran was never noted as done, and ran again
+                    // after each network change (U463).
+                    run.SavedHistoryId = saved.Id;
                     _recovery.TrackHistory(run.RunId, saved.Id); _recovery.Confirm(run.RunId);
                     // Without its log paths (U256): the window refuses a report
                     // carrying them, and showed "Cannot reach the background
@@ -1020,10 +1024,7 @@ internal sealed class SystemBackupService : ServiceBase
         if (run.BackupId is null || run.StartedUtc is not { } started || run.Approved is not { } approved) return null;
         try
         {
-            return new LogStore(Path.Combine(_binding.DataDirectory, "logs", "engine")).LoadTimelineByBackupId(run.BackupId)
-                .Where(r => r.Kind == approved.Kind && r.StartedUtc >= started.AddSeconds(-5) && r.EndedUtc is not null
-                    && r.Status != BackupRunStatus.Running && Guid.TryParseExact(r.Id, "N", out _))
-                .OrderBy(r => r.StartedUtc).FirstOrDefault();
+            return CheckRunWording.OutcomeOf(approved.Kind, new LogStore(Path.Combine(_binding.DataDirectory, "logs", "engine")).LoadTimelineByBackupId(run.BackupId), started);
         }
         catch (Exception ex) { AppLogger.For<SystemBackupService>().Warning(ex, "Could not read the finished run's history"); return null; }
     }

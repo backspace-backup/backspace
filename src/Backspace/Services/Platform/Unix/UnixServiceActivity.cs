@@ -413,7 +413,8 @@ internal static class UnixServiceActivity
                     _last = started;
                     state = true;
                 }
-                else if (run.Operation == "check" && activity.Length == 0 && (run.Result is not null || run.FromActivity))
+                // One asked for (StartAsync) ends with the result of all its checks.
+                else if (run.FromActivity && activity.Length == 0)
                 {
                     // Its checks ended: the last one's record is its result.
                     // One that had nothing to check saves none, and stayed

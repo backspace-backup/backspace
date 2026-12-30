@@ -243,6 +243,15 @@ public sealed class UnixServiceActivityTests
         Assert.Contains("=== Documents :: check ===", output.ToString());
         Assert.Contains(rig.Engine.Calls, c => c.StartsWith("RunCheckOnly(Documents", StringComparison.Ordinal));
 
+        // Two checks, the first fails and the second passes: it failed (U463).
+        rig.Config.Update(c => c.Backups.Single().Checks = [new() { Kind = CheckKind.Structure }, new() { Kind = CheckKind.DataSample }]);
+        var checks = 0;
+        rig.Engine.HoldCheck = (_, _) => ++checks == 1 ? throw new InvalidOperationException("damaged") : Task.CompletedTask;
+        code = await UnixServiceActivity.RunFromCommandLineAsync("Documents", "check", new StringWriter(), Token);
+        Assert.Equal((2, 1), (checks, code));
+        rig.Engine.HoldCheck = null;
+        rig.Config.Update(c => c.Backups.Single().Checks = []);
+
         // Not a plain success: what its record says, as without the service (U463).
         rig.Engine.HoldBackup = (_, _) => throw new InvalidOperationException("not this time");
         code = await UnixServiceActivity.RunFromCommandLineAsync("Documents", "backup", new StringWriter(), Token);
