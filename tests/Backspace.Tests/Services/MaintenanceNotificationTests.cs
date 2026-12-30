@@ -261,6 +261,38 @@ public sealed class MaintenanceNotificationTests
         }
     }
 
+    /// <summary>U463: Stop ends every check and cleanup that follows a backup,
+    /// not the one running alone; what is left runs after the next backup.</summary>
+    [Fact]
+    public async Task Stop_ends_all_that_follows_a_backup()
+    {
+        using var fixture = new Fixture();
+        fixture.Config.Update(c =>
+        {
+            var b = c.Backups.Single(x => x.Id == fixture.Backup.Id);
+            (b.PruneSchedule, b.UseVss, b.VssDisabledAcknowledged) = (new BackupSchedule(), false, true);
+            b.Checks = [new() { Kind = CheckKind.Structure }, new() { Kind = CheckKind.DataSample }];
+        });
+        Backup Now() => fixture.Config.Current.Backups.Single(b => b.Id == fixture.Backup.Id);
+        var at = DateTime.UtcNow;
+        fixture.Logs.AppendRun(new RunRecord { BackupId = fixture.Backup.Id, BackupName = "Family photos", Kind = RunKind.Prune, Status = BackupRunStatus.Skipped, StartedUtc = at, EndedUtc = at,
+            Cells = [new() { DestinationName = "Photo drive", StorageName = "default", Status = BackupRunStatus.Skipped, DestinationUnavailable = true }] });
+        fixture.Engine.Result = (_, stop) =>
+        {
+            fixture.Orchestrator.CancelRun(fixture.Backup.Id, RunRecord.StoppedByYouReason);
+            stop.ThrowIfCancellationRequested();
+            return new RunRecord { Status = BackupRunStatus.Success };
+        };
+        Assert.Equal(BackupRunStatus.Success, (await fixture.Orchestrator.RunBackupAsync(Now(), CancellationToken.None)).Status);
+        Assert.Equal(1, fixture.Engine.Calls);
+        await fixture.Orchestrator.RunCheckAsync(Now(), CancellationToken.None);
+        Assert.Equal(2, fixture.Engine.Calls);
+        // The next backup: both checks and the cleanup.
+        fixture.Engine.Result = (_, _) => new RunRecord { Status = BackupRunStatus.Success };
+        await fixture.Orchestrator.RunBackupAsync(Now(), CancellationToken.None);
+        Assert.Equal(5, fixture.Engine.Calls);
+    }
+
     [Fact]
     public async Task Healthchecks_is_not_told_a_check_passed_while_another_still_fails()
     {

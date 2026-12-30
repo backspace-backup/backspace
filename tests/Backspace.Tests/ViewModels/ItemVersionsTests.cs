@@ -29,6 +29,26 @@ public sealed class ItemVersionsTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
+    /// <summary>U463: an older version of a whole drive, restored in another
+    /// folder, was written onto the drive itself: "D:\" replaced the folder.</summary>
+    [Fact]
+    public void A_whole_drive_restored_in_another_folder_goes_there()
+    {
+        Assert.Equal("report.docx", ItemVersionsViewModel.NameToPlace(Path.Combine(Path.GetTempPath(), "report.docx")));
+        Assert.Equal("root", ItemVersionsViewModel.NameToPlace("/"));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal("D", ItemVersionsViewModel.NameToPlace(@"D:\"));
+            Assert.Equal("photos", ItemVersionsViewModel.NameToPlace(@"\\nas\photos"));
+        }
+        var chosen = Path.Combine(Path.GetTempPath(), "Recovered");
+        var root = Path.GetPathRoot(Path.GetTempPath())!;
+        var item = new ItemVersionsViewModel(root, new Backspace.Models.Backup { SourcePaths = { root } }, root, _ => System.Threading.Tasks.Task.CompletedTask) { OtherFolder = chosen };
+        Assert.Equal(chosen, Path.GetDirectoryName(ItemVersionsViewModel.FreePath(chosen, item.PlaceName, isFolder: true)));
+        Assert.Contains(item.PlaceName, item.ElsewhereHelp);
+        Assert.False(Path.IsPathRooted(item.BesideName));
+    }
+
     [Fact]
     public void Relative_paths_and_times_read_as_a_person_says_them()
     {

@@ -39,6 +39,25 @@ public sealed class CheckOverdueTests
 
     private IEnumerable<Destination> Destinations => new[] { _drive, _cloud };
 
+    /// <summary>U463: a cleanup says it runs again after a later backup when a
+    /// lost connection, a mounted snapshot, Quit or Stop kept it from its end.</summary>
+    [Fact]
+    public void A_cleanup_waits_until_one_ran_to_its_end()
+    {
+        var backup = Backup();
+        backup.PruneSchedule = new BackupSchedule();
+        string[] Waiting(params RunRecord[] runs) => CheckOverdue.CleanupWaiting(backup, runs, Destinations).Select(t => t.DestinationId).ToArray();
+        var missed = Run(backup, RunKind.Prune, T0, BackupRunStatus.Warning, Cell(_drive, BackupRunStatus.Skipped, unavailable: true), Cell(_cloud, BackupRunStatus.Success));
+        var cut = Run(backup, RunKind.Prune, T0.AddDays(1), BackupRunStatus.Skipped, Cell(_drive, BackupRunStatus.Skipped));
+        Assert.Equal([_drive.Id], Waiting(missed));
+        Assert.Equal([_drive.Id], Waiting(missed, cut));
+        Assert.Equal([_drive.Id], Waiting(cut));
+        foreach (var ended in new[] { BackupRunStatus.Success, BackupRunStatus.Warning, BackupRunStatus.Failed })
+            Assert.Empty(Waiting(missed, cut, Run(backup, RunKind.Prune, T0.AddDays(2), ended, Cell(_drive, ended))));
+        backup.PruneSchedule = null;
+        Assert.Empty(Waiting(missed, cut));
+    }
+
     [Fact]
     public void A_check_that_missed_the_unplugged_drive_runs_after_the_next_backup_that_reaches_it()
     {

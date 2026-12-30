@@ -162,7 +162,7 @@ public sealed class MaintenanceOutcomeTests
         Assert.Equal(BackupRunStatus.Skipped, lost.Status);
         // Skipped, not failed, and run again once the connection is back. A check
         // sees there is no network before it starts (U226).
-        Assert.Matches(@"^(The connection was lost; it runs again once the connection is back\.|Waits for a network connection)", Assert.Single(lost.Cells).Summary);
+        Assert.Matches(@"^(The connection was lost; it runs again right after the next backup there\.|Waits for a network connection)", Assert.Single(lost.Cells).Summary);
         fixture.Orchestrator.NetworkAvailableOverride = () => true;
         // U287: with a network but the destination's name not resolving, it
         // could not be reached: skipped, waiting for the next backup there.

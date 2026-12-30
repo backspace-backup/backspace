@@ -133,6 +133,17 @@ public sealed class S134_RestoreOlderVersionFromRightClick : ScenarioBase
         ctx.Snapshot(window, "versions of a file",
             "Restore an older version: \"Older versions of “report.txt”\", two versions, each named by when the file was changed (yesterday 14:02, 19 B, unchanged in 1 later backup, selected; three days ago 09:00, 11 B), each with when it was backed up, and \"Beside it, as “report (…).txt”\" chosen, with Replace and another folder under it.");
 
+        // Read again, as Try again does: the version picked stays picked, also after a
+        // time the destination couldn't be read. It moved to the newest one (U463).
+        item.SelectedVersion = item.Versions[1];
+        engine.Unreadable = _ => true;
+        await item.LoadAsync();
+        engine.Unreadable = _ => false;
+        await item.LoadAsync();
+        await ctx.Driver.PumpAsync(100);
+        Assert.Same(item.Versions[1], item.SelectedVersion);
+        item.SelectedVersion = item.Versions[0];
+
         // Beside it, under a new name: both files are there.
         await Restore(item);
         Assert.Equal("version two, longer", File.ReadAllText(Path.Combine(notes, besideName)));

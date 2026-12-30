@@ -40,6 +40,10 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
     private readonly Func<ItemVersionsViewModel, Task> _restore;
     private CancellationTokenSource? _load;
     private bool _userPicked;
+    /// <summary>The snapshot the person picked, picked again when the versions
+    /// are read again: Try again after a failed restore had moved to the
+    /// newest one, which Replace then put over the file (U463).</summary>
+    private string? _picked;
     private bool _choosing;
 
     public ItemVersionsViewModel(string itemPath, Backup backup, string sourcePath, Func<ItemVersionsViewModel, Task> restore)
@@ -60,6 +64,19 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
 
     public string ItemPath { get; }
     public string ItemName { get; }
+    /// <summary>The name a copy gets. A drive ("D:\"), the root of a share or
+    /// "/" has none: used as it is, it replaced the folder chosen, and a copy
+    /// meant for another drive was written onto that one (review, 30 December
+    /// 2026, U463).</summary>
+    public string PlaceName => NameToPlace(ItemPath);
+    internal static string NameToPlace(string path)
+    {
+        var name = Path.GetFileName(path);
+        if (name.Length > 0) return name;
+        name = path.TrimEnd('\\', '/').TrimEnd(':');
+        name = name[(name.LastIndexOfAny(['\\', '/', ':']) + 1)..];
+        return name.Length > 0 ? name : "root";
+    }
     public Backup Backup { get; }
     public string SourcePath { get; }
     /// <summary>Source-relative, forward slashes; "" for the source itself.</summary>
@@ -115,7 +132,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
     public bool ChoiceElsewhere { get => Choice == ItemPlacementChoice.Elsewhere; set { if (value) Choice = ItemPlacementChoice.Elsewhere; } }
 
     /// <summary>The name a copy beside the current one gets.</summary>
-    public string BesideName => SelectedVersion is { } v ? CopyName(ItemName, v.NameTime, IsFolder) : CopyName(ItemName, DateTime.Now, IsFolder);
+    public string BesideName => SelectedVersion is { } v ? CopyName(PlaceName, v.NameTime, IsFolder) : CopyName(PlaceName, DateTime.Now, IsFolder);
     public string BesideLabel => Tr.Format("Code_ItemVersions_BesideItAs", BesideName);
     public string BesideHelp => IsFolder
         ? Tr.Get("Code_ItemVersions_NothingIsReplacedTheFolder")
@@ -126,8 +143,8 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
         : Tr.Get("Code_ItemVersions_TheCurrentFileIsReplaced");
     public string ElsewhereLabel => Tr.Get("Code_ItemVersions_InAnotherFolder");
     public string ElsewhereHelp => OtherFolder.Trim().Length == 0
-        ? Tr.Format("Code_ItemVersions_ChooseTheFolderGoesInto", ItemName)
-        : Tr.Format("Code_ItemVersions_GoesIntoWithANumber", ItemName, OtherFolder.Trim());
+        ? Tr.Format("Code_ItemVersions_ChooseTheFolderGoesInto", PlaceName)
+        : Tr.Format("Code_ItemVersions_GoesIntoWithANumber", PlaceName, OtherFolder.Trim());
 
     public string RestoreLabel => Choice switch
     {
@@ -154,7 +171,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
     partial void OnSelectedVersionChanged(ItemVersionRow? value)
     {
         // A pick in the list is the person's: a later default doesn't move it.
-        if (!_choosing && value is not null) _userPicked = true;
+        if (!_choosing && value is not null) (_userPicked, _picked) = (true, value.Revision.SnapshotId);
         OnPropertyChanged(nameof(BesideName)); OnPropertyChanged(nameof(BesideLabel)); OnPropertyChanged(nameof(CanRestore));
         RestoreCommand.NotifyCanExecuteChanged();
     }
@@ -213,6 +230,7 @@ public sealed partial class ItemVersionsViewModel : ObservableObject
             if (ct.IsCancellationRequested) return;
             var rows = snapshots.OrderByDescending(s => s.CreatedUtc).Select(s => new ItemVersionRow(s)).ToList();
             foreach (var row in rows) Versions.Add(row); OnPropertyChanged(nameof(ShowPlacement));
+            if (!string.IsNullOrEmpty(_picked) && rows.FirstOrDefault(r => r.Revision.SnapshotId == _picked) is { } again) SelectedVersion = again;
             SelectDefault();
             var (parent, name) = Split(RelativePath);
             var done = 0;

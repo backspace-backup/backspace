@@ -54,6 +54,7 @@ public sealed partial class BackupOrchestrator
         bool startedByOwner = false)
     {
         ChecksStartedByOwner.Value = startedByOwner;
+        var began = DateTime.UtcNow;
         var records = new List<RunRecord>();
         try
         {
@@ -63,6 +64,7 @@ public sealed partial class BackupOrchestrator
                 // Says which check runs now: the card and Activity show it (U183).
                 _progress.ReportActivity(backup.Id, checks.Count > 1 ? $"{checks[i].Title} ({i + 1} of {checks.Count})" : checks[i].Title);
                 records.Add(await RunCheckAsync(backup, checks[i], ct, onlyTargets).ConfigureAwait(false));
+                if (StopsByYou.Marks(backup.Id, began)) break; // Stop is for them all (U463)
             }
         }
         finally { _progress.ReportActivity(backup.Id, ""); }
@@ -213,6 +215,9 @@ public sealed partial class BackupOrchestrator
     private async Task RunChecksAfterBackupAsync(Backup backup, RunRecord backupRun, CancellationToken ct)
     {
         if (ct.IsCancellationRequested) return;
+        // Stop on the card ends them all: the rest runs after the next backup (U463).
+        var began = DateTime.UtcNow;
+        bool Stopped() => ct.IsCancellationRequested || StopsByYou.Marks(backup.Id, began);
         try
         {
             if (_config.Current.Backups.FirstOrDefault(b => b.Id == backup.Id) is not { } current
@@ -251,7 +256,7 @@ public sealed partial class BackupOrchestrator
             for (var i = 0; i < due.Count; i++)
             {
                 var (check, targets) = due[i];
-                if (ct.IsCancellationRequested) break;
+                if (Stopped()) break;
                 // The backup's own work is over: the card says which check runs (U183).
                 _progress.ReportActivity(current.Id, due.Count > 1 ? $"{check.Title} ({i + 1} of {due.Count})" : check.Title);
                 _log.Information("Running {Check} of {Backup} after its backup: {Destinations}", check.Title, current.Name,
@@ -259,7 +264,7 @@ public sealed partial class BackupOrchestrator
                 await RunCheckAsync(current, check, ct, targets).ConfigureAwait(false);
             }
             // Its own scheduled cleanup, missed because the destination was away (U463).
-            if (current.PruneSchedule is not null && !ct.IsCancellationRequested)
+            if (current.PruneSchedule is not null && !Stopped())
             {
                 history ??= _logs.LoadHistoryByBackupId(current.Id);
                 var missed = CheckOverdue.CleanupWaiting(current, history, destinations).Where(t => reached.Any(r => SameTarget(r, t))).ToList();
@@ -617,7 +622,8 @@ public sealed partial class BackupOrchestrator
                 if (network && networkGone)
                 {
                     cell.Status = BackupRunStatus.Skipped;
-                    cell.Summary = "The connection was lost; it runs again once the connection is back. (" + cell.Summary + ")";
+                    cell.Summary = (kind == RunKind.Check ? "The connection was lost; it runs again once the connection is back. ("
+                        : "The connection was lost; it runs again right after the next backup there. (") + cell.Summary + ")";
                     if (kind == RunKind.Check) (cell.WaitingFor, cell.DestinationId) = ("connection", dest.Id);
                 }
                 else if (network && meteredAborted)

@@ -814,7 +814,7 @@ public sealed partial class RestoreViewModel : ViewModelBase, IDisposable
                 break;
             case ItemPlacementChoice.Elsewhere:
                 var folder = item.OtherFolder.Trim();
-                finalPath = ItemVersionsViewModel.FreePath(folder, item.ItemName, item.IsFolder);
+                finalPath = ItemVersionsViewModel.FreePath(folder, item.PlaceName, item.IsFolder);
                 target = folder;
                 break;
             default:
