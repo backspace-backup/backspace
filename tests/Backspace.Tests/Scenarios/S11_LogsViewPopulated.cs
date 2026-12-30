@@ -101,7 +101,7 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
         // The window may first show its copy of the history from a moment
         // ago and reload once the fresh read is in (U383); under a full
         // suite that read can take longer than the window waits.
-        Assert.True(ctx.Driver.WaitFor(() => vm.History.Any(r => r.Id == record.Id) && vm.History.All(r => r.BackupId == backup.Id)), "The Logs page never showed this backup's history.");
+        Assert.True(ctx.Driver.WaitFor(() => vm.History.Any(r => r.Id == record.Id) && vm.History.All(r => r.BackupId == backup.Id), 20_000), "The Logs page never showed this backup's history.");
         Assert.All(vm.History, r => Assert.Equal(backup.Id, r.BackupId));
         var picker = view.FindControl<ComboBox>("RunPicker")!;
         var badge = view.FindControl<Border>("LiveBadge")!;
@@ -109,7 +109,7 @@ public sealed class S11_LogsViewPopulated : ScenarioBase
         var clear = view.FindControl<Button>("ClearLog")!;
         var combinedHint = view.FindControl<TextBlock>("CombinedOutputHint")!;
         Assert.Equal(record.Id, vm.SelectedRun?.Id);
-        Assert.Contains("RUN_END Success", vm.DisplayText);
+        Assert.True(ctx.Driver.WaitFor(() => vm.DisplayText.Contains("RUN_END Success"), 20_000), "The run's log never loaded: " + vm.DisplayText);
         Assert.False(badge.IsEffectivelyVisible);
         Assert.False(clear.IsEffectivelyVisible);
         Assert.False(combinedHint.IsEffectivelyVisible);

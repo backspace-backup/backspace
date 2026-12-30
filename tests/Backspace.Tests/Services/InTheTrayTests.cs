@@ -61,7 +61,11 @@ public sealed class InTheTrayTests
             desktop.Host.Window!.CloseToTray();
             for (var i = 0; i < 100 && desktop.Host.Window is not null; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); }
             Assert.Null(desktop.Host.Window);
-            Assert.True(desktop.Host.ReleaseWhenIdle());
+            // Work an earlier test left ends first: the pages stay until then.
+            var released = desktop.Host.ReleaseWhenIdle();
+            for (var i = 0; i < 1500 && !released; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(20); released = desktop.Host.ReleaseWhenIdle(); }
+            Assert.True(released, $"Kept by: runs waiting {desktop.Host.RunsWait}, backups {string.Join(",", ServiceLocator.Orchestrator.SnapshotRunningBackupIds())}, restores {ServiceLocator.ActiveRestores.HasRunning}, "
+                + $"mounts {ServiceLocator.SnapshotMounts?.HasPendingOperations}, readers {ServiceLocator.Maintenance.HasReaders}, maintenance {ServiceLocator.Maintenance.IsActive}");
             await test(app, desktop);
         }
         finally

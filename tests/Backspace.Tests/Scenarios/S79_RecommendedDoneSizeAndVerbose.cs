@@ -171,8 +171,7 @@ public sealed class S79_RecommendedDoneSizeAndVerbose : ScenarioBase
             "Activity & logs with Verbose unticked (left of Clear view's place): the run shows the attempt, progress and recap lines only.");
 
         verbose.IsChecked = true;
-        await ctx.Driver.PumpAsync(200);
-        Assert.True(VerboseLogFilter.IsVerboseOn());
+        Assert.True(ctx.Driver.WaitFor(VerboseLogFilter.IsVerboseOn, 20_000), "Ticking Verbose was never saved.");
         Assert.True(ctx.Driver.WaitFor(() => main.Logs.DisplayText.Contains("[restic] debug\t")), "Verbose did not reveal the saved debug lines.");
         Assert.Contains("command: restic backup", main.Logs.DisplayText);
         ctx.Snapshot(host, "verbose on shows earlier lines",
@@ -184,8 +183,7 @@ public sealed class S79_RecommendedDoneSizeAndVerbose : ScenarioBase
         var recapRow = Assert.Single(view.GetVisualDescendants().OfType<ConsoleLineRow>(), r => r.Line?.Text.Contains("took 26m 10s") == true);
         Assert.True(recapRow.Bounds.Width <= scroll.Viewport.Width + 1, "The recap row is wider than the pane.");
         verbose.IsChecked = false;
-        await ctx.Driver.PumpAsync(100);
-        Assert.False(VerboseLogFilter.IsVerboseOn());
+        Assert.True(ctx.Driver.WaitFor(() => !VerboseLogFilter.IsVerboseOn(), 20_000), "Unticking Verbose was never saved.");
 
         // The live view has Copy, Verbose and Clear view side by side, inside the header.
         main.Logs.SelectedRun = null;

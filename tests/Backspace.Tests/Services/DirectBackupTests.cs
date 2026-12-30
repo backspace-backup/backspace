@@ -848,10 +848,15 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
 
     /// <summary>What a backup cut short had stored is part of no revision:
     /// Prune found nothing to remove and left it (U463).</summary>
-    [Fact]
-    public async Task Prune_frees_what_a_backup_cut_short_left()
+    /// <param name="byForce">restic didn't end by itself in time (a busy
+    /// computer), or the power went: what it was writing stays half-written.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Prune_frees_what_a_backup_cut_short_left(bool byForce)
     {
         await using var rig = new Rig("left-behind");
+        rig.Engine.LineWritten += rig.Log.Enqueue;
         await rig.BackUpAsync();
         long Size() => new DirectoryInfo(rig.Destination.PathOrSubpath!).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => { try { return f.Length; } catch (IOException) { return 0; } });
         var before = Size();
@@ -865,19 +870,56 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         {
             var run = rig.BackUpAsync(stop.Token);
             while (!run.IsCompleted && Size() < before + 40_000_000) await Task.Delay(20);
+            var wait = ResticRunner.GentleStopWait;
+            if (byForce) ResticRunner.GentleStopWait = TimeSpan.Zero;
             stop.Cancel();
             try { await run; } catch (OperationCanceledException) { }
+            finally { ResticRunner.GentleStopWait = wait; }
         }
         rig.Backup.BandwidthLimitKBps = 0;
         Assert.True(Size() > before + 20_000_000, "the backup was cut short too early or too late: " + Size());
         var kept = await rig.Engine.PruneToLatestAsync(rig.Backup, rig.Source, rig.Destination, "default", CancellationToken.None);
         Assert.Equal(0, kept.SnapshotsRemoved);
         await StorageCleaner.FreeSpaceAsync(rig.Engine, rig.Backup, rig.Destination, "default", false, CancellationToken.None, null);
-        Assert.InRange(Size(), 1, before + 5_000_000);
+        Assert.True(Size() < before + 5_000_000, $"{Size() - before:N0} bytes were left: " + string.Join("\n", new DirectoryInfo(rig.Destination.PathOrSubpath!).EnumerateFiles("*", SearchOption.AllDirectories)
+            .Where(f => f.Length > 100_000).Select(f => $"{f.Name} {f.Length:N0} {f.LastWriteTimeUtc:HH:mm:ss.fff}")) + "\nran " + string.Join(" | ", rig.Ran("prune").Select(r => string.Join(" ", r.Command.Arguments) + " = " + r.Result.ExitCode)) + "\n" + string.Join("\n", rig.Log.TakeLast(60)));
+        output.WriteLine(rig.Log.LastOrDefault(l => l.Contains("half-written", StringComparison.Ordinal)) ?? "restic had finished what it was writing");
         // Once is enough.
         rig.Forget();
         await StorageCleaner.FreeSpaceAsync(rig.Engine, rig.Backup, rig.Destination, "default", false, CancellationToken.None, null);
         Assert.Empty(rig.Ran("prune"));
+    }
+
+    /// <summary>restic leaves the pack it was writing when it is ended, under
+    /// a temporary name its prune passes over. Only those go, and only once a
+    /// prune has had the storage to itself (U463).</summary>
+    [Fact]
+    public async Task A_prune_removes_the_files_a_stopped_backup_was_writing_and_no_other()
+    {
+        await using var rig = new Rig("half-written");
+        rig.Engine.LineWritten += rig.Log.Enqueue;
+        await rig.BackUpAsync();
+        var data = Directory.EnumerateDirectories(Path.Combine(rig.Destination.PathOrSubpath!, "data")).First();
+        var left = Path.Combine(data, new string('a', 64) + "-tmp-1234567890");
+        string[] others = [Path.Combine(data, "holiday-tmp-1.jpg"), Path.Combine(data, new string('a', 64) + "-tmp-1.bak"),
+            Path.Combine(rig.Destination.PathOrSubpath!, new string('b', 64) + "-tmp-5")];
+        foreach (var file in others.Prepend(left)) File.WriteAllBytes(file, new byte[3_000_000]);
+        var packs = Directory.EnumerateFiles(Path.Combine(rig.Destination.PathOrSubpath!, "data"), "*", SearchOption.AllDirectories).Where(f => Path.GetFileName(f).Length == 64).ToList();
+        Assert.Equal([left], HalfWrittenFiles.In(rig.Destination.PathOrSubpath!));
+        Assert.Empty(HalfWrittenFiles.In("rclone:drive:backups"));
+
+        // One that fails changes nothing: it never had the storage to itself.
+        var config = Path.Combine(rig.Destination.PathOrSubpath!, "config");
+        File.Move(config, config + "-away");
+        await Assert.ThrowsAnyAsync<Exception>(() => rig.Engine.PruneExhaustiveAsync(rig.Backup, rig.Destination, "default", CancellationToken.None));
+        Assert.True(File.Exists(left));
+        File.Move(config + "-away", config);
+
+        await rig.Engine.PruneExhaustiveAsync(rig.Backup, rig.Destination, "default", CancellationToken.None);
+        Assert.False(File.Exists(left));
+        Assert.All(others, file => Assert.True(File.Exists(file)));
+        Assert.All(packs, file => Assert.True(File.Exists(file)));
+        Assert.Contains(rig.Log, l => l.Contains("Removed 1 half-written file of backups that were stopped"));
     }
 
     /// <summary>Another computer checking the same storage has it to itself:

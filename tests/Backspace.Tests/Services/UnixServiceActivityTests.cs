@@ -243,6 +243,9 @@ public sealed class UnixServiceActivityTests
         Assert.Contains("=== Documents :: check ===", output.ToString());
         Assert.Contains(rig.Engine.Calls, c => c.StartsWith("RunCheckOnly(Documents", StringComparison.Ordinal));
 
+        // The first backup's own turn is over: the checks after it would run these two as well.
+        for (var until = DateTime.UtcNow.AddSeconds(20); rig.Orchestrator.ChecksAfterBackupRunning(rig.Backup.Id) && DateTime.UtcNow < until;) await Task.Delay(20, Token);
+        Assert.False(rig.Orchestrator.ChecksAfterBackupRunning(rig.Backup.Id));
         // Two checks, the first fails and the second passes: it failed (U463).
         rig.Config.Update(c => c.Backups.Single().Checks = [new() { Kind = CheckKind.Structure }, new() { Kind = CheckKind.DataSample }]);
         var checks = 0;

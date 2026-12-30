@@ -35,11 +35,12 @@ public sealed class S60_ReviewFeedback : ScenarioBase
             SessionTasks = new SessionTaskControl(AppPaths.ConfigRoot, new ScenarioSession()) });
         try
         {
-        await ctx.Driver.PumpAsync(100);
+        Assert.True(ctx.Driver.WaitFor(() => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Startup and tray"), 20_000), "Settings never showed.");
         var section = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Startup and tray");
         section.BringIntoView();
         await ctx.Driver.PumpAsync(100);
-        Click(window, section); await ctx.Driver.PumpAsync(100);
+        Click(window, section);
+        Assert.True(ctx.Driver.WaitFor(() => window.GetVisualDescendants().OfType<CheckBox>().Any(c => c.Content?.ToString()?.StartsWith("When I close the window") == true), 20_000), "The section never opened.");
         var check = window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content?.ToString()?.StartsWith("When I close the window") == true);
         check.BringIntoView(); ctx.Driver.Pump();
         Click(window, check);

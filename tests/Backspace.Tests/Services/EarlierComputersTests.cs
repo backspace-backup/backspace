@@ -63,11 +63,16 @@ public class EarlierComputersTests
             EarlierComputers = { new() { Computer = "STUDY-PC", KeepUntilUtc = DateTime.UtcNow.AddDays(10) } } }).ToList();
         var told = new System.Collections.Concurrent.ConcurrentBag<string>();
         var observed = ServiceLocator.Notifier.NotificationObserved;
-        ServiceLocator.Config.Update(c => c.Backups.AddRange(backups));
+        Assert.False(ComputerClaim.RestoreOnly, "An earlier test left this computer only restoring.");
+        // Before the backups are there: a schedule or a page an earlier test
+        // left may be the one that reminds, and may still be saving that when
+        // these four have ended (GitHub, 30 December 2026).
         ServiceLocator.Notifier.NotificationObserved = (title, _, _, _, _) => { if (title.Contains("Reminded")) told.Add(title); };
+        ServiceLocator.Config.Update(c => c.Backups.AddRange(backups));
         try
         {
             await System.Threading.Tasks.Task.WhenAll(Enumerable.Range(0, 4).Select(_ => System.Threading.Tasks.Task.Run(EarlierComputers.RemindAsync)));
+            for (var until = DateTime.UtcNow.AddSeconds(20); told.Distinct().Count() < 6 && DateTime.UtcNow < until;) await System.Threading.Tasks.Task.Delay(20);
             Assert.Equal(6, told.Distinct().Count());
             Assert.Equal(6, told.Count);
         }

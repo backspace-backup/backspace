@@ -1,4 +1,8 @@
-## What's new in 1.28.6
+## What's new in 1.28.7
+
+- **The cleanup and Prune also remove what a stopped backup was halfway through writing.** On a drive or a network folder, each backup ended by **Stop**, a crash or a power loss could leave up to a few dozen MB that nothing removed, not even **Prune**. The next cleanup takes away what has gathered there.
+
+### From 1.28.6
 
 All of Backspace's code was read again, several times over, for faults nobody had met yet. Those worth knowing about:
 

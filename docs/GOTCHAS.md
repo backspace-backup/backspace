@@ -1060,6 +1060,13 @@ Both answers come from Backspace's own records since U175 (maintenance.json,
 successful full prune after a backup or on the cleanup schedule. A repository
 with no `lastFullPruneUtc` gets a full prune at its next cleanup after a backup.
 
+restic's prune passes over the pack restic was writing when it ended: a file
+named by the pack's 64 digits, `-tmp-` and a number, up to some 20 MB each,
+that nothing removed. `HalfWrittenFiles` lists them before a prune and removes
+those still there once it succeeded (U463): a prune has the repository to
+itself, so whoever was writing them had ended. In folders and network shares
+only; an SFTP server keeps such files.
+
 ## Retention: `n:m` rules on restic (U172)
 
 The KeepPolicy is a list of `n:m` age bands, applied by Backspace's own

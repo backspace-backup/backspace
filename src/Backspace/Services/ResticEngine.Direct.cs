@@ -785,6 +785,8 @@ public sealed partial class ResticEngine
         TimeSpan? waitWhileLocked = null, Action? waiting = null)
     {
         var started = DateTime.UtcNow;
+        // Listed before the prune waits for anything (see HalfWrittenFiles).
+        var halfWritten = command.Arguments[0] == PruneCommand ? HalfWrittenFiles.In(command.Repository.Uri) : [];
         for (var attempt = 0; ; attempt++)
         {
             ct.ThrowIfCancellationRequested();
@@ -792,6 +794,7 @@ public sealed partial class ResticEngine
             var retried = lockRecovery && (attempt == 0 || waitWhileLocked is { } wait && DateTime.UtcNow - started < wait);
             var result = await RunResticOnceAsync(repoId, retried ? command with { LockIsRetried = true } : command,
                 lineSink, ct, onLine, onStarted, gated, heldBack).ConfigureAwait(false);
+            if (result.Succeeded) HalfWrittenFiles.Remove(halfWritten, line => Announce(line, lineSink));
             if (!lockRecovery || result.Cancelled || result.ExitCode != 11) return result;
             if (attempt == 0)
             {
