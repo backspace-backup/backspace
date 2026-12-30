@@ -1067,6 +1067,17 @@ those still there once it succeeded (U463): a prune has the repository to
 itself, so whoever was writing them had ended. In folders and network shares
 only; an SFTP server keeps such files.
 
+What a Backspace ended by force leaves on this computer goes when the next one
+starts, window or service (`LeftBehind`, U463): a restore check's folder
+(`.owner.lock` free: its owner has ended, whatever its heartbeat says), a
+check's cache, a restore's `.backspace-restore-*` folder, and what restic
+itself leaves in its cache folder. Each check has a cache folder of its own
+(`ResticCommand.CacheFolder`, held open like a mount's by `MountCache`), or
+restic's temporary one stays in the temporary folder for good. A restore's folder
+is in the person's own, so `RestoreStaging` notes its path below the engine
+folder and holds the note open while it runs; only a folder with a restore's
+exact name is ever deleted, and `.backspace-undo-*`, which holds originals, never is.
+
 ## Retention: `n:m` rules on restic (U172)
 
 The KeepPolicy is a list of `n:m` age bands, applied by Backspace's own

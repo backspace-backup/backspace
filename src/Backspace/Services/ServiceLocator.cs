@@ -137,7 +137,8 @@ public static class ServiceLocator
         // handle on a restored file when the recursive cleanup ran.
         // Without this sweep the portable config dir grows unbounded.
         // Not on the window's thread (U438): they can hold thousands of files.
-        _ = System.Threading.Tasks.Task.Run(BackupVerifier.SweepStaleScratchDirs);
+        // And whatever else one that was ended by force left (U463).
+        _ = System.Threading.Tasks.Task.Run(LeftBehind.Remove);
         // Finished restore checks' records older than a week (U390), in this
         // process's folder: the background service ran none since its update,
         // so its records waited for the next check.

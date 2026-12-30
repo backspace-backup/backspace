@@ -38,6 +38,8 @@ internal sealed record ResticCommand(string Binary, ResticRepository Repository,
     /// <summary>A locked repository (exit code 11) will be handled and tried
     /// again: its lines are warnings, not errors (U231).</summary>
     public bool LockIsRetried { get; init; }
+    /// <summary>The folder restic makes its cache in; its own when null.</summary>
+    public string? CacheFolder { get; init; }
     /// <summary>The command's name in the log: "backup", "forget"…</summary>
     public string Name => Arguments.Count == 0 ? "restic" : Arguments[0] == "cat" && Arguments.Count > 1 ? "cat " + Arguments[1] : Arguments[0];
 }
@@ -175,6 +177,7 @@ internal static class ResticRunner
         // its exit code and the system's error code, also for commands whose
         // own output is text (check, cleanup, unlock).
         start.Environment["RESTIC_EXIT_ERROR_JSON"] = "1";
+        if (command.CacheFolder is { } cache) start.Environment["RESTIC_CACHE_DIR"] = cache;
         BundledEngineEnvironment.IncludeRclone(start);
         return start;
     }

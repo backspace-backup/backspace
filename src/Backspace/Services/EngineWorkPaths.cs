@@ -78,5 +78,10 @@ internal static class EngineWorkPaths
     internal static string RcloneConfigFile => Path.Combine(Root, "rclone.conf");
     /// <summary>The mounted drive's copies of files read so far, per backup.</summary>
     internal static string MountCacheDir => Path.Combine(Root, "mount-cache");
+    /// <summary>A running check's temporary cache, one folder each (U463).</summary>
+    internal static string CheckCacheDir => Path.Combine(Root, "check-cache");
+    /// <summary>Where the restores running now keep their files until they
+    /// finish, one note each (U463).</summary>
+    internal static string RestoreStagingDir => Path.Combine(Root, "restore-staging");
     internal static string ScratchDir => Path.Combine(Root, "scratch");
 }

@@ -785,8 +785,10 @@ public sealed partial class ResticEngine
         TimeSpan? waitWhileLocked = null, Action? waiting = null)
     {
         var started = DateTime.UtcNow;
-        // Listed before the prune waits for anything (see HalfWrittenFiles).
-        var halfWritten = command.Arguments[0] == PruneCommand ? HalfWrittenFiles.In(command.Repository.Uri) : [];
+        // Listed before the prune waits for anything (see HalfWrittenFiles),
+        // off the window's thread: a network folder can take its time.
+        var halfWritten = command.Arguments[0] == PruneCommand
+            ? await Task.Run(() => HalfWrittenFiles.In(command.Repository.Uri, ct), ct).ConfigureAwait(false) : [];
         for (var attempt = 0; ; attempt++)
         {
             ct.ThrowIfCancellationRequested();

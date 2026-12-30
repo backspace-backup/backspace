@@ -968,7 +968,8 @@ public sealed partial class ResticEngine : IBackupEngine
         // staged bytes once restic has stopped.
         // Under C:\ for an ordinary account, in the folder the files go back to.
         var working = preserveStructure ? RestoreAccess.WorkingFolder(targetPath, includes) : targetPath;
-        var staging = Path.Combine(working, ".backspace-restore-" + Guid.NewGuid().ToString("N"));
+        var staging = Path.Combine(working, RestoreStaging.Prefix + Guid.NewGuid().ToString("N"));
+        using var noted = new RestoreStaging(staging);
         string OutputRelative(string path) => RelativeLiteral(staging, path);
         Directory.CreateDirectory(staging);
         // The whole source needs no selection. Restic looks up each path
@@ -1962,25 +1963,27 @@ public sealed partial class ResticEngine : IBackupEngine
             }
     }
 
+    internal static void DeleteStagingTree(string root)
+    {
+#if WINDOWS
+        // The restore's folder may be one other accounts can change: a
+        // subfolder swapped for a link mid-delete must not lead the
+        // deletion elsewhere (U152).
+        Platform.Windows.SafeTreeDelete.Delete(root);
+#else
+        // The same on macOS and Linux (U455).
+        if (OperatingSystem.IsWindows()) { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+        else Platform.Unix.UnixLinkSafe.DeleteTree(root);
+#endif
+    }
+
     internal static void DeleteRestoreStaging(string root, CancellationToken ct = default)
     {
         // Directory.Delete does not recurse through reparse points. The root
         // is a fresh GUID directory created by this operation, never a user target.
         // The operation owns this directory. A slow cleanup is visible and
         // cancellable, and cancellation leaves the remaining copies intact.
-        try { FileAccessRetry.Run(() =>
-        {
-#if WINDOWS
-            // The restore's folder may be one other accounts can change: a
-            // subfolder swapped for a link mid-delete must not lead the
-            // deletion elsewhere (U152).
-            Platform.Windows.SafeTreeDelete.Delete(root);
-#else
-            // The same on macOS and Linux (U455).
-            if (OperatingSystem.IsWindows()) { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
-            else Platform.Unix.UnixLinkSafe.DeleteTree(root);
-#endif
-        }, root, FileWaitReason.Cleanup, ct, directoryCleanup: true); }
+        try { FileAccessRetry.Run(() => DeleteStagingTree(root), root, FileWaitReason.Cleanup, ct, directoryCleanup: true); }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
             throw new IOException($"Cleanup was stopped. Remaining temporary files were kept at {root}.", ex);

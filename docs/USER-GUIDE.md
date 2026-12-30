@@ -1235,6 +1235,8 @@ into place only when the restore finishes. The restore's progress, both in the
 wizard and on its **Restores** card, names that folder and offers **Open
 folder** so you can watch files arrive. Those files aren't final yet: if you
 cancel, the folder is deleted. The line disappears once the restore finishes.
+If the computer loses power or Backspace is ended meanwhile, the folder is
+deleted the next time Backspace starts.
 
 The engine downloads your backup in parts of up to 32 MB, several at a time,
 and writes files only once a whole part has arrived. While it downloads, the

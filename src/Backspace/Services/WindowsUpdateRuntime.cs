@@ -304,8 +304,8 @@ internal static class WindowsUpdateRuntime
     /// <summary>The copy of the previous program that "Recover Backspace" runs.</summary>
     internal const string RecoveryRunnerName = "recovery-runner.exe";
 
-    /// <summary>An update folder with no record and no file, this old, was an
-    /// attempt that stopped before it wrote anything.</summary>
+    /// <summary>An update folder with no record, this old, was an attempt that
+    /// stopped before its download was complete.</summary>
     internal static readonly TimeSpan AbandonedAfter = TimeSpan.FromDays(1);
 
     /// <summary>Keeps Backspace.config\updates down to what can still be used
@@ -318,7 +318,8 @@ internal static class WindowsUpdateRuntime
     /// puts back); older ones are redundant.</item>
     /// <item>That recovery keeps the previous program once, not twice: the
     /// copy recovery runs from is made again from it when needed.</item>
-    /// <item>A folder that holds no record and no file, a day old, is removed.</item>
+    /// <item>A folder that holds no record, and nothing but a download cut
+    /// short, a day old, is removed (U463).</item>
     /// </list>
     /// An update being installed ("Installing") and anything not named like an
     /// update folder are never touched. Runs as the window opens and after
@@ -341,7 +342,8 @@ internal static class WindowsUpdateRuntime
                     if (!File.Exists(record))
                     {
                         if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(work) > AbandonedAfter
-                            && !Directory.EnumerateFiles(work, "*", SearchOption.AllDirectories).Any())
+                            && Directory.EnumerateFileSystemEntries(work, "*", SearchOption.AllDirectories)
+                                .All(f => Path.GetFileName(f).StartsWith("download.", StringComparison.Ordinal) || Directory.Exists(f)))
                             WindowsUpdatePackage.SafeRemoveWork(root, work, onFailure: onFailure);
                         continue;
                     }

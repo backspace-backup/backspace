@@ -922,6 +922,42 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
         Assert.Contains(rig.Log, l => l.Contains("Removed 1 half-written file of backups that were stopped"));
     }
 
+    /// <summary>restic makes a check a cache as large as the storage's index
+    /// and folder lists, and removes it only when it ends by itself: ended by
+    /// force, it stayed in the temporary folder for good (U463).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_check_leaves_no_cache_behind(bool byForce)
+    {
+        await using var rig = new Rig("check-cache");
+        File.WriteAllBytes(Path.Combine(rig.Source, "big.bin"), RandomNumberGenerator.GetBytes(60_000_000));
+        await rig.BackUpAsync();
+        static string[] InTemp() => Directory.GetDirectories(Path.GetTempPath(), "restic-check-cache-*");
+        static string[] Own() => Directory.Exists(EngineWorkPaths.CheckCacheDir) ? Directory.GetDirectories(EngineWorkPaths.CheckCacheDir) : [];
+        var before = InTemp();
+        rig.Backup.CheckReadDataSample = true;
+        if (byForce) rig.Backup.BandwidthLimitKBps = 2_000; // half a minute of reading
+        var (seen, wait) = (false, ResticRunner.GentleStopWait);
+        using var stop = new CancellationTokenSource();
+        var check = rig.Engine.RunCheckOnlyAsync(rig.Backup, rig.Source, rig.Destination, "default", stop.Token, rig.Log.Enqueue);
+        try
+        {
+            while (!check.IsCompleted && !(seen && byForce))
+            {
+                seen |= Own().Any(folder => { try { return Directory.EnumerateDirectories(folder, "restic-check-cache-*").Any(c => Directory.EnumerateDirectories(c).Any()); } catch (IOException) { return false; } });
+                await Task.Delay(5);
+            }
+            if (byForce) { ResticRunner.GentleStopWait = TimeSpan.Zero; stop.Cancel(); }
+            try { await check; } catch (OperationCanceledException) { }
+        }
+        finally { ResticRunner.GentleStopWait = wait; }
+        Assert.True(seen, "The check's cache was not in Backspace's own folder.");
+        Assert.Empty(InTemp().Except(before));
+        for (var i = 0; i < 100 && Own().Length > 0; i++) await Task.Delay(100);
+        Assert.Empty(Own());
+    }
+
     /// <summary>Another computer checking the same storage has it to itself:
     /// the backup failed at once (U463). It waits now, and says so.</summary>
     [Fact]

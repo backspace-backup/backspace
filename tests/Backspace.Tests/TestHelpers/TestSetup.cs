@@ -88,6 +88,9 @@ internal static class TestSetup
                 $"backspace-tests-{Guid.NewGuid():N}");
             Directory.CreateDirectory(_suiteRoot);
             Environment.SetEnvironmentVariable("BACKSPACE_CONFIG_ROOT", _suiteRoot);
+            // Every test repository left a cache of its own in the account's
+            // restic folder: 17,000 of them on the owner's computer (U463).
+            Environment.SetEnvironmentVariable("RESTIC_CACHE_DIR", Path.Combine(_suiteRoot, "restic-cache"));
 
             // Without this, every test run on a dev box leaks the
             // suite-level temp dir (config + extracted the engine binary

@@ -680,6 +680,12 @@ public sealed class WindowsUpdateTests
         Directory.CreateDirectory(Path.Combine(emptyOld, "incoming")); Directory.CreateDirectory(Path.Combine(emptyOld, "previous"));
         Directory.SetLastWriteTimeUtc(emptyOld, DateTime.UtcNow.AddDays(-20));
         var emptyRecent = WindowsUpdatePackage.CreateWorkDirectory(root);
+        // And one a power loss cut the download of (U463).
+        var cutDownload = WindowsUpdatePackage.CreateWorkDirectory(root);
+        File.WriteAllText(Path.Combine(cutDownload, "download.exe"), "part");
+        Directory.SetLastWriteTimeUtc(cutDownload, DateTime.UtcNow.AddDays(-20));
+        var downloading = WindowsUpdatePackage.CreateWorkDirectory(root);
+        File.WriteAllText(Path.Combine(downloading, "download.exe"), "part");
         var withFile = WindowsUpdatePackage.CreateWorkDirectory(root);
         File.WriteAllText(Path.Combine(withFile, "partial.exe"), "part");
         Directory.SetLastWriteTimeUtc(withFile, DateTime.UtcNow.AddDays(-20));
@@ -690,6 +696,7 @@ public sealed class WindowsUpdateTests
 
         Assert.Empty(errors);
         Assert.False(Directory.Exists(older.Work)); Assert.False(Directory.Exists(same.Work)); Assert.False(Directory.Exists(emptyOld));
+        Assert.False(Directory.Exists(cutDownload)); Assert.True(Directory.Exists(downloading));
         Assert.True(Directory.Exists(newer.Work)); Assert.True(Directory.Exists(unfinished)); Assert.True(Directory.Exists(emptyRecent));
         Assert.True(File.Exists(Path.Combine(withFile, "partial.exe"))); Assert.True(Directory.Exists(unknown));
         // The installed update keeps the previous program once, its record and launcher.

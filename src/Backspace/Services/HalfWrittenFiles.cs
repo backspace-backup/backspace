@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace Backspace.Services;
 
@@ -22,7 +23,7 @@ internal static partial class HalfWrittenFiles
 
     /// <summary>Those in <paramref name="repository"/>, a folder on this
     /// computer or a network share; none for any other place.</summary>
-    internal static IReadOnlyList<string> In(string repository)
+    internal static IReadOnlyList<string> In(string repository, CancellationToken ct = default)
     {
         try
         {
@@ -30,7 +31,7 @@ internal static partial class HalfWrittenFiles
             var data = new DirectoryInfo(Path.Combine(repository, "data"));
             if (!data.Exists) return [];
             return data.EnumerateDirectories().Where(d => d.Name.Length == 2)
-                .SelectMany(d => d.EnumerateFiles("*-tmp-*")).Where(f => Name().IsMatch(f.Name)).Select(f => f.FullName).ToList();
+                .SelectMany(d => { ct.ThrowIfCancellationRequested(); return d.EnumerateFiles("*-tmp-*"); }).Where(f => Name().IsMatch(f.Name)).Select(f => f.FullName).ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {

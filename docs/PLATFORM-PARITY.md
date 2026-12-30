@@ -82,6 +82,7 @@ pipes carry: live progress and log, Stop, Run now, the command line and alerts.
 | `Services/Fuse/FuseMount.cs` | 1 | A folder still in use: Linux ends its FUSE connection, macOS force-unmounts it. FUSE-T serves one folder per program at a time (it keeps a mount's server in shared variables), so a second backup mounted at once on a Mac goes through WebDAV (U333) |
 | `Services/KillOnExitJobObject.cs` | 2 | No job object; `OwnedProcessRegistry` ends what an earlier run left |
 | `Services/OwnFolder.cs` | 1 | Windows refuses to delete a folder marked read-only, as sync programs mark them (U434), and .NET there one holding a junction on some Windows versions; macOS and Linux have neither |
+| `Services/LeftBehind.cs` | 2 | Where restic keeps its cache (`~/Library/Caches/restic` on macOS, `$XDG_CACHE_HOME` or `~/.cache/restic` on Linux); what a crash left is removed on all three (U463) |
 | `Services/LogStore.cs` | 9 | The service writes the same history folder: read again when it changes (U332); paths and the names of old logs to keep (U390), and the folders sorted by backup ID (U423), compared with case |
 | `Services/MaintenanceCoordinator.cs` | 1 | The service shares this settings folder, so this lock (U332) |
 | `Services/MemoryRelief.cs` | 2 | Unused memory given back once nothing runs (U435): the .NET heap returns its free memory on all three; Windows also gives back the pages the process kept, Linux the C library's free memory (glibc `malloc_trim`); macOS has nothing more to give back. The log says on each what is in RAM and what is allocated |

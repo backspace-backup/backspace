@@ -155,8 +155,12 @@ public sealed partial class ResticEngine
             if (line.IsJson || line.StandardError) return;
             if (reader.Read(ResticRunner.ResticOutput.Shown(line.Text))) progress(reader.Step, reader.Percent);
         };
+        // restic makes a check a cache of its own, as large as the storage's
+        // index and folder lists, and removes it only when it ends by itself:
+        // ended by force, it stayed in the temporary folder for good (U463).
+        using var cache = CheckCache();
         ResticCommand Check(IReadOnlyList<string> arguments) =>
-            new(restic, repository, arguments) { OutputToTranscript = true, ProgressFps = progress is null ? 0 : 1 };
+            new(restic, repository, arguments) { OutputToTranscript = true, ProgressFps = progress is null ? 0 : 1, CacheFolder = cache?.Folder };
         progress?.Invoke(reader.Step, 0);
         // A check needs the repository alone: another operation using it (a
         // restore, a test restore, a backup) is waited out, not a failure (U215).
@@ -187,6 +191,17 @@ public sealed partial class ResticEngine
         var sampleBytes = DataCheckSampleBytes(stored.Value, backup.DataCheckLimitBytes);
         Announce($"[backspace] Data check targets {sampleBytes:N0} bytes per repository; whole-pack sampling, metadata and retries can change actual traffic.", lineSink);
         return Outcome(await RunResticAsync(repoId, Check(DataCheckArguments(backup, sampleBytes)), lineSink, ct, onLine, waitWhileLocked: LockWaitLimit, waiting: Waiting).ConfigureAwait(false));
+    }
+
+    /// <summary>Null when it can't be made: restic then uses the temporary folder.</summary>
+    private static WebDav.MountCache? CheckCache()
+    {
+        try { return WebDav.MountCache.Open(EngineWorkPaths.CheckCacheDir); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLogger.For<ResticEngine>().Debug(ex, "Could not make a check's cache folder");
+            return null;
+        }
     }
 
     /// <summary>How long a measure of the stored data is used for the share a

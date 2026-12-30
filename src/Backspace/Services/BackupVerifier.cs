@@ -103,21 +103,19 @@ public sealed class BackupVerifier
         {
             try
             {
-                if (IsScratchDirAlive(dir))
+                // An active owner keeps this handle even through sleep or a
+                // debugger pause; one that can be taken has ended, however
+                // recent its heartbeat. These are readable copies of the
+                // person's files: they don't wait for a later start, and a
+                // batch still arriving when it ended goes too (U463; it was
+                // kept for good, for an engine that outlived Backspace once).
+                var owner = Path.Combine(dir, ".owner.lock");
+                if (!File.Exists(owner) && IsScratchDirAlive(dir))
                 {
                     skippedYoung++;
                     continue;
                 }
-                // An active owner keeps this handle even through sleep or a
-                // debugger pause. Heartbeat age alone cannot prove death.
-                using (var owner = new FileStream(Path.Combine(dir, ".owner.lock"), FileMode.OpenOrCreate,
-                    FileAccess.ReadWrite, FileShare.None)) { }
-                // An unacknowledged daemon may still be writing staging data.
-                if (Directory.EnumerateDirectories(dir, ".backspace-restore-*", SearchOption.TopDirectoryOnly).Any())
-                {
-                    kept++;
-                    continue;
-                }
+                using (new FileStream(owner, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) { }
                 OwnFolder.Delete(dir, recursive: true);
                 deleted++;
             }

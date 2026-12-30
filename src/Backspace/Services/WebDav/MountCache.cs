@@ -11,7 +11,7 @@ namespace Backspace.Services.WebDav;
 /// computer's engine folder. They are no longer encrypted, so they go when the
 /// mount does (U438): before, every file ever opened in a mounted backup
 /// stayed there for good. A Backspace that ends without unmounting leaves them
-/// to the next one's start.
+/// to the next one's start. A check's temporary cache is kept the same way (U463).
 /// </summary>
 internal sealed class MountCache : IDisposable
 {
@@ -64,7 +64,7 @@ internal sealed class MountCache : IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             if (Delete(folder)) removed++;
         }
-        if (removed > 0) AppLogger.For<MountCache>().Information("Removed the file copies of {Count} mounts that ended earlier", removed);
+        if (removed > 0) AppLogger.For<MountCache>().Information("Removed {Count} folders in {Folder} whose mount or check ended with its Backspace", removed, root);
     }
 
     /// <summary>Directory.Delete removes a link itself, never what it leads to.</summary>
