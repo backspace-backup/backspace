@@ -92,6 +92,13 @@ public sealed class S140_EarlierComputerOnTheCard : ScenarioBase
             await ctx.Driver.PumpAsync(300);
             card = main.Backups.Cards.Single();
             Assert.True(card.EarlierComputerEndsSoon);
+            // Sent off the window's thread: a busy computer takes longer.
+            for (var n = 0; n < 500; n++)
+            {
+                lock (notices) if (notices.Count > 0) break;
+                await ctx.Driver.PumpAsync(20);
+            }
+            await ctx.Driver.PumpAsync(100);
             var (title, detail) = Assert.Single(notices);
             Assert.Equal($"«local_docs»: STUDY-PC's last backup is kept until {EarlierComputers.Date(DateTime.UtcNow.AddDays(10))}", title);
             Assert.StartsWith(card.EarlierComputerTooltip, detail);

@@ -60,6 +60,8 @@ public sealed class S76_NeverRunAndLogFollow : ScenarioBase
         var cards = host.GetVisualDescendants().OfType<BackupCard>().ToList();
         var neverCard = cards.Single(c => (c.DataContext as BackupCardViewModel)?.Snapshot.Name == never.Name);
         var ranCard = cards.Single(c => (c.DataContext as BackupCardViewModel)?.Snapshot.Name == ran.Name);
+        // Until its history is read, a card can't say it never ran (U433).
+        for (var n = 0; n < 500 && !main.Backups.Cards.All(c => c.CheckHistoryRead.IsCompleted); n++) await ctx.Driver.PumpAsync(20);
         neverCard.BringIntoView();
         await ctx.Driver.PumpAsync(100);
         Button ButtonOf(BackupCard card, string text) => card.GetVisualDescendants().OfType<Button>()
