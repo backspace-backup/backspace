@@ -169,6 +169,38 @@ public sealed class QuietSkipTests
         Assert.Equal("stale", BackupCheckHistory.State(backup, [passed], now).Tone);
     }
 
+    /// <summary>U465 (owner, 30 December 2026: "on the app it shows a warning for
+    /// the Backup health. Even though I set 180 days grace period (drive is not
+    /// connected)"). Once "Keep logs for" had passed, a check that had waited for
+    /// the drive kept no parts, so nothing said it waited: it read as incomplete.</summary>
+    [Fact]
+    public void A_check_that_waited_for_the_drive_stays_quiet_once_its_details_have_expired()
+    {
+        var now = DateTime.UtcNow;
+        var (backup, _, _) = Setup(now, graceDays: 180);
+        backup.LastSuccessUtc = now.AddDays(-32); backup.CreatedUtc = now.AddDays(-60);
+        backup.Checks = [new BackupCheck { Kind = CheckKind.DataSample, Schedule = new BackupSchedule { Frequency = ScheduleFrequency.Daily, TimeOfDay = TimeSpan.Zero } }];
+        RunRecord Check(double daysAgo, BackupRunStatus status) => new()
+        {
+            BackupId = backup.Id, Kind = RunKind.Check, CheckKind = CheckKind.DataSample, CheckId = backup.Checks[0].Id,
+            StartedUtc = now.AddDays(-daysAgo), EndedUtc = now.AddDays(-daysAgo).AddSeconds(1), Status = status, Summary = "Data check",
+        };
+        var passed = Check(32, BackupRunStatus.Success);
+        // As timeline.json keeps it: no parts.
+        var expired = Check(31, BackupRunStatus.Skipped);
+        var recent = Check(3, BackupRunStatus.Skipped);
+        recent.Cells.Add(new CellOutcome { Status = BackupRunStatus.Skipped, DestinationUnavailable = true });
+        BackupCheckState At(DateTime when, params RunRecord[] runs) => BackupCheckHistory.State(backup, BackupCheckHistory.Entries(backup, runs), when);
+
+        Assert.Equal("ok", At(now, passed, expired, recent).Tone);
+        // The negative cases: a check that ran and did not finish still says so,
+        // and so does one overdue once the quiet period ends.
+        Assert.Equal("stale", At(now, passed, Check(31, BackupRunStatus.Warning), recent).Tone);
+        var after = At(now.AddDays(149), passed, expired, recent);
+        Assert.Equal("stale", after.Tone);
+        Assert.Contains("overdue", after.Label);
+    }
+
     private sealed class ReadyScheduler : IScheduler
     {
         public ScheduleCheck InspectBackup(Backup backup, string exePath) => new(ScheduleReadiness.Ready, "");

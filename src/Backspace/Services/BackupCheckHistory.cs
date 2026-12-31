@@ -155,6 +155,10 @@ public static class BackupCheckHistory
             var results = run.Checks.Where(c => !(c.Status == BackupRunStatus.Failed && run.Cells.Any(cell => Waits(cell)
                 && cell.DestinationName == c.DestinationName && Backup.TargetKey("", cell.StorageName) == Backup.TargetKey("", c.TargetKey[(c.TargetKey.IndexOf('/') + 1)..])))).ToList();
             if (results.Count == 0 && run.Cells.Count > 0 && run.Kind == RunKind.Check && run.Cells.All(Waits)) continue;
+            // The same once its details have expired ("Keep logs for"): the copy left
+            // names no part, and a check that had waited for its drive read as
+            // incomplete within the quiet period (U465).
+            if (results.Count == 0 && run.Cells.Count == 0 && run.Kind == RunKind.Check && run.Status == BackupRunStatus.Skipped) continue;
             if (results.Count > 0)
             {
                 foreach (var group in results.GroupBy(c => c.Depth))
