@@ -1,4 +1,8 @@
-## What's new in 1.28.7
+## What's new in 1.28.8
+
+- **Backup health stays quiet while your drive is away.** With a drive not plugged in for more than a month, it warned "Data check incomplete", though the days you allow for skipped backups were not over. It still warns once they are, or when a check fails or doesn't finish.
+
+### From 1.28.7
 
 - **The cleanup and Prune also remove what a stopped backup was halfway through writing.** On a drive or a network folder, each backup ended by **Stop**, a crash or a power loss could leave up to a few dozen MB that nothing removed, not even **Prune**. The next cleanup takes away what has gathered there.
 - **What a power loss or a crash left on this computer goes when Backspace next starts:** the readable copies a restore check was making (up to several GB, kept for good before), the temporary folder of a restore that was running, a check's temporary cache, and an update downloaded only in part.
