@@ -1,4 +1,11 @@
-## What's new in 1.28.8
+## What's new in 1.29.0
+
+- **Folders marked as caches follow your filters.** Some apps mark their cache folders with a file named `CACHEDIR.TAG`, and Backspace left those folders out of every backup without saying so. Now **App caches and temporary files** (Filters → Recommended) decides: ticked, they are left out as before; unticked, they are backed up. The group's list shows this first, as a special rule. **If a backup has this group unticked, its next run includes these folders and can be larger.**
+- **The progress of changes no longer stays at 0 B.** A backup could say "0 B of ~25 GB of changes backed up" with more than 1 GB uploaded, or go back. It now counts each file as it is finished.
+- **Sizes count only what is backed up.** The size beside a source, the savings, the filter suggestions and **Left out** all leave out marked caches when the backup does. Suggestions also leave out the backup's own storage and, when the backup skips them, online-only files.
+- **Easy mode shows the right size.** It counted what **Skip junk for me** leaves out, and stayed on "Estimating size…" for an existing backup. After a backup, the size could also read "Empty or unreadable", or ignore rules you had just changed.
+
+### From 1.28.8
 
 - **Backup health stays quiet while your drive is away.** With a drive not plugged in for more than a month, it warned "Data check incomplete", though the days you allow for skipped backups were not over. It still warns once they are, or when a check fails or doesn't finish.
 
