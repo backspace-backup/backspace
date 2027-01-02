@@ -24,6 +24,10 @@ public sealed class ChangePlanTests
             files_done = filesDone, bytes_done = bytesDone, current_files = current is null ? Array.Empty<string>() : new[] { current },
         }));
 
+    /// <summary>restic's message for a file it finished, named as restic does.</summary>
+    private static void Finished(BackupLiveProgress live, string action, string item)
+        => live.FileFinished(JsonSerializer.SerializeToElement(new { message_type = "verbose_status", action, item }));
+
     /// <summary>U463: a file dated in the year 30000 (an old archiver, a NAS)
     /// made every backup of its folder fail, after restic had saved it.</summary>
     [Fact]
@@ -91,13 +95,89 @@ public sealed class ChangePlanTests
         Assert.Equal(3, plan.ChangedFiles);
         Assert.Equal(1, plan.UnchangedFiles);
         Assert.Equal(5_400, plan.ChangedBytes);
-        // Order: docs/grown, docs/same, docs/touched, new.bin.
-        Assert.Equal((0, 0), plan.Done(@"C:\src\docs\grown.txt", 0, 0));
-        Assert.Equal((0, 150), plan.Done(@"C:\src\docs\grown.txt", 0, 150)); // half of the grown file read
-        Assert.Equal((1, 300), plan.Done(@"C:\src\docs\touched.txt", 2, 400));
-        Assert.Equal((1, 400 + 2_000), plan.Done(@"C:\src\new.bin", 3, 2_500));
-        // Not in the list (a file restic sees and Backspace does not): its count of files done.
-        Assert.Equal((1, 300), plan.Done(@"C:\elsewhere\x", 2, 400));
+        // Order: docs/grown, docs/same, docs/touched, new.bin. Named as the
+        // system does, and as restic does.
+        Assert.Equal((0, 0), plan.Done(@"C:\src\docs\grown.txt", 0));
+        Assert.Equal((0, 150), plan.Done("/C/src/docs/grown.txt", 150)); // half of the grown file read
+        plan.Finished("/C/src/docs/grown.txt", read: true);
+        plan.Finished("/C/src/docs/same.txt", read: false);
+        Assert.Equal((1, 300), plan.Done("/C/src/docs/touched.txt", 400));
+        plan.Finished("/C/src/docs/touched.txt", read: true);
+        Assert.Equal((1, 400 + 2_000), plan.Done("/C/src/new.bin", 2_500));
+        // Not in the list (a file restic sees and Backspace does not), and a
+        // neighbour of the source whose name starts the same: nothing moves.
+        plan.Finished("/C/src2/new.bin", read: true);
+        Assert.Equal((1, 400 + 2_000), plan.Done("/C/elsewhere/x", 2_500));
+        Assert.Equal(5_400, plan.ChangedBytes);
+    }
+
+    /// <summary>U467 (owner, 1 January 2027): "it shows 0 of changes backed up
+    /// even though 1.1GB uploaded". Files restic never counts (caches, files it
+    /// can't read) came before the changes, and their size was taken off.</summary>
+    [Fact]
+    public void Changes_backed_up_count_whatever_restic_skipped_before_them_and_never_go_back()
+    {
+        const long mb = 1_000_000;
+        var files = new List<ChangePlan.FileState>
+        {
+            new("AI/model.bin", 1_200 * mb, 2), // new
+            new("Atrium/a-unread.pst", 8_000 * mb, 1), // unchanged, restic can't read it
+            new("Atrium/b-unread.new", 3_000 * mb, 2), // new, restic can't read it
+            new("Atrium/same.txt", mb, 1),
+            new("Atrium/touched.txt", 5 * mb, 1), // same size and date, read all the same
+            new("Work/big.vhdx", 2_000 * mb, 2), // new
+            new("Work/last.txt", mb, 1),
+        };
+        var before = files.Where(f => f.WrittenTicks == 1).ToDictionary(f => ChangePlan.Hash(f.Path), f => (f.Size, f.WrittenTicks));
+        var plan = new ChangePlan(@"D:\", files, before);
+        ChangePlan? known = null;
+        var live = new BackupLiveProgress(() => 0, () => 1_100 * mb, () => known, () => null) { EmitEvery = TimeSpan.Zero, Smoothing = TimeSpan.Zero };
+        var at = new DateTime(2027, 1, 1, 20, 0, 0, DateTimeKind.Utc);
+        string Line(long bytes, long done, string? current) => live.NextStatus(Status(bytes, 0, done, 0, current), at = at.AddSeconds(10))!;
+        // Finished before Backspace's own listing was done: counted once it is.
+        Finished(live, "new", "/D/AI/model.bin");
+        Finished(live, "new", "/D/AI/");
+        Line(1_200 * mb, 1, null);
+        known = plan;
+        Assert.Contains(" · 1.1 of ~5.8 GB changed files backed up", Line(1_200 * mb + 1, 1, null));
+        Finished(live, "unchanged", "/D/Atrium/same.txt");
+        // Past the two it can't read: not waited for any more, nothing taken off.
+        Assert.Contains(" · 1.1 of ~3.0 GB changed files backed up", Line(1_201 * mb, 2, null));
+        Assert.Contains(" · 1.1 of ~3.0 GB changed files backed up", Line(1_204 * mb, 2, "/D/Atrium/touched.txt"));
+        Finished(live, "modified", "/D/Atrium/touched.txt");
+        Assert.Contains(" · 2.1 of ~3.0 GB changed files backed up", Line(2_206 * mb, 3, "/D/Work/big.vhdx"));
+        Finished(live, "new", "/D/Work/big.vhdx");
+        Finished(live, "unchanged", "/D/Work/last.txt");
+        var end = Line(3_207 * mb, 5, null);
+        Assert.StartsWith("[progress] 99.9% · Finishing", end);
+        Assert.Contains(" · 3.0 of ~3.0 GB changed files backed up", end);
+    }
+
+    /// <summary>restic runs with --exclude-caches: what it leaves out is no
+    /// file to check and no change to back up (U467).</summary>
+    [Fact]
+    public void Folders_marked_as_caches_are_not_listed_but_for_their_mark()
+    {
+        using var ws = new TempWorkspace("change-caches");
+        var source = ws.Sub("src");
+        void Put(string path, string text)
+        {
+            var full = Path.Combine(source, path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, text);
+        }
+        const string mark = "Signature: 8a477f597d28d172789f06886806bc55\n# a cache";
+        Put("keep.txt", "1");
+        Put("hub/CACHEDIR.TAG", mark);
+        Put("hub/model.bin", "2");
+        Put("hub/deep/er/model.bin", "3");
+        Put("hub/inner/CACHEDIR.TAG", mark);
+        Put("hub2/near.txt", "4"); // the name only starts the same
+        Put("fake/CACHEDIR.TAG", "not the signature");
+        Put("fake/kept.txt", "5");
+        var listed = ChangePlan.List(source, new SourceSizeRules(null, false), TimeSpan.FromMinutes(1), CancellationToken.None)!;
+        Assert.Equal(new[] { "fake/CACHEDIR.TAG", "fake/kept.txt", "hub/CACHEDIR.TAG", "hub2/near.txt", "keep.txt" },
+            listed.Select(f => f.Path).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -164,14 +244,16 @@ public sealed class ChangePlanTests
             string current;
             if (filesDone < 551_000)
             {
+                var from = filesDone;
                 filesDone = Math.Min(551_000, filesDone + 1_500 * 5); // unchanged files at 1,500 a second
+                for (var f = from; f < filesDone; f++) plan.Finished($"/C/d{f / 1000:D4}/f{f % 1000:D4}", read: false);
                 bytesDone = filesDone * 300_000;
-                current = $@"C:\d{filesDone / 1000:D4}\f{filesDone % 1000:D4}";
+                current = ""; // restic names only the files it reads
             }
             else
             {
                 bytesDone = Math.Min(551_000L * 300_000 + 9_000_000_000, bytesDone + 5 * 3_800_000L); // the large file at 3.8 MB/s
-                current = @"C:\d0550\zz-large.vhdx";
+                current = "/C/d0550/zz-large.vhdx";
             }
             var line = live.NextStatus(Status(bytesDone, total, filesDone, 600_001, current), start.AddSeconds(t));
             if (t == 365) atCheckEnd = line;
@@ -216,7 +298,8 @@ public sealed class ChangePlanTests
         var plan = new ChangePlan(@"C:\", files, before);
         long sent = 52_428_800;
         var live = new BackupLiveProgress(() => 0, () => sent, () => plan, () => null) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
-        var line = live.NextStatus(Status(1_500_000_000, 0, 500, 0, @"C:\f0500"), new DateTime(2026, 11, 7, 0, 0, 0, DateTimeKind.Utc))!;
+        for (var i = 0; i < 500; i++) plan.Finished($"/C/f{i:D4}", read: false);
+        var line = live.NextStatus(Status(1_500_000_000, 0, 500, 0, null), new DateTime(2026, 11, 7, 0, 0, 0, DateTimeKind.Utc))!;
         // No totals from restic (--no-scan): the plan's, marked "~".
         Assert.Matches(@"^\[progress\] [0-9.]+% · Backing up · 500 of ~1,001 files checked \(~2\.8 GB\) · [0-9.]+ [KMG]?B of ~1\.9 GB changed files backed up · 50 MB of new data uploaded$", line);
         Assert.DoesNotContain("changes ", line);
@@ -226,7 +309,8 @@ public sealed class ChangePlanTests
         // Nothing changed since the last backup: said so, not "0 of ~0 B".
         var same = new ChangePlan(@"C:\", files.Take(1_000).ToList(), before);
         var quiet = new BackupLiveProgress(() => 0, () => null, () => same, () => null) { EmitEvery = TimeSpan.FromSeconds(5), Smoothing = TimeSpan.Zero };
-        var unchanged = quiet.NextStatus(Status(500_000_000, 0, 500, 0, @"C:\f0500"), new DateTime(2026, 11, 7, 0, 0, 0, DateTimeKind.Utc))!;
+        for (var i = 0; i < 500; i++) same.Finished($"/C/f{i:D4}", read: false);
+        var unchanged = quiet.NextStatus(Status(500_000_000, 0, 500, 0, null), new DateTime(2026, 11, 7, 0, 0, 0, DateTimeKind.Utc))!;
         Assert.Equal("[progress] 50.0% · Backing up · 500 of ~1,000 files checked (~954 MB) · no changed files", unchanged);
     }
 

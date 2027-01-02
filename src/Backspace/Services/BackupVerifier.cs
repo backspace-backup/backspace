@@ -552,7 +552,7 @@ public sealed class BackupVerifier
         return (all, revision, created, failures.Count == 0 ? null : string.Join("; ", failures));
     }
 
-    private const string CacheTagName = "CACHEDIR.TAG";
+    internal const string CacheTagName = "CACHEDIR.TAG";
     private const string CacheTagSignature = "Signature: 8a477f597d28d172789f06886806bc55";
 
     /// <summary>A folder restic's --exclude-caches leaves out: it holds a

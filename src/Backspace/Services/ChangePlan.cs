@@ -20,9 +20,10 @@ namespace Backspace.Services;
 /// how many bytes they hold. The progress line then follows the work: checking
 /// unchanged files counts for little, reading and sending changes for most.
 ///
-/// The files are kept in restic's order (depth first, names in byte order), so
-/// restic's current file, or its count of files done, shows how far it is in
-/// this list. The listing is a reproducible cache in the owner's
+/// restic names each file as it finishes it, unchanged or not, and that is what
+/// counts as done (U467). The files are kept in restic's order (depth first,
+/// names in byte order), so one it went past in silence isn't waited for. The
+/// listing is a reproducible cache in the owner's
 /// %LOCALAPPDATA%\Backspace\change-lists: without it, or when the last snapshot
 /// is not the one it was taken for, progress is shown as before.
 /// </summary>
@@ -33,63 +34,138 @@ internal sealed class ChangePlan
     private readonly string _root;
     private readonly long[] _sizes;
     private readonly bool[] _changed;
-    private readonly long[] _bytesBefore;          // all bytes before index i
-    private readonly long[] _changedBytesBefore;   // changed bytes before index i
-    private readonly int[] _unchangedFilesBefore;  // unchanged files before index i
+    private readonly Progress[] _progress;
+    private int _passed;                 // every file before this one is finished or passed
+    private int _furthest;               // the last file in the list that restic finished
+    private long _unchangedDone, _unchangedBytesDone, _changedDone, _changedShown;
     // By path hash, so the paths themselves are not kept while a backup runs
     // (600,000 of them on a whole drive).
     private readonly Dictionary<ulong, int> _index;
 
     internal int Files => _sizes.Length;
-    internal long TotalBytes => _bytesBefore[^1];
-    internal long ChangedBytes => _changedBytesBefore[^1];
-    internal int ChangedFiles { get; }
-    internal int UnchangedFiles => _unchangedFilesBefore[^1];
+    internal long TotalBytes { get; }
+    internal long ChangedBytes { get; private set; }
+    internal int ChangedFiles { get; private set; }
+    internal int UnchangedFiles { get; private set; }
 
     /// <param name="now">The source's files as listed now, in any order.</param>
     /// <param name="before">Size and last-write time of each file at the last
     /// successful backup, by path hash.</param>
     internal ChangePlan(string root, IEnumerable<FileState> now, IReadOnlyDictionary<ulong, (long Size, long WrittenTicks)> before)
     {
-        _root = root;
+        _root = Normal(root);
         var files = now.ToArray();
         Array.Sort(files, (a, b) => ResticOrder(a.Path, b.Path));
         var n = files.Length;
         _sizes = new long[n];
         _changed = new bool[n];
-        _bytesBefore = new long[n + 1];
-        _changedBytesBefore = new long[n + 1];
-        _unchangedFilesBefore = new int[n + 1];
+        _progress = new Progress[n];
         _index = new Dictionary<ulong, int>(n);
         for (var i = 0; i < n; i++)
         {
             var f = files[i];
             _sizes[i] = f.Size;
             _changed[i] = !before.TryGetValue(Hash(f.Path), out var was) || was.Size != f.Size || was.WrittenTicks != f.WrittenTicks;
-            if (_changed[i]) ChangedFiles++;
-            _bytesBefore[i + 1] = _bytesBefore[i] + f.Size;
-            _changedBytesBefore[i + 1] = _changedBytesBefore[i] + (_changed[i] ? f.Size : 0);
-            _unchangedFilesBefore[i + 1] = _unchangedFilesBefore[i] + (_changed[i] ? 0 : 1);
+            TotalBytes += f.Size;
+            if (_changed[i])
+            {
+                ChangedFiles++;
+                ChangedBytes += f.Size;
+            }
+            else UnchangedFiles++;
             _index.TryAdd(Hash(f.Path), i);
         }
     }
 
-    /// <summary>Unchanged files checked and changed bytes read so far. The
-    /// position is the earliest of restic's current files (it reads a large
-    /// file while its walk goes on past it), or its count of files done when
-    /// none of them is in the list. The changed bytes are what restic has read
-    /// beyond the unchanged files before that position, never more than the
-    /// changes up to and including it: a position ahead of a file still being
-    /// read cannot count that file as done.</summary>
-    internal (long UnchangedFilesDone, long ChangedBytesDone) Done(string? currentFiles, long filesDone, long bytesDone)
+    /// <summary>A file's place in the list, from a path as restic names it
+    /// (<c>/D/Photos/a.jpg</c>) or as the system does; -1 when it isn't there.
+    /// Restic's names were looked up as Windows paths before and never found,
+    /// so the position was a guess (U467).</summary>
+    private int IndexOf(string path)
     {
-        var i = int.MaxValue;
+        var full = Normal(path);
+        if (_root.Length > 0)
+        {
+            if (full.Length <= _root.Length || full[_root.Length] != '/' || !full.StartsWith(_root, StringComparison.OrdinalIgnoreCase)) return -1;
+            full = full[(_root.Length + 1)..];
+        }
+        return _index.TryGetValue(Hash(full), out var at) ? at : -1;
+    }
+
+    /// <summary>"D/Photos/a.jpg" for both <c>D:\Photos\a.jpg</c> and restic's
+    /// <c>/D/Photos/a.jpg</c>.</summary>
+    private static string Normal(string path)
+    {
+        path = SnapshotPaths.FullWithSlashes(path);
+        if (path.Length >= 2 && path[1] == ':' && char.IsAsciiLetter(path[0])) path = path[0] + path[2..];
+        return path.Trim('/');
+    }
+
+    private enum Progress : byte { Waiting, Finished, Passed }
+
+    /// <summary>restic finished a file. It says so for each one, unchanged ones
+    /// too (<c>--verbose=2</c>), so what is done is counted, not worked out
+    /// from a position in the list (U467).</summary>
+    /// <param name="read">restic backed it up as new or changed.</param>
+    internal void Finished(string path, bool read)
+    {
+        var i = IndexOf(path);
+        if (i < 0 || _progress[i] == Progress.Finished) return;
+        if (_progress[i] == Progress.Passed)
+        {
+            if (_changed[i]) ChangedBytes += _sizes[i];
+            else _unchangedDone--;
+        }
+        _progress[i] = Progress.Finished;
+        if (read) CountAsChanged(i);
+        if (_changed[i]) _changedDone += _sizes[i];
+        else
+        {
+            _unchangedDone++;
+            _unchangedBytesDone += _sizes[i];
+        }
+        _furthest = Math.Max(_furthest, i);
+    }
+
+    /// <summary>restic reads a file whose size and date are the same (its
+    /// other details differ): one more change.</summary>
+    private void CountAsChanged(int i)
+    {
+        if (_changed[i]) return;
+        _changed[i] = true;
+        ChangedFiles++;
+        UnchangedFiles--;
+        ChangedBytes += _sizes[i];
+    }
+
+    /// <summary>Unchanged files checked and changed bytes backed up so far: the
+    /// files restic finished, and what it has read of those it is reading now.
+    /// A file restic went past without a word (it could not read it, or it is
+    /// gone) is no longer waited for.</summary>
+    internal (long UnchangedFilesDone, long ChangedBytesDone) Done(string? currentFiles, long bytesDone)
+    {
+        long reading = 0;
+        var position = int.MaxValue;
         foreach (var file in (currentFiles ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            if (_index.TryGetValue(Hash(TreeWalk.Relative(_root, file)), out var at)) i = Math.Min(i, at);
-        if (i == int.MaxValue) i = (int)Math.Clamp(filesDone, 0, Files);
-        var unchangedBytesBefore = _bytesBefore[i] - _changedBytesBefore[i];
-        var upTo = _changedBytesBefore[i] + (i < Files && _changed[i] ? _sizes[i] : 0);
-        return (_unchangedFilesBefore[i], Math.Clamp(bytesDone - unchangedBytesBefore, 0, upTo));
+        {
+            var i = IndexOf(file);
+            if (i < 0 || _progress[i] == Progress.Finished) continue;
+            position = Math.Min(position, i);
+            if (_progress[i] == Progress.Passed) continue; // counted once it is finished
+            CountAsChanged(i);
+            reading += _sizes[i];
+        }
+        if (position == int.MaxValue) position = _furthest;
+        for (; _passed < position; _passed++)
+        {
+            if (_progress[_passed] != Progress.Waiting) continue;
+            _progress[_passed] = Progress.Passed;
+            if (_changed[_passed]) ChangedBytes -= _sizes[_passed];
+            else _unchangedDone++;
+        }
+        // Never back: a file that grew since the listing adds more than its size.
+        _changedShown = Math.Max(_changedShown, _changedDone + Math.Clamp(bytesDone - _unchangedBytesDone - _changedDone, 0, reading));
+        return (_unchangedDone, Math.Min(_changedShown, ChangedBytes));
     }
 
     /// <summary>Restic's walk order: depth first, entries of a folder sorted by
@@ -149,10 +225,18 @@ internal sealed class ChangePlan
         {
             if (Interlocked.Increment(ref skipped) <= MaxNamedCloudOnly) named.Add(fullPath);
         }
+        // Folders marked as caches, which restic leaves out (--exclude-caches).
+        // Listed, they counted as files to check and changes to back up (U467).
+        var caches = new System.Collections.Concurrent.ConcurrentBag<string>();
         bool Excluded(string fullPath, bool directory)
             => compiled.Count > 0 && FilterTranslator.Evaluate(compiled, FilterTranslator.ResticPath(fullPath) + (directory ? "/" : "")).Excluded;
         var finished = TreeWalk.Walk(root, (entry, _) =>
         {
+            if (!entry.IsDirectory && !TreeWalk.IsCloudOnly(entry.Attributes)
+                && entry.FullPath.EndsWith(BackupVerifier.CacheTagName, StringComparison.Ordinal)
+                && Path.GetFileName(entry.FullPath).Length == BackupVerifier.CacheTagName.Length
+                && Path.GetDirectoryName(entry.FullPath) is { } folder && BackupVerifier.IsTaggedCache(folder))
+                caches.Add(TreeWalk.Relative(root, entry.FullPath));
             if (Excluded(entry.FullPath, entry.IsDirectory)) return null;
             if (entry.IsDirectory) return false;
             if (rules.SkipCloudOnly && TreeWalk.IsCloudOnly(entry.Attributes))
@@ -170,7 +254,11 @@ internal sealed class ChangePlan
         });
         cloudOnly = Interlocked.Read(ref skipped);
         cloudOnlyPaths = named.Order(StringComparer.OrdinalIgnoreCase).ToList();
-        return finished ? files.ToList() : null;
+        if (!finished) return null;
+        // Only the mark itself is backed up, of the outermost marked folder.
+        var marks = caches.Select(tag => (Tag: tag, Folder: tag[..^BackupVerifier.CacheTagName.Length])).ToArray();
+        return marks.Length == 0 ? files.ToList()
+            : files.Where(f => !marks.Any(m => f.Path.StartsWith(m.Folder, StringComparison.Ordinal) && f.Path != m.Tag)).ToList();
     }
 }
 
@@ -315,6 +403,9 @@ internal sealed class ChangePlanner
     internal static ChangePlanner Start(ChangePlanStore store, string planId, string sourcePath, SourceSizeRules rules, string? previousSnapshotId, CancellationToken ct,
         Func<int, TimeSpan>? limitFor = null)
         => new(store, planId, sourcePath, rules, previousSnapshotId, ct, limitFor);
+
+    /// <summary>The listing is over: a plan there is none of now won't come.</summary>
+    internal bool Settled => _work.IsCompleted;
 
     /// <summary>The files and bytes of this run's listing of the source, once
     /// listed: restic counts nothing with --no-scan (U145).</summary>

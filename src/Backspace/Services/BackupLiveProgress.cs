@@ -131,15 +131,16 @@ internal sealed class BackupLiveProgress
     /// known while the backup runs (the engine's own count of the source).</param>
     internal BackupLiveProgress(Func<long> expectedBytes, Func<long?>? sentBytes, ChangePlanner? changes = null)
         : this(expectedBytes, sentBytes, changes is null ? null : () => changes.Plan, changes is null ? null : () => changes.PreviousPace,
-              changes is null ? null : () => changes.Listed) { }
+              changes is null ? null : () => changes.Listed, changes is null ? null : () => changes.Settled) { }
 
     /// <param name="plan">What this backup will read (U144), once known.</param>
     /// <param name="previousPace">The pace the last backup measured, if any.</param>
     /// <param name="listed">Files and bytes of Backspace's own listing of the
     /// source, once done: restic reports no totals with --no-scan (U145).</param>
     internal BackupLiveProgress(Func<long> expectedBytes, Func<long?>? sentBytes, Func<ChangePlan?>? plan, Func<(double FilesPerSecond, double BytesPerSecond)?>? previousPace,
-        Func<(long Files, long Bytes)?>? listed = null)
+        Func<(long Files, long Bytes)?>? listed = null, Func<bool>? settled = null)
     {
+        _settled = settled;
         _expectedBytes = expectedBytes;
         _sentBytes = sentBytes;
         _plan = plan;
@@ -151,6 +152,7 @@ internal sealed class BackupLiveProgress
 
     // ---- U144: progress of the work, once the changes are known ----
     private readonly Func<ChangePlan?>? _plan;
+    private readonly Func<bool>? _settled;
     private readonly Func<(double FilesPerSecond, double BytesPerSecond)?>? _previousPace;
     private ChangePlan? _activePlan;
     private DateTime _planSince;
@@ -432,6 +434,21 @@ internal sealed class BackupLiveProgress
             : line;
     }
 
+    // Files restic finished before the changes were known (seconds); null once
+    // they won't be (no listing to compare with).
+    private System.Collections.Generic.List<(string Path, bool Read)>? _finishedEarly = new();
+
+    /// <summary>restic finished a file (its verbose_status, for each one): what
+    /// counts as done once the changes are known (U467).</summary>
+    internal void FileFinished(JsonElement status)
+    {
+        if (FirstBackup || _plan is null || status.ValueKind != JsonValueKind.Object
+            || !status.TryGetProperty("action", out var action) || action.GetString() is not { } did || did is not ("new" or "modified" or "unchanged")
+            || !status.TryGetProperty("item", out var item) || item.GetString() is not { Length: > 0 } path || path[^1] is '/' or '\\') return;
+        if (_activePlan is { } plan) plan.Finished(path, did != "unchanged");
+        else _finishedEarly?.Add((path, did != "unchanged"));
+    }
+
     /// <summary>The line once the changes are known (U144): the percentage and
     /// the time left are of the work (unchanged files to check, changed bytes
     /// to read and send), not of the source's size.</summary>
@@ -440,16 +457,23 @@ internal sealed class BackupLiveProgress
         if (_activePlan is null)
         {
             ChangePlan? plan = null;
+            var settled = _settled?.Invoke() == true;
             try { plan = _plan?.Invoke(); } catch (Exception) { }
-            if (plan is null) return null;
+            if (plan is null)
+            {
+                if (settled) _finishedEarly = null;
+                return null;
+            }
             (double FilesPerSecond, double BytesPerSecond)? previous = null;
             try { previous = _previousPace?.Invoke(); } catch (Exception) { }
             (_filesPerSecond, _bytesPerSecond) = previous ?? (DefaultFilesPerSecond, DefaultBytesPerSecond);
             _bytesPerFile = _bytesPerSecond / _filesPerSecond;
             (_activePlan, _planSince) = (plan, nowUtc);
+            foreach (var (path, read) in _finishedEarly ?? []) plan.Finished(path, read);
+            _finishedEarly = null;
         }
         var p = _activePlan;
-        var (unchanged, changed) = p.Done(sample.CurrentFiles, sample.FilesDone, sample.BytesDone);
+        var (unchanged, changed) = p.Done(sample.CurrentFiles, sample.BytesDone);
         var changedTotal = Math.Max(p.ChangedBytes, changed);
         MeasurePace(nowUtc, unchanged, changed);
         var total = p.UnchangedFiles * _bytesPerFile + changedTotal;

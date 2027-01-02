@@ -61,6 +61,11 @@ public sealed class E57_ProgressOfTheChanges : BackupE2EBase
         new Random(56).NextBytes(block);
         await using (var file = File.Create(large))
             for (var i = 0; i < 100; i++) { new Random(560 + i).NextBytes(block); await file.WriteAsync(block); } // 400 MiB, each block new
+        // A new cache restic leaves out (--exclude-caches), before the large
+        // file: no change to back up, and nothing taken off it (U467).
+        var cache = Directory.CreateDirectory(Path.Combine(source, "a-cache")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(cache, "CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n");
+        await File.WriteAllBytesAsync(Path.Combine(cache, "model.bin"), new byte[300 << 20]);
         // At 100 MB/s, so a fast machine too passes several progress steps on
         // it (GitHub's Linux machine finished between two).
         backup.BandwidthLimitKBps = 100_000;
@@ -72,7 +77,7 @@ public sealed class E57_ProgressOfTheChanges : BackupE2EBase
             var second = await RunBackupViaUiAsync(ctx, backup, view, CancellationToken.None);
             Assert.True(second.Status == BackupRunStatus.Success, second.Summary + " | " + string.Join(" | ", second.Errors) + " | " + string.Join(" | ", second.Cells.Select(c => c.Summary)));
             // U142: the run records what it added, from restic's summary.
-            Assert.Equal(1, second.FilesNew);
+            Assert.Equal(2, second.FilesNew); // the large file and the cache's mark
             Assert.True(second.BytesUploaded > 0, second.BytesUploaded.ToString()); // compressed and deduplicated: less than the 400 MiB read
             // Saved lines start with the time they were written (U176).
             var log = File.ReadAllLines(second.Cells.Single().LogPath).Select(LogLineStamp.Strip).ToArray();
@@ -81,6 +86,12 @@ public sealed class E57_ProgressOfTheChanges : BackupE2EBase
             Assert.Contains(progress, l => l.Contains(" of ~400 MB changed files backed up"));
             // Mid-file: some of the 400 MiB counted as backed up, not all.
             Assert.Contains(progress, l => l.Contains(" changed files backed up") && !l.Contains("· 0 B of ~400 MB changed") && !l.Contains("· 400 of ~400 MB changed"));
+            // Never back, and never 0 once much is uploaded (U467).
+            var done = progress.Select(l => System.Text.RegularExpressions.Regex.Match(l, @"· ([0-9.]+)(?: (B|KB|MB))? of ~400 MB changed files backed up"))
+                .Where(m => m.Success).Select(m => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)
+                    / (m.Groups[2].Value switch { "B" => 1 << 20, "KB" => 1 << 10, _ => 1 })).ToArray();
+            Assert.Equal(done.Order(), done);
+            Assert.DoesNotContain(progress, l => l.Contains("· 0 B of ~400 MB changed") && System.Text.RegularExpressions.Regex.IsMatch(l, @"· [0-9]{2,} MB of new data uploaded"));
             // U145: restic runs with --no-scan and reports no totals; the line
             // takes the source's from Backspace's listing, never "of 0".
             Assert.Contains(progress, l => l.Contains(" files checked (~"));
@@ -98,10 +109,11 @@ public sealed class E57_ProgressOfTheChanges : BackupE2EBase
         var changes = await RunChanges.LoadAsync(fixture.Engine, backup, source, dest, "default", snapshot!, null, CancellationToken.None);
         Assert.NotNull(changes);
         Assert.NotNull(changes!.PreviousId);
-        var added = Assert.Single(changes.Files);
+        var added = Assert.Single(changes.Files, f => !f.Path.EndsWith("CACHEDIR.TAG", StringComparison.Ordinal));
         Assert.EndsWith("zz-large.bin", added.Path);
         Assert.True(added.IsNew);
         Assert.Equal(400L << 20, added.Size);
         File.Delete(large);
+        Directory.Delete(cache, recursive: true);
     }
 }

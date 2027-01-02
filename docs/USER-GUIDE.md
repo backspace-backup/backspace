@@ -998,7 +998,11 @@ files" when nothing changed); the hover adds the size (190 GB) and "881 MB of
 new data uploaded, 3.8 MB/s". The percentage and the time left are of
 the work: checking the unchanged files counts for a small part, reading and
 sending the changes for the rest, each at the pace this backup measures (the
-last backup's pace is the first guess). So a backup no longer races to 99% on
+last backup's pace is the first guess). The engine names each file as it
+finishes it, so the changes backed up are counted from those and from what it
+has read of the files it is on; they never go back. Folders marked as caches
+(a `CACHEDIR.TAG` file), which the engine leaves out, and files it could not
+read don't count. So a backup no longer races to 99% on
 unchanged files and then waits; the size next to the source stays the
 source's. The new data uploaded is usually much less than the changed files
 backed up: only data the backup doesn't already hold is uploaded, compressed,

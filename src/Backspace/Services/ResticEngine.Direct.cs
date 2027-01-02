@@ -521,8 +521,11 @@ public sealed partial class ResticEngine
                 // Each new or changed file as it is backed up, shown with
                 // Verbose (U285, owner 29 November 2026: "Verbose doesn't show
                 // which files are being backed up. Is it at the end only?").
-                else if (line.MessageType == "verbose_status" && BackedUpFileLine(line.Json, ref filesNamed) is { } fileLine)
-                    Announce(fileLine, lineSink);
+                else if (line.MessageType == "verbose_status")
+                {
+                    liveProgress.FileFinished(line.Json);
+                    if (BackedUpFileLine(line.Json, ref filesNamed) is { } fileLine) Announce(fileLine, lineSink);
+                }
             }, onStarted: pid =>
             {
                 Moved();

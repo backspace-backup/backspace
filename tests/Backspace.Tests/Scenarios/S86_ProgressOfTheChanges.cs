@@ -75,9 +75,13 @@ public sealed class S86_ProgressOfTheChanges : ScenarioBase
                 string current;
                 if (filesDone < 551_000)
                 {
+                    var before = filesDone;
                     filesDone = Math.Min(551_000, filesDone + 7_500);
+                    // restic says each file it finished (U467).
+                    for (var f = before; f < filesDone; f++)
+                        plan.Finished(System.IO.Path.Combine(drive, $"d{f / 1000:D4}", $"f{f % 1000:D4}"), read: false);
                     bytesDone = filesDone * 300_000;
-                    current = System.IO.Path.Combine(drive, $"d{filesDone / 1000:D4}", $"f{filesDone % 1000:D4}");
+                    current = ""; // restic names only the files it reads
                 }
                 else
                 {
