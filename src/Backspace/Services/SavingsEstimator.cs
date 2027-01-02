@@ -82,9 +82,10 @@ public sealed class SavingsEstimator
     /// added, the files it leaves out that today's rules keep; for a rule
     /// removed, the files backed up again. Each change is measured on its own
     /// against today's rules. Folders every variant leaves out are not read.
+    /// Online-only files the backup skips change nothing, whatever the rule (U468).
     /// </summary>
     public async Task<SuggestionEffects> MeasureChangesAsync(IReadOnlyList<string> sourcePaths, string filtersText,
-        IReadOnlyList<(string Rule, bool Add)> changes, CancellationToken ct)
+        IReadOnlyList<(string Rule, bool Add)> changes, CancellationToken ct, bool skipCloudOnly = false)
     {
         var baseRules = ParseRules(filtersText);
         var lines = filtersText.Replace("\r\n", "\n").Split('\n');
@@ -122,6 +123,7 @@ public sealed class SavingsEstimator
                     states[entry.FullPath] = state;
                     return false;
                 }
+                if (skipCloudOnly && TreeWalk.IsCloudOnly(entry.Attributes)) return null;
                 for (var i = 0; i < changes.Count; i++)
                     if (state[i + 1] != state[0])
                     {

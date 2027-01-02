@@ -1277,8 +1277,8 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
         foreach (var row in rows) row.EffectLabel = Tr.Get("Code_BackupEditor_Measuring");
         try
         {
-            var effects = await ServiceLocator.Savings.MeasureChangesAsync(SourcePaths.ToList(), FiltersText ?? "",
-                rows.Select(r => (r.Pattern, r.IsAddition)).ToList(), ct);
+            var effects = await ServiceLocator.Savings.MeasureChangesAsync(SourcePaths.ToList(), WithOwnStorage(FiltersText),
+                rows.Select(r => (r.Pattern, r.IsAddition)).ToList(), ct, ExcludeCloudFiles);
             if (ct.IsCancellationRequested) return;
             for (var i = 0; i < rows.Count; i++) rows[i].ShowEffect(effects.Changes[i], effects.Truncated);
         }

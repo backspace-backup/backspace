@@ -553,7 +553,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         var chip = new SourceChipVm(p) { Except = SourceChipVm.ExceptLabel(p, PickerExclusions.Inside(Working.FiltersText, p)) };
         SourceChips.Add(chip);
         // Measured without the folders it leaves out (U302).
-        _ = chip.StartSizeProbeAsync(new SourceSizeRules(PickerExclusions.For(Working.FiltersText, p), false));
+        _ = chip.StartSizeProbeAsync(new SourceSizeRules(PickerExclusions.For(Working.FiltersText, p), Working.ExcludeCloudFiles));
     }
 
     // ---- step 2 commands ----
