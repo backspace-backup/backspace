@@ -705,6 +705,7 @@ public static class RecommendedFilters
         void WriteGroup(StringBuilder sb, Group group)
         {
             sb.AppendLine(HeadingOf(group));
+            if (group == Group.CachesAndJunk) sb.AppendLine(MarkedCachesNote);
             var rules = RulesFor(group, sources, hidden);
             if (rules.Count == 0) sb.AppendLine(NoneApplyNote);
             foreach (var p in rules) { sb.AppendLine(p); written.Add(p); }
@@ -759,7 +760,7 @@ public static class RecommendedFilters
     // conversion of saved texts (as U165 did for the Essentials).
     internal const string EssentialsHeading = "# Essentials: files no one needs in a backup.";
     private const string WindowsHeading = "# Windows system files: locked, regenerable, or restore-unsafe.";
-    private const string CachesHeading = "# App caches, temp files, dev junk: universally safe to skip.";
+    internal const string CachesHeading = "# App caches, temp files, dev junk: universally safe to skip.";
     private const string CloudHeading = "# Cloud-synced folders: already replicated in their providers' clouds.";
     /// <summary>Heads rules of the block that are in no ticked list: kept by
     /// the person when a removal was suggested, or written into the block.</summary>
@@ -777,6 +778,8 @@ public static class RecommendedFilters
 
     /// <summary>Written under a group none of whose rules can match in this
     /// backup's folders, so the group stays chosen.</summary>
+    internal const string MarkedCachesNote = "# Special rule: folders marked as caches (a CACHEDIR.TAG file) are left out too.";
+
     internal const string NoneApplyNote = "# None of these apply to this backup's folders.";
 
     /// <summary>A group's rules in the order the block lists them (U165):
@@ -876,6 +879,7 @@ public static class RecommendedFilters
             var present = InBlockOrder(list.Where(chosen.Contains)).ToList();
             if (present.Count == 0 && ticked?.Contains(heading) != true) continue;
             sb.AppendLine(heading);
+            if (heading == CachesHeading) sb.AppendLine(MarkedCachesNote);
             if (present.Count == 0) sb.AppendLine(NoneApplyNote);
             foreach (var p in present) sb.AppendLine(p);
             sb.AppendLine();

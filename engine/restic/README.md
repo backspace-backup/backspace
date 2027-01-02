@@ -305,6 +305,28 @@ tag, running the filter, fs and archiver tests, building a new
 `src/Backspace/Assets/restic.exe` (`restic` on Linux and macOS) deleted
 locally, so the next build fetches it.
 
+## What restic leaves out, approved by the owner
+
+Backspace follows restic's own code for what a backup leaves out: the marked
+caches of `--exclude-caches` (`MarkedCaches`), restic's own cache and the
+exclude file. Should a restic release become too broad, files would silently go
+missing from backups, so the owner approves each change to that code (U468,
+1 January 2027). `check-exclusions.ps1` compares it, in the official source
+before our patches, with the fingerprints in `exclusions-approved.json`.
+
+At each restic upgrade, after changing `src/Backspace/engine-versions.json`:
+
+1. Run `engine/restic/check-exclusions.ps1`. Unchanged code: run it again with
+   `-Record`, which records the release as checked.
+2. Changed code: it prints the difference and refuses. Show the owner the
+   difference and what it would leave out or bring back. Only after they approve
+   it, run it with `-ApprovedBy "<their words, date>"`; an agent never approves it.
+   Then bring `MarkedCaches` and `FilterTranslator` in line and run E57 and E93.
+
+`build.ps1` runs the same check and builds nothing when it refuses, and
+`MarkedCachesTests` fails while the bundled release isn't the one checked (also
+once Backspace uses the official builds).
+
 ## How it is built and fetched
 
 `build.ps1` clones the official tag from github.com/restic/restic, applies the

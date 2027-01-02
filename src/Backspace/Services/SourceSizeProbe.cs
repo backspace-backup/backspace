@@ -51,8 +51,9 @@ public sealed class SourceSizeProbe
     // and never outlives a newer one (U463).
     private long _order;
 
-    // Sizes a backup measured (restic's own totals), whatever rules counted them.
-    private readonly ConcurrentDictionary<string, (SourceSizeResult Result, long Order)> _measured =
+    // Sizes a backup measured (restic's own totals), with its rules then: they
+    // say nothing about the folder with others (U468). Null rules: any.
+    private readonly ConcurrentDictionary<string, (SourceSizeResult Result, long Order, string? Rules)> _measured =
         new(DownloadsRelocation.PathComparer);
 
     /// <summary>Cached result for the path, counted with a backup's
@@ -61,7 +62,7 @@ public sealed class SourceSizeProbe
     public SourceSizeResult? TryGetCached(string path, SourceSizeRules? rules = null)
     {
         var counted = _cache.TryGetValue(CacheKey(path, rules), out var c);
-        var measured = _measured.TryGetValue(NormalizeKey(path), out var m);
+        var measured = _measured.TryGetValue(NormalizeKey(path), out var m) && (m.Rules is null || m.Rules == (rules ?? SourceSizeRules.None).Key);
         return counted && (!measured || c.Order > m.Order) ? c.Result : measured ? m.Result : null;
     }
 
@@ -80,7 +81,9 @@ public sealed class SourceSizeProbe
         SourceSizeRules? rules = null)
     {
         rules ??= SourceSizeRules.None;
-        if (TryGetCached(path, rules) is { } cached)
+        // A backup's own total comes without the number of files, which the
+        // editor and Easy mode show: "Empty or unreadable" after a backup (U468).
+        if (TryGetCached(path, rules) is { } cached && !(cached.FileCount == 0 && cached.Bytes > 0))
             return cached;
 
         // The shared compute uses CancellationToken.None deliberately:
@@ -131,13 +134,14 @@ public sealed class SourceSizeProbe
     /// File count is left at its previous value if we don't have a fresh
     /// count to apply (a stale count is preferable to a zero).
     /// </summary>
-    public void UpdateCachedBytes(string path, long bytes, long? fileCount = null)
+    /// <param name="rules">What that backup left out.</param>
+    public void UpdateCachedBytes(string path, long bytes, long? fileCount = null, SourceSizeRules? rules = null)
     {
         if (string.IsNullOrWhiteSpace(path) || bytes < 0) return;
         var key = NormalizeKey(path);
         var prev = _measured.TryGetValue(key, out var existing) ? existing.Result : default;
         var files = fileCount ?? (prev.Completed ? prev.FileCount : 0);
-        _measured[key] = (new SourceSizeResult(path, bytes, files, Completed: true, Truncated: false), Interlocked.Increment(ref _order));
+        _measured[key] = (new SourceSizeResult(path, bytes, files, Completed: true, Truncated: false), Interlocked.Increment(ref _order), rules?.Key);
         _log.Debug("Source size updated from runtime measurement: {Path} → {Bytes:N0} bytes",
             path, bytes);
     }
@@ -249,7 +253,7 @@ public sealed class SourceSizeProbe
             // read, so never counted, whatever the backup does with them.
             if (!entry.IsDirectory && TreeWalk.IsCloudOnly(entry.Attributes) && !Excluded(entry.FullPath, false))
                 Interlocked.Increment(ref count.CloudOnly);
-        });
+        }, MarkedCaches.For(rules.Text));
     }
 
     private static string CacheKey(string path, SourceSizeRules? rules) => NormalizeKey(path) + "|" + (rules ?? SourceSizeRules.None).Key;
@@ -280,7 +284,8 @@ public sealed record SourceSizeRules(string? FiltersText, bool SkipCloudOnly)
     internal string Text => FiltersText ?? RecommendedFilters.EssentialsText();
 
     // Identifies the rules in the cache without keeping long rule texts as keys.
-    internal string Key { get; } = (SkipCloudOnly ? "c" : "a") + (FiltersText is null ? ""
+    // "m": counted without marked caches, so an older count with them isn't reused (U468).
+    internal string Key { get; } = (SkipCloudOnly ? "c" : "a") + (MarkedCaches.AreLeftOut(FiltersText) ? "m" : "") + (FiltersText is null ? ""
         : "t" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(FiltersText.Replace("\r\n", "\n")))));
 }
 

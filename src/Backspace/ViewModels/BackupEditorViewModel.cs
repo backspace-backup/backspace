@@ -83,9 +83,10 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
     /// empty groups elsewhere, so not shown there.</summary>
     public static bool HasEssentials => RecommendedFilters.EssentialPatterns.Count > 0;
     public static bool HasWindowsSystemFiles => RecommendedFilters.WindowsSystemPatterns.Count > 0;
-    public static string CachesDescription => OperatingSystem.IsWindows()
+    public static string CachesDescription => (OperatingSystem.IsWindows()
         ? Tr.Get("Code_BackupEditor_BrowserCachesGPUAndShader")
-        : Tr.Get("Code_BackupEditor_GPUAndShaderCachesTmp");
+        : Tr.Get("Code_BackupEditor_GPUAndShaderCachesTmp"))
+        + " " + Tr.Get("Code_BackupEditor_AlsoFoldersMarkedAsCaches");
 
     /// <summary>U331: whether this computer says a connection is metered; where
     /// it doesn't (macOS, Linux without NetworkManager) the box is greyed and
@@ -495,7 +496,7 @@ public sealed partial class BackupEditorViewModel : ViewModelBase, IDisposable
                 .SetEquals(RecommendedFilters.GroupRules(_savedFiltersText, group)) ? GroupStatus.InPlace : GroupStatus.WillChange;
         else status = ticked ? GroupStatus.WillBeAdded : savedOn ? GroupStatus.WillBeRemoved : GroupStatus.NotUsed;
         var pending = ticked ? RecommendedAdditions.Concat(RecommendedRemovals).Count(c => RecommendedFilters.GroupOf(c.Pattern) == group) : 0;
-        return new RecommendedGroupState(status, rules, pending);
+        return new RecommendedGroupState(status, rules, pending, group == RecommendedFilters.Group.CachesAndJunk);
     }
 
     private void RefreshGroupRules()
@@ -2163,6 +2164,9 @@ public sealed partial class SourceChipVm : ObservableObject
 
     public SourceChipVm(string path) => Path = path;
 
+    /// <summary>The latest measurement: an earlier one still running says nothing.</summary>
+    private int _probe;
+
     /// <summary>"Except Windows, UsersPublic": the folders left out, named
     /// from the source; null when there are none.</summary>
     public static string? ExceptLabel(string source, System.Collections.Generic.IReadOnlyList<string> excluded)
@@ -2177,9 +2181,11 @@ public sealed partial class SourceChipVm : ObservableObject
         // "12.3 MB · 412 files…" while the walk is in flight, replacing
         // the previously-static "Estimating size…" placeholder that
         // looked stuck on slow / large trees.
+        var probe = ++_probe;
+        SizeReady = false;
         var progress = new System.Progress<SourceSizeProgress>(p =>
         {
-            if (SizeReady) return; // walk finished while a stale Report was in flight
+            if (SizeReady || probe != _probe) return; // walk finished while a stale Report was in flight
             SizeLabel = p.FileCount == 0
                 ? Tr.Get("Code_BackupEditor_ReadingFolder")
                 : Tr.Format("Code_BackupEditor_Files", HumanBytes(p.Bytes), p.FileCount);
@@ -2191,6 +2197,7 @@ public sealed partial class SourceChipVm : ObservableObject
                 Path, System.Threading.CancellationToken.None, progress, rules);
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
+                if (probe != _probe) return; // measured again since, with other rules
                 SizeLabel = result.FileCount == 0 ? Tr.Get("Code_BackupEditor_EmptyOrUnreadable")
                     : result.Approximate ? Tr.Format("Code_BackupEditor_AboutSpaceUsedOnThe", HumanBytes(result.Bytes))
                     : result.Truncated ? Tr.Format("Code_BackupEditor_AtLeastFiles", HumanBytes(result.Bytes), result.FileCount)
@@ -2206,6 +2213,7 @@ public sealed partial class SourceChipVm : ObservableObject
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
+                if (probe != _probe) return;
                 SizeLabel = Tr.Get("Code_BackupEditor_SizeUnavailable");
                 SizeReady = true;
             });
@@ -2239,8 +2247,12 @@ public enum GroupStatus { InPlace, WillBeAdded, WillBeRemoved, WillChange, NotUs
 /// <param name="Rules">Ticked: the group's rules in the filters. Unticked:
 /// the rules ticking it would add.</param>
 /// <param name="Pending">Suggestions for this group waiting above.</param>
-public sealed record RecommendedGroupState(GroupStatus Status, IReadOnlyList<string> Rules, int Pending)
+/// <param name="HasSpecialRule">The group also leaves out folders marked as
+/// caches (<see cref="MarkedCaches"/>, U468): shown before its rules, and
+/// counted with them.</param>
+public sealed record RecommendedGroupState(GroupStatus Status, IReadOnlyList<string> Rules, int Pending, bool HasSpecialRule = false)
 {
+    private int Count => Rules.Count + (HasSpecialRule ? 1 : 0);
     public string StatusText => Status switch
     {
         GroupStatus.InPlace => Tr.Get("Code_BackupEditor_InPlace"),
@@ -2255,10 +2267,11 @@ public sealed record RecommendedGroupState(GroupStatus Status, IReadOnlyList<str
     public bool IsPending => Status is GroupStatus.WillBeAdded or GroupStatus.WillBeRemoved or GroupStatus.WillChange;
     public bool IsNotUsed => Status == GroupStatus.NotUsed;
 
-    public bool HasRules => Rules.Count > 0;
+    public bool HasRules => Count > 0;
+    public bool HasPatterns => Rules.Count > 0;
     /// <summary>The toggle under the group (owner, 11 November: "Show its 20 rules").</summary>
-    public string RulesShowText => Tr.Plural(IsNotUsed || Status == GroupStatus.WillBeRemoved ? "Code_BackupEditor_ShowItsRulesIfTicked" : "Code_BackupEditor_ShowItsRules", Rules.Count);
-    public string RulesHideText => Tr.Plural("Code_BackupEditor_HideItsRules", Rules.Count);
+    public string RulesShowText => Tr.Plural(IsNotUsed || Status == GroupStatus.WillBeRemoved ? "Code_BackupEditor_ShowItsRulesIfTicked" : "Code_BackupEditor_ShowItsRules", Count);
+    public string RulesHideText => Tr.Plural("Code_BackupEditor_HideItsRules", Count);
     public string RulesText => string.Join("\n", Rules);
 
     /// <summary>For a group with no rule that fits this backup's folders.</summary>

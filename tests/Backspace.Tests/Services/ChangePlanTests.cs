@@ -175,7 +175,7 @@ public sealed class ChangePlanTests
         Put("hub2/near.txt", "4"); // the name only starts the same
         Put("fake/CACHEDIR.TAG", "not the signature");
         Put("fake/kept.txt", "5");
-        var listed = ChangePlan.List(source, new SourceSizeRules(null, false), TimeSpan.FromMinutes(1), CancellationToken.None)!;
+        var listed = ChangePlan.List(source, new SourceSizeRules(MarkedCachesTests.Ticked(source), false), TimeSpan.FromMinutes(1), CancellationToken.None)!;
         Assert.Equal(new[] { "fake/CACHEDIR.TAG", "fake/kept.txt", "hub/CACHEDIR.TAG", "hub2/near.txt", "keep.txt" },
             listed.Select(f => f.Path).Order(StringComparer.Ordinal));
     }

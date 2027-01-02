@@ -1,0 +1,11 @@
+{
+    "restic":  "v0.19.1",
+    "approvedBy":  "Starting point, 1 January 2027 (U468): the code restic 0.19.1 already ran with. The owner was told what it does and chose when it is used.",
+    "fingerprints":  {
+                         "internal/archiver/exclude.go":  "ebcf37b85a83c22fdf6dc6e92d63ba679eb8e6966d2fab07a9cc3acbc1cdcba9",
+                         "cmd/restic/cmd_backup.go":  "1df0c5302c31012d443bd59b2b15a7d96a6120d24d9f6dfc442c2176823bd357",
+                         "cmd/restic/exclude.go":  "7d9d80714b2a2658f05c87240a02e6809db4cac7537810f4dca3d19e21e42074",
+                         "internal/filter/exclude.go":  "fada1f84e652696ed9c792f171aff9a580e7032dbdb9cf47e8c4151986a5eee7",
+                         "internal/filter/filter.go":  "91a4feb6c30e69b2e416fefb2922f18fec44b58f25a52355fe28339ffc2b3459"
+                     }
+}

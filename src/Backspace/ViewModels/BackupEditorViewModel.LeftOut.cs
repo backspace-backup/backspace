@@ -187,6 +187,8 @@ public sealed partial class BackupEditorViewModel
     private int RuleLine(LeftOutRuleRef rule)
     {
         var lines = (FiltersText ?? "").Split('\n');
+        // The special rule is the group's: its heading stands for it.
+        if (rule.Rule == MarkedCaches.Rule) return Array.FindIndex(lines, l => l.Trim() == RecommendedFilters.CachesHeading);
         return rule.Line >= 0 && rule.Line < lines.Length && lines[rule.Line].Trim() == rule.Rule
             ? rule.Line
             : Array.FindIndex(lines, l => l.Trim() == rule.Rule);
@@ -216,7 +218,7 @@ public sealed partial class BackupEditorViewModel
     [RelayCommand]
     private void KeepThis(LeftOutRow? row)
     {
-        if (row is null || row.Kept) return;
+        if (row is null || !row.CanKeep) return;
         var rule = KeepRule(row.Item.Path);
         var text = (FiltersText ?? "").TrimEnd('\r', '\n');
         FiltersText = (text.Length == 0 ? "" : text + "\n") + rule + "\n";
@@ -249,8 +251,8 @@ public sealed partial class BackupEditorViewModel
 
         if (LeftOutByRule)
         {
-            foreach (var t in r.ByRule.Where(t => Hit(t.Rule)))
-                LeftOutRows.Add(new LeftOutRuleRow(t, RuleLine(new(t.Rule, t.Line)) >= 0) { Deleted = _deletedRules.Contains(t.Rule) });
+            foreach (var t in r.ByRule.Where(t => Hit(LeftOutRuleRef.Show(t.Rule))))
+                LeftOutRows.Add(new LeftOutRuleRow(t, t.RuleIndex >= 0 && RuleLine(new(t.Rule, t.Line)) >= 0) { Deleted = _deletedRules.Contains(t.Rule) });
         }
         else
         {
@@ -258,7 +260,7 @@ public sealed partial class BackupEditorViewModel
             {
                 if (entry is LeftOutRow one)
                 {
-                    if (HitPath(one.Path) || Hit(one.Item.Rule)) LeftOutRows.Add(one);
+                    if (HitPath(one.Path) || Hit(one.Rule.Shown)) LeftOutRows.Add(one);
                     continue;
                 }
                 AddGroup((LeftOutGroupRow)entry);
@@ -411,7 +413,18 @@ public sealed partial class BackupEditorViewModel
 }
 
 /// <summary>A rule as a row names it, clickable to show it on the Rules tab.</summary>
-public sealed record LeftOutRuleRef(string Rule, int Line);
+public sealed record LeftOutRuleRef(string Rule, int Line)
+{
+    public string Shown => Show(Rule);
+
+    /// <summary>What leaves out a cache is no rule: said in words (U468).</summary>
+    internal static string Show(string rule) => rule switch
+    {
+        MarkedCaches.Rule => Tr.Get("Code_BackupEditor_FoldersMarkedAsCaches"),
+        MarkedCaches.ResticRule => Tr.Get("Code_BackupEditor_ResticsOwnCache"),
+        _ => rule,
+    };
+}
 
 /// <summary>A section heading (or a note) between rows.</summary>
 public sealed record LeftOutHeading(string? Title, string? Note)
@@ -442,7 +455,8 @@ public sealed partial class LeftOutRow : ObservableObject
     public Avalonia.Thickness Indent => new(24 * Depth, 0, 0, 0);
     public string Size => Item.IsLink ? "" : BackupEditorViewModel.Size(Item.Bytes);
     public bool IsNew => Item.IsNew;
-    public bool CanKeep => !Kept;
+    /// <summary>An exception can't bring a cache back: unticking its group does.</summary>
+    public bool CanKeep => !Kept && Item.RuleIndex >= 0;
 
     public string Kind
     {
@@ -572,7 +586,7 @@ public sealed class LeftOutBackInRow(BackInItem item, string shown)
     public string Shown => shown;
     public string Size => BackupEditorViewModel.Size(item.Bytes);
     public string Kind => (item.IsFolder ? (Tr.Plural("Code_BackupEditor_FolderFiles", item.Files)) : Tr.Get("Code_BackupEditor_File"))
-        + (item.SavedRule is { } r ? Tr.Format("Code_BackupEditor_TheSavedRuleLeavesIt", r) : "");
+        + (item.SavedRule is { } r ? Tr.Format("Code_BackupEditor_TheSavedRuleLeavesIt", LeftOutRuleRef.Show(r)) : "");
 }
 
 /// <summary>A rule of the person's that matched nothing.</summary>

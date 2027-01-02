@@ -42,6 +42,7 @@ public sealed class E57_ProgressOfTheChanges : BackupE2EBase
             Name = "Docs (E57)", SourcePaths = { source }, UseVss = false, VssDisabledAcknowledged = true,
             CheckSchedule = new BackupSchedule(), PruneSchedule = new BackupSchedule(), Threads = 2,
             Targets = { new BackupTarget { DestinationId = dest.Id, StorageName = "default" } },
+            FiltersText = Backspace.Tests.Services.MarkedCachesTests.Ticked(source), // App caches ticked: marked caches are left out (U468)
         };
         ServiceLocator.Config.Update(cfg => { cfg.Destinations.Add(dest); cfg.Backups.Add(backup); });
         var view = new BackupsView { DataContext = new BackupsViewModel() };

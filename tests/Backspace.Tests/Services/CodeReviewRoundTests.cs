@@ -125,17 +125,17 @@ public sealed class CodeReviewRoundTests
     {
         using var workspace = new TempWorkspace("verify-cache");
         var source = workspace.Sub("source");
-        var cache = Directory.CreateDirectory(Path.Combine(source, "cache")).FullName;
+        var cache = Directory.CreateDirectory(Path.Combine(source, "models")).FullName; // a name no rule leaves out
         File.WriteAllText(Path.Combine(cache, "CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n# a cache");
         File.WriteAllText(Path.Combine(cache, "model.bin"), "cached");
         var fake = Directory.CreateDirectory(Path.Combine(source, "not-a-cache")).FullName;
         File.WriteAllText(Path.Combine(fake, "CACHEDIR.TAG"), "Signature: wrong");
         File.WriteAllText(Path.Combine(fake, "kept.txt"), "kept");
         var captured = DateTime.UtcNow.AddMinutes(1);
-        var missing = BackupVerifier.FindMissingSnapshotFiles(new Backup(), source, Array.Empty<RevisionFile>(), captured, CancellationToken.None)
+        var missing = BackupVerifier.FindMissingSnapshotFiles(new Backup { FiltersText = MarkedCachesTests.Ticked(source) }, source, Array.Empty<RevisionFile>(), captured, CancellationToken.None)
             .Select(m => m.Path).ToHashSet();
-        Assert.DoesNotContain("cache/model.bin", missing);
-        Assert.Contains("cache/CACHEDIR.TAG", missing); // restic keeps the tag file itself
+        Assert.DoesNotContain("models/model.bin", missing);
+        Assert.Contains("models/CACHEDIR.TAG", missing); // restic keeps the tag file itself
         Assert.Contains("not-a-cache/kept.txt", missing);
     }
 

@@ -739,7 +739,10 @@ public sealed partial class ResticEngine
     /// parent, then the backup's own options and its exclude file (U151).</summary>
     internal static List<string> BackupTrailing(Backup backup, string planId, string? parentId, bool ownShadowCopy = true)
     {
-        var trailing = new List<string> { "--exclude-caches", "--tag", "plan:" + planId, "--tag", "created-by:" + InstanceTag };
+        var trailing = new List<string>();
+        // With App caches and temporary files ticked (U468): MarkedCaches.
+        if (MarkedCaches.AreLeftOut(backup.FiltersText)) trailing.Add(MarkedCaches.Flag);
+        trailing.AddRange(["--tag", "plan:" + planId, "--tag", "created-by:" + InstanceTag]);
         if (parentId is not null) { trailing.Add("--parent"); trailing.Add(parentId); }
         trailing.AddRange(BuildBackupFlags(backup, ownShadowCopy));
         trailing.Add(FilterTranslator.ExcludeFileFlag);

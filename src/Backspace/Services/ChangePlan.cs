@@ -225,18 +225,10 @@ internal sealed class ChangePlan
         {
             if (Interlocked.Increment(ref skipped) <= MaxNamedCloudOnly) named.Add(fullPath);
         }
-        // Folders marked as caches, which restic leaves out (--exclude-caches).
-        // Listed, they counted as files to check and changes to back up (U467).
-        var caches = new System.Collections.Concurrent.ConcurrentBag<string>();
         bool Excluded(string fullPath, bool directory)
             => compiled.Count > 0 && FilterTranslator.Evaluate(compiled, FilterTranslator.ResticPath(fullPath) + (directory ? "/" : "")).Excluded;
         var finished = TreeWalk.Walk(root, (entry, _) =>
         {
-            if (!entry.IsDirectory && !TreeWalk.IsCloudOnly(entry.Attributes)
-                && entry.FullPath.EndsWith(BackupVerifier.CacheTagName, StringComparison.Ordinal)
-                && Path.GetFileName(entry.FullPath).Length == BackupVerifier.CacheTagName.Length
-                && Path.GetDirectoryName(entry.FullPath) is { } folder && BackupVerifier.IsTaggedCache(folder))
-                caches.Add(TreeWalk.Relative(root, entry.FullPath));
             if (Excluded(entry.FullPath, entry.IsDirectory)) return null;
             if (entry.IsDirectory) return false;
             if (rules.SkipCloudOnly && TreeWalk.IsCloudOnly(entry.Attributes))
@@ -251,14 +243,10 @@ internal sealed class ChangePlan
             // Placeholders are reparse points, listed as links.
             if (rules.SkipCloudOnly && !entry.IsDirectory && TreeWalk.IsCloudOnly(entry.Attributes) && !Excluded(entry.FullPath, false))
                 Skip(entry.FullPath);
-        });
+        }, /* listed, they counted as files to check and changes to back up (U467) */ caches: MarkedCaches.For(rules.Text));
         cloudOnly = Interlocked.Read(ref skipped);
         cloudOnlyPaths = named.Order(StringComparer.OrdinalIgnoreCase).ToList();
-        if (!finished) return null;
-        // Only the mark itself is backed up, of the outermost marked folder.
-        var marks = caches.Select(tag => (Tag: tag, Folder: tag[..^BackupVerifier.CacheTagName.Length])).ToArray();
-        return marks.Length == 0 ? files.ToList()
-            : files.Where(f => !marks.Any(m => f.Path.StartsWith(m.Folder, StringComparison.Ordinal) && f.Path != m.Tag)).ToList();
+        return finished ? files.ToList() : null;
     }
 }
 

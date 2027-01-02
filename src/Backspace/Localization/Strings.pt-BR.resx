@@ -10482,4 +10482,19 @@
   <data name="Code_DestinationEditor_EnterTheWholePath" xml:space="preserve">
     <value>Insira o caminho completo da pasta, por exemplo {0}.</value>
   </data>
+  <data name="Code_BackupEditor_FoldersMarkedAsCaches" xml:space="preserve">
+    <value>pastas marcadas como cache (CACHEDIR.TAG)</value>
+  </data>
+  <data name="Code_BackupEditor_ResticsOwnCache" xml:space="preserve">
+    <value>o cache do próprio restic</value>
+  </data>
+  <data name="Code_BackupEditor_AlsoFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Também qualquer pasta marcada como cache pelo app que a criou.</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Regra especial: pastas marcadas como cache</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCachesExplained" xml:space="preserve">
+    <value>Alguns apps colocam um arquivo chamado CACHEDIR.TAG em suas pastas de cache. Todo o resto de uma pasta dessas fica de fora. Não é um padrão, então uma exceção que começa com ! não consegue trazer uma pasta de volta: desmarque este grupo para fazer backup delas.</value>
+  </data>
 </root>

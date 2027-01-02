@@ -10482,4 +10482,19 @@
   <data name="Code_DestinationEditor_EnterTheWholePath" xml:space="preserve">
     <value>Geben Sie den vollständigen Pfad des Ordners ein, zum Beispiel {0}.</value>
   </data>
+  <data name="Code_BackupEditor_FoldersMarkedAsCaches" xml:space="preserve">
+    <value>als Cache markierte Ordner (CACHEDIR.TAG)</value>
+  </data>
+  <data name="Code_BackupEditor_ResticsOwnCache" xml:space="preserve">
+    <value>der eigene Cache von restic</value>
+  </data>
+  <data name="Code_BackupEditor_AlsoFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Außerdem jeder Ordner, den die erzeugende App als Cache markiert hat.</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Sonderregel: als Cache markierte Ordner</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCachesExplained" xml:space="preserve">
+    <value>Manche Apps legen in ihren Cache-Ordnern eine Datei namens CACHEDIR.TAG ab. Alles andere in einem solchen Ordner wird ausgelassen. Das ist kein Muster, daher kann eine Ausnahme mit ! einen Ordner nicht zurückholen: Entfernen Sie das Häkchen dieser Gruppe, um sie zu sichern.</value>
+  </data>
 </root>

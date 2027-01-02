@@ -10482,4 +10482,19 @@
   <data name="Code_DestinationEditor_EnterTheWholePath" xml:space="preserve">
     <value>Introduzca la ruta completa de la carpeta, por ejemplo {0}.</value>
   </data>
+  <data name="Code_BackupEditor_FoldersMarkedAsCaches" xml:space="preserve">
+    <value>carpetas marcadas como caché (CACHEDIR.TAG)</value>
+  </data>
+  <data name="Code_BackupEditor_ResticsOwnCache" xml:space="preserve">
+    <value>la caché propia de restic</value>
+  </data>
+  <data name="Code_BackupEditor_AlsoFoldersMarkedAsCaches" xml:space="preserve">
+    <value>También cualquier carpeta marcada como caché por la app que la creó.</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Regla especial: carpetas marcadas como caché</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCachesExplained" xml:space="preserve">
+    <value>Algunas apps ponen un archivo llamado CACHEDIR.TAG en sus carpetas de caché. Todo lo demás de esa carpeta se excluye. No es un patrón, así que una excepción que empiece por ! no puede recuperar una carpeta: desmarca este grupo para incluirlas en la copia.</value>
+  </data>
 </root>

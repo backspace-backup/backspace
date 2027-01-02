@@ -10482,4 +10482,19 @@
   <data name="Code_DestinationEditor_EnterTheWholePath" xml:space="preserve">
     <value>Enter the whole path of the folder, such as {0}.</value>
   </data>
+  <data name="Code_BackupEditor_FoldersMarkedAsCaches" xml:space="preserve">
+    <value>folders marked as caches (CACHEDIR.TAG)</value>
+  </data>
+  <data name="Code_BackupEditor_ResticsOwnCache" xml:space="preserve">
+    <value>restic's own cache</value>
+  </data>
+  <data name="Code_BackupEditor_AlsoFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Also any folder marked as a cache by the app that made it.</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Special rule: folders marked as caches</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCachesExplained" xml:space="preserve">
+    <value>Some apps put a file named CACHEDIR.TAG in their cache folders. Everything else in such a folder is left out. This isn't a pattern, so an exception starting with ! can't bring a folder back: untick this group to back them up.</value>
+  </data>
 </root>

@@ -290,7 +290,10 @@ public sealed partial class OnboardingViewModel : ViewModelBase
             // Ticked while the rules have a recommended block (or none yet).
             ApplyRecommendedExclusions = string.IsNullOrWhiteSpace(seed.FiltersText)
                 || RecommendedFilters.ReadChoice(seed.FiltersText) is not null;
+            // They said "Estimating size…" for good (U468).
+            foreach (var chip in SourceChips) _ = chip.StartSizeProbeAsync(SizeRules(chip.Path));
         }
+        _measuring = true;
 
         // Whenever the SelectedDestinations changes, the "add" ComboBox
         // needs to re-filter — surface that as a property change so the
@@ -552,8 +555,31 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         if (SourceChips.Any(c => string.Equals(c.Path, p, DownloadsRelocation.PathComparison))) return;
         var chip = new SourceChipVm(p) { Except = SourceChipVm.ExceptLabel(p, PickerExclusions.Inside(Working.FiltersText, p)) };
         SourceChips.Add(chip);
-        // Measured without the folders it leaves out (U302).
-        _ = chip.StartSizeProbeAsync(new SourceSizeRules(PickerExclusions.For(Working.FiltersText, p), Working.ExcludeCloudFiles));
+        _ = chip.StartSizeProbeAsync(SizeRules(p));
+    }
+
+    /// <summary>A source is measured as it will be backed up: without the
+    /// folders it leaves out (U302) and without what "Skip junk for me"
+    /// leaves out, which is written into the rules on Save (U468).</summary>
+    private SourceSizeRules SizeRules(string path)
+    {
+        var saved = EasyFilters(new Backup
+        {
+            FiltersText = Working.FiltersText,
+            SourcePaths = SourceChips.Select(c => c.Path).ToList(),
+            IgnoredRecommendationChanges = Working.IgnoredRecommendationChanges,
+            CloudFoldersOffered = Working.CloudFoldersOffered,
+            AutoApplyRecommendations = Working.AutoApplyRecommendations,
+        }, ApplyRecommendedExclusions);
+        return new SourceSizeRules(PickerExclusions.For(saved, path), Working.ExcludeCloudFiles);
+    }
+
+    private bool _measuring;
+
+    partial void OnApplyRecommendedExclusionsChanged(bool value)
+    {
+        if (!_measuring) return; // an existing backup, as it opens
+        foreach (var chip in SourceChips) _ = chip.StartSizeProbeAsync(SizeRules(chip.Path));
     }
 
     // ---- step 2 commands ----

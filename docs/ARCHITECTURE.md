@@ -71,7 +71,9 @@ listings, the mounted drive's reads and every restore
   `RESTIC_REPOSITORY_FILE` are removed so no other source can win. The
   bundled engine folder comes first on `PATH`, for rclone.
 - The command lines: `backup --json <folder>`, the repository's options,
-  `-o sftp.args=-oBatchMode=yes`, `--exclude-caches`, `--tag plan:<id>`,
+  `-o sftp.args=-oBatchMode=yes`, `--exclude-caches` with App caches and
+  temporary files ticked (`MarkedCaches`, U468: every walk that lists or
+  measures a backup's folders asks it too), `--tag plan:<id>`,
   `--tag created-by:backspace`, `--parent <id>`, then the backup's own options
   and its exclude file. `DirectBackupTests` checks them option for option.
 - restic's JSON messages (`status`, `summary`, `error`, `verbose_status`, and

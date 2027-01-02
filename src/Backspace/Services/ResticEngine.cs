@@ -219,6 +219,8 @@ public sealed partial class ResticEngine : IBackupEngine
         static string N(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         yield return $"[setup] {N(rules)} exclusion rule{(rules == 1 ? "" : "s")} loaded"
             + (!Services.Platform.PlatformInfo.IsLinux && backup.ExcludeCloudFiles ? "; files kept only in the cloud are skipped." : ".");
+        if (MarkedCaches.AreLeftOut(backup.FiltersText))
+            yield return "[setup] Folders marked as caches (CACHEDIR.TAG) are left out.";
         foreach (var storage in OwnStorage.Folders(backup, destination).Where(f => OwnStorage.Within(f, sourcePath)))
             yield return $"[setup] This backup is stored in {storage}: what it stores there is left out.";
         if (Services.Platform.PlatformInfo.IsWindows)

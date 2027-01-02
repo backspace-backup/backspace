@@ -10482,4 +10482,19 @@
   <data name="Code_DestinationEditor_EnterTheWholePath" xml:space="preserve">
     <value>Saisissez le chemin complet du dossier, par exemple {0}.</value>
   </data>
+  <data name="Code_BackupEditor_FoldersMarkedAsCaches" xml:space="preserve">
+    <value>dossiers marqués comme caches (CACHEDIR.TAG)</value>
+  </data>
+  <data name="Code_BackupEditor_ResticsOwnCache" xml:space="preserve">
+    <value>le cache de restic lui-même</value>
+  </data>
+  <data name="Code_BackupEditor_AlsoFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Ainsi que tout dossier marqué comme cache par l'app qui l'a créé.</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Règle spéciale : dossiers marqués comme caches</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCachesExplained" xml:space="preserve">
+    <value>Certaines apps placent un fichier nommé CACHEDIR.TAG dans leurs dossiers de cache. Tout le reste d'un tel dossier est exclu. Ce n'est pas un motif : une exception commençant par ! ne peut pas rétablir un dossier. Décochez ce groupe pour les sauvegarder.</value>
+  </data>
 </root>

@@ -561,7 +561,8 @@ public sealed class BackupVerifier
     {
         try
         {
-            var tag = Path.Combine(directory, CacheTagName);
+            // By the folder's name as written (U369).
+            var tag = ResticEngine.ToLiteral(Path.Combine(directory, CacheTagName));
             if (!File.Exists(tag)) return false;
             using var stream = new FileStream(tag, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var buffer = new byte[CacheTagSignature.Length];
@@ -609,15 +610,25 @@ public sealed class BackupVerifier
             return changed[folderRelative] = result;
         }
         static string ParentOf(string relative) { var at = relative.LastIndexOf('/'); return at < 0 ? "" : relative[..at]; }
+        // A folder tagged as a cache keeps only its tag file (review,
+        // 30 November 2026) with App caches and temporary files ticked; or when
+        // the snapshot has nothing else of it, as one made while it was ticked,
+        // or before the box decided (U468): the next backup takes the rest.
+        var cachesLeftOut = MarkedCaches.AreLeftOut(backup.FiltersText);
+        bool OnlyTagKept(string folder)
+        {
+            var inside = ResticEngine.RelativeLiteral(sourceRoot, folder);
+            inside = inside is "" or "." ? "" : inside + "/";
+            var tag = inside + CacheTagName;
+            return known.Contains(tag) && !known.Any(path => path.Length != tag.Length && path.StartsWith(inside, DownloadsRelocation.PathComparison));
+        }
         var stack = new Stack<string>();
         stack.Push(sourceRoot);
         while (stack.Count > 0)
         {
             ct.ThrowIfCancellationRequested();
             var directory = stack.Pop();
-            // The backup runs with --exclude-caches: a folder tagged as a
-            // cache keeps only its tag file (review, 30 November 2026).
-            var cache = IsTaggedCache(directory);
+            var cache = IsTaggedCache(directory) && (cachesLeftOut || OnlyTagKept(directory));
             // A folder that can't be read is left out, as restic leaves it
             // (with a warning): it must not fail the whole check.
             // Each name as written (U369): a folder named "..." is that folder.

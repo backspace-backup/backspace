@@ -142,8 +142,17 @@
         </ToggleButton>
         <Border IsVisible="{Binding #RulesToggle.IsChecked}" Background="{DynamicResource BS.Brush.BgBase}"
                 BorderBrush="{DynamicResource BS.Brush.BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,2,0,0">
-          <SelectableTextBlock FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12" LineHeight="18" Text="{Binding RulesText}"
-                               Foreground="{DynamicResource BS.Brush.FgSecondary}" TextWrapping="Wrap"/>
+          <StackPanel Spacing="6">
+            <!-- Not a pattern: said first, in words (U468). -->
+            <StackPanel Name="SpecialRule" IsVisible="{Binding HasSpecialRule}" Spacing="1">
+              <TextBlock FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource BS.Brush.FgPrimary}"
+                         Text="{l:Tr BackupEditorWindow_SpecialRuleFoldersMarkedAsCaches}"/>
+              <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource BS.Brush.FgSecondary}"
+                         Text="{l:Tr BackupEditorWindow_SpecialRuleFoldersMarkedAsCachesExplained}"/>
+            </StackPanel>
+            <SelectableTextBlock FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12" LineHeight="18" Text="{Binding RulesText}"
+                                 IsVisible="{Binding HasPatterns}" Foreground="{DynamicResource BS.Brush.FgSecondary}" TextWrapping="Wrap"/>
+          </StackPanel>
         </Border>
         <TextBlock IsVisible="{Binding !HasRules}" Text="{Binding NoRulesText}" FontSize="12" TextWrapping="Wrap"
                    Foreground="{DynamicResource BS.Brush.FgDim}"/>
@@ -1339,7 +1348,7 @@
                                       ToolTip.Tip="{l:Tr BackupEditorWindow_ShowThisRuleOnThe}"
                                       Command="{Binding $parent[ListBox].((vm:BackupEditorViewModel)DataContext).HighlightRuleCommand}"
                                       CommandParameter="{Binding Rule}">
-                                <TextBlock FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12" Text="{Binding Rule.Rule}" Foreground="{DynamicResource BS.Brush.Accent}"/>
+                                <TextBlock FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12" Text="{Binding Rule.Shown}" Foreground="{DynamicResource BS.Brush.Accent}"/>
                               </Button>
                             </WrapPanel>
                             <TextBlock Grid.Row="0" Grid.RowSpan="2" Grid.Column="2" VerticalAlignment="Center"
@@ -1367,7 +1376,7 @@
                                       ToolTip.Tip="{l:Tr BackupEditorWindow_ShowThisRuleOnThe}"
                                       Command="{Binding $parent[ListBox].((vm:BackupEditorViewModel)DataContext).HighlightRuleCommand}"
                                       CommandParameter="{Binding Rule}">
-                                <TextBlock FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12" Text="{Binding Rule.Rule}" Foreground="{DynamicResource BS.Brush.Accent}"/>
+                                <TextBlock FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12" Text="{Binding Rule.Shown}" Foreground="{DynamicResource BS.Brush.Accent}"/>
                               </Button>
                             </WrapPanel>
                             <TextBlock Grid.Row="0" Grid.RowSpan="2" Grid.Column="2" VerticalAlignment="Center"
@@ -1392,7 +1401,7 @@
                                       ToolTip.Tip="{l:Tr BackupEditorWindow_ShowThisRuleOnThe}"
                                       Command="{Binding $parent[ListBox].((vm:BackupEditorViewModel)DataContext).HighlightRuleCommand}"
                                       CommandParameter="{Binding Rule}">
-                                <TextBlock FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12" Text="{Binding Rule.Rule}" Foreground="{DynamicResource BS.Brush.Accent}"/>
+                                <TextBlock FontFamily="{DynamicResource BS.Font.Mono}" FontSize="12" Text="{Binding Rule.Shown}" Foreground="{DynamicResource BS.Brush.Accent}"/>
                               </Button>
                               <TextBlock FontSize="12" Foreground="{DynamicResource BS.Brush.FgSecondary}" Text="{Binding Detail}"/>
                             </StackPanel>

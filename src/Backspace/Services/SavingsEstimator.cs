@@ -48,7 +48,7 @@ public sealed class SavingsEstimator
         CancellationToken ct)
     {
         var rules = ParseRules(filtersText);
-        if (rules.Count == 0)
+        if (rules.Count == 0 && !MarkedCaches.AreLeftOut(filtersText))
         {
             return new SavingsEstimate(ExcludedBytes: 0, IncludedBytes: 0, Truncated: false, SourcesScanned: 0);
         }
@@ -64,7 +64,7 @@ public sealed class SavingsEstimator
             if (string.IsNullOrWhiteSpace(src) || !Directory.Exists(src)) continue;
             scanned++;
 
-            var perSource = await Task.Run(() => WalkOne(src, rules, ct), ct);
+            var perSource = await Task.Run(() => WalkOne(src, rules, MarkedCaches.For(filtersText), ct), ct);
             excluded += perSource.Excluded;
             included += perSource.Included;
             if (perSource.Truncated) truncated = true;
@@ -88,6 +88,7 @@ public sealed class SavingsEstimator
         IReadOnlyList<(string Rule, bool Add)> changes, CancellationToken ct, bool skipCloudOnly = false)
     {
         var baseRules = ParseRules(filtersText);
+        var caches = MarkedCaches.For(filtersText); // left out whatever the rules
         var lines = filtersText.Replace("\r\n", "\n").Split('\n');
         // An added rule is written last, so where it matches it decides: the
         // variant only needs the rule itself. A removed rule needs the rest.
@@ -131,7 +132,7 @@ public sealed class SavingsEstimator
                         Interlocked.Add(ref bytes[i], entry.Length);
                     }
                 return null;
-            }, DateTime.UtcNow + MaxScanDuration, ct), ct);
+            }, DateTime.UtcNow + MaxScanDuration, ct, caches: caches), ct);
             if (!finished) truncated = true;
         }
         return new SuggestionEffects(changes.Select((_, i) => new SuggestionEffect(files[i], bytes[i])).ToList(), truncated);
@@ -142,7 +143,7 @@ public sealed class SavingsEstimator
     // -----------------------------------------------------------------
 
     private (long Excluded, long Included, bool Truncated) WalkOne(
-        string sourceRoot, IReadOnlyList<Rule> rules, CancellationToken ct)
+        string sourceRoot, IReadOnlyList<Rule> rules, MarkedCaches caches, CancellationToken ct)
     {
         long excluded = 0;
         long included = 0;
@@ -151,19 +152,25 @@ public sealed class SavingsEstimator
         // The mark is true inside an excluded folder: everything there
         // counts as saved without applying per-file rules (the user wanted
         // an accurate savings number, even on large excluded trees).
-        var finished = TreeWalk.Walk(rootFull, (entry, insideExcluded) =>
+        // What a marked cache folder holds counts as saved too (U468).
+        (bool Descend, bool Mark) Visit(TreeWalk.Entry entry, bool insideExcluded)
         {
+            if (entry.IsLink) return (false, insideExcluded);
             if (insideExcluded)
             {
                 if (!entry.IsDirectory) Interlocked.Add(ref excluded, entry.Length);
-                return true;
+                return (true, true);
             }
             var path = FilterTranslator.ResticPath(entry.FullPath);
-            if (entry.IsDirectory) return IsExcluded(rules, path + "/");
+            if (entry.IsDirectory) return (true, IsExcluded(rules, path + "/"));
             if (IsExcluded(rules, path)) Interlocked.Add(ref excluded, entry.Length);
             else Interlocked.Add(ref included, entry.Length);
-            return null;
-        }, DateTime.UtcNow + MaxScanDuration, ct);
+            return (false, false);
+        }
+        var finished = TreeWalk.Walk(rootFull, false, Visit, DateTime.UtcNow + MaxScanDuration, ct,
+            folder: (dir, entries, insideExcluded) => !insideExcluded && caches.Of(dir, entries) is { } rule
+                ? (entry, _) => Visit(entry, !MarkedCaches.Keeps(rule, entry))
+                : null);
 
         return (excluded, included, !finished);
     }

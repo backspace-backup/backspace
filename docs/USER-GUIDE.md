@@ -772,6 +772,20 @@ block, stay as they are. **Estimate savings** reads the backup's folders and
 says how much the ticked recommendations leave out of them; **Filters →
 Advanced → Left out** shows what all the rules leave out, your own included.
 
+### Folders marked as caches
+
+Some apps (package managers, machine learning tools, build tools) put a file
+named `CACHEDIR.TAG` in their cache folders, to tell backup programs that they
+can be left out. With **App caches and temporary files** ticked, everything in
+such a folder is left out except that file. The group's list shows this first,
+as a **special rule**, because it isn't a pattern: an exception starting with
+`!` can't bring such a folder back. To back these folders up, untick the group.
+The sizes, the savings, the progress and **Left out** all follow the box.
+
+Up to version 1.28.8 these folders were left out of every backup, whatever was
+ticked. A backup without the group now includes them, so its next run can be
+larger.
+
 ### What these rules leave out
 
 **Filters → Advanced → Left out** shows nothing until you click **Run**. It
@@ -1000,9 +1014,9 @@ the work: checking the unchanged files counts for a small part, reading and
 sending the changes for the rest, each at the pace this backup measures (the
 last backup's pace is the first guess). The engine names each file as it
 finishes it, so the changes backed up are counted from those and from what it
-has read of the files it is on; they never go back. Folders marked as caches
-(a `CACHEDIR.TAG` file), which the engine leaves out, and files it could not
-read don't count. So a backup no longer races to 99% on
+has read of the files it is on; they never go back. Folders marked as caches,
+when the backup [leaves them out](#folders-marked-as-caches), and files it could
+not read don't count. So a backup no longer races to 99% on
 unchanged files and then waits; the size next to the source stays the
 source's. The new data uploaded is usually much less than the changed files
 backed up: only data the backup doesn't already hold is uploaded, compressed,

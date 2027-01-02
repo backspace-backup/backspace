@@ -23,6 +23,8 @@ namespace Backspace.Services;
 /// leaves out is a row with nothing counted. Online-only files are counted
 /// separately. Folders that can't be read are listed, since their contents
 /// are not counted. There is no cap: collapsed folders keep the list short.
+/// A folder marked as a cache is one row too, named by the special rule
+/// (<see cref="MarkedCaches"/>, U468).
 ///
 /// With <see cref="LeftOutRequest.SavedFilters"/>, the same walk also reads
 /// the saved rules: rows the edited rules newly leave out are marked, and what
@@ -51,6 +53,8 @@ public sealed class LeftOutAnalyzer
             && Normalized(saved) != Normalized(request.Filters);
         var savedRules = compare ? FilterTranslator.CompileRules(request.SavedFilters) : null;
         var matched = new bool[rules.Count];
+        var caches = MarkedCaches.For(request.Filters);
+        var savedCaches = compare ? MarkedCaches.For(request.SavedFilters) : caches;
         // As each source has them: an unticked folder that is a source of its
         // own is left out of the others only (U463).
         var (sourceRules, sourceSavedRules) = (rules, savedRules);
@@ -101,6 +105,31 @@ public sealed class LeftOutAnalyzer
             return (folder, into is null ? Plain : new Mark(null, into));
         }
 
+        // What restic leaves out as a cache, whatever the rules: one row for
+        // the folder, and everything in it but its mark counted there.
+        Func<TreeWalk.Entry, Mark, (bool, Mark)>? Folder(string dir, IReadOnlyList<TreeWalk.Entry> entries, Mark mark)
+        {
+            if (mark.Count is not null) return null;
+            var rule = caches.Of(dir, entries);
+            var before = compare ? savedCaches.Of(dir, entries) : rule;
+            if ((rule ?? before) is not { } applied || entries.All(e => MarkedCaches.Keeps(applied, e))) return null;
+            Mark inside;
+            if (rule is not null)
+            {
+                var item = new LeftOutItem(dir, true, false, rule == MarkedCaches.Rule ? -1 : -2, rule, -1, compare && mark.BackIn is null && before is null);
+                items.Add(item);
+                inside = new Mark(item, null);
+            }
+            else if (mark.BackIn is not null) return null;
+            else
+            {
+                var into = new BackInItem(dir, true, before);
+                backIn.Add(into);
+                inside = new Mark(null, into);
+            }
+            return (entry, _) => Visit(entry, MarkedCaches.Keeps(applied, entry) ? mark : inside);
+        }
+
         HoldForTests?.Wait(ct);
         foreach (var source in request.Sources.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(DownloadsRelocation.PathComparer))
         {
@@ -120,13 +149,13 @@ public sealed class LeftOutAnalyzer
             {
                 if (m.Count is { } inside) Interlocked.Increment(ref inside.UnreadableFolders);
                 else unreadable.Add(dir);
-            });
+            }, Folder);
         }
 
         var sorted = items.OrderByDescending(i => i.Bytes).ThenByDescending(i => i.Files)
             .ThenBy(i => i.Path, StringComparer.OrdinalIgnoreCase).ToList();
         var byRule = sorted.GroupBy(i => i.RuleIndex)
-            .Select(g => new RuleTotal(g.Key, rules[g.Key].Glob, g.First().RuleLine, g.Count(), g.Sum(i => i.Files), g.Sum(i => i.Bytes)))
+            .Select(g => new RuleTotal(g.Key, g.First().Rule, g.First().RuleLine, g.Count(), g.Sum(i => i.Files), g.Sum(i => i.Bytes)))
             .OrderByDescending(r => r.Bytes).ThenByDescending(r => r.Files).ThenBy(r => r.RuleIndex).ToList();
         var rooted = new HashSet<string>(FilterTranslator.RulesMatchingNothing(request.Filters), StringComparer.Ordinal);
         var block = RecommendedLines(request.Filters);
@@ -172,7 +201,8 @@ public sealed class LeftOutCounters
 
 /// <summary>One topmost item left out: a folder with everything in it, or a
 /// file whose folder is kept.</summary>
-/// <param name="RuleIndex">The rule responsible, among the compiled rules.</param>
+/// <param name="RuleIndex">The rule responsible, among the compiled rules;
+/// negative for a cache, which no rule leaves out.</param>
 /// <param name="RuleLine">Its line in the text (from 0), or -1.</param>
 /// <param name="IsNew">Left out by the edited rules but not by the saved ones.</param>
 public sealed class LeftOutItem(string path, bool isFolder, bool isLink, int ruleIndex, string rule, int ruleLine, bool isNew)

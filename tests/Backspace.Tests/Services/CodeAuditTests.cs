@@ -115,6 +115,15 @@ public sealed class CodeAuditTests
         Assert.Equal(1000, (await probe.GetOrComputeAsync(folder, CancellationToken.None, rules: rules)).Bytes);
         probe.UpdateCachedBytes(folder, 50_000);
         Assert.Equal(50_000, probe.TryGetCached(folder, rules)!.Value.Bytes);
+        // With other rules since, that backup says nothing (U468); nor does
+        // its total stand for a number of files it doesn't have.
+        probe.UpdateCachedBytes(folder, 60_000, rules: rules);
+        Assert.Equal(60_000, probe.TryGetCached(folder, rules)!.Value.Bytes);
+        var others = new SourceSizeRules("*.bin", rules.SkipCloudOnly);
+        Assert.Null(probe.TryGetCached(folder, others));
+        Assert.Equal(0, (await probe.GetOrComputeAsync(folder, CancellationToken.None, rules: others)).Bytes);
+        var counted = await probe.GetOrComputeAsync(folder, CancellationToken.None, rules: rules);
+        Assert.Equal((1000L, 1L), (counted.Bytes, counted.FileCount));
     }
 
     /// <summary>Once a run's details expire, its dated copy no longer said how

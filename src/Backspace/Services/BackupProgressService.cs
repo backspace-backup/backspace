@@ -325,7 +325,11 @@ public sealed class BackupProgressService
         var sizeHint = TryParseSourceSizeBytes(line);
         if (sizeHint is long bytes && bytes > 0)
         {
-            try { ServiceLocator.SizeProbe.UpdateCachedBytes(sourcePath, bytes); }
+            try
+            {
+                var backup = ServiceLocator.Config?.Current.Backups.FirstOrDefault(b => b.Id == backupId);
+                ServiceLocator.SizeProbe.UpdateCachedBytes(sourcePath, bytes, rules: backup is null ? null : SourceSizeRules.For(backup, sourcePath));
+            }
             catch { /* size-probe is a singleton — never throws but be defensive */ }
             lock (p.Gate)
             {

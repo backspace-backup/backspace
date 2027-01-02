@@ -82,14 +82,14 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
     [InlineData(true, false, 64, true, false)]
     public void The_backup_command_is_the_one_Backrest_ran(bool vss, bool cloudFiles, int limit, bool encrypted, bool parent)
     {
-        var backup = new Backup { Id = "b1", UseVss = vss, ExcludeCloudFiles = cloudFiles, BandwidthLimitKBps = limit };
+        var backup = new Backup { Id = "b1", FiltersText = MarkedCachesTests.Ticked(@"D:\"), UseVss = vss, ExcludeCloudFiles = cloudFiles, BandwidthLimitKBps = limit };
         var destination = new Destination { Id = "d1", Kind = DestinationKind.LocalFolder, PathOrSubpath = @"D:\Backups",
             Encrypted = encrypted, StoragePasswordRef = encrypted ? "ref" : null };
         var planId = ResticEngine.MakePlanId(backup, @"D:\", destination, "default");
         var parentId = parent ? new string('c', 64) : null;
         var direct = DirectBackupArguments(backup, destination, @"D:\", planId, parentId);
         Assert.Equal(ExpectedBackupArguments(backup, destination, @"D:\", planId, parentId), direct);
-        // Falsifiable: the options every backup gets without saying so.
+        // Falsifiable: the option of the App caches box (U468), and those every backup gets.
         Assert.Contains("--exclude-caches", direct);
         Assert.Equal("plan:" + planId, direct[direct.ToList().IndexOf("--tag") + 1]);
         Assert.Contains("created-by:backspace", direct);
@@ -105,7 +105,7 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
     public void The_command_line_matches_the_owners_transcript()
     {
         PlatformTest.WindowsOnly("the owner\'s Windows command line (D:\\, VSS)");
-        var backup = new Backup { Id = "b2", UseVss = true, ExcludeCloudFiles = true };
+        var backup = new Backup { Id = "b2", FiltersText = MarkedCachesTests.Ticked(@"D:\"), UseVss = true, ExcludeCloudFiles = true };
         var destination = new Destination { Id = "d2", Kind = DestinationKind.GoogleDrive, Encrypted = true, StoragePasswordRef = "ref" };
         var planId = ResticEngine.MakePlanId(backup, @"D:\", destination, "target-5e1f2a3b");
         var parent = new string('6', 64);
@@ -953,7 +953,9 @@ public sealed class DirectBackupTests(ITestOutputHelper output)
             try { await check; } catch (OperationCanceledException) { }
         }
         finally { ResticRunner.GentleStopWait = wait; }
-        Assert.True(seen, "The check's cache was not in Backspace's own folder.");
+        // Failed on GitHub's Windows machine only (2 January 2027): say what there was instead.
+        Assert.True(seen, $"The check's cache was not in Backspace's own folder ({EngineWorkPaths.CheckCacheDir}). In Temp: {string.Join(", ", InTemp().Except(before))}. Check: {check.Status}. Log:\n"
+            + string.Join("\n", rig.Log.TakeLast(25)));
         Assert.Empty(InTemp().Except(before));
         for (var i = 0; i < 100 && Own().Length > 0; i++) await Task.Delay(100);
         Assert.Empty(Own());

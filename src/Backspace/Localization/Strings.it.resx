@@ -10482,4 +10482,19 @@
   <data name="Code_DestinationEditor_EnterTheWholePath" xml:space="preserve">
     <value>Inserisci il percorso completo della cartella, ad esempio {0}.</value>
   </data>
+  <data name="Code_BackupEditor_FoldersMarkedAsCaches" xml:space="preserve">
+    <value>cartelle contrassegnate come cache (CACHEDIR.TAG)</value>
+  </data>
+  <data name="Code_BackupEditor_ResticsOwnCache" xml:space="preserve">
+    <value>la cache di restic stesso</value>
+  </data>
+  <data name="Code_BackupEditor_AlsoFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Anche ogni cartella contrassegnata come cache dall'app che l'ha creata.</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCaches" xml:space="preserve">
+    <value>Regola speciale: cartelle contrassegnate come cache</value>
+  </data>
+  <data name="BackupEditorWindow_SpecialRuleFoldersMarkedAsCachesExplained" xml:space="preserve">
+    <value>Alcune app mettono un file chiamato CACHEDIR.TAG nelle loro cartelle di cache. Tutto il resto di una cartella simile viene escluso. Non è un modello, quindi un'eccezione che inizia con ! non può recuperare una cartella: deseleziona questo gruppo per includerle nel backup.</value>
+  </data>
 </root>

@@ -30,6 +30,9 @@ try {
     # The official source at the release tag, verified by Git's object ids.
     git -c advice.detachedHead=false -c core.autocrlf=false clone --quiet --config core.autocrlf=false --depth 1 --branch $tag https://github.com/restic/restic.git $work
     if ($LASTEXITCODE -ne 0) { throw "git clone $tag failed" }
+    # What restic itself leaves out of a backup, unchanged since the owner last
+    # approved it (U468): a build never goes past a change they haven't read.
+    & (Join-Path $PSScriptRoot 'check-exclusions.ps1') -Source $work
     Push-Location $work
     try {
         foreach ($patch in Get-ChildItem (Join-Path $PSScriptRoot 'patches') -Filter *.patch | Sort-Object Name) {
